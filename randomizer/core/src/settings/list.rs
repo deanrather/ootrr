@@ -260,6 +260,8 @@ fn difficulty() -> Vec<Setting> {
             .opt("off", "Off", "Timers run as in the game.")
             .opt("three_quarters", "75%", "Three quarters of the usual time.")
             .opt("half", "50%", "Half the usual time, or the least that puzzle allows."),
+        Setting::toggle(d::gs_move::NUM, d::gs_move::SETTING, "difficulty", "Moved Gold Skulltulas", false)
+            .tip("Every Gold Skulltula that has a new hand-picked spot sits there instead, and a plain wall Skulltula waits at its old spot, sometimes behind a boulder. Tokens, item drops and the logic are unchanged: a new spot never needs more than the old one did. Gold Skulltulas without a new spot stay where they are."),
         Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
             .tip("Enemies are swapped for other kinds that live on the same kind of ground. Enemies a door or puzzle counts are left alone."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")

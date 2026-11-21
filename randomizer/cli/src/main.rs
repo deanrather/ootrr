@@ -34,6 +34,7 @@ mod save_cmd;
 mod mem_watch_cmd;
 mod serve_cmd;
 mod settings_cmd;
+mod gs_cmd;
 mod shelf_cmd;
 mod teleport_check;
 mod teleport_cmd;
@@ -127,6 +128,8 @@ const USAGE: &str = "usage:
   ootrr event-chest-show <romfs_root> <event_name> ...
   ootrr event-chests-testmod <romfs_root> <event_chests_json> <load_dir> <mod_name>
   ootrr treasure-testmod <romfs_root> <load_dir> <mod_name> <item_actor> [keep-view]
+  ootrr gs-list <romfs_root> <out_json>
+  ootrr actor-find <romfs_root> <actor_name_part>
   ootrr shelf-testmod <romfs_root> <load_dir> <mod_name> [--host hookshot|eden|nx2navi] <Shop Location=Item@price>...
   ootrr shop-audit <seed_file>...
   ootrr find-drop <romfs_root> <item_name_or_star>
@@ -419,6 +422,8 @@ fn main() -> ExitCode {
         Some("event-chest-show") => event_chests_cmd::show(&a[1..]),
         Some("event-chests-testmod") => event_chests_cmd::testmod(&a[1..]),
         Some("treasure-testmod") => treasure_cmd::testmod(&a[1..]),
+        Some("gs-list") => gs_cmd::list(&a[1..]),
+        Some("actor-find") => gs_cmd::find(&a[1..]),
         Some("shelf-testmod") => shelf_cmd::testmod(&a[1..]),
         Some("shop-audit") => shelf_cmd::audit_seeds(&a[1..]),
         Some("find-drop") => find_drop(&a[1..]),
