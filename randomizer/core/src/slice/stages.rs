@@ -26,7 +26,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 28] = [
+pub const STAGES: [(&str, Stage); 29] = [
     ("boss heart chests", boss_hearts),
     ("songs", songs),
     ("song models", song_models),
@@ -34,6 +34,7 @@ pub const STAGES: [(&str, Stage); 28] = [
     ("dungeon item text", dungeon_text),
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
+    ("minigame prize text", prize_text),
     ("silver rupee text", silver_text),
     ("pouch", pouch),
     ("bomb flowers", bomb_lift),
@@ -107,6 +108,10 @@ fn scrub_hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::fairy_prices::stage_text(rf, c.p.rewards.fairy_prices, c.seed, more)
+}
+
+fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::prize_text::stage_text(rf, c.p.rewards.prize_text, c.seed, more)
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

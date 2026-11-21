@@ -747,6 +747,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
     }
+    if p.rewards.prize_text && crate::prize_text::prize(seed).is_some() {
+        notes.push(crate::prize_text::NOTE.to_string());
+    }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));
     }

@@ -614,6 +614,10 @@ pub fn build() -> Schema {
             .when(crate::fairy_prices::SETTING, "fixed"),
     );
     s.push(
+        Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest Minigame Prizes", false)
+            .tip("Talon's Cucco game names the item you will really win, not Lon Lon milk. Off, he still talks about the milk."),
+    );
+    s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
             .tip("Shuffled scrubs name the item they really sell. Off, they call it a Mystery Item. The price they say is always the price they take."),
     );
