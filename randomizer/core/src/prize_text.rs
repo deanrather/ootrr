@@ -34,18 +34,15 @@ fn before_milk(t: &[Tok]) -> Vec<Tok> {
 }
 
 fn lines(old: &[Tok], key: &str, phrase: &str) -> Res<Vec<Tok>> {
-    let mut out: Vec<Tok> = old.iter().take_while(|x| !matches!(x, Tok::Text(_))).cloned().collect();
+    let lead: Vec<Tok> = old.iter().take_while(|x| !matches!(x, Tok::Text(_))).cloned().collect();
     let body: String = match key {
-        PROMISE => {
-            out = before_milk(old);
-            format!("{phrase}!")
-        }
+        PROMISE => format!("{}{phrase}!", msbt::to_markup(&before_milk(old)[lead.len()..])),
         REFILL => "That's the best prize I've got.{5.0} Come on back for another game anytime!".to_string(),
         BOTTLE => format!("I'm so confident in the quality of this prize,{{5.0}} I'm handing over {phrase} to anyone who wins!"),
         _ => return Err(E::Msg(format!("prize text: {key} is not a line this feature rewrites"))),
     };
-    out.extend(msbt::from_markup(&body)?);
-    Ok(out)
+    let prefix: String = msbt::to_markup(&lead);
+    msbt::from_markup(&crate::npc_hints::layout(&body.replace('\n', " "), &prefix))
 }
 
 fn text_file(raw: &[u8], phrase: &str) -> Res<Vec<u8>> {
@@ -105,10 +102,28 @@ mod tests {
     #[test]
     fn the_promise_line_keeps_its_voice_and_drops_the_milk() {
         let old: Vec<Tok> = msbt::from_markup("{3.0:000000}Find 'em all, and I'll give you the best prize I've\ngot—{5.0}some of the good stuff: {201.15}{201.13}Lon {201.13}Lon milk!").unwrap();
-        let out: String = msbt::to_markup(&lines(&old, PROMISE, "a Piece of Heart").unwrap());
+        let out: String = msbt::to_markup(&lines(&old, PROMISE, "a Piece of Heart").unwrap()).replace('\n', " ");
         assert!(out.starts_with("{3.0:000000}"), "{out}");
         assert!(out.contains("a Piece of Heart!") && !out.contains("milk"), "{out}");
         assert!(lines(&old, "Talk_01", "x").is_err());
+    }
+
+    fn fits(t: &str) -> bool {
+        t.split(crate::npc_hints::PAGE).all(|p| p.split('\n').count() <= crate::npc_hints::LINES && p.split('\n').all(|l| crate::npc_hints::visible(l) <= crate::npc_hints::WIDTH))
+    }
+
+    #[test]
+    fn rewritten_lines_break_like_the_game_text() {
+        let old: Vec<Tok> = msbt::from_markup("{3.0:000000}Find 'em all, and I'll give you the best prize I've\ngot—{5.0}some of the good stuff: {201.15}{201.13}Lon {201.13}Lon milk!").unwrap();
+        let pitch: Vec<Tok> = msbt::from_markup("{3.0:100100}One swig of this is sure to cure whatever ails ya!").unwrap();
+        for phrase in ["a Piece of Heart", "a Progressive Strength Upgrade", "the Gerudo Membership Card"] {
+            for (k, o) in [(PROMISE, &old), (REFILL, &pitch), (BOTTLE, &pitch)] {
+                let t: String = msbt::to_markup(&lines(o, k, phrase).unwrap());
+                assert!(t.contains('\n') && fits(&t), "{k} {t}");
+            }
+        }
+        let t: String = msbt::to_markup(&lines(&pitch, BOTTLE, "the Lens of Truth").unwrap());
+        assert!(t.starts_with("{3.0:100100}I'm so confident"), "{t}");
     }
 
     #[test]
@@ -120,11 +135,12 @@ mod tests {
         for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
             let out: Vec<u8> = text_file(&raw, "the Lens of Truth").unwrap();
-            assert!(markup(&out, PROMISE).contains("the Lens of Truth"), "{l}");
+            assert!(markup(&out, PROMISE).replace('\n', " ").contains("the Lens of Truth"), "{l}");
             for k in [PROMISE, REFILL, BOTTLE] {
                 assert!(!markup(&out, k).to_lowercase().contains("milk"), "{l} {k}");
+                assert!(fits(&markup(&out, k)), "{l} {k}: {}", markup(&out, k));
             }
-            assert!(markup(&out, BOTTLE).contains("the Lens of Truth"), "{l}");
+            assert!(markup(&out, BOTTLE).replace('\n', " ").contains("the Lens of Truth"), "{l}");
             assert_eq!(markup(&out, "Talk_11"), markup(&raw, "Talk_11"), "{l}");
             seen += 1;
         }
