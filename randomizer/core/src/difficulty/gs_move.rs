@@ -486,6 +486,46 @@ mod tests {
     }
 
     #[test]
+    fn every_shipped_move_keeps_its_skulltula_its_token_and_its_map() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let t: Table = table().unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut tokens: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
+        for l in d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+            tokens.extend(crate::slice::skull_names::hashes(&d, &l.name));
+        }
+        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let mut files: Vec<&str> = t.entries.iter().map(|e| e.file.as_str()).collect();
+        files.sort();
+        files.dedup();
+        assert_eq!(outs.len(), files.len());
+        for f in files {
+            let o: &Out = outs.iter().find(|o| o.path == f).unwrap_or_else(|| panic!("{f} is not staged"));
+            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let was: Byml = rf.read_byml(f).unwrap();
+            let here: Vec<&Entry> = t.entries.iter().filter(|e| e.file == f).collect();
+            let added: usize = here.iter().map(|e| 1 + e.obstacles.len()).sum();
+            assert_eq!(acts(&y).len(), acts(&was).len() + added, "{f}: only the wall Skulltulas and obstacles are added");
+            for e in here {
+                assert!(tokens.contains(&e.hash), "{}: the randomizer counts this Gold Skulltula's token", e.name);
+                let old: &Node = acts(&was).iter().find(|a| hash_of(a) == Some(e.hash)).unwrap();
+                let now: Vec<&Node> = acts(&y).iter().filter(|a| hash_of(a) == Some(e.hash)).collect();
+                assert_eq!(now.len(), 1, "{}: the Gold Skulltula is still there, once", e.name);
+                assert_eq!(text(now[0], "Gyaml"), SKULL);
+                assert_eq!(vec3(now[0], "Translate"), Some(e.at), "{}: at its new spot", e.name);
+                assert_eq!(now[0].get("Dynamic"), old.get("Dynamic"), "{}: its drop and flags are unchanged", e.name);
+                let from: [f32; 3] = vec3(old, "Translate").unwrap();
+                assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == SKULL && vec3(a, "Translate") == Some(from)).count(), 0, "{}: nothing golden is left at the old spot", e.name);
+                assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY && vec3(a, "Translate") == Some(from)).count(), 1, "{}: a wall Skulltula waits at the old spot", e.name);
+            }
+            assert!(Byml::parse(&y.write().unwrap()).is_ok(), "{f} parses after writing");
+        }
+    }
+
+    #[test]
     fn a_missing_obstacle_actor_is_refused() {
         let Some(mut rf) = game() else {
             eprintln!("skipped: set OOTRR_ROMFS");
