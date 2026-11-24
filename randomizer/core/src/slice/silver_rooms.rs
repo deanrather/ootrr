@@ -27,7 +27,7 @@ const FALSE_OUT: i16 = 0;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Hold {
     Game,
-    Lock(&'static str, &'static str),
+    Lock(&'static str, &'static str, &'static [&'static str]),
     Gate(u64, &'static str),
 }
 
@@ -36,7 +36,7 @@ pub static HOLDS: [(&str, Hold); 5] = [
     ("Light", Hold::Game),
     ("IceBlock", Hold::Gate(6393263390422659602, "IceCavern_Room06_Unlocked")),
     ("Well", Hold::Game),
-    ("GtgSlopes", Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ")),
+    ("GtgSlopes", Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", &["GerudoTrainingGround_Room02_Passed_SideB"])),
 ];
 
 pub fn hold(r: &Room) -> Res<&'static Hold> {
@@ -100,20 +100,44 @@ pub fn reads(a: &Ainb, flag: &str) -> Vec<usize> {
     a.find_els(READ).into_iter().filter(|&i| a.in_str(i, FLAG_IN) == Some(flag)).collect()
 }
 
-pub fn negation(a: &Ainb, flag: &str) -> Option<usize> {
-    let from: Vec<usize> = reads(a, flag);
-    a.find_els(NOT).into_iter().find(|&i| {
-        let ps: Vec<usize> = (0..a.params[i].pl.len()).flat_map(|k| a.params[i].group(k).iter().map(|p| p.a as usize)).collect();
-        ps.len() == 1 && from.contains(&ps[0])
-    })
+pub fn or_reads(a: &Ainb, i: usize) -> Option<Vec<String>> {
+    let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, "BoolMulti")?)?;
+    let from: Vec<usize> = if x.src >= 0 {
+        vec![x.src as usize]
+    } else if x.src <= -100 && x.plug > 0 {
+        let at: usize = (-100 - i32::from(x.src)) as usize;
+        (at..at + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).map(|e| e.0 as usize)).collect::<Option<Vec<usize>>>()?
+    } else {
+        return None;
+    };
+    let mut v: Vec<String> = from.into_iter().map(|e| if e < a.els.len() && a.el_name(e) == READ { a.in_str(e, FLAG_IN).map(str::to_string) } else { None }).collect::<Option<Vec<String>>>()?;
+    v.sort();
+    Some(v)
+}
+
+pub fn lock_reads(r: &Room) -> Res<Vec<String>> {
+    let mut v: Vec<String> = vec![r.cut[0].to_string()];
+    if let Hold::Lock(_, _, also) = hold(r)? {
+        v.extend(also.iter().map(|f| f.to_string()));
+    }
+    v.sort();
+    Ok(v)
+}
+
+pub fn negation(a: &Ainb, want: &[String]) -> Option<usize> {
+    let hits: Vec<usize> = a.find_els(NOT).into_iter().filter(|&i| or_reads(a, i).as_deref() == Some(want)).collect();
+    match hits[..] {
+        [i] => Some(i),
+        _ => None,
+    }
 }
 
 pub fn lock(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
     let [door] = a.find_els(SHUTTER)[..] else {
         return Err(E::Msg(format!("silver: the lock module of {} should hold one shutter set", r.tag)));
     };
-    let flag: &str = r.cut[0];
-    let not: usize = negation(a, flag).ok_or_else(|| E::Msg(format!("silver: the lock module of {} has no NOT {flag} to lock its door with", r.tag)))?;
+    let want: Vec<String> = lock_reads(r)?;
+    let not: usize = negation(a, &want).ok_or_else(|| E::Msg(format!("silver: the lock module of {} has no one NOT of {want:?} to lock its door with", r.tag)))?;
     link_bool(a, door, input, not, FALSE_OUT)?;
     mark_read(a, not, FALSE_OUT)
 }
@@ -176,7 +200,7 @@ pub fn cut(a: &mut Ainb, r: &Room) -> Res<usize> {
 
 pub fn modules(r: &Room) -> Res<Vec<&'static str>> {
     let mut v: Vec<&'static str> = vec![r.logic];
-    if let Hold::Lock(m, _) = hold(r)? {
+    if let Hold::Lock(m, _, _) = hold(r)? {
         if *m != r.logic {
             v.push(m);
         }
@@ -192,7 +216,7 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
             vanish(&mut a, r, flag)?;
         }
     }
-    if let Hold::Lock(m, input) = hold(r)? {
+    if let Hold::Lock(m, input, _) = hold(r)? {
         if *m == path {
             lock(&mut a, r, input)?;
         }
@@ -361,8 +385,23 @@ mod tests {
     }
 
     fn is_not(a: &Ainb, i: usize, flag: &str) -> bool {
-        let ps: Vec<usize> = (0..a.params[i].pl.len()).flat_map(|k| a.params[i].group(k).iter().map(|p| p.a as usize)).collect();
-        a.el_name(i) == NOT && ps.len() == 1 && reads(a, flag).contains(&ps[0])
+        a.el_name(i) == NOT && or_reads(a, i) == Some(vec![flag.to_string()])
+    }
+
+    fn multi_link(a: &mut Ainb, i: usize, name: &str, from: &[usize]) {
+        let at: usize = a.multi.len() / 8;
+        for e in from {
+            a.multi.extend_from_slice(&(*e as u16).to_le_bytes());
+            a.multi.extend_from_slice(&0u16.to_le_bytes());
+            a.multi.extend_from_slice(&0u32.to_le_bytes());
+        }
+        let g: usize = a.find_in(i, BOOL, name).unwrap();
+        let src: i16 = -100 - at as i16;
+        let o: usize = g * 16;
+        a.ins[BOOL][o + 4..o + 6].copy_from_slice(&src.to_le_bytes());
+        a.ins[BOOL][o + 6..o + 8].copy_from_slice(&(from.len() as i16).to_le_bytes());
+        let b: u32 = a.pool.add(name);
+        a.params[i].add_plug(0, 0, crate::ainb::Plug { a: from[0] as u32, b, extra: Vec::new() }).unwrap();
     }
 
     fn outs(a: &mut Ainb, i: usize, names: &[&str]) {
@@ -510,7 +549,7 @@ mod tests {
                         let set: bool = before.contains(&i) && a.s(x.name) == DRIVE;
                         let ask: bool = asks.contains(&i) && a.s(x.name) == TRIGGER;
                         let to: Option<i16> = match h {
-                            Hold::Lock(m, n) if *m == r.logic && k == BOOL && a.el_name(i) == SHUTTER && a.s(x.name) == *n => Some(negation(&a, r.cut[0]).unwrap() as i16),
+                            Hold::Lock(m, n, _) if *m == r.logic && k == BOOL && a.el_name(i) == SHUTTER && a.s(x.name) == *n => Some(negation(&a, &lock_reads(r).unwrap()).unwrap() as i16),
                             Hold::Gate(_, f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
                             _ => None,
                         };
@@ -528,7 +567,7 @@ mod tests {
             }
             let want: bool = match h {
                 Hold::Game => false,
-                Hold::Lock(m, _) => *m == r.logic,
+                Hold::Lock(m, _, _) => *m == r.logic,
                 Hold::Gate(..) => true,
             };
             assert_eq!(held, usize::from(want), "{}", r.tag);
@@ -789,16 +828,22 @@ mod tests {
         let name: Vec<u8> = a.pool.add(r.cut[0]).to_le_bytes().to_vec();
         let read: usize = node(&mut a, READ, 0, &[(3, FLAG_IN, name)]);
         outs(&mut a, read, &["Bool"]);
+        let side: Vec<u8> = a.pool.add("GerudoTrainingGround_Room02_Passed_SideB").to_le_bytes().to_vec();
+        let rb: usize = node(&mut a, READ, 0, &[(3, FLAG_IN, side)]);
+        outs(&mut a, rb, &["Bool"]);
         let other: usize = node(&mut a, NOT, 0, &[(BOOL, "BoolMulti", f(false))]);
         outs(&mut a, other, &["False", "True"]);
+        link(&mut a, other, "BoolMulti", read);
         let not: usize = node(&mut a, NOT, 0, &[(BOOL, "BoolMulti", f(false))]);
         outs(&mut a, not, &["False", "True"]);
-        link(&mut a, not, "BoolMulti", read);
+        multi_link(&mut a, not, "BoolMulti", &[read, rb]);
         let door: usize = node(&mut a, SHUTTER, 0, &[(BOOL, "LockMinusZ", f(false)), (BOOL, "LockPlusZ", f(false))]);
         tidy_outs(&mut a);
         assert!(crate::ainb::audit(&a).is_empty(), "{:?}", crate::ainb::audit(&a));
-        assert_eq!(negation(&a, r.cut[0]), Some(not));
-        assert_ne!(negation(&a, r.cut[0]), Some(other));
+        let want: Vec<String> = lock_reads(r).unwrap();
+        assert_eq!(want, vec![r.cut[0].to_string(), "GerudoTrainingGround_Room02_Passed_SideB".to_string()]);
+        assert_eq!(negation(&a, &want), Some(not), "the lock is NOT (the open flag OR entered on side B)");
+        assert_eq!(negation(&a, &[r.cut[0].to_string()]), Some(other));
         assert!(!is_read(&a, not, FALSE_OUT));
         lock(&mut a, r, "LockMinusZ").unwrap();
         assert!(is_read(&a, not, FALSE_OUT), "the game only publishes an output marked as read");
@@ -891,7 +936,7 @@ mod tests {
                     let a: Ainb = Ainb::parse(&raw).unwrap();
                     let [d] = a.find_els(SHUTTER).into_iter().filter(|&i| a.prop_str(i, "InstanceName") == Some(set.as_str())).collect::<Vec<usize>>()[..] else { panic!("{path} holds one shutter set {set}") };
                     let x: crate::ainb::Input = a.input(BOOL, a.find_in(d, BOOL, input).unwrap()).unwrap();
-                    let locked: bool = x.src >= 0 && x.plug == FALSE_OUT && is_not(&a, x.src as usize, r.cut[0]);
+                    let locked: bool = x.src >= 0 && x.plug == FALSE_OUT && a.el_name(x.src as usize) == NOT && or_reads(&a, x.src as usize) == Some(lock_reads(r).unwrap());
                     println!("{} counter {h}: gone; nearest bar {bar} at {:.2}, {path} {set} {input}: {}", r.tag, dist(*p, at), if locked { "NOT the open flag" } else { "free" });
                     locked
                 }
@@ -952,6 +997,37 @@ mod tests {
     }
 
     #[test]
+    fn the_gtg_lock_holds_only_an_entry_from_room_1_without_the_items() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("GtgSlopes").unwrap();
+        let Hold::Lock(m, input, _) = hold(r).unwrap() else { panic!("GTG is a lock") };
+        let raw: Vec<u8> = rf.read(m).unwrap();
+        let a: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
+        let [d] = a.find_els(SHUTTER)[..] else { panic!("one shutter set") };
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(d, BOOL, input).unwrap()).unwrap();
+        let reads_of: Vec<String> = or_reads(&a, x.src as usize).unwrap();
+        assert_eq!(reads_of, vec![r.cut[0].to_string(), "GerudoTrainingGround_Room02_Passed_SideB".to_string()]);
+        let side_a: Vec<String> = vec![r.cut[0].to_string(), "GerudoTrainingGround_Room02_Passed_SideA".to_string()];
+        assert!(a.find_els(NOT).into_iter().any(|i| or_reads(&a, i) == Some(side_a.clone())), "the module also has NOT (flag OR side A), not used");
+        let mut locked: Vec<String> = Vec::new();
+        for (side, b) in [("room 1 (side A)", false), ("room 3 (side B)", true)] {
+            for flag in [false, true] {
+                let lock: bool = !(flag || b);
+                println!("entered from {side}, open flag {}: door to room 3 from inside {}", u8::from(flag), if lock { "LOCKED" } else { "free" });
+                if lock {
+                    locked.push(format!("{side} {flag}"));
+                }
+            }
+        }
+        assert_eq!(locked, vec!["room 1 (side A) false".to_string()]);
+        let back: Ainb = Ainb::parse(&rf.read("Logic/GerudoTrainingGround_Level_Room_01_Prefab_dd8b.logic.module.ainb").unwrap()).unwrap();
+        for d in back.find_els(SHUTTER) {
+            assert_eq!(src_of(&back, d, BOOL, "LockPlusZ"), -1, "the slopes room side of the door to room 1 has no lock");
+        }
+    }
+
+    #[test]
     fn every_edited_input_reads_an_output_the_game_publishes() {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
@@ -975,10 +1051,10 @@ mod tests {
                 if m == r.logic {
                     cut(&mut old, r).unwrap();
                 }
-                if let Hold::Lock(lm, input) = hold(r).unwrap() {
+                if let Hold::Lock(lm, input, _) = hold(r).unwrap() {
                     if *lm == m {
                         let [door] = old.find_els(SHUTTER)[..] else { panic!("one shutter set") };
-                        let not: usize = negation(&old, r.cut[0]).unwrap();
+                        let not: usize = negation(&old, &lock_reads(r).unwrap()).unwrap();
                         link_bool(&mut old, door, input, not, FALSE_OUT).unwrap();
                     }
                 }
@@ -995,7 +1071,7 @@ mod tests {
             }
         }
         println!("without the mark: {before} door lock(s) of 5 rooms read an output the game does not publish");
-        assert_eq!(before, 1, "the Gerudo Training Ground lock, seen opening from inside in the game");
+        assert_eq!(before, 1, "the Gerudo Training Ground lock (a guard: not reproduced in the game)");
     }
 
     #[test]
