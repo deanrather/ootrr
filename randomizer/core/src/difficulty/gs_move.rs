@@ -499,9 +499,15 @@ mod tests {
         };
         let found: Vec<Found> = scan(&mut rf).unwrap();
         assert_eq!(found.iter().map(|f| f.hash).collect::<std::collections::BTreeSet<u64>>().len(), 100);
-        let f: &Found = found.iter().find(|f| f.file.contains("KokiriForest_Child_Static")).unwrap();
+        let kf: &Found = found.iter().find(|f| f.file.contains("KokiriForest_Child_Static")).unwrap();
+        let t: Table = Table { entries: vec![Entry { hash: kf.hash, name: "KF test".to_string(), file: kf.file.clone(), at: [kf.at[0] + 2.0, kf.at[1], kf.at[2]], facing: Some(1.0), rot: None, obstacles: vec![Obstacle { kind: "boulder".to_string(), at: kf.at, facing: 0.0 }] }], skipped: Vec::new() };
+        let outs: Vec<Out> = stage_with(&mut rf, &none, &t).unwrap();
+        let y: Byml = Byml::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();
+        let was: Byml = rf.read_byml(&kf.file).unwrap();
+        assert_eq!(acts(&y).len(), acts(&was).len() + 1, "Kokiri Forest is peaceful: only the boulder is added, no wall Skulltula");
+        let f: &Found = found.iter().find(|f| f.file.contains("DodongoCavern_Static")).unwrap();
         let to: [f32; 3] = [f.at[0] + 2.0, f.at[1], f.at[2]];
-        let t: Table = Table { entries: vec![Entry { hash: f.hash, name: "KF test".to_string(), file: f.file.clone(), at: to, facing: Some(1.0), rot: None, obstacles: vec![Obstacle { kind: "boulder".to_string(), at: f.at, facing: 0.0 }] }], skipped: Vec::new() };
+        let t: Table = Table { entries: vec![Entry { hash: f.hash, name: "DC test".to_string(), file: f.file.clone(), at: to, facing: Some(1.0), rot: None, obstacles: vec![Obstacle { kind: "boulder".to_string(), at: f.at, facing: 0.0 }] }], skipped: Vec::new() };
         let outs: Vec<Out> = stage_with(&mut rf, &none, &t).unwrap();
         assert_eq!(outs.len(), 1);
         let y: Byml = Byml::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();

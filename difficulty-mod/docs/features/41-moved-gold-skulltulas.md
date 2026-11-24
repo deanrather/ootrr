@@ -100,6 +100,8 @@ What the game files say (verified):
 
 Change: `gs_move::decoy_here` leaves no decoy when the original is night-only (the `Dynamic` flag) or when its map is one More enemies leaves alone (`horde::wanted` false: the peaceful places, Kakariko, the child Market and the like). Day-and-night Gold Skulltulas outside peaceful places still leave one. Of the two shipped moves, the Kokiri one (night-only, peaceful) now leaves nothing at its old spot; the Dodongo's Cavern one (all day, `Gimmick_AllDay_Skulltula`) keeps its decoy. The importer reports "no wall Skulltula is left at its old spot (a peaceful place)" instead of a warning.
 
+After the fix `cargo test -p ootrr-core gs_move`: 12 passed. The first run of `cargo test -p ootrr-core gs_move` failed one game-file test, `a_real_gold_skulltula_moves_in_the_game_map`: it moved a Kokiri Forest Gold Skulltula and expected a decoy (559 actors where 560 were expected). It now checks both sides: the Kokiri one gets only its boulder (no decoy), and a Dodongo's Cavern one gets the boulder and the decoy.
+
 Tests: `no_decoy_for_a_night_only_skulltula_or_in_a_peaceful_place` (unit: a nocturnal Gold Skulltula, a Kokiri and a Kakariko file give no decoy, Dodongo's Cavern gives one); `every_shipped_move_keeps_its_skulltula_its_token_and_its_map` (game files) now expects a decoy only where `decoy_here` says, and none for the Kokiri move.
 
 Plan lines added (`playtest\import1\PLAN.md`): the Kokiri old spot has no wall Skulltula by day or by night; the Dodongo's Cavern Gold Skulltula, moved about 10 m to the ground, keeps `DefaultDungeonRoomIndex` 20 (the game-file test checks its `Dynamic` is unchanged), and in the game it is created when Link stands in that room (listed with life, not only held), seen from its new spot.
