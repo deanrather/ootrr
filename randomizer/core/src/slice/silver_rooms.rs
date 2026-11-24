@@ -227,7 +227,7 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("silver: the edited {path} does not read back")));
     }
     if unread_links(&back).len() > unread_links(&Ainb::parse(raw)?).len() {
-        return Err(E::Msg(format!("silver: the edited {path} links an input to an output the game does not publish")));
+        return Err(E::Msg(format!("silver: the edited {path} links an input to an output the game's files never leave unmarked")));
     }
     Ok(out)
 }
@@ -846,7 +846,7 @@ mod tests {
         assert_eq!(negation(&a, &[r.cut[0].to_string()]), Some(other));
         assert!(!is_read(&a, not, FALSE_OUT));
         lock(&mut a, r, "LockMinusZ").unwrap();
-        assert!(is_read(&a, not, FALSE_OUT), "the game only publishes an output marked as read");
+        assert!(is_read(&a, not, FALSE_OUT), "the lock reads an output marked as read, as the game's files always do");
         assert!(!is_read(&a, not, 1) && !is_read(&a, other, FALSE_OUT));
         assert!(crate::ainb::audit(&a).is_empty());
         let x: crate::ainb::Input = a.input(BOOL, a.find_in(door, BOOL, "LockMinusZ").unwrap()).unwrap();
@@ -1138,7 +1138,7 @@ mod tests {
                 before += n;
             }
         }
-        println!("without the mark: {before} door lock(s) of 5 rooms read an output the game does not publish");
+        println!("without the mark: {before} door lock(s) of 5 rooms read an output the game's files never leave unmarked");
         assert_eq!(before, 1, "the Gerudo Training Ground lock (a guard: not reproduced in the game)");
     }
 
