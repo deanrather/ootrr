@@ -344,26 +344,6 @@ mod tests {
         }
     }
 
-    fn bars(y: &Byml, path: &str) -> Vec<(String, Option<i64>)> {
-        let stem: &str = path.trim_start_matches("Logic/").trim_end_matches(".ainb");
-        let none: Vec<Node> = Vec::new();
-        let gs: &[Node] = y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&none);
-        let g: &Node = gs.iter().find(|g| g.get("Logic").and_then(|l| l.as_str()).is_some_and(|l| l.ends_with(&format!("{stem}.ain")))).unwrap();
-        let refs: &[Node] = g.get("References").unwrap().as_arr().unwrap();
-        let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
-        refs.iter()
-            .filter(|x| x.get("Id").and_then(|i| i.as_str()).is_some_and(|i| i.starts_with("ShutterLocator_Lattice")))
-            .filter_map(|x| match x.get("Reference") {
-                Some(Node::U64(h)) => Some(*h),
-                _ => None,
-            })
-            .map(|h| {
-                let a: &Node = actors.iter().find(|a| hash_of(a) == Some(h)).unwrap();
-                (a.get("Name").and_then(|n| n.as_str()).unwrap_or("").to_string(), room_of(y, h))
-            })
-            .collect()
-    }
-
     fn counter_rooms(y: &Byml, r: &Room) -> BS<i64> {
         let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         counters(y, r).into_iter().filter_map(|i| hash_of(&actors[i])).filter_map(|h| room_of(y, h)).collect()
@@ -768,50 +748,207 @@ mod tests {
         assert!(lock(&mut plain, r, "LockMinusZ").is_err(), "no NOT of the flag, no lock");
     }
 
-    #[test]
-    fn each_door_the_fix_locks_holds_the_side_the_room_is_on() {
-        let Some(root) = root() else { return };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        for r in &ROOMS {
-            let y: Byml = map_of(&mut rf, r);
-            let inside: BS<i64> = counter_rooms(&y, r);
-            assert!(!inside.is_empty(), "{}", r.tag);
-            let mut sides: Vec<String> = Vec::new();
-            let mut doors: usize = 0;
-            for path in modules(r).unwrap() {
-                let raw: Vec<u8> = rf.read(path).unwrap();
-                let a: Ainb = Ainb::parse(&module_bytes(&raw, r, path).unwrap()).unwrap();
-                let vanilla: Ainb = Ainb::parse(&raw).unwrap();
-                let ds: Vec<usize> = a.find_els(SHUTTER);
-                doors += ds.len();
-                let bs: Vec<(String, Option<i64>)> = if ds.is_empty() { Vec::new() } else { bars(&y, path) };
-                for d in &ds {
-                    for n in ["LockPlusZ", "LockMinusZ"] {
-                        let x: crate::ainb::Input = a.input(BOOL, a.find_in(*d, BOOL, n).unwrap()).unwrap();
-                        if x.src < 0 {
-                            continue;
-                        }
-                        assert!(is_not(&a, x.src as usize, r.cut[0]), "{} {n} is NOT the open flag", r.tag);
-                        assert_eq!(x.plug, FALSE_OUT, "{}", r.tag);
-                        let bar: String = format!("SwitchShutter{}", n.trim_start_matches("Lock"));
-                        let (_, at): &(String, Option<i64>) = bs.iter().find(|b| b.0 == bar).unwrap();
-                        assert!(at.is_some_and(|v| inside.contains(&v)), "{} {n}: the bar on that side is in the room", r.tag);
-                        if let Hold::Lock(m, l) = hold(r).unwrap() {
-                            if *m == path && *l == n {
-                                assert_eq!(src_of(&vanilla, *d, BOOL, n), -1, "{} {n} is free in the game's file", r.tag);
-                            }
-                        }
-                        sides.push(n.to_string());
-                    }
+    fn pos(n: &Node) -> Option<[f32; 3]> {
+        let v: &[Node] = n.get("Translate")?.as_arr()?;
+        let f: Vec<f32> = v.iter().filter_map(|x| if let Node::F32(f) = x { Some(*f) } else { None }).collect();
+        <[f32; 3]>::try_from(f).ok()
+    }
+
+    fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    }
+
+    fn module_path(logic: &str) -> String {
+        let name: &str = logic.rsplit('/').next().unwrap_or(logic);
+        format!("Logic/{}", if name.ends_with(".ainb") { name.to_string() } else { format!("{name}b") })
+    }
+
+    type Bar = (u64, String, String, String, [f32; 3]);
+
+    fn all_bars(y: &Byml) -> Vec<Bar> {
+        let none: Vec<Node> = Vec::new();
+        let actors: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&none);
+        let mut out: Vec<Bar> = Vec::new();
+        for g in y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&none) {
+            let Some(logic) = g.get("Logic").and_then(|l| l.as_str()) else { continue };
+            let refs: &[Node] = g.get("References").and_then(|r| r.as_arr()).unwrap_or(&none);
+            let str_of = |x: &Node, k: &str| -> String { x.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string() };
+            for x in refs {
+                if !str_of(x, "Id").starts_with("ShutterLocator_Lattice") {
+                    continue;
+                }
+                let path: String = str_of(x, "Path");
+                let pre: &str = path.split('/').next().unwrap_or("");
+                let set: String = refs.iter().find(|s| str_of(s, "Path") == format!("{pre}/AiGroup")).map(|s| str_of(s, "InstanceName")).unwrap_or_default();
+                let Some(Node::U64(h)) = x.get("Reference") else { continue };
+                let Some(a) = actors.iter().find(|a| hash_of(a) == Some(*h)) else { continue };
+                let side: String = str_of(a, "Name").trim_start_matches("SwitchShutter").to_string();
+                if let Some(p) = pos(a) {
+                    out.push((*h, module_path(logic), set, format!("Lock{side}"), p));
                 }
             }
-            let expect: usize = match hold(r).unwrap() {
-                Hold::Gate(..) => 0,
-                Hold::Lock(..) => 1,
-                Hold::Game => usize::from(doors > 0),
-            };
-            assert_eq!(sides.len(), expect, "{} {sides:?}", r.tag);
         }
+        out
+    }
+
+    const OPEN: [(u64, &str); 2] = [(16625183292448018016, "Well basement: its only way out"), (6357240931969779658, "GTG slopes room: the way back to room 1")];
+    const NEAR: f32 = 4.0;
+
+    fn unheld(rf: &mut Romfs, r: &Room, after: &Byml, edits: &BM<String, Vec<u8>>, open: &[u64]) -> Vec<u64> {
+        let y: Byml = map_of(rf, r);
+        let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        let news: &[Node] = after.root.get("Actors").unwrap().as_arr().unwrap();
+        let bs: Vec<Bar> = all_bars(&y);
+        let mut bad: Vec<u64> = Vec::new();
+        for c in counters(&y, r) {
+            let h: u64 = hash_of(&actors[c]).unwrap();
+            let kept: bool = news.iter().find(|x| hash_of(x) == Some(h)).and_then(linked).is_some_and(|l| !l.is_empty());
+            if kept {
+                println!("{} counter {h}: kept, it still stands in its doorway", r.tag);
+                continue;
+            }
+            let at: [f32; 3] = pos(&actors[c]).unwrap();
+            let near: Option<&Bar> = bs.iter().min_by(|a, b| dist(a.4, at).total_cmp(&dist(b.4, at)));
+            let held: bool = match near {
+                Some((bar, path, set, input, p)) if dist(*p, at) < NEAR => {
+                    let raw: Vec<u8> = edits.get(path).cloned().unwrap_or_else(|| rf.read(path).unwrap());
+                    let a: Ainb = Ainb::parse(&raw).unwrap();
+                    let [d] = a.find_els(SHUTTER).into_iter().filter(|&i| a.prop_str(i, "InstanceName") == Some(set.as_str())).collect::<Vec<usize>>()[..] else { panic!("{path} holds one shutter set {set}") };
+                    let x: crate::ainb::Input = a.input(BOOL, a.find_in(d, BOOL, input).unwrap()).unwrap();
+                    let locked: bool = x.src >= 0 && x.plug == FALSE_OUT && is_not(&a, x.src as usize, r.cut[0]);
+                    println!("{} counter {h}: gone; nearest bar {bar} at {:.2}, {path} {set} {input}: {}", r.tag, dist(*p, at), if locked { "NOT the open flag" } else { "free" });
+                    locked
+                }
+                _ => {
+                    println!("{} counter {h}: gone, no shutter bar within {NEAR}: nothing holds its doorway", r.tag);
+                    false
+                }
+            };
+            if !held && !open.contains(&h) {
+                bad.push(h);
+            }
+        }
+        bad
+    }
+
+    fn this_version(rf: &mut Romfs, r: &Room) -> (Byml, BM<String, Vec<u8>>) {
+        let y: Byml = Byml::parse(&map_bytes(&rf.read_zs(r.files[0]).unwrap(), r).unwrap()).unwrap();
+        let mut ed: BM<String, Vec<u8>> = BM::new();
+        for m in modules(r).unwrap() {
+            ed.insert(m.to_string(), module_bytes(&rf.read(m).unwrap(), r, m).unwrap());
+        }
+        (y, ed)
+    }
+
+    fn first_version(rf: &mut Romfs, r: &Room) -> (Byml, BM<String, Vec<u8>>) {
+        let mut y: Byml = map_of(rf, r);
+        let hits: Vec<usize> = counters(&y, r);
+        let list: &mut Vec<Node> = y.root.get_mut("Actors").unwrap().as_arr_mut().unwrap();
+        for i in hits {
+            assert!(list[i].remove("Links"));
+        }
+        let mut ed: BM<String, Vec<u8>> = BM::new();
+        ed.insert(r.logic.to_string(), cut_bytes(&rf.read(r.logic).unwrap(), r).unwrap());
+        (y, ed)
+    }
+
+    #[test]
+    fn every_doorway_a_gone_counter_held_is_locked_by_the_open_flag_or_left_open_on_purpose() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let open: Vec<u64> = OPEN.iter().map(|o| o.0).collect();
+        let mut now: Vec<u64> = Vec::new();
+        let mut first: Vec<u64> = Vec::new();
+        let mut first_claimed: Vec<u64> = Vec::new();
+        for r in &ROOMS {
+            let (y, ed): (Byml, BM<String, Vec<u8>>) = this_version(&mut rf, r);
+            now.extend(unheld(&mut rf, r, &y, &ed, &open));
+            let (y1, ed1): (Byml, BM<String, Vec<u8>>) = first_version(&mut rf, r);
+            first.extend(unheld(&mut rf, r, &y1, &ed1, &open));
+            first_claimed.extend(unheld(&mut rf, r, &y1, &ed1, &[]));
+        }
+        println!("unheld doorways: this version {now:?}, first version {first:?}, first version against its own claim (no door left open) {first_claimed:?}");
+        assert!(now.is_empty(), "{now:?}");
+        let gtg: u64 = 12823581757598790153;
+        let ice: u64 = 9589276576518015200;
+        assert_eq!(first.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice]), "the first version left the GTG door onward and the Ice Cavern gate unheld");
+        assert_eq!(first_claimed.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, OPEN[0].0, OPEN[1].0]), "and the Well basement door, which its doc said stayed shut");
+    }
+
+    #[test]
+    fn no_game_counter_links_anything_but_silver_rupees_and_only_counters_count_links() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(AI_PACK).unwrap()).unwrap();
+        let q: &[u8] = b"QueryActorGetReferenceLinkDstActorCount";
+        let users: Vec<&str> = es.iter().filter(|e| e.name.ends_with(".ainb") && e.data.windows(q.len()).any(|w| w == q)).map(|e| e.name.as_str()).collect();
+        assert_eq!(users, vec![COUNTER_AI]);
+        let a: Ainb = Ainb::parse(&crate::sarc::get(&es, COUNTER_AI).unwrap().data).unwrap();
+        let [c] = a.find_els("QueryActorGetReferenceLinkDstActorCount")[..] else { panic!("one count") };
+        assert_eq!(a.input(BOOL, a.find_in(c, BOOL, "IsNoCountIfDead").unwrap()).unwrap().val, vec![1, 0, 0, 0]);
+        let maps: Vec<String> = rf.list("Banc").unwrap().into_iter().filter(|f| f.ends_with(".bcett.byml.zs")).collect();
+        let mut seen: BS<String> = BS::new();
+        let mut n: usize = 0;
+        for m in &maps {
+            let y: Byml = rf.read_byml(m).unwrap();
+            let none: Vec<Node> = Vec::new();
+            let actors: &[Node] = y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&none);
+            for x in actors.iter().filter(|x| gyaml(x).starts_with(COUNTER)) {
+                n += 1;
+                seen.insert(m.clone());
+                for h in linked(x).unwrap_or_default() {
+                    let t: Option<&Node> = actors.iter().find(|a| hash_of(a) == Some(h));
+                    assert_eq!(t.map(gyaml), Some("Obj_RupeeToken_Silver"), "{m} {:?}", hash_of(x));
+                }
+            }
+        }
+        println!("{n} counters in {} maps, every link to a silver rupee", seen.len());
+        assert_eq!((n, seen.len()), (17, 6));
+        let r: &Room = room("IceBlock").unwrap();
+        let y: Byml = map_of(&mut rf, r);
+        let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        let abyss: &Node = actors.iter().find(|x| hash_of(x) == Some(8031034453736472584)).unwrap();
+        assert_eq!(gyaml(abyss), "Obj_Abyss_A_01");
+        assert!(abyss.get("Links").is_none() && abyss.get("Bakeable").is_none());
+        let none: Vec<Node> = Vec::new();
+        let gs: &[Node] = y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&none);
+        assert!(!gs.iter().flat_map(|g| g.get("References").and_then(|x| x.as_arr()).unwrap_or(&none)).any(|x| x.get("Reference") == Some(&Node::U64(8031034453736472584))));
+        assert_eq!(room_of(&y, 8031034453736472584), room_of(&y, 9589276576518015200));
+        assert_eq!(room_of(&y, 9589276576518015200), Some(8));
+        assert_eq!(room_of(&y, 6393263390422659602), None, "the floor piece has no room index");
+    }
+
+    #[test]
+    fn without_the_fix_every_room_counter_finds_five_live_plain_rupees() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &with(true), "silver unfixed count", &GenOpts::default()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_unfixed_mods");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver-unfixed", crate::modpack::Host::Longshot).unwrap();
+        let romfs: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut open: usize = 0;
+        for room in &ROOMS {
+            let f: &str = room.files[0];
+            let built: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(f.split('/').fold(romfs.clone(), |a, s| a.join(s))).unwrap()).unwrap()).unwrap();
+            let old: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
+            let olds: &[Node] = old.root.get("Actors").unwrap().as_arr().unwrap();
+            let news: &[Node] = built.root.get("Actors").unwrap().as_arr().unwrap();
+            let mut fires: usize = 0;
+            for c in counters(&old, room) {
+                let links: BS<u64> = linked(&olds[c]).unwrap();
+                let plain: usize = links.iter().filter(|h| news.iter().find(|x| hash_of(x) == Some(**h)).is_some_and(|x| gyaml(x).starts_with("Obj_Rupee_") && !gyaml(x).starts_with("Obj_RupeeToken_Silver"))).count();
+                println!("{} counter {:?}: with its vanilla links it finds {plain} of {} live plain rupees and no silver rupee", room.tag, hash_of(&olds[c]), links.len());
+                assert_eq!(plain, 5, "{}", room.tag);
+                fires += usize::from(plain == links.len());
+            }
+            open += usize::from(fires > 0);
+        }
+        println!("without the fix: {open} of {} rooms open on arrival with no Silver Rupee item", ROOMS.len());
+        assert_eq!(open, 5);
+        assert_eq!(ROOMS.len(), 5);
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]
