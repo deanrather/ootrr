@@ -60,6 +60,42 @@ pub fn link_bool(a: &mut Ainb, i: usize, name: &str, src: usize, out: i16) -> Re
     a.params[i].add_plug(0, n, crate::ainb::Plug { a: src as u32, b, extra: Vec::new() })
 }
 
+pub fn out_word(a: &Ainb, src: usize, out: i16) -> Option<u32> {
+    let p: &crate::ainb::Param = a.params.get(src)?;
+    let at: u32 = u32::try_from(out).ok()?;
+    if at >= p.ioe[BOOL][3] {
+        return None;
+    }
+    let o: usize = (p.ioe[BOOL][2] + at) as usize * 4;
+    let w: &[u8] = a.outs[BOOL].get(o..o + 4)?;
+    Some(u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+}
+
+pub fn is_read(a: &Ainb, src: usize, out: i16) -> bool {
+    out_word(a, src, out).is_some_and(|w| w & crate::ainb::build::LINKED != 0)
+}
+
+pub fn mark_read(a: &mut Ainb, src: usize, out: i16) -> Res<()> {
+    let w: u32 = out_word(a, src, out).ok_or_else(|| E::Msg(format!("silver: element {src} has no bool output {out}")))?;
+    let o: usize = (a.params[src].ioe[BOOL][2] as usize + out as usize) * 4;
+    let r: &mut [u8] = a.outs[BOOL].get_mut(o..o + 4).ok_or(E::Format("silver: output out of range"))?;
+    r.copy_from_slice(&(w | crate::ainb::build::LINKED).to_le_bytes());
+    Ok(())
+}
+
+pub fn unread_links(a: &Ainb) -> Vec<(usize, String)> {
+    let mut v: Vec<(usize, String)> = Vec::new();
+    for i in 0..a.els.len() {
+        for g in a.input_ids(i, BOOL) {
+            let Some(x) = a.input(BOOL, g) else { continue };
+            if x.src >= 0 && !is_read(a, x.src as usize, x.plug) {
+                v.push((i, a.s(x.name).to_string()));
+            }
+        }
+    }
+    v
+}
+
 pub fn reads(a: &Ainb, flag: &str) -> Vec<usize> {
     a.find_els(READ).into_iter().filter(|&i| a.in_str(i, FLAG_IN) == Some(flag)).collect()
 }
@@ -78,7 +114,8 @@ pub fn lock(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
     };
     let flag: &str = r.cut[0];
     let not: usize = negation(a, flag).ok_or_else(|| E::Msg(format!("silver: the lock module of {} has no NOT {flag} to lock its door with", r.tag)))?;
-    link_bool(a, door, input, not, FALSE_OUT)
+    link_bool(a, door, input, not, FALSE_OUT)?;
+    mark_read(a, not, FALSE_OUT)
 }
 
 pub fn vanish(a: &mut Ainb, r: &Room, flag: &str) -> Res<()> {
@@ -93,7 +130,8 @@ pub fn vanish(a: &mut Ainb, r: &Room, flag: &str) -> Res<()> {
     if x.src < 0 || x.src as usize == read {
         return Err(E::Msg(format!("silver: the counter's {VANISH} in {} is not linked as expected", r.logic)));
     }
-    crate::open_world::skips::relink_bool(a, c, VANISH, read, 0)
+    crate::open_world::skips::relink_bool(a, c, VANISH, read, 0)?;
+    mark_read(a, read, 0)
 }
 
 pub fn setters(a: &Ainb, flag: &str) -> Vec<usize> {
@@ -163,6 +201,9 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out || !crate::ainb::audit(&back).is_empty() {
         return Err(E::Msg(format!("silver: the edited {path} does not read back")));
+    }
+    if unread_links(&back).len() > unread_links(&Ainb::parse(raw)?).len() {
+        return Err(E::Msg(format!("silver: the edited {path} links an input to an output the game does not publish")));
     }
     Ok(out)
 }
@@ -322,6 +363,26 @@ mod tests {
     fn is_not(a: &Ainb, i: usize, flag: &str) -> bool {
         let ps: Vec<usize> = (0..a.params[i].pl.len()).flat_map(|k| a.params[i].group(k).iter().map(|p| p.a as usize)).collect();
         a.el_name(i) == NOT && ps.len() == 1 && reads(a, flag).contains(&ps[0])
+    }
+
+    fn outs(a: &mut Ainb, i: usize, names: &[&str]) {
+        let start: u32 = (a.outs[BOOL].len() / 4) as u32;
+        for n in names {
+            let w: u32 = a.pool.add(n);
+            a.outs[BOOL].extend_from_slice(&w.to_le_bytes());
+        }
+        a.params[i].ioe[BOOL][2] = start;
+        a.params[i].ioe[BOOL][3] = names.len() as u32;
+    }
+
+    fn tidy_outs(a: &mut Ainb) {
+        let mut at: u32 = 0;
+        for p in a.params.iter_mut() {
+            if p.ioe[BOOL][3] == 0 {
+                p.ioe[BOOL][2] = at;
+            }
+            at = p.ioe[BOOL][2] + p.ioe[BOOL][3];
+        }
     }
 
     fn cut_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
@@ -727,13 +788,21 @@ mod tests {
         let mut a: Ainb = synth();
         let name: Vec<u8> = a.pool.add(r.cut[0]).to_le_bytes().to_vec();
         let read: usize = node(&mut a, READ, 0, &[(3, FLAG_IN, name)]);
+        outs(&mut a, read, &["Bool"]);
         let other: usize = node(&mut a, NOT, 0, &[(BOOL, "BoolMulti", f(false))]);
+        outs(&mut a, other, &["False", "True"]);
         let not: usize = node(&mut a, NOT, 0, &[(BOOL, "BoolMulti", f(false))]);
+        outs(&mut a, not, &["False", "True"]);
         link(&mut a, not, "BoolMulti", read);
         let door: usize = node(&mut a, SHUTTER, 0, &[(BOOL, "LockMinusZ", f(false)), (BOOL, "LockPlusZ", f(false))]);
+        tidy_outs(&mut a);
+        assert!(crate::ainb::audit(&a).is_empty(), "{:?}", crate::ainb::audit(&a));
         assert_eq!(negation(&a, r.cut[0]), Some(not));
         assert_ne!(negation(&a, r.cut[0]), Some(other));
+        assert!(!is_read(&a, not, FALSE_OUT));
         lock(&mut a, r, "LockMinusZ").unwrap();
+        assert!(is_read(&a, not, FALSE_OUT), "the game only publishes an output marked as read");
+        assert!(!is_read(&a, not, 1) && !is_read(&a, other, FALSE_OUT));
         assert!(crate::ainb::audit(&a).is_empty());
         let x: crate::ainb::Input = a.input(BOOL, a.find_in(door, BOOL, "LockMinusZ").unwrap()).unwrap();
         assert_eq!((x.src, x.plug, x.flags), (not as i16, FALSE_OUT, 0));
@@ -746,6 +815,13 @@ mod tests {
         let mut plain: Ainb = synth();
         node(&mut plain, SHUTTER, 0, &[(BOOL, "LockMinusZ", f(false))]);
         assert!(lock(&mut plain, r, "LockMinusZ").is_err(), "no NOT of the flag, no lock");
+        let mut bare: Ainb = synth();
+        let fl: Vec<u8> = bare.pool.add(r.cut[0]).to_le_bytes().to_vec();
+        let rd: usize = node(&mut bare, READ, 0, &[(3, FLAG_IN, fl)]);
+        let nt: usize = node(&mut bare, NOT, 0, &[(BOOL, "BoolMulti", f(false))]);
+        link(&mut bare, nt, "BoolMulti", rd);
+        node(&mut bare, SHUTTER, 0, &[(BOOL, "LockMinusZ", f(false))]);
+        assert!(lock(&mut bare, r, "LockMinusZ").is_err(), "a NOT with no False output to publish is refused");
     }
 
     fn pos(n: &Node) -> Option<[f32; 3]> {
@@ -873,6 +949,53 @@ mod tests {
         let ice: u64 = 9589276576518015200;
         assert_eq!(first.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice]), "the first version left the GTG door onward and the Ice Cavern gate unheld");
         assert_eq!(first_claimed.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, OPEN[0].0, OPEN[1].0]), "and the Well basement door, which its doc said stayed shut");
+    }
+
+    #[test]
+    fn every_edited_input_reads_an_output_the_game_publishes() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let mut game: usize = 0;
+        let mut links: usize = 0;
+        for p in rf.list("Logic").unwrap().into_iter().filter(|p| p.ends_with(".ainb")) {
+            let Ok(a) = Ainb::parse(&rf.read(&p).unwrap()) else { continue };
+            links += (0..a.els.len()).map(|i| a.input_ids(i, BOOL).into_iter().filter(|g| a.input(BOOL, *g).is_some_and(|x| x.src >= 0)).count()).sum::<usize>();
+            game += unread_links(&a).len();
+        }
+        println!("game logic modules: {links} linked bool inputs, {game} of them read an output not marked as read");
+        assert!(links > 1000);
+        assert_eq!(game, 0, "the game marks every output a node links to");
+        let mut before: usize = 0;
+        for r in &ROOMS {
+            for m in modules(r).unwrap() {
+                let raw: Vec<u8> = rf.read(m).unwrap();
+                let b: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
+                assert!(unread_links(&b).is_empty(), "{} {m} {:?}", r.tag, unread_links(&b));
+                let mut old: Ainb = Ainb::parse(&raw).unwrap();
+                if m == r.logic {
+                    cut(&mut old, r).unwrap();
+                }
+                if let Hold::Lock(lm, input) = hold(r).unwrap() {
+                    if *lm == m {
+                        let [door] = old.find_els(SHUTTER)[..] else { panic!("one shutter set") };
+                        let not: usize = negation(&old, r.cut[0]).unwrap();
+                        link_bool(&mut old, door, input, not, FALSE_OUT).unwrap();
+                    }
+                }
+                if let Hold::Gate(_, f) = hold(r).unwrap() {
+                    if m == r.logic {
+                        let [c] = old.find_els(COUNTER_EL)[..] else { panic!("one counter") };
+                        let rd: usize = reads(&old, f)[0];
+                        crate::open_world::skips::relink_bool(&mut old, c, VANISH, rd, 0).unwrap();
+                    }
+                }
+                let n: usize = unread_links(&old).len();
+                println!("{} {m}: the edit without marking its source output leaves {n} input(s) reading an unpublished output", r.tag);
+                before += n;
+            }
+        }
+        println!("without the mark: {before} door lock(s) of 5 rooms read an output the game does not publish");
+        assert_eq!(before, 1, "the Gerudo Training Ground lock, seen opening from inside in the game");
     }
 
     #[test]
