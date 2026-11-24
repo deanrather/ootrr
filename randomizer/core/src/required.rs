@@ -90,7 +90,9 @@ pub fn unpack(d: &Data, sound: bool) -> Unpack {
     if let Ok(p) = crate::title_logo::patch() {
         files.extend(crate::title_logo::touched(&p));
     }
+    files.extend(crate::difficulty::gs_move::nav_files());
     let mut trees: BS<String> = TREES.iter().map(|s| s.to_string()).collect();
+    trees.extend(crate::difficulty::gs_move::nav_trees());
     if sound {
         trees.insert(SOUND.to_string());
     }
@@ -124,6 +126,10 @@ mod tests {
         let u: Unpack = unpack(&d, false);
         assert!(list(&d).iter().all(|f| u.wants(f)));
         assert!(crate::colors::files().iter().all(|f| u.wants(f)));
+        let nav: Vec<String> = crate::difficulty::gs_move::nav_files();
+        assert!(!nav.is_empty() && nav.iter().all(|f| u.wants(f)), "{nav:?}");
+        assert!(crate::difficulty::gs_move::nav_trees().iter().all(|t| u.wants(&format!("{t}/X0_Z0.bphnm.zs"))));
+        assert!(!u.wants("Phive/NavMesh/NoSuchMap.Nin_Ounce_NVN2.bphnm.zs"));
         assert!(u.wants("Pack/Actor/Anything.pack.zs") && u.wants("Banc/X/y.zs"));
         assert!(!u.wants("Packed/x") && !u.wants("Pack") && !u.wants("Sound/Resource/Stream/SE_A.bwav"));
         assert!(unpack(&d, true).wants("Sound/Resource/Stream/SE_A.bwav"));

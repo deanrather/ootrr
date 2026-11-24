@@ -288,7 +288,7 @@ impl Opts {
             out.push(timers::NOTE.to_string());
         }
         if self.gs_move && gs_move::active() {
-            out.push(gs_move::NOTE.to_string());
+            out.extend(gs_move::notes());
         }
         if self.spawn_combo {
             out.push(spawn::NOTE.to_string());
