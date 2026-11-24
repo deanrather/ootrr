@@ -120,7 +120,11 @@ Seed handson9 swapped 8 enemies in Dodongo's Cavern, all Keese (Fire Keese and K
 
 **The fix.** A Deku Baba keeps its kind in every map (`SOURCES.contains(..)` without the child-map condition). Measured over 20 seeds on the unfixed code: 28 Forest Temple and 35 adult Market Deku Babas changed kind; with the fix none do (2108 swaps over the same 20 seeds, none of a Deku Baba). The adult Market's Babas are not in the logic but are kept too (one rule, and they drop sticks and nuts like any other). Deku Babas can still be chosen as a replacement for another kind. No Kokiri Forest Baba changed in those 20 seeds on the unfixed code either (child Kokiri Forest is a peaceful map the randomizer skips; the adult ones were never picked), so the fix is also a guard for them.
 
-**Tested.** `cargo test -p ootrr-core difficulty::swap` with the game files (14 pass): `the_logic_names_only_known_enemy_sources` (the list above is exactly what the logic holds, and each kind is kept or outside the pool; a new enemy-named logic location fails it until it is handled), `no_enemy_the_logic_counts_on_changes_in_twenty_seeds`, and the existing game-file test now checks no Deku Baba changes in any map. Seed `game` now swaps 102 enemies in 15 maps (the Forest Temple drops out). Not played in the game; the tester plan checks both Forest Temple spots against an upstream build.
+**Tested.** `cargo test -p ootrr-core difficulty::swap` with the game files (15 pass, 0 fail): `the_logic_names_only_known_enemy_sources` (the list above is exactly what the logic holds, and each kind is kept or outside the pool; a new enemy-named logic location fails it until it is handled), `no_enemy_the_logic_counts_on_changes_in_twenty_seeds`, and the existing game-file test now checks no Deku Baba changes in any map. Seed `game` now swaps 102 enemies in 15 maps (the Forest Temple drops out). Not played in the game, and there is no tester plan for it yet.
+
+**Offline check of the built files.** `the_staged_forest_temple_keeps_every_deku_baba` runs the whole difficulty stage for 20 seeds (15 with only the Enemy randomizer on, 5 with More enemies 2x as well, so the Forest Temple map is rewritten), and looks up every Deku Baba the game places in the Forest Temple by its hash in the staged map files. The game places 4 there. With the randomizer alone the mod no longer holds a Forest Temple map file at all (60 of the 80 lookups: the game's own file is used, so the Babas are the game's); in the 5 builds that do rewrite the map, all 20 were read back and are still Deku Babas. The same can be done by hand on a built mod: unpack `Banc/ForestTemple/ForestTemple_Static.bcett.byml.zs` (and `_Dynamic` if the mod has it) and compare the `Gyaml` of the `Enemy_Dekubaba` actors with the game's file, hash by hash. On the unfixed code seed `game` turned the ones in rooms 12 and 14 into a Like Like and a ReDead.
+
+**The logic test fails on purpose when upstream adds an enemy-named location.** `the_logic_names_only_known_enemy_sources` compares the logic's enemy-named keys with a hard-coded list of seven. A new one (say `Keese Kill` or a Deku Baba source in another region) fails the test until someone decides whether the randomizer must keep that enemy and adds the key to the list.
 
 ## MR Drafts
 
@@ -128,6 +132,12 @@ Seed handson9 swapped 8 enemies in Dodongo's Cavern, all Keese (Fire Keese and K
 **Title:** Improved Difficulty > Enemy randomizer Fix: keep the Deku Babas the logic counts on for sticks and nuts
 
 The item logic counts the Forest Temple's Deku Babas as a Deku Stick and Nut source, but the Enemy randomizer only kept Deku Babas on child maps, so it could swap them away. Deku Babas now keep their kind everywhere, and a test checks the logic's enemy-sourced locations against what the randomizer may change. Only changes seeds with the Enemy randomizer on.
+
+To know before merging:
+- Deku Babas the logic does not count on are kept too (the adult Market's, for one): one rule for the kind. Deku Babas can still be chosen as a replacement.
+- The setting's text in the build report (`swap::NOTE`) changed to say so. The tooltip on the settings page is unchanged.
+- The test `the_logic_names_only_known_enemy_sources` hard-codes the seven enemy-named logic keys and fails when upstream adds one. That is by design: the new key has to be looked at.
+- Not played in the game.
 
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 

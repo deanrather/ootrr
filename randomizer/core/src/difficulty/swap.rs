@@ -907,4 +907,50 @@ mod tests {
         assert!(total > 0);
         eprintln!("{babas} Deku Babas placed, {total} swaps over 20 seeds, none of {kinds:?}");
     }
+    #[test]
+    fn the_staged_forest_temple_keeps_every_deku_baba() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut was: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for f in files(&rf).unwrap() {
+            if !f.contains("ForestTemple") {
+                continue;
+            }
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                let hs: Vec<u64> = l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).filter_map(hash_of).collect();
+                was.insert(f, hs);
+            }
+        }
+        let placed: usize = was.values().map(|v| v.len()).sum();
+        assert!(placed >= 2, "{placed}");
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, extra: 100, ..crate::difficulty::Opts::default() };
+        let (mut read, mut left): (usize, usize) = (0, 0);
+        for i in 0..20 {
+            let seed: String = format!("logic-{i}");
+            let mut notes: Vec<String> = Vec::new();
+            let on: &crate::difficulty::Opts = if i < 15 { &alone } else { &more };
+            let outs: Vec<Out> = crate::difficulty::stage_noted(&mut rf, on, &none, &seed, &mut notes).unwrap();
+            assert!(!outs.is_empty());
+            for (f, hs) in &was {
+                let Some(o) = outs.iter().find(|o| &o.path == f) else {
+                    left += hs.len();
+                    continue;
+                };
+                let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let l: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
+                for h in hs {
+                    let a: &Node = l.iter().find(|a| hash_of(a) == Some(*h)).unwrap();
+                    assert!(gyaml(a).starts_with(SOURCES[0]), "seed {seed}: {f} {h:x} is now a {}", gyaml(a));
+                    read += 1;
+                }
+            }
+        }
+        eprintln!("{placed} Deku Babas placed in the Forest Temple; over 20 seeds (15 with the randomizer alone, 5 with More enemies 2x as well) {read} were read back as Deku Babas from a staged map file and {left} were in a file the mod leaves as the game's");
+        assert_eq!(read + left, placed * 20);
+        assert!(read >= placed, "{read}");
+    }
 }
