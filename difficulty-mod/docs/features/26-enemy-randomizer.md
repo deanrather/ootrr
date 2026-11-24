@@ -225,6 +225,8 @@ No hidden option was added for it: an option with nothing behind it would be ref
 - Same ground is byte-identical to before: `the_same_ground_option_writes_what_it_wrote_before_on_twenty_seeds` hashes every file the option writes for 20 seeds; the pin (`data/pins/enemy_randomizer_same_ground.json`) was written by the same test on `fix/swap-forest-babas` (b8054fd, the code before this branch) and this branch matches it.
 - Presets: every built-in preset generates with Any kind, with the same placements as with it off.
 - `cargo test -p ootrr-core difficulty` 319 passed, `settings` 113 passed (with the game files).
+- Default output: a default build is byte-identical to a build of `fix/navi-warp-keeps-saving` (#75) and differs from nightly dda8087 only in `Event/EventFlow/NaviHint.bfevfl.zs` and its size-table entry, which is #75's change (Return with Navi defaults to on); the default seed file is identical.
+- `cargo test --workspace` with the game files: 1726 passed, 1 failed, 6 ignored in the core library, every other crate passed. The failure, `deku_bridge::tests::a_seed_build_with_the_toggle_writes_the_same_two_packs_and_a_covering_size_table`, passes when run alone on this branch and on nightly dda8087: it builds into a fixed folder in the system temp directory, which other test runs on the same machine were using at the time.
 - Not played in the game. The load test plan is `<playtest folder>\enemy-rando-logic\PLAN.md`.
 
 ### How to test it in the game
@@ -255,7 +257,7 @@ For details about implementation and testing, see difficulty-mod/docs/features/2
 ### 2nd MR Draft
 **Title:** Improved Difficulty > Enemy randomizer Improvement: Any kind, enemies change across ground classes away from the rooms the logic needs
 
-Base: `nightly`. The Enemy randomizer becomes a choice: Off, Same ground (what the checkbox did, byte for byte, and the same settings string) and Any kind (new): walkers can also become fliers or walkers of another class where the navigation mesh shows room, and fliers walkers where there is floor below. Every room that locks its doors until its enemies are beaten, or holds an enemy counter, keeps the game's enemies, so no room can be soft-locked and the item logic is unchanged (tested: every built-in preset generates the same seed with it on).
+Base: `nightly`, on nightly dda8087. The Enemy randomizer becomes a choice: Off, Same ground (what the checkbox did, byte for byte, and the same settings string) and Any kind (new): walkers can also become fliers or walkers of another class where the navigation mesh shows room, and fliers walkers where there is floor below. Every room that locks its doors until its enemies are beaten, or holds an enemy counter, keeps the game's enemies, so no room can be soft-locked and the item logic is unchanged (tested: every built-in preset generates the same seed with it on).
 
 To know before merging:
 - The setting changes from a checkbox to a choice (number 150 kept). Old strings and the checkbox's JSON true/false still read; this needs a small settings-model hunk (`Setting::was_toggle`, used only by this setting).
