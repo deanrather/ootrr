@@ -353,17 +353,17 @@ All offline, on commit ed1eba50 (code) with the game files. Nothing here was pla
 ### How to test it in the game
 Tester plan: `<playtest folder>\er2-logic\PLAN.md` (seed `er2l-3`, which changes all three scripted rooms; mods built; results below once run). For each of Ice Cavern room 1 and Ganon's tower rooms 20 and 22 it checks, with the option on and off, that the new kinds appear, the room's clear flag sets after bridge kills, and the way on opens (the shutter shows Open; the Ice Cavern's ice gate, which has no prompt, lets Link walk past it where it stopped him before the kills). It also checks Return with Navi out of room 20 with the new enemies alive. By hand: build with Enemy randomizer "Any kind, with logic" (plus `skip_intro`, `skip_cutscenes` all, `faster_chests`); the build report names each changed room. Go to one (Ice Cavern room 1 is the first room of the cavern), kill what stands there with the sword and check the way on opens; in a room that locks (Ganon's Castle tower, first fight) check Return with Navi takes you out with the enemies alive.
 
-### What the game showed for this option (25 Nov, scripted, commit 487e8a46, seed `er2l-3`)
-Two tester runs of `<playtest folder>\er2-logic\PLAN.md`, bridge kills (life set to 0: they prove the room's wiring, not that a weapon kills the kind). Not played by a person.
+### What the game showed for this option (25 and 26 Nov, scripted, code of commit 487e8a46, seed `er2l-3`)
+Five tester runs of `<playtest folder>\er2-logic\PLAN.md` on a release build of commit 487e8a46 (the later commits on this branch are docs, tests and a merge of nightly ef40f76b, whose only content is the Navi warp and new-game dungeon item fixes). Bridge kills (life set to 0: they prove the room's wiring, not that a weapon kills the kind). Not played by a person.
 | Test | Result |
 |---|---|
 | Ice Cavern room 1, option on (Torch Slug and two Baby Dodongos for the Freezards) | PASS: the three new enemies listed and no Freezard; the room's clear flag set 4.6 s after the kills; walking Link into the ice gate stopped him before the kills (z 22.26, gate at 21.7) and he walked past it after (z 17.63) |
 | Ice Cavern room 1, option off | PASS: three Freezards; flag in 2.3 s; the same walk stopped, then passed |
-| Ganon's tower room 20, option on (Wolfos and Dinolfos), a room that locks | the new Wolfos listed; locked in (a save inside wrote nothing); flag in 2.4 s; the east shutter showed Open and opened. Judged FAIL by the harness only because the save after the kills wrote nothing while the pause menu was never seen open (the save input was missed, not refused); in the option-off run the same step saved. Not yet a clean PASS |
+| Ganon's tower room 20, option on (Wolfos and Dinolfos for two Dinolfos), a room that locks | PASS (run 5, 26 Nov): Wolfos and Dinolfos listed, no old kind left over; locked in (a save inside wrote nothing with the pause menu open); clear flag set 2.5 s after the kills; a save afterwards wrote 3 files; the east shutter showed Open and opened. Runs 2 to 4 ended FAIL or INVALID on harness faults (a missed save input, a stale event reading, a door press that started nothing), each fixed before the next run |
 | Ganon's tower room 20, option off | PASS: locked, flag in 2.3 s, save afterwards, east shutter opened |
-| Return with Navi out of room 20 with the new Wolfos and Dinolfos alive | PASS (both runs): locked in, Navi took Link to the castle entrance (0.0 units off), saving worked there |
-| Ganon's tower room 22, option on (Wolfos and Baby Dodongo) | not shown: the room's fight never started in the test (the first run started inside the room; the second moved Link while the door scene was still playing), so no enemy was listed and the shutter stayed shut. A harness fault, to be rerun |
-| Ganon's tower room 22, option off | not run |
+| Return with Navi out of room 20 with the new Wolfos and Dinolfos alive | PASS (two runs): locked in, Navi took Link to the castle entrance (0.0 units off), saving worked there |
+| Ganon's tower room 22, option on (Wolfos and Baby Dodongo for two Stalfos) | Not shown by script. In four runs the room's fight never started after the test opened the south door and moved Link in: no enemy was listed. The option-off run failed the same way with the game's own Stalfos, so the cause is how the test enters the room, not the option. Left to the hands-on check |
+| Ganon's tower room 22, option off | Not shown by script (same as above) |
 
 ### Requirements, line by line
 | Asked | Answer |
@@ -378,7 +378,7 @@ Two tester runs of `<playtest folder>\er2-logic\PLAN.md`, bridge kills (life set
 | Soft-lock rule decided and stated | Done (section 1 above): the way in is gated where the gate map allows it (1 gate), Navi elsewhere, and without Navi only kinds no harder than the room's own. Changed from the brief: no `when_not`. |
 | Tests | Under Tests, which also says what was not run. |
 | A build, test mods, a tester plan with a harness | Done: a release build of this branch, the two mods (seed `er2l-3`), the plan and its harness (`<playtest folder>\er2-logic\`; selftest passes, `check_harness` 0 FAIL and 1 deliberate WARN for bridge kills). The tester run is reported below. Fights are hands-on. |
-| Proven offline / needs the game | Offline: everything under Tests. In the game (scripted): new kinds appear, stand and open the room when they die in Ice Cavern room 1 and Ganon's tower room 20; Return with Navi out of the changed locked room 20 works. Still needed: room 22 and a clean room 20 save step (harness faults), the other rooms, and every fight with a weapon (hands-on). |
+| Proven offline / needs the game | Offline: everything under Tests. In the game (scripted): new kinds appear, stand and open the room when they die in Ice Cavern room 1 and Ganon's tower room 20; room 20 locks, lets Link save once its new enemies are dead and opens its way on; Return with Navi out of the changed locked room 20 works. Still needed (hands-on): room 22 (the script never started its fight, with the option on or off), the other changed rooms, and every fight with a weapon. |
 
 ## MR Drafts
 
@@ -421,18 +421,13 @@ For details about implementation and testing, see difficulty-mod/docs/features/2
 ### 3rd MR Draft
 **Title:** Improved Difficulty > Enemy randomizer Improvement: Any kind, with logic (kill rooms change too and the seed's logic knows what beats them)
 
-Base: `nightly`. A fourth value of the Enemy randomizer. It does what Any kind does, and the counted enemies of seven reviewed rooms that open when their enemies are beaten can change kind too (one for one, only kinds the Kokiri Sword alone beats, only where the walk mesh has a floor under them). The seed's logic then asks for what kills the new kinds on every check and way those rooms guard. Off, Same ground and Any kind generate the same seeds as before.
+Rooms that stay shut until their enemies are beaten kept the game's own enemies under every Enemy randomizer choice.
 
-Depends on the 2nd MR Draft above (Any kind) and its two dependencies (the Deku Baba fix; the Navi warp fix, which is the way out of a locked room).
+With the new choice "Any kind, with logic", the enemies of seven such rooms, reviewed by hand (the first room of the Ice Cavern and two fights in Ganon's tower among them), can become other kinds too, only kinds the Kokiri Sword alone can beat and only where they have floor to stand on, and the seed's logic knows what you need to beat them before it counts on what the room guards.
 
-To know before merging:
-- Not played by a person. Scripted in the game on this branch: the changed Ice Cavern room 1 and Ganon's tower room 20 open when their new enemies die (bridge kills), and Return with Navi leaves the changed locked room 20. Before that, an investigator's probes with a test-only build showed a gate enemy renamed in place is still counted, and an enemy placed under the floor never appears and opens the room early, which is why a floor is required.
-- Covers 7 of the game's 91 ordinary kill gates (counter rooms with generic nodes that were reviewed by hand); the other 84 keep their enemies. The Deku Tree and Dodongo's Cavern have none that can change.
-- Every kill rule is checked against the game's damage files by a test; none was confirmed by a fight in the game. Each is "adult, or the Kokiri Sword, or ...", so in 250 test seeds (50 per built-in preset) the item placement was the same as with the option off: the rules are in the logic but rarely bind.
-- Two new data files: `data/enemy_gates.json` (written from the game files by a test, identifiers only) and `data/enemy_gate_rules.json` (hand-made, with the evidence per row). A build refuses when the game files do not match the catalog.
-- `slice/generate.rs` builds its logic world through a new `world_for`, which returns exactly the old world unless the option is "logic".
-- A room that locks and is not a logic region of its own relies on Return with Navi as the way out; with Return with Navi off it only takes kinds no harder to kill than the room's own enemy.
-- The setting stays hidden on the settings page, as upstream set it.
+This PR adds that choice; Off, Same ground and Any kind give the same seeds as before.
+
+Depends on the 2nd MR Draft above (Any kind), the Deku Baba fix and the Navi warp fix (Return with Navi is the way out of a room that locks).
 
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 
