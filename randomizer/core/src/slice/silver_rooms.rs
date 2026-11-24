@@ -1,0 +1,549 @@
+use std::collections::BTreeSet as BS;
+use std::path::Path as P;
+
+use crate::ainb::Ainb;
+use crate::byml::{Byml, Node};
+use crate::error::{Error as E, Res};
+use crate::romfs::Romfs;
+use crate::settings::seed::SeedFile;
+use crate::slice::silver::{is_item, room, spot, Room};
+use crate::staging::Out;
+
+pub const SETTER: &str = "TriggerGameDataSetBoolTrue";
+pub const FLAG_IN: &str = "GameDataNameBool";
+pub const DRIVE: &str = "IsDrive";
+pub const COUNTER: &str = "Obj_silverRupeeCounter";
+pub const COUNTER_EL: &str = "ActorLogicRupeeCounter";
+pub const REQUEST: &str = "ActorLogicEventRequestActor";
+pub const TRIGGER: &str = "EventRequestTrigger";
+pub const REFERENCE: &str = "Reference";
+const BOOL: usize = 1;
+
+pub fn setters(a: &Ainb, flag: &str) -> Vec<usize> {
+    a.find_els(SETTER)
+        .into_iter()
+        .filter(|&i| a.in_str(i, FLAG_IN) == Some(flag))
+        .filter(|&i| a.find_in(i, BOOL, DRIVE).and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src != -1))
+        .collect()
+}
+
+pub fn requests(a: &Ainb) -> Vec<usize> {
+    a.find_els(REQUEST)
+        .into_iter()
+        .filter(|&i| a.find_in(i, BOOL, TRIGGER).and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == COUNTER_EL))
+        .collect()
+}
+
+pub fn cut(a: &mut Ainb, r: &Room) -> Res<usize> {
+    let mut n: usize = 0;
+    for f in r.cut {
+        let hits: Vec<usize> = setters(a, f);
+        let [i] = hits.as_slice() else {
+            return Err(E::Msg(format!("silver: {} should set {f} from one linked trigger, found {}", r.logic, hits.len())));
+        };
+        if !a.force_bool(*i, DRIVE, false)? {
+            return Err(E::Msg(format!("silver: the trigger of {f} in {} was not linked", r.logic)));
+        }
+        n += 1;
+    }
+    let asks: Vec<usize> = requests(a);
+    if asks.len() != usize::from(r.request) {
+        return Err(E::Msg(format!("silver: {} should hold {} event request(s) started by its counter, found {}", r.logic, usize::from(r.request), asks.len())));
+    }
+    for i in asks {
+        if !a.force_bool(i, TRIGGER, false)? {
+            return Err(E::Msg(format!("silver: the unlock request in {} was not linked", r.logic)));
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
+pub fn room_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    cut(&mut a, r)?;
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || !crate::ainb::audit(&back).is_empty() {
+        return Err(E::Msg(format!("silver: the edited {} does not read back", r.logic)));
+    }
+    Ok(out)
+}
+
+pub fn sets(r: &Room) -> Vec<BS<u64>> {
+    (0..r.spots[0].1.len()).map(|k| r.spots.iter().filter_map(|s| s.1.get(k).copied()).collect()).collect()
+}
+
+fn gyaml(n: &Node) -> &str {
+    n.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("")
+}
+
+pub fn linked(n: &Node) -> Option<BS<u64>> {
+    n.get("Links")?
+        .as_arr()?
+        .iter()
+        .map(|l| match (l.get("Dst"), l.get("Name").and_then(|x| x.as_str())) {
+            (Some(Node::U64(d)), Some(REFERENCE)) => Some(*d),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn counters(y: &Byml, r: &Room) -> Vec<usize> {
+    let want: Vec<BS<u64>> = sets(r);
+    let none: Vec<Node> = Vec::new();
+    y.root
+        .get("Actors")
+        .and_then(|a| a.as_arr())
+        .unwrap_or(&none)
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| gyaml(a).starts_with(COUNTER) && linked(a).is_some_and(|t| want.contains(&t)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+pub fn unlink(y: &mut Byml, r: &Room) -> Res<usize> {
+    let hits: Vec<usize> = counters(y, r);
+    let want: usize = sets(r).len();
+    if hits.len() != want {
+        return Err(E::Msg(format!("silver: {} should have {want} counter(s) linked to its spots in {}, found {}", r.tag, r.files[0], hits.len())));
+    }
+    let list: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("silver: the room's map has no actor list"))?;
+    for i in &hits {
+        let a: &mut Node = list.get_mut(*i).ok_or(E::Format("silver: the counter vanished"))?;
+        if !a.remove("Links") {
+            return Err(E::Format("silver: the counter had no links to remove"));
+        }
+    }
+    Ok(hits.len())
+}
+
+pub fn map_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    unlink(&mut y, r)?;
+    let out: Vec<u8> = y.write()?;
+    if Byml::parse(&out)?.root != y.root {
+        return Err(E::Msg(format!("silver: the edited map of {} does not read back", r.tag)));
+    }
+    Ok(out)
+}
+
+pub fn swapped(seed: &SeedFile) -> BS<&'static str> {
+    seed.placements.iter().filter(|(_, i)| !is_item(i)).filter_map(|(l, _)| spot(l).map(|(r, _)| r.tag)).collect()
+}
+
+pub fn stage_rooms(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, seed: &SeedFile) -> Res<()> {
+    for tag in &swapped(seed) {
+        let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
+        crate::staging::edit_staged(rf, more, work, r.logic, false, |raw: &[u8]| room_bytes(raw, r))?;
+        for f in r.files {
+            crate::staging::edit_staged(rf, more, work, f, true, |raw: &[u8]| map_bytes(raw, r))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap as BM;
+    use std::path::PathBuf as PB;
+
+    use super::*;
+    use crate::placement::hash_of;
+    use crate::settings::{Settings, Value};
+    use crate::slice::data::Data;
+    use crate::slice::generate::{generate_data, GenOpts, Generated};
+    use crate::slice::silver::{ROOMS, SETTING};
+
+    const GROUPS: [&str; 2] = ["Logic/Obj_SilverToken_Group_Prefab_a475.logic.module.ainb", "Logic/Obj_SilverToken_FirstDemoGroup_Prefab_2b57.logic.module.ainb"];
+    const READ: &str = "HoldGameDataGetBoolSimple";
+    const SHUTTER: &str = "DungeonSwitchShutterWithLockSet_3b94.logic.module";
+    const STEP: &str = "TriggerDungeonRoomStepClear";
+    const AI_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
+    const COUNTER_AI: &str = "AI/Obj_silverRupeeCounter.root.ainb";
+    const OPENS: [(&str, &str, &str, &str); 7] = [
+        ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
+        ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_233d.logic.module.ainb", STEP, DRIVE),
+        ("Light", "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb", SHUTTER, "LockPlusZ"),
+        ("IceBlock", "Logic/IceCavern_Level_Room_06_Prefab_c73e.logic.module.ainb", STEP, DRIVE),
+        ("Well", "Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", SHUTTER, "LockPlusZ"),
+        ("Well", "Logic/BottomOfTheWell_Level_Room_10_Prefab_fa99.logic.module.ainb", STEP, DRIVE),
+        ("GtgSlopes", "Logic/GerudoTrainingGround_Level_Room_02_Prefab_08f2.logic.module.ainb", STEP, DRIVE),
+    ];
+
+    fn root() -> Option<PB> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            Some(p)
+        } else {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            None
+        }
+    }
+
+    fn with(on: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::Bool(on)).unwrap();
+        s
+    }
+
+    fn src_of(a: &Ainb, i: usize, k: usize, name: &str) -> i16 {
+        a.input(k, a.find_in(i, k, name).unwrap()).unwrap().src
+    }
+
+    fn link(a: &mut Ainb, i: usize, name: &str, src: usize) {
+        let g: usize = a.find_in(i, BOOL, name).unwrap();
+        let o: usize = g * 16;
+        a.ins[BOOL][o + 4..o + 6].copy_from_slice(&(src as i16).to_le_bytes());
+        a.ins[BOOL][o + 6..o + 8].copy_from_slice(&0i16.to_le_bytes());
+        a.ins[BOOL][o + 8..o + 12].copy_from_slice(&0u32.to_le_bytes());
+        let b: u32 = a.pool.add(name);
+        let n: usize = a.params[i].group(0).len();
+        a.params[i].add_plug(0, n, crate::ainb::Plug { a: src as u32, b, extra: Vec::new() }).unwrap();
+    }
+
+    fn feeds(a: &Ainb, start: usize, flag: &str) -> bool {
+        let mut seen: BS<usize> = BS::new();
+        let mut todo: Vec<usize> = vec![start];
+        while let Some(i) = todo.pop() {
+            if !seen.insert(i) || seen.len() > 64 {
+                continue;
+            }
+            if a.el_name(i) == READ && a.in_str(i, FLAG_IN) == Some(flag) {
+                return true;
+            }
+            for k in 0..a.params[i].pl.len() {
+                todo.extend(a.params[i].group(k).iter().map(|p| p.a as usize).filter(|&j| j < a.els.len()));
+            }
+            for k in 0..6 {
+                todo.extend(a.input_ids(i, k).into_iter().filter_map(|g| a.input(k, g)).filter(|x| x.src >= 0).map(|x| x.src as usize));
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn the_cut_unlinks_the_cut_flags_and_the_counter_request_only() {
+        use crate::ainb::tests::{node, synth};
+        let f = |v: bool| -> Vec<u8> { u32::from(v).to_le_bytes().to_vec() };
+        for r in &ROOMS {
+            let mut a: Ainb = synth();
+            let src: usize = node(&mut a, COUNTER_EL, 0, &[]);
+            let other: usize = node(&mut a, "OperateAND", 0, &[]);
+            let mut sets: Vec<usize> = Vec::new();
+            for flag in r.cut.iter().chain(r.solved.iter().filter(|x| !r.cut.contains(x))).chain(["SomeOtherRoom_Clear"].iter()) {
+                let name: Vec<u8> = a.pool.add(flag).to_le_bytes().to_vec();
+                let i: usize = node(&mut a, SETTER, 0, &[(BOOL, DRIVE, f(false)), (3, FLAG_IN, name)]);
+                link(&mut a, i, DRIVE, src);
+                sets.push(i);
+            }
+            let unlock: usize = node(&mut a, REQUEST, 0, &[(BOOL, TRIGGER, f(false))]);
+            link(&mut a, unlock, TRIGGER, if r.request { src } else { other });
+            let appear: usize = node(&mut a, REQUEST, 0, &[(BOOL, TRIGGER, f(false))]);
+            link(&mut a, appear, TRIGGER, other);
+            let read: Vec<u8> = a.pool.add(r.cut[0]).to_le_bytes().to_vec();
+            node(&mut a, READ, 0, &[(3, FLAG_IN, read)]);
+            assert!(crate::ainb::audit(&a).is_empty(), "{}", r.tag);
+            assert_eq!(requests(&a).len(), usize::from(r.request), "{}", r.tag);
+            assert!(r.cut.iter().all(|x| r.solved.contains(x)), "{}", r.tag);
+            let raw: Vec<u8> = a.write().unwrap();
+            let out: Vec<u8> = room_bytes(&raw, r).unwrap();
+            let b: Ainb = Ainb::parse(&out).unwrap();
+            for (j, i) in sets.iter().enumerate() {
+                let kept: bool = j >= r.cut.len();
+                assert_eq!(src_of(&b, *i, BOOL, DRIVE) != -1, kept, "{} {j}", r.tag);
+                assert_eq!(b.params[*i].group(0).len(), kept as usize, "{} {j}", r.tag);
+                if !kept {
+                    assert_eq!(b.input(BOOL, b.find_in(*i, BOOL, DRIVE).unwrap()).unwrap().val, f(false), "{} {j}", r.tag);
+                }
+            }
+            assert_eq!(src_of(&b, unlock, BOOL, TRIGGER), if r.request { -1 } else { other as i16 }, "{}", r.tag);
+            assert_eq!(src_of(&b, appear, BOOL, TRIGGER), other as i16, "{}", r.tag);
+            assert!(requests(&b).is_empty(), "{}", r.tag);
+            assert_eq!(b.find_els(READ).len(), 1);
+            assert!(room_bytes(&out, r).is_err(), "{} a second cut is refused", r.tag);
+        }
+        let mut a: Ainb = synth();
+        let src: usize = node(&mut a, COUNTER_EL, 0, &[]);
+        let name: Vec<u8> = a.pool.add(ROOMS[0].cut[0]).to_le_bytes().to_vec();
+        let i: usize = node(&mut a, SETTER, 0, &[(BOOL, DRIVE, f(false)), (3, FLAG_IN, name)]);
+        link(&mut a, i, DRIVE, src);
+        let unlock: usize = node(&mut a, REQUEST, 0, &[(BOOL, TRIGGER, f(false))]);
+        link(&mut a, unlock, TRIGGER, src);
+        assert!(!ROOMS[0].request);
+        assert!(room_bytes(&a.write().unwrap(), &ROOMS[0]).is_err(), "a counter request where none is expected is refused");
+    }
+
+    #[test]
+    fn each_room_module_loses_only_its_cut_flag_triggers_and_its_counter_request() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        for r in &ROOMS {
+            let raw: Vec<u8> = rf.read(r.logic).unwrap();
+            let a: Ainb = Ainb::parse(&raw).unwrap();
+            let before: Vec<usize> = r.cut.iter().map(|f| setters(&a, f)).inspect(|h| assert_eq!(h.len(), 1, "{}", r.tag)).map(|h| h[0]).collect();
+            let asks: Vec<usize> = requests(&a);
+            assert_eq!(asks.len(), usize::from(r.request), "{}", r.tag);
+            let readers: usize = a.find_els(READ).into_iter().filter(|&i| r.solved.contains(&a.in_str(i, FLAG_IN).unwrap_or(""))).count();
+            assert!(readers > 0, "{} reads its flag", r.tag);
+            let out: Vec<u8> = room_bytes(&raw, r).unwrap();
+            assert!(out.len() <= raw.len(), "{}", r.tag);
+            let b: Ainb = Ainb::parse(&out).unwrap();
+            assert_eq!(a.els.len(), b.els.len(), "{}", r.tag);
+            for i in 0..a.els.len() {
+                assert_eq!(a.el_name(i), b.el_name(i), "{} {i}", r.tag);
+                for k in 0..6 {
+                    for g in a.input_ids(i, k) {
+                        let (x, y): (crate::ainb::Input, crate::ainb::Input) = (a.input(k, g).unwrap(), b.input(k, g).unwrap());
+                        let set: bool = before.contains(&i) && a.s(x.name) == DRIVE;
+                        let ask: bool = asks.contains(&i) && a.s(x.name) == TRIGGER;
+                        if k == BOOL && (set || ask) {
+                            assert_eq!((y.src, y.val.clone()), (-1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
+                        } else {
+                            assert_eq!(x, y, "{} {i} {k} {g}", r.tag);
+                        }
+                    }
+                }
+            }
+            for f in r.solved {
+                assert_eq!(setters(&b, f).is_empty(), r.cut.contains(f), "{} {f}", r.tag);
+            }
+            assert!(requests(&b).is_empty(), "{} no event request is started by a counter", r.tag);
+            assert_eq!(b.find_els(READ).into_iter().filter(|&i| r.solved.contains(&b.in_str(i, FLAG_IN).unwrap_or(""))).count(), readers, "{}", r.tag);
+            assert!(room_bytes(&out, r).is_err(), "{}", r.tag);
+        }
+    }
+
+    #[test]
+    fn the_shared_group_modules_start_their_unlock_request_from_their_counter() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        for g in GROUPS {
+            let a: Ainb = Ainb::parse(&rf.read(g).unwrap()).unwrap();
+            assert_eq!(requests(&a).len(), 1, "{g}");
+            assert_eq!(a.find_els(COUNTER_EL).len(), 1, "{g}");
+        }
+        for r in &ROOMS {
+            let a: Ainb = Ainb::parse(&rf.read(r.logic).unwrap()).unwrap();
+            let shared: usize = GROUPS.iter().map(|g| a.find_els(g.trim_start_matches("Logic/").trim_end_matches(".ainb")).len()).sum();
+            assert_eq!(shared > 0, !r.request, "{} gets its counter either from a shared group or from its own module", r.tag);
+            assert_eq!(a.find_els(COUNTER_EL).len(), usize::from(r.request), "{}", r.tag);
+        }
+    }
+
+    #[test]
+    fn a_counter_with_no_link_deletes_itself_when_it_is_created() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(AI_PACK).unwrap()).unwrap();
+        let a: Ainb = Ainb::parse(&crate::sarc::get(&es, COUNTER_AI).unwrap().data).unwrap();
+        let [count] = a.find_els("QueryActorGetReferenceLinkDstActorCount")[..] else { panic!("one link count") };
+        let [gone] = a.find_els("OneShotGenericDeleteThisActor").into_iter().filter(|&d| (0..a.els.len()).any(|s| a.input_ids(s, 0).iter().any(|g| a.input(0, *g).is_some_and(|x| x.src == count as i16)) && (0..a.params[s].pl.len()).any(|k| a.params[s].group(k).first().is_some_and(|p| p.a as usize == d)))).collect::<Vec<usize>>()[..] else {
+            panic!("the selector on the link count deletes the counter on its first case")
+        };
+        assert_eq!(a.el_name(gone), "OneShotGenericDeleteThisActor");
+        assert_eq!(a.find_els("ExecuteRupeeCounterControl").len(), 1);
+    }
+
+    #[test]
+    fn each_room_map_has_its_counters_linked_to_exactly_its_spots_and_unlinks_only_them() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for r in &ROOMS {
+            for f in r.files {
+                let raw: Vec<u8> = rf.read_zs(f).unwrap();
+                let y: Byml = Byml::parse(&raw).unwrap();
+                let hits: Vec<usize> = counters(&y, r);
+                assert_eq!(hits.len(), sets(r).len(), "{} {f}", r.tag);
+                assert_eq!(sets(r).iter().map(|s| s.len()).collect::<Vec<usize>>(), vec![5; sets(r).len()], "{}", r.tag);
+                let out: Vec<u8> = map_bytes(&raw, r).unwrap();
+                let z: Byml = Byml::parse(&out).unwrap();
+                let olds: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+                let news: &[Node] = z.root.get("Actors").unwrap().as_arr().unwrap();
+                assert_eq!(olds.len(), news.len(), "{}", r.tag);
+                for (i, (a, b)) in olds.iter().zip(news).enumerate() {
+                    if hits.contains(&i) {
+                        assert!(b.get("Links").is_none(), "{} {i}", r.tag);
+                        let mut c: Node = a.clone();
+                        c.remove("Links");
+                        assert_eq!(&c, b, "{} {i}", r.tag);
+                    } else {
+                        assert_eq!(a, b, "{} {i}", r.tag);
+                    }
+                }
+                assert_eq!(y.root.get("AiGroups"), z.root.get("AiGroups"), "{}", r.tag);
+                assert!(map_bytes(&out, r).is_err(), "{} a second unlink is refused", r.tag);
+            }
+        }
+    }
+
+    #[test]
+    fn the_flag_the_fifth_item_sets_is_what_opens_each_room() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        for r in &ROOMS {
+            assert!(OPENS.iter().any(|o| o.0 == r.tag), "{}", r.tag);
+        }
+        for (tag, path, el, input) in OPENS {
+            let r: &Room = room(tag).unwrap();
+            let flag: &str = r.cut[0];
+            let a: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
+            let [i] = a.find_els(el)[..] else { panic!("{tag} {path} has one {el}") };
+            let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, input).unwrap()).unwrap();
+            assert!(x.src >= 0, "{tag} {path} {input} is linked");
+            assert!(feeds(&a, x.src as usize, flag), "{tag} {path}: {flag} reaches {el} {input}");
+            if el == SHUTTER {
+                let or: usize = x.src as usize;
+                assert_eq!((a.el_name(or), x.plug), ("OperateOR", 0), "{tag} the lock is the False output of an OR");
+                let from: Vec<usize> = (0..a.params[or].pl.len()).flat_map(|k| a.params[or].group(k).iter().map(|p| p.a as usize)).collect();
+                assert_eq!(from.len(), 1, "{tag} the OR has one input");
+                assert_eq!((a.el_name(from[0]), a.in_str(from[0], FLAG_IN)), (READ, Some(flag)), "{tag} the lock is NOT {flag}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_unlock_scene_flow_writes_game_data() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let scenes: [(&str, &[&str]); 4] = [
+            ("InsideGanonCastle_CommonGimmick", &["CounterUnlock_Room03", "CounterUnlock_Room14"]),
+            ("IceCavern_Gimmick", &["CounterUnlock"]),
+            ("BottomOfTheWell_Gimmick", &["CounterUnlock"]),
+            ("GerudoTrainingGround_Gimmick", &["GerudoTrainingGround_02_SilverToken_Unlock", "GerudoTrainingGround_02From03_SilverToken_Unlock"]),
+        ];
+        for (flow, entries) in scenes {
+            let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
+            let f: &crate::bfevfl::Flow = &b.flows[0];
+            for e in entries {
+                let st: &crate::bfevfl::Entry = f.entries.iter().find(|x| x.name == *e).unwrap_or_else(|| panic!("{flow} {e}"));
+                let mut seen: BS<u16> = BS::new();
+                let mut todo: Vec<u16> = std::iter::once(st.main).chain(st.subs.iter().copied()).collect();
+                while let Some(i) = todo.pop() {
+                    if i == crate::bfevfl::flow::NONE || !seen.insert(i) {
+                        continue;
+                    }
+                    match &f.events[i as usize].kind {
+                        crate::bfevfl::Kind::Action { next, actor, .. } => {
+                            assert_ne!(f.actors[*actor as usize].name, "GameDataActor", "{flow} {e} event {i}");
+                            todo.push(*next);
+                        }
+                        crate::bfevfl::Kind::Switch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                        crate::bfevfl::Kind::Sub { next, .. } | crate::bfevfl::Kind::Join { next } => todo.push(*next),
+                        crate::bfevfl::Kind::Fork { join, forks } => todo.extend(forks.iter().copied().chain(std::iter::once(*join))),
+                        crate::bfevfl::Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                        crate::bfevfl::Kind::Label { .. } => {}
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_room_edits_follow_the_swapped_spots_not_the_routed_chests() {
+        let mut pl: BM<String, String> = BM::new();
+        pl.insert(ROOMS[2].spots[0].0.to_string(), "Rupees (5)".to_string());
+        pl.insert(ROOMS[3].spots[4].0.to_string(), "Rupee (1)".to_string());
+        pl.insert("Kokiri Forest Mido Top Left Chest".to_string(), ROOMS[0].item.to_string());
+        pl.insert("Kokiri Forest Mido Top Right Chest".to_string(), ROOMS[1].item.to_string());
+        let seed: SeedFile = SeedFile::new("silver cut", &with(true), "oot", pl).unwrap();
+        assert_eq!(swapped(&seed), BS::from([ROOMS[2].tag, ROOMS[3].tag]));
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let work: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_cut_work");
+        let mut more: Vec<Out> = Vec::new();
+        stage_rooms(&mut rf, &mut more, &work, &seed).unwrap();
+        let paths: BS<&str> = more.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths, BS::from([ROOMS[2].logic, ROOMS[2].files[0], ROOMS[3].logic, ROOMS[3].files[0]]));
+    }
+
+    #[test]
+    fn forest_and_light_share_one_map_edit_with_both_counters_unlinked() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut pl: BM<String, String> = BM::new();
+        pl.insert(ROOMS[0].spots[0].0.to_string(), "Rupees (5)".to_string());
+        pl.insert(ROOMS[1].spots[0].0.to_string(), "Rupees (5)".to_string());
+        let seed: SeedFile = SeedFile::new("silver castle", &with(true), "oot", pl).unwrap();
+        let work: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_castle_work");
+        let mut more: Vec<Out> = Vec::new();
+        stage_rooms(&mut rf, &mut more, &work, &seed).unwrap();
+        let maps: Vec<&Out> = more.iter().filter(|o| o.path == ROOMS[0].files[0]).collect();
+        assert_eq!(maps.len(), 1);
+        assert_eq!(ROOMS[0].files, ROOMS[1].files);
+        let y: Byml = Byml::parse(&rf.zs.decompress(&maps[0].z).unwrap()).unwrap();
+        assert!(counters(&y, &ROOMS[0]).is_empty() && counters(&y, &ROOMS[1]).is_empty());
+        let old: Byml = Byml::parse(&rf.read_zs(ROOMS[0].files[0]).unwrap()).unwrap();
+        let gone: usize = old.root.get("Actors").unwrap().as_arr().unwrap().iter().zip(y.root.get("Actors").unwrap().as_arr().unwrap()).filter(|(a, b)| a != b).count();
+        assert_eq!(gone, 2);
+    }
+
+    #[test]
+    fn a_built_mod_unlinks_every_room_counter_and_leaves_the_shared_groups_alone() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &with(true), "silver rooms build", &GenOpts::default()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_rooms_mods");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver-rooms", crate::modpack::Host::Longshot).unwrap();
+        let romfs: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let at = |p: &str| -> PB { p.split('/').fold(romfs.clone(), |a, s| a.join(s)) };
+        for g in GROUPS {
+            assert!(!at(g).exists(), "{g} is shared and stays vanilla");
+        }
+        for room in &ROOMS {
+            let a: Ainb = Ainb::parse(&std::fs::read(at(room.logic)).unwrap()).unwrap();
+            assert!(requests(&a).is_empty(), "{}", room.tag);
+            for f in room.files {
+                let new: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(at(f)).unwrap()).unwrap()).unwrap();
+                let old: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
+                assert!(counters(&new, room).is_empty(), "{}", room.tag);
+                let none: Vec<Node> = Vec::new();
+                let olds: &[Node] = old.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&none);
+                let news: &[Node] = new.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&none);
+                for i in counters(&old, room) {
+                    let h: Option<u64> = hash_of(&olds[i]);
+                    let n: &Node = news.iter().find(|x| hash_of(x) == h).unwrap();
+                    assert!(n.get("Links").is_none() && gyaml(n).starts_with(COUNTER), "{}", room.tag);
+                }
+                for (name, hs) in &room.spots {
+                    for h in *hs {
+                        let n: &Node = news.iter().find(|x| hash_of(x) == Some(*h)).unwrap();
+                        assert!(gyaml(n).starts_with("Obj_Rupee_"), "{name}");
+                    }
+                }
+            }
+        }
+        let t: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(at(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        for room in &ROOMS {
+            let n: u64 = std::fs::read(at(room.logic)).unwrap().len() as u64;
+            assert!(t.get(room.logic).is_none_or(|s| u64::from(s) >= n), "{}", room.tag);
+        }
+        let _ = std::fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn a_build_without_the_shuffle_writes_no_room_module_or_map_edit() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &with(false), "silver off build", &GenOpts::default()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_off_mods");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver-off", crate::modpack::Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        for room in &ROOMS {
+            let p: PB = room.logic.split('/').fold(b.root.join("romfs"), |a, s| a.join(s));
+            assert!(!p.exists(), "{}", room.tag);
+            for f in room.files {
+                let p: PB = f.split('/').fold(b.root.join("romfs"), |a, s| a.join(s));
+                if p.is_file() {
+                    let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap()).unwrap();
+                    assert_eq!(counters(&y, room).len(), sets(room).len(), "{} keeps its counters linked", room.tag);
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&load);
+    }
+}
