@@ -263,7 +263,6 @@ fn difficulty() -> Vec<Setting> {
             .opt("three_quarters", "75%", "Three quarters of the usual time.")
             .opt("half", "50%", "Half the usual time, or the least that puzzle allows."),
         Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", "off")
-            .was_toggle()
             .tip("Enemies are swapped for other kinds. Enemies a door or puzzle counts are left alone.")
             .opt("off", "Off", "Enemies are the game's own.")
             .opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")

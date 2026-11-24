@@ -12,6 +12,7 @@ use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
+use crate::settings::Value;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -66,6 +67,13 @@ impl Mode {
 
     pub fn on(self) -> bool {
         self != Mode::Off
+    }
+}
+
+pub fn legacy(k: &str, x: Value) -> Value {
+    match x {
+        Value::Bool(b) if k == super::RANDOMIZER => Value::s(if b { "ground" } else { "off" }),
+        x => x,
     }
 }
 

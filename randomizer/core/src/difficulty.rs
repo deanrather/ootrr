@@ -677,7 +677,33 @@ mod tests {
         assert!(bad.is_empty(), "{bad:?}");
         let c: &crate::settings::Setting = sch.get(RANDOMIZER).unwrap();
         assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), vec!["off", "ground", "any"]);
-        assert!(c.was_toggle && c.from_toggle(Value::Bool(true)) == Value::s("ground"));
+        assert_eq!(swap::legacy(RANDOMIZER, Value::Bool(true)), Value::s("ground"));
+        assert_eq!(swap::legacy(MORE, Value::Bool(true)), Value::Bool(true));
+    }
+
+    #[test]
+    fn an_old_enemy_randomizer_checkbox_loads_through_every_reader() {
+        let mut bad: Vec<String> = Vec::new();
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_old_rando_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for (v, want) in [(true, swap::Mode::Ground), (false, swap::Mode::Off)] {
+            let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
+            let l: Settings = Settings::from_json(&j).unwrap().settings;
+            assert_eq!(read(&l, &mut bad).randomizer, want);
+            let id: String = format!("old{}", v as u8);
+            let text: String = format!(r#"{{"id":"{id}","name":"Old","tip":"t","settings":{{"{RANDOMIZER}":{v}}}}}"#);
+            let p: crate::settings::presets::Preset = crate::settings::presets::parse(&text).unwrap();
+            assert_eq!(read(&p.apply(&Settings::default()).unwrap(), &mut bad).randomizer, want);
+            std::fs::write(d.join(format!("{id}.json")), &text).unwrap();
+            let s: String = l.encode().unwrap();
+            assert_eq!(read(&Settings::decode(&s).unwrap().settings, &mut bad).randomizer, want);
+        }
+        let ps: Vec<crate::settings::presets::Preset> = crate::settings::presets::load_dir(&d).unwrap();
+        let got: Vec<swap::Mode> = ps.iter().map(|p| read(&p.apply(&Settings::default()).unwrap(), &mut bad).randomizer).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, vec![swap::Mode::Off, swap::Mode::Ground]);
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]
