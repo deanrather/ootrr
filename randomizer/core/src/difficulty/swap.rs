@@ -54,6 +54,7 @@ pub enum Mode {
     Off,
     Ground,
     Any,
+    Logic,
 }
 
 impl Mode {
@@ -61,8 +62,13 @@ impl Mode {
         match v {
             "ground" => Mode::Ground,
             "any" => Mode::Any,
+            "logic" => Mode::Logic,
             _ => Mode::Off,
         }
+    }
+
+    pub fn any_kind(self) -> bool {
+        matches!(self, Mode::Any | Mode::Logic)
     }
 
     pub fn on(self) -> bool {
@@ -344,7 +350,7 @@ pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<
 }
 
 pub fn need_floor(root: &std::path::Path, mode: Mode) -> Res<()> {
-    if mode == Mode::Any && !ground::DIRS.iter().all(|d| root.join(d).is_dir()) {
+    if mode.any_kind() && !ground::DIRS.iter().all(|d| root.join(d).is_dir()) {
         return Err(Error::Msg(format!("the enemy randomizer's Any kind needs the navmesh files: {} is missing from the game files", ground::DIRS.join(" or "))));
     }
     Ok(())
@@ -380,7 +386,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
         let g: Guard = guard(map, van, &seen);
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
-        let floor: Option<Ground> = if mode == Mode::Any { ground::load(rf, map)? } else { None };
+        let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
         let site: Site = swap_any::site(van, floor.as_ref());
         let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
@@ -390,7 +396,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed),
+                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed),
                 _ => swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng),
             };
             if sw.is_empty() {

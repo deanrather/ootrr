@@ -245,6 +245,22 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
+fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
+    if p.difficulty.randomizer != crate::difficulty::swap::Mode::Logic {
+        let w: World = match lay {
+            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
+            None => world_with(d, &p.logic())?,
+        };
+        return Ok((w, Vec::new()));
+    }
+    let mut s: crate::world::Spec = crate::slice::logic::spec(d, &p.logic())?;
+    if let Some(l) = lay {
+        crate::shops::logic::patch(&mut s, l)?;
+    }
+    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch(&mut s, seed, p.difficulty.navi_out)?;
+    Ok((crate::slice::logic::world_from(s)?, changes))
+}
+
 pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Generated> {
     if d.scan.rows.is_empty() {
         return Err(E::Format("the chest list in data/slice.json is empty, run slice-scan first"));
@@ -258,10 +274,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let mut w: World = match &lay {
-        Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-        None => world_with(d, &p.logic())?,
-    };
+    let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, &p, lay.as_ref(), seed)?;
+    if p.difficulty.randomizer == crate::difficulty::swap::Mode::Logic {
+        p.notes.push(crate::difficulty::gate_plan::summary(&gate_changes));
+    }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
@@ -276,10 +292,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         }
     }
     if settle_keys(d, &mut p, &w) {
-        w = match &lay {
-            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-            None => world_with(d, &p.logic())?,
-        };
+        w = world_for(d, &p, lay.as_ref(), seed)?.0;
     }
     crate::slice::starts::add(d, &p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;

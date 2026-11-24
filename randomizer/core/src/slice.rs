@@ -45,6 +45,7 @@ pub mod skull_edit;
 pub mod skull_kit;
 pub mod skull_names;
 pub mod skull_rules;
+pub mod enemy_rules;
 pub mod skulls;
 pub mod stages;
 pub mod song_spots;

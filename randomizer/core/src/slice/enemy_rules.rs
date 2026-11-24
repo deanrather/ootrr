@@ -1,0 +1,265 @@
+use crate::difficulty::gate_kills;
+use crate::difficulty::gate_plan::{self, Change, Term};
+use crate::error::{Error as E, Res};
+use crate::logic_json::Json;
+use crate::world::Spec;
+
+pub const SPOTS: &[&str] = &["locations", "events"];
+pub const EXITS: &str = "exits";
+
+fn and(rule: &mut Json, term: &str, what: &str) -> Res<()> {
+    let Json::Str(old) = rule else {
+        return Err(E::Msg(format!("enemy rules: the rule of {what} is not text")));
+    };
+    *old = format!("({}) and ({term})", old.trim());
+    Ok(())
+}
+
+fn put(files: &mut [Json], from: Option<&str>, name: &str, term: &str) -> Res<usize> {
+    let mut n: usize = 0;
+    for f in files.iter_mut() {
+        let Json::Arr(regions) = f else {
+            continue;
+        };
+        for reg in regions.iter_mut() {
+            let Json::Obj(fields) = reg else {
+                continue;
+            };
+            let here: bool = from.is_none_or(|x| fields.iter().any(|(k, v)| k == "region_name" && v.as_str() == Some(x)));
+            if !here {
+                continue;
+            }
+            for (k, v) in fields.iter_mut() {
+                let wanted: bool = if from.is_some() { k == EXITS } else { SPOTS.contains(&k.as_str()) };
+                let Json::Obj(rows) = v else {
+                    continue;
+                };
+                if !wanted {
+                    continue;
+                }
+                for (row, rule) in rows.iter_mut() {
+                    if row == name {
+                        and(rule, term, name)?;
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    Ok(n)
+}
+
+pub fn apply(files: &mut [Json], terms: &[Term]) -> Res<usize> {
+    let mut done: usize = 0;
+    for t in terms {
+        for l in &t.locations {
+            match put(files, None, l, &t.term)? {
+                1 => done += 1,
+                n => return Err(E::Msg(format!("enemy rules: {l} matched {n} logic locations instead of one"))),
+            }
+        }
+        for (a, b) in &t.exits {
+            match put(files, Some(a), b, &t.term)? {
+                1 => done += 1,
+                n => return Err(E::Msg(format!("enemy rules: the exit {a} -> {b} matched {n} times instead of once"))),
+            }
+        }
+    }
+    Ok(done)
+}
+
+pub fn patch(s: &mut Spec, seed: &str, navi: bool) -> Res<Vec<Change>> {
+    let changes: Vec<Change> = gate_plan::plan(seed, navi)?;
+    s.add_helpers(&gate_kills::helpers())?;
+    apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
+    Ok(changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logic_json::parse;
+
+    fn files() -> Vec<Json> {
+        vec![parse(r#"[{"region_name": "A", "locations": {"Chest": "True", "Pot": "True"}, "events": {"Gate Open": "is_adult"}, "exits": {"B": "Small_Key", "C": "True"}}, {"region_name": "B", "locations": {"Other": "True"}, "exits": {"C": "True"}}]"#).unwrap()]
+    }
+
+    fn rule(f: &[Json], region: &str, part: &str, name: &str) -> String {
+        f[0].as_arr().unwrap().iter().find(|r| r.get("region_name").and_then(|x| x.as_str()) == Some(region)).unwrap().get(part).unwrap().get(name).unwrap().as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn terms_are_anded_onto_locations_events_and_exits_and_nothing_else() {
+        let mut f: Vec<Json> = files();
+        let t: Term = Term { gate: "g".to_string(), term: "kill_wolfos and kill_redead".to_string(), locations: vec!["Chest".to_string(), "Gate Open".to_string()], exits: vec![("A".to_string(), "B".to_string())] };
+        assert_eq!(apply(&mut f, &[t]).unwrap(), 3);
+        assert_eq!(rule(&f, "A", "locations", "Chest"), "(True) and (kill_wolfos and kill_redead)");
+        assert_eq!(rule(&f, "A", "events", "Gate Open"), "(is_adult) and (kill_wolfos and kill_redead)");
+        assert_eq!(rule(&f, "A", "exits", "B"), "(Small_Key) and (kill_wolfos and kill_redead)");
+        assert_eq!(rule(&f, "A", "locations", "Pot"), "True");
+        assert_eq!(rule(&f, "A", "exits", "C"), "True");
+        assert_eq!(rule(&f, "B", "exits", "C"), "True");
+    }
+
+    fn forced(d: &crate::slice::data::Data, over: &[(&str, &str)], gate: &str, kinds: &[&str]) -> Res<crate::world::World> {
+        let mut s: Spec = crate::slice::logic::spec(d, over)?;
+        s.add_helpers(&gate_kills::helpers())?;
+        let changes: Vec<Change> = kinds.iter().map(|k| Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: k.to_string() }).collect();
+        apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
+        crate::slice::logic::world_from(s)
+    }
+
+    fn vanilla_without(w: &crate::world::World, d: &crate::slice::data::Data, gone: &[&str]) -> crate::world::Placement {
+        let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(w, d).unwrap();
+        let g: Vec<crate::logic_items::ItemId> = gone.iter().map(|n| w.item(n).unwrap()).collect();
+        let f: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
+        for l in &w.real {
+            if p.get(*l).is_some_and(|i| g.contains(&i)) {
+                p.put(*l, f);
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn every_reviewed_gate_finds_each_of_its_logic_spots_once_and_the_world_still_builds() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let pool: Vec<&str> = gate_kills::pool();
+        let mut spots: usize = 0;
+        for r in rules.iter().filter(|r| r.swap) {
+            let w: crate::world::World = forced(&d, &[], &r.id, &pool).unwrap_or_else(|e| panic!("{}: {e}", r.id));
+            for l in &r.locations {
+                assert!(w.loc(l).is_some(), "{}: {l}", r.id);
+            }
+            spots += r.locations.len() + r.exits.len() + r.entries.len();
+        }
+        println!("reviewed gates open to swaps: {}, logic spots they guard: {spots}", rules.iter().filter(|r| r.swap).count());
+        assert!(spots >= 8);
+    }
+
+    #[test]
+    fn a_guarded_chest_is_out_of_reach_without_what_kills_the_new_kind_and_in_reach_with_it() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let open: &[(&str, &str)] = &[("open_forest", "open")];
+        let gate: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
+        let chest: &str = "Jabu Jabus Belly Boomerang Chest";
+        let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
+        let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        let redead: crate::world::World = forced(&d, open, gate, &["Enemy_ReDead"]).unwrap();
+        let unarmed: &[&str] = &["Kokiri Sword", "Dins Fire", "Song of Time"];
+        assert!(reach(&plain, unarmed), "the unchanged room needs none of these");
+        assert!(!reach(&redead, unarmed), "a ReDead in the room needs the sword or fire");
+        assert!(reach(&redead, &["Dins Fire", "Song of Time"]), "the sword alone is enough");
+        assert!(reach(&redead, &["Kokiri Sword", "Song of Time"]), "fire alone is enough");
+    }
+
+    #[test]
+    fn a_gated_way_in_keeps_the_player_out_of_a_room_that_locks() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let gate: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
+        let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let before: String = format!("{:?}", s.regions);
+        s.add_helpers(&gate_kills::helpers()).unwrap();
+        let ch: Change = Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Wolfos".to_string() };
+        apply(&mut s.regions, &gate_plan::terms(&[ch]).unwrap()).unwrap();
+        let after: String = format!("{:?}", s.regions);
+        assert_eq!(after.matches("(kill_wolfos)").count(), 4, "three checks and the way in");
+        assert!(!before.contains("(kill_wolfos)"));
+        let lower: &Json = s.regions.iter().filter_map(|f| f.as_arr()).flatten().find(|r| r.get("region_name").and_then(|x| x.as_str()) == Some("Fire Temple Lower")).unwrap();
+        assert!(lower.get("exits").unwrap().get("Fire Temple Lower Locked Door").unwrap().as_str().unwrap().ends_with("and (kill_wolfos)"));
+    }
+
+    #[test]
+    fn fifty_seeds_put_each_changed_rooms_kill_terms_on_every_spot_it_guards() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let mut rooms: usize = 0;
+        for i in 0..50 {
+            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let changes: Vec<Change> = patch(&mut s, &format!("terms{i}"), i % 2 == 0).unwrap();
+            let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
+            let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
+                regions.iter().filter(|r| from.is_none_or(|x| r.get("region_name").and_then(|v| v.as_str()) == Some(x))).filter_map(|r| part.iter().find_map(|p| r.get(p).and_then(|m| m.get(name)))).next().and_then(|v| v.as_str()).unwrap_or("").to_string()
+            };
+            for t in gate_plan::terms_of(&rules, &changes) {
+                rooms += 1;
+                for l in &t.locations {
+                    assert!(rule(SPOTS, None, l).contains(&format!("({})", t.term)), "{} {l}", t.gate);
+                }
+                for (a, b) in &t.exits {
+                    assert!(rule(&[EXITS], Some(a), b).contains(&format!("({})", t.term)), "{} {a} -> {b}", t.gate);
+                }
+            }
+            crate::slice::logic::world_from(s).unwrap();
+        }
+        println!("50 seeds: {rooms} changed rooms checked");
+        assert!(rooms > 50);
+    }
+
+    const SEEDS: usize = 50;
+
+    fn preset_run(k: usize) {
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
+        assert_eq!(all.len(), 5, "add a part for the new built-in preset");
+        let p: &crate::settings::presets::Preset = &all[k];
+        let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
+        let with = |v: &str| -> crate::settings::Settings {
+            let mut s: crate::settings::Settings = base.clone();
+            s.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s(v)).unwrap();
+            s
+        };
+        let (logic, ground, any): (crate::settings::Settings, crate::settings::Settings, crate::settings::Settings) = (with("logic"), with("ground"), with("any"));
+        let plan: crate::slice::support::Plan = crate::slice::support::plan(&logic).unwrap();
+        let (mut differ, mut checked, mut rooms): (usize, usize, usize) = (0, 0, 0);
+        for i in 0..SEEDS {
+            let seed: String = format!("gate-{i}");
+            let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+            let g: Generated = generate_data(&d, &logic, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
+            assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
+            let changes: Vec<Change> = gate_plan::plan(&seed, plan.difficulty.navi_out).unwrap();
+            rooms += gate_plan::terms(&changes).unwrap().len();
+            let won = |patched: bool| -> bool {
+                let mut s: Spec = crate::slice::logic::spec(&d, &plan.logic()).unwrap();
+                if patched {
+                    patch(&mut s, &seed, plan.difficulty.navi_out).unwrap();
+                }
+                let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
+                let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+                for (loc, item) in &g.seed_file.placements {
+                    pl.put(w.loc(loc).unwrap(), w.item(item).unwrap());
+                }
+                crate::search::explore(&w, &pl, &[]).won()
+            };
+            if g.seed_file.entrances.is_empty() && !plan.shops.on() && won(false) {
+                assert!(won(true), "{} {seed} is beatable in the plain world but not under the kill rules", p.id);
+                checked += 1;
+            }
+            let off: Generated = generate_data(&d, &base, &seed, &told).unwrap();
+            differ += (off.seed_file.placements != g.seed_file.placements) as usize;
+            assert_ne!(off.seed_file.settings_string, g.seed_file.settings_string);
+            if i < 4 {
+                for other in [&ground, &any] {
+                    let o: Generated = generate_data(&d, other, &seed, &told).unwrap();
+                    assert_eq!((&off.seed_file.placements, &off.seed_file.entrances, &off.spheres), (&o.seed_file.placements, &o.seed_file.entrances, &o.spheres), "{} {seed}", p.id);
+                }
+            }
+        }
+        println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
+    }
+
+    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4);
+
+    #[test]
+    fn a_name_that_is_missing_or_double_is_refused() {
+        let term = |l: &str, e: (&str, &str)| -> Term { Term { gate: "g".to_string(), term: "kill_wolfos".to_string(), locations: vec![l.to_string()], exits: vec![(e.0.to_string(), e.1.to_string())] } };
+        assert!(apply(&mut files(), &[term("Nowhere", ("A", "B"))]).is_err());
+        assert!(apply(&mut files(), &[term("Chest", ("B", "A"))]).is_err());
+        let mut twice: Vec<Json> = files();
+        twice.extend(files());
+        assert!(apply(&mut twice, &[term("Chest", ("A", "B"))]).is_err());
+        assert!(apply(&mut files(), &[]).unwrap() == 0);
+    }
+}
