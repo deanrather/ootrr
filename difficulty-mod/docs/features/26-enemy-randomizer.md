@@ -112,3 +112,23 @@ Turn on "Enemy randomizer" only (with `skip_intro`, `skip_cutscenes` all, `faste
 
 ## Dodongo's Cavern (21 Nov)
 Seed handson9 swapped 8 enemies in Dodongo's Cavern, all Keese (Fire Keese and Keese turned into Bubbles, Biri, Poes and similar). The 12 Baby Dodongos, 5 Dodongos and 5 Armos were left, because Dodongo kinds are kept in that dungeon. Baby Dodongos are now allowed to be swapped out (never swapped in), which brings the seed to 15 swaps there. Dodongos and Armos still keep their kind.
+
+## Fix: Deku Babas the logic counts on are never swapped (24 Nov, branch `fix/swap-forest-babas`)
+**The bug.** The item logic counts Deku Babas as a source of Deku Sticks and Nuts: `data/logic/World` has `Deku Baba Sticks` and `Deku Baba Nuts` locations (vanilla items `Deku Stick Drop` / `Deku Nut Drop`, `data/logic/vanilla.json`) in the Deku Tree lobby, in Kokiri Forest outside the Deku Tree (adult too: "is_adult and not entrance_shuffle") and in both outdoor courtyards of the Forest Temple. The randomizer only kept Deku Babas on child maps (`swap_list`: `g.child && SOURCES.contains(..)`, from 2a2fc47, 21 Nov, "Difficulty rc 17"; the doc's intent was "they are the child's source of Deku Sticks and Nuts"). The Forest Temple is an adult map, so its Deku Babas were swapped (seed `game`: to a ReDead in room 14 and a Like Like in room 12). With the setting on, a seed whose logic relied on the Forest Temple for sticks or nuts (most likely with dungeon entrances shuffled or with No ammo drops) could lose that source.
+
+**Every enemy-sourced logic location (from the files, 24 Nov).** A test reads every key under `locations` and `events` in `data/logic/World/**/*.json` and matches it against a table of enemy names (every kind in the game, from Deku Baba to Peahat). Only seven match: `Deku Baba Sticks` and `Deku Baba Nuts` in `Deku Tree.json`, `Forest Temple.json` and `Kokiri Forest.json`, and `Big Poe Kill` in `Hyrule Field.json`. Big Poes (`Enemy_Poe_Big`) are never in the randomizer's pool. Others that look related are not enemy drops: `Defeat <boss>` events (bosses are never swapped), `Market 5 Big Poes` and `Sell Big Poe` (the Poe buyer), Gold Skulltula tokens (never swapped), `... Like Like Room` and similar region names.
+
+**The fix.** A Deku Baba keeps its kind in every map (`SOURCES.contains(..)` without the child-map condition). Measured over 20 seeds on the unfixed code: 28 Forest Temple and 35 adult Market Deku Babas changed kind; with the fix none do (2108 swaps over the same 20 seeds, none of a Deku Baba). The adult Market's Babas are not in the logic but are kept too (one rule, and they drop sticks and nuts like any other). Deku Babas can still be chosen as a replacement for another kind. No Kokiri Forest Baba changed in those 20 seeds on the unfixed code either (child Kokiri Forest is a peaceful map the randomizer skips; the adult ones were never picked), so the fix is also a guard for them.
+
+**Tested.** `cargo test -p ootrr-core difficulty::swap` with the game files (14 pass): `the_logic_names_only_known_enemy_sources` (the list above is exactly what the logic holds, and each kind is kept or outside the pool; a new enemy-named logic location fails it until it is handled), `no_enemy_the_logic_counts_on_changes_in_twenty_seeds`, and the existing game-file test now checks no Deku Baba changes in any map. Seed `game` now swaps 102 enemies in 15 maps (the Forest Temple drops out). Not played in the game; the tester plan checks both Forest Temple spots against an upstream build.
+
+## MR Drafts
+
+### Initial MR Draft
+**Title:** Improved Difficulty > Enemy randomizer Fix: keep the Deku Babas the logic counts on for sticks and nuts
+
+The item logic counts the Forest Temple's Deku Babas as a Deku Stick and Nut source, but the Enemy randomizer only kept Deku Babas on child maps, so it could swap them away. Deku Babas now keep their kind everywhere, and a test checks the logic's enemy-sourced locations against what the randomizer may change. Only changes seeds with the Enemy randomizer on.
+
+For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
