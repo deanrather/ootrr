@@ -1027,6 +1027,74 @@ mod tests {
         }
     }
 
+    fn live_sources(a: &Ainb, i: usize, seen: &mut BS<usize>, flags: &mut BS<String>) -> Result<(), String> {
+        if !seen.insert(i) || seen.len() > 32 {
+            return Ok(());
+        }
+        let n: &str = a.el_name(i);
+        if n == READ {
+            flags.insert(a.in_str(i, FLAG_IN).unwrap_or("").to_string());
+            return Ok(());
+        }
+        if !matches!(n, "OperateOR" | "OperateAND" | "OperateInvertBool") {
+            return Err(format!("element {i} {n} is not a live read or a plain logic gate"));
+        }
+        if let Some(g) = a.find_in(i, BOOL, "UpdateOnce") {
+            let x: crate::ainb::Input = a.input(BOOL, g).unwrap();
+            if x.src != -1 || x.val != vec![0, 0, 0, 0] {
+                return Err(format!("element {i} {n} updates once"));
+            }
+        }
+        for g in a.input_ids(i, BOOL) {
+            let x: crate::ainb::Input = a.input(BOOL, g).unwrap();
+            if a.s(x.name) == "UpdateOnce" {
+                continue;
+            }
+            let from: Vec<usize> = if x.src >= 0 {
+                vec![x.src as usize]
+            } else if x.src <= -100 {
+                let at: usize = (-100 - i32::from(x.src)) as usize;
+                (at..at + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).unwrap().0 as usize).collect()
+            } else {
+                Vec::new()
+            };
+            for f in from {
+                live_sources(a, f, seen, flags)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn each_room_opens_from_a_live_read_of_a_flag_the_fifth_item_sets() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let doors: [(&str, &str, &str, &str); 5] = [
+            ("Forest", "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb", SHUTTER, "LockPlusZ"),
+            ("Light", "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb", SHUTTER, "LockPlusZ"),
+            ("Well", "Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", SHUTTER, "LockPlusZ"),
+            ("GtgSlopes", "Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", SHUTTER, "LockMinusZ"),
+            ("IceBlock", "Logic/IceCavern_Level_Room_06_Prefab_ef28.logic.module.ainb", COUNTER_EL, VANISH),
+        ];
+        for (tag, path, el, input) in doors {
+            let r: &Room = room(tag).unwrap();
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let edited: Vec<u8> = if modules(r).unwrap().contains(&path) { module_bytes(&raw, r, path).unwrap() } else { raw };
+            let a: Ainb = Ainb::parse(&edited).unwrap();
+            let [i] = a.find_els(el)[..] else { panic!("{tag} one {el}") };
+            let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, input).unwrap()).unwrap();
+            assert!(x.src >= 0, "{tag} {input} is linked");
+            let mut seen: BS<usize> = BS::new();
+            let mut flags: BS<String> = BS::new();
+            live_sources(&a, x.src as usize, &mut seen, &mut flags).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            println!("{tag} {input}: every frame from {flags:?}, no latch, nothing saved");
+            assert!(flags.iter().any(|f| r.solved.contains(&f.as_str())), "{tag} reads a flag the fifth item sets");
+            for f in &flags {
+                assert!(r.solved.contains(&f.as_str()) || f.starts_with("GerudoTrainingGround_Room02_Passed_Side"), "{tag} {f}");
+            }
+        }
+    }
+
     #[test]
     fn every_edited_input_reads_an_output_the_game_publishes() {
         let Some(root) = root() else { return };
