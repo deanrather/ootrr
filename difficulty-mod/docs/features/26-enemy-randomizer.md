@@ -348,6 +348,7 @@ All offline, on commit ed1eba50 (code) with the game files. Nothing here was pla
 - **`cargo test --workspace`** (25 Nov, with the game files): 2387 passed, 0 failed, 9 ignored.
 - **Default output, byte for byte** (25 Nov, a release build of this branch, seed `cmp-1`, the default settings, each into an empty folder): identical to the parent branch's build (280 files). Against nightly dda8087, 2 files differ, both from the Navi warp fix this branch depends on: `Event/EventFlow/NaviHint.bfevfl.zs` and the resource size table. Any kind (seed `cmp-2`): identical to the parent branch's build (287 files).
 - **Build sweep** (25 Nov): 20 seeds with the option on (10 with the option alone, 10 with the time savers too), each `generate`, `build` and `flow-loads`: 20 of 20 passed. Each seed changed 9 to 15 gate enemies in 4 to 6 rooms (246 in all).
+- **After merging nightly ef40f76b** (26 Nov, merge commit efedfc94): `cargo test --workspace` with the game files 2396 passed, 0 failed, 9 ignored; filtered `difficulty settings gate_ enemy_rules` 476 passed; default output (the default settings, seed text `pr groups`) byte for byte identical to nightly ef40f76b's own build, 286 files.
 - `push_check.py --base origin/nightly`: see the handover log for the result on each commit.
 
 ### How to test it in the game
