@@ -1,6 +1,6 @@
 # Enemy randomizer
 
-Setting `enemy_randomizer` (number 150, was 138 before rc 19), a checkbox until 25 Nov, now a choice Off / Same ground / Any kind (see "Any kind" below), on the Difficulty page, Enemies section, after "More enemies". Default off. Code: `randomizer/core/src/difficulty/swap.rs`. Branch `feature/enemy-randomizer` from `playtest/next`, worktree `worktree enemyrando`. Exe: `<playtest folder>\enemyrando\ootrr.exe`. Version 2, built 20 Nov (after your v1 play) by an Opus agent with no game run (the user was playing). Load-test plan: `<playtest folder>\enemyrando\PLAN.md`.
+Setting `enemy_randomizer` (number 150, was 138 before rc 19), a checkbox until 25 Nov, now a choice Off / Same ground / Any kind / Any kind, with logic (see "Any kind" and "Any kind, with logic: stage 2" below), on the Difficulty page, Enemies section, after "More enemies". Default off. Code: `randomizer/core/src/difficulty/swap.rs`. Branch `feature/enemy-randomizer` from `playtest/next`, worktree `worktree enemyrando`. Exe: `<playtest folder>\enemyrando\ootrr.exe`. Version 2, built 20 Nov (after your v1 play) by an Opus agent with no game run (the user was playing). Load-test plan: `<playtest folder>\enemyrando\PLAN.md`.
 
 ## Request
 20 Nov: "new feature: enemy randomizer", like Ship of Harkinian's. The design is "Our design proposal" in `docs\research-soh.md`.
@@ -216,7 +216,8 @@ The report the test prints (`the_report_lists_every_changed_room_with_its_enemie
 - Stage 1 changes no logic rule. The seed generator does not read the setting at all: `every_built_in_preset_generates_the_same_seed_with_the_option_on` generates every built-in preset with the option off and with Any kind, two seeds each, and checks the placements, the entrances and the spoiler's playthrough spheres are identical (only the settings string differs). Since no enemy a door, chest, counter, group or logic event waits on changes (above), the playthrough never needs a kill the vanilla rule did not already cover.
 - The logic's enemy-named locations (Deku Baba sticks and nuts, Big Poe) are kept as before (`the_logic_names_only_known_enemy_sources`).
 
-### Stage 2 (kill rooms join the pool with per-seed rules): not built
+### Stage 2 (kill rooms join the pool with per-seed rules): not built on this branch
+Built since on `feature/enemy-randomizer-stage2`: see "Any kind, with logic: stage 2" below. What follows is the plan as it stood.
 What it needs, from `docs\research-enemy-randomizer-with-logic.md` and this branch's reading:
 1. **The generator has no game files.** Seeds are generated without the romfs (`generate_data` works from `Data` and settings); the swap runs at build time with them. A per-seed rule needs the swaps to be planned at generation time from a shipped catalog of enemy spots (identifiers only, like `pots_catalog.json`: map, hash, kind, room, class, who refers to it, gate id), refused at build if the romfs disagrees.
 2. **A hand map from each kill gate to the logic spots it unlocks.** Chests join through `data/locations.json` hashes (the research found 45), but doors are logic exits with no link to the game files: about 70 gates to map by hand once.
@@ -244,6 +245,122 @@ Build with Enemy randomizer "Any kind" only (plus `skip_intro`, `skip_cutscenes`
 - Kinds new to a dungeon in every room (per-map or per-room pack loading): every new kind has its pack, and Same ground's new kinds were seen loading in 16 maps (22 Nov), but no Any kind swap has been seen.
 - A walker on another class's spot (a Like Like where a Torch Slug stood): the mesh check says the floor and walls allow it; whether it paths and stays in the room is for the game.
 - Poes and Bubbles brought outdoors or down to walk-level spots, child Poes and red Bubbles with the sword alone (research section 7).
+
+## Any kind, with logic: stage 2 (25 Nov, branch `feature/enemy-randomizer-stage2`)
+
+### Request
+The user (25 Nov): "start stage 2 enemy rando". The upstream maintainer asked for an "Enemy randomizer with logic ... not just randomize enemies within a sub type" and named what he will test: "1: Make sure you can't soft lock a room/can Navi warp out. 2: Logic behind it as well." Stage 1 (Any kind, above) never changes an enemy that progress depends on. Stage 2 lets rooms that open when their enemies are beaten change kind too, with the item logic of that seed knowing what the player needs to kill what is now there.
+
+### Interpretation
+- A fourth value of the same setting (number 150): **Any kind, with logic** (`enemy_randomizer: "logic"`). It does what Any kind does and also changes the counted enemies of the kill rooms that were reviewed by hand. Off, Same ground and Any kind are untouched: their seeds and outputs are the same as before (tests below).
+- The seed generator has no game files, so the swap of a kill room is planned from data shipped with the randomizer: a catalog of every kill gate (`data/enemy_gates.json`, identifiers only, written from the game files by a test) and a reviewed table from gates to logic spots (`data/enemy_gate_rules.json`). The generator and the build both run the same plan function on the seed text, so the logic and the built files agree; the build refuses when the game files do not match the catalog.
+- Not played in the game. The investigator's probes (below) are the only game evidence, and they used the test-only force setting, not this option.
+
+### What the game showed (investigator, 25 Nov, test-only force build, not this option)
+From the investigation working notes (not in the repo); probes built with the test-only branch `test/enemy-rando-force`:
+- A gate enemy renamed in place (same hash, links and room index) is still counted, and the room opens when it dies. Seen for a counter room with a generic node (Forest Temple room 22, Floormaster made a Wolfos: locked in, the room's clear flag set 0.4 s after the kill, saving worked again) and for typed nodes plus a counter (Shadow Temple room 3, Keese made Stingers and a ReDead made a Stalfos: the shutter flag set in 0.6 s). The kills were bridge kills (life set to 0), which prove the room's wiring, not that a weapon can kill the kind.
+- The real danger is the reverse of a soft-lock: a replacement that never appears counts as dead and the room opens early (Shadow room 3 with the Keese made Wolfos: both were placed under the floor and never appeared; the shutter opened when the Stalfos alone died).
+- Not run: the Ice Cavern rooms; a typed node bound to a big walker standing on the floor.
+
+### How it works
+1. **The gate inventory** (`difficulty/gate_scan.rs`, `gate_data.rs`, `data/enemy_gates.json`). For every map, every logic group (`AiGroups` entry) that names a fighting enemy and something it drives (shutter, chest, counter, lock, switch...). Per gate: map, room, mechanism, whether the room has a door that locks (`IsDisableSaveAndWarp`), what it drives, the logic chest locations joined through the placement hashes of `data/locations.json`, and per enemy its hash, kind, whether the counter links to it, the node class it sits on in the room module (read from the module file's `InstanceName` properties) and the kinds it may become. The test `the_shipped_gate_catalog_matches_the_game` rebuilds the catalog from the game files and fails when the shipped file differs (`OOTRR_UPDATE_PINS=1` rewrites it).
+2. **The reviewed table** (`data/enemy_gate_rules.json`): per gate looked at, whether it may be swapped, the logic locations and exits it guards, the exits that lead into it when the room is a logic region of its own, and the evidence for the row.
+3. **The kill table** (`difficulty/gate_kills.rs`): per kind a logic helper under a new name (`kill_wolfos`...: the engine refuses a redefined helper), "is_adult or what a child needs". Also the never-list and the kept rooms, as data.
+4. **The plan** (`difficulty/gate_plan.rs`): for each reviewed counter gate, each counted enemy changes with chance 80 in 100 to one of its catalog options, drawn from `seed | enemy-randomizer-gates | map | hash`. One for one: a room's count never changes. At most one small enemy per room grows into a big kind.
+5. **The logic rewrite** (`slice/enemy_rules.rs`, called from `slice/generate.rs`): for each gate whose enemies changed, the helpers of the new kinds are ANDed onto every location and exit the gate guards, and onto the way in when the table has one. The helpers are only added to the logic when the option is on.
+6. **The build** (`difficulty/gate_swap.rs`): after the Any kind step, the planned placements are renamed in place: hash, links, name, physics id, room index and every event, game-data and drop key stay; the new kind's parameters come from a donor as in the other options; the height is the walk-mesh floor under the placement plus the new kind's own lift. No room module is changed. The build report lists every changed room with the kill terms the logic asks for.
+
+### The gate inventory (from the game files)
+130 groups: 39 belong to a boss or miniboss (never changed), 91 are ordinary kill gates in 35 maps.
+
+| Mechanism | Gates | In this version |
+|---|---|---|
+| Enemy counter, generic nodes | 27 | 19 reviewed, 7 open to swaps |
+| Enemy counter and typed nodes | 12 | unchanged (the probe of Shadow room 3 says typed nodes work for a flier and a walker; a big walker on a typed node is not seen yet) |
+| Typed nodes only | 25 | unchanged |
+| Generic nodes only (grotto chests and others) | 21 | unchanged (not reviewed) |
+| Other (Poe sisters, Wallmaster's own node, enemies not in the module) | 6 | unchanged |
+
+36 of the 91 have at least one chest joined to a logic location by its hash (43 chests); 17 are in a room with a locking door. The doors a gate opens are logic exits with no link to the game files: those are only mapped for the 7 open gates. **Covered: 7 of 91 gates. The other 84 keep their enemies.**
+
+The dungeons a child reaches first have nothing to open: the Deku Tree's only kill gate is the web room (a Skulltula on a typed node and two wall Skulltulas, which never change), and Dodongo's Cavern's are the two Lizalfos fights and the boss (minibosses and a boss). The first child gate is Jabu-Jabu room 9.
+
+### The 7 open gates and what they guard (`data/enemy_gate_rules.json`, evidence per row in the file)
+| Gate | Enemies | Guards | Way in gated |
+|---|---|---|---|
+| Fire Temple room 15 | 6 Torch Slugs | Fire Temple Flare Dancer Chest, Boss Key Chest, GS Boss Key Loop | yes: Fire Temple Lower -> Fire Temple Lower Locked Door (the room is the first room behind the loop door; the door named by the `fire_loop_door` flag stands in room 15) |
+| Forest Temple room 22 | Floormaster | Forest Temple Floormaster Chest | no (a side room of a larger region) |
+| Ice Cavern room 1 | 3 Freezards | exit Ice Cavern Beginning -> Spinning Scythe Room | not a locking room |
+| Ganon's Castle room 20 | 2 Dinolfos | Ganons Tower Boss Key Chest, exit Ganons Castle Tower -> Tower Below Boss | no |
+| Ganon's Castle room 22 | 2 Stalfos | the same | not a locking room |
+| Jabu-Jabu room 9 | 4 Stingers | Jabu Jabus Belly Boomerang Chest | no |
+| Shadow Temple room 21 | invisible Floormaster | Shadow Temple Invisible Floormaster Chest | no |
+
+Twelve more counter gates are in the table as kept, each with its reason: the Ice Cavern White Wolfos (it appears on the room's own event), the Forest Temple weak Stalfos (their own fight stage) and Poe sister, both Dead Hands, the Iron Knuckles on thrones (Ganon's Castle room 24, Spirit Temple rooms 11 and 24), Jabu-Jabu's timed Shabom room, the meadow gate Wolfos, the Spirit Temple Anubis rooms (the Anubis are on no node of the room module).
+
+With the floor, size, map and medium rules, the options per enemy are few: Ice Cavern room 1 and Ganon's Castle room 22 take up to six walkers and the green Bubble; Ganon's Castle room 20 Wolfos or Dodongo; Fire Temple room 15 a green Bubble for five slugs (the room is next to the entrance, where a swap keeps its ground class and never grows; one also a red Tektite); Jabu-Jabu room 9 a green Bubble for two of the four Stingers; the invisible Floormaster a red Tektite or green Bubble; the Forest Temple Floormaster has no option that stands in its room, so it never changes (6 of the 7 gates change in practice).
+
+### The kill table
+Adult: always true (the adult has the Master Sword in this logic). Child rule below. Every row is **from the research (unverified)**: the rule is the research table's, whose "immune to" column was read from the game's damage files; no test here reads the damage files, and no row was confirmed by a fight in the game. "Placed" kinds may be put into a kill room; the others are only the old kinds of the open gates, used to compare difficulty.
+
+| Kind | Helper | Child needs one of | Placed | Source |
+|---|---|---|---|---|
+| Wolfos | `kill_wolfos` | Kokiri Sword, Slingshot, Din's Fire | yes | research (unverified) |
+| ReDead | `kill_redead` | Kokiri Sword, Din's Fire | yes | research (unverified) |
+| Torch Slug | `kill_torch_slug` | Kokiri Sword, Bombs | yes | research (unverified) |
+| red Tektite | `kill_red_tektite` | Kokiri Sword, Slingshot, explosives | yes | research (unverified) |
+| green Bubble | `kill_green_bubble` | Kokiri Sword, Slingshot, Bombs | yes | research (unverified) |
+| Dodongo | `kill_dodongo` | Kokiri Sword, Slingshot, explosives | yes | research (unverified) |
+| Baby Dodongo | `kill_baby_dodongo` | Kokiri Sword, Slingshot, Boomerang, explosives | yes | research (unverified) |
+| Keese | `kill_keese` | Kokiri Sword, Slingshot, Boomerang, explosives | yes (only where a Keese stood; no open gate has one) | research (unverified) |
+| Like Like | `kill_like_like` | Kokiri Sword, Slingshot, Bombs, Din's Fire | no (never-list) | research (unverified) |
+| Stinger, Stalfos, Dinolfos, Floormaster, invisible Floormaster, Freezard | `kill_stinger` and so on | (old kinds only) | no | research (unverified) |
+
+Verified rows: 0. Unverified: 15. Deku Sticks never count (DECISIONS 20 Nov). Every placed kind is one the Kokiri Sword alone beats and that dies once and stays dead.
+
+**Never placed in a kill room** (`gate_kills::NEVER`, with the evidence): Floormaster of both kinds (the body cannot be hurt while split and it regrows from its hands: seen in the game, the room stayed shut), every Leever (cannot be hurt while burrowed: seen in feature 20), Wallmaster (carries Link to the entrance and is alive while gone), Anubis (fire only), TrickyDoor, FlyingPot and CrazyFloorTile (no death by losing life), Dead Hand and its hands, the Poe sisters, bosses and minibosses, Like Like (takes a shield or tunic the logic may need afterwards), Octorok, wall Skulltula. Anything without a floor under it is refused (next section). **Rooms kept whole** (`gate_kills::KEPT_ROOMS`): the Spirit Temple Armos step-switch room (its module reads `IsSleep`, which only an Armos node has) and the three Jabu-Jabu tentacle rooms (`IsWaitState`). "AlwaysRespawn" kinds are not on the list: they return only when the map loads again, and no placed kind is one.
+
+### Never opening early: the floor rule
+A replacement that falls out of the room counts as dead (the probe above). So a gate placement only gets an option when the walk mesh has a floor under it (within 1 unit above and 8 below the old kind's feet), and for a walker the new kind's own slope, ring and wall-clearance limits hold there; the new height is that floor plus the new kind's lift. No floor, no swap. `only_the_planned_gate_enemies_change_in_the_game_files_and_a_stale_plan_is_refused` builds 12 seeds on the game files and checks every changed gate enemy has a mesh floor exactly under its feet. In the game, the tester plan's "every expected enemy is listed" reading is the check. The probe mod that showed the bug (`shadow3-wolfos-stalfos`) was built with the force setting, which has no floor rule, and Shadow room 3 is a typed-node room this option does not change, so that mod cannot serve as this option's regression check.
+
+### 1. Soft-locks and the Navi trip out: the rule chosen
+- **Where the room is a logic region of its own, the way in asks for the kill items** (Fire Temple room 15: the exit into the region carries the kill terms, so the logic never sends a player in who cannot clear it).
+- **Where it is not** (Forest Temple room 22, Ganon's Castle room 20, Jabu-Jabu room 9, Shadow Temple room 21: side rooms of larger regions, the way in cannot be gated without closing the rest of the region), the kill terms go on what the room guards, and a player who walks in without them leaves with Return with Navi. With Return with Navi off there is no such escape, so then a replacement in such a room must be killable by everything that kills the room's own enemy (`gate_kills::covers`): the room is never harder to leave than in the unmodified game. No `when_not` was declared: a dependency is per setting, and greying out the whole Enemy randomizer when Return with Navi is off would also take Same ground and Any kind away from players who use them today. The build needs no refusal either: the option only narrows its own choices.
+- Rooms that do not lock (Ice Cavern room 1, Ganon's Castle room 22) can always be walked out of.
+- Return with Navi out of a locked room was seen in the game on this branch's parent (feature doc 75); out of a room with changed enemies it is in the tester plan, not yet run. Whether the Navi trip is offered in Ganon's tower rooms is not known from the files.
+
+### 2. Logic
+- With the option on the generator reads the setting: the plan's kill terms are in the world the fill and the playthrough use.
+- With it off, or at Same ground or Any kind, the generator takes exactly the old path (`generate::world_for` returns the old world when the mode is not `Logic`).
+
+### Tests (25 Nov, with the game files)
+All offline, on commit ed1eba50 (code) with the game files. Nothing here was played.
+- **Catalog** (`difficulty::gate_scan`): the shipped catalog equals a fresh scan of the game files; 130 groups (39 boss or miniboss; counter 27, counter and typed 12, typed 25, generic 21, other 6; 36 with a joined chest; 17 locking); every option has an actor pack and is a kill-table kind.
+- **Kill table** (`difficulty::gate_kills`, 3 tests): every placed kind is sword-only, in the randomizer's pool and not on the never-list; helper names are new (not in `LogicHelpers.json` or `shims.json`) and unique; `covers` (a Stinger room takes a red Tektite or a Keese, not a Wolfos).
+- **Plan** (`difficulty::gate_plan`, 4 tests): only counted enemies of reviewed counter gates change, one for one; deterministic per seed; about four in five change; at most one small enemy grows per room; a locking room without a gated way in and without Navi only takes kinds no harder than its own. Over 200 seeds, each with and without Return with Navi (400 plans): 4411 gate enemies changed in 6 of the 7 open rooms (the Forest Temple Floormaster has no option), into green Bubble 2209, red Tektite 552, Wolfos 512, Dodongo 432, Baby Dodongo 292, Torch Slug 272, ReDead 142; none on the never-list, none outside its catalog options, every changed room has kill terms.
+- **Build** (`difficulty::gate_swap`, 2 tests): 12 seeds on the game files, 127 gate enemies changed in 6 rooms: only the planned actors differ in each map file; hash, room, links, name and physics id kept; x and z kept; every one stands on a walk-mesh floor (found within 0.05 under its feet); a plan that names another kind or a missing placement is refused ("the game files do not match the gate catalog").
+- **Logic rewrite** (`slice::enemy_rules`, 11 tests): terms go onto locations, events and exits and nothing else; a missing or double name is refused; all 7 open gates find each of their 12 logic spots exactly once and the world builds; the Jabu-Jabu Boomerang Chest with a ReDead in room 9 is out of reach for a child without the Kokiri Sword and Din's Fire, in reach with either, and in reach without both in the unchanged world; the Fire Temple gate puts its term on three checks and the way in; 50 seeds: 257 changed rooms, each with its terms on every spot it guards.
+- **Seeds**: every built-in preset (default, easy, keysanity, full_shuffle, open_world), 50 seeds each with the option on: all 250 generate with a playthrough computed in the world that carries the kill rules; for default, keysanity and full_shuffle the placement was also replayed in a rebuilt world with the rules (150 seeds won; easy and open_world cannot be replayed by that helper, with or without the rules). 4 seeds per preset: off, Same ground and Any kind give identical placements, entrances and playthroughs. **In all 250 seeds the item placement with the option on equals the placement with it off**: the rules are in the logic (the chest test above), but every placed kind's rule is "adult, or the Kokiri Sword, or ...", and six of the seven open gates are in adult dungeons, so they did not bind. Only the settings string and the notes differ.
+- `cargo test -p ootrr-core -- difficulty settings`: 443 passed, 1 ignored (after one stale assertion on the choice list was updated). `python tools/audit.py randomizer` and `difficulty-mod`: FAIL 0, no new WARN.
+- **Not run:** `cargo test --workspace`; a default build compared byte for byte with the parent branch or nightly; `push_check.py`; a build sweep with `flow-loads`; no exe of this branch was built, so the tester plan's mods do not exist yet.
+
+### How to test it in the game
+Tester plan: `<playtest folder>\er2-logic\PLAN.md` (a draft: its mods are not built yet; not run). By hand: build with Enemy randomizer "Any kind, with logic" (plus `skip_intro`, `skip_cutscenes` all, `faster_chests`); the build report names each changed room. Go to one (Ice Cavern room 1 is the first room of the cavern), kill what stands there with the sword and check the way on opens; in a room that locks (Ganon's Castle tower, first fight) check Return with Navi takes you out with the enemies alive.
+
+### Requirements, line by line
+| Asked | Answer |
+|---|---|
+| The gate inventory as data, generated from the game files and `data/logic` in a test that fails when they disagree | Done: `data/enemy_gates.json` (130 groups), test `the_shipped_gate_catalog_matches_the_game`; chests joined by hash (43). |
+| The hand-mapped part in one reviewed table with evidence per row | Done for 19 counter gates (7 open, 12 kept): `data/enemy_gate_rules.json`. Not done: the other gates (72 of the 91 have no row). |
+| Start with the Deku Tree and Dodongo's Cavern | Not possible: their kill gates are a typed Skulltula room and miniboss fights (catalog rows above). Jabu-Jabu room 9 is the first child gate covered. |
+| The kill table in the logic's own words, each row marked | Done: 15 rows, all "from the research (unverified)". Changed: no row is "from the files", since no test reads the damage data. |
+| Unkillable, respawning or leaving kinds never placed in a gated room; the investigator's list | Done as data (`NEVER`, `KEPT_ROOMS`), tested over 200 seeds. |
+| A third value of the setting that may change gated rooms, counter rooms first, typed rooms unchanged, fits the room, count unchanged | Done (it is the fourth value: Off, Same ground, Any kind, Any kind with logic). Counter rooms only; one for one. |
+| The logic rewrite; seeds differ with the option on; identical with it off or at the stage 1 values | Done; numbers under Tests. |
+| Soft-lock rule decided and stated | Done (section 1 above): the way in is gated where the gate map allows it (1 gate), Navi elsewhere, and without Navi only kinds no harder than the room's own. Changed from the brief: no `when_not`. |
+| Tests | Under Tests, which also says what was not run. |
+| A build, test mods, a tester plan with a harness | Partly: the plan, its harness (`check_harness` 0 FAIL), the mod build script and three spot saves are written (`<playtest folder>\er2-logic\`). Not done: no exe of this branch was built, so the mods do not exist, the seed is not chosen and the harness selftest has not passed. Fights are hands-on. |
+| Proven offline / needs the game | Offline: everything under Tests. Needs the game: every room of the table with its new kinds (appear, stand, die, the room opens), each kill row, Navi out of a changed locked room. |
 
 ## MR Drafts
 
@@ -278,6 +395,26 @@ To know before merging:
 - The setting stays hidden on the settings page, as upstream set it (79463e77).
 - Kill rooms with per-seed logic rules (stage 2) are not in this MR.
 - Not yet seen in the game: a kind new to a map loading in every room it is placed in, and swapped walkers staying in their room. Not played by a person.
+
+For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### 3rd MR Draft
+**Title:** Improved Difficulty > Enemy randomizer Improvement: Any kind, with logic (kill rooms change too and the seed's logic knows what beats them)
+
+Base: `nightly`. A fourth value of the Enemy randomizer. It does what Any kind does, and the counted enemies of seven reviewed rooms that open when their enemies are beaten can change kind too (one for one, only kinds the Kokiri Sword alone beats, only where the walk mesh has a floor under them). The seed's logic then asks for what kills the new kinds on every check and way those rooms guard. Off, Same ground and Any kind generate the same seeds as before.
+
+Depends on the 2nd MR Draft above (Any kind) and its two dependencies (the Deku Baba fix; the Navi warp fix, which is the way out of a locked room).
+
+To know before merging:
+- Not played. The game evidence is an investigator's probes with a test-only build: a gate enemy renamed in place is still counted and its room opens when it dies; an enemy placed under the floor never appears and the room opens early, which is why a floor is required.
+- Covers 7 of the game's 91 ordinary kill gates (counter rooms with generic nodes that were reviewed by hand); the other 84 keep their enemies. The Deku Tree and Dodongo's Cavern have none that can change.
+- Every kill rule comes from research and is unverified in the game. Each is "adult, or the Kokiri Sword, or ...", so in 250 test seeds (50 per built-in preset) the item placement was the same as with the option off: the rules are in the logic but rarely bind.
+- Two new data files: `data/enemy_gates.json` (written from the game files by a test, identifiers only) and `data/enemy_gate_rules.json` (hand-made, with the evidence per row). A build refuses when the game files do not match the catalog.
+- `slice/generate.rs` builds its logic world through a new `world_for`, which returns exactly the old world unless the option is "logic".
+- A room that locks and is not a logic region of its own relies on Return with Navi as the way out; with Return with Navi off it only takes kinds no harder to kill than the room's own enemy.
+- The setting stays hidden on the settings page, as upstream set it.
 
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 
