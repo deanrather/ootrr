@@ -108,7 +108,7 @@ fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn silver_rooms(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::slice::silver::stage_rooms(rf, more, c.work, c.silver)
+    crate::slice::silver::stage_rooms(rf, more, c.work, c.seed)
 }
 
 fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

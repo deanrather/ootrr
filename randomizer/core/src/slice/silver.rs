@@ -47,6 +47,7 @@ pub struct Room {
     pub solved: &'static [&'static str],
     pub spare: [&'static str; 4],
     pub logic: &'static str,
+    pub cut: &'static [&'static str],
 }
 
 pub const ROOMS: [Room; 5] = [
@@ -65,6 +66,7 @@ pub const ROOMS: [Room; 5] = [
         solved: &["InsideGanonCastle_Dungeon_Room03_SilverRupee"],
         spare: ["HavePlayedEvent.Dm_StaffCredit_0021", "HavePlayedEvent.Test_Npc_Hylia_063_D_N", "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_T", "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_N"],
         logic: "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb",
+        cut: &["InsideGanonCastle_Dungeon_Room03_SilverRupee"],
     },
     Room {
         tag: "Light",
@@ -81,6 +83,7 @@ pub const ROOMS: [Room; 5] = [
         solved: &["InsideGanonCastle_Dungeon_Room14_SilverRupee"],
         spare: ["HavePlayedEvent.Test_Npc_Hylia_049_Adult_D_T", "HavePlayedEvent.Test_DofCheck", "HavePlayedEvent.Test_DofCheck2", "HavePlayedEvent.Test_GhostPicture"],
         logic: "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb",
+        cut: &["InsideGanonCastle_Dungeon_Room14_SilverRupee"],
     },
     Room {
         tag: "IceBlock",
@@ -97,6 +100,7 @@ pub const ROOMS: [Room; 5] = [
         solved: &["IceCavern_Room06_SilverRupeeGet", "IceCavern_Room06_Unlocked"],
         spare: ["HavePlayedEvent.Test_Weather", "HavePlayedEvent.Test_PlayOcarinaSequence", "HavePlayedEvent.Test_PhantomGanonEvent", "HavePlayedEvent.Test_Dm_FinalBattle_0000"],
         logic: "Logic/IceCavern_Level_Room_06_Prefab_ef28.logic.module.ainb",
+        cut: &["IceCavern_Room06_SilverRupeeGet"],
     },
     Room {
         tag: "Well",
@@ -113,6 +117,7 @@ pub const ROOMS: [Room; 5] = [
         solved: &["BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll", "BottomOfTheWell_Level_Room_09_A_Clear"],
         spare: ["HavePlayedEvent.Test_HidingHoleCoverDisappearStrom_Disappear", "HavePlayedEvent.CuccoTest", "HavePlayedEvent.EventAddTest", "HavePlayedEvent.EventWarpTest"],
         logic: "Logic/BottomOfTheWell_Level_Room_10_Prefab_e580.logic.module.ainb",
+        cut: &["BottomOfTheWell_Level_Room_09_A_Clear"],
     },
     Room {
         tag: "GtgSlopes",
@@ -129,6 +134,7 @@ pub const ROOMS: [Room; 5] = [
         solved: &["GerudoTrainingGround_Dungeon_Room02_SilverRupee"],
         spare: ["HavePlayedEvent.FlowchartTest", "HavePlayedEvent.MovieTest", "HavePlayedEvent.WellEventAdd", "HavePlayedEvent.Test_Npc_Hylia_063_D_T"],
         logic: "Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb",
+        cut: &["GerudoTrainingGround_Dungeon_Room02_SilverRupee"],
     },
 ];
 
@@ -447,7 +453,7 @@ pub fn setters(a: &Ainb, flag: &str) -> Vec<usize> {
 
 pub fn cut(a: &mut Ainb, r: &Room) -> Res<usize> {
     let mut n: usize = 0;
-    for f in r.solved {
+    for f in r.cut {
         let hits: Vec<usize> = setters(a, f);
         let [i] = hits.as_slice() else {
             return Err(E::Msg(format!("silver: {} should set {f} from one linked trigger, found {}", r.logic, hits.len())));
@@ -471,8 +477,12 @@ pub fn room_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage_rooms(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, used: &BS<&'static str>) -> Res<()> {
-    for tag in used {
+pub fn swapped(seed: &SeedFile) -> BS<&'static str> {
+    seed.placements.iter().filter(|(_, i)| !is_item(i)).filter_map(|(l, _)| spot(l).map(|(r, _)| r.tag)).collect()
+}
+
+pub fn stage_rooms(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, seed: &SeedFile) -> Res<()> {
+    for tag in &swapped(seed) {
         let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
         crate::staging::edit_staged(rf, more, work, r.logic, false, |raw: &[u8]| room_bytes(raw, r))?;
     }
@@ -944,7 +954,7 @@ mod tests {
             let p: PB = room.logic.split('/').fold(romfs.clone(), |a, s| a.join(s));
             let a: Ainb = Ainb::parse(&std::fs::read(&p).unwrap()).unwrap();
             for f in room.solved {
-                assert!(setters(&a, f).is_empty(), "{} {f}", room.tag);
+                assert_eq!(setters(&a, f).is_empty(), room.cut.contains(f), "{} {f}", room.tag);
             }
         }
         let _ = std::fs::remove_dir_all(&load);
@@ -966,33 +976,34 @@ mod tests {
     }
 
     #[test]
-    fn the_cut_unlinks_only_the_triggers_of_the_solved_flags() {
+    fn the_cut_unlinks_only_the_triggers_of_the_cut_flags() {
         use crate::ainb::tests::{node, synth};
-        let f = |v: bool| u32::from(v).to_le_bytes().to_vec();
+        let f = |v: bool| -> Vec<u8> { u32::from(v).to_le_bytes().to_vec() };
         for r in &ROOMS {
             let mut a: Ainb = synth();
             let src: usize = node(&mut a, "ActorLogicRupeeCounter", 0, &[]);
             let mut sets: Vec<usize> = Vec::new();
-            for flag in r.solved.iter().chain(["SomeOtherRoom_Clear"].iter()) {
+            for flag in r.cut.iter().chain(r.solved.iter().filter(|x| !r.cut.contains(x))).chain(["SomeOtherRoom_Clear"].iter()) {
                 let name: Vec<u8> = a.pool.add(flag).to_le_bytes().to_vec();
                 let i: usize = node(&mut a, SETTER, 0, &[(BOOL, DRIVE, f(false)), (3, FLAG_IN, name)]);
                 linked(&mut a, i, DRIVE, src);
                 sets.push(i);
             }
-            let read: Vec<u8> = a.pool.add(r.solved[0]).to_le_bytes().to_vec();
+            let read: Vec<u8> = a.pool.add(r.cut[0]).to_le_bytes().to_vec();
             node(&mut a, "HoldGameDataGetBoolSimple", 0, &[(3, FLAG_IN, read)]);
             assert!(crate::ainb::audit(&a).is_empty(), "{}", r.tag);
             for flag in r.solved {
                 assert_eq!(setters(&a, flag).len(), 1, "{}", r.tag);
             }
+            assert!(r.cut.iter().all(|x| r.solved.contains(x)), "{}", r.tag);
             let raw: Vec<u8> = a.write().unwrap();
             let out: Vec<u8> = room_bytes(&raw, r).unwrap();
             let b: Ainb = Ainb::parse(&out).unwrap();
             for (j, i) in sets.iter().enumerate() {
-                let kept: bool = j == r.solved.len();
+                let kept: bool = j >= r.cut.len();
                 assert_eq!(src_of(&b, *i, BOOL, DRIVE) != -1, kept, "{} {j}", r.tag);
                 assert_eq!(b.params[*i].group(0).len(), kept as usize, "{} {j}", r.tag);
-                let x = b.input(BOOL, b.find_in(*i, BOOL, DRIVE).unwrap()).unwrap();
+                let x: crate::ainb::Input = b.input(BOOL, b.find_in(*i, BOOL, DRIVE).unwrap()).unwrap();
                 if !kept {
                     assert_eq!(x.val, f(false), "{} {j}", r.tag);
                 }
@@ -1003,13 +1014,13 @@ mod tests {
     }
 
     #[test]
-    fn each_room_module_loses_only_the_triggers_of_its_solved_flags() {
+    fn each_room_module_loses_only_the_triggers_of_its_cut_flags() {
         let Some(root) = root() else { return };
         let rf: Romfs = Romfs::open(&root).unwrap();
         for r in &ROOMS {
             let raw: Vec<u8> = rf.read(r.logic).unwrap();
             let a: Ainb = Ainb::parse(&raw).unwrap();
-            let before: Vec<usize> = r.solved.iter().map(|f| setters(&a, f)).inspect(|h| assert_eq!(h.len(), 1, "{}", r.tag)).map(|h| h[0]).collect();
+            let before: Vec<usize> = r.cut.iter().map(|f| setters(&a, f)).inspect(|h| assert_eq!(h.len(), 1, "{}", r.tag)).map(|h| h[0]).collect();
             let readers: usize = a.find_els("HoldGameDataGetBoolSimple").into_iter().filter(|&i| r.solved.contains(&a.in_str(i, FLAG_IN).unwrap_or(""))).count();
             assert!(readers > 0, "{} reads its flag", r.tag);
             let out: Vec<u8> = room_bytes(&raw, r).unwrap();
@@ -1020,7 +1031,7 @@ mod tests {
                 assert_eq!(a.el_name(i), b.el_name(i), "{} {i}", r.tag);
                 for k in 0..6 {
                     for g in a.input_ids(i, k) {
-                        let (x, y) = (a.input(k, g).unwrap(), b.input(k, g).unwrap());
+                        let (x, y): (crate::ainb::Input, crate::ainb::Input) = (a.input(k, g).unwrap(), b.input(k, g).unwrap());
                         if before.contains(&i) && k == BOOL && a.s(x.name) == DRIVE {
                             assert_eq!((y.src, y.val.clone()), (-1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
                         } else {
@@ -1030,9 +1041,19 @@ mod tests {
                 }
             }
             for f in r.solved {
-                assert!(setters(&b, f).is_empty(), "{} {f}", r.tag);
+                assert_eq!(setters(&b, f).is_empty(), r.cut.contains(f), "{} {f}", r.tag);
             }
             assert_eq!(b.find_els("HoldGameDataGetBoolSimple").into_iter().filter(|&i| r.solved.contains(&b.in_str(i, FLAG_IN).unwrap_or(""))).count(), readers, "{}", r.tag);
+            for i in b.find_els("ActorLogicEventRequestActor") {
+                let Some(g) = b.find_in(i, BOOL, "Logic_Delete") else { continue };
+                let src: i16 = b.input(BOOL, g).unwrap().src;
+                if src < 0 {
+                    continue;
+                }
+                let Some(flag) = b.in_str(src as usize, FLAG_IN) else { continue };
+                assert!(!r.cut.contains(&flag), "{} the unlock request of {} is deleted by a cut flag", r.tag, b.el_name(i));
+                assert_eq!(setters(&b, flag).len(), 1, "{} {flag} deletes an event request and keeps its setter", r.tag);
+            }
             assert!(room_bytes(&out, r).is_err(), "{}", r.tag);
         }
     }
@@ -1069,6 +1090,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_room_cut_follows_the_swapped_spots_not_the_routed_chests() {
+        let mut pl: BM<String, String> = BM::new();
+        pl.insert(ROOMS[2].spots[0].0.to_string(), "Rupees (5)".to_string());
+        pl.insert(ROOMS[3].spots[4].0.to_string(), "Rupee (1)".to_string());
+        pl.insert("Kokiri Forest Mido Top Left Chest".to_string(), ROOMS[0].item.to_string());
+        pl.insert("Kokiri Forest Mido Top Right Chest".to_string(), ROOMS[1].item.to_string());
+        let seed: SeedFile = SeedFile::new("silver cut", &with(true), "oot", pl).unwrap();
+        assert_eq!(swapped(&seed), BS::from([ROOMS[2].tag, ROOMS[3].tag]));
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let work: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_cut_work");
+        let mut more: Vec<Out> = Vec::new();
+        stage_rooms(&mut rf, &mut more, &work, &seed).unwrap();
+        let paths: BS<&str> = more.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths, BS::from([ROOMS[2].logic, ROOMS[3].logic]));
     }
 
     #[test]
