@@ -50,13 +50,15 @@ pub fn list(d: &Data) -> Vec<String> {
 
 /// Folders a build reads whole: it lists them, or picks files in them by names that come
 /// from the seed or the data files (actor packs, event flows, map and language files).
-pub const TREES: [&str; 12] = [
+pub const TREES: [&str; 14] = [
     "Banc",
     "Event/EventFlow",
     "GameData",
     "Logic",
     "Mals",
     "Pack",
+    "Phive/NavMesh",
+    "Phive/StitchedNavMesh",
     "RSDB",
     "Sequence",
     "SLink2",
@@ -69,7 +71,7 @@ pub const TREES: [&str; 12] = [
 pub const SOUND: &str = "Sound/Resource";
 
 /// The part of the game a build reads: the files in `files` and everything under the
-/// folders in `trees`. Used to unpack only that part of a .nup or .nx (about 300 MB, or
+/// folders in `trees`. Used to unpack only that part of a .nup or .nx (about 335 MB, or
 /// about 2.3 GB with music or sound effect shuffle) instead of the whole 25 GB game.
 pub struct Unpack {
     pub files: BS<String>,
@@ -127,6 +129,39 @@ mod tests {
         assert!(u.wants("Pack/Actor/Anything.pack.zs") && u.wants("Banc/X/y.zs"));
         assert!(!u.wants("Packed/x") && !u.wants("Pack") && !u.wants("Sound/Resource/Stream/SE_A.bwav"));
         assert!(unpack(&d, true).wants("Sound/Resource/Stream/SE_A.bwav"));
+    }
+
+    fn files_under(root: &P, rel: &str, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(rel.split('/').fold(root.to_path_buf(), |a, s| a.join(s))) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let r: String = format!("{rel}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                files_under(root, &r, out);
+            } else {
+                out.push(r);
+            }
+        }
+    }
+
+    #[test]
+    fn every_navmesh_file_the_ground_reader_opens_is_unpacked() {
+        let d: Data = Data::load().unwrap();
+        let u: Unpack = unpack(&d, false);
+        use crate::difficulty::ground::{DIRS, NAV_DIR, NAV_EXT, STITCHED_DIR};
+        assert!(DIRS.iter().all(|x| TREES.contains(x)));
+        assert!(u.wants(&format!("{NAV_DIR}/Field{NAV_EXT}")) && u.wants(&format!("{STITCHED_DIR}/Field/tile.bphnm.zs")));
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let mut all: Vec<String> = Vec::new();
+        for x in DIRS {
+            files_under(&root, x, &mut all);
+        }
+        eprintln!("{} navmesh files", all.len());
+        assert!(all.len() > 100);
+        assert!(all.iter().all(|f| u.wants(f)), "{:?}", all.iter().find(|f| !u.wants(f)));
     }
 
     #[test]
