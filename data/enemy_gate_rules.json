@@ -1,0 +1,192 @@
+{
+  "format": 1,
+  "note": "Hand-made and reviewed: one row per kill gate that was looked at. swap: the Enemy randomizer's logic option may change this gate's counted enemies. locations (logic locations and events) and exits ([region, exit]) are what the gate guards; entries are the logic exits that lead into a room that is a region of its own. evidence says how each row was read from the game files and data/logic.",
+  "rules": [
+    {
+      "id": "FireTemple/FireTemple_Level_Room_15_Prefab_e334",
+      "swap": true,
+      "locations": [
+        "Fire Temple Flare Dancer Chest",
+        "Fire Temple Boss Key Chest",
+        "Fire Temple GS Boss Key Loop"
+      ],
+      "exits": [],
+      "entries": [
+        [
+          "Fire Temple Lower",
+          "Fire Temple Lower Locked Door"
+        ]
+      ],
+      "evidence": "Room 15, six counted Torch Slugs, the counter opens the room's shutter. The room's other door is the chain-locked loop door (the placement the fire_loop_door flag names, in room 15), so the room is the first room of the logic region Fire Temple Lower Locked Door and everything in that region lies behind the shutter. The way in is that region's only entrance."
+    },
+    {
+      "id": "ForestTemple/ForestTemple_Level_Room_18_Prefab_d8e6",
+      "swap": true,
+      "locations": [
+        "Forest Temple Floormaster Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 22, one counted Floormaster; the group holds the counter, the room's shutter and the chest that appears (joined to the logic location by its placement hash). The room is a side room of the region Forest Temple Outside Upper Ledge, not a region of its own."
+    },
+    {
+      "id": "IceCavern/IceCavern_Level_Room_01_Prefab_38f7",
+      "swap": true,
+      "locations": [],
+      "exits": [
+        [
+          "Ice Cavern Beginning",
+          "Ice Cavern Spinning Scythe Room"
+        ]
+      ],
+      "entries": [],
+      "evidence": "Room 1, three counted Freezards; the logic's exit from Ice Cavern Beginning to the Spinning Scythe Room is the Freezard rule (the World file's comment on that exit)."
+    },
+    {
+      "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed",
+      "swap": true,
+      "locations": [
+        "Ganons Tower Boss Key Chest"
+      ],
+      "exits": [
+        [
+          "Ganons Castle Tower",
+          "Ganons Castle Tower Below Boss"
+        ]
+      ],
+      "entries": [],
+      "evidence": "Room 20, two counted Dinolfos, the first fight of the tower climb; the counter opens the shutter to the next floor. The Boss Key chest (room 24) and the way to the top lie above it. The tower's logic region starts below this room, so the room is not a region of its own."
+    },
+    {
+      "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
+      "swap": true,
+      "locations": [
+        "Ganons Tower Boss Key Chest"
+      ],
+      "exits": [
+        [
+          "Ganons Castle Tower",
+          "Ganons Castle Tower Below Boss"
+        ]
+      ],
+      "entries": [],
+      "evidence": "Room 22, two counted Stalfos, the second fight of the tower climb; as room 20."
+    },
+    {
+      "id": "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab",
+      "swap": true,
+      "locations": [
+        "Jabu Jabus Belly Boomerang Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 9, four counted Stingers; the group holds the counter, the room's shutters and the chest that appears (joined to the logic location by its placement hash). The room is part of the region Jabu Jabus Belly Main."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_L_Prefab_96ae",
+      "swap": true,
+      "locations": [
+        "Shadow Temple Invisible Floormaster Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 21, one counted invisible Floormaster; the group holds the counter, the shutter and the chest that appears (joined by its placement hash). The room is part of the region Shadow Temple Beyond Boat."
+    },
+    {
+      "id": "IceCavern/IceCavern_Level_Room_04_Prefab_2b51",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 10, the White Wolfos: it appears on the room's own event (flag IceCavern_Room04_WhiteWolfos_Appear), so whether another kind appears the same way is for the game. Guards Ice Cavern Iron Boots Chest, Sheik in Ice Cavern and the event Water Temple Gate Open."
+    },
+    {
+      "id": "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 4, two weak Stalfos that have a fight stage of their own (StalfosWeakStage); kept. Guards Forest Temple First Stalfos Chest."
+    },
+    {
+      "id": "ForestTemple/ForestTemple_Level_Room_13_Prefab_48cb",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 18, a Poe sister: a miniboss with her own flags; never changed."
+    },
+    {
+      "id": "BottomOfTheWell/BottomOfTheWell_Level_Room_06_Prefab_9f8c",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Dead Hand and its hands: several parts, appears from the ground, sets the Lens of Truth flags; never changed."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B1F_D_Prefab_8ce8",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Dead Hand and its hands; never changed."
+    },
+    {
+      "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 24, the black and white Iron Knuckles on thrones (chair flags in the room module); kept."
+    },
+    {
+      "id": "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 12, nine respawning Shaboms in the timed room; kept."
+    },
+    {
+      "id": "SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "The meadow gate Wolfos, outdoors; one of the kinds the randomizer keeps by map (swap::KEEP)."
+    },
+    {
+      "id": "SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "Three Anubis that are not on any node of the room module, and a Beamos; kept until the game shows what the counter needs."
+    },
+    {
+      "id": "SpiritTemple/SpiritTemple_Level_Room_04_03_Prefab_cba7",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "An Anubis that is not on any node of the room module; kept."
+    },
+    {
+      "id": "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "A silver Iron Knuckle on a throne (chair and pillar flags); kept."
+    },
+    {
+      "id": "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c",
+      "swap": false,
+      "locations": [],
+      "exits": [],
+      "entries": [],
+      "evidence": "A silver Iron Knuckle on a throne (chair and pillar flags); kept."
+    }
+  ]
+}
