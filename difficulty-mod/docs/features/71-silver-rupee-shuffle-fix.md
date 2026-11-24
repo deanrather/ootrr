@@ -77,7 +77,20 @@ Harness: a packed session plan (`tools/sessionlib.py`) with three mods built wit
 4. Fix: open the five Silver Rupee chests (Center Skulltula, Compass, Front Left Fake Wall, Right Bottom Fake Wall and Fire Keese chests): the counting flags `HavePlayedEvent.Test_HidingHoleCoverDisappearStrom_Disappear`, `CuccoTest`, `EventAddTest`, `EventWarpTest` turn on one per chest; the fifth turns `Clear` on. Go back to the door: Open is offered and the door opens; no camera on the way. Leave and come back: nothing plays.
 5. The same in the Forest Trial (adult, flag `InsideGanonCastle_Dungeon_Room03_SilverRupee`, door at 45.16 102.90 58.11) and the GTG slopes room from both doors (flag `GerudoTrainingGround_Dungeon_Room02_SilverRupee`; no shutter: after the fifth item the room counts as cleared). The Light Trial and the Ice Cavern push block room: enter once on the fix build (load test).
 
-Played so far: only the investigator's runs above (upstream and the first fix). This version is not played yet.
+## Played in the game (25 Nov, by script, build 025)
+
+A tester ran the packed session plan against three mods: bug (upstream nightly, shuffle on), fix (this branch, shuffle on) and control (this branch, shuffle off). 32 of 40 tests PASS, 8 INVALID from faults in the test script (not the fix), 0 FAIL. Seen:
+
+- **The bug, reproduced in five rooms.** On the unfixed nightly build the room's open flag reads 1 on arrival and the unlock event is requested, in the Bottom of the Well, Forest Trial, Light Trial, Ice Cavern and Gerudo Training Ground (GTG) side A.
+- **The fix, same five rooms.** The flag reads 0 on arrival and on a second visit, with no unlock request and no counter.
+- **The shutter's lock input** (`LockPlusZ`) reads 1 (locked) on the fix after arrival and 0 on the unfixed build, in the Well and Forest Trial; on the fix it reads 0 once the room's flags are set.
+- **Honest pickups.** Collecting the five rupees in the Well and Forest Trial leaves the room shut on the fix (flag 0) and opens it with the shuffle off (control, flag 1).
+- **Chests (Well).** The four counting flags fill one per Silver Rupee chest and the fifth chest sets the room open. The game kept running after the fifth Well chest (three runs).
+- **Control.** With the shuffle off the rooms behave as the normal game everywhere.
+
+Not played (test-script faults, not seen failing): GTG side B arrival; the Forest Trial and GTG chest counting; one GTG rupee spot. Not played: the door physically opening with A; the Light Trial and Ice Cavern after the fifth item. Human-only: the HUD. The camera-scene change below is by design, not a test result.
+
+Results are kept in the tester's run log and ledger for this branch.
 
 ## Notes for the next feature
 
@@ -91,7 +104,7 @@ Played so far: only the investigator's runs above (upstream and the first fix). 
 ### Initial MR Draft
 **Title:** Improved Dungeons > Silver Rupees Fix: rooms no longer open on arrival
 
-With silver rupees shuffled, each room's silver rupee counter still pointed at the five spots, now plain rupees, so it reported "all collected" as soon as Link arrived: the door opened (and its unlock camera played) before any Silver Rupee item was found (issue #77, reproduced in the game in the Bottom of the Well and the Forest Trial). The counters lose those links and remove themselves, and the room logic no longer lets a counter set the room's flag or start the unlock scene; only the fifth Silver Rupee item opens the room. Data edits only, nothing changes with the setting off: outside the new `slice/silver_rooms.rs` the only hunks are one late stage in `slice/stages.rs` and one module line in `slice.rs`, which write nothing when no silver rupee spot is placed (default output checked byte for byte against nightly).
+With silver rupees shuffled, each room's silver rupee counter still pointed at the five spots, now plain rupees, so it reported "all collected" as soon as Link arrived: the door opened (and its unlock camera played) before any Silver Rupee item was found (issue #77, reproduced in the game in the Bottom of the Well and the Forest Trial). The counters lose those links and remove themselves, and the room logic no longer lets a counter set the room's flag or start the unlock scene; only the fifth Silver Rupee item opens the room. Two things go beyond the bare bug and were accepted: with the shuffle on, the "door unlocked" camera scene no longer plays (the door opens without it after the fifth item); and a save made on an affected build where a room already opened keeps that room open (no repair). Played by script on the Well, Forest Trial, Light Trial, Ice Cavern and GTG side A (arrival, revisit, rupee pickups, Well chests); not played: GTG side B, the Forest Trial and GTG chest counting, the door opening with A, the Light Trial and Ice Cavern after the fifth item; the HUD is human-only. Fixes #77. Includes #120 and #121 (nightly's own test fixes) so CI passes; those lines drop out of this diff once they merge. Data edits only, nothing changes with the setting off: outside the new `slice/silver_rooms.rs` the only hunks are one late stage in `slice/stages.rs` and one module line in `slice.rs`, which write nothing when no silver rupee spot is placed (default output checked byte for byte against nightly).
 
 For details about implementation and testing, see difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md.
 
