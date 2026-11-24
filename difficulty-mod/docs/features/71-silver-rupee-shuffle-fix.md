@@ -49,7 +49,7 @@ Shuffle off: the stage does nothing (no spot is placed), so the build is unchang
 - `a_build_without_the_shuffle_writes_no_room_module`: a build with the setting off writes none of the five modules.
 - The existing default-seed, settings-string and setting tests still pass.
 
-Also `cargo test -p ootrr-core settings`, `difficulty` and `cargo test --workspace`. Shuffle off is byte-identical to upstream `main` (c139d4e): with the default settings and with a time-saver preset (`skip_intro`, `skip_cutscenes` all, `faster_chests`, `starting_hearts` 20), the same seed text gives the same `.ootrr` file and the same built mod (256 files, `diff -r` empty).
+Also `cargo test -p ootrr-core settings`, `difficulty` and `cargo test --workspace`. Final run (24 Nov): `silver` 16 passed; workspace all pass (ootrr-core 1614 passed, 6 ignored; the other crates 15, 51, 248, 77, 1, 1 and 235). Shuffle off is byte-identical to upstream `main` (c139d4e): with the default settings and with a time-saver preset (`skip_intro`, `skip_cutscenes` all, `faster_chests`, `starting_hearts` 20), the same seed text gives the same `.ootrr` file and the same built mod (256 files, `diff -r` empty).
 
 ## How to test in the game
 
