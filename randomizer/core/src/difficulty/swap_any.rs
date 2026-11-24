@@ -1,0 +1,568 @@
+use std::collections::HashMap as Map;
+use std::collections::HashSet as Set;
+
+use crate::byml::Node;
+use crate::difficulty::extras::{gyaml, pos, room};
+use crate::difficulty::ground::Ground;
+use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
+use crate::difficulty::swap::{self, Guard, Pool};
+use crate::placement::hash_of;
+use crate::rng::Rng;
+
+pub const SALT: &str = "enemy-randomizer-any";
+pub const LOCK_KEY: &str = "IsDisableSaveAndWarp";
+pub const LOCK_REACH: f32 = 30.0;
+pub const LAVA: &[&str] = &["FireTemple", "DeathMountainCrater"];
+pub const FLOOR_BAND: f32 = 1.0;
+pub const BIG_CLEAR: f32 = 4.0;
+pub const NO_NEW: &[(&str, &str)] = &[("SpiritTemple", "Enemy_LikeLike"), ("InsideGanonCastle", "Enemy_LikeLike")];
+pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in the Fire Temple or Death Mountain Crater; ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
+
+#[derive(Clone, Debug, Default)]
+pub struct Site<'a> {
+    pub ground: Option<&'a Ground>,
+    pub arrivals: Vec<[f32; 3]>,
+    pub bigs: Vec<[f32; 3]>,
+    pub locked: Set<i32>,
+    pub locks: Vec<[f32; 3]>,
+    pub lava: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    pub y: Option<f32>,
+    pub big: bool,
+}
+
+pub fn rank(c: Class) -> Option<u8> {
+    match c {
+        Class::Flat => Some(0),
+        Class::Gentle => Some(1),
+        Class::Any => Some(2),
+        _ => None,
+    }
+}
+
+pub fn arrival(a: &Node) -> Option<[f32; 3]> {
+    let n: &str = gyaml(a);
+    let p: [f32; 3] = pos(a)?;
+    if p[0].abs() < 0.01 && p[2].abs() < 0.01 {
+        return None;
+    }
+    let named: bool = n == horde::ARRIVAL_ANCHOR && a.get("Name").and_then(|v| v.as_str()).is_some_and(|t| horde::ARRIVAL_NAMES.iter().any(|x| t.starts_with(x)));
+    if horde::ARRIVALS.contains(&n) || named { Some(p) } else { None }
+}
+
+pub fn locking(a: &Node) -> bool {
+    a.get("Dynamic").and_then(|d| d.get(LOCK_KEY)) == Some(&Node::Bool(true))
+}
+
+pub fn site<'a>(map: &str, acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
+    let mut s: Site = Site { ground, lava: LAVA.iter().any(|m| map.starts_with(m)), ..Site::default() };
+    for a in acts {
+        if let Some(p) = arrival(a) {
+            s.arrivals.push(p);
+        }
+        if horde::big(gyaml(a))
+            && let Some(p) = pos(a)
+        {
+            s.bigs.push(p);
+        }
+        if locking(a) {
+            match (room(a), pos(a)) {
+                (Some(r), _) => {
+                    s.locked.insert(r);
+                }
+                (None, Some(p)) => s.locks.push(p),
+                _ => {}
+            }
+        }
+    }
+    s
+}
+
+fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2])
+}
+
+impl Site<'_> {
+    pub fn shut(&self, a: &Node, g: &Guard) -> bool {
+        let Some(p) = pos(a) else {
+            return true;
+        };
+        let r: Option<i32> = room(a);
+        let counted: bool = match r {
+            Some(r) if g.dungeon => g.counted.contains(&r),
+            _ => g.counters.iter().any(|c| flat(*c, p) < swap::COUNTED_REACH),
+        };
+        counted || r.is_some_and(|r| self.locked.contains(&r)) || self.locks.iter().any(|l| flat(*l, p) < LOCK_REACH)
+    }
+
+    pub fn calm(&self, p: [f32; 3]) -> bool {
+        horde::nearest_arrival(&self.arrivals, p) < horde::SAFE_WIDE
+    }
+
+    pub fn floor(&self, p: [f32; 3], from: &Kind, dungeon: bool) -> Option<(f32, u32)> {
+        let g: &Ground = self.ground?;
+        g.floor_near(p[0], p[1] - lift_of(from, dungeon), p[2], FLOOR_BAND, FLOOR_BAND)
+    }
+
+    pub fn stands(&self, at: [f32; 3], face: u32, to: &Kind) -> bool {
+        let Some(g) = self.ground else {
+            return false;
+        };
+        let (slope, ring, clear): (f32, f32, f32) = limits(to.class);
+        let need: f32 = if horde::big(to.gyaml) { clear.max(BIG_CLEAR) } else { clear };
+        g.faces.get(face as usize).is_some_and(|f| f.slope <= slope) && g.clear(at) >= need && g.steep(at, ring).is_some_and(|s| s <= slope)
+    }
+
+    pub fn crowded(&self, p: [f32; 3], placed: &[[f32; 3]]) -> bool {
+        self.bigs.iter().chain(placed.iter()).any(|b| flat(*b, p) < horde::BIG_GAP)
+    }
+
+    pub fn fit(&self, a: &Node, from: &Kind, to: &Kind, dungeon: bool, placed: &[[f32; 3]]) -> Option<Fit> {
+        let p: [f32; 3] = pos(a)?;
+        let grow: bool = horde::big(to.gyaml) && !horde::big(from.gyaml);
+        if grow && self.crowded(p, placed) {
+            return None;
+        }
+        if from.class == to.class {
+            return Some(Fit { y: None, big: grow });
+        }
+        if self.calm(p) {
+            return None;
+        }
+        let here: Option<(f32, u32)> = self.floor(p, from, dungeon);
+        let ground: Option<f32> = here.filter(|(y, f)| self.stands([p[0], *y, p[2]], *f, to)).map(|(y, _)| y);
+        match (rank(from.class), rank(to.class), to.class) {
+            (Some(_), _, Class::Fly) => Some(Fit { y: Some(p[1] - lift_of(from, dungeon) + lift_of(to, dungeon)), big: false }),
+            (Some(a), Some(b), _) => match ground {
+                Some(y) => Some(Fit { y: Some(y), big: grow }),
+                None if b >= a && !grow => Some(Fit { y: None, big: false }),
+                None => None,
+            },
+            (None, Some(_), _) if from.class == Class::Fly && !horde::percher(from.gyaml) && !self.lava => ground.map(|y| Fit { y: Some(y), big: grow }),
+            _ => None,
+        }
+    }
+}
+
+pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Vec<(&'static Kind, Fit)> {
+    let blade: bool = g.blade(a);
+    pool.kinds()
+        .into_iter()
+        .filter_map(swap::class)
+        .filter(|o| o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
+        .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
+        .filter(|o| !NO_NEW.iter().any(|(m, x)| map.starts_with(m) && o.gyaml == *x))
+        .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
+        .collect()
+}
+
+pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
+    Rng::from_text(&format!("{seed}|{SALT}|{map}|{h:x}"))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str) -> Vec<(u64, String, String)> {
+    let mut out: Vec<(u64, String, String)> = Vec::new();
+    for a in list.iter_mut() {
+        let Some(h) = hash_of(a) else {
+            continue;
+        };
+        let n: String = gyaml(a).to_string();
+        let Some(k) = swap::class(&n) else {
+            continue;
+        };
+        if !vanilla.contains(&h) || !swap::free(a, seen) || (swap::kept(map, &n) && n != swap::BABY) || g.barred(a) || swap::SOURCES.contains(&n.as_str()) || s.shut(a, g) {
+            continue;
+        }
+        let mut rng: Rng = rng_for(seed, map, h);
+        if rng.below(100) >= share {
+            continue;
+        }
+        let opts: Vec<(&'static Kind, Fit)> = options(map, a, k, pool, g, s, placed);
+        if opts.is_empty() {
+            continue;
+        }
+        let key: i64 = swap::spot(a, g.dungeon);
+        let kinds: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
+        let to: &Kind = swap::spread(&kinds, mixed.get(&key), &mut rng);
+        let Some(fit) = opts.iter().find(|o| o.0.gyaml == to.gyaml).map(|o| o.1) else {
+            continue;
+        };
+        let Some(sh) = pool.shape(to.gyaml) else {
+            continue;
+        };
+        let here: &mut Map<String, u32> = mixed.entry(key).or_default();
+        if let Some(c) = here.get_mut(&n) {
+            *c = c.saturating_sub(1);
+        }
+        *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
+        let mut new: Node = swap::swapped(a, k, to, sh, g.dungeon);
+        if let (Some(y), Some(p)) = (fit.y, pos(a)) {
+            new.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(y), Node::F32(p[2])]));
+        }
+        if fit.big
+            && let Some(p) = pos(a)
+        {
+            placed.push(p);
+        }
+        *a = new;
+        out.push((h, n, to.gyaml.to_string()));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::difficulty::extras::{tally, ROOM};
+    use crate::difficulty::ground::Mesh;
+
+    fn foe(g: &str, h: u64, p: [f32; 3], room: Option<i32>, dynamic: Vec<(&str, Node)>) -> Node {
+        let mut d: Vec<(String, Node)> = dynamic.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        if let Some(r) = room {
+            d.push((ROOM.to_string(), Node::I32(r)));
+        }
+        d.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut m: Vec<(String, Node)> = Vec::new();
+        if !d.is_empty() {
+            m.push(("Dynamic".to_string(), Node::Map(d)));
+        }
+        m.push(("Gyaml".to_string(), Node::Str(g.to_string())));
+        m.push(("Hash".to_string(), Node::U64(h)));
+        m.push(("Phive".to_string(), Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(h))]))])));
+        m.push(("SRTHash".to_string(), Node::U32(h as u32)));
+        m.push(("Translate".to_string(), Node::Arr(p.iter().map(|v| Node::F32(*v)).collect())));
+        Node::Map(m)
+    }
+
+    fn floor() -> Ground {
+        let verts: Vec<[f32; 3]> = vec![[-500.0, 0.0, -500.0], [500.0, 0.0, -500.0], [500.0, 0.0, 500.0], [-500.0, 0.0, 500.0]];
+        Ground::build(&[Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }])
+    }
+
+    fn donors() -> Vec<Node> {
+        ["Enemy_Wolfos", "Enemy_LikeLike", "Enemy_Tektite_Red", "Enemy_Poe", "Enemy_Bubble_Green", "Enemy_Biri", "Enemy_Keese", "Enemy_ReDead", "Enemy_TorchSlug", "Enemy_Floormaster", "Enemy_Skulltula", "Enemy_Wallmaster"]
+            .iter()
+            .enumerate()
+            .map(|(i, g)| foe(g, 0x8_0000_0000 + i as u64, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]))
+            .collect()
+    }
+
+    fn run(map: &str, list: &[Node], ground: Option<&Ground>, seed: &str) -> (Vec<Node>, Vec<(u64, String, String)>) {
+        let both: Vec<Node> = list.iter().chain(donors().iter()).cloned().collect();
+        let mut seen: Map<u64, u32> = Map::new();
+        for a in &both {
+            tally(a, &mut seen);
+        }
+        let pool: Pool = Pool { here: swap::donors(list, &seen), all: swap::donors(&both, &seen) };
+        let g: Guard = swap::guard(map, list, &seen);
+        let s: Site = site(map, list, ground);
+        let vanilla: Set<u64> = list.iter().filter_map(hash_of).collect();
+        let mut out: Vec<Node> = list.to_vec();
+        let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
+        let mut placed: Vec<[f32; 3]> = Vec::new();
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut placed, 100, seed);
+        (out, sw)
+    }
+
+    fn row(g: &str, n: u64, room: Option<i32>, y: f32) -> Vec<Node> {
+        (0..n).map(|i| foe(g, 0x9_0000_0000 + (i << 8), [i as f32 * 30.0, y, 0.0], room, Vec::new())).collect()
+    }
+
+    #[test]
+    fn walkers_can_become_fliers_or_other_walkers_on_open_floor() {
+        let g: Ground = floor();
+        let mut kinds: Set<String> = Set::new();
+        for seed in ["a", "b", "c", "d"] {
+            let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Wolfos", 12, Some(3), 0.0), Some(&g), seed);
+            for (h, _, to) in &sw {
+                kinds.insert(to.clone());
+                let n: &Node = out.iter().find(|a| hash_of(a) == Some(*h)).unwrap();
+                let k: &Kind = horde::kind(to).unwrap();
+                let y: f32 = pos(n).unwrap()[1];
+                if k.class == Class::Fly {
+                    assert!((y - lift_of(k, true)).abs() < 1e-3, "{to} at {y}");
+                } else {
+                    assert!(y.abs() < 1e-3, "{to} at {y}");
+                }
+                assert!(!horde::percher(to));
+            }
+        }
+        let classes: Set<String> = kinds.iter().map(|k| format!("{:?}", horde::kind(k).unwrap().class)).collect();
+        assert!(classes.len() >= 3, "{kinds:?}");
+    }
+
+    #[test]
+    fn without_a_floor_a_walker_only_takes_a_looser_walker_or_a_flier() {
+        for seed in ["a", "b", "c", "d", "e", "f"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_TorchSlug", 10, Some(3), 0.0), None, seed);
+            for (_, _, to) in &sw {
+                let k: &Kind = horde::kind(to).unwrap();
+                assert!(k.class == Class::Fly || rank(k.class) >= Some(1), "{to}");
+                assert!(k.class == Class::Gentle || !horde::big(to), "{to}");
+            }
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Poe", 10, Some(3), 0.0), None, seed);
+            assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Fly), "{sw:?}");
+        }
+    }
+
+    #[test]
+    fn a_flier_comes_down_to_walk_only_over_a_floor_and_never_over_lava() {
+        let g: Ground = floor();
+        let mut walked: usize = 0;
+        for seed in ["a", "b", "c", "d"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Poe", 10, Some(3), 0.0), Some(&g), seed);
+            walked += sw.iter().filter(|s| horde::kind(&s.2).unwrap().class != Class::Fly).count();
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("FireTemple", &row("Enemy_Poe", 10, Some(3), 0.0), Some(&g), seed);
+            assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Fly), "{sw:?}");
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Keese", 10, Some(3), 3.5), Some(&g), seed);
+            assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Fly), "{sw:?}");
+        }
+        assert!(walked > 0);
+    }
+
+    #[test]
+    fn locked_and_counted_rooms_keep_every_enemy() {
+        let g: Ground = floor();
+        let mut list: Vec<Node> = row("Enemy_Wolfos", 6, Some(5), 0.0);
+        list.push(foe("Obj_DodongoCave_SwitchShutter_A_01", 0x7_0000_0001, [0.0, 0.0, 50.0], Some(5), vec![(LOCK_KEY, Node::Bool(true))]));
+        list.extend(row("Enemy_Wolfos", 6, Some(6), 0.0).into_iter().enumerate().map(|(i, mut a)| {
+            a.set("Hash", Node::U64(0xA_0000_0000 + i as u64));
+            a.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(0xA_0000_0000 + i as u64))]))]));
+            a
+        }));
+        list.push(foe("Obj_EnemyCounter_A_09", 0x7_0000_0002, [0.0, 0.0, 50.0], Some(6), Vec::new()));
+        list.extend(row("Enemy_ReDead", 6, Some(7), 0.0).into_iter().enumerate().map(|(i, mut a)| {
+            a.set("Hash", Node::U64(0xB_0000_0000 + i as u64));
+            a.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(0xB_0000_0000 + i as u64))]))]));
+            a
+        }));
+        for seed in ["a", "b", "c", "d", "e"] {
+            let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("DodongoCavern", &list, Some(&g), seed);
+            assert!(!sw.is_empty());
+            for (p, q) in list.iter().zip(out.iter()) {
+                if matches!(room(p), Some(5) | Some(6)) {
+                    assert_eq!(p, q);
+                }
+            }
+        }
+        let mut field: Vec<Node> = row("Enemy_Wolfos", 4, None, 0.0);
+        field.push(foe("Obj_UnderTheGrave_SwitchShutter_A_01", 0x7_0000_0003, [10.0, 0.0, 0.0], None, vec![(LOCK_KEY, Node::Bool(true))]));
+        for seed in ["a", "b", "c"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("Graveyard_Adult", &field, Some(&g), seed);
+            assert!(sw.iter().all(|s| s.0 >= 0x9_0000_0000 + (2 << 8)), "{sw:?}");
+        }
+    }
+
+    #[test]
+    fn a_big_kind_needs_room_and_distance_from_other_big_ones() {
+        let g: Ground = floor();
+        let close: Vec<Node> = (0..8).map(|i| foe("Enemy_TorchSlug", 0x9_0000_0000 + (i << 8), [i as f32 * 3.0, 0.0, 0.0], Some(2), Vec::new())).collect();
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            let (out, _): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &close, Some(&g), seed);
+            let bigs: Vec<[f32; 3]> = out.iter().filter(|a| horde::big(gyaml(a))).filter_map(pos).collect();
+            assert!(bigs.len() <= 1, "{bigs:?}");
+        }
+    }
+
+    #[test]
+    fn near_an_arrival_a_swap_keeps_the_ground_class() {
+        let g: Ground = floor();
+        let mut list: Vec<Node> = [[25.0, 0.0, 0.0], [30.0, 0.0, 10.0], [35.0, 0.0, 0.0]].iter().enumerate().map(|(i, p)| foe("Enemy_Wolfos", 0x9_0000_0000 + i as u64, *p, Some(1), Vec::new())).collect();
+        list.push(foe("StartPos", 0x7_0000_0004, [30.0, 0.0, 0.0], Some(1), Vec::new()));
+        for seed in ["a", "b", "c", "d", "e", "f"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), seed);
+            assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Flat), "{sw:?}");
+        }
+    }
+
+    #[test]
+    fn each_placement_draws_from_its_own_stream() {
+        let g: Ground = floor();
+        let list: Vec<Node> = row("Enemy_Wolfos", 12, Some(3), 0.0);
+        let (_, a): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), "x");
+        assert_eq!(a, run("ForestTemple", &list, Some(&g), "x").1);
+        assert_ne!(a, run("ForestTemple", &list, Some(&g), "y").1);
+        let mut r1: Rng = rng_for("x", "ForestTemple", 5);
+        let mut r2: Rng = rng_for("x", "ForestTemple", 6);
+        assert_ne!((0..4).map(|_| r1.below(1000)).collect::<Vec<u64>>(), (0..4).map(|_| r2.below(1000)).collect::<Vec<u64>>());
+    }
+
+    fn dump() -> Option<std::path::PathBuf> {
+        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        if p.is_dir() { Some(p) } else { None }
+    }
+
+    fn none(_p: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    struct Scan {
+        maps: std::collections::BTreeMap<String, Vec<Node>>,
+        seen: Map<u64, u32>,
+    }
+
+    fn scan(rf: &mut crate::romfs::Romfs) -> Scan {
+        let mut sc: Scan = Scan { maps: std::collections::BTreeMap::new(), seen: Map::new() };
+        for f in crate::difficulty::extras::files(rf).unwrap() {
+            let y: crate::byml::Byml = rf.read_byml(&f).unwrap();
+            tally(&y.root, &mut sc.seen);
+            if !f.ends_with(crate::difficulty::extras::EXT) || !f.starts_with(swap::SCENES) || f.starts_with(crate::difficulty::extras::SKIP_DIR) {
+                continue;
+            }
+            let Some(m) = horde::map_of(&f) else {
+                continue;
+            };
+            sc.maps.entry(m).or_default().extend(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
+        }
+        sc
+    }
+
+    fn dungeon(map: &str) -> &str {
+        map.split('_').next().unwrap_or(map)
+    }
+
+    #[test]
+    fn no_locked_or_counted_room_changes_and_every_new_kind_has_its_pack_in_twenty_seeds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let sc: Scan = scan(&mut rf);
+        let mut doors: usize = 0;
+        let mut why: std::collections::BTreeMap<String, [usize; 6]> = std::collections::BTreeMap::new();
+        for (map, van) in &sc.maps {
+            if !horde::wanted(map) || horde::SKIP_PREFIX.iter().any(|p| map.starts_with(p)) {
+                continue;
+            }
+            let g: Guard = swap::guard(map, van, &sc.seen);
+            let s: Site = site(map, van, None);
+            doors += van.iter().filter(|a| locking(a)).count();
+            let row: &mut [usize; 6] = why.entry(dungeon(map).to_string()).or_default();
+            for a in van.iter().filter(|a| swap::class(gyaml(a)).is_some()) {
+                let i: usize = if !swap::free(a, &sc.seen) {
+                    1
+                } else if g.barred(a) {
+                    2
+                } else if s.shut(a, &g) {
+                    3
+                } else if swap::SOURCES.contains(&gyaml(a)) || (swap::kept(map, gyaml(a)) && gyaml(a) != swap::BABY) {
+                    4
+                } else {
+                    5
+                };
+                row[0] += 1;
+                row[i] += 1;
+            }
+        }
+        for (d, r) in &why {
+            eprintln!("exclusions|{d}|pool kinds {}|referenced {}|boss or miniboss {}|locked or counted room {}|kept or logic source {}|free {}", r[0], r[1], r[2], r[3], r[4], r[5]);
+        }
+        assert!(doors >= 30, "{doors} locking doors");
+        let mut total: usize = 0;
+        let mut crossed: usize = 0;
+        let mut to: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for i in 0..20 {
+            let seed: String = format!("any-{i}");
+            let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, &seed, swap::SHARE, swap::Mode::Any).unwrap();
+            for (o, ss) in &all {
+                let map: String = horde::map_of(&o.path).unwrap();
+                let van: &[Node] = &sc.maps[&map];
+                let g: Guard = swap::guard(&map, van, &sc.seen);
+                let s: Site = site(&map, van, None);
+                let now: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let was: crate::byml::Byml = rf.read_byml(&o.path).unwrap();
+                let b: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
+                let a: &[Node] = was.root.get("Actors").unwrap().as_arr().unwrap();
+                assert_eq!(a.len(), b.len());
+                assert_eq!(a.iter().zip(b.iter()).filter(|(p, q)| p != q).count(), ss.len(), "{}", o.path);
+                for w in ss {
+                    let p: &Node = van.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
+                    assert!(!s.shut(p, &g), "seed {seed}: {map} {} {:x} in a locked or counted room became {}", w.from, w.hash, w.to);
+                    assert!(swap::free(p, &sc.seen) && !g.barred(p) && !swap::SOURCES.contains(&w.from.as_str()));
+                    let (kf, kt): (&Kind, &Kind) = (swap::class(&w.from).unwrap(), swap::class(&w.to).unwrap());
+                    assert!(rf.root.join(format!("Pack/Actor/{}.pack.zs", kt.gyaml)).is_file(), "{} has no pack", kt.gyaml);
+                    assert!(swap::fits(&map, kt, &g), "{} does not fit {map}", kt.gyaml);
+                    assert!(!matches!(kt.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
+                    assert!(!matches!(kf.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
+                    assert!(!horde::percher(kt.gyaml) || horde::percher(kf.gyaml));
+                    assert!(!(kf.class == Class::Fly && kt.class != Class::Fly && (horde::percher(kf.gyaml) || LAVA.iter().any(|m| map.starts_with(m)))), "{map}: {} -> {}", kf.gyaml, kt.gyaml);
+                    assert!(!NO_NEW.iter().any(|(m, k)| map.starts_with(m) && kt.gyaml == *k), "{map} got a {}", kt.gyaml);
+                    if swap::child(&map) {
+                        assert_eq!(swap::beat(kt.gyaml), swap::Beat::Blade, "{map} got {}", kt.gyaml);
+                    }
+                    let q: &Node = b.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
+                    assert_eq!(gyaml(q), kt.gyaml);
+                    assert_eq!(room(p), room(q));
+                    let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
+                    assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0, "{map} {:?} -> {:?}", pp, pq);
+                    if kf.class != kt.class {
+                        crossed += 1;
+                    }
+                    *to.entry(kt.gyaml.to_string()).or_insert(0) += 1;
+                    total += 1;
+                }
+            }
+        }
+        eprintln!("{total} swaps over 20 seeds, {crossed} across ground classes; kinds used {to:?}");
+        assert!(total > 1000 && crossed * 10 > total && to.len() >= 14, "{total} {crossed} {to:?}");
+        let ground: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made(&mut rf, &none, "any-0").unwrap();
+        let mut old: usize = 0;
+        for w in ground.iter().flat_map(|x| x.1.iter()) {
+            let van: &[Node] = &sc.maps[&w.map];
+            let p: &Node = van.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
+            if site(&w.map, van, None).locked.iter().any(|r| room(p) == Some(*r)) {
+                old += 1;
+            }
+        }
+        eprintln!("the Same ground option changes {old} enemies in rooms with a locking door for seed any-0 (unchanged behaviour)");
+    }
+
+    #[test]
+    fn the_report_lists_every_changed_room_with_its_enemies_and_rule() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, "game", swap::SHARE, swap::Mode::Any).unwrap();
+        let sc: Scan = scan(&mut rf);
+        let mut rooms: std::collections::BTreeMap<(String, String), Vec<String>> = std::collections::BTreeMap::new();
+        for w in all.iter().flat_map(|x| x.1.iter()) {
+            let p: &Node = sc.maps[&w.map].iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
+            let r: String = match (room(p), pos(p)) {
+                (Some(r), _) => format!("room {r}"),
+                (None, Some(q)) => format!("near {:.0} {:.0} {:.0}", q[0], q[1], q[2]),
+                _ => "?".to_string(),
+            };
+            rooms.entry((w.map.clone(), r)).or_default().push(format!("{} -> {}", w.from.trim_start_matches("Enemy_"), w.to.trim_start_matches("Enemy_")));
+        }
+        for ((m, r), v) in &rooms {
+            eprintln!("room|{m}|{r}|{}|rule unchanged: no locking door, counter, group or link waits on these enemies", v.join(", "));
+        }
+        assert!(!rooms.is_empty());
+        assert_eq!(rooms.values().map(|v| v.len()).sum::<usize>(), all.iter().map(|x| x.1.len()).sum::<usize>());
+    }
+
+    #[test]
+    fn every_built_in_preset_generates_the_same_seed_with_the_option_on() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        for p in crate::settings::presets::builtin().unwrap() {
+            let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
+            let mut on: crate::settings::Settings = base.clone();
+            on.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("any")).unwrap();
+            for seed in ["er-0", "er-1"] {
+                let a: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &base, seed, &crate::slice::generate::GenOpts::default()).unwrap();
+                let b: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &on, seed, &crate::slice::generate::GenOpts::default()).unwrap();
+                assert_eq!(a.seed_file.placements, b.seed_file.placements, "{} {seed}", p.id);
+                assert_eq!(a.seed_file.entrances, b.seed_file.entrances, "{} {seed}", p.id);
+                assert_eq!(a.spheres, b.spheres, "{} {seed}", p.id);
+                assert_ne!(a.seed_file.settings_string, b.seed_file.settings_string);
+            }
+        }
+    }
+}

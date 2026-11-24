@@ -262,8 +262,12 @@ fn difficulty() -> Vec<Setting> {
             .opt("off", "Off", "Timers run as in the game.")
             .opt("three_quarters", "75%", "Three quarters of the usual time.")
             .opt("half", "50%", "Half the usual time, or the least that puzzle allows."),
-        Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
-            .tip("Enemies are swapped for other kinds that live on the same kind of ground. Enemies a door or puzzle counts are left alone."),
+        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", "off")
+            .was_toggle()
+            .tip("Enemies are swapped for other kinds. Enemies a door or puzzle counts are left alone.")
+            .opt("off", "Off", "Enemies are the game's own.")
+            .opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies. Experimental, untested in the game."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Enemies are their usual size.")
             .opt("mild", "Mild", "Each enemy is 0.75 to 1.5 times its usual size.")

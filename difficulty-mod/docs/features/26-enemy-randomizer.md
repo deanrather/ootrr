@@ -1,6 +1,6 @@
 # Enemy randomizer
 
-Setting `enemy_randomizer` (number 150, was 138 before rc 19), checkbox on the Difficulty page, Enemies section, after "More enemies". Default off. Code: `randomizer/core/src/difficulty/swap.rs`. Branch `feature/enemy-randomizer` from `playtest/next`, worktree `worktree enemyrando`. Exe: `<playtest folder>\enemyrando\ootrr.exe`. Version 2, built 20 Nov (after your v1 play) by an Opus agent with no game run (the user was playing). Load-test plan: `<playtest folder>\enemyrando\PLAN.md`.
+Setting `enemy_randomizer` (number 150, was 138 before rc 19), a checkbox until 25 Nov, now a choice Off / Same ground / Any kind (see "Any kind" below), on the Difficulty page, Enemies section, after "More enemies". Default off. Code: `randomizer/core/src/difficulty/swap.rs`. Branch `feature/enemy-randomizer` from `playtest/next`, worktree `worktree enemyrando`. Exe: `<playtest folder>\enemyrando\ootrr.exe`. Version 2, built 20 Nov (after your v1 play) by an Opus agent with no game run (the user was playing). Load-test plan: `<playtest folder>\enemyrando\PLAN.md`.
 
 ## Request
 20 Nov: "new feature: enemy randomizer", like Ship of Harkinian's. The design is "Our design proposal" in `docs\research-soh.md`.
@@ -126,6 +126,115 @@ Seed handson9 swapped 8 enemies in Dodongo's Cavern, all Keese (Fire Keese and K
 
 **The logic test fails on purpose when upstream adds an enemy-named location.** `the_logic_names_only_known_enemy_sources` compares the logic's enemy-named keys with a hard-coded list of seven. A new one (say `Keese Kill` or a Deku Baba source in another region) fails the test until someone decides whether the randomizer must keep that enemy and adds the key to the list.
 
+## Any kind: enemy randomizer with logic, stage 1 (25 Nov, branch `feature/enemy-randomizer-logic`)
+
+### Request
+From the upstream maintainer, on the Difficulty page's Enemy randomizer: "Enemy randomizer with logic could likely go here, not just randomize enemies within a sub type." The user put it on the "do it" list (25 Nov). What the maintainer will test (25 Nov, via the user): "Biggest things to test for specifically regarding enemy randomizer is. 1: Make sure you can't soft lock a room/can Navi warp out. 2: Logic behind it as well."
+
+### Interpretation
+- An improvement to the existing setting, not a new one. `enemy_randomizer` (number 150) was a checkbox; it is now a choice: **Off** (default), **Same ground** (what the checkbox did, unchanged), **Any kind** (new).
+- "Any kind" lets an enemy become a kind from another ground class: walkers become fliers, walkers of another class, and fliers become walkers where there is floor. Rooms where an enemy matters to progress keep their enemies, so the item logic stays exactly as it is (stage 1). Making kill rooms join the pool with a per-seed logic rule is stage 2 (below: not built).
+- Upstream hides the Enemy randomizer on the settings page (commit 79463e77, "Menu: hide Enemy randomizer and warn on the Difficulty page", 22 Nov: `menu::HIDDEN`). This branch keeps it hidden; showing it again is the maintainer's call. Presets and settings strings reach it as before.
+
+### Settings string and old files
+- The choice keeps the checkbox's wire value: a checkbox writes byte 1 for on, a choice writes its index as a varint, and "Same ground" is index 1, so a string made with the old checkbox on reads as "Same ground" and "Same ground" writes the very same string. Off is the default and writes nothing, so the default settings string is unchanged.
+- A settings file (JSON) that still says `"enemy_randomizer": true` or `false` reads as "ground" or "off": `Setting::was_toggle()` marks the choice, and `from_json` maps a true/false through `Setting::from_toggle` (`settings/model.rs`, `settings/state.rs`; no other setting is marked, so no other setting accepts a true/false).
+- Test: `difficulty::tests::the_enemy_randomizer_choice_keeps_the_strings_and_files_of_its_old_checkbox` builds the schema with the old checkbox, encodes it with the box ticked, and checks the new schema's "ground" encodes to the same string and decodes back to Same ground; off gives the default string; "any" gives a different string; JSON true/false read as ground/off.
+
+### How Any kind works (`difficulty/swap_any.rs`, chosen in `swap::made_as`)
+The candidates are the Same ground option's (`swap::free`: a vanilla placement with plain keys that nothing refers to, no event, game-data or drop key; not a boss or miniboss or near one; not a kept kind; not a Deku Baba, which the logic counts on for sticks and nuts), with more taken out and a wider choice of replacements:
+1. **Rooms that matter keep every enemy.** A dungeon room with a door that locks until its enemies are beaten (`IsDisableSaveAndWarp: true`; 45 such doors in 13 maps, list in the `fix/navi-warp-keeps-saving` investigation) or with an enemy counter is skipped whole, and outdoors anything within 30 units of a locking door (the rooms under the graves in the Graveyard) or a counter. Every enemy a counter, AI group, link or event names was already left alone.
+2. **The medium is kept.** Ceiling, water and sand enemies (Skulltula, Wallmaster, Octorok, Leever) only change within their class; perching Keese only replace Keese (as before).
+3. **Walkers** (flat, gentle and any-slope classes) can take:
+   - a non-perching flier (Poe, green or red Bubble, Biri, Shabom, Guay outdoors), raised to its usual height above the walker's floor;
+   - a walker of any ground class where the navigation mesh (`ground::load`) has floor right under the spot and the new kind's own slope, ring and wall-clearance limits hold there (the horde's `limits`: the same checks More enemies uses to place a kind); with no mesh, only a kind at least as tolerant of slopes as the old one.
+4. **Fliers that do not perch** can come down to walk where the mesh has floor within 1 unit under their usual height and the new kind fits there, never in the Fire Temple or Death Mountain Crater (lava).
+5. **Big kinds** (Like Like, Wolfos, Floormaster, Dodongo, ReDead) only replace a small one with at least 4 units to the nearest wall and no other big enemy (the game's own or one placed by the swap) within 25 units.
+6. **Near an arrival point** (within 30 units of a StartPos, warp point or entrance anchor; the horde's list) a swap keeps the ground class, as Same ground does.
+7. **No new Like Like** in the Spirit Temple or Ganon's Castle (it eats the Mirror Shield, which the logic needs there).
+8. The rest is as before: child maps only get kinds the Kokiri Sword alone can beat; fire Keese only where the map has them; Guays outdoors only; Dodongos and Baby Dodongos away from bomb walls; the Water Temple only gets fliers or kinds it has; about four in five candidates change; new kinds are spread so a room gets a mix. Each placement's draw comes from `seed | enemy-randomizer-any | map | hash`, so one enemy's choice does not depend on the file order.
+
+Same ground (`swap::swap_list`) is untouched: `swap::made` and the stage with "ground" go through the same code and random stream as before.
+
+### Exclusions per dungeon (game files, `no_locked_or_counted_room_changes_and_every_new_kind_has_its_pack_in_twenty_seeds`)
+Enemies of pool kinds the game places in the maps the randomizer edits, and why they are not candidates for Any kind. "Locked or counted" is the new rule; the other columns were already kept by Same ground.
+
+| Area | Pool kinds | Referenced (counter, group, link, event) | Boss or miniboss room or near one | Locked or counted room | Kept kind or logic source | Free |
+|---|---|---|---|---|---|---|
+| Deku Tree | 17 | 6 | 0 | 2 | 6 | 3 |
+| Dodongo's Cavern | 30 | 0 | 11 | 3 | 0 | 16 |
+| Jabu-Jabu | 35 | 21 | 2 | 0 | 0 | 12 |
+| Forest Temple | 21 | 11 | 4 | 2 | 1 | 3 |
+| Fire Temple | 60 | 34 | 4 | 5 | 0 | 17 |
+| Water Temple | 3 | 0 | 0 | 1 | 0 | 2 |
+| Shadow Temple | 26 | 17 | 0 | 1 | 0 | 8 |
+| Spirit Temple | 20 | 13 | 0 | 5 | 0 | 2 |
+| Bottom of the Well | 21 | 6 | 0 | 1 | 1 | 13 |
+| Ice Cavern | 9 | 2 | 0 | 4 | 0 | 3 |
+| Ganon's Castle | 29 | 20 | 4 | 2 | 0 | 3 |
+| Hyrule Field | 34 | 13 | 0 | 12 | 0 | 9 |
+| Graveyard | 23 | 8 | 0 | 10 | 0 | 5 |
+| Market | 13 | 0 | 0 | 0 | 2 | 11 |
+| Zora's River | 10 | 0 | 0 | 1 | 0 | 9 |
+| Zora's Fountain | 6 | 0 | 0 | 0 | 0 | 6 |
+| Gerudo Valley | 11 | 6 | 0 | 1 | 0 | 4 |
+| Desert Colossus | 6 | 4 | 0 | 0 | 0 | 2 |
+| Kokiri Forest, Death Mountain Trail and Crater, Sacred Forest Meadow, Haunted Wasteland | 59 | 59 | 0 | 0 | 0 | 0 |
+
+(Child and adult copies of an area are added together. Gerudo Training Ground, towns and the peaceful places are skipped whole, as before.)
+
+### What it gives (seed "game")
+73 enemies changed in 14 maps (Same ground: 102 in 15): Dodongo's Cavern 14, Fire Temple 12, Bottom of the Well 8, adult Market 8, Jabu-Jabu 7, adult Hyrule Field 7, adult Graveyard 5, Ice Cavern 3, Shadow, Spirit and Water Temple 2 each, Ganon's Castle 1, Desert Colossus 1 child and 1 adult. Fewer than Same ground because the locked and counted rooms no longer change. Over 20 seeds: 1468 swaps, 250 of them across ground classes, into 16 kinds (Shabom 198, red Bubble 183, Biri 154, Poe 151, green Bubble 147, Deku Baba 132, Torch Slug 84, Like Like 82, Ice Keese 63, red Tektite 52, Keese 48, ReDead 48, Baby Dodongo 43, Wolfos 36, fire Keese 24, Guay 23).
+
+The report the test prints (`the_report_lists_every_changed_room_with_its_enemies_and_rule`), one line per changed room, sample for seed "game":
+
+| Map | Room | Changes | Rule |
+|---|---|---|---|
+| Dodongo's Cavern | room 2 | Baby Dodongo -> green Bubble, Like Like, Shabom, red Tektite | unchanged: no locking door, counter, group or link waits on these enemies |
+| Dodongo's Cavern | room 3 | Keese -> fire Keese, Ice Keese, green Bubble | unchanged |
+| Dodongo's Cavern | room 20 | Baby Dodongo -> Biri, red Tektite x2 | unchanged |
+| Fire Temple | room 5 | Torch Slug -> Like Like, Deku Baba | unchanged |
+| Fire Temple | room 21 | Keese -> Poe x2, green Bubble, Ice Keese | unchanged |
+| Fire Temple | rooms 4, 27 | Torch Slug -> ReDead | unchanged |
+| Hyrule Field adult | near -140 147 32 | Poe -> Guay | unchanged |
+| Hyrule Field adult | near -4 146 409 | Poe -> Deku Baba (came down to the floor) | unchanged |
+| Market adult | the square | ReDeads -> Like Like x2, Baby Dodongo x2, Poe, Deku Baba x2, Torch Slug | unchanged |
+
+### 1. Soft-locks and the Navi trip out
+- **No locked room's enemies change with Any kind.** Over 20 seeds, every swap is checked against the room it is in: none is in a room with a locking door or an enemy counter, nor within 30 units of one outdoors, and none is an enemy anything refers to (`no_locked_or_counted_room_changes_...`, 1468 swaps checked). So a room that locks its doors still holds exactly the game's enemies, which the logic already accounts for, and every room whose enemies changed has no door that waits on them: the player can always leave.
+- **Return with Navi is the escape from a locked room**, and this branch carries the fix `fix/navi-warp-keeps-saving` (35fa1326, feature doc 75): the trip leaves the room's "saving and warping off" section, so saving works afterwards. The feature relies on it. The trip is refused only while a minigame timer counts.
+- **States a swap could create.** A swap can bring a Like Like (grabs Link and eats a shield), ReDead (freezes him), Floormaster (grabs) or Biri (shocks) to a spot that had none; each lets go after a short time or a button mash, so no state lasts. None of the pool kinds starts an event that never ends. Whether the Navi button answers during a grab is not known from the files (not tested); after the grab it does. In the locked rooms nothing changes, so no swapped kind can be there.
+- **Tester plan** (`<playtest folder>\enemy-rando-logic\PLAN.md`): with the Any kind mod, enter three locked rooms (the Deku Tree scrub room, Dodongo's Cavern room 5, the Forest Temple Floormaster room 22), read the door's lock, take the Navi trip, check Link arrives at the dungeon entrance and a manual save writes a file.
+
+### 2. Logic
+- Stage 1 changes no logic rule. The seed generator does not read the setting at all: `every_built_in_preset_generates_the_same_seed_with_the_option_on` generates every built-in preset with the option off and with Any kind, two seeds each, and checks the placements, the entrances and the spoiler's playthrough spheres are identical (only the settings string differs). Since no enemy a door, chest, counter, group or logic event waits on changes (above), the playthrough never needs a kill the vanilla rule did not already cover.
+- The logic's enemy-named locations (Deku Baba sticks and nuts, Big Poe) are kept as before (`the_logic_names_only_known_enemy_sources`).
+
+### Stage 2 (kill rooms join the pool with per-seed rules): not built
+What it needs, from `docs\research-enemy-randomizer-with-logic.md` and this branch's reading:
+1. **The generator has no game files.** Seeds are generated without the romfs (`generate_data` works from `Data` and settings); the swap runs at build time with them. A per-seed rule needs the swaps to be planned at generation time from a shipped catalog of enemy spots (identifiers only, like `pots_catalog.json`: map, hash, kind, room, class, who refers to it, gate id), refused at build if the romfs disagrees.
+2. **A hand map from each kill gate to the logic spots it unlocks.** Chests join through `data/locations.json` hashes (the research found 45), but doors are logic exits with no link to the game files: about 70 gates to map by hand once.
+3. **A kill table in the logic's words.** The research's table (section 3b) gives, per kind, the child and adult rule (`kill_<kind>` helpers, new names because the engine rejects a redefined helper); the game's damage files say what cannot hurt a kind, not what kills it, and disagree with the logic on Freezard, Armos and Beamos (to see in the game first).
+4. **An exit rewrite** in `slice/logic.rs`'s spec step (the skull-rule pattern only walks locations), ANDing the gate's `kill_<kind>` terms onto its chest locations and exits; and a 50-seed beatability test with the option on.
+5. **Unknowns that need the game:** whether a room script with a typed enemy node (`ActorLogicEnemyKeese`, `...ReDead`, `...BubbleBase`, `...Tektite`...) still opens when its enemy is another kind, and whether a counter counts splitting or respawning kinds.
+No hidden option was added for it: an option with nothing behind it would be refused by `check` and is dead code until stage 2 exists.
+
+### Tests (25 Nov)
+- Unit (`swap_any.rs`): walkers become fliers or other walkers on open floor (at least 3 classes over 4 seeds, heights at floor or the flier's lift); without a floor a walker only takes a looser walker or a flier, and a big kind only of its own class; a flier comes down only over a floor, never in the Fire Temple, and a Keese never; locked and counted rooms keep every enemy (dungeon room and the Graveyard's 30-unit rule); a big kind needs room and 25 units from other big ones; near an arrival a swap keeps its class; each placement has its own random stream, the same seed gives the same swaps.
+- Game files: the exclusion table above; 20 seeds of Any kind: no change in a locked or counted room, each changed placement was free, not barred, not a Deku Baba; each new kind has its actor pack `Pack/Actor/<kind>.pack.zs` and fits the map; water, sand and ceiling kinds keep their class; Keese only from Keese; no flier brought down over lava; no new Like Like in Spirit or Ganon's Castle; child maps only sword-only kinds; room kept, x and z kept, height within 7; only the swapped actors differ in each file.
+- Same ground is byte-identical to before: `the_same_ground_option_writes_what_it_wrote_before_on_twenty_seeds` hashes every file the option writes for 20 seeds; the pin (`data/pins/enemy_randomizer_same_ground.json`) was written by the same test on `fix/swap-forest-babas` (b8054fd, the code before this branch) and this branch matches it.
+- Presets: every built-in preset generates with Any kind, with the same placements as with it off.
+- `cargo test -p ootrr-core difficulty` 319 passed, `settings` 113 passed (with the game files).
+- Not played in the game. The load test plan is `<playtest folder>\enemy-rando-logic\PLAN.md`.
+
+### How to test it in the game
+Build with Enemy randomizer "Any kind" only (plus `skip_intro`, `skip_cutscenes` all, `faster_chests`), seed "game". The build report lists the changed count per map. Load Dodongo's Cavern, the Fire Temple, adult Hyrule Field and the adult Market: the new kinds should stand on the floor or fly where the old ones were, fight and die. Enter a room whose door locks (the Deku Tree scrub room): its enemies are the game's own; Return with Navi takes you to the entrance and saving works afterwards.
+
+### Unknowns
+- Kinds new to a dungeon in every room (per-map or per-room pack loading): every new kind has its pack, and Same ground's new kinds were seen loading in 16 maps (22 Nov), but no Any kind swap has been seen.
+- A walker on another class's spot (a Like Like where a Torch Slug stood): the mesh check says the floor and walls allow it; whether it paths and stays in the room is for the game.
+- Poes and Bubbles brought outdoors or down to walk-level spots, child Poes and red Bubbles with the sword alone (research section 7).
+
 ## MR Drafts
 
 ### Initial MR Draft
@@ -138,6 +247,22 @@ To know before merging:
 - The setting's text in the build report (`swap::NOTE`) changed to say so. The tooltip on the settings page is unchanged.
 - The test `the_logic_names_only_known_enemy_sources` hard-codes the seven enemy-named logic keys and fails when upstream adds one. That is by design: the new key has to be looked at.
 - Not played in the game.
+
+For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### 2nd MR Draft
+**Title:** Improved Difficulty > Enemy randomizer Improvement: Any kind, enemies change across ground classes away from the rooms the logic needs
+
+Base: `nightly`. The Enemy randomizer becomes a choice: Off, Same ground (what the checkbox did, byte for byte, and the same settings string) and Any kind (new): walkers can also become fliers or walkers of another class where the navigation mesh shows room, and fliers walkers where there is floor below. Every room that locks its doors until its enemies are beaten, or holds an enemy counter, keeps the game's enemies, so no room can be soft-locked and the item logic is unchanged (tested: every built-in preset generates the same seed with it on).
+
+To know before merging:
+- The setting changes from a checkbox to a choice (number 150 kept). Old strings and the checkbox's JSON true/false still read; this needs a small settings-model hunk (`Setting::was_toggle`, used only by this setting).
+- It relies on #75 (Return with Navi leaves the locked room's safety section, branch `fix/navi-warp-keeps-saving`), merged in; that is also the only change to a default build.
+- The setting stays hidden on the settings page, as upstream set it (79463e77).
+- Kill rooms with per-seed logic rules (stage 2) are not in this MR: the generator has no game files, so it needs a shipped enemy catalog first.
+- Not played in the game yet.
 
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 

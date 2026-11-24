@@ -3,6 +3,8 @@ use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
 use crate::byml::{Byml, Node};
+use crate::difficulty::ground::{self, Ground};
+use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::error::Res;
@@ -44,6 +46,28 @@ pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Off,
+    Ground,
+    Any,
+}
+
+impl Mode {
+    pub fn from_setting(v: &str) -> Mode {
+        match v {
+            "ground" => Mode::Ground,
+            "any" => Mode::Any,
+            _ => Mode::Off,
+        }
+    }
+
+    pub fn on(self) -> bool {
+        self != Mode::Off
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Beat {
@@ -308,6 +332,10 @@ pub fn made(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<(Out, Vec<Swap>)>
 }
 
 pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<(Out, Vec<Swap>)>> {
+    made_as(rf, have, seed, share, Mode::Ground)
+}
+
+pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
@@ -336,13 +364,19 @@ pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<
         let g: Guard = guard(map, van, &seen);
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
+        let floor: Option<Ground> = if mode == Mode::Any { ground::load(rf, map)? } else { None };
+        let site: Site = swap_any::site(map, van, floor.as_ref());
+        let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: Byml = Byml::parse(&b)?;
             let Some(list) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) else {
                 continue;
             };
-            let sw: Vec<(u64, String, String)> = swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng);
+            let sw: Vec<(u64, String, String)> = match mode {
+                Mode::Any => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed),
+                _ => swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng),
+            };
             if sw.is_empty() {
                 continue;
             }
@@ -369,8 +403,8 @@ pub fn summary(all: &[(Out, Vec<Swap>)]) -> String {
     format!("Enemy randomizer swapped {total} enemies in {} maps: {}.", m.len(), list.join(", "))
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let all: Vec<(Out, Vec<Swap>)> = made(rf, have, seed)?;
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, SHARE, mode)?;
     notes.push(summary(&all));
     Ok(all.into_iter().map(|x| x.0).collect())
 }
@@ -661,7 +695,7 @@ mod tests {
         assert!(to.len() >= 12, "{to:?}");
         let mut keys: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
         assert!(crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "game").unwrap().is_empty());
-        let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, ..crate::difficulty::Opts::default() };
+        let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         assert_eq!(staged.len(), all.len());
@@ -926,8 +960,8 @@ mod tests {
         }
         let placed: usize = was.values().map(|v| v.len()).sum();
         assert!(placed >= 2, "{placed}");
-        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, ..crate::difficulty::Opts::default() };
-        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, extra: 100, ..crate::difficulty::Opts::default() };
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, extra: 100, ..crate::difficulty::Opts::default() };
         let (mut read, mut left): (usize, usize) = (0, 0);
         for i in 0..20 {
             let seed: String = format!("logic-{i}");
@@ -952,5 +986,28 @@ mod tests {
         eprintln!("{placed} Deku Babas placed in the Forest Temple; over 20 seeds (15 with the randomizer alone, 5 with More enemies 2x as well) {read} were read back as Deku Babas from a staged map file and {left} were in a file the mod leaves as the game's");
         assert_eq!(read + left, placed * 20);
         assert!(read >= placed, "{read}");
+    }
+
+    #[test]
+    fn the_same_ground_option_writes_what_it_wrote_before_on_twenty_seeds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut got: BTreeMap<String, String> = BTreeMap::new();
+        for i in 0..20 {
+            let seed: String = format!("pin-{i}");
+            let all: Vec<(Out, Vec<Swap>)> = made(&mut rf, &none, &seed).unwrap();
+            let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+            for (o, _) in &all {
+                for b in o.path.as_bytes().iter().chain(o.z.iter()) {
+                    h ^= *b as u64;
+                    h = h.wrapping_mul(0x0000_0100_0000_01B3);
+                }
+            }
+            got.insert(seed, format!("{} {} {h:016x}", all.len(), all.iter().map(|x| x.1.len()).sum::<usize>()));
+        }
+        crate::slice::pins::verify("enemy_randomizer_same_ground", &got);
     }
 }
