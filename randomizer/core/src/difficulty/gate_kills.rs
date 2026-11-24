@@ -20,7 +20,21 @@ pub struct Kill {
 }
 
 const fn row(gyaml: &'static str, helper: &'static str, child: &'static [&'static str], place: bool) -> Kill {
-    Kill { gyaml, helper, child, source: Source::Research, place }
+    Kill { gyaml, helper, child, source: Source::Files, place }
+}
+
+pub const RATE_NAMES: &[(&str, &str)] = &[
+    ("Kokiri_Sword", "SmallWeapon"),
+    (ADULT, "SmallWeapon"),
+    ("Slingshot", "SlingshotBullet"),
+    ("Boomerang", "Boomerang"),
+    ("Bombs", "Bomb"),
+    (WIDE, "Bomb"),
+    ("can_use(Dins_Fire)", "Fire"),
+];
+
+pub fn rate_name(alt: &str) -> Option<&'static str> {
+    RATE_NAMES.iter().find(|r| r.0 == alt).map(|r| r.1)
 }
 
 pub const KILLS: &[Kill] = &[
@@ -112,7 +126,9 @@ pub fn term(kinds: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::{horde, swap};
+    use crate::difficulty::lottery::{find, Doc, Slot};
+    use crate::difficulty::{horde, hurt, swap};
+    use crate::murmur::murmur3_32;
 
     #[test]
     fn every_kind_that_may_be_placed_is_sword_only_and_has_one_clean_death() {
@@ -158,5 +174,48 @@ mod tests {
         assert_eq!(term(&["Enemy_Wolfos", "Enemy_ReDead", "Enemy_Wolfos"]).as_deref(), Some("kill_redead and kill_wolfos"));
         assert_eq!(term(&["Enemy_Anubis"]), None);
         assert_eq!(term(&[]), None);
+    }
+
+    #[test]
+    fn every_way_the_table_names_hurts_the_kind_in_the_games_damage_files() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(std::path::Path::new(&root)).unwrap();
+        let mut lines: Vec<String> = Vec::new();
+        for k in KILLS {
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&format!("Pack/Actor/{}.pack.zs", k.gyaml)).unwrap()).unwrap();
+            let files: Vec<&crate::sarc::Entry> = es.iter().filter(|e| e.name.starts_with("Life/DamageParameters/")).collect();
+            assert!(!files.is_empty(), "{}: no damage file in its pack", k.gyaml);
+            let mut ways: Vec<&str> = vec![ADULT];
+            ways.extend(k.child.iter().copied());
+            let mut zero: Vec<&str> = Vec::new();
+            for f in &files {
+                let d: Doc = Doc::open(&f.data).unwrap();
+                let top: Vec<(String, Slot)> = d.map(d.root().unwrap()).unwrap();
+                let ext: Slot = find(&top, hurt::EXTERNAL).unwrap();
+                let rates: Vec<(u32, Slot)> = d.hash(find(&d.map(ext).unwrap(), hurt::RATES).unwrap()).unwrap();
+                for (h, s) in &rates {
+                    if f32::from_bits(s.val) == 0.0
+                        && let Some(n) = RATE_NAMES.iter().map(|r| r.1).find(|n| murmur3_32(n.as_bytes(), 0) == *h)
+                        && !zero.contains(&n)
+                    {
+                        zero.push(n);
+                    }
+                }
+                for w in &ways {
+                    let n: &str = rate_name(w).unwrap_or_else(|| panic!("{}: {w} has no damage name", k.gyaml));
+                    let r: Option<&(u32, Slot)> = rates.iter().find(|e| e.0 == murmur3_32(n.as_bytes(), 0));
+                    let v: f32 = r.map(|e| f32::from_bits(e.1.val)).unwrap_or_else(|| panic!("{}: {n} missing in {}", k.gyaml, f.name));
+                    assert!(v > 0.0, "{}: the table counts {w}, but {} gives {n} the rate {v}", k.gyaml, f.name);
+                }
+            }
+            assert_eq!(k.source, Source::Files, "{}", k.gyaml);
+            zero.sort();
+            lines.push(format!("{} ({} file(s)): every listed way hurts it; immune to {:?}", k.gyaml, files.len(), zero));
+        }
+        println!("{}", lines.join("
+"));
+        assert_eq!(lines.len(), KILLS.len());
     }
 }
