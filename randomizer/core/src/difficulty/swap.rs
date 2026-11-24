@@ -7,7 +7,7 @@ use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
-use crate::error::Res;
+use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::rng::Rng;
@@ -343,7 +343,15 @@ pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<
     made_as(rf, have, seed, share, Mode::Ground)
 }
 
+pub fn need_floor(root: &std::path::Path, mode: Mode) -> Res<()> {
+    if mode == Mode::Any && !ground::DIRS.iter().all(|d| root.join(d).is_dir()) {
+        return Err(Error::Msg(format!("the enemy randomizer's Any kind needs the navmesh files: {} is missing from the game files", ground::DIRS.join(" or "))));
+    }
+    Ok(())
+}
+
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
+    need_floor(&rf.root, mode)?;
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
@@ -373,7 +381,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode == Mode::Any { ground::load(rf, map)? } else { None };
-        let site: Site = swap_any::site(map, van, floor.as_ref());
+        let site: Site = swap_any::site(van, floor.as_ref());
         let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
@@ -457,6 +465,20 @@ mod tests {
         let mut mixed: Map<i64, Map<String, u32>> = mix(list, g.dungeon);
         let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &mut mixed, share, &mut Rng::from_text(seed));
         (out, sw)
+    }
+
+    #[test]
+    fn any_kind_refuses_game_files_without_the_navmesh() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_need_floor_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(ground::NAV_DIR)).unwrap();
+        let half: Res<()> = need_floor(&d, Mode::Any);
+        let ground_ok: Res<()> = need_floor(&d, Mode::Ground);
+        std::fs::create_dir_all(d.join(ground::STITCHED_DIR)).unwrap();
+        let full: Res<()> = need_floor(&d, Mode::Any);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(half.unwrap_err().to_string().contains("navmesh"));
+        assert!(ground_ok.is_ok() && full.is_ok());
     }
 
     fn run(map: &str, list: &[Node], seed: &str) -> (Vec<Node>, Vec<(u64, String, String)>) {

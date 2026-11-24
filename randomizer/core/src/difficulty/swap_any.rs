@@ -12,11 +12,12 @@ use crate::rng::Rng;
 pub const SALT: &str = "enemy-randomizer-any";
 pub const LOCK_KEY: &str = "IsDisableSaveAndWarp";
 pub const LOCK_REACH: f32 = 30.0;
-pub const LAVA: &[&str] = &["FireTemple", "DeathMountainCrater"];
+pub const LAVA: &str = "Lava";
 pub const FLOOR_BAND: f32 = 1.0;
 pub const BIG_CLEAR: f32 = 4.0;
-pub const NO_NEW: &[(&str, &str)] = &[("SpiritTemple", "Enemy_LikeLike"), ("InsideGanonCastle", "Enemy_LikeLike")];
-pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in the Fire Temple or Death Mountain Crater; ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
+pub const LIKE_LIKE: &str = "Enemy_LikeLike";
+pub const TUNIC_MAPS: &[&str] = &["FireTemple", "DeathMountainCrater", "InsideGanonCastle", "GerudoTrainingGround", "WaterTemple"];
+pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in a map with lava (Dodongo's Cavern, the Fire Temple, Death Mountain Trail and Crater, Gerudo Training Ground, Ganon's Castle); ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class and never brings a big kind. No new Like Like comes to a map where the logic can ask for a tunic (Fire Temple, Death Mountain Crater, Water Temple, Gerudo Training Ground, Ganon's Castle): it can take a tunic. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
 
 #[derive(Clone, Debug, Default)]
 pub struct Site<'a> {
@@ -57,9 +58,10 @@ pub fn locking(a: &Node) -> bool {
     a.get("Dynamic").and_then(|d| d.get(LOCK_KEY)) == Some(&Node::Bool(true))
 }
 
-pub fn site<'a>(map: &str, acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
-    let mut s: Site = Site { ground, lava: LAVA.iter().any(|m| map.starts_with(m)), ..Site::default() };
+pub fn site<'a>(acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
+    let mut s: Site = Site { ground, ..Site::default() };
     for a in acts {
+        s.lava |= gyaml(a).contains(LAVA);
         if let Some(p) = arrival(a) {
             s.arrivals.push(p);
         }
@@ -123,7 +125,7 @@ impl Site<'_> {
     pub fn fit(&self, a: &Node, from: &Kind, to: &Kind, dungeon: bool, placed: &[[f32; 3]]) -> Option<Fit> {
         let p: [f32; 3] = pos(a)?;
         let grow: bool = horde::big(to.gyaml) && !horde::big(from.gyaml);
-        if grow && self.crowded(p, placed) {
+        if grow && (self.crowded(p, placed) || self.calm(p)) {
             return None;
         }
         if from.class == to.class {
@@ -154,7 +156,7 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
         .filter_map(swap::class)
         .filter(|o| o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
         .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
-        .filter(|o| !NO_NEW.iter().any(|(m, x)| map.starts_with(m) && o.gyaml == *x))
+        .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
         .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
         .collect()
 }
@@ -259,7 +261,7 @@ mod tests {
         }
         let pool: Pool = Pool { here: swap::donors(list, &seen), all: swap::donors(&both, &seen) };
         let g: Guard = swap::guard(map, list, &seen);
-        let s: Site = site(map, list, ground);
+        let s: Site = site(list, ground);
         let vanilla: Set<u64> = list.iter().filter_map(hash_of).collect();
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
@@ -316,7 +318,9 @@ mod tests {
         for seed in ["a", "b", "c", "d"] {
             let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Poe", 10, Some(3), 0.0), Some(&g), seed);
             walked += sw.iter().filter(|s| horde::kind(&s.2).unwrap().class != Class::Fly).count();
-            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("FireTemple", &row("Enemy_Poe", 10, Some(3), 0.0), Some(&g), seed);
+            let mut hot: Vec<Node> = row("Enemy_Poe", 10, Some(3), 0.0);
+            hot.push(foe("DodongoCaven_LavaSet", 0x6_0000_0001, [0.0, -5.0, 0.0], None, Vec::new()));
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &hot, Some(&g), seed);
             assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Fly), "{sw:?}");
             let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Keese", 10, Some(3), 3.5), Some(&g), seed);
             assert!(sw.iter().all(|s| horde::kind(&s.2).unwrap().class == Class::Fly), "{sw:?}");
@@ -380,6 +384,37 @@ mod tests {
     }
 
     #[test]
+    fn near_an_arrival_a_small_walker_never_becomes_a_big_one() {
+        let g: Ground = floor();
+        let mut list: Vec<Node> = (0..6).map(|i| foe("Enemy_TorchSlug", 0x9_0000_0000 + i as u64, [20.0 + i as f32 * 1.5, 0.0, 0.0], Some(1), Vec::new())).collect();
+        list.push(foe("StartPos", 0x7_0000_0004, [20.0, 0.0, 0.0], Some(1), Vec::new()));
+        let far: Vec<Node> = (0..6).map(|i| foe("Enemy_TorchSlug", 0x9_0000_0000 + i as u64, [i as f32 * 30.0, 0.0, 0.0], Some(1), Vec::new())).collect();
+        let mut grown: usize = 0;
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), seed);
+            assert!(sw.iter().all(|s| !horde::big(&s.2)), "{sw:?}");
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &far, Some(&g), seed);
+            grown += sw.iter().filter(|s| horde::big(&s.2)).count();
+        }
+        assert!(grown > 0, "away from an arrival a small walker can still grow");
+    }
+
+    #[test]
+    fn no_new_like_like_where_the_logic_can_ask_for_a_tunic() {
+        let g: Ground = floor();
+        let mut liked: usize = 0;
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            for m in TUNIC_MAPS {
+                let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run(m, &row("Enemy_TorchSlug", 10, Some(3), 0.0), Some(&g), seed);
+                assert!(sw.iter().all(|s| s.2 != LIKE_LIKE), "{m} {sw:?}");
+            }
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("SpiritTemple", &row("Enemy_TorchSlug", 10, Some(3), 0.0), Some(&g), seed);
+            liked += sw.iter().filter(|s| s.2 == LIKE_LIKE).count();
+        }
+        assert!(liked > 0, "the Spirit Temple can get a Like Like again");
+    }
+
+    #[test]
     fn each_placement_draws_from_its_own_stream() {
         let g: Ground = floor();
         let list: Vec<Node> = row("Enemy_Wolfos", 12, Some(3), 0.0);
@@ -440,7 +475,7 @@ mod tests {
                 continue;
             }
             let g: Guard = swap::guard(map, van, &sc.seen);
-            let s: Site = site(map, van, None);
+            let s: Site = site(van, None);
             doors += van.iter().filter(|a| locking(a)).count();
             let row: &mut [usize; 6] = why.entry(dungeon(map).to_string()).or_default();
             for a in van.iter().filter(|a| swap::class(gyaml(a)).is_some()) {
@@ -463,6 +498,13 @@ mod tests {
             eprintln!("exclusions|{d}|pool kinds {}|referenced {}|boss or miniboss {}|locked or counted room {}|kept or logic source {}|free {}", r[0], r[1], r[2], r[3], r[4], r[5]);
         }
         assert!(doors >= 30, "{doors} locking doors");
+        let hot: Vec<&String> = sc.maps.iter().filter(|(m, v)| horde::wanted(m) && site(v, None).lava).map(|(m, _)| m).collect();
+        eprintln!("maps with lava: {hot:?}");
+        for m in ["FireTemple", "DodongoCavern", "InsideGanonCastle", "DeathMountainCrater_Adult", "DeathMountainCrater_Child"] {
+            assert!(hot.iter().any(|h| h.as_str() == m), "{m} has lava");
+        }
+        assert!(!hot.iter().any(|h| h.starts_with("ForestTemple") || h.starts_with("HyruleField")), "{hot:?}");
+        assert!(TUNIC_MAPS.iter().all(|m| rf.root.join("Banc").join(m).is_dir()));
         let mut total: usize = 0;
         let mut crossed: usize = 0;
         let mut to: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -473,7 +515,7 @@ mod tests {
                 let map: String = horde::map_of(&o.path).unwrap();
                 let van: &[Node] = &sc.maps[&map];
                 let g: Guard = swap::guard(&map, van, &sc.seen);
-                let s: Site = site(&map, van, None);
+                let s: Site = site(van, None);
                 let now: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 let was: crate::byml::Byml = rf.read_byml(&o.path).unwrap();
                 let b: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
@@ -490,8 +532,11 @@ mod tests {
                     assert!(!matches!(kt.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(!matches!(kf.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(!horde::percher(kt.gyaml) || horde::percher(kf.gyaml));
-                    assert!(!(kf.class == Class::Fly && kt.class != Class::Fly && (horde::percher(kf.gyaml) || LAVA.iter().any(|m| map.starts_with(m)))), "{map}: {} -> {}", kf.gyaml, kt.gyaml);
-                    assert!(!NO_NEW.iter().any(|(m, k)| map.starts_with(m) && kt.gyaml == *k), "{map} got a {}", kt.gyaml);
+                    assert!(!(kf.class == Class::Fly && kt.class != Class::Fly && (horde::percher(kf.gyaml) || s.lava)), "{map}: {} -> {}", kf.gyaml, kt.gyaml);
+                    assert!(kt.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)), "{map} got a {}", kt.gyaml);
+                    if horde::big(kt.gyaml) && !horde::big(kf.gyaml) {
+                        assert!(!s.calm(pos(p).unwrap()), "{map}: a big {} next to an arrival", kt.gyaml);
+                    }
                     if swap::child(&map) {
                         assert_eq!(swap::beat(kt.gyaml), swap::Beat::Blade, "{map} got {}", kt.gyaml);
                     }
@@ -515,7 +560,7 @@ mod tests {
         for w in ground.iter().flat_map(|x| x.1.iter()) {
             let van: &[Node] = &sc.maps[&w.map];
             let p: &Node = van.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
-            if site(&w.map, van, None).locked.iter().any(|r| room(p) == Some(*r)) {
+            if site(van, None).locked.iter().any(|r| room(p) == Some(*r)) {
                 old += 1;
             }
         }
