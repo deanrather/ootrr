@@ -151,6 +151,7 @@ pub struct Setting {
     pub disabled: Option<Value>,
     pub wire: Option<Value>,
     pub legacy: bool,
+    pub was_toggle: bool,
 }
 
 impl Setting {
@@ -175,6 +176,7 @@ impl Setting {
             disabled: None,
             wire: None,
             legacy: false,
+            was_toggle: false,
         }
     }
 
@@ -255,6 +257,18 @@ impl Setting {
 
     pub fn when_off(self, on: &str) -> Setting {
         self.dep(on, Cond::Is(Value::Bool(false)))
+    }
+
+    pub fn was_toggle(mut self) -> Setting {
+        self.was_toggle = true;
+        self
+    }
+
+    pub fn from_toggle(&self, x: Value) -> Value {
+        match (self.was_toggle, &x) {
+            (true, Value::Bool(b)) => self.choices.get(*b as usize).map(|c| Value::Str(c.id.clone())).unwrap_or(x),
+            _ => x,
+        }
     }
 
     pub fn legacy(mut self) -> Setting {
