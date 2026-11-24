@@ -89,3 +89,17 @@ The Mod UI's Skulltula Manager card saves its marks in `<session>/notes/panel_gs
 - Pick all 100 positions (the tour).
 - A cross-map move would need the actor to leave one map file and join another, with its groups; not built.
 - Hints and the tracker still describe the old spots.
+
+## Review fix: no day-and-night decoy where the Gold Skulltula is night-only or the place is peaceful (24 Nov)
+
+The reviewer found that the plain wall Skulltula left at a moved Gold Skulltula's old spot had no appearance condition. `KF GS Know It All House` only comes out at night and stands on the village side of Mido, so its decoy would have stood in the Kokiri village day and night.
+
+What the game files say (verified):
+- A night-only Gold Skulltula carries `Enemy_Skulltula_Gold_Nocturnal: true` in its `Dynamic` (30 in the game) and sits in an AI group with the logic module `Gimmick_Nighttime_Skulltula_Gold_Appear`, whose graph feeds `HoldWmGetTimeDiv` (day) into the Gold Skulltula's `Logic_Delete` through `ActorLogicEnemySkulltulaGold`, a node made for the Gold Skulltula.
+- `Enemy_Skullwalltula`'s pack has no nocturnal parameter (nothing in it names `Nocturnal`), so the decoy cannot carry the condition itself. Giving it one needs a new logic module of its own (`ActorLogicSimpleActor` with `HoldWmGetTimeDiv.Day` into `Logic_Delete`, the shape the game uses for `Enemy_Guay_NightOnly`); that is not built.
+
+Change: `gs_move::decoy_here` leaves no decoy when the original is night-only (the `Dynamic` flag) or when its map is one More enemies leaves alone (`horde::wanted` false: the peaceful places, Kakariko, the child Market and the like). Day-and-night Gold Skulltulas outside peaceful places still leave one. Of the two shipped moves, the Kokiri one (night-only, peaceful) now leaves nothing at its old spot; the Dodongo's Cavern one (all day, `Gimmick_AllDay_Skulltula`) keeps its decoy. The importer reports "no wall Skulltula is left at its old spot (a peaceful place)" instead of a warning.
+
+Tests: `no_decoy_for_a_night_only_skulltula_or_in_a_peaceful_place` (unit: a nocturnal Gold Skulltula, a Kokiri and a Kakariko file give no decoy, Dodongo's Cavern gives one); `every_shipped_move_keeps_its_skulltula_its_token_and_its_map` (game files) now expects a decoy only where `decoy_here` says, and none for the Kokiri move.
+
+Plan lines added (`playtest\import1\PLAN.md`): the Kokiri old spot has no wall Skulltula by day or by night; the Dodongo's Cavern Gold Skulltula, moved about 10 m to the ground, keeps `DefaultDungeonRoomIndex` 20 (the game-file test checks its `Dynamic` is unchanged), and in the game it is created when Link stands in that room (listed with life, not only held), seen from its new spot.

@@ -16,11 +16,12 @@ pub const NUM: u16 = 156;
 pub const DATA: &str = include_str!("../../../../data/gs_positions.json");
 pub const SKULL: &str = "Enemy_Skulltula_Gold";
 pub const DECOY: &str = "Enemy_Skullwalltula";
+pub const NOCTURNAL: &str = "Enemy_Skulltula_Gold_Nocturnal";
 pub const SEED: &str = "ootrr moved gold skulltulas";
 pub const WALL_PITCH: f32 = FRAC_PI_2;
 pub const ACTORS: &str = "Actors";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
-pub const NOTE: &str = "Gold Skulltulas that have a new spot in the shipped list sit there instead of at their usual place, and a plain wall Skulltula waits at the old spot. Some old spots also have a boulder or another obstacle in front of them. The tokens, the item drops and the logic are unchanged: each new spot needs nothing the old one did not need.";
+pub const NOTE: &str = "Gold Skulltulas that have a new spot in the shipped list sit there instead of at their usual place, and a plain wall Skulltula waits at the old spot (not where a Gold Skulltula only comes out at night, and not in peaceful places such as the Kokiri village). Some old spots also have a boulder or another obstacle in front of them. The tokens, the item drops and the logic are unchanged: each new spot needs nothing the old one did not need.";
 
 pub const OBSTACLES: [(&str, &str); 4] = [("boulder", "Obj_BrokenRock_A_01"), ("boulder_small", "Obj_BrokenRock_A_02"), ("rock", "Obj_LiftRock_A_01"), ("silver", "Obj_LiftRock_B_01")];
 pub const LITERAL: [&str; 2] = ["Obj_", "Land_"];
@@ -167,6 +168,15 @@ fn locate(y: &Byml, hash: u64) -> Option<usize> {
     y.root.get(ACTORS)?.as_arr()?.iter().position(|a| hash_of(a) == Some(hash) && text(a, "Gyaml") == SKULL)
 }
 
+pub fn nocturnal(a: &Node) -> bool {
+    a.get("Dynamic").and_then(|d| d.get(NOCTURNAL)) == Some(&Node::Bool(true))
+}
+
+pub fn decoy_here(file: &str, a: &Node) -> bool {
+    let calm: bool = crate::difficulty::horde::map_of(file).map_or(true, |m| !crate::difficulty::horde::wanted(&m));
+    !calm && !nocturnal(a)
+}
+
 pub fn apply(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
     let Some(i) = locate(y, e.hash) else {
         return Ok(0);
@@ -179,11 +189,12 @@ pub fn apply(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
         (None, Some(f)) => wall_rot(f),
         (None, None) => was_rot,
     };
+    let decoy: bool = decoy_here(&e.file, &acts[i]);
     acts[i].set("Translate", floats(e.at));
     acts[i].set("Rotate", floats(new_rot));
     let held: [&[u8]; 1] = [raw];
     let mut n: usize = 1;
-    let mut added: Vec<(&str, [f32; 3], [f32; 3])> = vec![(DECOY, was, was_rot)];
+    let mut added: Vec<(&str, [f32; 3], [f32; 3])> = if decoy { vec![(DECOY, was, was_rot)] } else { Vec::new() };
     for o in &e.obstacles {
         let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
         added.push((name, o.at, euler(0.0, wrap(o.facing))));
@@ -407,6 +418,24 @@ mod tests {
     }
 
     #[test]
+    fn no_decoy_for_a_night_only_skulltula_or_in_a_peaceful_place() {
+        let mut y: Byml = map();
+        let gs: &mut Node = &mut y.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap()[0];
+        gs.set("Dynamic", Node::Map(vec![(NOCTURNAL.to_string(), Node::Bool(true))]));
+        assert_eq!(apply(&mut y, &sample(77, [10.0, 20.0, 30.0]), b"raw").unwrap(), 1);
+        assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY).count(), 0);
+        for f in ["Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "Banc/KakarikoVillage/KakarikoVillage_Child_Static.bcett.byml.zs"] {
+            let mut y: Byml = map();
+            let e: Entry = Entry { file: f.to_string(), ..sample(77, [10.0, 20.0, 30.0]) };
+            assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 1, "{f}");
+            assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY).count(), 0, "{f}");
+        }
+        let mut y: Byml = map();
+        let e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 20.0, 30.0]) };
+        assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 2);
+    }
+
+    #[test]
     fn the_facing_or_an_explicit_rotation_sets_the_turn() {
         let r: [f32; 3] = wall_rot(0.0);
         assert!(r.iter().all(|x| x.is_finite()));
@@ -507,7 +536,7 @@ mod tests {
             let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let was: Byml = rf.read_byml(f).unwrap();
             let here: Vec<&Entry> = t.entries.iter().filter(|e| e.file == f).collect();
-            let added: usize = here.iter().map(|e| 1 + e.obstacles.len()).sum();
+            let added: usize = here.iter().map(|e| usize::from(decoy_here(&e.file, acts(&was).iter().find(|a| hash_of(a) == Some(e.hash)).unwrap())) + e.obstacles.len()).sum();
             assert_eq!(acts(&y).len(), acts(&was).len() + added, "{f}: only the wall Skulltulas and obstacles are added");
             for e in here {
                 assert!(tokens.contains(&e.hash), "{}: the randomizer counts this Gold Skulltula's token", e.name);
@@ -519,7 +548,11 @@ mod tests {
                 assert_eq!(now[0].get("Dynamic"), old.get("Dynamic"), "{}: its drop and flags are unchanged", e.name);
                 let from: [f32; 3] = vec3(old, "Translate").unwrap();
                 assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == SKULL && vec3(a, "Translate") == Some(from)).count(), 0, "{}: nothing golden is left at the old spot", e.name);
-                assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY && vec3(a, "Translate") == Some(from)).count(), 1, "{}: a wall Skulltula waits at the old spot", e.name);
+                let want: usize = usize::from(decoy_here(&e.file, old));
+                assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY && vec3(a, "Translate") == Some(from)).count(), want, "{}: a wall Skulltula waits at the old spot only by day-and-night spots outside peaceful places", e.name);
+                if nocturnal(old) || e.file.contains("KokiriForest_Child") {
+                    assert_eq!(want, 0, "{}: no decoy", e.name);
+                }
             }
             assert!(Byml::parse(&y.write().unwrap()).is_ok(), "{f} parses after writing");
         }
