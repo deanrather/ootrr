@@ -6,6 +6,7 @@ mod node;
 mod param;
 mod pool;
 mod rd;
+mod retype;
 pub mod show;
 pub mod start;
 mod tab;
