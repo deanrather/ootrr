@@ -33,6 +33,9 @@ pub fn check(g: &Ground, name: &str, needs: &[String], from: [f32; 3], to: [f32;
     let free: bool = needs.iter().all(|n| FREE.contains(&n.as_str()));
     if tool {
         let h: Option<f32> = lowest(g, to, AROUND);
+        if h.is_none() {
+            return Err(E::Msg(format!("gold skulltula positions: {name} needs a tool to reach ({}), but there is no floor within {AROUND} m of its new spot to measure from", needs.join(", "))));
+        }
         if let Some(h) = h.filter(|h| *h < TOOL) {
             return Err(E::Msg(format!("gold skulltula positions: {name} needs a tool to reach ({}), but its new spot is only {h:.1} m above a floor within {AROUND} m (at least {TOOL} m)", needs.join(", "))));
         }
@@ -84,7 +87,7 @@ mod tests {
         assert!(check(&g, "b", &n(&["hookshot", "boomerang"]), [0.0, 5.0, 0.0], [1.0, 5.5, 1.0]).is_ok());
         assert!(check(&g, "b", &n(&["hookshot"]), [0.0, 5.0, 0.0], [1.0, 2.0, 1.0]).unwrap_err().to_string().contains("at least"));
         assert!(check(&g, "b", &n(&["boomerang"]), [0.0, 5.0, 0.0], [1.0, 7.5, 1.0]).unwrap_err().to_string().contains("harder"));
-        assert!(check(&g, "b", &n(&["boomerang", "night"]), [0.0, 5.0, 0.0], [50.0, 5.0, 1.0]).is_ok());
+        assert!(check(&g, "b", &n(&["boomerang", "night"]), [0.0, 5.0, 0.0], [50.0, 5.0, 1.0]).unwrap_err().to_string().contains("no floor"));
     }
 
     #[test]

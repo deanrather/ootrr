@@ -51,7 +51,7 @@ pub const WALL_NEAR: f32 = 2.0;
 pub const WALL_DROP: f32 = 30.0;
 pub const WAY_GAP: f32 = 5.0;
 pub const APPROACH_GAP: f32 = 3.0;
-pub const WAYS: [&str; 9] = ["Door", "Shutter", "StartPos", "DestinationAnchor", "ChangeBancBeforehandAnchor", "AbilityChangeAreaForSceneChange", "FieldAndDungeonEntranceEventRequestActor", "MapIconEntranceAnchor", "Warp"];
+pub const WAYS: [&str; 11] = ["Door", "Shutter", "Gate", "CrackWall", "StartPos", "DestinationAnchor", "ChangeBancBeforehandAnchor", "AbilityChangeAreaForSceneChange", "FieldAndDungeonEntranceEventRequestActor", "MapIconEntranceAnchor", "Warp"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Obstacle {
