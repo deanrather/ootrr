@@ -1,6 +1,7 @@
 use crate::byml::{Byml, Node};
 use crate::difficulty::extras::{gyaml, pos, raw, TIED};
 use crate::difficulty::gate_plan::{self, Change};
+use crate::difficulty::gate_rewire;
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::Kind;
@@ -84,6 +85,7 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
             return Err(stale(c, "the placement is missing"));
         }
     }
+    out.extend(gate_rewire::made(rf, have, &m, changes)?);
     Ok(out)
 }
 
@@ -130,12 +132,17 @@ mod tests {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         let mut total: usize = 0;
+        let mut rewires: usize = 0;
         let mut floors: std::collections::BTreeMap<String, Option<Ground>> = std::collections::BTreeMap::new();
         for i in 0..12 {
             let changes: Vec<Change> = gate_plan::plan(&format!("files{i}"), i % 2 == 0).unwrap();
             let outs: Vec<Out> = made(&mut rf, &none, &changes).unwrap();
             let mut found: usize = 0;
-            for o in &outs {
+            let modules: Vec<&Out> = outs.iter().filter(|o| o.path.ends_with(".ainb")).collect();
+            let rewired: Vec<&str> = gate_rewire::REWIRES.iter().filter(|r| changes.iter().any(|c| c.gate == r.gate)).map(|r| r.module).collect();
+            assert_eq!(modules.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), rewired);
+            rewires += modules.len();
+            for o in outs.iter().filter(|o| !o.path.ends_with(".ainb")) {
                 let old: Byml = rf.read_byml(&o.path).unwrap();
                 let new: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 let (b, a): (&[Node], &[Node]) = (old.root.get("Actors").unwrap().as_arr().unwrap(), new.root.get("Actors").unwrap().as_arr().unwrap());
@@ -170,7 +177,7 @@ mod tests {
             assert_eq!(found, changes.len());
             total += found;
         }
-        println!("12 seeds: {total} gate enemies changed in the files, rooms {seen:?}");
+        println!("12 seeds: {total} gate enemies changed in the files, rooms {seen:?}, {rewires} room modules rewired");
         assert!(total > 12);
         let c: Change = gate_plan::plan("files0", true).unwrap().into_iter().next().unwrap();
         let wrong: Change = Change { from: "Enemy_Keese".to_string(), ..c.clone() };

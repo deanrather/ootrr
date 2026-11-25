@@ -1,5 +1,6 @@
 use crate::difficulty::gate_data::{self, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
+use crate::difficulty::gate_rewire;
 use crate::difficulty::horde;
 use crate::error::Res;
 use crate::rng::Rng;
@@ -26,7 +27,7 @@ pub struct Term {
 }
 
 pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
-    rules.iter().filter(|r| r.swap && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == r.id)).filter_map(|r| gates.iter().find(|g| g.id == r.id).map(|g| (g, r))).filter(|(g, _)| g.mech == COUNTER && !g.boss && g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE)).collect()
+    rules.iter().filter(|r| r.swap && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == r.id)).filter_map(|r| gates.iter().find(|g| g.id == r.id).map(|g| (g, r))).filter(|(g, _)| g.mech == COUNTER && !g.boss && g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node))).collect()
 }
 
 pub fn leavable(g: &Gate, r: &Rule, navi: bool) -> bool {
@@ -137,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn a_room_whose_counted_enemies_sit_on_another_node_class_never_changes() {
+    fn a_room_whose_counted_enemies_sit_on_another_node_class_changes_only_with_a_rewire_row() {
         let mut odd: Vec<Foe> = (0..4).map(|i| foe(200 + i, "Enemy_Stalfos", true, ALL)).collect();
         odd[1].node = "ActorLogicSimpleEnemy".to_string();
         let gates: Vec<Gate> = vec![gate("a", COUNTER, false, odd), gate("b", COUNTER, false, (0..4).map(|i| foe(300 + i, "Enemy_Stalfos", true, ALL)).collect())];
@@ -146,11 +147,13 @@ mod tests {
         let real: Vec<Gate> = gate_data::catalog().unwrap();
         let rs: Vec<Rule> = gate_data::rules().unwrap();
         for (g, _) in open(&real, &rs) {
-            assert!(g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE), "{}", g.id);
+            assert!(g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node)), "{}", g.id);
         }
         let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
         assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
-        assert!(!open(&real, &rs).iter().any(|(g, _)| g.id == g22.id));
+        assert!(open(&real, &rs).iter().any(|(g, _)| g.id == g22.id), "room 22 opens through its rewire row");
+        let bare: Vec<Gate> = vec![Gate { id: "b".to_string(), ..g22.clone() }];
+        assert!(open(&bare, &[rule("b", true, &[])]).is_empty(), "the same room without a rewire row stays shut");
     }
 
     #[test]
