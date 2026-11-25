@@ -1,6 +1,6 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
-use crate::difficulty::{gate_scan, horde, swap};
+use crate::difficulty::{gate_rewire, gate_scan, horde, swap};
 use crate::error::Res;
 use crate::rng::Rng;
 
@@ -65,12 +65,16 @@ pub fn waits_on(g: &Gate, f: &Foe) -> bool {
     if g.mech == COUNTER { f.counted } else { f.node != gate_scan::NO_NODE }
 }
 
+pub fn fit(g: &Gate, f: &Foe) -> bool {
+    f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node)
+}
+
 pub fn safe(g: &Gate) -> bool {
-    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE)
+    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit(g, f))
 }
 
 pub fn changeable(g: &Gate, f: &Foe) -> bool {
-    waits_on(g, f) && f.node == gate_kills::SAFE_NODE && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
+    waits_on(g, f) && fit(g, f) && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
 }
 
 fn knight(g: &str) -> bool {
@@ -200,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn a_room_whose_counted_enemies_sit_on_another_node_class_never_changes() {
+    fn a_room_whose_counted_enemies_sit_on_another_node_class_changes_only_with_a_rewire_row() {
         let mut odd: Vec<Foe> = (0..4).map(|i| foe(200 + i, "Enemy_Stalfos", true, ALL)).collect();
         odd[1].node = "ActorLogicSimpleEnemy".to_string();
         let gates: Vec<Gate> = vec![gate("a", COUNTER, false, odd), gate("b", COUNTER, false, (0..4).map(|i| foe(300 + i, "Enemy_Stalfos", true, ALL)).collect())];
@@ -210,11 +214,13 @@ mod tests {
         let rs: Vec<Rule> = gate_data::rules().unwrap();
         for r in open(&real, &rs) {
             let g: &Gate = r.gate;
-            assert!(g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE), "{}", g.id);
+            assert!(g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node)), "{}", g.id);
         }
         let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
         assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
-        assert!(!open(&real, &rs).iter().any(|r| r.gate.id == g22.id));
+        assert!(open(&real, &rs).iter().any(|r| r.gate.id == g22.id), "room 22 opens through its rewire row");
+        let bare: Vec<Gate> = vec![Gate { id: "b".to_string(), ..g22.clone() }];
+        assert!(open(&bare, &[rule("b", true, &[])]).is_empty(), "the same room without a rewire row stays shut");
     }
 
     #[test]
@@ -378,8 +384,8 @@ mod tests {
                 let k: &Kill = gate_kills::of(&c.to).unwrap();
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
-                assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && f.node == gate_kills::SAFE_NODE, "{c:?}");
-                assert!(!c.gate.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8"), "{c:?}");
+                assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && fit(g, f), "{c:?}");
+                assert!(f.node == gate_kills::SAFE_NODE || gate_rewire::of(&g.id).is_some(), "{c:?}");
                 assert!(!gate_kills::never(&c.to), "{c:?}");
                 let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap);
                 match r {
@@ -401,5 +407,6 @@ mod tests {
         let can: Vec<&str> = all.iter().filter(|r| r.gate.foes.iter().any(|f| changeable(r.gate, f) && !f.options.is_empty())).map(|r| r.gate.id.as_str()).collect();
         println!("open rooms: reviewed counter {}, unmapped counter {}, unmapped simple {}; {} with an enemy that has an option, {} changed at least once: {seen:?}; 200 seeds with and without Return with Navi: {total} enemies changed, by room group {rooms:?}, kinds {kinds:?}", groups(true, COUNTER), groups(false, COUNTER), groups(false, SIMPLE), can.len(), seen.len());
         assert!(total > 200);
+        assert!(seen.iter().any(|g| g.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8")), "room 22 changes through its rewire row");
     }
 }
