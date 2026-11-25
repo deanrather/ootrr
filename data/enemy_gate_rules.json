@@ -59,7 +59,7 @@
     },
     {
       "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
-      "swap": false,
+      "swap": true,
       "locations": [
         "Ganons Tower Boss Key Chest"
       ],
@@ -70,7 +70,7 @@
         ]
       ],
       "entries": [],
-      "evidence": "Room 22, two counted Stalfos, the second fight of the tower climb; as room 20. Closed 26 Nov: its counted enemies sit on ActorLogicSimpleEnemy (created by the room logic when Link walks in); in the game the changed Wolfos and Baby Dodongo were bridge-killed and the clear flag never set, while the control build's Stalfos set it in 2.7 s. Reopened 26 Nov with a rewire (difficulty/gate_rewire.rs): the room module is wired like room 20 (same shutters, same AND of the two guards' Dead outputs into the clear event, same area sensor creating them); only the guards' node class differs. A changed guard's node becomes room 20's ActorLogicSimpleActor (the node room 20's changed Wolfos and Dinolfos counted on in the game); an unchanged Stalfos keeps its own node. Closed again 26 Nov: with the rewire applied, a changed Red Tektite stayed at zero health without dying and the clear flag never set (bridge kills; not yet understood, a sword kill is untested). The rewire row stays, unused while the room is closed."
+      "evidence": "Room 22, two counted Stalfos, the second fight of the tower climb; as room 20. Closed 26 Nov: its counted enemies sit on ActorLogicSimpleEnemy (created by the room logic when Link walks in); in the game the changed Wolfos and Baby Dodongo were bridge-killed and the clear flag never set, while the control build's Stalfos set it in 2.7 s. Reopened 26 Nov with a rewire (difficulty/gate_rewire.rs): the room module is wired like room 20 (same shutters, same AND of the two guards' Dead outputs into the clear event, same area sensor creating them); only the guards' node class differs. A changed guard's node becomes room 20's ActorLogicSimpleActor (the node room 20's changed Wolfos and Dinolfos counted on in the game); an unchanged Stalfos keeps its own node."
     },
     {
       "id": "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab",

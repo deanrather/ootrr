@@ -213,8 +213,7 @@ mod tests {
         }
         let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
         assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
-        assert!(!open(&real, &rs).iter().any(|r| r.gate.id == g22.id), "room 22 is closed: its swapped guards did not clear it in the game");
-        assert!(!open(&[g22.clone()], &[rule(&g22.id, true, &[])]).is_empty(), "room 22 would open through its rewire row");
+        assert!(open(&real, &rs).iter().any(|r| r.gate.id == g22.id), "room 22 opens through its rewire row");
         let bare: Vec<Gate> = vec![Gate { id: "b".to_string(), ..g22.clone() }];
         assert!(open(&bare, &[rule("b", true, &[])]).is_empty(), "the same room without a rewire row stays shut");
     }
@@ -396,5 +395,6 @@ mod tests {
         let can: Vec<&str> = all.iter().filter(|r| r.gate.foes.iter().any(|f| changeable(r.gate, f) && !f.options.is_empty())).map(|r| r.gate.id.as_str()).collect();
         println!("open rooms: reviewed counter {}, unmapped counter {}, unmapped simple {}; {} with an enemy that has an option, {} changed at least once: {seen:?}; 200 seeds: {total} enemies changed, by room group {rooms:?}, kinds {kinds:?}", groups(true, COUNTER), groups(false, COUNTER), groups(false, SIMPLE), can.len(), seen.len());
         assert!(total > 200);
-        assert!(!seen.iter().any(|g| g.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8")), "room 22 is closed");    }
+        assert!(seen.iter().any(|g| g.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8")), "room 22 changes through its rewire row");
+    }
 }
