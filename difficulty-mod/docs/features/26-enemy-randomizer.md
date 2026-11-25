@@ -402,10 +402,10 @@ The user (26 Nov), on the four stage 2 design questions: "1-4: do it like soh, o
 | SoH | Here | Why the difference |
 |---|---|---|
 | Bosses never change | Same: boss and miniboss groups (39) are never changed; no boss, `Enemy_MiddleBoss*` kind, Lizalfos, white or black Iron Knuckle or Dead Hand is placed or replaced (`gate_kills::NEVER_FROM`, test below) | none |
-| Minibosses shuffled both ways | Stalfos, Dinolfos and the silver Iron Knuckle may now be placed into kill rooms, and placed Stalfos and Dinolfos may be replaced. The Lizalfos, the white and black Iron Knuckles and Dead Hand stay out: each has its own fight scene or parts. Stage 1's kept list still holds both ways (`swap::KEEP`: Dodongo's Cavern Lizalfos, Forest and Shadow Temple Stalfos, Spirit Temple Iron Knuckles). Miniboss kinds never go to a child map, and at most one Iron Knuckle goes to a map, never one that already has an Iron Knuckle (the project's rule) | the game's own fight scenes would break; SoH keeps the same ones |
+| Minibosses shuffled both ways | Stalfos, Dinolfos and the silver Iron Knuckle may now be placed into kill rooms, and placed Stalfos and Dinolfos may be replaced. The Lizalfos, the white and black Iron Knuckles and Dead Hand stay out: each has its own fight scene or parts. Stage 1's kept list still holds both ways (`swap::KEEP`: Dodongo's Cavern Lizalfos, Forest and Shadow Temple Stalfos, Nabooru's Iron Knuckle). Miniboss kinds go to child maps only in rooms with a reviewed logic row (see "SoH rules" below), and at most one Iron Knuckle goes to a map, never one that already has an Iron Knuckle (the project's rule) | the game's own fight scenes would break; SoH keeps the same ones |
 | "Where the game needs that exact one" | `swap::KEEP` plus `gate_kills::KEPT_ROOMS` (data, a reason per row): the Armos step-switch room, the three Jabu-Jabu tentacle rooms, the eight maps the game builds for one fight (`DinolfosStage`, `StalfosStage`, `IronKnuckleWhiteStage` and the others) and the collapsing castle's escape | same idea |
 | No logic; a hand list of clear-the-room rooms | The logic stays: every reviewed room's new kinds are asked for on what it guards. Every room that opens on its enemies is now in the plan (counter rooms with generic nodes and rooms with generic nodes only, such as the grotto chests); a room with no reviewed logic row only takes kinds that every way that beats its own enemy also beats (`gate_kills::covers`), so its logic needs no change | the maintainer asked for logic; `covers` is SoH's "basic kinds in clear rooms" made exact |
-| Kinds that need items banned from clear rooms, allowed where the player can leave | The Beamos (explosives only, even as an adult, as upstream's `can_kill_beamos` says) may be placed, only in a reviewed room that neither locks nor holds the player in (no save lock, no shutter, no push wall, no chain lock: `gate_plan::holds`); the logic then asks for explosives on what the room guards | a room where the player can leave is SoH's rule; the logic row is the maintainer's point 3 |
+| Kinds that need items banned from clear rooms, allowed where the player can leave | Superseded by "SoH rules" below: the Beamos never goes into a kill room; with "Any kind, with logic" it may replace an ordinary enemy outside kill rooms | SoH's rule |
 | Wanderers banned from clear rooms | Same as stage 2: Wallmaster, Floormaster, Leever, Like Like and the others stay on `gate_kills::NEVER` | none |
 
 ### The node rule from the game, and Ganon's tower room 22
@@ -467,7 +467,7 @@ Kinds that need items, and which qualify: only the Beamos. It has a working pack
 The silver Iron Knuckle gets the More enemies wake edit (`wake.rs`: the placed knight carries `OotrrKnightWake` and its pack's sit graph lets it stand at once). The build adds the edit once, and only when no earlier step did (`wake::done`; More enemies now asks the same before adding it).
 
 ### Return with Navi off (point 4)
-Unchanged: a room that locks only takes kinds `covers` allows unless its way in is gated or Return with Navi is on; a room with no reviewed row always does. Test `a_room_that_locks_and_cannot_be_gated_only_takes_kinds_no_harder_than_its_own`.
+Superseded by "SoH rules" below: no rule reads Return with Navi. A room that locks only takes kinds `covers` allows unless its way in is gated; a room with no reviewed row always does. Test `a_room_that_locks_and_cannot_be_gated_only_takes_kinds_no_harder_than_its_own`.
 
 ### The maintainer's four points, stage 3 status
 1. **Fully random:** closer, not met. Every room that opens on its enemies and passes the node rule is now planned (20 rooms), but 7 change: the rest are held by the floor and space rules, the generic-node rule from the game, the kept lists and `covers`. Typed-node rooms (37 groups) need the probe below.
@@ -483,7 +483,7 @@ Question: does a room whose counted enemies sit on typed nodes (`ActorLogicEnemy
 - Release build 071 (code of c0cdae0b, the merge with stage 2 on nightly b17a3680). Default settings (seed text `pr groups`): byte-identical to nightly b17a3680's own build, 295 files. Off, Same ground and Any kind (seeds `cmp-off`, `cmp-ground`, `cmp-any`): byte-identical to stage 2's build at bf214e99 (build 076), 289, 301 and 302 files.
 - Build sweep: 20 seeds with the option on (10 alone, 10 with the time savers), each `generate`, `build` and `flow-loads`: 20 of 20 passed; 244 enemies changed in 5 to 7 rooms a seed.
 - Upstream CI steps without game files (release build; `cargo test --release --locked -p ootrr-web -p ootrr -- stdio options_parse jobs::`): pass, 9 tests. Audits: FAIL 0 (the WARNs are in upstream files). `push_check.py --base origin/nightly`: 0 findings. 0 commits behind nightly.
-- {WORKSPACE}
+- `cargo test --workspace`: not run on c0cdae0b; run on the SoH rules commit (see "SoH rules" below).
 
 ### How to test it in the game
 Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Cavern room 1 with a Beamos and a miniboss kind (standing, listed, the room opening on their deaths), the Death Mountain Crater hammer grotto (a room with no reviewed row, newly open: the new kinds listed and the chest appearing), each with an option-off control. By hand: build with Enemy randomizer "Any kind, with logic" and the time savers; the build report names each changed room and what the logic asks for (or "no logic change").
@@ -500,6 +500,36 @@ Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Ca
 | 5 presets x 50 seeds beatable; 20-seed build sweep with flow-loads; workspace; audits; push check | 250 of 250 generate with a playthrough in the world with the kill rules (150 also replayed in a rebuilt world); sweep 20 of 20; audits FAIL 0; push check 0; workspace: see Tests. |
 | Counts: rooms by group, kinds placed, how often the logic changes an item placement in 250 seeds | Above; 0 of 250 seeds place items differently (why: point 2 above); 80 of 250 carry an adult explosives need from a Beamos. |
 | Build, tester plan | Build 071; tester plan `<playtest folder>\er3\PLAN.md` (seed `er3-4`: a Beamos and a Baby Dodongo in Ice Cavern room 1, a silver Iron Knuckle in the hammer grotto; mods built; selftest passes; `check_harness` 0 FAIL, 1 deliberate WARN for bridge kills). Not run yet. |
+
+### SoH rules (25 Nov)
+
+#### Decisions
+- **25 Nov (user):** on the five stage 3 defaults, "do what SoH does": Beamos banned from every clear room and timed room, free elsewhere; no age rule for Stalfos, Dinolfos and Iron Knuckles (Stalfos kept out of the child Spirit Temple clear room only); Iron Knuckles randomized except Nabooru's and the MQ Spirit Trial one; bosses never; the castle escape randomized as a timed room; no rule keyed on Return with Navi; logic like SoH, or the reason it cannot be. Where the data cannot do what SoH does, the safe behaviour stays and the reason is below.
+
+#### What follows SoH now
+| Rule | Here |
+|---|---|
+| Beamos out of clear and timed rooms, free elsewhere | No kind that needs items goes into a room that opens on its enemies (`gate_plan::plan_of`, test `kinds_that_need_items_never_go_into_a_kill_room_and_spirit_temple_rooms_take_no_stalfos`). With "Any kind, with logic", a Beamos may replace an ordinary enemy outside kill rooms (`swap_any::target`); the same rules as every Any kind swap keep it out of rooms that lock or count. Same ground and Any kind never place one (test `beamos_is_a_target_only_with_logic_and_never_a_source`). |
+| No rule keyed on Return with Navi | The plan no longer reads the setting (`Opts::navi_out` removed); a room that locks takes only kinds `covers` allows unless its way in is gated. |
+| Stalfos out of the child Spirit Temple clear room | No Stalfos goes into any Spirit Temple kill room (`gate_kills::BANNED`). |
+| Iron Knuckles randomized except Nabooru's and the MQ Spirit Trial one | `swap::KEEP` now keeps only Nabooru's Iron Knuckle (`Enemy_MiddleBoss_IronKnuckle`) in the Spirit Temple. The white and black Iron Knuckles of Ganon's Castle room 24 stay out (`gate_kills::NEVER_FROM`). |
+| Bosses never | Unchanged. |
+
+#### Where SoH is not followed, and why
+- **Spirit Temple Iron Knuckles (rooms 12 and 25) still keep their kind.** The rooms wait on them through an `ActorLogicSimpleEnemy` node, and a changed kind on that node does not count when it dies (Ganon's tower room 22, seen in the game). Such a room opens only through a rewire row, and the one rewire (room 22) is not yet seen in the game.
+- **The castle escape keeps its two Stalfos.** They are `Enemy_Stalfos_AlwaysRespawn` on `ActorLogicSimpleEnemy` nodes that open the escape's switch shutters, the same case as above, and More enemies leaves the map alone. The row stays in `gate_kills::KEPT_ROOMS` until a rewire for this node class passes a game test.
+- **Miniboss kinds on child maps, in rooms with no reviewed row.** No miniboss kind is placed there. Such a room changes no logic only because every way that beats its own enemy also beats the new one, and upstream lets a child beat a Dinolfos with Deku Sticks but not a Stalfos; the kill table has no Deku Stick row checked against the game's damage files. Test `in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_200_plans` fails without this rule (Dinolfos to Stalfos in the Death Mountain Crater hammer grotto, child map). Rooms with a reviewed row have no age rule: their logic asks for what beats the new kind.
+- **Stalfos in every Spirit Temple kill room, not only the child one.** The gate data does not say which room the child clear room is.
+- **Logic.** SoH has no item logic. Here the reviewed rooms still ask for what beats their new kinds, so no seed is unbeatable; rooms with no row change no logic by construction.
+
+#### Tests (25 Nov, with the game files, commit 5788d484)
+- `cargo test -p ootrr-core -- gate_ enemy_rules swap difficulty::tests`: 139 passed, 0 failed.
+- Plans, 200 seeds: 2360 gate enemies changed (reviewed counter rooms 2046, rooms with no row 314) in 7 rooms; kinds placed green Bubble 935, Wolfos 378, red Tektite 240, Stalfos 186, Dodongo 165, Baby Dodongo 131, Torch Slug 116, silver Iron Knuckle 79, Dinolfos 75, ReDead 55; no Beamos in a kill room.
+- 5 presets x 50 seeds with the option on: 250 of 250 generate with a playthrough in the world with the kill rules (150 also replayed in a rebuilt world); 0 of 250 place items differently from the option off.
+- `cargo test --workspace --no-fail-fast` on 5788d484: 2462 passed, 0 failed, 13 ignored.
+- Release build of 5788d484 against nightly 2be61b88's own build, each into an empty folder: the default settings are byte-identical (296 files); Same ground with More enemies 300% (both run `swap::made_as` and the knight wake check) differs in 4 files, the Forest Temple and adult Market maps and the size table. That is the Deku Baba fix (Initial MR Draft), which nightly does not have.
+- Build sweep, 20 seeds with the option on (10 with the time savers), each `generate`, `build` and `flow-loads`: 20 of 20 built, no missing loads; 8 to 14 gate enemies changed in 4 to 7 rooms a seed.
+- Not played in the game. Not counted: how many Beamos the Any kind swap places outside kill rooms (the build report counts swaps per map, not per kind).
 
 ## MR Drafts
 
