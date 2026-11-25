@@ -13,7 +13,7 @@ use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the counted enemies of the reviewed rooms that open when their enemies are beaten can change kind too, one for one, only to kinds the Kokiri Sword alone can beat that die once and stay dead. The item logic of that seed asks for what kills the new kinds on every check and way the room guards. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the counted enemies of the reviewed rooms that open when their enemies are beaten can change kind too, one for one, only to kinds a sword should beat that should die once and stay dead. The item logic of that seed asks for what kills the new kinds on every check and way the room guards. Experimental, not yet played in the game.";
 
 fn stale(c: &Change, why: &str) -> Error {
     Error::Msg(format!("enemy randomizer: the game files do not match the gate catalog at {} {:x} ({why}); the seed was made for other game files", c.map, c.hash))
