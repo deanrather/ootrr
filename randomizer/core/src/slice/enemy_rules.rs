@@ -169,6 +169,22 @@ mod tests {
     }
 
     #[test]
+    fn a_beamos_in_the_first_ice_cavern_room_makes_the_rest_of_the_cavern_ask_an_adult_for_explosives() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let open: &[(&str, &str)] = &[("open_forest", "open"), ("open_door_of_time", "open")];
+        let gate: &str = "IceCavern/IceCavern_Level_Room_01_Prefab_38f7";
+        let chest: &str = "Ice Cavern Iron Boots Chest";
+        let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
+        let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        let beamos: crate::world::World = forced(&d, open, gate, &["Enemy_Beamos"]).unwrap();
+        let stalfos: crate::world::World = forced(&d, open, gate, &["Enemy_Stalfos"]).unwrap();
+        assert!(reach(&plain, &["Bomb Bag"]), "with the Door of Time open the unchanged cavern needs no bombs (closed, the Goron's Ruby already asks for them)");
+        assert!(reach(&stalfos, &["Bomb Bag"]), "an adult beats a Stalfos with the Master Sword");
+        assert!(!reach(&beamos, &["Bomb Bag"]), "a Beamos needs explosives even as an adult");
+        assert!(reach(&beamos, &[]));
+    }
+
+    #[test]
     fn a_gated_way_in_keeps_the_player_out_of_a_room_that_locks() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let gate: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
@@ -247,7 +263,7 @@ mod tests {
         };
         let (logic, ground, any): (crate::settings::Settings, crate::settings::Settings, crate::settings::Settings) = (with("logic"), with("ground"), with("any"));
         let plan: crate::slice::support::Plan = crate::slice::support::plan(&logic).unwrap();
-        let (mut differ, mut checked, mut rooms): (usize, usize, usize) = (0, 0, 0);
+        let (mut differ, mut checked, mut rooms, mut items): (usize, usize, usize, usize) = (0, 0, 0, 0);
         for i in 0..SEEDS {
             let seed: String = format!("gate-{i}");
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
@@ -255,6 +271,7 @@ mod tests {
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
             let changes: Vec<Change> = gate_plan::plan(&seed, plan.difficulty.navi_out).unwrap();
             rooms += gate_plan::terms(&changes).unwrap().len();
+            items += changes.iter().any(|c| gate_kills::of(&c.to).is_some_and(gate_kills::needs_items)) as usize;
             let won = |patched: bool| -> bool {
                 let mut s: Spec = crate::slice::logic::spec(&d, &plan.logic()).unwrap();
                 if patched {
@@ -281,7 +298,7 @@ mod tests {
                 }
             }
         }
-        println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
+        println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
     }
 
     parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4);
