@@ -55,7 +55,7 @@ The inventory (100 Gold Skulltulas): `docs\gs-inventory.md` and `gs-list.json`. 
 2. One step per Gold Skulltula, ordered child maps first, then adult, by area (the Kokiri Forest first, the dungeons after the overworld of each age). The step names the Gold Skulltula, says what the logic needs, and has a goto that warps Link about 3 units in front of the original spot.
 3. Stand at the new spot, facing the surface the Skulltula should sit on, and add a panel note:
    - `gs here`: the new position is Link's position plus 0.8 ahead and 1.0 up. Options: `ahead N`, `up N`, `facing DEG`, `feet` (exactly at Link).
-   - `boulder here` (or `rock here`, `silver here`, `hammer_rock here`, `obstacle <kind> here`; the tour tool still says `boulder_small` and must be updated): an obstacle 1.5 ahead of Link on the ground (`ahead N` changes it). Stand facing the old spot.
+   - `boulder here` (or `rock here`, `silver here`, `hammer_rock here`, `obstacle <kind> here`): an obstacle 1.5 ahead of Link on the ground (`ahead N` changes it). Stand facing the old spot.
    - `skip`: leave this Gold Skulltula where it is.
 4. The last `gs here` or `skip` of a step wins; obstacles add up. Notes from another map than the Gold Skulltula's are rejected.
 
@@ -172,7 +172,7 @@ What the field does not prove, for any class: that the block actually stands bet
 
 Until 26 Nov the shipped Dodongo's Cavern move did not meet "exactly the same" (its rule then read Hookshot or Boomerang, and the new spot stands on the ground). Nightly's logic pass (7146d21c) changed that rule to `can_blast_or_smash`: the alcove sits behind the cracked wall at the end of the bridge. The entry now puts the Gold Skulltula inside a bombable rock at the user's new spot, see below.
 
-The importer (a playtest tool outside this repo) does not write `needs` yet, so a freshly imported file is refused by the build until the field is added by hand or the tool is updated.
+The importer and the tour converter (playtest tools outside this repo) write `needs` from the location's logic rule with the same reading as the build (26 Nov), add a bombable or hammer rock at the new spot when the rule asks for one, and turn down marks the build would refuse. From the user's marks of 23 Nov they write exactly the shipped `data/gs_positions.json`. The Skulltula Manager card's own export still writes no `needs`: use the importer.
 
 ### "we must be able to place bombable blocks"
 - The user, 26 Nov: some boulders break to bombs, Bombchus (stand next to it, take one out and wait for the fuse), Bomb Flowers (lift one, carry it over) and the hammer; other boulders break only to the hammer. This matches the files: `Obj_BrokenRock_A_01` is the first kind (`bombable`), `Obj_BrokenRock_A_02` the second (`hammer`). The user's word, not yet seen on a rock the mod placed.
