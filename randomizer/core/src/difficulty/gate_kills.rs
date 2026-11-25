@@ -4,6 +4,7 @@ pub const ADULT: &str = "is_adult";
 pub const WIDE: &str = "has_explosives";
 pub const NARROW: &[&str] = &["Bombs", "has_bombchus"];
 pub const NUT_BOMB: &str = "(Nuts and has_explosives)";
+pub const SAFE_NODE: &str = "ActorLogicSimpleActor";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {

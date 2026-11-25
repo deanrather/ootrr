@@ -26,7 +26,7 @@ pub struct Term {
 }
 
 pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
-    rules.iter().filter(|r| r.swap && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == r.id)).filter_map(|r| gates.iter().find(|g| g.id == r.id).map(|g| (g, r))).filter(|(g, _)| g.mech == COUNTER && !g.boss).collect()
+    rules.iter().filter(|r| r.swap && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == r.id)).filter_map(|r| gates.iter().find(|g| g.id == r.id).map(|g| (g, r))).filter(|(g, _)| g.mech == COUNTER && !g.boss && g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE)).collect()
 }
 
 pub fn leavable(g: &Gate, r: &Rule, navi: bool) -> bool {
@@ -134,6 +134,23 @@ mod tests {
             let p: Vec<Change> = plan_of(&small, &rules, s, 100, false);
             assert!(p.iter().filter(|c| horde::big(&c.to)).count() <= 1, "{p:?}");
         }
+    }
+
+    #[test]
+    fn a_room_whose_counted_enemies_sit_on_another_node_class_never_changes() {
+        let mut odd: Vec<Foe> = (0..4).map(|i| foe(200 + i, "Enemy_Stalfos", true, ALL)).collect();
+        odd[1].node = "ActorLogicSimpleEnemy".to_string();
+        let gates: Vec<Gate> = vec![gate("a", COUNTER, false, odd), gate("b", COUNTER, false, (0..4).map(|i| foe(300 + i, "Enemy_Stalfos", true, ALL)).collect())];
+        let rules: Vec<Rule> = vec![rule("a", true, &[]), rule("b", true, &[])];
+        assert_eq!(open(&gates, &rules).iter().map(|(g, _)| g.id.as_str()).collect::<Vec<&str>>(), vec!["b"]);
+        let real: Vec<Gate> = gate_data::catalog().unwrap();
+        let rs: Vec<Rule> = gate_data::rules().unwrap();
+        for (g, _) in open(&real, &rs) {
+            assert!(g.foes.iter().filter(|f| f.counted).all(|f| f.node == gate_kills::SAFE_NODE), "{}", g.id);
+        }
+        let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
+        assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
+        assert!(!open(&real, &rs).iter().any(|(g, _)| g.id == g22.id));
     }
 
     #[test]
