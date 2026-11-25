@@ -1,13 +1,12 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
-use crate::difficulty::{horde, swap};
+use crate::difficulty::{gate_scan, horde, swap};
 use crate::error::Res;
 use crate::rng::Rng;
 
 pub const SALT: &str = "enemy-randomizer-gates";
 pub const SHARE: u64 = 80;
 pub const SIMPLE: &str = "simple";
-pub const GENERIC_NODE: &str = "ActorLogicSimpleActor";
 pub const HOLDS: &[&str] = &["Shutter", "PushAirWall", "DoorChainLock"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,7 +39,7 @@ pub fn kept(id: &str) -> bool {
 
 pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
     let mut out: Vec<Room<'a>> = Vec::new();
-    for g in gates.iter().filter(|g| !g.boss && (g.mech == COUNTER || g.mech == SIMPLE) && !kept(&g.id)) {
+    for g in gates.iter().filter(|g| !g.boss && (g.mech == COUNTER || g.mech == SIMPLE) && !kept(&g.id) && safe(g)) {
         match rules.iter().find(|r| r.id == g.id) {
             Some(r) if r.swap && g.mech == COUNTER => out.push(Room { gate: g, rule: Some(r) }),
             Some(_) => {}
@@ -62,9 +61,16 @@ pub fn holds(g: &Gate) -> bool {
     g.locking || g.drives.iter().any(|d| HOLDS.iter().any(|h| d.contains(h)))
 }
 
+pub fn waits_on(g: &Gate, f: &Foe) -> bool {
+    if g.mech == COUNTER { f.counted } else { f.node != gate_scan::NO_NODE }
+}
+
+pub fn safe(g: &Gate) -> bool {
+    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE)
+}
+
 pub fn changeable(g: &Gate, f: &Foe) -> bool {
-    let wired: bool = f.node == GENERIC_NODE && (g.mech != COUNTER || f.counted);
-    wired && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
+    waits_on(g, f) && f.node == gate_kills::SAFE_NODE && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
 }
 
 fn knight(g: &str) -> bool {
@@ -194,6 +200,24 @@ mod tests {
     }
 
     #[test]
+    fn a_room_whose_counted_enemies_sit_on_another_node_class_never_changes() {
+        let mut odd: Vec<Foe> = (0..4).map(|i| foe(200 + i, "Enemy_Stalfos", true, ALL)).collect();
+        odd[1].node = "ActorLogicSimpleEnemy".to_string();
+        let gates: Vec<Gate> = vec![gate("a", COUNTER, false, odd), gate("b", COUNTER, false, (0..4).map(|i| foe(300 + i, "Enemy_Stalfos", true, ALL)).collect())];
+        let rules: Vec<Rule> = vec![rule("a", true, &[]), rule("b", true, &[])];
+        assert_eq!(open(&gates, &rules).iter().map(|r| r.gate.id.as_str()).collect::<Vec<&str>>(), vec!["b"]);
+        let real: Vec<Gate> = gate_data::catalog().unwrap();
+        let rs: Vec<Rule> = gate_data::rules().unwrap();
+        for r in open(&real, &rs) {
+            let g: &Gate = r.gate;
+            assert!(g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE), "{}", g.id);
+        }
+        let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
+        assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
+        assert!(!open(&real, &rs).iter().any(|r| r.gate.id == g22.id));
+    }
+
+    #[test]
     fn a_room_that_locks_and_cannot_be_gated_only_takes_kinds_no_harder_than_its_own() {
         let stingers = |locking: bool| -> Vec<Gate> { vec![gate("a", COUNTER, locking, (0..12).map(|i| foe(200 + i, "Enemy_Stinger", true, ALL)).collect())] };
         for s in ["a", "b", "c", "d", "e"] {
@@ -229,7 +253,7 @@ mod tests {
     fn an_unmapped_room_only_takes_kinds_that_beat_as_easily_as_its_own_and_simple_rooms_change_their_node_enemies() {
         let wolfos: Vec<Foe> = (0..12).map(|i| foe(300 + i, "Enemy_Wolfos", true, &["Enemy_ReDead", "Enemy_Tektite_Red", "Enemy_Stalfos", "Enemy_Beamos"])).collect();
         let stalfos: Vec<Foe> = (0..12).map(|i| foe(400 + i, "Enemy_Stalfos", false, &["Enemy_ReDead", "Enemy_Beamos", "Enemy_Dinolfos"])).collect();
-        let off: Vec<Foe> = ["none", "ActorLogicSimpleEnemy", "ActorLogicEnemyStalfos", "none"].iter().enumerate().map(|(i, n)| Foe { node: n.to_string(), ..foe(500 + i as u64, "Enemy_Stalfos", false, ALL) }).collect();
+        let off: Vec<Foe> = (0..4).map(|i| Foe { node: gate_scan::NO_NODE.to_string(), ..foe(500 + i, "Enemy_Stalfos", false, ALL) }).collect();
         let gates: Vec<Gate> = vec![gate("w", COUNTER, false, wolfos), gate("s", SIMPLE, true, [stalfos, off].concat())];
         let mut kinds: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for i in 0..20 {
@@ -242,6 +266,9 @@ mod tests {
         let s: String = summary_of(&[], &plan_of(&gates, &[], "u0", 100, false));
         assert!(s.contains("no logic change"), "{s}");
         assert!(open(&gates, &[rule("s", false, &[])]).iter().all(|r| r.gate.id == "w"));
+        let mut odd: Vec<Foe> = (0..3).map(|i| foe(800 + i, "Enemy_Stalfos", false, ALL)).collect();
+        odd[2].node = "ActorLogicSimpleEnemy".to_string();
+        assert!(open(&[gate("o", SIMPLE, false, odd)], &[]).is_empty(), "one enemy on another node class closes the room");
     }
 
     #[test]
@@ -351,7 +378,7 @@ mod tests {
                 let k: &Kill = gate_kills::of(&c.to).unwrap();
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
-                assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && f.node == GENERIC_NODE, "{c:?}");
+                assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && f.node == gate_kills::SAFE_NODE, "{c:?}");
                 assert!(!c.gate.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8"), "{c:?}");
                 assert!(!gate_kills::never(&c.to), "{c:?}");
                 let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap);

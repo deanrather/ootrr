@@ -59,7 +59,7 @@
     },
     {
       "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
-      "swap": true,
+      "swap": false,
       "locations": [
         "Ganons Tower Boss Key Chest"
       ],
@@ -70,7 +70,7 @@
         ]
       ],
       "entries": [],
-      "evidence": "Room 22, two counted Stalfos, the second fight of the tower climb; as room 20."
+      "evidence": "Room 22, two counted Stalfos, the second fight of the tower climb; as room 20. Closed 26 Nov: its counted enemies sit on ActorLogicSimpleEnemy (created by the room logic when Link walks in); in the game the changed Wolfos and Baby Dodongo were bridge-killed and the clear flag never set, while the control build's Stalfos set it in 2.7 s."
     },
     {
       "id": "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab",
