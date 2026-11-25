@@ -213,6 +213,7 @@ Plan `playtest\gsmove\PLAN.md`, chain d56f: 16 PASS, 0 FAIL, 0 INVALID (one INVA
 - `dodongo/token`: rock broken first (gone 4.9 s after the bomb), then the Gold Skulltula dies after 2 damage steps and its token is taken: count 64 to 65.
 - `dodongo/reload`: after the Cavern loads again the token stays taken (dead flag 1, count 65). Reading: **the rock is back after the map reload** (a mod-placed actor has no saved flag), so bombs are needed on every visit until the token is taken.
 - `control/dodongo-rock`: with the setting off no rock at the new spot.
+- `control/kokiri` (run later on 26 Nov from the test queue, control mod): with the setting off the Know It All House Gold Skulltula is 0.00 m from its usual spot at night, none at the new spot.
 - Every earlier test passes again on this commit (spots, web turns, decoy, Kokiri token, bare rocks).
 
 Not yet seen, rows for a person: a Bombchu, a Bomb Flower and the hammer breaking the rock; the sword, Boomerang and Hookshot not reaching the Skulltula through it; the look of both moved Skulltulas; save, quit and relaunch.
