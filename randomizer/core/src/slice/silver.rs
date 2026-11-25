@@ -3,9 +3,9 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashSet as HS};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, idx, push, set_bool, sound, talk, DROP, HOLDER, SET, TALK, TALKER};
+use crate::dungeon_credit::{action_slot, idx, push, set_bool, sound, DROP, HOLDER, SET};
 use crate::dungeon_grant::{merge, OURS, ROOT_ENTRY};
-use crate::dungeon_text::{FILE, FILE_ID};
+use crate::dungeon_text::NAMES;
 use crate::error::{Error as E, Res};
 use crate::hints::languages;
 use crate::logic_items::ItemId;
@@ -27,7 +27,7 @@ pub const TOKEN: &str = "Obj_RupeeToken_Silver";
 pub const CONTENT: &str = "TBox_Rupee_Green";
 pub const ASK: &str = "EventQueryIsGameDataBool";
 pub const ENTRY: &str = "Success_Silver_";
-pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found only in chests. Each one gives one rupee and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door opens from inside at any time, because that door is the only way out of the basement. Only partly tested in the game.";
+pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found only in chests. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door opens from inside at any time, because that door is the only way out of the basement. Only partly tested in the game.";
 pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the 25 Silver Rupee items can only be found in chests and the other chests are already full of items that have nowhere else to go";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 
@@ -270,14 +270,6 @@ pub fn event_name(tag: &str, size: Size) -> String {
     format!("{OURS}Silver_{tag}_{s}")
 }
 
-pub fn label(tag: &str) -> String {
-    format!("{OURS}Silver_{tag}")
-}
-
-pub fn message_id(tag: &str) -> String {
-    format!("{FILE_ID}:{}", label(tag))
-}
-
 fn text<'a>(n: &'a Node, k: &str) -> &'a str {
     n.get(k).and_then(|v| v.as_str()).unwrap_or("")
 }
@@ -297,11 +289,12 @@ pub fn mark(y: &mut Byml, g: &BM<u64, &'static str>, used: &mut BS<&'static str>
         let Some(dy) = a.get_mut("Dynamic").filter(|d| d.get(DROP).is_some() || default) else {
             continue;
         };
-        dy.set(DROP, Node::Str(CONTENT.to_string()));
+        let own: String = crate::slice::silver_box::name(tag);
+        dy.set(DROP, Node::Str(own.clone()));
         // A chest that swaps its content for a substitute (the Bow check of the GTG Hammer Room)
         // must give the Silver Rupee either way, as banc::set_drop_ev does for other items.
         if dy.get("Drop__DropActor_Substitute").is_some() {
-            dy.set("Drop__DropActor_Substitute", Node::Str(CONTENT.to_string()));
+            dy.set("Drop__DropActor_Substitute", Node::Str(own));
         }
         dy.set("GetEventName", Node::Str(event_name(tag, size)));
         used.insert(tag);
@@ -363,14 +356,12 @@ pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
     let pad: u16 = f.entries.iter().find(|e| e.name == ROOT_ENTRY).map(|e| e.pad).ok_or(E::Format("silver: the chest flow has no Success_ entry"))?;
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let q: u16 = query_slot(f, a)?;
-    let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let base: u16 = idx(f.events.len())?;
     let give: u16 = base;
-    let first: u16 = base + 2;
+    let first: u16 = base + 1;
     let solved: u16 = first + 2 * r.spare.len() as u16;
-    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(CONTENT.to_string())), ("IsMiniGame".to_string(), Val::Bool(0))] };
-    push(f, Ev::Sub { next: give + 1, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })?;
-    push(f, Ev::Action { next: NONE, actor: t, act: say, params: Some(talk(message_id(r.tag))) })?;
+    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(crate::slice::silver_box::name(r.tag))), ("IsMiniGame".to_string(), Val::Bool(0))] };
+    push(f, Ev::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })?;
     for (i, s) in r.spare.iter().enumerate() {
         let here: u16 = first + 2 * i as u16;
         let next: u16 = if i + 1 < r.spare.len() { here + 2 } else { solved };
@@ -430,13 +421,12 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>) -> Re
 
 pub fn text_file(raw: &[u8], used: &BS<&'static str>) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let e: &sarc::Entry = sarc::get(&es, FILE).ok_or_else(|| E::Msg(format!("the language archive has no {FILE}")))?;
+    let e: &sarc::Entry = sarc::get(&es, NAMES).ok_or_else(|| E::Msg(format!("the language archive has no {NAMES}")))?;
     let mut m: Msbt = msbt::parse(&e.data)?;
     for tag in used {
-        let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
-        m.put_markup(&label(tag), r.text)?;
+        crate::slice::silver_box::put_texts(&mut m, tag)?;
     }
-    sarc::set(&mut es, FILE, m.write()?);
+    sarc::set(&mut es, NAMES, m.write()?);
     sarc::write(&es)
 }
 
@@ -567,13 +557,14 @@ mod tests {
                         assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Bool(1)));
                         st.insert(name_of(params));
                     } else {
-                        assert_eq!((a.name.as_str(), a.actions[*act as usize].as_str()), (TALKER, TALK));
+                        panic!("{} {} says a line after the get window", a.name, a.actions[*act as usize]);
                     }
                     i = *next;
                 }
                 Ev::Sub { next, entry, flow, params } => {
                     assert!(flow.is_empty() && entry == ROOT_ENTRY);
-                    assert_eq!(params.as_ref().and_then(|c| c.get("ContentName")), Some(&Val::Str(CONTENT.to_string())));
+                    assert!(matches!(params.as_ref().and_then(|c| c.get("ContentName")), Some(Val::Str(n)) if n.starts_with(crate::slice::silver_box::PREFIX)));
+                    assert_eq!(*next, NONE, "the chest entry ends on the game's own Success_ call");
                     gave += 1;
                     i = *next;
                 }
@@ -604,7 +595,7 @@ mod tests {
                 assert_eq!(st.len(), spare + if solved { r.solved.len() } else { 0 }, "{} grant {k} writes nothing else", r.tag);
             }
             let before: BS<String> = st.clone();
-            assert_eq!(walk(&f, &entry_name(r.tag), &mut st), 1, "{} a sixth grant still gives the rupee", r.tag);
+            assert_eq!(walk(&f, &entry_name(r.tag), &mut st), 1, "{} a sixth grant still plays the get", r.tag);
             assert_eq!(st, before, "{} a sixth grant changes nothing", r.tag);
             let again: Flow = f.clone();
             edit_flow(&mut f, &BS::from([r.tag])).unwrap();
@@ -637,7 +628,7 @@ mod tests {
             for f in r.spare.iter().chain(r.solved.iter()) {
                 assert!(flags.insert(f), "{f}");
             }
-            assert!(event_name(r.tag, Size::Small).len() <= 29 && label(r.tag).starts_with(OURS));
+            assert!(event_name(r.tag, Size::Small).len() <= 29);
         }
         assert_eq!(n, 4 * 5 + 2 * 5);
         assert_eq!(room_of_item("Silver Rupee (Ganons Castle Fire Trial)"), None);
@@ -900,7 +891,7 @@ mod tests {
                 }
                 if let Some(tag) = chests.get(&h) {
                     let dy: &Node = b.get("Dynamic").unwrap();
-                    assert_eq!(text(dy, DROP), CONTENT, "{h}");
+                    assert_eq!(text(dy, DROP), crate::slice::silver_box::name(tag), "{h}");
                     assert_eq!(text(dy, "GetEventName"), event_name(tag, Size::of_gyaml(text(b, "Gyaml"))), "{h}");
                     routed.insert(h);
                 }
@@ -923,6 +914,31 @@ mod tests {
             for size in [Size::Small, Size::Big] {
                 let row: &Node = table.root.as_arr().unwrap().iter().find(|x| text(x, "__RowId") == event_name(room.tag, size)).unwrap();
                 assert_eq!(text(row, "EntryPointName"), entry_name(room.tag));
+            }
+        }
+        let made: Vec<String> = ROOMS.iter().map(|r| crate::slice::silver_box::name(r.tag)).collect();
+        crate::slice::silver_box::check(&mut rf, &romfs, &made).unwrap();
+        for (stem, f) in &flows {
+            for room in &ROOMS {
+                let e: &Entry = f.entries.iter().find(|e| e.name == entry_name(room.tag)).unwrap();
+                let Ev::Sub { next, params, .. } = &f.events[usize::from(e.subs[0])].kind else { panic!("{stem} {}", room.tag) };
+                assert_eq!(*next, NONE, "{stem} {}: nothing is said after the get window", room.tag);
+                assert_eq!(params.as_ref().and_then(|c| c.get("ContentName")), Some(&Val::Str(crate::slice::silver_box::name(room.tag))), "{stem} {}", room.tag);
+                let talks: usize = f.events.iter().filter(|x| matches!(&x.kind, Ev::Action { params: Some(c), .. } if matches!(c.get("MessageId"), Some(Val::Str(m)) if m.contains("Silver_")))).count();
+                assert_eq!(talks, 0, "{stem}: no Silver Rupee line of its own");
+            }
+        }
+        for l in languages(&rf).unwrap() {
+            let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(romfs.join(&l)).unwrap()).unwrap()).unwrap();
+            let m: Msbt = msbt::parse(&sarc::get(&es, NAMES).unwrap().data).unwrap();
+            for room in &ROOMS {
+                let n: String = crate::slice::silver_box::name(room.tag);
+                for sfx in ["_Name", "_GetMessage", "_GetCaption"] {
+                    assert!(m.raw(&format!("{n}{sfx}")).is_some(), "{l} {n}{sfx}");
+                }
+                let said: String = msbt::to_markup(&m.text(&format!("{n}_GetMessage")).unwrap());
+                assert_eq!(said, room.text, "{l} {n}");
+                assert!(!said.to_lowercase().contains("green"), "{l} {n}");
             }
         }
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "an edited event calls a flow its row does not load");
