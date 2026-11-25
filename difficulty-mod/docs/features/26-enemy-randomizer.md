@@ -402,6 +402,9 @@ So the lock, the fight start, the battle area and the counters do not read the g
 - Default output (preset `default`, an empty folder, release build 072 of commit 3a2bd765): identical to nightly b17a3680's reference build, 295 files.
 - The test mod's room 22 module (seed `r22-8`, Wolfos and Baby Dodongo for the two Stalfos, the same kinds as the failing run 9) read back with `ootrr ainb-dump`: both guard nodes are `ActorLogicSimpleActor` with room 20's parameters; the rest of the dump is unchanged; `flow-loads` finds no missing loads in either mod.
 - Audits: `randomizer` FAIL 0 (15 old WARNs, none in these files), `difficulty-mod` FAIL 0.
+- Against stage 2's own build on the same nightly (build 076, stage 2 at bf214e99 with room 22 closed), each into an empty folder: the default output (295 files) and Any kind (seed `cmp-2`, 302 files) are byte-identical.
+- Build sweep, 20 seeds with the option on (10 with the option alone, 10 with the time savers too), each `generate`, `build` and `flow-loads`: 20 of 20 built, no missing loads; all 20 changed room 22 (8 to 15 gate enemies a seed), and in every one the built module's rewired nodes were exactly the changed guards (11 seeds one, 9 seeds both; the others kept `ActorLogicSimpleEnemy`).
+- `release` build and upstream's CI test step (`cargo test --release --locked -p ootrr-web -p ootrr -- stdio options_parse jobs::`, no game files): pass (9 tests). **Not run: `cargo test --workspace`** (stopped in the build gate's queue when work was paused, 26 Nov).
 
 **Not played, not yet seen in the game.** Whether the new node counts the changed kinds in room 22 is shown offline only by its being room 20's node, wired the same way; the tester plan is `<playtest folder>\er2-room22\PLAN.md`. Every fight with a weapon is hands-on.
 
