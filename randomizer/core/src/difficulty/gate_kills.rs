@@ -103,7 +103,7 @@ pub const KEPT_ROOMS: &[(&str, &str)] = &[
     ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too"),
 ];
 
-pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data")];
+pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data"), ("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Wolfos", "a Wolfos placed at Ice Cavern room 1's Freezard spot did not appear in the game and the room never cleared")];
 
 pub fn banned(gate: &str, gyaml: &str) -> bool {
     BANNED.iter().any(|b| gate.starts_with(b.0) && gyaml == b.1)
@@ -169,6 +169,13 @@ mod tests {
     use crate::difficulty::lottery::{find, Doc, Slot};
     use crate::difficulty::{horde, hurt, swap};
     use crate::murmur::murmur3_32;
+
+    #[test]
+    fn ice_cavern_room_1_takes_no_wolfos_and_other_rooms_still_may() {
+        assert!(banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Wolfos"));
+        assert!(!banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Freezard_Fixed"));
+        assert!(!banned("InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", "Enemy_Wolfos"));
+    }
 
     #[test]
     fn every_kind_that_may_be_placed_is_sword_only_or_needs_items_and_has_one_clean_death() {

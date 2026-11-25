@@ -531,6 +531,11 @@ Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Ca
 - Build sweep, 20 seeds with the option on (10 with the time savers), each `generate`, `build` and `flow-loads`: 20 of 20 built, no missing loads; 8 to 14 gate enemies changed in 4 to 7 rooms a seed.
 - Not played in the game. Not counted: how many Beamos the Any kind swap places outside kill rooms (the build report counts swaps per map, not per kind).
 
+#### Game results of commit 5788d484, and what changed (26 Nov)
+Scripted runs (bridge kills, no weapon) on commit 5788d484 found two rooms that did not clear with changed enemies:
+- **Ganon's tower room 22, closed again.** With the rewire applied (the built module was checked: only the two guard nodes differ from the game's file, and they match room 20's), a changed red Tektite stayed listed at zero health without playing its death, and the clear flag stayed 0 for 32 s; the Torch Slug beside it died and left the list. The game's own Stalfos set the flag within 4 s. Earlier failures (Wolfos and Baby Dodongo; Dodongo and Baby Dodongo) were before the rewire. Whether the room fails for every changed kind or only because the Tektite ignores a bridge kill is not known. The room's row in `data/enemy_gate_rules.json` is `swap: false` again; the rewire row and its tests stay, unused while the room is closed (`gate_rewire::made` writes a module only when the plan changes room 22, which it no longer does). Test `a_room_whose_counted_enemies_sit_on_another_node_class_changes_only_with_a_rewire_row` now asserts the room stays shut under the shipped rules and would open through its rewire row with `swap: true`. Hands-on: a sword kill of a changed room 22 guard.
+- **Ice Cavern room 1, no Wolfos.** A Wolfos placed at one of the room's Freezard spots was not listed in the game, so the room never cleared (its Torch Slug and remaining Freezard were listed). Why it does not appear is not known. `gate_kills::BANNED` now keeps the Wolfos out of that room (test `ice_cavern_room_1_takes_no_wolfos_and_other_rooms_still_may`); other rooms may still take it.
+
 ## MR Drafts
 
 ### Initial MR Draft
