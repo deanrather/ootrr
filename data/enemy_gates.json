@@ -363,7 +363,9 @@
           "kind": "Enemy_Dinolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "f04b57e715d9c818",
@@ -371,7 +373,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [
-            "Enemy_Wolfos"
+            "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -3400,7 +3405,9 @@
           "kind": "Enemy_Wolfos",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     },
@@ -3425,14 +3432,18 @@
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "80c7f07df88e6030",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     },
@@ -3932,7 +3943,10 @@
           "counted": true,
           "node": "ActorLogicEnemyAmos",
           "options": [
-            "Enemy_Wolfos"
+            "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -4037,7 +4051,10 @@
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
           "options": [
-            "Enemy_Wolfos"
+            "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -4181,7 +4198,10 @@
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
           "options": [
-            "Enemy_Wolfos"
+            "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         }
       ]

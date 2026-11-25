@@ -258,7 +258,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     if let Some(l) = lay {
         crate::shops::logic::patch(&mut s, l)?;
     }
-    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch(&mut s, seed, p.difficulty.navi_out)?;
+    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch(&mut s, seed)?;
     Ok((crate::slice::logic::world_from(s)?, changes))
 }
 

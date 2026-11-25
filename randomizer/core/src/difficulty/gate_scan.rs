@@ -101,9 +101,8 @@ pub fn source(g: &str) -> Option<Kind> {
 
 impl Place<'_> {
     pub fn allowed(&self, to: &Kind) -> bool {
-        let hard: bool = gate_kills::mini(to.gyaml) || gate_kills::of(to.gyaml).is_some_and(gate_kills::needs_items);
         let knight: bool = to.gyaml.starts_with(horde::KNIGHT_PREFIX);
-        !(hard && swap::child(self.map)) && !(knight && self.knights)
+        !(knight && self.knights)
     }
 
     pub fn fit(&self, a: &Node, to: &Kind) -> Option<Fit> {

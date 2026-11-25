@@ -103,6 +103,12 @@ pub const KEPT_ROOMS: &[(&str, &str)] = &[
     ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too"),
 ];
 
+pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data")];
+
+pub fn banned(gate: &str, gyaml: &str) -> bool {
+    BANNED.iter().any(|b| gate.starts_with(b.0) && gyaml == b.1)
+}
+
 pub fn never(gyaml: &str) -> bool {
     NEVER.iter().any(|n| gyaml.starts_with(n.0))
 }
@@ -311,15 +317,15 @@ mod tests {
     }
 
     #[test]
-    fn in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_400_plans() {
+    fn in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_200_plans() {
         use crate::difficulty::gate_plan;
         let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
         let ways_of = |k: &Kill| -> Vec<String> { top_terms(old.get(&upstream(k)).and_then(|x| x.as_str()).unwrap()) };
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
         let mut n: usize = 0;
-        for i in 0..400 {
-            for c in gate_plan::plan_of(&gates, &rules, &format!("up{}", i / 2), gate_plan::SHARE, i % 2 == 0) {
+        for i in 0..200 {
+            for c in gate_plan::plan_of(&gates, &rules, &format!("up{i}"), gate_plan::SHARE) {
                 if rules.iter().any(|r| r.id == c.gate && r.swap) || !swap::child(&c.map) {
                     continue;
                 }

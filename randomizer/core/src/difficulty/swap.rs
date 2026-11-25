@@ -28,7 +28,7 @@ pub const KEEP: &[(&str, &str)] = &[
     ("ShadowTemple", "Enemy_Stalfos"),
     ("WaterTemple", "Enemy_ShellBlade"),
     ("WaterTemple", "Enemy_Spike"),
-    ("SpiritTemple", "Enemy_IronKnuckle"),
+    ("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle"),
     ("LostWood", "Enemy_SkullKid"),
 ];
 pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy_Amos"];
@@ -381,12 +381,14 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
         }
     }
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
-    let all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors(&every, &seen));
+    let wide: bool = mode == Mode::Logic;
+    let pick = |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) };
+    let all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick));
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     for (map, fs) in &by {
         let van: &[Node] = vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
         let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
-        let pool: Pool = Pool { here: donors(van, &seen), all: all.clone() };
+        let pool: Pool = Pool { here: donors_with(van, &seen, &pick), all: all.clone() };
         let g: Guard = guard(map, van, &seen);
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
@@ -400,7 +402,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed),
+                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed, wide),
                 _ => swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng),
             };
             if sw.is_empty() {
@@ -626,7 +628,7 @@ mod tests {
         let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("DodongoCavern", &dodongos, "a");
         assert_eq!(out, dodongos);
         assert!(sw.is_empty());
-        assert!(kept("SacredForestMeadow_Child", "Enemy_Wolfos") && kept("WaterTemple", "Enemy_ShellBlade") && kept("SpiritTemple", "Enemy_IronKnuckle_Black"));
+        assert!(kept("SacredForestMeadow_Child", "Enemy_Wolfos") && kept("WaterTemple", "Enemy_ShellBlade") && kept("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle_Nabooru") && !kept("SpiritTemple", "Enemy_IronKnuckle_Silver"));
         assert!(!kept("HyruleField", "Enemy_Wolfos"));
     }
 

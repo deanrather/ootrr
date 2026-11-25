@@ -68,8 +68,8 @@ pub fn apply(files: &mut [Json], terms: &[Term]) -> Res<usize> {
     Ok(done)
 }
 
-pub fn patch(s: &mut Spec, seed: &str, navi: bool) -> Res<Vec<Change>> {
-    let changes: Vec<Change> = gate_plan::plan(seed, navi)?;
+pub fn patch(s: &mut Spec, seed: &str) -> Res<Vec<Change>> {
+    let changes: Vec<Change> = gate_plan::plan(seed)?;
     s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
     Ok(changes)
@@ -207,7 +207,7 @@ mod tests {
         let mut rooms: usize = 0;
         for i in 0..50 {
             let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
-            let changes: Vec<Change> = patch(&mut s, &format!("terms{i}"), i % 2 == 0).unwrap();
+            let changes: Vec<Change> = patch(&mut s, &format!("terms{i}")).unwrap();
             let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
             let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
                 regions.iter().filter(|r| from.is_none_or(|x| r.get("region_name").and_then(|v| v.as_str()) == Some(x))).filter_map(|r| part.iter().find_map(|p| r.get(p).and_then(|m| m.get(name)))).next().and_then(|v| v.as_str()).unwrap_or("").to_string()
@@ -269,13 +269,13 @@ mod tests {
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
             let g: Generated = generate_data(&d, &logic, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
-            let changes: Vec<Change> = gate_plan::plan(&seed, plan.difficulty.navi_out).unwrap();
+            let changes: Vec<Change> = gate_plan::plan(&seed).unwrap();
             rooms += gate_plan::terms(&changes).unwrap().len();
             items += changes.iter().any(|c| gate_kills::of(&c.to).is_some_and(gate_kills::needs_items)) as usize;
             let won = |patched: bool| -> bool {
                 let mut s: Spec = crate::slice::logic::spec(&d, &plan.logic()).unwrap();
                 if patched {
-                    patch(&mut s, &seed, plan.difficulty.navi_out).unwrap();
+                    patch(&mut s, &seed).unwrap();
                 }
                 let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
                 let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();

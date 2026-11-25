@@ -149,11 +149,21 @@ impl Site<'_> {
     }
 }
 
-pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Vec<(&'static Kind, Fit)> {
+pub const BEAMOS: Kind = Kind { gyaml: "Enemy_Beamos", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
+
+pub fn target(g: &str, wide: bool) -> Option<&'static Kind> {
+    if wide && g == BEAMOS.gyaml {
+        return Some(&BEAMOS);
+    }
+    swap::class(g)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let blade: bool = g.blade(a);
     pool.kinds()
         .into_iter()
-        .filter_map(swap::class)
+        .filter_map(|o| target(o, wide))
         .filter(|o| o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
         .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
@@ -166,7 +176,7 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str) -> Vec<(u64, String, String)> {
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -183,7 +193,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if rng.below(100) >= share {
             continue;
         }
-        let opts: Vec<(&'static Kind, Fit)> = options(map, a, k, pool, g, s, placed);
+        let opts: Vec<(&'static Kind, Fit)> = options(map, a, k, pool, g, s, placed, wide);
         if opts.is_empty() {
             continue;
         }
@@ -266,7 +276,7 @@ mod tests {
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut placed, 100, seed);
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut placed, 100, seed, false);
         (out, sw)
     }
 
@@ -609,5 +619,14 @@ mod tests {
                 assert_ne!(a.seed_file.settings_string, b.seed_file.settings_string);
             }
         }
+    }
+
+    #[test]
+    fn beamos_is_a_target_only_with_logic_and_never_a_source() {
+        assert!(target(BEAMOS.gyaml, false).is_none());
+        assert_eq!(target(BEAMOS.gyaml, true).map(|k| k.gyaml), Some(BEAMOS.gyaml));
+        assert!(swap::class(BEAMOS.gyaml).is_none());
+        assert_eq!(swap::beat(BEAMOS.gyaml), swap::Beat::More);
+        assert_eq!(target("Enemy_Wolfos", true).map(|k| k.gyaml), swap::class("Enemy_Wolfos").map(|k| k.gyaml));
     }
 }

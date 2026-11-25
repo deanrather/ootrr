@@ -14,7 +14,7 @@ use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, never on child maps, at most one Iron Knuckle a map. A Beamos (explosives only, even as an adult) only goes into a reviewed room that does not hold the player in. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
+pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, at most one Iron Knuckle a map, and no Stalfos in a Spirit Temple room. Beamos (explosives only) never go into such a room; elsewhere they can replace ordinary enemies. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
 
 fn stale(c: &Change, why: &str) -> Error {
     Error::Msg(format!("enemy randomizer: the game files do not match the gate catalog at {} {:x} ({why}); the seed was made for other game files", c.map, c.hash))
@@ -105,8 +105,8 @@ pub fn woken(a: &mut Node) {
     a.set("Dynamic", Node::Map(d));
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, navi: bool, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let changes: Vec<Change> = gate_plan::plan(seed, navi)?;
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let changes: Vec<Change> = gate_plan::plan(seed)?;
     notes.push(gate_plan::summary(&changes));
     made(rf, have, &changes)
 }
@@ -152,7 +152,7 @@ mod tests {
         let mut rewires: usize = 0;
         let mut floors: std::collections::BTreeMap<String, Option<Ground>> = std::collections::BTreeMap::new();
         for i in 0..12 {
-            let changes: Vec<Change> = gate_plan::plan(&format!("files{i}"), i % 2 == 0).unwrap();
+            let changes: Vec<Change> = gate_plan::plan(&format!("files{i}")).unwrap();
             let outs: Vec<Out> = made(&mut rf, &none, &changes).unwrap();
             let mut found: usize = 0;
             let knight: bool = changes.iter().any(|c| c.to == horde::wake_kind());
@@ -200,7 +200,7 @@ mod tests {
         }
         println!("12 seeds: {total} gate enemies changed in the files ({knights} seeds with a silver Iron Knuckle and its wake edit), rooms {seen:?}, {rewires} room modules rewired");
         assert!(total > 12);
-        let c: Change = gate_plan::plan("files0", true).unwrap().into_iter().next().unwrap();
+        let c: Change = gate_plan::plan("files0").unwrap().into_iter().next().unwrap();
         let wrong: Change = Change { from: "Enemy_Keese".to_string(), ..c.clone() };
         assert!(made(&mut rf, &none, &[wrong]).unwrap_err().to_string().contains("gate catalog"));
         let gone: Change = Change { hash: 1, ..c.clone() };
