@@ -166,11 +166,11 @@ Before, nothing checked this. Now every entry must say what the old spot needs: 
 - `tree`, `crate`: refused. Moving a Skulltula together with its tree or crate is not built.
 - `hookshot`, `boomerang`, `longshot`, `ranged`: **not proven.** These are heights, not obstacles, and the height at which a sword stops reaching is not measured, so the build cannot show the new spot needs the same thing. Such an entry builds, and the build report names it: "Alternative Skulltula locations: these new spots are not yet shown to need what the old spot needed, so they may be easier to reach than the logic assumes: Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)." Which obstacle reproduces each of these classes is being researched; the position list is not designed here.
 
-The class is what the person writing the entry states. It is not yet compared with a table of all 100 rules (the working notes classify them; one of them disagrees with this branch's logic data about the very Skulltula shipped here, which this branch's `data/logic` gives as Hookshot or Boomerang, so no table was copied in before that is settled).
+The class is what the person writing the entry states, and since 26 Nov the build compares it with the location's own rule (`difficulty/gs_logic.rs`, see "Needs are checked against the logic" below).
 
 What the field does not prove, for any class: that the block actually stands between the player and the Skulltula (the build checks that a block exists and is not on a door or the new spot, not that it closes the approach), and the and/or structure of the original rule (the classes are a flat list; the rule itself stays in the logic tables, untouched).
 
-The shipped Dodongo's Cavern move does **not** meet "exactly the same": the old spot needs the Hookshot or the Boomerang, the new one stands on the ground. The earlier text of this doc allowed a new spot to need less. Under the user's wording it may not. It stays in the list for the first game test (the build note names it) and must get a new spot or a reach obstacle before the list ships.
+Until 26 Nov the shipped Dodongo's Cavern move did not meet "exactly the same" (its rule then read Hookshot or Boomerang, and the new spot stands on the ground). Nightly's logic pass (7146d21c) changed that rule to `can_blast_or_smash`: the alcove sits behind the cracked wall at the end of the bridge. The entry now puts the Gold Skulltula inside a bombable rock at the user's new spot, see below.
 
 The importer (a playtest tool outside this repo) does not write `needs` yet, so a freshly imported file is refused by the build until the field is added by hand or the tool is updated.
 
@@ -188,6 +188,25 @@ The game puts a web decal (`Land_SkulltulaGold_SpiderWeb_A_01`) behind its Gold 
 
 ### Heights of the game's own Gold Skulltulas
 The game-file test prints each vanilla Gold Skulltula's height above the walkable floor directly under it, to help set reach thresholds later. Result: only 48 of 114 have a floor under them at all (the rest hang on walls just outside the walkable floor), so this reading is not enough to set thresholds. Of the 48: 20 are within 0.3 m of the floor, 1 is at 1.3 m, and 27 are between 5.8 m and 25.3 m up. A better reading (height above the nearest floor edge) is still to do.
+
+## Needs are checked against the logic, and the Cavern Gold Skulltula sits inside a bombable rock (26 Nov)
+
+### Why
+Nightly's logic pass (7146d21c, merged here with ef40f76b) changed `Dodongos Cavern GS Alcove Above Stairs` from `can_use(Hookshot) or can_use(Boomerang)` to `can_blast_or_smash` (behind the cracked wall at the bridge's end). `can_blast_or_smash` is `has_explosives or can_use(Megaton_Hammer)`, which is what the user says breaks the bombable kind of boulder: bombs, Bombchus, Bomb Flowers and the hammer (user, 26 Nov). So a bombable rock over the new spot asks for exactly the old rule.
+
+### The entry
+`data/gs_positions.json`: the Cavern entry now has `"needs": ["bombable"]` and one obstacle, `boulder` (`Obj_BrokenRock_A_01`), at the new spot itself (-39.26, 95.53, -103.21), turn 0. The build adds it with `Bakeable: true`, a placement id equal to its hash, and room 20 (the Gold Skulltula's room). It passes every placement check (inside the map, on the floor, at least 5 m from a door, loading zone or arrival point; the 3 m approach rule does not apply to a locking rock). With no entry left whose need is a reach, the build report has no "not yet shown to need" line any more.
+
+### The logic check
+`difficulty/gs_logic.rs`: `rule_of(name)` reads the location's rule from the shipped logic files (`slice::world_files`), `classes_of(rule)` turns the names in it into the classes of `gs_move::CLASSES` (for example `can_get_night_gs` is night; `can_blast_or_smash`, `has_explosives`, `Bombs` are bombable; `Megaton_Hammer` is hammer; `Hookshot`, `Longshot`, `Boomerang` are their own; `Slingshot`, `Bow`, `can_use_projectile`, `has_projectile`, `has_bombchus` are ranged; `can_plant_bugs`, `Song_of_Time`, `Scarecrow`, `has_fire_source`, `can_plant_bean`, `spirit_keys`, `can_bonk`, `can_break_crate` are the gimmick classes), and `check` refuses an entry whose `needs` are not exactly those classes. Trick names (`logic_*`) are skipped: a new spot must work with tricks off. `gs_move::stage` runs the check on every shipped entry before it builds; an entry whose name is not a location in the logic is refused.
+
+Limits, stated plainly: the reading is flat. It sees which classes a rule names, not its and/or shape, so `can_use(Hookshot) or can_use(Boomerang)` and `Hookshot and Boomerang` both read as both. Region items and alternatives that are not classes (boots, sword, strength, magic) are ignored. Over the 100+ Gold Skulltula rules the test prints each reading; most are one or two classes, a handful of dungeon rules read as four (alternatives across several items). It is a guard against the wrong class, not a proof of the same logic.
+
+### Tests
+`cargo test -p ootrr-core gs_` with the game files: 102 passed, 0 failed (after one expected failure: the old test that pinned the Cavern entry as Hookshot or Boomerang). New: `gs_logic::a_rule_is_found_and_read_into_classes`, `needs_must_match_the_rule`, `every_gold_skulltula_rule_maps_to_known_classes` (prints every reading), `every_shipped_entry_matches_its_rule`; `spots_whose_old_need_is_not_reproduced_are_named_in_the_build_note` now checks the Cavern entry's rock and a made-up reach entry for the note. The shipped-list game-file test builds through `stage` and still finds only the decoy and the rock added.
+
+### Not yet seen in the game
+The rock in the Cavern: that it appears in room 20, covers the Gold Skulltula (hidden, not hittable through it by sword, Boomerang or Hookshot), breaks to a bomb, and that the Skulltula can then be killed and its token taken. Plan: `playtest\gsmove\PLAN.md` (rock tests in the Cavern, added 26 Nov).
 
 ## What the game showed (scripted readings, no person playing)
 
@@ -222,15 +241,15 @@ Lines U1 to U4 are the user's own words of 25 Nov, each a part of one sentence t
 - Tester saw:
 
 ### U2. "new skultullas are positioned in places that meet exactly the same rando logic"
-- Coder's answer: not possible to prove in full (evidence: the build has no model of what a position needs). Done in part: every entry must state what the old spot needs, and the build proves the night condition and the bombable block against the game's map; Hookshot, Boomerang, soil-and-bugs and song needs are not reproduced by anything placed yet and such entries are named in the build report. The shipped Dodongo's Cavern move fails this line today (old spot: Hookshot or Boomerang; new spot: on the ground).
+- Coder's answer: not possible to prove in full (evidence: the build has no model of what a position needs). Done in part: every entry must state what the old spot needs, and the build proves the night condition and the bombable block against the game's map; Hookshot, Boomerang, soil-and-bugs and song needs are not reproduced by anything placed yet and such entries are named in the build report. Since 26 Nov the build also compares each entry's `needs` with the location's rule in the logic (a flat reading, see below) and refuses a mismatch. Both shipped moves match their rules: the Cavern one (`can_blast_or_smash`) sits inside a bombable rock, the Kokiri one (night) keeps its night flag. Scripted on the game files; the rock is not yet seen in the game.
 - Tester saw:
 
 ### U3. "therefore: if an old skultulla was locked behind a bombable block, the new skultulla must also be locked behind a bombable block"
-- Coder's answer: done as a build rule. An entry whose `needs` lists `bombable` is refused unless it has a bombable block (`Obj_BrokenRock_A_01`) and the new spot is inside it, within 1.4 m of the rock's centre; a block without `bombable` in `needs` is refused too. Not proven: that a Skulltula inside a rock is hidden and safe from every other weapon until the rock is gone (a game test). No shipped entry is of this kind.
+- Coder's answer: done as a build rule. An entry whose `needs` lists `bombable` is refused unless it has a bombable block (`Obj_BrokenRock_A_01`) and the new spot is inside it, within 1.4 m of the rock's centre; a block without `bombable` in `needs` is refused too. Not proven: that a Skulltula inside a rock is hidden and safe from every other weapon until the rock is gone (a game test). Shipped since 26 Nov: the Dodongo's Cavern move, its rock at the Skulltula's own spot.
 - Tester saw:
 
 ### U4. "so therefore we must be able to place bombable blocks"
-- Coder's answer: done in code, unproven in the game. An entry can list `boulder` (`Obj_BrokenRock_A_01`); the mod adds it at its spot with the game's own keys and a room index in a dungeon. `_A_02` is treated as the hammer rock, not a bombable one. From the files a bare placement is the game's usual form (47 of 67). Nobody has seen an added block appear, block the way or break to a bomb.
+- Coder's answer: done in code, unproven in the game. An entry can list `boulder` (`Obj_BrokenRock_A_01`); the mod adds it at its spot with the game's own keys and a room index in a dungeon. `_A_02` is treated as the hammer rock, not a bombable one. From the files a bare placement is the game's usual form (47 of 67). A bare rock made by the test tool was seen to appear and stop Link (26 Nov). Nobody has seen a rock the mod placed in a map, nor any rock break.
 - Tester saw:
 
 ### Earlier lines (23 Nov) with a quotable source
@@ -270,6 +289,15 @@ Lines U1 to U4 are the user's own words of 25 Nov, each a part of one sentence t
 **Title:** New Difficulty > Alternative Skulltula locations Feature: Gold Skulltulas at hand-picked spots
 
 A new setting (default off) moves the Gold Skulltulas listed in `data/gs_positions.json` to new spots inside their own map and leaves a plain wall Skulltula at the old spot (not in peaceful places). Tokens, drops and logic tables are unchanged. Before merging: only 2 of 100 are listed, both stand a wall-mounted actor on the ground, neither has been seen in the game, and one of them (Dodongo's Cavern) is easier to reach than its logic rule says, which the build report names; the setting number (607, fork-only) must be renumbered for upstream. Each entry is checked at build (inside the map, near a surface, same dungeon room, its stated need for night and bombable blocks). Base: `nightly`.
+
+For details about implementation and testing, see difficulty-mod/docs/features/41-moved-gold-skulltulas.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### 2nd MR Draft
+**Title:** New Difficulty > Alternative Skulltula locations Feature: Gold Skulltulas at hand-picked spots, same logic, placed bombable rocks
+
+A new setting (default off) moves the Gold Skulltulas listed in `data/gs_positions.json` inside their own map and leaves a plain wall Skulltula at the old spot (not in peaceful places). Tokens, drops and logic tables are unchanged. Each entry states what its old spot needs; the build checks it against the location's logic rule and the game's map (night flag, a bombable or hammer rock over the new spot, same dungeon room, on a surface, rocks clear of doors). Two moves are listed so far; one sits inside a placed bombable rock. Scripted game readings pass (spots, tokens, map reload); not yet played by a person. The setting number is a fork number and needs one from upstream's range. Base: `nightly`.
 
 For details about implementation and testing, see difficulty-mod/docs/features/41-moved-gold-skulltulas.md.
 

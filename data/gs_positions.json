@@ -1,6 +1,6 @@
 {"format": 1, "note": "Gold Skulltula spots from the Skulltula Manager, written by playtest/tools/import_placements.py; read by gs_move.rs",
  "entries": [
-  {"hash": "13690401647626643497", "name": "Dodongos Cavern GS Alcove Above Stairs", "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "to": [-39.26, 95.53, -103.21], "needs": ["hookshot", "boomerang"], "rotate": [0.0, 1.9042, 0.0], "surface": "ground", "from": "panel mark 3"},
+  {"hash": "13690401647626643497", "name": "Dodongos Cavern GS Alcove Above Stairs", "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "to": [-39.26, 95.53, -103.21], "needs": ["bombable"], "obstacles": [{"kind": "boulder", "at": [-39.26, 95.53, -103.21]}], "rotate": [0.0, 1.9042, 0.0], "surface": "ground", "from": "panel mark 3"},
   {"hash": "17067594426901953848", "name": "KF GS Know It All House", "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "to": [-85.66, 116.84, -19.17], "needs": ["night"], "rotate": [0.0, 2.878, 0.0], "surface": "ground", "from": "panel mark 4"}
  ],
  "skipped": []}

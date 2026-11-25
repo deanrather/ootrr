@@ -448,7 +448,11 @@ pub fn apply(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    stage_with(rf, have, &table()?)
+    let t: Table = table()?;
+    for e in &t.entries {
+        crate::difficulty::gs_logic::check(&e.name, &e.needs)?;
+    }
+    stage_with(rf, have, &t)
 }
 
 pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
@@ -774,13 +778,18 @@ mod tests {
             assert!(!e.needs.is_empty(), "{}", e.name);
         }
         let dc: &Entry = t.entries.iter().find(|e| e.name == "Dodongos Cavern GS Alcove Above Stairs").unwrap();
-        assert_eq!((dc.needs.clone(), unmet(dc)), (vec!["hookshot".to_string(), "boomerang".to_string()], vec!["hookshot", "boomerang"]));
+        assert_eq!(dc.needs, vec![BOMBABLE.to_string()]);
+        assert!(unmet(dc).is_empty());
+        assert_eq!(rocks(dc, BOMB_ROCK).len(), 1);
+        assert!(flat(rocks(dc, BOMB_ROCK)[0].at, dc.at) <= LOCK_REACH);
         let kf: &Entry = t.entries.iter().find(|e| e.name == "KF GS Know It All House").unwrap();
         assert_eq!(kf.needs, vec![NIGHT.to_string()]);
         assert!(unmet(kf).is_empty());
-        let n: String = unmet_note(&t).unwrap();
-        assert!(n.starts_with(UNMET_NOTE) && n.contains("Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)") && !n.contains("Know It All"), "{n}");
-        assert_eq!(notes(), vec![NOTE.to_string(), n]);
+        assert!(unmet_note(&t).is_none());
+        assert_eq!(notes(), vec![NOTE.to_string()]);
+        let reach: Table = Table { entries: vec![Entry { needs: vec!["hookshot".to_string(), "boomerang".to_string()], obstacles: Vec::new(), ..dc.clone() }], skipped: Vec::new() };
+        let n: String = unmet_note(&reach).unwrap();
+        assert!(n.starts_with(UNMET_NOTE) && n.contains("Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)"), "{n}");
         assert!(unmet_note(&Table::default()).is_none());
         assert!(UNMET.iter().all(|u| CLASSES.contains(u)) && CLASSES.contains(&BOMBABLE) && CLASSES.contains(&NIGHT));
         let o: crate::difficulty::Opts = crate::difficulty::Opts { gs_move: true, ..crate::difficulty::Opts::default() };

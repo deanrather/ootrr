@@ -21,6 +21,7 @@ pub mod fairy;
 pub mod flows;
 pub mod elink;
 pub mod fuses;
+pub mod gs_logic;
 pub mod gs_move;
 pub mod fx;
 pub mod lottery;
