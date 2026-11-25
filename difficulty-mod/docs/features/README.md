@@ -53,6 +53,7 @@ This index lists every feature file in this folder. Which build carries a featur
 | 55 | [AI graph attachments](55-ainb-attachments.md) | none (tooling) | Byte-identical round trip by test |
 | 57 | [Owl ride to Lon Lon Ranch](57-owl-ranch.md) | part of `owl_warps` | See the file |
 | 70 | [Kokiri Forest rock 11](70-kf-rock-11.md) (upstream issue 70; superseded by upstream retiring the rock, 24 Nov) | none | No (removed) |
+| 72 | [Hyrule Field sun fix](72-field-sun-palette-fix.md) (the sunrise bug) | none, always on | Partly, by script |
 | 75 | [Return with Navi: saving after a locked room](75-navi-warp-keeps-saving.md) | `navi_return` (fix for #71, #72) | Reproduced in the game; fix not yet |
 | 60 | [Kakariko Gate open: no dungeon item handed out at new game](60-new-game-dungeon-item-fix.md) | `open_kakariko` (fix) | No, from the generator and built data only |
 
