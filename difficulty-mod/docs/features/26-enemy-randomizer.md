@@ -396,6 +396,76 @@ Room 22's counted enemies sit on a different room-logic node class (`ActorLogicS
 | The maintainer: only base enemies, bosses not shuffled | Met, tested (point 4 above). |
 | Proven offline / needs the game | Offline: everything under Tests. In the game (scripted): new kinds appear, stand and open the room when they die in Ice Cavern room 1 and Ganon's tower room 20; room 20 locks, lets Link save once its new enemies are dead and opens its way on; Return with Navi out of the changed locked room 20 works. Found in the game: Ganon's tower room 22 did not count its changed enemies, so it is closed (section above). Still needed (hands-on): the other changed rooms, and every fight with a weapon. |
 
+## Any kind, with logic: stage 3, "like SoH" (26 Nov, branch `feature/enemy-randomizer-stage3`)
+
+### Request
+The user (26 Nov), on the four stage 2 design questions: "1-4: do it like soh, or explain to me why we can't do it like soh." Ship of Harkinian's enemy randomizer (read for its ideas and names only, nothing copied) never changes bosses; shuffles the minibosses both ways (Stalfos, Lizalfos and Dinolfos, Iron Knuckles, Dark Link) except where the game needs that exact one; has no item logic; keeps a hand list of rooms that must be cleared, where it bans kinds that need items or wander away; and lets anything go where the player can leave. The maintainer's four points (above) still hold.
+
+### How each SoH point maps onto this option
+| SoH | Here | Why the difference |
+|---|---|---|
+| Bosses never change | Same: boss and miniboss groups (39) are never changed; no boss, `Enemy_MiddleBoss*` kind, Lizalfos, white or black Iron Knuckle or Dead Hand is placed or replaced (`gate_kills::NEVER_FROM`, test below) | none |
+| Minibosses shuffled both ways | Stalfos, Dinolfos and the silver Iron Knuckle may now be placed into kill rooms, and placed Stalfos and Dinolfos may be replaced. The Lizalfos, the white and black Iron Knuckles and Dead Hand stay out: each has its own fight scene or parts. Stage 1's kept list still holds both ways (`swap::KEEP`: Dodongo's Cavern Lizalfos, Forest and Shadow Temple Stalfos, Spirit Temple Iron Knuckles). Miniboss kinds never go to a child map, and at most one Iron Knuckle goes to a map, never one that already has an Iron Knuckle (the project's rule) | the game's own fight scenes would break; SoH keeps the same ones |
+| "Where the game needs that exact one" | `swap::KEEP` plus `gate_kills::KEPT_ROOMS` (data, a reason per row): the Armos step-switch room, the three Jabu-Jabu tentacle rooms, the eight maps the game builds for one fight (`DinolfosStage`, `StalfosStage`, `IronKnuckleWhiteStage` and the others) and the collapsing castle's escape | same idea |
+| No logic; a hand list of clear-the-room rooms | The logic stays: every reviewed room's new kinds are asked for on what it guards. Every room that opens on its enemies is now in the plan (counter rooms with generic nodes and rooms with generic nodes only, such as the grotto chests); a room with no reviewed logic row only takes kinds that every way that beats its own enemy also beats (`gate_kills::covers`), so its logic needs no change | the maintainer asked for logic; `covers` is SoH's "basic kinds in clear rooms" made exact |
+| Kinds that need items banned from clear rooms, allowed where the player can leave | The Beamos (explosives only, even as an adult, as upstream's `can_kill_beamos` says) may be placed, only in a reviewed room that neither locks nor holds the player in (no save lock, no shutter, no push wall, no chain lock: `gate_plan::holds`); the logic then asks for explosives on what the room guards | a room where the player can leave is SoH's rule; the logic row is the maintainer's point 3 |
+| Wanderers banned from clear rooms | Same as stage 2: Wallmaster, Floormaster, Leever, Like Like and the others stay on `gate_kills::NEVER` | none |
+
+### The node rule from the game (stage 2, "Ganon's tower room 22 closed" above)
+Stage 3 carries stage 2's rule into its wider plan, as a room rule: a room is open only when every enemy it waits on (the counted ones in a counter room; every enemy on a node of the room module in a generic-node room) sits on `ActorLogicSimpleActor` (`gate_kills::SAFE_NODE`, `gate_plan::safe`), and only those enemies change (`gate_plan::changeable`). Room 22 never changes (asserted over 400 plans). Typed nodes (`ActorLogicEnemy*`) and `ActorLogicSimpleEnemy` stay closed until the probe below shows a weapon kill of a changed kind counting there.
+
+### What can change now (catalog of 130 groups, 400 plans: 200 seeds, each with and without Return with Navi)
+| Group | Rooms open to the plan | Rooms that changed at least once | Enemies changed |
+|---|---|---|---|
+| Reviewed counter rooms (logic row) | 6 | 5 (Fire Temple 15, Ice Cavern 1, Ganon's tower 20, Jabu-Jabu 9, Shadow Temple 21; the Forest Temple Floormaster has no kind that fits) | 3777 |
+| Counter rooms with no row | 1 (Gerudo Training Ground room 1; room 7 holds a Dinolfos on another node class) | 0: the map is one Any kind and More enemies leave alone (`horde::SKIP_MAPS`) | 0 |
+| Generic-node rooms with no row (grottos and others) | 13 (five more hold an enemy on another node class: closed) | 2: the Death Mountain Crater hammer grotto, adult and child map (two Dinolfos) | 628 |
+| Typed-node rooms, `ActorLogicSimpleEnemy` rooms, other | 0 | closed | 0 |
+
+The other open rooms keep their enemies because no kind passes both the floor and space rules and `covers`: a Wolfos is only covered by a kind a child can also beat with the Slingshot and Din's Fire (none of the placed kinds is), a Baby Dodongo or Like Like likewise; the Octorok, wall Skulltula, Moblin and White Wolfos rooms have no kill row or no option; the Forest and Shadow Temple Stalfos are on the kept list. Kinds placed over the 400 plans: green Bubble 2057, Wolfos 682, red Tektite 378, Stalfos 366, Dodongo 242, silver Iron Knuckle 158, Beamos 148 (all in Ice Cavern room 1, the one reviewed room that neither locks nor holds the player in), Torch Slug 142, Baby Dodongo 130, Dinolfos 54, ReDead 48. Replaced miniboss kinds: Dinolfos 1256.
+
+### The kill table now
+Two rows and a column more. A row can now say what an adult needs (`Kill::adult`; empty means the Master Sword is enough, the old rule, so every old helper's text is unchanged): the helper is then `(is_adult and (A)) or (is_child and (C))`.
+| Kind | Helper | Adult needs | Child needs | Placed |
+|---|---|---|---|---|
+| silver Iron Knuckle | `kill_iron_knuckle` | nothing more | Kokiri Sword | yes |
+| Stalfos, Dinolfos | `kill_stalfos`, `kill_dinolfos` | nothing more | Kokiri Sword | yes (were old kinds only) |
+| Beamos | `kill_beamos` | explosives | explosives | yes, only as above |
+Kinds that need items, and which qualify: only the Beamos. It has a working pack (13 placements in the game stand on the walk mesh, 0.01 above it in the middle, `a_walking_stand_in_stands_on_the_floor_in_the_games_own_placements`), the game itself counts it in two kill rooms (Gerudo Training Ground room 7, Spirit Temple room 21), and it dies once. Its damage file lets a sword hurt it; the row follows upstream's helper (explosives) and so asks for more than the file needs, which can only keep the logic safe. Not placed: the Armos (its sleep state is read by an Armos node, Spirit Temple room 23; on a generic node it may never wake), the Freezard (a child need only, and the only reviewed room that does not hold the player in is reached as an adult, so it would change nothing), the Shell Blade and Spike (no upstream helper, Water Temple kept list, typed nodes), the Anubis (fire only, on no node).
+The silver Iron Knuckle gets the More enemies wake edit (`wake.rs`: the placed knight carries `OotrrKnightWake` and its pack's sit graph lets it stand at once). The build adds the edit once, and only when no earlier step did (`wake::done`; More enemies now asks the same before adding it).
+
+### Return with Navi off (point 4)
+Unchanged: a room that locks only takes kinds `covers` allows unless its way in is gated or Return with Navi is on; a room with no reviewed row always does. Test `a_room_that_locks_and_cannot_be_gated_only_takes_kinds_no_harder_than_its_own`.
+
+### The maintainer's four points, stage 3 status
+1. **Fully random:** closer, not met. Every room that opens on its enemies and passes the node rule is now planned (20 rooms), but 7 change: the rest are held by the floor and space rules, the generic-node rule from the game, the kept lists and `covers`. Typed-node rooms (37 groups) need the probe below.
+2. **Support logic:** met for the reviewed rooms, and the logic now changes item placements: the logic now asks for more than a sword: 16 of every 50 seeds put a Beamos in Ice Cavern room 1, and the rest of the cavern then asks an adult for explosives (`a_beamos_in_the_first_ice_cavern_room_makes_the_rest_of_the_cavern_ask_an_adult_for_explosives`: with the Door of Time open, the Iron Boots chest is out of reach without a Bomb Bag). Still, in 250 preset seeds the item placement equals the placement with the option off: in these presets an adult already needs explosives for the Goron's Ruby (King Dodongo) before the Master Sword, so the new need is met wherever the fill puts things. Rooms with no row change no logic by construction (`covers`), checked against our rows and, on child maps, against upstream's helpers (test below).
+3. **Some enemies only die to bombs or the hammer:** met for one kind, the Beamos, in the one room where that is safe today.
+4. **Only base enemies, bosses never shuffled:** met; the three miniboss kinds that move are ordinary fights (no scene, no flag of their own) and are tested never to come from or go to a boss room, a fight stage or the kept list.
+
+### Typed-node probe (for a tester or investigator; not run)
+Question: does a room whose counted enemies sit on typed nodes (`ActorLogicEnemyKeese`, `...ReDead`, `...Stalfos`) or on `ActorLogicSimpleEnemy` still count a changed kind when it dies by a weapon, and does it stay shut while the changed kind lives? Build: the test-only force build (`builds\047_2026-11-25_enemy-rando-force`, setting `enemy_force`, how-to `<playtest folder>\er2-gates\FORCE.md`). Mods: (a) Shadow Temple room 3 (`ShadowTemple_Level_Room_B1F_C`, two Keese on `ActorLogicEnemyKeese` and a ReDead on `ActorLogicEnemyReDead`): the ReDead made a Wolfos (a big walker on a typed node, the case not yet seen), the Keese left alone; (b) Ganon's tower room 22 (two Stalfos on `ActorLogicSimpleEnemy`): one Stalfos made a Wolfos; (c) the same rooms with nothing forced (control). Per mod: the changed kind is listed alive at the expected spot (not under the floor), the room's clear flag reads 0 while it lives after the others die, the flag sets within 10 s of its bridge kill, and (hands-on) of a sword kill. Pass for a node class: both kills set the flag, and the flag never sets while it lives. Only then may `GENERIC_NODE` widen to that class, one class at a time.
+
+### Tests (26 Nov, with the game files)
+- `cargo test -p ootrr-core -- gate_ enemy_rules difficulty settings` on the merge with stage 2 (c0cdae0b): 487 passed, 0 failed, 2 ignored. New: `an_unmapped_room_only_takes_kinds_that_beat_as_easily_as_its_own_and_simple_rooms_change_their_node_enemies`, `kinds_that_need_items_go_only_into_reviewed_rooms_that_do_not_lock`, `at_most_one_iron_knuckle_per_map`, `bosses_minibosses_and_fight_scene_kinds_are_never_changed_and_only_three_miniboss_kinds_are_placed_in_200_seeds` (400 plans: 4441 changes; placed Stalfos 368, silver Iron Knuckle 142, Dinolfos 62; never a forbidden kind, never two knights in a map, never a miniboss on a child map), `every_open_room_is_wired_and_no_kind_outside_the_kill_table_is_placed_in_200_seeds` (counts above; every change on a generic-actor node; room 22 never), `in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_400_plans`, `a_walking_stand_in_stands_on_the_floor_in_the_games_own_placements`; the damage-file test covers the two new rows (Beamos: explosives hurt it; the sword too, noted); the upstream-helper test covers them (`can_kill_iron_knuckle`, `can_kill_beamos`); the build test (12 seeds on the game files: 131 enemies changed, each on a walk-mesh floor, 5 seeds with a silver Iron Knuckle and exactly one wake edit, the knight carries the wake key). The catalog (`data/enemy_gates.json`) was rebuilt from the game files for the new kinds (24 enemies gained options).
+- {TESTS}
+
+### How to test it in the game
+Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Cavern room 1 with a Beamos and a miniboss kind (standing, listed, the room opening on their deaths), the Death Mountain Crater hammer grotto (a room with no reviewed row, newly open: the new kinds listed and the chest appearing), each with an option-off control. By hand: build with Enemy randomizer "Any kind, with logic" and the time savers; the build report names each changed room and what the logic asks for (or "no logic change").
+
+### Requirements, line by line (stage 3 brief)
+| Asked | Answer |
+|---|---|
+| Part 2: every counter and generic-node kill room may change; a room without a reviewed row only takes kinds `covers` its own; exceptions as data with reasons; floor and space rules unchanged | Done: 20 rooms open to the plan (6 reviewed, 14 with no row), 7 change in practice (table above). Exceptions in `KEPT_ROOMS` with reasons (9 new rows). Changed from the brief by a game result: only rooms whose waited-on enemies all sit on `ActorLogicSimpleActor` (room 22). |
+| Typed-node rooms unchanged; a probe plan for a tester | Done: closed; the probe is above and in the tester plan. |
+| Part 1: Stalfos, Dinolfos and the silver Iron Knuckle placed; those kinds replaced where not kept; never `MiddleBoss`, Lizalfos, white or black Iron Knuckles, Dead Hand, bosses; kill rows checked against damage files and upstream helpers; boss test extended | Done (tests above). Iron Knuckles are never replaced (they all sit on kept lists or fight stages). |
+| Part 3: a kill row can state an adult need; such kinds only in reviewed rooms that do not lock; which kinds qualify and why | Done: the Beamos (above); placed only where the room neither locks nor holds the player in, which is stricter than "does not lock". |
+| Part 4: Navi off is today's rule, test kept | Done. |
+| Off, Same ground and Any kind generate and build as before | {BYTES} |
+| 5 presets x 50 seeds beatable; 20-seed build sweep with flow-loads; workspace; audits; push check | {SWEEP} |
+| Counts: rooms by group, kinds placed, how often the logic changes an item placement in 250 seeds | Above; 0 of 250 seeds place items differently (why: point 2 above); 80 of 250 carry an adult explosives need from a Beamos. |
+| Build, tester plan | {BUILD} |
+
 ## MR Drafts
 
 ### Initial MR Draft
@@ -446,6 +516,21 @@ Bosses and minibosses are never changed and never placed. Not yet fully random: 
 This PR adds that choice. It was checked by scripts in the game, not yet played by a person.
 
 Depends on the 2nd MR Draft above (Any kind), the Deku Baba fix and the Navi warp fix (Return with Navi is the way out of a room that locks).
+
+For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### 4th MR Draft
+**Title:** Improved Difficulty > Enemy randomizer Improvement: Any kind, with logic reaches more kill rooms, moves minibosses and places Beamos
+
+With "Any kind, with logic", only a few hand-checked rooms that stay shut until their enemies are beaten could get other enemies, and only enemies a sword beats.
+
+Most of those rooms kept the game's own enemies, Stalfos, Dinolfos and Iron Knuckles never moved, and no enemy that only bombs beat was ever placed.
+
+This PR lets more of those rooms change (a room without a hand-checked logic entry only gets enemies that whatever beats its own also beats), moves Stalfos, Dinolfos and silver Iron Knuckles into and out of them, and puts a Beamos into a room you can walk back out of, with the seed's logic asking for bombs past it. Bosses and fights with their own scenes never change.
+
+Checked by tests and scripts, not yet played in the game. It builds on the previous draft (Any kind, with logic).
 
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 

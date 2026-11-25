@@ -30,7 +30,7 @@ All 19 are in rc 4 (`<builds>\rc-4\`).
 | 23 | [Grass and pot surprises](23-grass-and-pot-surprises.md) | part of `more_enemies` | Yes, by hand |
 | 24 | [Short-Tempered Cuccos](24-cucco-revenge.md) | `cucco_revenge` | Yes |
 | 25 | [Spawn enemies](25-spawn-enemies-combo.md) | `enemy_spawn_combo` | Yes, by hand |
-| 26 | [Enemy randomizer](26-enemy-randomizer.md) | `enemy_randomizer` (Off, Same ground, Any kind, Any kind with logic) | Same ground: new kinds seen loading in 16 maps (22 Nov); Any kind: no; Any kind with logic: scripted (two changed kill rooms open, Navi out of a locked one), not played by hand |
+| 26 | [Enemy randomizer](26-enemy-randomizer.md) | `enemy_randomizer` (Off, Same ground, Any kind, Any kind with logic) | Same ground: new kinds seen loading in 16 maps (22 Nov); Any kind: no; Any kind with logic: scripted (two changed kill rooms open, Navi out of a locked one), not played by hand; stage 3 (more rooms, minibosses, Beamos): offline only |
 | 27 | [Unbreakable Bombchu Bowling grass](27-unbreakable-bowling-grass.md) (idea by Sabriel) | `unbreakable_bowling_grass` | Yes, by hand |
 | 29 | [Fireball storms](29-fireball-storms.md) | `fireball_storms` | Yes, by hand (two of four spots) |
 | 72 | [Hyrule Field sun fix](72-field-sun-palette-fix.md) (the sunrise bug) | none, always on | Partly, by script |
