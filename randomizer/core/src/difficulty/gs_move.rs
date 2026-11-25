@@ -15,7 +15,7 @@ use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
 pub const SETTING: &str = "moved_gold_skulltulas";
-pub const NUM: u16 = 156;
+pub const NUM: u16 = 607;
 pub const DATA: &str = include_str!("../../../../data/gs_positions.json");
 pub const SKULL: &str = "Enemy_Skulltula_Gold";
 pub const DECOY: &str = "Enemy_Skullwalltula";
@@ -575,6 +575,11 @@ pub fn found_json(f: &Found) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_setting_takes_a_fork_number() {
+        assert!(NUM >= 600);
+    }
 
     fn game() -> Option<Romfs> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;

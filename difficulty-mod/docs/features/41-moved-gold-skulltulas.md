@@ -1,6 +1,6 @@
-# 41. Alternative Skulltula locations (setting 156, id `moved_gold_skulltulas`)
+# 41. Alternative Skulltula locations (setting 607, id `moved_gold_skulltulas`)
 
-State: **built, never seen in the game. The position list holds 2 of the 100 Gold Skulltulas** (the two the user marked on 23 Nov: `Dodongos Cavern GS Alcove Above Stairs` and `KF GS Know It All House`). Both put a wall-mounted actor on the ground with only a turn about the vertical axis: whether it then faces the right way and can be hit is unverified and is the first game test. The other 98 positions come later, from a guided tour the user walks by hand.
+State (26 Nov): **built; scripted game readings only, no person has played it** (see "What the game showed"). The position list holds 2 of the 100 Gold Skulltulas (the two the user marked on 23 Nov: `Dodongos Cavern GS Alcove Above Stairs` and `KF GS Know It All House`). Both put a wall-mounted actor on the ground with only a turn about the vertical axis: how it looks and whether a sword hits it are rows for a person. The other 98 positions come later.
 
 ## What was requested
 
@@ -10,7 +10,7 @@ Every Gold Skulltula in the game moves to a new, hand-chosen spot. The original 
 
 ## How it works
 
-- **Setting:** `moved_gold_skulltulas`, number 156 (next free after 155; checked against every `wt\*` branch), a toggle, default off, on the Difficulty page under "Gold Skulltulas". With it off nothing changes and the settings string is unchanged. With it on, only the Gold Skulltulas in the list move (2 today); with an empty list nothing is staged.
+- **Setting:** `moved_gold_skulltulas`, number 607 (fork-only numbers start at 600; 600 to 606 are taken by other fork branches; it was 156 until 26 Nov), a toggle, default off, on the Difficulty page under "Gold Skulltulas". With it off nothing changes and the settings string is unchanged. With it on, only the Gold Skulltulas in the list move (2 today); with an empty list nothing is staged.
 - **Data:** `data/gs_positions.json`, compiled into the build. One entry per Gold Skulltula placement: its actor hash, the map file, the new position, an optional facing in degrees (0 toward +z, 90 toward +x, the way the game reports Link) and a list of obstacles. `skipped` records the ones the user chose to leave. Gold Skulltulas without an entry stay where they are.
 - **Code:** `difficulty/gs_move.rs`, one late-stage step (after every other difficulty step, so the decoys are never swapped, resized or doubled by the enemy features). For each entry it finds the `Enemy_Skulltula_Gold` with that hash in the map file and rewrites only `Translate` and `Rotate`. The actor keeps its hash, its `Dynamic` block (so a shuffled item drop moves with it) and its groups, so the saved token flag, the drop and the room logic are untouched. At the old position it adds an `Enemy_Skullwalltula` with the old rotation and a fresh, unused hash. Obstacles are added the same way (hash, position, yaw). An obstacle actor the game does not have is an error at build time.
 - **Facing:** with a facing the Skulltula is turned to face back at Link: `euler(pi/2, facing + pi)`, the same wall-mount convention the Zora ambush feature uses for wall Skulltulas. An entry may carry an explicit `rotate` instead.
@@ -148,7 +148,7 @@ A logic note: the alcove Gold Skulltula's rule is `can_use(Hookshot) or can_use(
 ## The user's requirement of 25 Nov, and what changed for it
 
 ### The setting's name
-The settings page now shows "Alternative Skulltula locations" (`gs_move::LABEL`). The setting id (`moved_gold_skulltulas`) and number (156) are unchanged, so presets and settings strings keep working.
+The settings page now shows "Alternative Skulltula locations" (`gs_move::LABEL`). The setting id (`moved_gold_skulltulas`) is unchanged. The number moved from 156 to 607 on 26 Nov (fork-only settings take 600 and up), so a settings string made before that does not carry this setting.
 
 ### "all original skultullas are replaced by wall skultullas"
 Before: a plain wall Skulltula was left only where the Gold Skulltula was there day and night and the place was not peaceful. Now a moved Gold Skulltula leaves one at its old spot whether or not it was night-only (`gs_move::decoy_here`). This is a map edit only.
@@ -175,6 +175,7 @@ The shipped Dodongo's Cavern move does **not** meet "exactly the same": the old 
 The importer (a playtest tool outside this repo) does not write `needs` yet, so a freshly imported file is refused by the build until the field is added by hand or the tool is updated.
 
 ### "we must be able to place bombable blocks"
+- The user, 26 Nov: some boulders break to bombs, Bombchus (stand next to it, take one out and wait for the fuse), Bomb Flowers (lift one, carry it over) and the hammer; other boulders break only to the hammer. This matches the files: `Obj_BrokenRock_A_01` is the first kind (`bombable`), `Obj_BrokenRock_A_02` the second (`hammer`). The user's word, not yet seen on a rock the mod placed.
 - What the obstacle list uses: `boulder` is `Obj_BrokenRock_A_01`. `Obj_BrokenRock_A_02` was listed as `boulder_small`; from its files it is most likely the hammer-only rock (its chemical part is swapped for a dummy, and it stands at both hammer-only Skulltulas on Death Mountain Trail), so it is now `hammer_rock` and belongs to the `hammer` need, never `bombable`.
 - A placed rock now carries the keys the game's own carry: `Bakeable: true` and a placement id equal to its hash. Its box is about 2.8 m wide and deep and 4.0 m tall (from its files).
 - From the game files: `Obj_BrokenRock_A_01` is placed 67 times, and 47 of those placements have an empty parameter block (12 more only switch the drop off, 8 only carry a dungeon room). So a bare placement, which is what the mod writes, is the game's own usual form. The build refuses an obstacle whose actor pack is missing.
@@ -187,6 +188,30 @@ The game puts a web decal (`Land_SkulltulaGold_SpiderWeb_A_01`) behind its Gold 
 
 ### Heights of the game's own Gold Skulltulas
 The game-file test prints each vanilla Gold Skulltula's height above the walkable floor directly under it, to help set reach thresholds later. Result: only 48 of 114 have a floor under them at all (the rest hang on walls just outside the walkable floor), so this reading is not enough to set thresholds. Of the 48: 20 are within 0.3 m of the floor, 1 is at 1.3 m, and 27 are between 5.8 m and 25.3 m up. A better reading (height above the nearest floor edge) is still to do.
+
+## What the game showed (scripted readings, no person playing)
+
+Played on 6ba5828 (setting number 156 then), mods `playtest\gsmove\mods\moved` and `mods\control`, plan `playtest\gsmove\PLAN.md`. Killing was by bridge damage, not a sword.
+
+First run (25 Nov): 6 PASS, 3 FAIL, 1 UNPROVEN, 1 INVALID. An investigator (`playtest\gsmove-probe\PLAN.md`, `run2.log`) then showed the FAILs were the test's own judges: the moved Cavern Gold Skulltula listed at its new spot, alive; the plain wall Skulltula at the old Cavern spot; the web where the data puts it.
+
+Rerun (26 Nov, after the judges were fixed): 5 PASS, 4 INVALID, 0 FAIL.
+- PASS: `dodongo/decoy` (one plain wall Skulltula 0.01 m from the old Cavern spot); `kokiri/no-decoy` (none within 3 m of the old Kokiri spot); `kokiri/token` (dead after 2 damage steps, token taken, count 64 to 65); `control/dodongo` (setting off: the Gold Skulltula at its usual spot, none at the new one); the four `rock/*` tests (a bare `Obj_BrokenRock_A_01` and `_A_02` made by the test tool in the Temple of Time each appear and stop Link 4.3 to 4.7 m along a line to a rock 6 m away).
+- INVALID, test faults (fixed, see the resume below): `dodongo/spot` and `kokiri/spot` (the bridge refuses the web's 33-character name as a search prefix, so the web and facing check never ran); `dodongo/token` and `dodongo/reload` ("no Gold Skulltula at the new spot to damage": the test cleared the room's enemies first, killing 3, and did not warp into the room; being fixed in the harness, then rerun).
+- Once: a teleport to Kokiri Forest left the game's frame counter stalled; the retry worked.
+
+Resume after the harness fix (26 Nov, chain 0564, same mod): the four INVALIDs rerun, all PASS; the moved build is 7 PASS, 0 FAIL, 0 INVALID.
+- `dodongo/spot`, `kokiri/spot`: the Gold Skulltula listed 0.00 m from its new spot, nothing golden at the old one, the web's turn 1.90 and 2.88 against 1.90 and 2.88 in the data.
+- `dodongo/token`: dead after 2 damage steps, token taken, count 64 to 65.
+- `dodongo/reload`: after the Cavern loads again no Gold Skulltula is listed, its dead flag reads 1 and the count stays 65. A map reload only, not save, quit and relaunch.
+
+Not yet seen by anyone: how a Gold Skulltula standing on the ground looks and whether a sword reaches it; a rock breaking; a rock the mod itself places in a map; the token staying taken after save, quit and relaunch. These are rows for a person (below).
+
+### Rows for a person
+1. Dodongo's Cavern, room 20, new spot (-39.26, 95.53, -103.21): how the Gold Skulltula looks on the ground; which way it faces; whether a child's Kokiri Sword and a jump slash hit it.
+2. Kokiri Forest at night, new spot (-85.66, 116.84, -19.17): the same.
+3. Take a token, save, quit, relaunch: the Skulltula is gone and the count kept.
+4. Each rock kind (`Obj_BrokenRock_A_01`, `_A_02`): what breaks it (bomb, Bombchu held until the fuse ends, Bomb Flower, hammer, sword, Deku Nut, Din's Fire, arrows), and whether it is back after leaving the map and after a relaunch.
 
 ## Requirements checklist (25 Nov)
 
@@ -244,7 +269,7 @@ Lines U1 to U4 are the user's own words of 25 Nov, each a part of one sentence t
 ### Initial MR Draft
 **Title:** New Difficulty > Alternative Skulltula locations Feature: Gold Skulltulas at hand-picked spots
 
-A new setting (default off) moves the Gold Skulltulas listed in `data/gs_positions.json` to new spots inside their own map and leaves a plain wall Skulltula at the old spot (not in peaceful places). Tokens, drops and logic tables are unchanged. Before merging: only 2 of 100 are listed, both stand a wall-mounted actor on the ground, neither has been seen in the game, and one of them (Dodongo's Cavern) is easier to reach than its logic rule says, which the build report names; the setting number (156) must be checked against other open branches. Each entry is checked at build (inside the map, near a surface, same dungeon room, its stated need for night and bombable blocks). Base: `nightly`.
+A new setting (default off) moves the Gold Skulltulas listed in `data/gs_positions.json` to new spots inside their own map and leaves a plain wall Skulltula at the old spot (not in peaceful places). Tokens, drops and logic tables are unchanged. Before merging: only 2 of 100 are listed, both stand a wall-mounted actor on the ground, neither has been seen in the game, and one of them (Dodongo's Cavern) is easier to reach than its logic rule says, which the build report names; the setting number (607, fork-only) must be renumbered for upstream. Each entry is checked at build (inside the map, near a surface, same dungeon room, its stated need for night and bombable blocks). Base: `nightly`.
 
 For details about implementation and testing, see difficulty-mod/docs/features/41-moved-gold-skulltulas.md.
 
