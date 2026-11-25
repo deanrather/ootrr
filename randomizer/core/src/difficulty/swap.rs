@@ -172,17 +172,21 @@ pub fn shape(a: &Node) -> Option<Vec<(String, Node)>> {
 }
 
 pub fn donors(acts: &[Node], seen: &Map<u64, u32>) -> BTreeMap<&'static str, Vec<(String, Node)>> {
+    donors_with(acts, seen, &|g: &str| class(g).map(|k| k.gyaml))
+}
+
+pub fn donors_with(acts: &[Node], seen: &Map<u64, u32>, pick: &dyn Fn(&str) -> Option<&'static str>) -> BTreeMap<&'static str, Vec<(String, Node)>> {
     let mut best: BTreeMap<&'static str, ((u8, usize), Vec<(String, Node)>)> = BTreeMap::new();
     for a in acts {
-        let Some(k) = class(gyaml(a)) else {
+        let Some(k) = pick(gyaml(a)) else {
             continue;
         };
         let Some(s) = shape(a) else {
             continue;
         };
         let rank: (u8, usize) = (if free(a, seen) { 0 } else { 1 }, s.len());
-        if best.get(k.gyaml).is_none_or(|b| rank < b.0) {
-            best.insert(k.gyaml, (rank, s));
+        if best.get(k).is_none_or(|b| rank < b.0) {
+            best.insert(k, (rank, s));
         }
     }
     best.into_iter().map(|(k, v)| (k, v.1)).collect()
