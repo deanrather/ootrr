@@ -26,7 +26,7 @@ pub const ACTORS: &str = "Actors";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const LABEL: &str = "Alternative Skulltula locations";
 pub const NOTE: &str = "Gold Skulltulas that have a new spot in the shipped list sit there instead of at their usual place, and a plain wall Skulltula waits at the old spot (not in peaceful places such as the Kokiri village). The tokens, the item drops and the logic tables are unchanged.";
-pub const UNMET_NOTE: &str = "Alternative Skulltula locations: these new spots are not yet shown to need what the old spot needed, so they may be easier to reach than the logic assumes:";
+pub const UNMET_NOTE: &str = "Alternative Skulltula locations: these new spots need a tool only by their height above the walkable floor, which is not yet seen in the game:";
 pub const CLASSES: [&str; 16] = ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "tree", "crate"];
 pub const BOMBABLE: &str = "bombable";
 pub const HAMMER: &str = "hammer";
@@ -481,7 +481,9 @@ pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
         let s: Site = site(&g, y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[]));
         for e in t.entries.iter().filter(|e| e.file == f) {
             if let Some(i) = locate(&y, e.hash) {
-                check_entry(&g, &s, e, &y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[])[i])?;
+                let gs: &Node = &y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[])[i];
+                check_entry(&g, &s, e, gs)?;
+                crate::difficulty::gs_reach::check(&g, &e.name, &e.needs, vec3(gs, "Translate").unwrap_or(e.at), e.at)?;
             }
             if apply(&mut y, e, &raw)? == 0 {
                 return Err(E::Msg(format!("gold skulltula positions: {} is not a Gold Skulltula in {f}, the game files differ", e.name)));

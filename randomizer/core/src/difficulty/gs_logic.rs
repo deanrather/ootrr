@@ -135,4 +135,45 @@ mod tests {
             assert!(check(&e.name, &e.needs).is_ok(), "{}", check(&e.name, &e.needs).unwrap_err());
         }
     }
+
+    #[test]
+    fn heights_of_the_games_own_gold_skulltulas_by_logic_class() {
+        let Some(p) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let found: Vec<gs_move::Found> = gs_move::scan(&mut rf).unwrap();
+        let mut grounds: std::collections::BTreeMap<String, Option<crate::difficulty::ground::Ground>> = std::collections::BTreeMap::new();
+        let mut rows: Vec<(String, String, String, String)> = Vec::new();
+        let mut seen: usize = 0;
+        for l in d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+            let Some(rule) = rule_of(&l.name) else {
+                continue;
+            };
+            let c: String = classes_of(&rule).join("+");
+            for h in crate::slice::skull_names::hashes(&d, &l.name) {
+                for f in found.iter().filter(|f| f.hash == h) {
+                    let m: String = crate::difficulty::horde::map_of(&f.file).unwrap();
+                    if !grounds.contains_key(&m) {
+                        let g: Option<crate::difficulty::ground::Ground> = crate::difficulty::ground::load(&mut rf, &m).unwrap();
+                        grounds.insert(m.clone(), g);
+                    }
+                    let Some(g) = grounds.get(&m).and_then(|g| g.as_ref()) else {
+                        continue;
+                    };
+                    let show = |v: Option<f32>| v.map_or("-".to_string(), |v: f32| format!("{v:.1}"));
+                    rows.push((c.clone(), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::NEAR)), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::AROUND)), format!("{} ({m})", l.name)));
+                    seen += 1;
+                }
+            }
+        }
+        rows.sort();
+        eprintln!("class | height above the lowest floor within 1.5 m | within 3 m | Gold Skulltula");
+        for r in &rows {
+            eprintln!("{} | {} | {} | {}", r.0, r.1, r.2, r.3);
+        }
+        assert!(seen >= 100, "{seen}");
+    }
 }

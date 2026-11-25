@@ -164,7 +164,7 @@ Before, nothing checked this. Now every entry must say what the old spot needs: 
 - `hammer`: the same with the hammer rock (`Obj_BrokenRock_A_02`, kind `hammer_rock`). That it is hammer-only is read from its files, not seen.
 - `soil-and-bugs`, `song`, `scarecrow`, `fire`, `bean`, `keys`: nothing placed can rebuild these elsewhere, so the new spot must stay within 5 m of the old one. Whether it stays on the right side of the block, web or fence is not checked.
 - `tree`, `crate`: refused. Moving a Skulltula together with its tree or crate is not built.
-- `hookshot`, `boomerang`, `longshot`, `ranged`: **not proven.** These are heights, not obstacles, and the height at which a sword stops reaching is not measured, so the build cannot show the new spot needs the same thing. Such an entry builds, and the build report names it: "Alternative Skulltula locations: these new spots are not yet shown to need what the old spot needed, so they may be easier to reach than the logic assumes: Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)." Which obstacle reproduces each of these classes is being researched; the position list is not designed here.
+- `hookshot`, `boomerang`, `longshot`, `ranged`: checked by height since 26 Nov (see "Reach by height"); before that **not proven.** These are heights, not obstacles, and the height at which a sword stops reaching is not measured, so the build cannot show the new spot needs the same thing. Such an entry builds, and the build report names it: "Alternative Skulltula locations: these new spots are not yet shown to need what the old spot needed, so they may be easier to reach than the logic assumes: Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)." Which obstacle reproduces each of these classes is being researched; the position list is not designed here.
 
 The class is what the person writing the entry states, and since 26 Nov the build compares it with the location's own rule (`difficulty/gs_logic.rs`, see "Needs are checked against the logic" below).
 
@@ -216,6 +216,25 @@ Plan `playtest\gsmove\PLAN.md`, chain d56f: 16 PASS, 0 FAIL, 0 INVALID (one INVA
 - Every earlier test passes again on this commit (spots, web turns, decoy, Kokiri token, bare rocks).
 
 Not yet seen, rows for a person: a Bombchu, a Bomb Flower and the hammer breaking the rock; the sword, Boomerang and Hookshot not reaching the Skulltula through it; the look of both moved Skulltulas; save, quit and relaunch.
+
+## Reach by height: a tool spot must be out of sword reach (26 Nov)
+
+### The game's own Gold Skulltulas, measured
+Game-file test `gs_logic::heights_of_the_games_own_gold_skulltulas_by_logic_class` prints, for every vanilla Gold Skulltula, its height above the lowest walkable floor (nav mesh) within 1.5 m and within 3 m flat, next to its logic class. Results (metres, within 1.5 m):
+- No tool needed (`none`, 14): nine at 0.6 to 1.9. Five are higher (Water Temple River 12.4, Near Boss Key Chest 6.0, Goron City Center Platform 13.1, Ganon's Castle 8.0, Shadow Temple Single Giant Pot 28.4): reached from ledges, platforms or pots the walkable floor does not show.
+- Night only (8): six at 0.3 to 1.4; Gerudo Fortress Top Floor 9.8 and Kakariko Above Impa's House (no floor within 1.5 m, 6.2 within 3 m) stand on roofs.
+- Hookshot, Boomerang or ranged (about 40): almost all 3.5 to 9.5, some higher (Zora's River Above Bridge 19.4, Water Temple Central Pillar 26.3). Exceptions that sit behind something rather than high: Wasteland 1.1, Lon Lon Ranch House Window 1.3, Lake Hylia Lab Crate 0.0.
+- Bombable and hammer: 1.0 to 1.4, or on the ground (behind their walls and rocks).
+
+### The rule (default taken, `difficulty/gs_reach.rs`)
+- A new spot whose needs are only `none`, `night`, `bombable` or `hammer` must be at most 2.0 m above a floor within 1.5 m (`SWORD`), so a child's sword reaches it.
+- A new spot that needs a tool (`hookshot`, `boomerang`, `longshot`, `ranged`) must be at least 3.5 m above every floor within 3 m (`TOOL`), and no more than 1.0 m higher than the old spot's own height (`HIGHER`), so it is neither easier nor harder.
+- The gimmick classes keep their own rules (stay within 5 m, or not built).
+- Run for every shipped entry when the mod is built; the build report still names tool entries ("need a tool only by their height above the walkable floor, which is not yet seen in the game").
+
+Limits: the walkable floor misses ledges, platforms, climbable walls and water, so a spot over a ledge can read as high when a player stands right under it. The 2.0 and 3.5 m are read from the game's own placements, not measured with a sword; the real reach of a child's sword, jump slash and spin attack, and the Hookshot's and Boomerang's ranges, are rows for a person (or a later scripted measurement). Both shipped spots stand on the ground (0 m) and need no tool, so they pass.
+
+Tests: `gs_reach::a_free_spot_must_be_within_sword_reach_of_a_floor`, `a_tool_spot_must_be_out_of_reach_and_no_higher_than_the_old_one`, `gimmick_classes_are_left_to_their_own_rules`; `cargo test -p ootrr-core gs_` 106 passed, 0 failed.
 
 ## What the game showed (scripted readings, no person playing)
 
