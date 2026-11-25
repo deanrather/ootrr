@@ -245,7 +245,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
-fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
     if p.difficulty.randomizer != crate::difficulty::swap::Mode::Logic {
         let w: World = match lay {
             Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,

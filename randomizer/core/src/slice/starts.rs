@@ -4,7 +4,6 @@ use crate::settings::seed::SeedFile;
 use crate::settings::Loaded;
 use crate::slice::data::Data;
 use crate::slice::fill::vanilla_place;
-use crate::slice::logic::world_with;
 use crate::slice::support::{plan, Plan};
 use crate::start_reward::pick as pick_start;
 use crate::world::{Placement, World};
@@ -37,15 +36,9 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
     let lay: Option<crate::shops::Layout> = crate::shops::seed::layout(seed)?;
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let mut w: World = match &lay {
-        Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-        None => world_with(d, &p.logic())?,
-    };
+    let mut w: World = crate::slice::generate::world_for(d, &p, lay.as_ref(), &seed.seed)?.0;
     if crate::slice::generate::settle_keys(d, &mut p, &w) {
-        w = match &lay {
-            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-            None => world_with(d, &p.logic())?,
-        };
+        w = crate::slice::generate::world_for(d, &p, lay.as_ref(), &seed.seed)?.0;
     }
     add(d, &p, &mut w, &seed.seed)?;
     crate::entr::restore(&mut w, &seed.entrances)?;

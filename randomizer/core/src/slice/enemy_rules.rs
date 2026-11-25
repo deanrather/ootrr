@@ -155,6 +155,20 @@ mod tests {
     }
 
     #[test]
+    fn a_kind_only_explosives_or_fire_beat_makes_the_logic_ask_for_them() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let open: &[(&str, &str)] = &[("open_forest", "open")];
+        let gate: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
+        let chest: &str = "Jabu Jabus Belly Boomerang Chest";
+        let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
+        let freezard: crate::world::World = forced(&d, open, gate, &["Enemy_Freezard_Fixed"]).unwrap();
+        assert!(!reach(&freezard, &["Bomb Bag", "Dins Fire", "Song of Time"]), "the Kokiri Sword alone does not beat it as a child");
+        assert!(reach(&freezard, &["Dins Fire", "Song of Time"]), "bombs are enough");
+        assert!(gate_kills::rule(gate_kills::of("Enemy_Freezard_Fixed").unwrap()).contains(gate_kills::WIDE));
+        assert!(!gate_kills::of("Enemy_Freezard_Fixed").unwrap().place, "not placed yet: the rule is ready for kinds that need items");
+    }
+
+    #[test]
     fn a_gated_way_in_keeps_the_player_out_of_a_room_that_locks() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let gate: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
@@ -195,6 +209,26 @@ mod tests {
         }
         println!("50 seeds: {rooms} changed rooms checked");
         assert!(rooms > 50);
+    }
+
+    #[test]
+    fn a_rebuilt_seed_carries_the_kill_rules_only_with_the_logic_option() {
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let locs = |s: &crate::settings::Settings, seed: &str| -> (String, String) {
+            let g: Generated = generate_data(&d, s, seed, &GenOpts::default()).unwrap();
+            let (w, _): (crate::world::World, crate::world::Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+            let p: crate::slice::support::Plan = crate::slice::support::plan(s).unwrap();
+            let mut plain: crate::world::World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+            crate::slice::starts::add(&d, &p, &mut plain, seed).unwrap();
+            (format!("{:?}", w.locs), format!("{:?}", plain.locs))
+        };
+        let mut on: crate::settings::Settings = crate::settings::Settings::default();
+        on.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("logic")).unwrap();
+        let (rebuilt, plain): (String, String) = locs(&on, "rebuild-1");
+        assert_ne!(rebuilt, plain, "the rebuilt world lost the kill rules");
+        let (r0, p0): (String, String) = locs(&crate::settings::Settings::default(), "rebuild-1");
+        assert_eq!(r0, p0, "with the option off a rebuild is the plain world");
     }
 
     const SEEDS: usize = 50;
