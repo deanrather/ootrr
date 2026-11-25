@@ -28,7 +28,7 @@ pub const SIMPLE: &str = "ActorLogicSimple";
 pub const NO_NODE: &str = "none";
 pub const FLOOR_UP: f32 = 1.0;
 pub const FLOOR_DROP: f32 = 8.0;
-pub const STAND_INS: &[(&str, Class, f32)] = &[("Enemy_Stinger", Class::Fly, 1.0), ("Enemy_Freezard_Fixed", Class::Flat, 0.0), ("Enemy_Floormaster_Truth", Class::Flat, 0.0)];
+pub const STAND_INS: &[(&str, Class, f32)] = &[("Enemy_Stinger", Class::Fly, 1.0), ("Enemy_Freezard_Fixed", Class::Flat, 0.0), ("Enemy_Floormaster_Truth", Class::Flat, 0.0), ("Enemy_Beamos", Class::Flat, 0.0)];
 
 #[derive(Clone, Debug, Default)]
 pub struct Maps {
@@ -44,6 +44,7 @@ pub struct Place<'a> {
     pub pool: Pool,
     pub guard: Guard,
     pub site: Site<'a>,
+    pub knights: bool,
 }
 
 pub fn foe(g: &str) -> bool {
@@ -63,13 +64,31 @@ pub fn maps(rf: &mut Romfs) -> Res<Maps> {
         m.files.entry(map).or_default().push(f);
     }
     let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
-    m.all = swap::loose(swap::donors(&every, &m.seen));
+    m.all = swap::loose(swap::donors_with(&every, &m.seen, &pick));
+    for k in gate_kills::MINIS {
+        m.all.entry(k).or_default();
+    }
     Ok(m)
 }
 
 pub fn place<'a>(m: &Maps, map: &'a str, floor: Option<&'a Ground>) -> Place<'a> {
     let acts: &[Node] = m.acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
-    Place { map, pool: Pool { here: swap::donors(acts, &m.seen), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor) }
+    let knights: bool = acts.iter().any(|a| gyaml(a).starts_with(horde::KNIGHT_PREFIX));
+    Place { map, pool: Pool { here: swap::donors_with(acts, &m.seen, &pick), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor), knights }
+}
+
+fn pick(g: &str) -> Option<&'static str> {
+    target(g).map(|k| k.gyaml)
+}
+
+pub fn target(g: &str) -> Option<Kind> {
+    if let Some(k) = swap::class(g) {
+        return Some(*k);
+    }
+    if gate_kills::mini(g) {
+        return horde::kind(g).copied();
+    }
+    gate_kills::of(g).filter(|k| gate_kills::needs_items(k)).and_then(|k| source(k.gyaml))
 }
 
 pub fn source(g: &str) -> Option<Kind> {
@@ -81,8 +100,15 @@ pub fn source(g: &str) -> Option<Kind> {
 }
 
 impl Place<'_> {
+    pub fn allowed(&self, to: &Kind) -> bool {
+        let hard: bool = gate_kills::mini(to.gyaml) || gate_kills::of(to.gyaml).is_some_and(gate_kills::needs_items);
+        let knight: bool = to.gyaml.starts_with(horde::KNIGHT_PREFIX);
+        !(hard && swap::child(self.map)) && !(knight && self.knights)
+    }
+
     pub fn fit(&self, a: &Node, to: &Kind) -> Option<Fit> {
         let from: Kind = source(gyaml(a))?;
+        let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
         let g: &Guard = &self.guard;
         let family: bool = gyaml(a).starts_with(to.gyaml) || to.gyaml.starts_with(gyaml(a));
         let barred: bool = if g.dungeon { room(a).is_none_or(|r| g.banned.contains(&r)) } else { g.barred(a) };
@@ -90,7 +116,8 @@ impl Place<'_> {
             && !barred
             && horde::wanted(self.map)
             && !swap::kept(self.map, to.gyaml)
-            && swap::fits(self.map, to, g)
+            && self.allowed(to)
+            && swap::fits(self.map, &walk, g)
             && (!horde::percher(to.gyaml) || horde::percher(from.gyaml))
             && (!matches!(to.class, Class::Water | Class::Sand | Class::Ceiling) || to.class == from.class)
             && (to.gyaml != swap_any::LIKE_LIKE || !swap_any::TUNIC_MAPS.iter().any(|m| self.map.starts_with(m)))
@@ -98,7 +125,7 @@ impl Place<'_> {
         if !ok {
             return None;
         }
-        let f: Fit = self.site.fit(a, &from, to, g.dungeon, &[])?;
+        let f: Fit = self.site.fit(a, &from, &walk, g.dungeon, &[])?;
         let (y, face): (f32, u32) = self.floor(a, &from)?;
         let p: [f32; 3] = pos(a)?;
         if to.class != Class::Fly && !self.site.stands([p[0], y, p[2]], face, to) {
@@ -113,7 +140,7 @@ impl Place<'_> {
     }
 
     pub fn options(&self, a: &Node) -> Vec<String> {
-        gate_kills::pool().into_iter().filter_map(swap::class).filter(|o| self.fit(a, o).is_some()).map(|o| o.gyaml.to_string()).collect()
+        gate_kills::pool().into_iter().filter_map(target).filter(|o| self.fit(a, o).is_some()).map(|o| o.gyaml.to_string()).collect()
     }
 }
 
@@ -297,5 +324,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_walking_stand_in_stands_on_the_floor_in_the_games_own_placements() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let mut lines: Vec<String> = Vec::new();
+        for s in STAND_INS.iter().filter(|s| s.1 == Class::Flat) {
+            let mut gaps: Vec<f32> = Vec::new();
+            for (map, acts) in &m.acts {
+                let here: Vec<[f32; 3]> = acts.iter().filter(|a| gyaml(a) == s.0).filter_map(pos).collect();
+                if here.is_empty() {
+                    continue;
+                }
+                let Some(g) = ground::load(&mut rf, map).unwrap() else {
+                    continue;
+                };
+                gaps.extend(here.iter().filter_map(|p| g.floor_near(p[0], p[1], p[2], FLOOR_UP, FLOOR_DROP).map(|f| p[1] - f.0)));
+            }
+            gaps.sort_by(|a, b| a.total_cmp(b));
+            assert!(!gaps.is_empty(), "{}: no placement over a floor", s.0);
+            let mid: f32 = gaps[gaps.len() / 2];
+            assert!((mid - s.2).abs() < 0.5, "{}: the game's own placements stand {mid} above the floor, the stand-in says {}", s.0, s.2);
+            lines.push(format!("{}: {} placements over a floor, middle height above it {mid:.2}", s.0, gaps.len()));
+        }
+        println!("{}", lines.join("; "));
+        assert!(lines.iter().any(|l| l.starts_with("Enemy_Beamos")));
     }
 }

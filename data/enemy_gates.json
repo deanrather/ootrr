@@ -324,7 +324,9 @@
           "kind": "Enemy_Dinolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "ba2897381b33841c",
@@ -332,7 +334,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [
-            "Enemy_Wolfos"
+            "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -618,7 +623,9 @@
           "kind": "Enemy_Dinolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "f5fbf6aa4d2bfcaf",
@@ -627,7 +634,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
-            "Enemy_Dodongo"
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -2273,7 +2283,11 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
-            "Enemy_BabyDodongo"
+            "Enemy_BabyDodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2285,7 +2299,8 @@
             "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
-            "Enemy_BabyDodongo"
+            "Enemy_BabyDodongo",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2300,7 +2315,11 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
-            "Enemy_BabyDodongo"
+            "Enemy_BabyDodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -2332,7 +2351,11 @@
           "counted": true,
           "node": "ActorLogicSimpleActor",
           "options": [
-            "Enemy_Dodongo"
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -2358,14 +2381,18 @@
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "d8a6681ce4c4b4ea",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     },
@@ -2469,7 +2496,9 @@
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "7a31decf81854833",
@@ -2511,7 +2540,9 @@
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "fb671b27190cbe84",
@@ -2577,7 +2608,9 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
-            "Enemy_Dodongo"
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2587,7 +2620,9 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
-            "Enemy_Dodongo"
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -2620,7 +2655,9 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
-            "Enemy_BabyDodongo"
+            "Enemy_BabyDodongo",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2635,7 +2672,9 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
-            "Enemy_BabyDodongo"
+            "Enemy_BabyDodongo",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -3149,7 +3188,10 @@
           "node": "ActorLogicSimpleEnemy",
           "options": [
             "Enemy_Wolfos",
-            "Enemy_Dodongo"
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -3304,14 +3346,18 @@
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "8831c7d633ff5c3d",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     },
@@ -3425,7 +3471,8 @@
           "options": [
             "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
-            "Enemy_Bubble_Green"
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -3577,7 +3624,10 @@
             "Enemy_ReDead",
             "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
-            "Enemy_Bubble_Green"
+            "Enemy_Bubble_Green",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -4064,7 +4114,9 @@
           "kind": "Enemy_Beamos",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4671,7 +4723,9 @@
           "kind": "Enemy_Wolfos",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     },
@@ -4697,7 +4751,9 @@
           "kind": "Enemy_Wolfos_White",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [
+            "Enemy_Beamos"
+          ]
         }
       ]
     }

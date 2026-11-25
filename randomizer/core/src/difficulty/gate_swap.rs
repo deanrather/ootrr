@@ -3,8 +3,8 @@ use crate::difficulty::extras::{gyaml, pos, raw, TIED};
 use crate::difficulty::gate_plan::{self, Change};
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
-use crate::difficulty::horde::Kind;
-use crate::difficulty::swap;
+use crate::difficulty::horde::{self, Kind};
+use crate::difficulty::{swap, wake};
 use crate::difficulty::swap_any::Fit;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
@@ -13,7 +13,7 @@ use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the counted enemies of the reviewed rooms that open when their enemies are beaten can change kind too, one for one, only to kinds a sword should beat that should die once and stay dead. The item logic of that seed asks for what kills the new kinds on every check and way the room guards. Experimental, not yet played in the game.";
+pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, never on child maps, at most one Iron Knuckle a map. A Beamos (explosives only, even as an adult) only goes into a reviewed room that does not hold the player in. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
 
 fn stale(c: &Change, why: &str) -> Error {
     Error::Msg(format!("enemy randomizer: the game files do not match the gate catalog at {} {:x} ({why}); the seed was made for other game files", c.map, c.hash))
@@ -68,10 +68,13 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
                     return Err(stale(c, "another kind stands there"));
                 }
                 let from: Kind = gate_scan::source(&c.from).ok_or_else(|| stale(c, "the old kind is not known"))?;
-                let to: &Kind = swap::class(&c.to).ok_or_else(|| stale(c, "the new kind is not in the pool"))?;
-                let fit: Fit = p.fit(a, to).ok_or_else(|| stale(c, "the new kind no longer fits"))?;
+                let to: Kind = gate_scan::target(&c.to).ok_or_else(|| stale(c, "the new kind is not in the pool"))?;
+                let fit: Fit = p.fit(a, &to).ok_or_else(|| stale(c, "the new kind no longer fits"))?;
                 let shape: &Vec<(String, Node)> = p.pool.shape(to.gyaml).ok_or_else(|| stale(c, "the new kind has no parameters"))?;
-                *a = rekind(a, &from, to, shape, p.guard.dungeon, fit);
+                *a = rekind(a, &from, &to, shape, p.guard.dungeon, fit);
+                if to.gyaml == horde::wake_kind() {
+                    woken(a);
+                }
                 left.retain(|x| x.hash != c.hash);
                 hit = true;
             }
@@ -84,7 +87,20 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
             return Err(stale(c, "the placement is missing"));
         }
     }
+    if changes.iter().any(|c| c.to == horde::wake_kind()) && !wake::done(rf, have)? {
+        out.push(wake::stage(rf, have)?);
+    }
     Ok(out)
+}
+
+pub fn woken(a: &mut Node) {
+    let mut d: Vec<(String, Node)> = match a.get("Dynamic") {
+        Some(Node::Map(d)) => d.iter().filter(|e| e.0 != wake::KEY).cloned().collect(),
+        _ => Vec::new(),
+    };
+    d.push((wake::KEY.to_string(), Node::Bool(true)));
+    d.sort_by(|x, y| x.0.cmp(&y.0));
+    a.set("Dynamic", Node::Map(d));
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, navi: bool, notes: &mut Vec<String>) -> Res<Vec<Out>> {
@@ -130,12 +146,16 @@ mod tests {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         let mut total: usize = 0;
+        let mut knights: usize = 0;
         let mut floors: std::collections::BTreeMap<String, Option<Ground>> = std::collections::BTreeMap::new();
         for i in 0..12 {
             let changes: Vec<Change> = gate_plan::plan(&format!("files{i}"), i % 2 == 0).unwrap();
             let outs: Vec<Out> = made(&mut rf, &none, &changes).unwrap();
             let mut found: usize = 0;
-            for o in &outs {
+            let knight: bool = changes.iter().any(|c| c.to == horde::wake_kind());
+            assert_eq!(outs.iter().filter(|o| o.path == wake::PACK).count(), knight as usize);
+            knights += knight as usize;
+            for o in outs.iter().filter(|o| o.path != wake::PACK) {
                 let old: Byml = rf.read_byml(&o.path).unwrap();
                 let new: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 let (b, a): (&[Node], &[Node]) = (old.root.get("Actors").unwrap().as_arr().unwrap(), new.root.get("Actors").unwrap().as_arr().unwrap());
@@ -146,13 +166,14 @@ mod tests {
                     }
                     let c: &Change = changes.iter().find(|c| Some(c.hash) == hash_of(x)).unwrap();
                     assert_eq!((gyaml(x), gyaml(y)), (c.from.as_str(), c.to.as_str()));
+                    assert_eq!(y.get("Dynamic").and_then(|d| d.get(wake::KEY)).is_some(), c.to == horde::wake_kind(), "{c:?}");
                     assert_eq!((hash_of(x), room(x), x.get("Links"), x.get("Name"), x.get("Phive")), (hash_of(y), room(y), y.get("Links"), y.get("Name"), y.get("Phive")));
                     let (p, q): ([f32; 3], [f32; 3]) = (pos(x).unwrap(), pos(y).unwrap());
                     assert!(p[0] == q[0] && p[2] == q[2] && (p[1] - q[1]).abs() <= 7.0, "{c:?}");
                     if !floors.contains_key(&c.map) {
                         floors.insert(c.map.clone(), ground::load(&mut rf, &c.map).unwrap());
                     }
-                    let lift: f32 = horde::lift_of(horde::kind(&c.to).unwrap(), room(y).is_some());
+                    let lift: f32 = horde::lift_of(&gate_scan::target(&c.to).unwrap(), room(y).is_some());
                     let under: Option<(f32, u32)> = floors[&c.map].as_ref().and_then(|g| g.floor_near(q[0], q[1] - lift, q[2], 0.05, 0.05));
                     assert!(under.is_some(), "{c:?} has no floor under it at {q:?}");
                     assert!(rf.root.join("Pack/Actor").join(format!("{}.pack.zs", c.to)).is_file());
@@ -170,7 +191,7 @@ mod tests {
             assert_eq!(found, changes.len());
             total += found;
         }
-        println!("12 seeds: {total} gate enemies changed in the files, rooms {seen:?}");
+        println!("12 seeds: {total} gate enemies changed in the files ({knights} seeds with a silver Iron Knuckle and its wake edit), rooms {seen:?}");
         assert!(total > 12);
         let c: Change = gate_plan::plan("files0", true).unwrap().into_iter().next().unwrap();
         let wrong: Change = Change { from: "Enemy_Keese".to_string(), ..c.clone() };

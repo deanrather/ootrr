@@ -1,11 +1,14 @@
-use crate::difficulty::gate_data::{self, Gate, Rule, COUNTER};
+use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
-use crate::difficulty::horde;
+use crate::difficulty::{horde, swap};
 use crate::error::Res;
 use crate::rng::Rng;
 
 pub const SALT: &str = "enemy-randomizer-gates";
 pub const SHARE: u64 = 80;
+pub const SIMPLE: &str = "simple";
+pub const GENERIC_NODE: &str = "ActorLogicSimpleActor";
+pub const HOLDS: &[&str] = &["Shutter", "PushAirWall", "DoorChainLock"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -17,6 +20,12 @@ pub struct Change {
     pub to: String,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Room<'a> {
+    pub gate: &'a Gate,
+    pub rule: Option<&'a Rule>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Term {
     pub gate: String,
@@ -25,32 +34,73 @@ pub struct Term {
     pub exits: Vec<(String, String)>,
 }
 
-pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
-    rules.iter().filter(|r| r.swap && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == r.id)).filter_map(|r| gates.iter().find(|g| g.id == r.id).map(|g| (g, r))).filter(|(g, _)| g.mech == COUNTER && !g.boss).collect()
+pub fn kept(id: &str) -> bool {
+    gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == id)
+}
+
+pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
+    let mut out: Vec<Room<'a>> = Vec::new();
+    for g in gates.iter().filter(|g| !g.boss && (g.mech == COUNTER || g.mech == SIMPLE) && !kept(&g.id)) {
+        match rules.iter().find(|r| r.id == g.id) {
+            Some(r) if r.swap && g.mech == COUNTER => out.push(Room { gate: g, rule: Some(r) }),
+            Some(_) => {}
+            None => out.push(Room { gate: g, rule: None }),
+        }
+    }
+    out
+}
+
+pub fn mapped<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
+    open(gates, rules).into_iter().filter_map(|r| r.rule.map(|x| (r.gate, x))).collect()
 }
 
 pub fn leavable(g: &Gate, r: &Rule, navi: bool) -> bool {
     !g.locking || !r.entries.is_empty() || navi
 }
 
+pub fn holds(g: &Gate) -> bool {
+    g.locking || g.drives.iter().any(|d| HOLDS.iter().any(|h| d.contains(h)))
+}
+
+pub fn changeable(g: &Gate, f: &Foe) -> bool {
+    let wired: bool = f.node == GENERIC_NODE && (g.mech != COUNTER || f.counted);
+    wired && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
+}
+
+fn knight(g: &str) -> bool {
+    g.starts_with(horde::KNIGHT_PREFIX)
+}
+
 pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, navi: bool) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
-    for (g, r) in open(gates, rules) {
-        let free: bool = leavable(g, r, navi);
+    let mut knights: Vec<String> = Vec::new();
+    for room in open(gates, rules) {
+        let g: &Gate = room.gate;
+        let free: bool = room.rule.is_some_and(|r| leavable(g, r, navi));
+        let items: bool = room.rule.is_some() && !holds(g);
         let mut grown: bool = false;
-        for f in g.foes.iter().filter(|f| f.counted) {
+        for f in g.foes.iter().filter(|f| changeable(g, f)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
             if rng.below(100) >= share {
                 continue;
             }
             let old: Option<&Kill> = gate_kills::of(&f.kind);
             let small: bool = !horde::big(&f.kind);
-            let opts: Vec<&Kill> = f.options.iter().filter_map(|o| gate_kills::of(o)).filter(|k| k.place && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml))).collect();
+            let busy: bool = knights.contains(&g.map);
+            let opts: Vec<&Kill> = f
+                .options
+                .iter()
+                .filter_map(|o| gate_kills::of(o))
+                .filter(|k| k.place && (items || !gate_kills::needs_items(k)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
+                .collect();
             if opts.is_empty() {
                 continue;
             }
             let to: &Kill = opts[rng.below(opts.len() as u64) as usize];
             grown |= small && horde::big(to.gyaml);
+            if knight(to.gyaml) {
+                knights.push(g.map.clone());
+            }
             out.push(Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: to.gyaml.to_string() });
         }
     }
@@ -84,6 +134,10 @@ fn plain(g: &str) -> &str {
 }
 
 pub fn summary(changes: &[Change]) -> String {
+    summary_of(&gate_data::rules().unwrap_or_default(), changes)
+}
+
+pub fn summary_of(rules: &[Rule], changes: &[Change]) -> String {
     let mut gates: Vec<&str> = changes.iter().map(|c| c.gate.as_str()).collect();
     gates.dedup();
     let rows: Vec<String> = gates
@@ -91,7 +145,11 @@ pub fn summary(changes: &[Change]) -> String {
         .map(|g| {
             let list: Vec<String> = changes.iter().filter(|c| c.gate == *g).map(|c| format!("{} -> {}", plain(&c.from), plain(&c.to))).collect();
             let kinds: Vec<&str> = changes.iter().filter(|c| c.gate == *g).map(|c| c.to.as_str()).collect();
-            format!("{g}: {} (the logic asks for {})", list.join(", "), gate_kills::term(&kinds).unwrap_or_default())
+            if rules.iter().any(|r| r.id == *g && r.swap) {
+                format!("{g}: {} (the logic asks for {})", list.join(", "), gate_kills::term(&kinds).unwrap_or_default())
+            } else {
+                format!("{g}: {} (no logic change: whatever beats the old kinds beats these)", list.join(", "))
+            }
         })
         .collect();
     format!("Enemy randomizer changed {} enemies in {} rooms that open when their enemies are beaten: {}.", changes.len(), gates.len(), rows.join("; "))
@@ -100,7 +158,6 @@ pub fn summary(changes: &[Change]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::gate_data::Foe;
 
     fn foe(h: u64, kind: &str, counted: bool, options: &[&str]) -> Foe {
         Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), options: options.iter().map(|s| s.to_string()).collect() }
@@ -164,53 +221,129 @@ mod tests {
         assert_eq!(t[0].term, "kill_redead and kill_wolfos");
         assert_eq!(t[0].locations, vec!["A Chest".to_string()]);
         assert_eq!(t[0].exits, vec![("A".to_string(), "B".to_string()), ("In".to_string(), "Room".to_string())]);
-        let s: String = summary(&[ch("a", "Enemy_Wolfos"), ch("a", "Enemy_ReDead")]);
+        let s: String = summary_of(&rules, &[ch("a", "Enemy_Wolfos"), ch("a", "Enemy_ReDead")]);
         assert!(s.contains("2 enemies in 1 rooms") && s.contains("Stalfos -> Wolfos") && s.contains("kill_redead and kill_wolfos"), "{s}");
     }
 
     #[test]
-    fn bosses_and_minibosses_are_never_changed_and_never_placed_in_200_seeds() {
+    fn an_unmapped_room_only_takes_kinds_that_beat_as_easily_as_its_own_and_simple_rooms_change_their_node_enemies() {
+        let wolfos: Vec<Foe> = (0..12).map(|i| foe(300 + i, "Enemy_Wolfos", true, &["Enemy_ReDead", "Enemy_Tektite_Red", "Enemy_Stalfos", "Enemy_Beamos"])).collect();
+        let stalfos: Vec<Foe> = (0..12).map(|i| foe(400 + i, "Enemy_Stalfos", false, &["Enemy_ReDead", "Enemy_Beamos", "Enemy_Dinolfos"])).collect();
+        let off: Vec<Foe> = ["none", "ActorLogicSimpleEnemy", "ActorLogicEnemyStalfos", "none"].iter().enumerate().map(|(i, n)| Foe { node: n.to_string(), ..foe(500 + i as u64, "Enemy_Stalfos", false, ALL) }).collect();
+        let gates: Vec<Gate> = vec![gate("w", COUNTER, false, wolfos), gate("s", SIMPLE, true, [stalfos, off].concat())];
+        let mut kinds: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for i in 0..20 {
+            let p: Vec<Change> = plan_of(&gates, &[], &format!("u{i}"), 100, i % 2 == 0);
+            assert!(p.iter().all(|c| c.gate == "s" && c.hash < 500 && c.to != "Enemy_Beamos"), "{p:?}");
+            assert!(terms_of(&[], &p).is_empty());
+            kinds.extend(p.into_iter().map(|c| c.to));
+        }
+        assert_eq!(kinds, ["Enemy_Dinolfos", "Enemy_ReDead"].iter().map(|s| s.to_string()).collect());
+        let s: String = summary_of(&[], &plan_of(&gates, &[], "u0", 100, false));
+        assert!(s.contains("no logic change"), "{s}");
+        assert!(open(&gates, &[rule("s", false, &[])]).iter().all(|r| r.gate.id == "w"));
+    }
+
+    #[test]
+    fn kinds_that_need_items_go_only_into_reviewed_rooms_that_do_not_lock() {
+        let foes = || -> Vec<Foe> { (0..12).map(|i| foe(600 + i, "Enemy_Stalfos", true, &["Enemy_Beamos", "Enemy_Wolfos"])).collect() };
+        let rules: Vec<Rule> = vec![rule("open", true, &[]), rule("shut", true, &[("A", "B")]), rule("held", true, &[("A", "B")])];
+        let gates: Vec<Gate> = vec![Gate { drives: vec!["EventRequestActor".to_string()], ..gate("open", COUNTER, false, foes()) }, gate("shut", COUNTER, true, foes()), gate("held", COUNTER, false, foes()), gate("free", COUNTER, false, foes())];
+        assert!(!holds(&gates[0]) && holds(&gates[1]) && holds(&gates[2]));
+        let mut beamos: usize = 0;
+        for i in 0..20 {
+            for c in plan_of(&gates, &rules, &format!("i{i}"), 100, true) {
+                if c.to == "Enemy_Beamos" {
+                    assert_eq!(c.gate, "open", "{c:?}");
+                    beamos += 1;
+                }
+            }
+        }
+        assert!(beamos > 20, "{beamos}");
+        let t: Vec<Term> = terms_of(&rules, &[Change { gate: "open".to_string(), map: "Map".to_string(), room: Some(1), hash: 600, from: "Enemy_Stalfos".to_string(), to: "Enemy_Beamos".to_string() }]);
+        assert_eq!(t[0].term, "kill_beamos");
+    }
+
+    #[test]
+    fn at_most_one_iron_knuckle_per_map() {
+        let foes: Vec<Foe> = (0..10).map(|i| foe(700 + i, "Enemy_Dinolfos", true, &["Enemy_IronKnuckle_Silver"])).collect();
+        let two: Vec<Gate> = vec![gate("a", COUNTER, false, foes.clone()), gate("b", COUNTER, false, foes)];
+        let rules: Vec<Rule> = vec![rule("a", true, &[]), rule("b", true, &[])];
+        for i in 0..10 {
+            let p: Vec<Change> = plan_of(&two, &rules, &format!("k{i}"), 100, false);
+            assert_eq!(p.len(), 1, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn bosses_minibosses_and_fight_scene_kinds_are_never_changed_and_only_three_miniboss_kinds_are_placed_in_200_seeds() {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<Rule> = gate_data::rules().unwrap();
         let bosses: usize = gates.iter().filter(|g| g.boss).count();
         assert!(bosses >= 30, "{bosses}");
-        assert!(open(&gates, &rules).iter().all(|(g, _)| !g.boss));
-        let big: &[&str] = &[crate::difficulty::swap::BOSS, crate::difficulty::swap::MINIBOSS, "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle"];
+        assert!(open(&gates, &rules).iter().all(|r| !r.gate.boss));
+        let never: &[&str] = &[swap::BOSS, swap::MINIBOSS, "Enemy_Lizalfos", "Enemy_IronKnuckle_White", "Enemy_IronKnuckle_Black", "Enemy_DeadHand", "Enemy_Wolfos_White"];
         for g in gate_kills::pool() {
-            assert!(!big.iter().any(|b| g.starts_with(b)), "{g} may be placed");
+            assert!(!never.iter().any(|b| g.starts_with(b)), "{g} may be placed");
         }
+        let minis: Vec<&str> = gate_kills::pool().into_iter().filter(|g| horde::kind(g).is_some_and(|k| k.class == horde::Class::Mini)).collect();
+        assert_eq!(minis, gate_kills::MINIS.to_vec());
         let mut n: usize = 0;
+        let mut placed: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let mut from: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         for i in 0..400 {
-            for c in plan_of(&gates, &rules, &format!("boss{}", i / 2), SHARE, i % 2 == 0) {
+            let p: Vec<Change> = plan_of(&gates, &rules, &format!("boss{}", i / 2), SHARE, i % 2 == 0);
+            for c in &p {
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
-                assert!(!g.boss && !c.from.starts_with(crate::difficulty::swap::BOSS) && !c.from.starts_with(crate::difficulty::swap::MINIBOSS), "{c:?}");
-                assert!(!big.iter().any(|b| c.to.starts_with(b)), "{c:?}");
+                assert!(!g.boss && !never.iter().any(|b| c.from.starts_with(b)), "{c:?}");
+                assert!(!never.iter().any(|b| c.to.starts_with(b)), "{c:?}");
+                assert!(!swap::kept(&c.map, &c.from) && !swap::kept(&c.map, &c.to), "{c:?}");
+                if gate_kills::mini(&c.to) {
+                    assert!(!swap::child(&c.map), "{c:?}");
+                    *placed.entry(c.to.clone()).or_insert(0) += 1;
+                }
+                if gate_kills::mini(&c.from) {
+                    *from.entry(c.from.clone()).or_insert(0) += 1;
+                }
                 n += 1;
             }
+            let mut maps: Vec<&str> = p.iter().filter(|c| knight(&c.to)).map(|c| c.map.as_str()).collect();
+            let all: usize = maps.len();
+            maps.dedup();
+            assert_eq!(all, maps.len(), "two knights in one map: {p:?}");
         }
-        println!("{bosses} boss or miniboss groups in the catalog, none changed; {n} changes over 200 seeds, none to a boss or miniboss kind");
+        println!("{bosses} boss or miniboss groups in the catalog, none changed; {n} changes over 200 seeds; miniboss kinds placed {placed:?}, replaced {from:?}");
         assert!(n > 200);
+        assert!(!placed.is_empty() && !from.is_empty(), "{placed:?} {from:?}");
     }
 
     #[test]
-    fn every_reviewed_gate_guards_something_and_no_kind_outside_the_kill_table_is_placed_in_200_seeds() {
+    fn every_open_room_is_wired_and_no_kind_outside_the_kill_table_is_placed_in_200_seeds() {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<Rule> = gate_data::rules().unwrap();
-        let live: Vec<(&Gate, &Rule)> = open(&gates, &rules);
+        let live: Vec<(&Gate, &Rule)> = mapped(&gates, &rules);
+        let all: Vec<Room> = open(&gates, &rules);
         assert!(live.len() >= 5, "{}", live.len());
         for (g, r) in &live {
             assert!(!r.locations.is_empty() || !r.exits.is_empty(), "{}", g.id);
             for c in &g.chests {
                 assert!(r.locations.contains(c), "{}: the chest {c} is joined to the gate but not guarded", g.id);
             }
-            assert!(horde::wanted(&g.map) && !gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == g.id), "{}", g.id);
+            assert!(horde::wanted(&g.map) && !kept(&g.id), "{}", g.id);
         }
         for r in rules.iter().filter(|r| r.swap) {
             assert!(live.iter().any(|(_, x)| x.id == r.id), "{} is marked for swapping but is not a plain counter gate", r.id);
         }
+        for r in &all {
+            assert!(r.gate.mech == COUNTER || r.gate.mech == SIMPLE, "{}", r.gate.id);
+        }
+        for k in gate_kills::KEPT_ROOMS {
+            assert!(gates.iter().any(|g| g.id == k.0) && !k.1.is_empty(), "{}", k.0);
+        }
         let mut total: usize = 0;
         let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-        let mut rooms: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut rooms: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for i in 0..400 {
             let navi: bool = i % 2 == 0;
             let p: Vec<Change> = plan_of(&gates, &rules, &format!("seed{}", i / 2), SHARE, navi);
@@ -218,19 +351,28 @@ mod tests {
                 let k: &Kill = gate_kills::of(&c.to).unwrap();
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
-                assert!(k.place && f.counted && f.kind == c.from && f.options.contains(&c.to), "{c:?}");
-                assert!(!gate_kills::never(&c.to) && !horde::NEVER.iter().any(|n| c.to.starts_with(n)), "{c:?}");
-                let r: &Rule = rules.iter().find(|r| r.id == c.gate).unwrap();
-                if !leavable(g, r, navi) {
-                    assert!(gate_kills::covers(gate_kills::of(&c.from).unwrap(), k), "{c:?}");
+                assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && f.node == GENERIC_NODE, "{c:?}");
+                assert!(!c.gate.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8"), "{c:?}");
+                assert!(!gate_kills::never(&c.to), "{c:?}");
+                let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap);
+                match r {
+                    Some(r) if leavable(g, r, navi) => {}
+                    _ => assert!(gate_kills::covers(gate_kills::of(&c.from).unwrap(), k), "{c:?}"),
+                }
+                if gate_kills::needs_items(k) {
+                    assert!(r.is_some() && !holds(g), "{c:?}");
                 }
                 *kinds.entry(c.to.clone()).or_insert(0) += 1;
-                rooms.insert(c.gate.clone());
+                *rooms.entry(format!("{} {}", if r.is_some() { "reviewed" } else { "unmapped" }, g.mech)).or_insert(0) += 1;
+                seen.insert(c.gate.clone());
             }
-            assert_eq!(terms_of(&rules, &p).len(), p.iter().map(|c| c.gate.as_str()).collect::<std::collections::BTreeSet<&str>>().len());
+            let reviewed: usize = p.iter().filter(|c| rules.iter().any(|r| r.id == c.gate && r.swap)).map(|c| c.gate.as_str()).collect::<std::collections::BTreeSet<&str>>().len();
+            assert_eq!(terms_of(&rules, &p).len(), reviewed);
             total += p.len();
         }
-        println!("200 seeds, with and without Return with Navi: {total} gate enemies changed in {} of {} reviewed rooms; kinds {kinds:?}", rooms.len(), live.len());
+        let groups = |m: bool, mech: &str| -> usize { all.iter().filter(|r| r.gate.mech == mech && m == r.rule.is_some()).count() };
+        let can: Vec<&str> = all.iter().filter(|r| r.gate.foes.iter().any(|f| changeable(r.gate, f) && !f.options.is_empty())).map(|r| r.gate.id.as_str()).collect();
+        println!("open rooms: reviewed counter {}, unmapped counter {}, unmapped simple {}; {} with an enemy that has an option, {} changed at least once: {seen:?}; 200 seeds with and without Return with Navi: {total} enemies changed, by room group {rooms:?}, kinds {kinds:?}", groups(true, COUNTER), groups(false, COUNTER), groups(false, SIMPLE), can.len(), seen.len());
         assert!(total > 200);
     }
 }
