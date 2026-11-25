@@ -1,6 +1,6 @@
 # 41. Alternative Skulltula locations (setting 607, id `moved_gold_skulltulas`)
 
-State (26 Nov): **built; scripted game readings only, no person has played it** (see "What the game showed"). The position list holds 2 of the 100 Gold Skulltulas (the two the user marked on 23 Nov: `Dodongos Cavern GS Alcove Above Stairs` and `KF GS Know It All House`). Both put a wall-mounted actor on the ground with only a turn about the vertical axis: how it looks and whether a sword hits it are rows for a person. The other 98 positions come later.
+State (26 Nov): **built; scripted game readings only, no person has played it** (see "What the game showed"). The position list holds 2 of the 100 Gold Skulltulas (the two the user marked on 23 Nov: `Dodongos Cavern GS Alcove Above Stairs` and `KF GS Know It All House`). The Cavern one sits inside a bombable rock the mod places (seen by script: solid, breaks to a bomb). Both put a wall-mounted actor on the ground with only a turn about the vertical axis: how it looks and whether a sword hits it are rows for a person. The other 98 positions come later.
 
 ## What was requested
 
@@ -205,8 +205,17 @@ Limits, stated plainly: the reading is flat. It sees which classes a rule names,
 ### Tests
 `cargo test -p ootrr-core gs_` with the game files: 102 passed, 0 failed (after one expected failure: the old test that pinned the Cavern entry as Hookshot or Boomerang). New: `gs_logic::a_rule_is_found_and_read_into_classes`, `needs_must_match_the_rule`, `every_gold_skulltula_rule_maps_to_known_classes` (prints every reading), `every_shipped_entry_matches_its_rule`; `spots_whose_old_need_is_not_reproduced_are_named_in_the_build_note` now checks the Cavern entry's rock and a made-up reach entry for the note. The shipped-list game-file test builds through `stage` and still finds only the decoy and the rock added.
 
-### Not yet seen in the game
-The rock in the Cavern: that it appears in room 20, covers the Gold Skulltula (hidden, not hittable through it by sword, Boomerang or Hookshot), breaks to a bomb, and that the Skulltula can then be killed and its token taken. Plan: `playtest\gsmove\PLAN.md` (rock tests in the Cavern, added 26 Nov).
+### What the game showed (26 Nov, commit 87980961, scripted, no person playing)
+Plan `playtest\gsmove\PLAN.md`, chain d56f: 16 PASS, 0 FAIL, 0 INVALID (one INVALID on a stalled teleport in the control session, passed on its retry).
+- `dodongo/rock-there`: one `Obj_BrokenRock_A_01` 0.00 m from the new spot.
+- `dodongo/rock-covers`: Link walked toward the spot stops 1.43 m short; the Gold Skulltula stays listed inside the rock.
+- `dodongo/rock-bomb`: Link takes out a bomb (ZR) and sets it down beside the rock (A), both through the bridge's pad input; a bomb is listed and the ammo goes 40 to 39; the rock is gone 4.1 s later. The blast does not kill the Gold Skulltula.
+- `dodongo/token`: rock broken first (gone 4.9 s after the bomb), then the Gold Skulltula dies after 2 damage steps and its token is taken: count 64 to 65.
+- `dodongo/reload`: after the Cavern loads again the token stays taken (dead flag 1, count 65). Reading: **the rock is back after the map reload** (a mod-placed actor has no saved flag), so bombs are needed on every visit until the token is taken.
+- `control/dodongo-rock`: with the setting off no rock at the new spot.
+- Every earlier test passes again on this commit (spots, web turns, decoy, Kokiri token, bare rocks).
+
+Not yet seen, rows for a person: a Bombchu, a Bomb Flower and the hammer breaking the rock; the sword, Boomerang and Hookshot not reaching the Skulltula through it; the look of both moved Skulltulas; save, quit and relaunch.
 
 ## What the game showed (scripted readings, no person playing)
 
@@ -238,19 +247,19 @@ Lines U1 to U4 are the user's own words of 25 Nov, each a part of one sentence t
 
 ### U1. "all original skultullas are replaced by wall skultullas"
 - Coder's answer: changed (why). Every Gold Skulltula that has moved leaves a plain wall Skulltula at its old spot, night-only ones included (new in this round), except in peaceful places, where the standing no-extra-enemies rule is kept until the user decides between the two. One that has no entry in the list has not moved and is not replaced; 2 of 100 have an entry. Scripted on the game files; not seen in the game.
-- Tester saw:
+- Tester saw (26 Nov, 87980961, scripted): a plain wall Skulltula 0.01 m from the old Cavern spot; none at the old Kokiri spot (peaceful).
 
 ### U2. "new skultullas are positioned in places that meet exactly the same rando logic"
-- Coder's answer: not possible to prove in full (evidence: the build has no model of what a position needs). Done in part: every entry must state what the old spot needs, and the build proves the night condition and the bombable block against the game's map; Hookshot, Boomerang, soil-and-bugs and song needs are not reproduced by anything placed yet and such entries are named in the build report. Since 26 Nov the build also compares each entry's `needs` with the location's rule in the logic (a flat reading, see below) and refuses a mismatch. Both shipped moves match their rules: the Cavern one (`can_blast_or_smash`) sits inside a bombable rock, the Kokiri one (night) keeps its night flag. Scripted on the game files; the rock is not yet seen in the game.
-- Tester saw:
+- Coder's answer: not possible to prove in full (evidence: the build has no model of what a position needs). Done in part: every entry must state what the old spot needs, and the build proves the night condition and the bombable block against the game's map; Hookshot, Boomerang, soil-and-bugs and song needs are not reproduced by anything placed yet and such entries are named in the build report. Since 26 Nov the build also compares each entry's `needs` with the location's rule in the logic (a flat reading, see below) and refuses a mismatch. Both shipped moves match their rules: the Cavern one (`can_blast_or_smash`) sits inside a bombable rock, the Kokiri one (night) keeps its night flag. Seen in the game by script on 26 Nov (rock there, solid, bomb breaks it, token then taken).
+- Tester saw (26 Nov, 87980961, scripted): both Gold Skulltulas at their new spots; Kokiri one at night as before; the Cavern one behind a rock that only a bomb removed in the test (Bombchu, Bomb Flower, hammer and other weapons are rows for a person).
 
 ### U3. "therefore: if an old skultulla was locked behind a bombable block, the new skultulla must also be locked behind a bombable block"
 - Coder's answer: done as a build rule. An entry whose `needs` lists `bombable` is refused unless it has a bombable block (`Obj_BrokenRock_A_01`) and the new spot is inside it, within 1.4 m of the rock's centre; a block without `bombable` in `needs` is refused too. Not proven: that a Skulltula inside a rock is hidden and safe from every other weapon until the rock is gone (a game test). Shipped since 26 Nov: the Dodongo's Cavern move, its rock at the Skulltula's own spot.
-- Tester saw:
+- Tester saw (26 Nov, 87980961, scripted): the Cavern Gold Skulltula inside a mod-placed bombable rock; Link stops 1.43 m short; a bomb breaks the rock in about 4 s; then the token is taken (64 to 65). The rock comes back when the map reloads.
 
 ### U4. "so therefore we must be able to place bombable blocks"
-- Coder's answer: done in code, unproven in the game. An entry can list `boulder` (`Obj_BrokenRock_A_01`); the mod adds it at its spot with the game's own keys and a room index in a dungeon. `_A_02` is treated as the hammer rock, not a bombable one. From the files a bare placement is the game's usual form (47 of 67). A bare rock made by the test tool was seen to appear and stop Link (26 Nov). Nobody has seen a rock the mod placed in a map, nor any rock break.
-- Tester saw:
+- Coder's answer: done in code, unproven in the game. An entry can list `boulder` (`Obj_BrokenRock_A_01`); the mod adds it at its spot with the game's own keys and a room index in a dungeon. `_A_02` is treated as the hammer rock, not a bombable one. From the files a bare placement is the game's usual form (47 of 67). A rock the mod placed in the Cavern was seen to appear, stop Link and break to a bomb (26 Nov, scripted); Bombchus, Bomb Flowers and the hammer are not yet seen.
+- Tester saw (26 Nov, 87980961, scripted): a mod-placed `Obj_BrokenRock_A_01` appears at its spot in room 20, is solid, and breaks to a bomb.
 
 ### Earlier lines (23 Nov) with a quotable source
 
