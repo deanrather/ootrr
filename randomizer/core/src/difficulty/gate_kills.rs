@@ -3,6 +3,7 @@ use crate::json::Json;
 pub const ADULT: &str = "is_adult";
 pub const WIDE: &str = "has_explosives";
 pub const NARROW: &[&str] = &["Bombs", "has_bombchus"];
+pub const NUT_BOMB: &str = "(Nuts and has_explosives)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -30,6 +31,7 @@ pub const RATE_NAMES: &[(&str, &str)] = &[
     ("Boomerang", "Boomerang"),
     ("Bombs", "Bomb"),
     (WIDE, "Bomb"),
+    (NUT_BOMB, "Bomb"),
     ("can_use(Dins_Fire)", "Fire"),
 ];
 
@@ -46,7 +48,7 @@ pub const KILLS: &[Kill] = &[
     row("Enemy_Bubble_Green", "kill_green_bubble", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
     row("Enemy_Dodongo", "kill_dodongo", &["Kokiri_Sword", "Slingshot", "has_explosives"], true),
     row("Enemy_BabyDodongo", "kill_baby_dodongo", &["Kokiri_Sword", "Slingshot", "Boomerang", "has_explosives"], true),
-    row("Enemy_Keese", "kill_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", "has_explosives"], true),
+    row("Enemy_Keese", "kill_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], true),
     row("Enemy_Stinger", "kill_stinger", &["Kokiri_Sword", "Slingshot", "has_explosives"], false),
     row("Enemy_Stalfos", "kill_stalfos", &["Kokiri_Sword"], false),
     row("Enemy_Dinolfos", "kill_dinolfos", &["Kokiri_Sword"], false),
@@ -106,7 +108,7 @@ pub fn helpers() -> String {
 }
 
 fn has(k: &Kill, alt: &str) -> bool {
-    k.child.contains(&alt) || (NARROW.contains(&alt) && k.child.contains(&WIDE))
+    k.child.contains(&alt) || ((NARROW.contains(&alt) || alt == NUT_BOMB) && k.child.contains(&WIDE))
 }
 
 pub fn covers(old: &Kill, new: &Kill) -> bool {
@@ -161,7 +163,8 @@ mod tests {
     fn a_replacement_covers_the_old_kind_only_when_every_way_to_kill_it_still_works() {
         let stinger: &Kill = of("Enemy_Stinger").unwrap();
         assert!(covers(stinger, of("Enemy_Tektite_Red").unwrap()));
-        assert!(covers(stinger, of("Enemy_Keese").unwrap()));
+        assert!(!covers(stinger, of("Enemy_Keese").unwrap()));
+        assert!(covers(of("Enemy_Keese").unwrap(), of("Enemy_BabyDodongo").unwrap()));
         assert!(!covers(stinger, of("Enemy_Wolfos").unwrap()));
         assert!(!covers(stinger, of("Enemy_LikeLike").unwrap()));
         assert!(never("Enemy_Floormaster_Truth") && never("Enemy_Leever_Fixed") && never("Enemy_LikeLike") && !never("Enemy_Wolfos"));
@@ -214,6 +217,53 @@ mod tests {
             zero.sort();
             lines.push(format!("{} ({} file(s)): every listed way hurts it; immune to {:?}", k.gyaml, files.len(), zero));
         }
+        println!("{}", lines.join("
+"));
+        assert_eq!(lines.len(), KILLS.len());
+    }
+
+    fn top_terms(rule: &str) -> Vec<String> {
+        let body: &str = rule.split_once(") and ").map(|x| x.1).unwrap_or(rule).trim();
+        let inner: &str = body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).unwrap_or(body);
+        let mut out: Vec<String> = Vec::new();
+        let mut depth: i32 = 0;
+        let mut cur: String = String::new();
+        let words: Vec<&str> = inner.split(' ').collect();
+        for w in words {
+            if depth == 0 && w == "or" {
+                out.push(cur.trim().to_string());
+                cur.clear();
+                continue;
+            }
+            depth += w.matches('(').count() as i32 - w.matches(')').count() as i32;
+            cur.push_str(w);
+            cur.push(' ');
+        }
+        out.push(cur.trim().to_string());
+        out
+    }
+
+    #[test]
+    fn no_kill_row_is_broader_than_the_upstream_helper_it_parallels() {
+        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let mut lines: Vec<String> = Vec::new();
+        for k in KILLS {
+            let up: String = match k.helper {
+                "kill_red_tektite" => "can_kill_tektite".to_string(),
+                "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
+                h => format!("can_{h}"),
+            };
+            let rule: &str = old.get(&up).and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{}: no upstream {up}", k.helper));
+            let terms: Vec<String> = top_terms(rule);
+            let mut ways: Vec<&str> = vec![ADULT];
+            ways.extend(k.child.iter().copied());
+            for w in &ways {
+                assert!(terms.iter().any(|t| t == w), "{}: {w} is not one of the ways {up} allows ({terms:?})", k.helper);
+            }
+            lines.push(format!("{} within {up}", k.helper));
+        }
+        assert_eq!(top_terms("has_soul(Keese) and (is_adult or Boomerang or (Nuts and has_explosives))"), vec!["is_adult", "Boomerang", "(Nuts and has_explosives)"]);
+        assert!(!top_terms("has_soul(Keese) and (is_adult or (Nuts and has_explosives))").contains(&WIDE.to_string()));
         println!("{}", lines.join("
 "));
         assert_eq!(lines.len(), KILLS.len());

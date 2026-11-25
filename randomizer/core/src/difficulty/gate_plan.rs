@@ -169,6 +169,30 @@ mod tests {
     }
 
     #[test]
+    fn bosses_and_minibosses_are_never_changed_and_never_placed_in_200_seeds() {
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let bosses: usize = gates.iter().filter(|g| g.boss).count();
+        assert!(bosses >= 30, "{bosses}");
+        assert!(open(&gates, &rules).iter().all(|(g, _)| !g.boss));
+        let big: &[&str] = &[crate::difficulty::swap::BOSS, crate::difficulty::swap::MINIBOSS, "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle"];
+        for g in gate_kills::pool() {
+            assert!(!big.iter().any(|b| g.starts_with(b)), "{g} may be placed");
+        }
+        let mut n: usize = 0;
+        for i in 0..400 {
+            for c in plan_of(&gates, &rules, &format!("boss{}", i / 2), SHARE, i % 2 == 0) {
+                let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
+                assert!(!g.boss && !c.from.starts_with(crate::difficulty::swap::BOSS) && !c.from.starts_with(crate::difficulty::swap::MINIBOSS), "{c:?}");
+                assert!(!big.iter().any(|b| c.to.starts_with(b)), "{c:?}");
+                n += 1;
+            }
+        }
+        println!("{bosses} boss or miniboss groups in the catalog, none changed; {n} changes over 200 seeds, none to a boss or miniboss kind");
+        assert!(n > 200);
+    }
+
+    #[test]
     fn every_reviewed_gate_guards_something_and_no_kind_outside_the_kill_table_is_placed_in_200_seeds() {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<Rule> = gate_data::rules().unwrap();
