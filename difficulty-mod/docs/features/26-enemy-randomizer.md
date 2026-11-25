@@ -535,6 +535,7 @@ Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Ca
 Scripted runs (bridge kills, no weapon) on commit 5788d484 first reported two rooms that did not clear with changed enemies. Both reports came from faults in the test harness, not from the mod (`docs/reports/2026-11-26-investigator-enemy-rando-2.md` in the working notes). Commit 1ed4e7ca closed room 22 and banned the Wolfos from Ice Cavern room 1 on that evidence; it was reverted, so the code is the code of 5788d484 again.
 - **Ganon's tower room 22 (rewired): PASS in the game.** With the harness fixed, the rewired room cleared with changed guards in a scripted run on a build of 5788d484 (rewire084/ganon22, bridge kill, no weapon). A sword kill of a changed guard is still a hands-on check.
 - **Ice Cavern room 1, Wolfos: ban withdrawn.** The cause of the missing Wolfos was the harness; the mod does nothing to the Wolfos there.
+- **Ice Cavern room 1, Wolfos seen idle: open.** A player watching a scripted run saw the changed Wolfos stand still and not attack. A probe on the same build did not reproduce it: the Wolfos ran at Link and hit him (life 80 to 65). Its placement keeps the room's AI group, enemy-counter link and groups; game-placed Wolfos carry no wake key either. Cause not found; no change made. The stage 3 test plan should check that each changed enemy attacks, since a room that clears when its enemies die does not show this.
 
 ## MR Drafts
 
