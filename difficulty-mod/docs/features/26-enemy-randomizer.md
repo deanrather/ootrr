@@ -448,7 +448,10 @@ Question: does a room whose counted enemies sit on typed nodes (`ActorLogicEnemy
 
 ### Tests (26 Nov, with the game files)
 - `cargo test -p ootrr-core -- gate_ enemy_rules difficulty settings` on the merge with stage 2 (c0cdae0b): 487 passed, 0 failed, 2 ignored. New: `an_unmapped_room_only_takes_kinds_that_beat_as_easily_as_its_own_and_simple_rooms_change_their_node_enemies`, `kinds_that_need_items_go_only_into_reviewed_rooms_that_do_not_lock`, `at_most_one_iron_knuckle_per_map`, `bosses_minibosses_and_fight_scene_kinds_are_never_changed_and_only_three_miniboss_kinds_are_placed_in_200_seeds` (400 plans: 4441 changes; placed Stalfos 368, silver Iron Knuckle 142, Dinolfos 62; never a forbidden kind, never two knights in a map, never a miniboss on a child map), `every_open_room_is_wired_and_no_kind_outside_the_kill_table_is_placed_in_200_seeds` (counts above; every change on a generic-actor node; room 22 never), `in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_400_plans`, `a_walking_stand_in_stands_on_the_floor_in_the_games_own_placements`; the damage-file test covers the two new rows (Beamos: explosives hurt it; the sword too, noted); the upstream-helper test covers them (`can_kill_iron_knuckle`, `can_kill_beamos`); the build test (12 seeds on the game files: 131 enemies changed, each on a walk-mesh floor, 5 seeds with a silver Iron Knuckle and exactly one wake edit, the knight carries the wake key). The catalog (`data/enemy_gates.json`) was rebuilt from the game files for the new kinds (24 enemies gained options).
-- {TESTS}
+- Release build 071 (code of c0cdae0b, the merge with stage 2 on nightly b17a3680). Default settings (seed text `pr groups`): byte-identical to nightly b17a3680's own build, 295 files. Off, Same ground and Any kind (seeds `cmp-off`, `cmp-ground`, `cmp-any`): byte-identical to stage 2's build at bf214e99 (build 076), 289, 301 and 302 files.
+- Build sweep: 20 seeds with the option on (10 alone, 10 with the time savers), each `generate`, `build` and `flow-loads`: 20 of 20 passed; 244 enemies changed in 5 to 7 rooms a seed.
+- Upstream CI steps without game files (release build; `cargo test --release --locked -p ootrr-web -p ootrr -- stdio options_parse jobs::`): pass, 9 tests. Audits: FAIL 0 (the WARNs are in upstream files). `push_check.py --base origin/nightly`: 0 findings. 0 commits behind nightly.
+- {WORKSPACE}
 
 ### How to test it in the game
 Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Cavern room 1 with a Beamos and a miniboss kind (standing, listed, the room opening on their deaths), the Death Mountain Crater hammer grotto (a room with no reviewed row, newly open: the new kinds listed and the chest appearing), each with an option-off control. By hand: build with Enemy randomizer "Any kind, with logic" and the time savers; the build report names each changed room and what the logic asks for (or "no logic change").
@@ -461,10 +464,10 @@ Tester plan: `<playtest folder>\er3\PLAN.md` (seed and mods named there): Ice Ca
 | Part 1: Stalfos, Dinolfos and the silver Iron Knuckle placed; those kinds replaced where not kept; never `MiddleBoss`, Lizalfos, white or black Iron Knuckles, Dead Hand, bosses; kill rows checked against damage files and upstream helpers; boss test extended | Done (tests above). Iron Knuckles are never replaced (they all sit on kept lists or fight stages). |
 | Part 3: a kill row can state an adult need; such kinds only in reviewed rooms that do not lock; which kinds qualify and why | Done: the Beamos (above); placed only where the room neither locks nor holds the player in, which is stricter than "does not lock". |
 | Part 4: Navi off is today's rule, test kept | Done. |
-| Off, Same ground and Any kind generate and build as before | {BYTES} |
-| 5 presets x 50 seeds beatable; 20-seed build sweep with flow-loads; workspace; audits; push check | {SWEEP} |
+| Off, Same ground and Any kind generate and build as before | Done: byte-identical to stage 2's build (076) for all three, and the default output to nightly b17a3680 (Tests above); for 4 seeds per preset, off, Same ground and Any kind give the same placements, entrances and playthrough. |
+| 5 presets x 50 seeds beatable; 20-seed build sweep with flow-loads; workspace; audits; push check | 250 of 250 generate with a playthrough in the world with the kill rules (150 also replayed in a rebuilt world); sweep 20 of 20; audits FAIL 0; push check 0; workspace: see Tests. |
 | Counts: rooms by group, kinds placed, how often the logic changes an item placement in 250 seeds | Above; 0 of 250 seeds place items differently (why: point 2 above); 80 of 250 carry an adult explosives need from a Beamos. |
-| Build, tester plan | {BUILD} |
+| Build, tester plan | Build 071; tester plan `<playtest folder>\er3\PLAN.md` (seed `er3-4`: a Beamos and a Baby Dodongo in Ice Cavern room 1, a silver Iron Knuckle in the hammer grotto; mods built; selftest passes; `check_harness` 0 FAIL, 1 deliberate WARN for bridge kills). Not run yet. |
 
 ## MR Drafts
 
