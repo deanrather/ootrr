@@ -32,6 +32,14 @@ pub const RUPEE_ROW: [&str; 2] = ["MaxNumGameData", "SmallBagActor"];
 pub const RUPEE_PARAM: [&str; 4] = ["MaxNumGameData", "SmallBagActor", "PickedUpEmitXlinkKey", "IsAutoSaveAfterPlayGet"];
 pub const GET_TYPE: &str = "GetType";
 pub const SPECIAL: &str = "SpecialDeal";
+pub const LOOK: &str = "Obj_RupeeToken_Silver";
+pub const LOOK_MODEL: &str = "Component/ModelInfo/Obj_RupeeToken_Silver.engine__component__ModelInfo.bgyml";
+pub const MODEL_REF: &str = "ModelInfoRef";
+pub const PLAIN: &str = "TBox_Rupee_Gold";
+pub const FMDB: &str = "FmdbName";
+pub const TINT_NAME: &str = "ModelVariationFmabName";
+pub const TINTS: &str = "ModelVariationAnims";
+pub const HEAPS: [&str; 2] = ["InstanceHeapSize", "PreActorRenderInfoHeapSize"];
 
 pub fn name(tag: &str) -> String {
     format!("{PREFIX}{tag}")
@@ -58,7 +66,12 @@ pub fn pouch(quiet: &[u8], n: &str) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn clone_pack(raw: &[u8], quiet: &[u8], tag: &str) -> Res<Vec<u8>> {
+pub fn model_of(raw: &[u8]) -> Res<Vec<u8>> {
+    let es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    Ok(sarc::get(&es, LOOK_MODEL).ok_or_else(|| E::Msg(format!("silver: {LOOK} has no model parameters")))?.data.clone())
+}
+
+pub fn clone_pack(raw: &[u8], quiet: &[u8], model: &[u8], tag: &str) -> Res<Vec<u8>> {
     let n: String = name(tag);
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let from: String = actor_file(CONTENT);
@@ -69,9 +82,11 @@ pub fn clone_pack(raw: &[u8], quiet: &[u8], tag: &str) -> Res<Vec<u8>> {
     }
     c.set(NAME_REF, Node::Str(own_name_ref(&n)));
     c.set(POUCH_REF, Node::Str(local(&pouch_file(&n))));
+    c.set(MODEL_REF, Node::Str(local(LOOK_MODEL)));
     es.retain(|e| e.name != from && e.name != RUPEE_POUCH);
     sarc::set(&mut es, &actor_file(&n), y.write()?);
     sarc::set(&mut es, &pouch_file(&n), pouch(quiet, &n)?);
+    sarc::set(&mut es, LOOK_MODEL, model.to_vec());
     sarc::write(&es)
 }
 
@@ -92,6 +107,20 @@ pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str) -> Res<()> {
         }
         let mut r: Node = rows::need(&y, CONTENT, t)?.clone();
         r.set(ROW_ID, Node::Str(n.clone()));
+        if *t == ACTOR_INFO {
+            let like: Node = rows::need(&y, PLAIN, t)?.clone();
+            let look: Node = rows::need(&y, LOOK, t)?.clone();
+            let fmdb: Node = look.get(FMDB).cloned().ok_or_else(|| E::Msg(format!("silver: {LOOK} names no model")))?;
+            r.set(FMDB, fmdb);
+            r.remove(TINT_NAME);
+            for k in HEAPS {
+                let v: Node = like.get(k).cloned().ok_or_else(|| E::Msg(format!("silver: {PLAIN} has no {k}")))?;
+                r.set(k, v);
+            }
+        }
+        if *t == GAME_ACTOR_INFO {
+            r.remove(TINTS);
+        }
         if *t == POUCH_INFO {
             quiet_row(&mut r);
         }
@@ -144,13 +173,14 @@ pub fn stage(rf: &mut Romfs, base: &Path, tags: &BS<&'static str>) -> Res<Vec<St
     let vanilla: Vec<u8> = rf.zs.decompress(&vz)?;
     let peers: Vec<(String, usize)> = sarc::parse(&vanilla)?.into_iter().map(|e| (e.name, e.data.len())).collect();
     let quiet: Vec<u8> = quiet_of(&rf.read_zs(&pack_of(QUIET))?)?;
+    let model: Vec<u8> = model_of(&rf.read_zs(&pack_of(LOOK))?)?;
     let mut made: Vec<String> = Vec::new();
     for tag in tags {
         let n: String = name(tag);
         if n.len() > MAX_NAME {
             return Err(E::Msg(format!("silver: the chest content name {n} is too long")));
         }
-        let raw: Vec<u8> = clone_pack(&vanilla, &quiet, tag)?;
+        let raw: Vec<u8> = clone_pack(&vanilla, &quiet, &model, tag)?;
         let es: Vec<sarc::Entry> = sarc::parse(&raw)?;
         for path in fresh(&n) {
             let len: usize = sarc::get(&es, &path).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("silver: {n} lacks {path}")))?;
@@ -186,6 +216,9 @@ pub fn check(rf: &mut Romfs, base: &Path, names: &[String]) -> Res<()> {
         let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(n)).ok_or_else(|| E::Msg(format!("silver: {n} has no actor parameter file")))?.data)?;
         let c: Option<&Node> = y.root.get("Components");
         let text = |k: &str| c.and_then(|c| c.get(k)).and_then(Node::as_str).map(str::to_string);
+        if text(MODEL_REF) != Some(local(LOOK_MODEL)) || sarc::get(&es, LOOK_MODEL).is_none() || rst.get(LOOK_MODEL).is_none() {
+            return Err(E::Msg(format!("silver: {n} does not look like a silver rupee")));
+        }
         if text(NAME_REF) != Some(own_name_ref(n)) || text(POUCH_REF) != Some(local(&pouch_file(n))) {
             return Err(E::Msg(format!("silver: {n} does not name its own name and pouch files")));
         }
@@ -248,7 +281,7 @@ pub fn after(seed: &SeedFile, romfs: &Path, mut b: Built) -> Res<Built> {
 }
 
 pub fn report(names: &[String]) -> String {
-    format!("Silver Rupee items in chests use their own chest content actors ({}): a copy of the green rupee's, as its own pouch item that adds nothing, whose get window says the Silver Rupee line. Not tested in the game yet.", names.join(", "))
+    format!("Silver Rupee items in chests use their own chest content actors ({}): a copy of the green rupee's with the silver rupee's model, as its own pouch item that adds nothing, whose get window says the Silver Rupee line. Not tested in the game yet.", names.join(", "))
 }
 
 #[cfg(test)]
@@ -305,6 +338,19 @@ mod tests {
                     assert_eq!(sarc::get(&es, &e.name).map(|x| &x.data), Some(&e.data), "{n} {}", e.name);
                 }
             }
+        }
+        let token: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&pack_of(LOOK)).unwrap()).unwrap();
+        let infos: Byml = Byml::parse(&load(&mut rf, &base, ACTOR_INFO).unwrap().0).unwrap();
+        let games: Byml = Byml::parse(&load(&mut rf, &base, GAME_ACTOR_INFO).unwrap().0).unwrap();
+        for n in &made {
+            let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&fs::read(base.join(pack_of(n))).unwrap()).unwrap()).unwrap();
+            let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(n)).unwrap().data).unwrap();
+            assert_eq!(y.root.get("Components").and_then(|c| c.get(MODEL_REF)).and_then(Node::as_str), Some(local(LOOK_MODEL).as_str()), "{n} is not green");
+            assert_eq!(sarc::get(&es, LOOK_MODEL).map(|e| &e.data), sarc::get(&token, LOOK_MODEL).map(|e| &e.data), "{n}");
+            let a: &Node = rows::find(&infos, n).unwrap();
+            assert_eq!(a.get(FMDB).and_then(Node::as_str), Some(LOOK), "{n}");
+            assert!(a.get(TINT_NAME).is_none(), "{n}");
+            assert!(rows::find(&games, n).unwrap().get(TINTS).is_none(), "{n}");
         }
         assert!(stage(&mut rf, &base, &tags).is_err());
         let _ = fs::remove_dir_all(&base);
