@@ -9,7 +9,7 @@ use crate::pickup_pack::actor::{own_name_ref, pouch_file, NAME_REF, POUCH_ACTOR,
 use crate::pickup_pack::closure::{actor_file, local, work};
 use crate::pickup_pack::kit::AT_MAX;
 use crate::pickup_pack::pack_of;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, DEAL, GAME_ACTOR_INFO, POUCH_INFO, QUIET_DEAL, ROW_ID, STOCK};
+use crate::pickup_pack::rows::{self, ACTOR_INFO, ACTOR_NAME, DEAL, GAME_ACTOR_INFO, POUCH_INFO, QUIET_DEAL, ROW_ID, STOCK};
 use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst, TABLE_PATH};
@@ -108,6 +108,7 @@ pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str) -> Res<()> {
         let mut r: Node = rows::need(&y, CONTENT, t)?.clone();
         r.set(ROW_ID, Node::Str(n.clone()));
         if *t == ACTOR_INFO {
+            r.set(ACTOR_NAME, Node::Str(n.clone()));
             let like: Node = rows::need(&y, PLAIN, t)?.clone();
             let look: Node = rows::need(&y, LOOK, t)?.clone();
             let fmdb: Node = look.get(FMDB).cloned().ok_or_else(|| E::Msg(format!("silver: {LOOK} names no model")))?;
@@ -228,6 +229,9 @@ pub fn check(rf: &mut Romfs, base: &Path, names: &[String]) -> Res<()> {
             }
         }
         quiet_check(&es, &ys[2], n)?;
+        if rows::find(&ys[0], n).and_then(|r| r.get(ACTOR_NAME)).and_then(Node::as_str) != Some(n.as_str()) {
+            return Err(E::Msg(format!("silver: {n} does not name itself in the actor table, its chest text would be another item's")));
+        }
         for (i, t) in TABLES.iter().enumerate() {
             if rows::find(&ys[i], n).is_none() {
                 return Err(E::Msg(format!("silver: {n} has no row in {t}")));
@@ -349,6 +353,7 @@ mod tests {
             assert_eq!(sarc::get(&es, LOOK_MODEL).map(|e| &e.data), sarc::get(&token, LOOK_MODEL).map(|e| &e.data), "{n}");
             let a: &Node = rows::find(&infos, n).unwrap();
             assert_eq!(a.get(FMDB).and_then(Node::as_str), Some(LOOK), "{n}");
+            assert_eq!(a.get(ACTOR_NAME).and_then(Node::as_str), Some(n.as_str()), "{n} would show the green rupee's get text");
             assert!(a.get(TINT_NAME).is_none(), "{n}");
             assert!(rows::find(&games, n).unwrap().get(TINTS).is_none(), "{n}");
         }
