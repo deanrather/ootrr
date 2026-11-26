@@ -64,6 +64,7 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 - Not changed: `Talk_05`, `Talk_58` (how to leave the tomb, both mention a Hookshot even when none is carried), `Talk_22` and the general "treasure" lines.
 - `Talk_50` and `Talk_44` (later second-race pitches) say "my treasure" is already won.
 - English only.
+- With the frog character hint also on, this setting's `Talk_19` is the one used; both name the same item.
 - An Ice Trap is named as the disguise the game's other item names give it.
 
 ## Every minigame and prize-giving challenge
@@ -84,18 +85,20 @@ Found by reading all English message files and the event flows that use them. "N
 | Fishing, child (`MiniGame_Fishing`) | `LH Child Fishing` | a heart-shaped prize | `Talk_153` |
 | Fishing, adult | `LH Adult Fishing` | a golden prize | `Talk_154` |
 | Frogs' bug game (`MiniGame_FrogTenors`) | `ZR Frogs Bug Game` | a Piece of Heart | `Talk_19` |
-| Zora diving game (`MiniGame_Diving`) | `ZD Diving Minigame` | "With this scale" after the hand-over | `Talk_67` |
-| Big Poe collection (`Npc_Hylia_048_BottleShop`) | `Market 5 Big Poes` | "something golden" | `Talk_07`, `Talk_57`, `Talk_58`, `Talk_66` |
+| Zora diving game (`MiniGame_Diving`) | `ZD Diving Minigame` | "With this scale", "a silver scale" after the win | `Talk_67`, `Talk_39`, `Talk_49`, `Talk_69` |
+| Big Poe collection (`Npc_Hylia_048_BottleShop`) | `Market 5 Big Poes` | "something that's useful for catching poes" | `Talk_63` |
 | Anju's cuccos, child (`Npc_Hylia_049_Child`) | `Kak Anju as Child` | an empty bottle | `Talk_07`, `Talk_12`, `Talk_21` |
 | Rolling Goron, child (`Npc_Goron_006_Child`) | `GC Rolling Goron as Child` | a bigger bomb bag, after the prize | `Talk_06` |
+| Rolling Goron, adult (`SageOfFire`, `Npc_Goron_DaruniaJr_Adult`) | `GC Rolling Goron as Adult` | the Goron Tunic | `Talk_0028_2`; `Talk_0027`, `Talk_0028`, `Talk_0032` |
 | Dampé's digging tour (`Npc_Hylia_Dampe_001`) | `Graveyard Dampe Gravedigging Tour` | "the shiny rock" | `Talk_26` |
 | Skulltula house, 10 and 30 tokens (`Npc_Hylia_029`) | `Kak 10 Gold Skulltula Reward`, `Kak 30 Gold Skulltula Reward` | a wallet holding 500 or 1,000 | `Talk_12`, `Talk_13`, `Talk_15`, `Talk_16` |
-| Skulltula house, 20 tokens (`Npc_Hylia_028`) | `Kak 20 Gold Skulltula Reward` | the Echo Gem | `Talk_02`, `Talk_03`, `Talk_08`, `Talk_11`, `Talk_14` |
+| Skulltula house, 20 tokens (`Npc_Hylia_028`) | `Kak 20 Gold Skulltula Reward` | the Echo Gem | `Talk_01`, `Talk_02`, `Talk_03`, `Talk_08`, `Talk_10`, `Talk_11`, `Talk_14` |
 | Skulltula house, 30 tokens (`Npc_Hylia_027`) | `Kak 30 Gold Skulltula Reward` | the wallet | `Talk_05`, `Talk_06`, `Talk_14` |
 | Skulltula house, 40 tokens (`Npc_Hylia_026`) | `Kak 40 Gold Skulltula Reward` | Bombchus | `Talk_05`, `Talk_06`, `Talk_09`, `Talk_14` |
 | Gerudo Training Ground, talk after clearing it (`Npc_Gerudo_009`) | `Gerudo Training Ground Maze Path Final Chest` | ice arrows | `Talk_09`, `Talk_10`, `Talk_12` |
+| Gerudo Training Ground, gatekeeper (`Npc_Gerudo_004`) | `Gerudo Training Ground Maze Path Final Chest` | ice arrows | `Talk_15`, `Talk_22`, `Talk_24` |
 
-Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, mask judging at the theater, the man on the roof, the frogs' song rounds, Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
+Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, mask judging at the theater, the man on the roof, the frogs' song rounds, the Big Poe shop's 1,000-point gold rupee (never shuffled), Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
 
 ## Tested
 
@@ -123,8 +126,8 @@ The prize lines are fixed game text. Dampé also chooses which race to offer by 
 
 ## Change
 
-Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron, Dampé's races and digging tour, Talon, the Skulltula children and the Training Ground talk. With the setting off nothing changes. The setting is number 620.
+Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron (child and adult), Dampé's races and digging tour, Talon, the Skulltula children and the Training Ground talk, including the gatekeeper's. With the setting off nothing changes. The setting is number 620.
 
 ## Checked
 
-Automated tests over the game's own files cover every English text and the talk with and without the first chest opened and a Hookshot carried. Default output is identical to nightly. A scripted game run showed the first or second race pitched according to the chest flag set by the script; winning a race has not been played.
+Automated tests over the game's own files cover, for each minigame, every English line rewritten, and the Dampé talk with and without the first chest opened and a Hookshot carried. A scripted game run showed the first or second race pitched according to the chest flag set by the script; winning a race has not been played. The lines of the other minigames have not been seen in the game.

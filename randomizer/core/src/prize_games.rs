@@ -42,6 +42,9 @@ const SKULL_SECOND: &str = "EventFlowMsg/Npc_Hylia_028.msbt";
 const SKULL_THIRD: &str = "EventFlowMsg/Npc_Hylia_027.msbt";
 const SKULL_FOURTH: &str = "EventFlowMsg/Npc_Hylia_026.msbt";
 const TRAINING: &str = "EventFlowMsg/Npc_Gerudo_009.msbt";
+const GATE_GUARD: &str = "EventFlowMsg/Npc_Gerudo_004.msbt";
+const FIRE_SAGE: &str = "EventFlowMsg/SageOfFire.msbt";
+const DARUNIA_SON: &str = "EventFlowMsg/Npc_Goron_DaruniaJr_Adult.msbt";
 
 const BOWL_CHUS: &[&str] = &["Market Bombchu Bowling Bombchus"];
 const BOWL_BAG: &[&str] = &["Market Bombchu Bowling First Prize"];
@@ -58,6 +61,7 @@ const DIVING_AT: &[&str] = &["ZD Diving Minigame"];
 const POES_AT: &[&str] = &["Market 5 Big Poes"];
 const ANJU_AT: &[&str] = &["Kak Anju as Child"];
 const GORON_AT: &[&str] = &["GC Rolling Goron as Child"];
+const GORON_GROWN: &[&str] = &["GC Rolling Goron as Adult"];
 const TOUR_AT: &[&str] = &["Graveyard Dampe Gravedigging Tour"];
 const SKULL_10: &[&str] = &["Kak 10 Gold Skulltula Reward"];
 const SKULL_20: &[&str] = &["Kak 20 Gold Skulltula Reward"];
@@ -79,36 +83,44 @@ pub const GAMES: &[Game] = &[
     Game { file: BOWL, slots: &[always(BOWL_BAG)], lines: &[("Talk_06", CHUS_PITCH), ("Talk_22", CHUS_PITCH), ("Talk_31", CALL), ("Talk_74", BACK)] },
     Game { file: BOWL, slots: &[slot(BOWL_HEART, "Piece of Heart")], lines: &[("Talk_05", CHUS_PITCH), ("Talk_30", CALL), ("Talk_72", BACK)] },
     Game { file: GALLERY, slots: &[always(GALLERY_AT)], lines: &[("Talk_04", PROMISE), ("Talk_23", PIQUE)] },
-    Game { file: KAK_GALLERY, slots: &[slot(KAK_GALLERY_AT, "Progressive Bow")], lines: &[("Talk_04", PROMISE), ("Talk_05", PIQUE)] },
+    Game { file: KAK_GALLERY, slots: &[slot(KAK_GALLERY_AT, "Bow")], lines: &[("Talk_04", PROMISE), ("Talk_05", PIQUE)] },
     Game { file: CHESTS, slots: &[slot(CHESTS_AT, "Piece of Heart (Treasure Chest Game)")], lines: &[("Talk_04", "If you win {0.3:0000}five times in a row{0.3:ffff}...|I'll give you a one-time prize—%1!|If you guess wrong though, you're done.{5.1} It's all down to you and your luck!")] },
-    Game { file: ARCHERY, slots: &[slot(HBA_LOW, "Piece of Heart"), slot(HBA_HIGH, "Progressive Bow")], lines: &[("Talk_16", "And we've got prizes, of course!{5.1} Earn {0.3:0000}750 points{0.3:ffff} for %1!|Earn {0.3:0000}1,400 points{0.3:ffff}, and I'll give you %2!")] },
-    Game { file: ARCHERY, slots: &[slot(HBA_HIGH, "Progressive Bow")], lines: &[
+    Game { file: ARCHERY, slots: &[slot(HBA_LOW, "Piece of Heart"), slot(HBA_HIGH, "Bow")], lines: &[("Talk_16", "And we've got prizes, of course!{5.1} Earn {0.3:0000}750 points{0.3:ffff} for %1!|Earn {0.3:0000}1,400 points{0.3:ffff}, and I'll give you %2!")] },
+    Game { file: ARCHERY, slots: &[slot(HBA_HIGH, "Bow")], lines: &[
         ("Talk_17", "Earn {0.3:0000}1,400 points{0.3:ffff} or more, and I'll give you %1!"),
         ("Talk_07_3", "If you manage an even better record, I'll provide you with %1.|With your skills, you'll have it in no time. Come back and try again, yeah?"),
     ] },
     Game { file: FISHING, slots: &[slot(FISH_CHILD, "Piece of Heart")], lines: &[("Talk_153", FISH)] },
-    Game { file: FISHING, slots: &[slot(FISH_ADULT, "Progressive Scale")], lines: &[("Talk_154", "If you bring me a fish that's bigger than {0.3:0000}60 cm{0.3:ffff}, I'll give ya %1!")] },
+    Game { file: FISHING, slots: &[always(FISH_ADULT)], lines: &[("Talk_154", "If you bring me a fish that's bigger than {0.3:0000}60 cm{0.3:ffff}, I'll give ya %1!")] },
     Game { file: FROGS, slots: &[slot(FROGS_AT, "Piece of Heart")], lines: &[("Talk_19", "Play your ocarina, and we'll hop to the tune!|{0.3:0000}Make us jump at the right time{0.3:ffff} so we can catch insects to fill our bellies.|Once we're full, we'll give you %1!")] },
-    Game { file: DIVING, slots: &[slot(DIVING_AT, "Progressive Scale")], lines: &[("Talk_67", "This is %1.|Use it well, and enjoy your adventures in the aquatic world that we call home.")] },
-    Game { file: POES, slots: &[slot(POES_AT, "Bottle")], lines: &[
-        ("Talk_07", "Once you've reached {0.3:0000}1,000{0.3:ffff},{5.0} I'll reward you with %1!{5.1} Hehehe!"),
-        ("Talk_57", "Ah!{5.1} Another {0.3:0000}big poe{0.3:ffff}!{5.1} Sell it, and you'll finally reach 1,000 points!|In exchange, I'll give you %1!"),
-        ("Talk_58", "Ah!{5.1} Another big poe!{5.1} Sell it, and you'll finally reach 1,000 points!|And as agreed, %1 will be yours!"),
-        ("Talk_66", "There are still plenty of big poes out there, and my collection could always use more.|And once you reach {0.3:0000}1,000 points{0.3:ffff},{5.0} I'll reward you with %1!{5.1} Hehehe!"),
+    Game { file: DIVING, slots: &[slot(DIVING_AT, "Progressive Scale")], lines: &[
+        ("Talk_67", "This is %1.|Use it well, and enjoy your adventures in the aquatic world that we call home."),
+        ("Talk_39", "Fail as many times as you need, and try as many as you want! Failing is the only way one learns to succeed!|You're sure to accomplish the feat!"),
+        ("Talk_49", "Most impressive!|You wish to reach for greater depths, eh? Fantastic!|Allow me to plan some special training for you!"),
+        ("Talk_69", "I knew you would return!|Anyone with my experience as a teacher would be able to see the thirst for knowledge that only I am able to quench.|I have prepared a new training regimen already!"),
     ] },
+    Game { file: POES, slots: &[slot(POES_AT, "Bottle")], lines: &[("Talk_63", "Sell me enough big poes, and I'll give you %1!{5.1} Hehehe!")] },
     Game { file: ANJU, slots: &[slot(ANJU_AT, "Bottle")], lines: &[
         ("Talk_07", "Is there no one out there willing to help?{5.0} I wish I could offer more than %1 as payment..."),
         ("Talk_12", "Due to certain...{5.0}circumstances, I can't carry the cuccos back here myself.|Would you be willing to help me?{5.0} Please?|If you can return them all to me, I'd be happy to reward you with %1!"),
         ("Talk_21", "Really?{5.0} Thank you!{5.0} I need all the help I can get!|If you find and return all {0.3:0000}seven{0.3:ffff} cuccos for me, I'll reward you with %1!|I truly hope you can find my darling birds!"),
     ] },
-    Game { file: GORON, slots: &[slot(GORON_AT, "Progressive Bomb Bag")], lines: &[("Talk_06", "Aha! It's you! The kid who stopped me in the perfect spot.|I gave ya %1, didn't I?{5.1} I sure hope it's useful. That'd make me happy.")] },
+    Game { file: GORON, slots: &[slot(GORON_AT, "Bomb Bag")], lines: &[("Talk_06", "Aha! It's you! The kid who stopped me in the perfect spot.|I gave ya %1, didn't I?{5.1} I sure hope it's useful. That'd make me happy.")] },
+    Game { file: FIRE_SAGE, slots: &[slot(GORON_GROWN, "Goron Tunic")], lines: &[("Talk_0028_2", "I'll give you %1, so please go save my dad and the others!")] },
+    Game { file: DARUNIA_SON, slots: &[slot(GORON_GROWN, "Goron Tunic")], lines: &[
+        ("Talk_0027", "Don't forget %1 I gave you, and go get the evil dragon!"),
+        ("Talk_0028", "The dragon is deep in the Fire Temple, so be ready for the heat and go get it!"),
+        ("Talk_0032", "Just make sure ya can stand the heat in there!"),
+    ] },
     Game { file: TOUR, slots: &[slot(TOUR_AT, "Piece of Heart")], lines: &[("Talk_26", "Hoo-whee!{5.1} We got ourselves a {0.3:0000}big win{0.3:ffff}!|My most prized treasure...{5.1}%1!|I dug it up, but it's all yours.{5.1} Take it before someone else tries to nab it from ya!")] },
     Game { file: SKULL_FIRST, slots: &[always(SKULL_10)], lines: &[("Talk_12", TELL), ("Talk_13", NAME)] },
     Game { file: SKULL_FIRST, slots: &[slot(SKULL_10, "Progressive Wallet")], lines: &[("Talk_17", "Something wonderful, I'm sure!"), ("Talk_18", "More adventures for you!"), ("Talk_19", "You'll put it to good use!")] },
     Game { file: SKULL_FIRST, slots: &[always(SKULL_30)], lines: &[("Talk_15", NAME), ("Talk_16", TELL)] },
     Game { file: SKULL_SECOND, slots: &[slot(SKULL_20, "Stone of Agony")], lines: &[
         ("Talk_02", "It's %1!{5.1} A fine reward, if you ask me."),
+        ("Talk_01", "But you've already gathered all of the tokens."),
         ("Talk_03", "To save him, we'll probably need {0.3:0000}100{0.3:ffff} tokens, so put %1 to good use!"),
+        ("Talk_10", "Now you're all set!"),
         ("Talk_08", "I'm sure you'll put it to good use!"),
         ("Talk_11", "Oh, nice! You got %1!{5.1} Want me to tell you about it?"),
         ("Talk_14", "He gave you %1, right?{5.1} I was going to tell you about it..."),
@@ -122,10 +134,15 @@ pub const GAMES: &[Game] = &[
         ("Talk_05", "Alrighty, then!{5.1} I'm sure you'll get the hang of it!"),
         ("Talk_06", "It's %1!{5.1} I'm sure you'll make good use of it."),
         ("Talk_09", "Oh, nice!{5.1} Dad gave you %1!{5.1} Do you know how to use it?"),
-        ("Talk_14", "As a thank-you, would you like me to tell you about it?"),
+        ("Talk_14", "As a thank-you, would you like me to tell you about %1?"),
+    ] },
+    Game { file: GATE_GUARD, slots: &[slot(TRAINING_AT, "Ice Arrows")], lines: &[
+        ("Talk_15", "By that look in your eyes, I take it you still have business here.|Since you have claimed %1, you're free to use the proving grounds as you please."),
+        ("Talk_22", "Enjoy the privilege of those who've claimed %1!{5.1} You may now use the grounds as you please!"),
+        ("Talk_24", "You actually did it!|Even among the Gerudo, only a select few have EVER obtained %1!|And now a Hylian's gone and done it!|I guess the captain was right about you, after all.|You've proven yourself to be a warrior any Gerudo would be proud to fight beside!|You may now use the grounds as you please. Feel free to enter at any time!"),
     ] },
     Game { file: TRAINING, slots: &[slot(TRAINING_AT, "Ice Arrows")], lines: &[
-        ("Talk_09", "What do you want now?{5.1} Come to flaunt %1 in my face?|N-nice try, but I don't need it!|I'll have you know that I hold the second-best time in Gerudo history!{5.1} Ha...ha..."),
+        ("Talk_09", "What do you want now?{5.1} Come to flaunt %1 in my face?|N-nice try, but I already have my own ice arrows!|I'll have you know that I hold the second-best time in Gerudo history!{5.1} Ha...ha..."),
         ("Talk_10", "Huh?!{5.1} You actually beat the proving grounds?!|And...{5.0}you were rewarded with %1?"),
         ("Talk_12", "There's...{5.0}there's no way!{5.1} How could this scrawny little Hylian do something that took ME over 1,000 tries?!|I'd treat a prize like that as a family heirloom...{5.1} But I bet this guy will just toss it around!"),
     ] },
@@ -303,7 +320,7 @@ mod tests {
     #[test]
     fn horseback_archery_both_prizes() {
         check(&[HBA_LOW[0], HBA_HIGH[0]], ARCHERY, &["Talk_16", "Talk_17", "Talk_07_3"], &["piece of heart", "quiver"], &["Talk_16", "Talk_17", "Talk_07_3"]);
-        let raw: Vec<Line> = lines(&seed(&[(HBA_LOW[0], ITEM), (HBA_HIGH[0], "Progressive Bow")]));
+        let raw: Vec<Line> = lines(&seed(&[(HBA_LOW[0], ITEM), (HBA_HIGH[0], "Bow")]));
         assert_eq!(raw.iter().map(|l| l.key).collect::<Vec<&str>>(), vec!["Talk_16"]);
     }
 
@@ -324,12 +341,12 @@ mod tests {
 
     #[test]
     fn zora_diving_game() {
-        check(DIVING_AT, DIVING, &["Talk_67"], &["this scale"], &["Talk_67"]);
+        check(DIVING_AT, DIVING, &["Talk_67", "Talk_39", "Talk_49", "Talk_69"], &["this scale", "silver scale"], &["Talk_67"]);
     }
 
     #[test]
     fn big_poe_reward() {
-        check(POES_AT, POES, &["Talk_07", "Talk_57", "Talk_58", "Talk_66"], &["golden"], &["Talk_07", "Talk_57", "Talk_58", "Talk_66"]);
+        check(POES_AT, POES, &["Talk_63"], &["catching poes", "500"], &["Talk_63"]);
     }
 
     #[test]
@@ -340,6 +357,17 @@ mod tests {
     #[test]
     fn rolling_goron_reward() {
         check(GORON_AT, GORON, &["Talk_06"], &["bomb bag"], &["Talk_06"]);
+    }
+
+    #[test]
+    fn rolling_goron_as_adult() {
+        check(GORON_GROWN, FIRE_SAGE, &["Talk_0028_2"], &["goron tunic"], &["Talk_0028_2"]);
+        check(GORON_GROWN, DARUNIA_SON, &["Talk_0027", "Talk_0028", "Talk_0032"], &["goron tunic"], &["Talk_0027"]);
+    }
+
+    #[test]
+    fn a_vanilla_bow_or_bomb_bag_keeps_the_games_own_lines() {
+        assert!(lines(&seed(&[(KAK_GALLERY_AT[0], "Bow"), (HBA_HIGH[0], "Bow"), (GORON_AT[0], "Bomb Bag")])).is_empty());
     }
 
     #[test]
@@ -355,7 +383,7 @@ mod tests {
 
     #[test]
     fn skulltula_house_twenty_tokens() {
-        check(SKULL_20, SKULL_SECOND, &["Talk_02", "Talk_03", "Talk_08", "Talk_11", "Talk_14"], &["echo gem"], &["Talk_02", "Talk_03", "Talk_11", "Talk_14"]);
+        check(SKULL_20, SKULL_SECOND, &["Talk_01", "Talk_02", "Talk_03", "Talk_08", "Talk_10", "Talk_11", "Talk_14"], &["echo gem", "useful anymore", "cinch"], &["Talk_02", "Talk_03", "Talk_11", "Talk_14"]);
     }
 
     #[test]
@@ -365,17 +393,18 @@ mod tests {
 
     #[test]
     fn skulltula_house_forty_tokens() {
-        check(SKULL_40, SKULL_FOURTH, &["Talk_05", "Talk_06", "Talk_09", "Talk_14"], &["bombchu"], &["Talk_06", "Talk_09"]);
+        check(SKULL_40, SKULL_FOURTH, &["Talk_05", "Talk_06", "Talk_09", "Talk_14"], &["bombchu"], &["Talk_06", "Talk_09", "Talk_14"]);
     }
 
     #[test]
     fn training_ground_gossip() {
-        check(TRAINING_AT, TRAINING, &["Talk_09", "Talk_10", "Talk_12"], &["ice arrows"], &["Talk_09", "Talk_10"]);
+        check(TRAINING_AT, TRAINING, &["Talk_09", "Talk_10", "Talk_12"], &["rewarded with ice", "flaunt those ice"], &["Talk_09", "Talk_10"]);
+        check(TRAINING_AT, GATE_GUARD, &["Talk_15", "Talk_22", "Talk_24"], &["ice arrows"], &["Talk_15", "Talk_22", "Talk_24"]);
     }
 
     #[test]
     fn every_game_has_a_test_of_its_own_lines() {
         let all: usize = GAMES.iter().map(|g| g.lines.len()).sum();
-        assert_eq!(all, 53);
+        assert_eq!(all, 62);
     }
 }
