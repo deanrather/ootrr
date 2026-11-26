@@ -10,7 +10,7 @@ A minigame's prize lines should name the item the seed really gives, in every mi
 
 ## How it works
 
-One text stage ("minigame prize text") rewrites English message labels only when the setting is on and a prize differs from the vanilla one. One flow edit (`prize_text::patch_race` on `MiniGame_DampeRace`) applies whenever the setting is on, in every language and also when the prizes stay vanilla.
+One text stage ("minigame prize text") rewrites English message labels only when the setting is on. A line is left alone while its location holds the vanilla prize, except where this document says it is always rewritten (lines that state a size, and Dampé's second-race lines). One flow edit (`prize_text::patch_race` on `MiniGame_DampeRace`) applies whenever the setting is on, in every language and also when the prizes stay vanilla.
 
 | Game | Location read | Labels | Skipped when the location holds |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Found by reading all English message files and the event flows that use them. "N
 | Game (message file) | Location | Names it, and what it says today | Labels |
 |---|---|---|---|
 | Talon's Cucco game | `LLR Talons Chickens` | Lon Lon milk, a free bottle | done |
-| Dampé's race, first and second | the two race chests | the Hookshot, a heart-shaped stone | done |
+| Dampé's race, first and second | the first race chest; none for the second | the Hookshot, a heart-shaped stone | done |
 | Bombchu Bowling, Bombchu round (`Npc_Hylia_067_Shop_Child`) | `Market Bombchu Bowling Bombchus` | Bombchus | `Talk_37`, `Talk_36`, `Talk_73` |
 | Bombchu Bowling, bomb bag round | `Market Bombchu Bowling First Prize` | a bag of 30 or 40 bombs | `Talk_06`, `Talk_22`, `Talk_31`, `Talk_74` |
 | Bombchu Bowling, heart round | `Market Bombchu Bowling Second Prize` | a Piece of Heart | `Talk_05`, `Talk_30`, `Talk_72` |
@@ -85,11 +85,11 @@ Found by reading all English message files and the event flows that use them. "N
 | Fishing, child (`MiniGame_Fishing`) | `LH Child Fishing` | a heart-shaped prize | `Talk_153` |
 | Fishing, adult | `LH Adult Fishing` | a golden prize | `Talk_154` |
 | Frogs' bug game (`MiniGame_FrogTenors`) | `ZR Frogs Bug Game` | a Piece of Heart | `Talk_19` |
-| Zora diving game (`MiniGame_Diving`) | `ZD Diving Minigame` | "With this scale", "a silver scale" after the win | `Talk_67`, `Talk_39`, `Talk_49`, `Talk_69` |
+| Zora diving game (`MiniGame_Diving`) | `ZD Diving Minigame` | "With this scale", "a silver scale" after the win | `Talk_67`, `Talk_08`, `Talk_14`, `Talk_57`, `Talk_39`, `Talk_49`, `Talk_69` |
 | Big Poe collection (`Npc_Hylia_048_BottleShop`) | `Market 5 Big Poes` | "something that's useful for catching poes" | `Talk_63` |
 | Anju's cuccos, child (`Npc_Hylia_049_Child`) | `Kak Anju as Child` | an empty bottle | `Talk_07`, `Talk_12`, `Talk_21` |
 | Rolling Goron, child (`Npc_Goron_006_Child`) | `GC Rolling Goron as Child` | a bigger bomb bag, after the prize | `Talk_06` |
-| Rolling Goron, adult (`SageOfFire`, `Npc_Goron_DaruniaJr_Adult`) | `GC Rolling Goron as Adult` | the Goron Tunic | `Talk_0028_2`; `Talk_0027`, `Talk_0028`, `Talk_0032` |
+| Rolling Goron, adult (`SageOfFire`, `Npc_Goron_DaruniaJr_Adult`) | `GC Rolling Goron as Adult` | the Goron Tunic | `Talk_0028_2`; `Talk_0027` to `Talk_0032` |
 | Dampé's digging tour (`Npc_Hylia_Dampe_001`) | `Graveyard Dampe Gravedigging Tour` | "the shiny rock" | `Talk_26` |
 | Skulltula house, 10 and 30 tokens (`Npc_Hylia_029`) | `Kak 10 Gold Skulltula Reward`, `Kak 30 Gold Skulltula Reward` | a wallet holding 500 or 1,000 | `Talk_12`, `Talk_13`, `Talk_15`, `Talk_16` |
 | Skulltula house, 20 tokens (`Npc_Hylia_028`) | `Kak 20 Gold Skulltula Reward` | the Echo Gem | `Talk_01`, `Talk_02`, `Talk_03`, `Talk_08`, `Talk_10`, `Talk_11`, `Talk_14` |
@@ -108,14 +108,14 @@ Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarin
 - Full workspace tests with the game files: 2466 passed, 0 failed, 13 ignored. Default output identical to nightly (286 files).
 - Some locations in the list (the frogs' bug game among them) are not shuffled by the generator with ordinary settings, so their lines stay the game's own until they are.
 - `cargo test -p ootrr-core dampe_race`: walks the talk entry of the game's flow in six states (first chest opened or not; no Hookshot, Hookshot, Longshot). Without the change 3 of 6 pitch the wrong race. With it all 6 pitch the right one, with the one-race edit on and off and with `special::open_gate` applied first or not. Also checks the balloon, the eleven switches, `Talk_06`, and that no other check in the flow reads the Hookshot.
-- In the game, scripted, with the chest flag set by the test: with the chest not opened and a Hookshot carried he pitches the first race; with it opened, with or without a Longshot, the second race, naming its planted item; with the setting off and the flag set he still pitches the first race. No box overflowed in the shots.
+- In the game, scripted, with the chest flag set by the test: with the chest not opened and a Hookshot carried he pitches the first race; with it opened, with or without a Longshot, the second race (that version named a planted item there; the "some rupees" line that replaced it has not been seen); with the setting off and the flag set he still pitches the first race. No box overflowed in the shots.
 - Not seen in the game: the first race's item name, a race timer, winning the first race, and so that the game itself sets the chest flag when this summoned chest opens.
 
 ## How to test it in the game
 
 For each game in the list, plant a recognisable item at its location and read the listed lines. Reaching some needs progress: the Skulltula children need the tokens, the Gerudo talk needs the Training Ground cleared, the Big Poe lines need points.
 
-Build with the setting on and a plando putting a recognisable item at the three locations above. Talk to Talon before and after the Cucco game; talk to Dampé's ghost with a Hookshot already carried and check that he still pitches the first race. Choose "Humdinger?", win, talk by the chest and open it. Talk again, with and without a Hookshot, and check that he pitches the second race and that its timer shows at the start and goes at the goal.
+Build with the setting on and a plando putting a recognisable item at `LLR Talons Chickens` and `Graveyard Dampe Race Hookshot Chest` (the second race's chests are not shuffled, and its pitch should offer some rupees). Talk to Talon before and after the Cucco game; talk to Dampé's ghost with a Hookshot already carried and check that he still pitches the first race. Choose "Humdinger?", win, talk by the chest and open it. Talk again, with and without a Hookshot, and check that he pitches the second race and that its timer shows at the start and goes at the goal.
 
 ## Commit message
 
@@ -129,8 +129,8 @@ The prize lines are fixed game text. Dampé also chooses which race to offer by 
 
 ## Change
 
-Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron (child and adult), Dampé's races and digging tour, Talon, the Skulltula children and the Training Ground talk, including the gatekeeper's. With the setting off nothing changes. The setting is number 620.
+Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron (child and adult), Dampé's first race and digging tour (his second race promises rupees), Talon, the Skulltula children and the Training Ground talk, including the gatekeeper's. With the setting off nothing changes. The setting is number 620.
 
 ## Checked
 
-Automated tests over the game's own files cover, for each minigame, every English line rewritten, and the Dampé talk with and without the first chest opened and a Hookshot carried. A scripted game run showed the first or second race pitched according to the chest flag set by the script; winning a race has not been played. Workspace tests: 2466 passed, 0 failed, 13 ignored. Default output is identical to nightly (286 files). A scripted run read three of the new pitches in the game (bowling, treasure chest game, Anju); the rest have not been seen.
+The race-order test fails without the change in 3 of its 6 states. Automated tests over the game's own files cover, for each minigame, every English line rewritten, and the Dampé talk with and without the first chest opened and a Hookshot carried. A scripted game run showed the first or second race pitched according to the chest flag set by the script; winning a race has not been played. Workspace tests: 2466 passed, 0 failed, 13 ignored. Default output is identical to nightly (286 files). A scripted run read three of the new pitches in the game (bowling, treasure chest game, Anju); the rest have not been seen.
