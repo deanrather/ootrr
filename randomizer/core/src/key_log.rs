@@ -6,9 +6,11 @@ use crate::error::{Error, Res};
 use crate::flags::hash_name;
 use crate::msbt::{self, Msbt};
 use crate::romfs::Romfs;
+use crate::rsizetable::{self, Rst};
 use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
+use crate::slice::silver::{self, Room};
 use crate::staging::Out;
 use crate::world::{Placement, World};
 
@@ -42,6 +44,18 @@ const OP_BOOL: u64 = 0;
 const OP_OR: u64 = 4;
 const OP_NOT: u64 = 5;
 
+pub const PARSE_ROOM: u64 = 0x400;
+pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", false);
+const SILVER_HEADING: &str = "Silver Rupees";
+const SILVER_DESCRIPTION: &str = "Silver Rupees found for this location.";
+pub const SILVER_LINES: [(&str, &str, &str); 5] = [
+    ("Forest", "InsideGanonCastle", "Forest Trial Silver Rupees"),
+    ("Light", "InsideGanonCastle", "Light Trial Silver Rupees"),
+    ("IceBlock", "IceCavern", "Silver Rupees"),
+    ("Well", "BottomOfTheWell", "Silver Rupees"),
+    ("GtgSlopes", "GerudoTrainingGround", "Silver Rupees"),
+];
+
 pub struct Dungeon {
     pub data: &'static str,
     pub title: &'static str,
@@ -67,6 +81,7 @@ pub const DUNGEONS: [Dungeon; 8] = [
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
     pub caps: Vec<u32>,
+    pub silver: bool,
 }
 
 pub fn start_ops() -> crate::start_state::Ops {
@@ -75,6 +90,54 @@ pub fn start_ops() -> crate::start_state::Ops {
 
 fn no_boss(dn: &Dungeon) -> String {
     format!("OOTRR_Keys_{}_NoBoss_Exp", dn.data)
+}
+
+pub fn silver_on(seed: &SeedFile) -> bool {
+    !crate::slice::silver_rooms::swapped(seed).is_empty()
+}
+
+pub fn silver_flag(tag: &str, n: usize) -> String {
+    format!("OOTRR_Silver_{tag}_{n}_Exp")
+}
+
+fn silver_rooms_of(dn: &Dungeon, silver: bool) -> Vec<(&'static str, &'static str)> {
+    SILVER_LINES.iter().filter(|l| silver && l.1 == dn.data).map(|l| (l.0, l.2)).collect()
+}
+
+fn silver_checklist(dn: &Dungeon, silver: bool) -> Vec<String> {
+    silver_rooms_of(dn, silver).into_iter().flat_map(|(tag, _)| (0..=silver::ROOMS[0].spots.len()).map(move |n| silver_flag(tag, n))).collect()
+}
+
+fn silver_texts(dn: &Dungeon, silver: bool, from: usize) -> Vec<(String, String)> {
+    let of: usize = silver::ROOMS[0].spots.len();
+    silver_rooms_of(dn, silver)
+        .into_iter()
+        .flat_map(|(_, label)| (0..=of).map(move |n| format!("{label}: {n}/{of}")))
+        .enumerate()
+        .map(|(i, s)| (format!("{STEP}_NextActionContent_{:02}", from + i), s))
+        .collect()
+}
+
+fn silver_terms(r: &Room, n: usize) -> Vec<Node> {
+    let bit = |f: &str| -> Node { tok(OP_BOOL, Some(u64::from(hash_name(f)))) };
+    let last: usize = r.spare.len();
+    match n {
+        0 => vec![bit(r.spare[0]), tok(OP_NOT, None)],
+        n if n > last => vec![bit(r.solved[0])],
+        n => {
+            let more: &str = if n < last { r.spare[n] } else { r.solved[0] };
+            vec![bit(r.spare[n - 1]), tok(OP_NOT, None), bit(more), tok(OP_OR, None), tok(OP_NOT, None)]
+        }
+    }
+}
+
+fn silver_formulas() -> Res<Vec<(String, Vec<Node>)>> {
+    let mut v: Vec<(String, Vec<Node>)> = Vec::new();
+    for (tag, _, _) in SILVER_LINES {
+        let r: &Room = silver::room(tag).ok_or_else(|| Error::Msg(format!("key log: {tag} is not a silver rupee room")))?;
+        v.extend((0..=r.spots.len()).map(|n| (silver_flag(tag, n), silver_terms(r, n))));
+    }
+    Ok(v)
 }
 
 fn checklist(dn: &Dungeon) -> Vec<String> {
@@ -115,7 +178,7 @@ pub fn plan(d: &Data, seed: &SeedFile) -> Res<Plan> {
             u32::try_from(n).unwrap_or(u32::MAX)
         })
         .collect();
-    Ok(Plan { caps })
+    Ok(Plan { caps, silver: silver_on(seed) })
 }
 
 pub fn read_flags() -> Vec<String> {
@@ -161,13 +224,26 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             texts.push((format!("{STEP}_NextActionContent_01"), "Boss Key: 1/1".to_string()));
             texts.push((format!("{STEP}_NextActionContent_02"), "Boss Key: 0/1".to_string()));
         }
+        texts.extend(silver_texts(dn, p.silver, checklist(dn).len()));
         v.push(Quest { id: child_id(dn), texts });
+    }
+    if p.silver {
+        let mut texts: Vec<(String, String)> = vec![
+            ("Name".to_string(), SILVER_ONLY.title.to_string()),
+            ("Ready".to_string(), SILVER_DESCRIPTION.to_string()),
+            ("Ready_NextAction".to_string(), SILVER_HEADING.to_string()),
+            (STEP.to_string(), SILVER_DESCRIPTION.to_string()),
+            (format!("{STEP}_NextAction"), SILVER_HEADING.to_string()),
+            ("Complete".to_string(), SILVER_DESCRIPTION.to_string()),
+        ];
+        texts.extend(silver_texts(&SILVER_ONLY, true, 0));
+        v.push(Quest { id: child_id(&SILVER_ONLY), texts });
     }
     Ok(v)
 }
 
-fn ids() -> Vec<String> {
-    std::iter::once(PARENT.to_string()).chain(DUNGEONS.iter().map(child_id)).collect()
+fn ids(silver: bool) -> Vec<String> {
+    std::iter::once(PARENT.to_string()).chain(DUNGEONS.iter().map(child_id)).chain(silver.then(|| child_id(&SILVER_ONLY))).collect()
 }
 
 pub fn row_id(q: &str) -> String {
@@ -193,14 +269,14 @@ fn hash_of(r: &Node) -> Option<u32> {
     }
 }
 
-pub fn edit_table(y: &mut Byml) -> Res<usize> {
+pub fn edit_table(y: &mut Byml, silver: bool) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("key log: the quest table is not a list"))?;
     if rows.iter().any(|r| id_of(r) == row_id(PARENT)) {
         return Err(Error::Format("key log: the quest table already has the key quests"));
     }
     let base: Node = rows.iter().find(|r| id_of(r) == TEMPLATE_ROW).cloned().ok_or(Error::Format("key log: no template quest row"))?;
     let step: Node = base.get("Steps").and_then(Node::as_arr).and_then(|s| s.first()).cloned().ok_or(Error::Format("key log: the template quest has no steps"))?;
-    let qs: Vec<String> = ids();
+    let qs: Vec<String> = ids(silver);
     for q in &qs {
         let mut r: Node = base.clone();
         for k in DROPPED {
@@ -255,18 +331,18 @@ fn formula_names() -> Vec<String> {
 }
 
 pub fn added_hashes() -> Vec<u32> {
-    ids().iter().map(|q| hash_name(&flag(q))).chain(formula_names().iter().map(|n| hash_name(n))).collect()
+    ids(false).iter().map(|q| hash_name(&flag(q))).chain(formula_names().iter().map(|n| hash_name(n))).collect()
 }
 
 fn tok(op: u64, a: Option<u64>) -> Node {
     Node::Arr(std::iter::once(Node::U64(op)).chain(a.map(Node::U64)).collect())
 }
 
-pub fn add_flags(y: &mut Byml) -> Res<usize> {
+pub fn add_flags(y: &mut Byml, silver: bool) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Enum")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no Enum table"))?;
     let k: u32 = hash_name(TEMPLATE_FLAG);
     let base: Node = list.iter().find(|r| hash_of(r) == Some(k)).cloned().ok_or(Error::Format("key log: no template step flag"))?;
-    let qs: Vec<String> = ids();
+    let qs: Vec<String> = ids(silver);
     let values: [&str; 4] = ["NotReady", "Ready", STEP, "Complete"];
     for q in &qs {
         let h: u32 = hash_name(&flag(q));
@@ -288,6 +364,9 @@ pub fn add_flags(y: &mut Byml) -> Res<usize> {
     let mut formulas: Vec<(String, Vec<Node>)> = vec![(ALWAYS.to_string(), vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(OP_OR, None)])];
     for dn in DUNGEONS.iter().filter(|d| d.boss) {
         formulas.push((no_boss(dn), vec![tok(OP_BOOL, Some(hash_name(&key_flag(dn, "IsGetBossKey")) as u64)), tok(OP_NOT, None)]));
+    }
+    if silver {
+        formulas.extend(silver_formulas()?);
     }
     for (name, terms) in &formulas {
         let h: u32 = hash_name(name);
@@ -319,7 +398,7 @@ fn panel_name(r: &Node) -> &str {
     r.get("ChallengeShort").and_then(Node::as_str).unwrap_or("")
 }
 
-pub fn edit_menu(y: &mut Byml) -> Res<usize> {
+pub fn edit_menu(y: &mut Byml, silver: bool) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.get_mut("ChallengeMenuParamArray").and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the menu table has no panel list"))?;
     let mut parent: Node = rows.iter().find(|r| panel_name(r) == PARENT_PANEL).cloned().ok_or(Error::Format("key log: no Door of Time panel"))?;
     let child: Node = rows.iter().find(|r| panel_name(r) == CHILD_PANEL).cloned().ok_or(Error::Format("key log: no Fire Stone panel"))?;
@@ -328,13 +407,15 @@ pub fn edit_menu(y: &mut Byml) -> Res<usize> {
         parent.remove(k);
     }
     let mut group: Vec<Node> = vec![parent];
-    for dn in &DUNGEONS {
+    for dn in DUNGEONS.iter().chain(silver.then_some(&SILVER_ONLY)) {
         let mut x: Node = child.clone();
         x.set("ChallengeShort", Node::Str(child_id(dn)));
         for k in CHECKLIST_KEYS {
             x.remove(k);
         }
-        x.set("NextActionContent", Node::Arr(checklist(dn).into_iter().map(Node::Str).collect()));
+        let mut list: Vec<String> = if DUNGEONS.iter().any(|d| d.data == dn.data) { checklist(dn) } else { Vec::new() };
+        list.extend(silver_checklist(dn, silver));
+        x.set("NextActionContent", Node::Arr(list.into_iter().map(Node::Str).collect()));
         x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
         group.push(x);
     }
@@ -344,22 +425,48 @@ pub fn edit_menu(y: &mut Byml) -> Res<usize> {
     Ok(n)
 }
 
-pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, silver: bool) -> Res<()> {
     let zc: Vec<u8> = rf.read(MENU_PACK)?;
     let dict: Option<u32> = crate::zs::dict_of(&zc);
     let raw: Vec<u8> = rf.zs.decompress(&zc)?;
     let mut es: Vec<sarc::Entry> = sarc::parse(&raw)?;
     let e: &sarc::Entry = sarc::get(&es, MENU_FILE).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
     let mut y: Byml = Byml::parse(&e.data)?;
-    edit_menu(&mut y)?;
+    edit_menu(&mut y, silver)?;
     sarc::set(&mut es, MENU_FILE, y.write()?);
     let out: Vec<u8> = sarc::write(&es)?;
     more.push(Out { path: MENU_PACK.to_string(), z: crate::zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
     Ok(())
 }
 
+pub fn menu_entry(cur: u32, was: usize, now: usize, more: bool) -> Option<u32> {
+    if now <= was && !more {
+        return None;
+    }
+    let grown: u64 = rsizetable::align(u64::from(cur) + now.saturating_sub(was) as u64 + PARSE_ROOM);
+    Some(u32::try_from(grown.max(2 * u64::from(cur))).unwrap_or(u32::MAX))
+}
+
+pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, silver: bool) -> Res<bool> {
+    if o.path != MENU_PACK {
+        return Ok(false);
+    }
+    let old: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(MENU_PACK)?)?;
+    let new: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&o.z)?)?;
+    let was: usize = sarc::get(&old, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
+    let now: usize = sarc::get(&new, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the staged boot pack has no menu table"))?;
+    let cur: u32 = t.get(MENU_FILE).ok_or(Error::Format("key log: the size table has no entry for the menu table"))?;
+    match menu_entry(cur, was, now, silver) {
+        Some(n) => {
+            t.set_size(MENU_FILE, n)?;
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
-    stage_menu(rf, more)?;
+    stage_menu(rf, more, p.silver)?;
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let missing: Vec<String> = read_flags().into_iter().filter(|f| l.by_hash(hash_name(f) as u64).is_none()).collect();
     if !missing.is_empty() {
@@ -367,7 +474,7 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
     }
     crate::dungeon_grant::merge(rf, more, LIST, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
-        add_flags(&mut y)?;
+        add_flags(&mut y, p.silver)?;
         y.write()
     })?;
     for lang in crate::hints::languages(rf)? {
@@ -376,10 +483,10 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
     Ok(())
 }
 
-pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<()> {
+pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>, silver: bool) -> Res<()> {
     crate::dungeon_grant::merge(rf, outs, TABLE, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
-        edit_table(&mut y)?;
+        edit_table(&mut y, silver)?;
         quiet_steps(&mut y)?;
         y.write()
     })
@@ -407,7 +514,7 @@ fn ask_step(q: &str, s: &str) -> Cont {
     }
 }
 
-pub fn add_update(b: &mut Bf) -> Res<u16> {
+pub fn add_update(b: &mut Bf, silver: bool) -> Res<u16> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no flow"))?;
     if f.entries.iter().any(|e| e.name == UPDATE) {
         return Err(Error::Format("key log: DefaultBootEvent already has the update"));
@@ -415,7 +522,7 @@ pub fn add_update(b: &mut Bf) -> Res<u16> {
     let pad: u16 = f.entries.first().map(|e| e.pad).unwrap_or(0);
     let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
     let mut next: u16 = NONE;
-    for q in ids().iter().rev() {
+    for q in ids(silver).iter().rev() {
         next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
     }
     let main: u16 = next;
@@ -460,8 +567,8 @@ pub fn hook_opening(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
-pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b).map(|_| ()))?;
+pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, silver: bool) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, silver).map(|_| ()))?;
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
 }
@@ -489,10 +596,10 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(TABLE).unwrap();
         let before: usize = y.root.as_arr().unwrap().len();
-        edit_table(&mut y).unwrap();
+        edit_table(&mut y, false).unwrap();
         assert!(quiet_steps(&mut y).unwrap() > 100);
         let rows: &[Node] = y.root.as_arr().unwrap();
-        assert_eq!(rows.len(), before + ids().len());
+        assert_eq!(rows.len(), before + ids(false).len());
         for r in rows {
             let q: Vec<bool> = quiet(r);
             assert!(!q.is_empty(), "{} has no steps", id_of(r));
@@ -503,5 +610,90 @@ mod tests {
             }
         }
         assert_eq!(quiet_steps(&mut y).unwrap(), 0);
+    }
+
+    fn holds(terms: &[Node], on: &[u64]) -> bool {
+        let mut s: Vec<bool> = Vec::new();
+        for t in terms {
+            let w: &[Node] = t.as_arr().unwrap();
+            let Node::U64(op) = w[0] else { panic!("an operator") };
+            match op {
+                OP_BOOL => {
+                    let Node::U64(h) = w[1] else { panic!("a hash") };
+                    s.push(on.contains(&h));
+                }
+                OP_NOT => {
+                    let a: bool = s.pop().unwrap();
+                    s.push(!a);
+                }
+                OP_OR => {
+                    let (a, b): (bool, bool) = (s.pop().unwrap(), s.pop().unwrap());
+                    s.push(a || b);
+                }
+                x => panic!("operator {x}"),
+            }
+        }
+        assert_eq!(s.len(), 1);
+        s[0]
+    }
+
+    #[test]
+    fn exactly_one_silver_line_shows_for_every_count() {
+        assert_eq!(SILVER_LINES.len(), silver::ROOMS.len());
+        let h = |f: &str| -> u64 { u64::from(hash_name(f)) };
+        for r in &silver::ROOMS {
+            for got in 0..=5 {
+                let mut on: Vec<u64> = r.spare.iter().take(got).map(|f| h(f)).collect();
+                if got == 5 {
+                    on.extend(r.solved.iter().map(|f| h(f)));
+                }
+                let shown: Vec<usize> = (0..=5).filter(|&n| holds(&silver_terms(r, n), &on)).collect();
+                assert_eq!(shown, vec![got], "{} with {got}", r.tag);
+            }
+        }
+    }
+
+    #[test]
+    fn the_silver_lines_sit_with_their_flags_and_stay_out_when_off() {
+        let caps: Vec<u32> = vec![1; DUNGEONS.len()];
+        let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), silver: false }).unwrap();
+        assert!(!off.iter().any(|q| q.texts.iter().any(|(_, t)| t.contains("Silver"))));
+        let on: Vec<Quest> = quests(&Plan { caps, silver: true }).unwrap();
+        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(true));
+        assert_eq!(ids(true)[..ids(false).len()], ids(false)[..]);
+        let mut seen: usize = 0;
+        for dn in DUNGEONS.iter().chain(std::iter::once(&SILVER_ONLY)) {
+            let q: &Quest = on.iter().find(|q| q.id == child_id(dn)).unwrap();
+            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn) };
+            list.extend(silver_checklist(dn, true));
+            for (i, f) in list.iter().enumerate() {
+                let Some(rest) = f.strip_prefix("OOTRR_Silver_") else { continue };
+                let n: &str = rest.trim_end_matches("_Exp").rsplit('_').next().unwrap();
+                let text: &str = &q.texts.iter().find(|(l, _)| *l == format!("{STEP}_NextActionContent_{i:02}")).unwrap().1;
+                assert!(text.ends_with(&format!("Silver Rupees: {n}/5")), "{f}: {text}");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 30);
+    }
+
+    #[test]
+    fn the_silver_menu_adds_its_panel_flags_and_table_room_and_off_changes_nothing() {
+        let Some(mut rf) = real() else { return };
+        let list: Byml = {
+            let l: Vec<u8> = rf.read_zs(LIST).unwrap();
+            Byml::parse(&l).unwrap()
+        };
+        let (mut a, mut b): (Byml, Byml) = (list.clone(), list);
+        assert_eq!(add_flags(&mut b, true).unwrap(), add_flags(&mut a, false).unwrap() + 1 + 30);
+        for (silver, raised) in [(false, false), (true, true)] {
+            let mut more: Vec<Out> = Vec::new();
+            stage_menu(&mut rf, &mut more, silver).unwrap();
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let was: u32 = t.get(MENU_FILE).unwrap();
+            assert_eq!(grow_menu(&mut rf, &mut t, &more[0], silver).unwrap(), raised);
+            let now: u32 = t.get(MENU_FILE).unwrap();
+            assert!(if raised { now >= 2 * was } else { now == was }, "{was} {now}");
+        }
     }
 }

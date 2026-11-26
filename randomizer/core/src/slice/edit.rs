@@ -447,6 +447,16 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 grown += 1;
             }
         }
+        if o.path == crate::key_log::MENU_PACK && crate::key_log::silver_on(seed) {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut()
+                && crate::key_log::grow_menu(&mut rf, t, &o, true)?
+            {
+                grown += 1;
+            }
+        }
     }
     let ocarina_held: bool = crate::ocarina_hold::needed(&d, seed);
     if p.fast {
@@ -467,7 +477,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         if p.gates.kakariko {
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
-        crate::key_log::stage_table(&mut rf, &mut outs)?;
+        crate::key_log::stage_table(&mut rf, &mut outs, crate::key_log::silver_on(seed))?;
         if clock {
             outs.push(crate::start_state::stage_field_clock(&mut rf)?);
         }
@@ -587,7 +597,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::short_get::stage(&mut rf, &mut late, &work)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
-    crate::key_log::stage_flows(&mut rf, &mut late, &work)?;
+    crate::key_log::stage_flows(&mut rf, &mut late, &work, crate::key_log::silver_on(seed))?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     if p.rewards.trade_items {
         crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work)?;
