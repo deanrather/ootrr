@@ -12,6 +12,8 @@ from NetUtils import ClientStatus
 
 from .tables import GAME, LOCATION_NAME_TO_ID, bundle
 
+ITEM_FLAGS = ("HavePlayedGetEvent.", "IsGet_SmallKey_GerudoFortress.")
+
 ITEMS_HANDLING = 0b101
 PENDING = "OOTRR.AP.Pending"
 POLL = 1.0
@@ -149,9 +151,19 @@ class OOTRRContext(CommonContext):
             sd = args.get("slot_data") or {}
             self.seed_key = sd.get("seed_key")
             if "detect" in sd:
-                self.detect = {n: (list(v[0]), list(v[1])) for n, v in sd["detect"].items()}
+                raw = {n: (list(v[0]), list(v[1])) for n, v in sd["detect"].items()}
             else:
-                self.detect = bundle(sd.get("preset", "default")).detect
+                raw = bundle(sd.get("preset", "default")).detect
+            uses: Dict[str, int] = {}
+            for f, k in raw.values():
+                for x in set(f) | set(k):
+                    uses[x] = uses.get(x, 0) + 1
+            self.detect = {}
+            for n, (f, k) in raw.items():
+                f = [x for x in f if not x.startswith(ITEM_FLAGS) and uses[x] == 1]
+                k = [x for x in k if uses[x] == 1]
+                if f or k:
+                    self.detect[n] = (f, k)
             self.status = "Connected. Waiting for the game."
 
     async def disconnect(self, *args: Any, **kwargs: Any) -> None:
