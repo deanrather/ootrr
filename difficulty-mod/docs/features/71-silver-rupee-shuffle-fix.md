@@ -139,7 +139,8 @@ Harness: a packed session plan (`tools/sessionlib.py`) with three mods built wit
 4. Fix: open the five Silver Rupee chests (Center Skulltula, Compass, Front Left Fake Wall, Right Bottom Fake Wall and Fire Keese chests): the counting flags `HavePlayedEvent.Test_HidingHoleCoverDisappearStrom_Disappear`, `CuccoTest`, `EventAddTest`, `EventWarpTest` turn on one per chest; the fifth turns `Clear` on. Go back to the door: Open is offered and the door opens; no camera on the way. Leave and come back: nothing plays.
 5. The same in the Forest Trial (adult, flag `InsideGanonCastle_Dungeon_Room03_SilverRupee`, door at 45.16 102.90 58.11: no Open prompt from the room until the fifth item).
 6. GTG slopes room (adult, flag `GerudoTrainingGround_Dungeon_Room02_SilverRupee`), entered from room 1: from inside, the door to room 3 (-47.37 103.98 -65.0) gives no Open prompt and does not open until the fifth item; the door back to room 1 (-47.42 98.0 -18.6) opens. Entered from room 3: both doors open (the GTG table above).
-7. Ice Cavern push block room (adult), first, since the floor-piece link is not proven: the gate at -35.69 104.16 -8.42 (the counter `Obj_silverRupeeCounter_05`) is there and Link cannot walk through it. Pick up the five plain rupees, load the map again: the gate is still there and still stops Link. After the fifth Silver Rupee item it vanishes and Link walks through.
+7. Ice Cavern push block room (adult), first: on arrival the gate at -35.69 104.16 -8.42 is there, no gem is lit, the counter `Obj_silverRupeeCounter_05` and five more `Obj_RupeeToken_Silver` below it are in the actor list, and Link cannot walk through. Pick up the five plain rupees: still no gem. Load the map again: the gate is still there. After the fifth Silver Rupee item it vanishes and Link walks through.
+9. Each Silver Rupee chest: the get window says it is a Silver Rupee and nothing about a green rupee. Threads of Time then reads 1/5 for that room; 0/5 before, 5/5 after the fifth; Ganon's Castle shows five lines. Save, load, read the count again.
 8. Light Trial (adult): from inside, the door on to the trial's end gives no Open prompt and does not open until the fifth item; then it opens.
 
 ## Played in the game: first version (ba4b3cf)
@@ -227,7 +228,22 @@ A door in Ganon's Castle reported as looking unlocked while locked (Link at -13.
 
 Checks run on f259ddfc: `cargo test -p ootrr-core -- silver key_log menu` 61 passed, 0 failed; workspace 2457 passed, 0 failed, 13 ignored; a build with the setting on passes `flow-loads`; with it off the output is byte-identical to nightly 240af8b (279 files and the seed, one preset). The new tests were not run against the old code. Not played.
 
-To check in the game: bars on the four locked sides, gone after the fifth item; the Gerudo Training Ground door entered from room 3; "Silver Rupees: n/5" at 1/5 and 5/5, and every line of the Ganon's Castle panel; the silver model held up from a chest; the Ice Cavern gate with no gem lit, before and after a reload.
+Superseded by the next section for the menu, chest text and gate. To check in the game at that time: bars on the four locked sides, gone after the fifth item; the Gerudo Training Ground door entered from room 3; "Silver Rupees: n/5" at 1/5 and 5/5, and every line of the Ganon's Castle panel; the silver model held up from a chest; the Ice Cavern gate with no gem lit, before and after a reload.
+
+## Played in the game: f259ddfc (26 Nov, by script)
+
+- Menu: FAIL. A Threads of Time panel shows its first five lines only (the game's own table never has more than five): Forest 1/5, Training Ground 2/5, Well 3/5, Ice 4/5 shown; the higher counts and every Light Trial line missing. The Boss Key line shows. The zero state was not read.
+- Doors: Forest, Well basement and GTG show bars and no Open prompt, and the bars are gone once the fifth item's flags are set (by the test bridge). Light: bars seen by free camera only. After a reload: not tested. GTG entered from room 3 passes. The Well's corridor side shows no bars and offers Open while locked (not pressed).
+- Chest: the silver model passes. Text FAIL: both chests said "You got a green rupee!". Rupees unchanged and the items counted.
+- Ice Cavern gate: FAIL. No gate on arrival: the counter `Obj_silverRupeeCounter_05` was not in the actor list, so it counted none of the floor piece and four `Obj_Abyss_A_01` and deleted itself. The setting-off control has its gate.
+
+## Changes after that test (27 Nov, not played)
+
+1. **Chest text.** The get window reads its texts by the content's `ActorName` in `RSDB/ActorInfo`; the Silver Rupee content kept the green rupee's. It now names itself, and the build check refuses a content that does not (the same fix as the Boss Souls chest contents).
+2. **Menu.** Each room is one line, "Silver Rupees: n/5", with the number read from a saved integer, so Ganon's Castle holds exactly five lines (Small Keys, two Boss Key lines, two trials), the Well and GTG two, Ice Cavern one. The integers are `DungeonInfo.<place>.SmallKeyTotalNum` of five places that have no small keys: Forest Trial `InsideTheDekuTree`, Light Trial `DodongoCavern`, Ice Cavern `InsideJabuJabuBelly`, Well `IceCavern`, GTG `FinalBattleField`. Each Silver Rupee chest entry adds one. Unproven: that nothing in the game shows or writes those five integers, and that the count is kept across a save and load. A save made with an earlier version of this setting counts from 0.
+3. **Ice Cavern gate.** The counter counts live linked actors of the kind it was made for and lights a gem for each one gone (seen on ed613d4a with the plain rupees). It now links five new `Obj_RupeeToken_Silver` placed 40 units under the gate, in the counter's room and in its `FarDeleteGroups` and `SimultaneousGroups` entries; Link cannot reach them. The five spot links and the scenery links are gone. The gate still vanishes on `IceCavern_Room06_Unlocked`. Unproven: that a silver rupee under the floor stays alive (does not fall or get removed); if none does, the gate is gone again. The gate does not follow the items held.
+
+Checks on the 27 Nov changes: `cargo test -p ootrr-core -- silver key_log menu` 61 passed; workspace 2457 passed, 0 failed, 13 ignored; a build with the setting on passes `flow-loads`; with it off the output is byte-identical to nightly 240af8b (279 files and the seed, one preset). Not run against the old code.
 
 ## Notes for the next feature
 
@@ -236,6 +252,9 @@ To check in the game: bars on the four locked sides, gone after the fifth item; 
 - An `OperateOR` input `from -100.2` is a multi-input link (entries 0 and 1 of the module's multi table), not one source: read it with `silver_rooms::or_reads`, never from the plug list alone.
 - A room with two entry sides has a "door ahead" and a "way back" per side: name doors in tests by the side Link came in by.
 - When a randomizer swaps a placed actor's class and keeps its hash, every `Reference` link and every AI group reference to that hash still points at it. Look for the actor's counters and groups (`AiGroups` `References`) before assuming the swap is local.
+- A silver rupee counter counted no linked `Land_` or `Obj_Abyss_` map piece and deleted itself (seen on f259ddfc). Link silver rupees.
+- A Threads of Time panel shows five lines at most. A value with more states goes in one line with a number tag.
+- A chest content must name itself in `ActorInfo` `ActorName`, or its get window is the cloned item's.
 - A silver rupee counter fires `AllGet` at once when its links find live actors that are not silver rupees. Removing its links makes it delete itself; that is the smallest way to silence a counter whose request lives in a shared module.
 - A room's "solved" flags are not all locks: some only record that the unlock camera has played and delete its request.
 - Read the flag at arrival first: in this bug the state was wrong before any input.
@@ -300,18 +319,18 @@ For details about implementation and testing, see difficulty-mod/docs/features/7
 
 **Title:** Silver rupee rooms open only with all five Silver Rupee items, and show it
 
-With Shuffle > Silver rupees on, a room opened as soon as Link arrived, with no Silver Rupee item found; a Silver Rupee chest first said you got a green rupee; and once locked, the doors did not look locked and nothing counted what you held.
+With Shuffle > Silver rupees on, a room opened as soon as Link arrived, with no Silver Rupee item found; a Silver Rupee chest said you got a green rupee; and once locked, the doors did not look locked and nothing counted what you held.
 
 ## Cause
 
-Each room's silver rupee counter still linked its five spots, now plain rupees, so it reported all collected. The chest used the green rupee's content. The locked sides of the doors had their bars left out.
+Each room's silver rupee counter still linked its five spots, now plain rupees, so it reported all collected. The chest content was a copy of the green rupee's and kept its name in the actor table. The locked sides of the doors had their bars left out.
 
 ## Change
 
-The counters lose those links, and only the fifth Silver Rupee item opens a room. The Bottom of the Well basement door stays locked until then, so the setting now needs Return with Navi, the way out. The locked doors show bars, the Threads of Time panels count each room's Silver Rupees out of five, a chest holds up a silver rupee with one message, and the Ice Cavern gate no longer lights a gem for plain rupees. Everything is inside the Silver rupees setting; nothing is written with it off.
+The counters lose those links, and only the fifth Silver Rupee item opens a room. The Bottom of the Well basement door stays locked until then, so the setting now needs Return with Navi, the way out. The locked doors show bars. A Silver Rupee chest holds up a silver rupee with its own message. Threads of Time shows each room's count out of five, kept in the unused key total of a place with no small keys. The Ice Cavern gate links five silver rupees hidden under the floor, so it stays and lights no gem for plain rupees. Everything is inside the Silver rupees setting; nothing is written with it off.
 
 ## Checked
 
-Workspace: 2457 passed, 0 failed, 13 ignored. Default output byte-identical to nightly 240af8b for one preset. Earlier versions were partly played by script. Not seen in the game: the bars, the menu count, the silver look and the Ice Cavern gate. Fixes #77.
+Workspace: 2457 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 240af8b for one preset. Doors and the silver chest model were played by script on an earlier version. Not played: the chest message, the menu count and the Ice Cavern gate in their present form. Fixes #77.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
