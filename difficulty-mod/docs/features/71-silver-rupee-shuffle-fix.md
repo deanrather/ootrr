@@ -81,7 +81,7 @@ Every output entry of an AI graph carries a bit (the top bit of its name word, `
 
 An investigator found in the game (scripted, with bridge readings, on the first version ba4b3cf and on a hands-on build carrying it) that on the first version of this fix the Bottom of the Well basement shutter opens from inside with no Silver Rupee item. The cause: a silver rupee counter is a door-front actor (its pack holds `GameParameter/DoorFrontActor`, a physics body, and its AI places it at the shutter front with `QueryShutterFrontActorCalcPos`), so in the game it physically stands in the doorway on its room's side. Removing the counter removes that block. With the shuffle off and the counter present Link was stopped at x -16.47 with no Open prompt; with only the counter taken away, A opened the door. The counter AI deletes the counter only on its `Vanish` input or when it has no live linked actor; `AllGet` alone does not (`AI/Obj_silverRupeeCounter.root.ainb`, read).
 
-Which side each lock holds, from the files: the shutter module (`DungeonSwitchShutterWithLockSet_3b94`) feeds `LockPlusZ` to the bar `ShutterLocator_Lattice_ff7d`, placed with the name `SwitchShutterPlusZ`, and `LockMinusZ` to `_4b8b`, `SwitchShutterMinusZ`; the bar's `DefaultDungeonRoomIndex` names the room on that side. This matches the Forest Trial run (the room is the `PlusZ` side and `LockPlusZ` held it with the counter gone). All bars of these doors are hidden (`InvalidLattice*` true), so a locked door shows no bars: it gives no Open prompt and does not open.
+Which side each lock holds, from the files: the shutter module (`DungeonSwitchShutterWithLockSet_3b94`) feeds `LockPlusZ` to the bar `ShutterLocator_Lattice_ff7d`, placed with the name `SwitchShutterPlusZ`, and `LockMinusZ` to `_4b8b`, `SwitchShutterMinusZ`; the bar's `DefaultDungeonRoomIndex` names the room on that side. This matches the Forest Trial run (the room is the `PlusZ` side and `LockPlusZ` held it with the counter gone). In the game's files all bars of these doors are left out (`InvalidLattice*` true); the fix turns them on for the sides it relies on (see "Hands-on findings on the locked-door version").
 
 | Room | Door (map hash, module) | Room's side | Locked on the room's side in the normal game by | After the first fix | Now |
 |---|---|---|---|---|---|
@@ -214,6 +214,17 @@ For a later rerun of the plan: the shuffle-off Well test must not be the first t
 - Regression: the chest-flow unit test `each_grant_sets_the_next_spare_flag_and_only_the_fifth_sets_the_solved_flags` with only its new assertions (the content is not `TBox_Rupee_Green`, nothing follows the `Success_` call, no line is said), run on 66f9da33: 1 failed, "the get window is the green rupee's", content `TBox_Rupee_Green`, for the first room it walks; the same test passes on the fix.
 - Not tested in the game. Unproven: that the chest's own queries read the new content as they read the rupee, and that the window shows the new texts. Feature 77's same route has no game result yet either (its doc: "Not tested in the game yet").
 
+## Hands-on findings on the locked-door version (26 Nov)
+
+The user played the version that locks the Well basement door (ed613d4a) and reported four things. All four are changed here; none of the changes has been seen in the game.
+
+1. **A locked door showed no bars.** Each shutter set in a room's module has constant inputs `InvalidLatticePlusZ` and `InvalidLatticeMinusZ`; true leaves the bars out on that side. The fix now sets the one on the side it relies on to false: Forest and Light Trial `PlusZ`, Bottom of the Well basement `MinusZ`, GTG slopes room to room 3 `MinusZ` (`silver_rooms::bars`). The bar actors were already placed on both sides. Unproven: that the bars follow the lock, rising on a locked side and gone once it opens.
+2. **No count of Silver Rupees.** The Threads of Time key panels (`key_log.rs`) now carry one line per room, "Silver Rupees: n/5": the Well and GTG panels one each, Ganon's Castle two ("Forest Trial ...", "Light Trial ..."), and a new Ice Cavern panel, only with the setting on. Each line is six formula flags over the room's counting flags and its solved flag, exactly one true at a time. The menu table's own size table entry is raised when the setting is on. Unproven: that the menu shows more than five entries in a panel (Ganon's Castle has 15, of which at most four are true; the game's own table never has more than five).
+3. **The chest's Silver Rupee looked green.** The room's chest content now uses the model of `Obj_RupeeToken_Silver`: its `ModelInfo` file, the model name in its `ActorInfo` row, no colour animation, and the heap sizes of `TBox_Rupee_Gold` (a chest content with its own model). The name and get window were already its own.
+4. **The Ice Cavern gate ticked a gem for each plain rupee.** The counter counts whatever live actors it links. It now links five actors that are never removed, none of them a rupee: the floor piece `Land_IceCave_Floor_A_04` and the room's four `Obj_Abyss_A_01`. So the gate should show no gem at any time and still vanish on the fifth item. This replaces edit 5's five spot links plus floor piece. The gate does not follow the items held: that would need new actors in the room that logic deletes per item, which nothing here proves possible. Unproven: that the counter counts these actors; if it counts none of them it deletes itself and the gate is gone.
+
+A door in Ganon's Castle reported as looking unlocked while locked (Link at -13.9 150.6 -24.8) is the plain game's: the door behind Link in the two Iron Knuckles' room has an enemy counter and no bars on that side (`InsideGanonCastle_Level_Room_24_Prefab_6066`, `InvalidLatticePlusZ` true). The fix does not touch it.
+
 ## Notes for the next feature
 
 - A shutter opens only on A with the Open prompt, never by walking into it, and the prompt shows only within about 1.7 units (seen 1.54 to 1.74 with it, 1.94 to 2.0 without). A door probe polls the prompt again with Link standing at the door before it calls the door shut.
@@ -283,20 +294,14 @@ For details about implementation and testing, see difficulty-mod/docs/features/7
 
 ## Commit message
 
-**Title:** The Well basement door now stays shut until the fifth Silver Rupee
+**Title:** Silver Rupees: locked doors show bars, a menu count, a silver look in chests
 
-With Shuffle > Silver rupees on, the door out of the Bottom of the Well basement no longer opens from inside before the fifth Silver Rupee item is found, as in the normal game before the silver rupees were shuffled. The way out is Return with Navi, so the setting now needs it (Return with Navi dungeons or everywhere): the settings page greys Silver rupees out when it is off, and a build with it off is refused with the reason.
+With Shuffle > Silver rupees on, a playtest found that the doors the shuffle locks did not look locked, that there was no way to see how many Silver Rupees you held, that the chest showed a green rupee, and that the Ice Cavern gate lit a gem for each plain rupee picked up.
 
-## Cause
+The doors' bars are now shown on the locked side, the Threads of Time panels count each room's Silver Rupees out of five, the chest item uses the silver rupee's model, and the gate's counter links five lasting actors instead of the rupee spots.
 
-The basement door's shutter module (`BottomOfTheWell_Level_Room_10_Prefab_cb30`) feeds `LockMinusZ` a constant false; in the normal game only the Silver Rupee counter standing in the doorway kept the basement side shut. The shuffle removes the counter, so the door opened from inside. The first versions left that open on purpose, to give a player who falls in without the items a way out.
+Not seen in the game: any of the four. In particular the menu has never shown a panel with this many entries, and the gate depends on its counter counting actors that are not rupees. Nothing is written with the setting off.
 
-## Change
-
-`silver_rooms::HOLDS` row `Well` is now a `Hold::Lock` on `_cb30` with `LockMinusZ` and no extra flags: the input is linked to the False output of the NOT of `Room_09_A_Clear` that `LockPlusZ` already reads, and that output is marked read. `silver::mode` takes the Return with Navi mode and refuses with `NEEDS_NAVI` when it is off; the setting declares `when_not("navi_return", "off")`; its tooltip and build note say so. `slice/support.rs` passes `qol.navi` (one argument). `slice/stages.rs` array length 28 to 29 after merging nightly (both sides added a stage). Everything is inside the Silver rupees stage: nothing is written with the setting off, so default seeds and output are unchanged; the setting is still off by default.
-
-## Checked
-
-`the_well_basement_side_of_its_shutter_is_locked_by_the_open_flag_and_the_corridor_side_keeps_its_lock` fails on the old row (1 failed) and passes on the fix; the setting test refuses Return with Navi off and accepts dungeons and everywhere. `cargo test -p ootrr-core silver`: 37 passed. Full workspace result: see the report. Not played in the game: the locked door, Return with Navi from the basement.
+See difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

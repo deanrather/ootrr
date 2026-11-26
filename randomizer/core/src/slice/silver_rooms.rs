@@ -21,6 +21,7 @@ pub const SHUTTER: &str = "DungeonSwitchShutterWithLockSet_3b94.logic.module";
 pub const READ: &str = "HoldGameDataGetBoolSimple";
 pub const NOT: &str = "OperateOR";
 pub const VANISH: &str = "Vanish";
+pub const BARS: &str = "InvalidLattice";
 const BOOL: usize = 1;
 const FALSE_OUT: i16 = 0;
 
@@ -28,13 +29,13 @@ const FALSE_OUT: i16 = 0;
 pub enum Hold {
     Game,
     Lock(&'static str, &'static str, &'static [&'static str]),
-    Gate(u64, &'static str),
+    Gate([u64; 5], &'static str),
 }
 
 pub static HOLDS: [(&str, Hold); 5] = [
     ("Forest", Hold::Game),
     ("Light", Hold::Game),
-    ("IceBlock", Hold::Gate(6393263390422659602, "IceCavern_Room06_Unlocked")),
+    ("IceBlock", Hold::Gate([6393263390422659602, 8031034453736472584, 11125197970258156888, 16826594948087998674, 9821135282770189060], "IceCavern_Room06_Unlocked")),
     ("Well", Hold::Lock("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ", &[])),
     ("GtgSlopes", Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", &["GerudoTrainingGround_Room02_Passed_SideB"])),
 ];
@@ -113,6 +114,27 @@ pub fn or_reads(a: &Ainb, i: usize) -> Option<Vec<String>> {
     let mut v: Vec<String> = from.into_iter().map(|e| if e < a.els.len() && a.el_name(e) == READ { a.in_str(e, FLAG_IN).map(str::to_string) } else { None }).collect::<Option<Vec<String>>>()?;
     v.sort();
     Some(v)
+}
+
+pub fn bars(r: &Room) -> Res<Option<(&'static str, String)>> {
+    Ok(match hold(r)? {
+        Hold::Game => Some((r.logic, format!("{BARS}PlusZ"))),
+        Hold::Lock(m, input, _) => Some((*m, input.replacen("Lock", BARS, 1))),
+        Hold::Gate(..) => None,
+    })
+}
+
+pub fn show_bars(a: &mut Ainb, r: &Room, input: &str) -> Res<()> {
+    let [door] = a.find_els(SHUTTER)[..] else {
+        return Err(E::Msg(format!("silver: the lock module of {} should hold one shutter set", r.tag)));
+    };
+    let g: usize = a.find_in(door, BOOL, input).ok_or_else(|| E::Msg(format!("silver: the shutter of {} has no {input} input", r.tag)))?;
+    let x: crate::ainb::Input = a.input(BOOL, g).ok_or(E::Format("silver: input out of range"))?;
+    if x.src != -1 || x.val != 1u32.to_le_bytes() {
+        return Err(E::Msg(format!("silver: the shutter of {} should hide its bars with a constant {input}", r.tag)));
+    }
+    a.force_bool(door, input, false)?;
+    Ok(())
 }
 
 pub fn lock_reads(r: &Room) -> Res<Vec<String>> {
@@ -221,6 +243,11 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
             lock(&mut a, r, input)?;
         }
     }
+    if let Some((m, input)) = bars(r)? {
+        if m == path {
+            show_bars(&mut a, r, &input)?;
+        }
+    }
     let out: Vec<u8> = a.write()?;
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out || !crate::ainb::audit(&back).is_empty() {
@@ -275,13 +302,13 @@ pub fn unlink(y: &mut Byml, r: &Room) -> Res<usize> {
     if hits.len() != want {
         return Err(E::Msg(format!("silver: {} should have {want} counter(s) linked to its spots in {}, found {}", r.tag, r.files[0], hits.len())));
     }
-    let to: Option<u64> = match hold(r)? {
-        Hold::Gate(h, _) => Some(*h),
+    let to: Option<&[u64; 5]> = match hold(r)? {
+        Hold::Gate(h, _) => Some(h),
         _ => None,
     };
     let list: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("silver: the room's map has no actor list"))?;
-    if let Some(h) = to {
-        let n: usize = list.iter().filter(|a| crate::placement::hash_of(a) == Some(h) && a.get("Links").is_none()).count();
+    for h in to.into_iter().flatten() {
+        let n: usize = list.iter().filter(|a| crate::placement::hash_of(a) == Some(*h) && a.get("Links").is_none()).count();
         if n != 1 {
             return Err(E::Msg(format!("silver: {} should have one unlinked actor {h} for its counter to hold on to, found {n}", r.tag)));
         }
@@ -289,13 +316,17 @@ pub fn unlink(y: &mut Byml, r: &Room) -> Res<usize> {
     for i in &hits {
         let a: &mut Node = list.get_mut(*i).ok_or(E::Format("silver: the counter vanished"))?;
         match to {
-            Some(h) => {
+            Some(hs) => {
                 let ls: &mut Vec<Node> = a.get_mut("Links").and_then(|l| l.as_arr_mut()).ok_or(E::Format("silver: the counter has no links"))?;
-                let mut l: Node = ls.first().cloned().ok_or(E::Format("silver: the counter has no links"))?;
-                if !l.set("Dst", Node::U64(h)) {
-                    return Err(E::Format("silver: a counter link is not a map"));
+                let one: Node = ls.first().cloned().ok_or(E::Format("silver: the counter has no links"))?;
+                ls.clear();
+                for h in hs {
+                    let mut l: Node = one.clone();
+                    if !l.set("Dst", Node::U64(*h)) {
+                        return Err(E::Format("silver: a counter link is not a map"));
+                    }
+                    ls.push(l);
                 }
-                ls.push(l);
             }
             None => {
                 if !a.remove("Links") {
@@ -553,7 +584,10 @@ mod tests {
                             Hold::Gate(_, f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
                             _ => None,
                         };
-                        if let Some(s) = to {
+                        let bare: bool = k == BOOL && a.el_name(i) == SHUTTER && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
+                        if bare {
+                            assert_eq!((x.val.clone(), y.src, y.val.clone()), (vec![1, 0, 0, 0], -1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
+                        } else if let Some(s) = to {
                             assert_ne!(x.src, s, "{} {i}", r.tag);
                             assert_eq!((y.src, y.plug), (s, 0), "{} {i}", r.tag);
                             held += 1;
@@ -633,10 +667,14 @@ mod tests {
                         match hold(r).unwrap() {
                             Hold::Gate(h, _) => {
                                 let ls: &mut Vec<Node> = c.get_mut("Links").unwrap().as_arr_mut().unwrap();
-                                let mut l: Node = ls[0].clone();
-                                l.set("Dst", Node::U64(*h));
-                                ls.push(l);
-                                assert_eq!(b.get("Links").unwrap().as_arr().unwrap().len(), 6, "{}", r.tag);
+                                let one: Node = ls[0].clone();
+                                ls.clear();
+                                for x in h {
+                                    let mut l: Node = one.clone();
+                                    l.set("Dst", Node::U64(*x));
+                                    ls.push(l);
+                                }
+                                assert_eq!(b.get("Links").unwrap().as_arr().unwrap().len(), 5, "{}", r.tag);
                             }
                             _ => {
                                 assert!(b.get("Links").is_none(), "{} {i}", r.tag);
@@ -784,7 +822,7 @@ mod tests {
                     let h: Option<u64> = hash_of(&olds[i]);
                     let n: &Node = news.iter().find(|x| hash_of(x) == h).unwrap();
                     let kept: usize = match hold(room).unwrap() {
-                        Hold::Gate(..) => 6,
+                        Hold::Gate(..) => 5,
                         _ => 0,
                     };
                     assert_eq!(n.get("Links").and_then(|l| l.as_arr()).map_or(0, |l| l.len()), kept, "{}", room.tag);
@@ -795,6 +833,10 @@ mod tests {
                         let n: &Node = news.iter().find(|x| hash_of(x) == Some(*h)).unwrap();
                         assert!(gyaml(n).starts_with("Obj_Rupee_"), "{name}");
                     }
+                }
+                let swapped_spots: BS<u64> = ROOMS.iter().flat_map(|x| x.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
+                for n in news.iter().filter(|x| gyaml(x).starts_with(COUNTER)) {
+                    assert!(linked(n).is_none_or(|l| l.is_disjoint(&swapped_spots)), "{f}: a counter still ticks on a plain rupee");
                 }
             }
         }
@@ -1258,27 +1300,29 @@ mod tests {
     }
 
     #[test]
-    fn the_ice_gate_counter_keeps_its_links_and_vanishes_on_the_open_flag() {
+    fn the_ice_gate_counter_links_five_lasting_actors_and_no_rupee_and_vanishes_on_the_open_flag() {
         let Some(root) = root() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let r: &Room = room("IceBlock").unwrap();
         let Hold::Gate(to, flag) = hold(r).unwrap() else { panic!("the Ice Cavern counter is a gate") };
         let y: Byml = map_of(&mut rf, r);
         let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
-        let floor: &Node = actors.iter().find(|x| hash_of(x) == Some(*to)).unwrap();
-        assert!(gyaml(floor).starts_with("Land_"), "the counter holds on to the room's own floor");
-        assert!(floor.get("Links").is_none());
         let none: Vec<Node> = Vec::new();
         let gs: &[Node] = y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&none);
-        assert!(!gs.iter().flat_map(|g| g.get("References").and_then(|x| x.as_arr()).unwrap_or(&none)).any(|x| x.get("Reference") == Some(&Node::U64(*to))), "no logic can delete the floor");
-        assert!(!actors.iter().any(|x| linked(x).is_some_and(|l| l.contains(to))));
+        for h in to {
+            let x: &Node = actors.iter().find(|x| hash_of(x) == Some(*h)).unwrap();
+            assert!(gyaml(x).starts_with("Land_") || gyaml(x).starts_with("Obj_Abyss_"), "{h} {}", gyaml(x));
+            assert!(x.get("Links").is_none(), "{h}");
+            assert!(!gs.iter().flat_map(|g| g.get("References").and_then(|x| x.as_arr()).unwrap_or(&none)).any(|x| x.get("Reference") == Some(&Node::U64(*h))), "no logic can delete {h}");
+            assert!(!actors.iter().any(|x| linked(x).is_some_and(|l| l.contains(h))), "{h}");
+        }
         let out: Byml = Byml::parse(&map_bytes(&rf.read_zs(r.files[0]).unwrap(), r).unwrap()).unwrap();
         let news: &[Node] = out.root.get("Actors").unwrap().as_arr().unwrap();
         let [c] = counters(&y, r)[..] else { panic!("one counter") };
         let got: BS<u64> = linked(&news[c]).unwrap();
-        let mut want: BS<u64> = sets(r)[0].clone();
-        want.insert(*to);
-        assert_eq!(got, want);
+        assert_eq!(got, to.iter().copied().collect::<BS<u64>>());
+        assert_eq!(got.len(), 5);
+        assert!(got.is_disjoint(&sets(r)[0]), "a rupee on a spot must not tick the gate");
         let vanilla: Ainb = Ainb::parse(&rf.read(r.logic).unwrap()).unwrap();
         let b: Ainb = Ainb::parse(&room_bytes(&rf.read(r.logic).unwrap(), r).unwrap()).unwrap();
         let [k] = b.find_els(COUNTER_EL)[..] else { panic!("one counter") };
@@ -1286,6 +1330,26 @@ mod tests {
         assert_ne!(src_of(&vanilla, k, BOOL, VANISH), src_of(&b, k, BOOL, VANISH));
         assert_eq!(src_of(&b, k, BOOL, "Start"), src_of(&vanilla, k, BOOL, "Start"));
         assert!(room_bytes(&b.write().unwrap(), r).is_err(), "a second edit is refused");
+    }
+
+    #[test]
+    fn every_door_the_fix_locks_shows_its_bars_on_the_locked_side() {
+        let Some(root) = root() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let mut seen: Vec<&str> = Vec::new();
+        for r in &ROOMS {
+            let Some((m, input)) = bars(r).unwrap() else { continue };
+            let raw: Vec<u8> = rf.read(m).unwrap();
+            let old: Ainb = Ainb::parse(&raw).unwrap();
+            let a: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
+            let [d] = a.find_els(SHUTTER)[..] else { panic!("one shutter set") };
+            let lock: String = input.replacen(BARS, "Lock", 1);
+            let val = |x: &Ainb| -> Vec<u8> { x.input(BOOL, x.find_in(d, BOOL, &input).unwrap()).unwrap().val };
+            assert_eq!((val(&old), val(&a)), (vec![1, 0, 0, 0], vec![0, 0, 0, 0]), "{}", r.tag);
+            assert!(src_of(&a, d, BOOL, &lock) >= 0, "{}: the barred side {lock} is the locked side", r.tag);
+            seen.push(r.tag);
+        }
+        assert_eq!(seen, vec!["Forest", "Light", "Well", "GtgSlopes"]);
     }
 
     #[test]
