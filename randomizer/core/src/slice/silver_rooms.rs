@@ -6,7 +6,8 @@ use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile;
-use crate::slice::silver::{is_item, room, spot, Room};
+use crate::difficulty::ambush::{actor, fresh};
+use crate::slice::silver::{is_item, room, spot, Room, TOKEN};
 use crate::staging::Out;
 
 pub const SETTER: &str = "TriggerGameDataSetBoolTrue";
@@ -22,6 +23,8 @@ pub const READ: &str = "HoldGameDataGetBoolSimple";
 pub const NOT: &str = "OperateOR";
 pub const VANISH: &str = "Vanish";
 pub const BARS: &str = "InvalidLattice";
+pub const STAND_INS: usize = 5;
+pub const DEPTH: f32 = 40.0;
 const BOOL: usize = 1;
 const FALSE_OUT: i16 = 0;
 
@@ -29,13 +32,13 @@ const FALSE_OUT: i16 = 0;
 pub enum Hold {
     Game,
     Lock(&'static str, &'static str, &'static [&'static str]),
-    Gate([u64; 5], &'static str),
+    Gate(&'static str),
 }
 
 pub static HOLDS: [(&str, Hold); 5] = [
     ("Forest", Hold::Game),
     ("Light", Hold::Game),
-    ("IceBlock", Hold::Gate([6393263390422659602, 8031034453736472584, 11125197970258156888, 16826594948087998674, 9821135282770189060], "IceCavern_Room06_Unlocked")),
+    ("IceBlock", Hold::Gate("IceCavern_Room06_Unlocked")),
     ("Well", Hold::Lock("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ", &[])),
     ("GtgSlopes", Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", &["GerudoTrainingGround_Room02_Passed_SideB"])),
 ];
@@ -234,7 +237,7 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if path == r.logic {
         cut(&mut a, r)?;
-        if let Hold::Gate(_, flag) = hold(r)? {
+        if let Hold::Gate(flag) = hold(r)? {
             vanish(&mut a, r, flag)?;
         }
     }
@@ -302,40 +305,63 @@ pub fn unlink(y: &mut Byml, r: &Room) -> Res<usize> {
     if hits.len() != want {
         return Err(E::Msg(format!("silver: {} should have {want} counter(s) linked to its spots in {}, found {}", r.tag, r.files[0], hits.len())));
     }
-    let to: Option<&[u64; 5]> = match hold(r)? {
-        Hold::Gate(h, _) => Some(h),
-        _ => None,
-    };
-    let list: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("silver: the room's map has no actor list"))?;
-    for h in to.into_iter().flatten() {
-        let n: usize = list.iter().filter(|a| crate::placement::hash_of(a) == Some(*h) && a.get("Links").is_none()).count();
-        if n != 1 {
-            return Err(E::Msg(format!("silver: {} should have one unlinked actor {h} for its counter to hold on to, found {n}", r.tag)));
-        }
-    }
+    let gate: bool = matches!(hold(r)?, Hold::Gate(_));
     for i in &hits {
-        let a: &mut Node = list.get_mut(*i).ok_or(E::Format("silver: the counter vanished"))?;
-        match to {
-            Some(hs) => {
-                let ls: &mut Vec<Node> = a.get_mut("Links").and_then(|l| l.as_arr_mut()).ok_or(E::Format("silver: the counter has no links"))?;
-                let one: Node = ls.first().cloned().ok_or(E::Format("silver: the counter has no links"))?;
-                ls.clear();
-                for h in hs {
-                    let mut l: Node = one.clone();
-                    if !l.set("Dst", Node::U64(*h)) {
-                        return Err(E::Format("silver: a counter link is not a map"));
-                    }
-                    ls.push(l);
-                }
-            }
-            None => {
-                if !a.remove("Links") {
-                    return Err(E::Format("silver: the counter had no links to remove"));
-                }
-            }
+        if gate {
+            stand_ins(y, *i, r)?;
+            continue;
+        }
+        let a: &mut Node = actors_of(y)?.get_mut(*i).ok_or(E::Format("silver: the counter vanished"))?;
+        if !a.remove("Links") {
+            return Err(E::Format("silver: the counter had no links to remove"));
         }
     }
     Ok(hits.len())
+}
+
+fn actors_of(y: &mut Byml) -> Res<&mut Vec<Node>> {
+    y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("silver: the room's map has no actor list"))
+}
+
+fn stand_ins(y: &mut Byml, at: usize, r: &Room) -> Res<()> {
+    let raw: Vec<u8> = y.write()?;
+    let list: &mut Vec<Node> = actors_of(y)?;
+    let c: Node = list.get(at).cloned().ok_or(E::Format("silver: the counter vanished"))?;
+    let own: u64 = crate::placement::hash_of(&c).ok_or(E::Format("silver: the counter has no hash"))?;
+    let room: Node = c.get("Dynamic").cloned().ok_or(E::Format("silver: the counter is in no room"))?;
+    let p: Vec<f32> = c.get("Translate").and_then(|v| v.as_arr()).map(|v| v.iter().filter_map(|x| if let Node::F32(f) = x { Some(*f) } else { None }).collect()).unwrap_or_default();
+    let [x, h, z] = p.as_slice() else {
+        return Err(E::Format("silver: the counter has no position"));
+    };
+    let one: Node = c.get("Links").and_then(|l| l.as_arr()).and_then(|l| l.first()).cloned().ok_or(E::Format("silver: the counter has no links"))?;
+    let mut made: Vec<u64> = Vec::new();
+    let mut links: Vec<Node> = Vec::new();
+    for k in 0..STAND_INS {
+        let new: u64 = fresh(&[&raw], &format!("silver gate {} {own} {k}", r.tag));
+        let mut a: Node = actor(TOKEN, new, [*x + k as f32 - 2.0, *h - DEPTH, *z], [0.0; 3]);
+        a.remove("Rotate");
+        a.set("Dynamic", room.clone());
+        list.push(a);
+        let mut l: Node = one.clone();
+        if !l.set("Dst", Node::U64(new)) {
+            return Err(E::Format("silver: a counter link is not a map"));
+        }
+        links.push(l);
+        made.push(new);
+    }
+    let a: &mut Node = list.get_mut(at).ok_or(E::Format("silver: the counter vanished"))?;
+    a.set("Links", Node::Arr(links));
+    for key in crate::difficulty::ambush::GROUPS {
+        let groups: &mut Vec<Node> = y.root.get_mut(key).and_then(|g| g.as_arr_mut()).ok_or_else(|| E::Msg(format!("silver: the room's map has no {key} list")))?;
+        let mine: &mut Vec<Node> = groups
+            .iter_mut()
+            .filter_map(|g| g.as_arr_mut())
+            .find(|g| g.contains(&Node::U64(own)))
+            .ok_or_else(|| E::Msg(format!("silver: the gate counter is in none of the {key}")))?;
+        mine.extend(made.iter().map(|m| Node::U64(*m)));
+        mine.sort_by_key(|n| if let Node::U64(v) = n { *v } else { 0 });
+    }
+    Ok(())
 }
 
 pub fn map_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
@@ -581,7 +607,7 @@ mod tests {
                         let ask: bool = asks.contains(&i) && a.s(x.name) == TRIGGER;
                         let to: Option<i16> = match h {
                             Hold::Lock(m, n, _) if *m == r.logic && k == BOOL && a.el_name(i) == SHUTTER && a.s(x.name) == *n => Some(negation(&a, &lock_reads(r).unwrap()).unwrap() as i16),
-                            Hold::Gate(_, f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
+                            Hold::Gate(f) if k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == VANISH => Some(reads(&a, f)[0] as i16),
                             _ => None,
                         };
                         let bare: bool = k == BOOL && a.el_name(i) == SHUTTER && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
@@ -660,26 +686,17 @@ mod tests {
                 let z: Byml = Byml::parse(&out).unwrap();
                 let olds: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
                 let news: &[Node] = z.root.get("Actors").unwrap().as_arr().unwrap();
-                assert_eq!(olds.len(), news.len(), "{}", r.tag);
+                let gate: bool = matches!(hold(r).unwrap(), Hold::Gate(_));
+                assert_eq!(olds.len() + if gate { STAND_INS } else { 0 }, news.len(), "{}", r.tag);
                 for (i, (a, b)) in olds.iter().zip(news).enumerate() {
                     if hits.contains(&i) {
                         let mut c: Node = a.clone();
-                        match hold(r).unwrap() {
-                            Hold::Gate(h, _) => {
-                                let ls: &mut Vec<Node> = c.get_mut("Links").unwrap().as_arr_mut().unwrap();
-                                let one: Node = ls[0].clone();
-                                ls.clear();
-                                for x in h {
-                                    let mut l: Node = one.clone();
-                                    l.set("Dst", Node::U64(*x));
-                                    ls.push(l);
-                                }
-                                assert_eq!(b.get("Links").unwrap().as_arr().unwrap().len(), 5, "{}", r.tag);
-                            }
-                            _ => {
-                                assert!(b.get("Links").is_none(), "{} {i}", r.tag);
-                                c.remove("Links");
-                            }
+                        if gate {
+                            assert_eq!(linked(b).unwrap(), news[olds.len()..].iter().map(|n| hash_of(n).unwrap()).collect::<BS<u64>>());
+                            c.set("Links", b.get("Links").unwrap().clone());
+                        } else {
+                            assert!(b.get("Links").is_none(), "{} {i}", r.tag);
+                            c.remove("Links");
                         }
                         assert_eq!(&c, b, "{} {i}", r.tag);
                     } else {
@@ -852,7 +869,7 @@ mod tests {
     fn every_room_has_one_hold_rule_and_every_rule_kind_is_used() {
         for r in &ROOMS {
             assert_eq!(HOLDS.iter().filter(|h| h.0 == r.tag).count(), 1, "{}", r.tag);
-            if let Hold::Gate(_, f) = hold(r).unwrap() {
+            if let Hold::Gate(f) = hold(r).unwrap() {
                 assert!(r.solved.contains(f), "{} {f}", r.tag);
             }
         }
@@ -1171,7 +1188,7 @@ mod tests {
                         link_bool(&mut old, door, input, not, FALSE_OUT).unwrap();
                     }
                 }
-                if let Hold::Gate(_, f) = hold(r).unwrap() {
+                if let Hold::Gate(f) = hold(r).unwrap() {
                     if m == r.logic {
                         let [c] = old.find_els(COUNTER_EL)[..] else { panic!("one counter") };
                         let rd: usize = reads(&old, f)[0];
@@ -1300,29 +1317,36 @@ mod tests {
     }
 
     #[test]
-    fn the_ice_gate_counter_links_five_lasting_actors_and_no_rupee_and_vanishes_on_the_open_flag() {
+    fn the_ice_gate_counter_links_five_hidden_silver_rupees_no_spot_and_vanishes_on_the_open_flag() {
         let Some(root) = root() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let r: &Room = room("IceBlock").unwrap();
-        let Hold::Gate(to, flag) = hold(r).unwrap() else { panic!("the Ice Cavern counter is a gate") };
+        let Hold::Gate(flag) = hold(r).unwrap() else { panic!("the Ice Cavern counter is a gate") };
         let y: Byml = map_of(&mut rf, r);
-        let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
-        let none: Vec<Node> = Vec::new();
-        let gs: &[Node] = y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&none);
-        for h in to {
-            let x: &Node = actors.iter().find(|x| hash_of(x) == Some(*h)).unwrap();
-            assert!(gyaml(x).starts_with("Land_") || gyaml(x).starts_with("Obj_Abyss_"), "{h} {}", gyaml(x));
-            assert!(x.get("Links").is_none(), "{h}");
-            assert!(!gs.iter().flat_map(|g| g.get("References").and_then(|x| x.as_arr()).unwrap_or(&none)).any(|x| x.get("Reference") == Some(&Node::U64(*h))), "no logic can delete {h}");
-            assert!(!actors.iter().any(|x| linked(x).is_some_and(|l| l.contains(h))), "{h}");
-        }
         let out: Byml = Byml::parse(&map_bytes(&rf.read_zs(r.files[0]).unwrap(), r).unwrap()).unwrap();
+        let olds: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         let news: &[Node] = out.root.get("Actors").unwrap().as_arr().unwrap();
         let [c] = counters(&y, r)[..] else { panic!("one counter") };
+        let own: u64 = hash_of(&olds[c]).unwrap();
         let got: BS<u64> = linked(&news[c]).unwrap();
-        assert_eq!(got, to.iter().copied().collect::<BS<u64>>());
-        assert_eq!(got.len(), 5);
+        assert_eq!(got.len(), STAND_INS);
         assert!(got.is_disjoint(&sets(r)[0]), "a rupee on a spot must not tick the gate");
+        assert!(got.iter().all(|h| olds.iter().all(|a| hash_of(a) != Some(*h))));
+        let y_of = |n: &Node| -> f32 {
+            let Some(Node::F32(v)) = n.get("Translate").and_then(|v| v.as_arr()).map(|v| v[1].clone()) else { panic!("a height") };
+            v
+        };
+        let floor: f32 = y_of(&olds[c]);
+        for h in &got {
+            let x: &Node = news.iter().find(|x| hash_of(x) == Some(*h)).unwrap();
+            assert_eq!(gyaml(x), TOKEN, "only the counted kind keeps the counter alive");
+            assert_eq!(x.get("Dynamic"), olds[c].get("Dynamic"));
+            assert!(y_of(x) <= floor - DEPTH + 0.01, "{h} can be reached");
+            for key in crate::difficulty::ambush::GROUPS {
+                let groups: &[Node] = out.root.get(key).unwrap().as_arr().unwrap();
+                assert!(groups.iter().any(|g| g.as_arr().is_some_and(|g| g.contains(&Node::U64(own)) && g.contains(&Node::U64(*h)))), "{key} {h}");
+            }
+        }
         let vanilla: Ainb = Ainb::parse(&rf.read(r.logic).unwrap()).unwrap();
         let b: Ainb = Ainb::parse(&room_bytes(&rf.read(r.logic).unwrap(), r).unwrap()).unwrap();
         let [k] = b.find_els(COUNTER_EL)[..] else { panic!("one counter") };
