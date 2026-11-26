@@ -14,6 +14,7 @@ const TALON: &str = "EventFlowMsg/Npc_Hylia_Talon_Child.msbt";
 const DAMPE: &str = "EventFlowMsg/Npc_Hylia_Dampe_002.msbt";
 const MILK_CODE: u16 = 201;
 const THINK: &str = "I think";
+const BIG: &str = "{0.2:7d00}";
 
 struct Prize {
     file: &'static str,
@@ -77,7 +78,15 @@ fn lines(old: &[Tok], file: &str, key: &str, phrase: &str) -> Res<Vec<Tok>> {
         (DAMPE, "Talk_42") | (DAMPE, "Talk_49") => return promise(old, &item),
         _ => return Err(E::Msg(format!("prize text: {key} of {file} is not a line this feature rewrites"))),
     };
-    msbt::from_markup(&crate::npc_hints::layout(&body.replace('\n', " "), &prefix))
+    let laid: String = crate::npc_hints::layout(&body.replace('\n', " "), &prefix);
+    msbt::from_markup(&once(&laid, BIG))
+}
+
+fn once(text: &str, code: &str) -> String {
+    match text.split_once(code) {
+        Some((a, b)) => format!("{a}{code}{}", b.replace(code, "")),
+        None => text.to_string(),
+    }
 }
 
 fn promise(old: &[Tok], item: &str) -> Res<Vec<Tok>> {
@@ -198,6 +207,9 @@ mod tests {
                     assert!(!low.contains("milk") && !low.contains("hookshot") && !low.contains("heart-shaped"), "{l} {key} {new}");
                     let ours: &str = new.rfind(THINK).filter(|_| matches!(key, "Talk_42" | "Talk_49") && file == DAMPE).map_or(new.as_str(), |i| &new[i..]);
                     assert!(fits(ours), "{l} {key} {new}");
+                    if key == "Talk_03" {
+                        assert_eq!(new.matches(BIG).count(), 1, "{l} {new}");
+                    }
                 }
             }
             for k in ["Talk_17", "Talk_03", "Talk_10", "Talk_42", "Talk_49"] {
