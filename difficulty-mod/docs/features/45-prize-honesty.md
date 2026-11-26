@@ -87,12 +87,12 @@ With "Honest Minigame Prizes" on (off by default), Dampé offers the first race 
 
 ## Cause
 
-The prize lines are fixed game text. In `MiniGame_DampeRace` the talk and balloon switches read the Hookshot or Longshot in the pouch, so a shuffled first prize made Dampé pitch the first race again, and a Hookshot found elsewhere made him pitch the second race early.
+The prize lines are fixed game text. Dampé also chooses which race to offer by whether Link carries a Hookshot, the first race's usual prize. With shuffled items he offered the first race again after it was won, or the second race before the first was ever run.
 
 ## Change
 
-`prize_text.rs` rewrites English labels of `Npc_Hylia_Talon_Child.msbt` and `Npc_Hylia_Dampe_002.msbt`. `patch_race` points eleven Hookshot checks of the flow at the first chest's open flag and says `Talk_06` only while a Hookshot or Longshot is carried. `special::open_gate` gains `open_gate_at`, which takes the event list. Its own two events are unchanged. With the setting off nothing is written. The setting is number 620.
+Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one. His prize lines and Talon's are written from the items the seed places (English only). With the setting off nothing changes. The setting is number 620.
 
 ## Checked
 
-Game-file tests over every English archive and the race flow. Without the flow edit 3 of 6 states pitch the wrong race. Not played in the game.
+Automated tests over the game's own files cover every English text and the talk with and without the first chest opened and a Hookshot carried. Default output is identical to nightly. Not played in the game.
