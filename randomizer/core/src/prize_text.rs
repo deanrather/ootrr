@@ -1,3 +1,4 @@
+use crate::bfevfl::{Bf, Case, Event, Flow, Kind};
 use crate::dungeon_text::is_english;
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt, Tok};
@@ -9,7 +10,12 @@ use crate::staging::Out;
 
 pub const SETTING: &str = "prize_text";
 pub const NUM: u16 = 620;
-pub const NOTE: &str = "Talon's Cucco game and Dampé's race name the real prizes in their lines (English text only).";
+pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. His lines and Talon's name the real prizes (English text only).";
+pub const FLOW: &str = crate::qol::dampe_race::FLOW;
+pub const RACE_GATES: [(usize, &str); 11] = [(39, "Event61"), (74, "Event0"), (75, "Event18"), (90, "Event129"), (95, "Event98"), (108, "Event157"), (165, "Event260"), (167, "Event262"), (422, "Event442"), (423, "Event443"), (424, "Event444")];
+const MASK: (usize, &str) = (193, "Event144");
+const ASK_SHOT: u16 = 38;
+const HOLDS: [(usize, &str); 2] = [(74, "OOTRR_AsksHookshot"), (75, "OOTRR_AsksLongshot")];
 const TALON: &str = "EventFlowMsg/Npc_Hylia_Talon_Child.msbt";
 const DAMPE: &str = "EventFlowMsg/Npc_Hylia_Dampe_002.msbt";
 const MILK_CODE: u16 = 201;
@@ -50,6 +56,42 @@ pub fn jobs(seed: &SeedFile) -> Vec<Job> {
             Some(Job { file: p.file, keys: p.keys, phrase: crate::npc_hints::item_phrase(item) })
         })
         .collect()
+}
+
+fn ask_only_a_holder(f: &mut Flow) -> Res<()> {
+    let at: u16 = u16::try_from(f.events.len()).map_err(|_| E::Format("prize text: the race flow is full"))?;
+    let mask: &Event = f.events.get(MASK.0).filter(|e| e.name == MASK.1).ok_or(E::Format("prize text: Dampé's mask check moved, the game files differ"))?;
+    let Kind::SubSwitch { cases, .. } = &mask.kind else {
+        return Err(E::Format("prize text: Dampé's mask check is not a branch"));
+    };
+    let skip: u16 = cases.iter().map(|c| c.ev).find(|&e| e != ASK_SHOT).ok_or(E::Format("prize text: Dampé's mask check has one way only"))?;
+    if !cases.iter().any(|c| c.ev == ASK_SHOT) {
+        return Err(E::Format("prize text: Dampé's mask check no longer leads to the Hookshot question"));
+    }
+    for ((from, name), other) in HOLDS.iter().zip([at + 1, skip]) {
+        let mut kind: Kind = f.events.get(*from).ok_or(E::Format("prize text: no pouch check to copy"))?.kind.clone();
+        let Kind::Switch { cases, .. } = &mut kind else {
+            return Err(E::Format("prize text: the pouch check is not a switch"));
+        };
+        *cases = vec![Case { val: 0, ev: ASK_SHOT }, Case { val: 1, ev: other }];
+        f.events.push(Event { name: (*name).to_string(), kind });
+    }
+    if let Kind::SubSwitch { cases, .. } = &mut f.events[MASK.0].kind {
+        for c in cases.iter_mut().filter(|c: &&mut Case| c.ev == ASK_SHOT) {
+            c.ev = at;
+        }
+    }
+    Ok(())
+}
+
+pub fn patch_race(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("prize text: MiniGame_DampeRace has no flow of its name"))?;
+    if f.events.iter().any(|e| e.name == HOLDS[0].1) {
+        return Err(E::Format("prize text: the race flow is already patched"));
+    }
+    ask_only_a_holder(f)?;
+    crate::special::open_gate_at(f, crate::special::DAMPE_HOOK, &RACE_GATES)?;
+    Ok(())
 }
 
 fn before_milk(t: &[Tok]) -> Vec<Tok> {
@@ -132,6 +174,7 @@ pub fn stage_text(rf: &mut Romfs, on: bool, seed: &SeedFile, more: &mut Vec<Out>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bfevfl::Val;
 
     fn romfs() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -179,6 +222,126 @@ mod tests {
         assert!(out.contains("a Piece of Heart!") && !out.contains("milk"), "{out}");
         assert!(lines(&old, TALON, "Talk_01", "x").is_err());
         assert!(promise(&old, "x").is_err());
+    }
+
+    #[derive(Clone, Copy)]
+    struct Link {
+        won: bool,
+        carries: &'static str,
+        ever: bool,
+    }
+
+    fn word<'a>(e: &'a Event, k: &str) -> &'a str {
+        match e.kind.params().and_then(|c| c.get(k)) {
+            Some(Val::Str(s)) => s,
+            _ => "",
+        }
+    }
+
+    fn walk(f: &Flow, from: usize, l: Link) -> Vec<String> {
+        let mut said: Vec<String> = Vec::new();
+        let mut at: usize = from;
+        for _ in 0..200 {
+            let Some(e) = f.events.get(at) else {
+                break;
+            };
+            for k in ["MessageId", "MessageID"] {
+                if let Some((_, key)) = word(e, k).split_once(':') {
+                    said.push(key.to_string());
+                }
+            }
+            at = usize::from(match &e.kind {
+                Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => *next,
+                Kind::Switch { actor, query, cases, .. } => {
+                    let q: &str = &f.actors[usize::from(*actor)].queries[usize::from(*query)];
+                    let yes: bool = match q {
+                        "EventQueryIsExistInPouch" => word(e, "Actor") == l.carries,
+                        "EventQueryCheckIsGet" => l.ever,
+                        "EventQueryIsGameDataBool" => l.won && word(e, "GameDataName") == crate::special::open_flag(crate::special::DAMPE_HOOK),
+                        _ => false,
+                    };
+                    cases.iter().find(|c| c.val == u32::from(!yes)).map_or(u16::MAX, |c| c.ev)
+                }
+                Kind::SubSwitch { cases, .. } => cases[0].ev,
+                _ => u16::MAX,
+            });
+        }
+        said
+    }
+
+    fn entry(f: &Flow, name: &str) -> usize {
+        usize::from(f.entries.iter().find(|e| e.name == name).unwrap().main)
+    }
+
+    fn pitch(f: &Flow, l: Link) -> (bool, bool, Vec<String>) {
+        let said: Vec<String> = walk(f, entry(f, "Ready_Npc_Hylia_Dampe_002_Talk"), l);
+        let has = |k: &[&str]| said.iter().any(|s| k.contains(&s.as_str()));
+        (has(&["Talk_00"]), has(&["Talk_42", "Talk_49", "Talk_06"]), said)
+    }
+
+    const STATES: [Link; 6] = [
+        Link { won: false, carries: "", ever: false },
+        Link { won: false, carries: "Item_Hookshot", ever: true },
+        Link { won: false, carries: "Item_Longshot", ever: true },
+        Link { won: true, carries: "", ever: false },
+        Link { won: true, carries: "Item_Hookshot", ever: true },
+        Link { won: true, carries: "Item_Longshot", ever: true },
+    ];
+
+    #[test]
+    fn dampe_race_pitch_and_run_follow_the_first_chest_not_the_hookshot() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let was: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs").unwrap()).unwrap();
+        let wrong: usize = STATES.iter().filter(|l| pitch(&was.flows[0], **l).1 != l.won).count();
+        println!("pitches the wrong race in {wrong} of {} states without the change", STATES.len());
+        assert_eq!(wrong, 3);
+        let mut gated: Bf = was.clone();
+        crate::special::open_gate(&mut gated.flows[0], crate::special::DAMPE_HOOK).unwrap();
+        for base in [was.clone(), gated] {
+            for one_race in [false, true] {
+                let mut b: Bf = base.clone();
+                if one_race {
+                    crate::qol::dampe_race::patch(&mut b).unwrap();
+                }
+                patch_race(&mut b).unwrap();
+                assert!(patch_race(&mut b).is_err());
+                assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b);
+                let f: &Flow = &b.flows[0];
+                for l in STATES {
+                    let (first, second, said): (bool, bool, Vec<String>) = pitch(f, l);
+                    assert_eq!((first, second), (!l.won, l.won), "won {} carries {} {said:?}", l.won, l.carries);
+                    assert_eq!(said.iter().any(|s| s == "Talk_06"), l.won && !l.carries.is_empty(), "{said:?}");
+                    let near: usize = entry(f, "Ready_Npc_Hylia_Dampe_002_Near");
+                    let like: Link = Link { won: l.won, carries: if l.won { "Item_Hookshot" } else { "" }, ever: l.won };
+                    assert_eq!(walk(f, near, l), walk(&was.flows[0], near, like));
+                    for (i, name) in RACE_GATES {
+                        let Kind::Switch { cases: before, .. } = &was.flows[0].events[i].kind else { panic!("{name}") };
+                        let Kind::Switch { cases, params, query, actor } = &f.events[i].kind else { panic!("{name}") };
+                        assert_eq!(f.actors[usize::from(*actor)].queries[usize::from(*query)], "EventQueryIsGameDataBool", "{name}");
+                        assert_eq!(params.as_ref().and_then(|c| c.get("GameDataName")), Some(&Val::Str(crate::special::open_flag(crate::special::DAMPE_HOOK))), "{name}");
+                        assert_eq!(cases, before, "{name}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dampe_race_has_no_other_check_that_reads_the_hookshot() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let mut b: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs").unwrap()).unwrap();
+        patch_race(&mut b).unwrap();
+        let left: Vec<&str> = b.flows[0]
+            .events
+            .iter()
+            .filter(|e| ["Actor", "ActorName"].iter().any(|k| matches!(word(e, k), "Item_Hookshot" | "Item_Longshot")))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(left, vec!["OOTRR_AsksHookshot", "OOTRR_AsksLongshot"]);
     }
 
     #[test]

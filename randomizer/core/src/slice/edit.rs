@@ -569,6 +569,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.qol.one_race {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::dampe_race::FLOW, crate::qol::dampe_race::patch)?;
     }
+    if p.rewards.prize_text {
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::prize_text::FLOW, crate::prize_text::patch_race)?;
+    }
     if p.qol.fast_session {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::skull_kid_session::FLOW, crate::qol::skull_kid_session::patch)?;
     }
@@ -747,7 +750,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
     }
-    if p.rewards.prize_text && !crate::prize_text::jobs(seed).is_empty() {
+    if p.rewards.prize_text {
         notes.push(crate::prize_text::NOTE.to_string());
     }
     if p.chest_sizes {

@@ -615,7 +615,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest Minigame Prizes", false)
-            .tip("Talon and Dampé's ghost name the item you can really win from them."),
+            .tip("Talon and Dampé name their real prizes. Open Dampé's first chest for a second race."),
     );
     s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
