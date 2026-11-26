@@ -563,6 +563,14 @@ The other rooms whose enemies this option changes, with the sides their module l
 
 Locked doors with no bars are common in the unmodified game: of the locked sides in all room modules, 60 have no bars, 47 have bars and 8 could not be read as either (a script over `ootrr ainb-dump`, 1294 modules).
 
+### Tests with nightly 240af8b merged (26 Nov)
+
+- `cargo test --workspace --no-fail-fast` with the game files: 2491 passed, 0 failed, 13 ignored. The merge needed no code fix.
+- The default build of this branch is byte-identical to the default build of nightly 240af8b (281 files).
+- Audits: `randomizer` FAIL 0 (15 WARN), `difficulty-mod` FAIL 0.
+- Room 22 test mods (seed `r22-8`, option on and off) build with no missing loads. The room still gets a red Tektite and a Torch Slug.
+- Not played in the game on the merged code.
+
 ## MR Drafts
 
 ### Initial MR Draft
