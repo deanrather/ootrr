@@ -73,7 +73,8 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 
 - `cargo test -p ootrr-core prize_text` with the game files: unchanged when the prize stays vanilla; in every English archive the listed labels name the new item, fit three lines of 46 characters, no longer say milk, Hookshot or heart-shaped, and every other label of both files is unchanged.
 - `cargo test -p ootrr-core dampe_race`: walks the talk entry of the game's flow in six states (first chest opened or not; no Hookshot, Hookshot, Longshot). Without the change 3 of 6 pitch the wrong race. With it all 6 pitch the right one, with the one-race edit on and off and with `special::open_gate` applied first or not. Also checks the balloon, the eleven switches, `Talk_06`, and that no other check in the flow reads the Hookshot.
-- In the game: not tested, on any version. That the game sets the chest flag when this summoned chest opens is taken from the existing `special::open_gate`, not seen.
+- In the game, scripted, with the chest flag set by the test: with the chest not opened and a Hookshot carried he pitches the first race; with it opened, with or without a Longshot, the second race, naming its planted item; with the setting off and the flag set he still pitches the first race. No box overflowed in the shots.
+- Not seen in the game: the first race's item name, a race timer, winning the first race, and so that the game itself sets the chest flag when this summoned chest opens.
 
 ## How to test it in the game
 
@@ -95,4 +96,4 @@ Dampé now looks at whether the first race's chest has been opened. He only asks
 
 ## Checked
 
-Automated tests over the game's own files cover every English text and the talk with and without the first chest opened and a Hookshot carried. Default output is identical to nightly. Not played in the game.
+Automated tests over the game's own files cover every English text and the talk with and without the first chest opened and a Hookshot carried. Default output is identical to nightly. A scripted game run showed the first or second race pitched according to the chest flag set by the script; winning a race has not been played.
