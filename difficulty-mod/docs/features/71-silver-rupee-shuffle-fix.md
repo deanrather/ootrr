@@ -257,6 +257,12 @@ Passed: the Ice Cavern gate is there on arrival, after the five plain rupees and
 
 Not tested: counts after loading a save; the pause-menu map for stray keys; the Light Trial door's prompt and opening; the Training Ground room 2 to 1 and back; doors after a reload. The Forest Trial and Training Ground doors and the Well opening were played on f259ddfc only.
 
+## Played in the game: 7e72c4ec, merged with nightly 52db1a16 (27 Nov, by script)
+
+Flags and counts were set by the test. Passed: the counts read the same after a manual save and a file load; the Light Trial door gives no Open prompt with no item and opens after the fifth item's flags; the Forest Trial and Well doors open after a map reload with those flags; the Ice Cavern gate is still there after a wait and after leaving and returning. No key icon in the HUD of the four visitable places with borrowed counts; their maps could not be opened.
+
+Not tested: the Training Ground slopes room out to room 1 and back; counts after the autosave or Try Again.
+
 ## Notes for the next feature
 
 - A shutter opens only on A with the Open prompt, never by walking into it, and the prompt shows only within about 1.7 units (seen 1.54 to 1.74 with it, 1.94 to 2.0 without). A door probe polls the prompt again with Link standing at the door before it calls the door shut.
@@ -343,6 +349,6 @@ The counters lose those links, and only the fifth Silver Rupee item opens a room
 
 ## Checked
 
-Workspace: 2465 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 52db1a16 for the default settings and one time-saver preset. Played by script, before the last merge with nightly: the chest message, the menu count and the Ice Cavern gate; doors and the silver chest model on an earlier version. Not played: counts after loading a save, the Light Trial door. Fixes #77.
+Workspace: 2465 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 52db1a16 for the default settings and one time-saver preset. Played by script, before the last merge with nightly: the chest message, the menu count and the Ice Cavern gate; doors and the silver chest model on an earlier version. On the merged build: counts after a save and load, the Light Trial door and two doors after a map reload. Not played: the Training Ground room 2 to 1 and back. Fixes #77.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
