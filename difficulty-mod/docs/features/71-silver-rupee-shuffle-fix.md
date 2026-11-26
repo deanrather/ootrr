@@ -245,6 +245,12 @@ Superseded by the next section for the menu, chest text and gate. To check in th
 
 Checks on the 27 Nov changes: `cargo test -p ootrr-core -- silver key_log menu` 61 passed; workspace 2457 passed, 0 failed, 13 ignored; a build with the setting on passes `flow-loads`; with it off the output is byte-identical to nightly 240af8b (279 files and the seed, one preset). Not run against the old code.
 
+## Merged with nightly 52db1a16 (27 Nov, not played)
+
+The only change the merge needed: nightly added the "trap chests" late stage and this branch has the two silver rupee stages, so the stage list holds 30. Nightly adds no new user of the five borrowed integers, of the 20 spare flags, of setting number 90 or of the Threads of Time panels. Nightly's trap chests take spare chest-table slots, not these flags.
+
+Checks on the merged code (28a3f3ab): `cargo test -p ootrr-core -- silver key_log menu settings trap_chests` 170 passed, 0 failed, 1 ignored; `cargo test --workspace` (game files set) 2465 passed, 0 failed, 13 ignored; the CI step without game files 9 passed; a build with the setting on and its control pass `flow-loads`; with it off the output is byte-identical to nightly 52db1a16 (default settings, 286 files; a time-saver preset, 281 files and the seed); audits FAIL 0. Nothing of the merged build has been played.
+
 ## Played in the game: d8c05ab3 (27 Nov, by script)
 
 Passed: the Ice Cavern gate is there on arrival, after the five plain rupees and after a map reload, with no gem lit, and goes when the fifth item's flags are set; a Forest Trial chest says its Silver Rupee line and adds no rupee; every Ganon's Castle menu line shows; 0/5, 1/5 after one chest and 5/5 (counts set by the test) show, and the autosave holds them; no stray key in the HUD of the places whose counts are borrowed and could be visited; the Well basement door shows bars and no Open prompt.
@@ -337,6 +343,6 @@ The counters lose those links, and only the fifth Silver Rupee item opens a room
 
 ## Checked
 
-Workspace: 2457 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 240af8b for one preset. Played by script: the chest message, the menu count and the Ice Cavern gate; doors and the silver chest model on an earlier version. Not played: counts after loading a save, the Light Trial door. Fixes #77.
+Workspace: 2465 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 52db1a16 for the default settings and one time-saver preset. Played by script, before the last merge with nightly: the chest message, the menu count and the Ice Cavern gate; doors and the silver chest model on an earlier version. Not played: counts after loading a save, the Light Trial door. Fixes #77.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
