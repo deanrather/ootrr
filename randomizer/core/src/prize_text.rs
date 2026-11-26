@@ -24,6 +24,7 @@ const DAMPE: &str = "EventFlowMsg/Npc_Hylia_Dampe_002.msbt";
 const MILK_CODE: u16 = 201;
 const THINK: &str = "I think";
 const BIG: &str = "{0.2:7d00}";
+const LATER_PRIZE: &str = "some rupees";
 
 struct Prize {
     file: &'static str,
@@ -55,6 +56,9 @@ pub fn jobs(seed: &SeedFile) -> Vec<Job> {
     PRIZES
         .iter()
         .filter_map(|p| {
+            if crate::qol::dampe_race::RUPEE_CHESTS.contains(&p.location) {
+                return Some(Job { file: p.file, keys: p.keys, phrase: LATER_PRIZE.to_string() });
+            }
             let item: &String = seed.placements.get(p.location).filter(|i| Some(i.as_str()) != p.keep)?;
             Some(Job { file: p.file, keys: p.keys, phrase: crate::npc_hints::item_phrase(item) })
         })
@@ -226,10 +230,11 @@ mod tests {
 
     #[test]
     fn a_prize_left_in_place_changes_no_line() {
-        assert!(jobs(&seed(&[])).is_empty());
-        assert!(jobs(&seed(&[("LLR Talons Chickens", "Bottle with Milk"), ("Graveyard Dampe Race Hookshot Chest", "Progressive Hookshot")])).is_empty());
-        let j: Vec<Job> = jobs(&seed(&[("Graveyard Dampe Race Hookshot Chest", "Progressive Bomb Bag"), ("Graveyard Dampe Race High Rupee Chest", "Rupees (20)")]));
-        assert_eq!(j.iter().map(|x| x.phrase.as_str()).collect::<Vec<&str>>(), vec!["a Progressive Bomb Bag", "20 rupees"]);
+        let only_rupees = |j: Vec<Job>| j.iter().map(|x| (x.keys, x.phrase.clone())).collect::<Vec<(&[&str], String)>>() == vec![(PRIZES[2].keys, LATER_PRIZE.to_string())];
+        assert!(only_rupees(jobs(&seed(&[]))));
+        assert!(only_rupees(jobs(&seed(&[("LLR Talons Chickens", "Bottle with Milk"), ("Graveyard Dampe Race Hookshot Chest", "Progressive Hookshot")]))));
+        let j: Vec<Job> = jobs(&seed(&[("Graveyard Dampe Race Hookshot Chest", "Progressive Bomb Bag"), ("Graveyard Dampe Race High Rupee Chest", "Megaton Hammer")]));
+        assert_eq!(j.iter().map(|x| x.phrase.as_str()).collect::<Vec<&str>>(), vec!["a Progressive Bomb Bag", "some rupees"]);
     }
 
     #[test]

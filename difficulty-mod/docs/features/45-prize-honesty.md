@@ -16,9 +16,9 @@ One text stage ("minigame prize text") rewrites English message labels only when
 |---|---|---|---|
 | Talon's Cucco game | `LLR Talons Chickens` | `Talk_28`, `Talk_29`, `Talk_30` | Bottle with Milk |
 | Dampé, first race | `Graveyard Dampe Race Hookshot Chest` | `Talk_03`, `Talk_10`, `Talk_14` to `Talk_17`, `Talk_55` | Progressive Hookshot |
-| Dampé, second race | `Graveyard Dampe Race High Rupee Chest` | `Talk_42`, `Talk_49` (last box only) | never |
+| Dampé, second race | none: its chests always hold rupees | `Talk_42`, `Talk_49` (last box only) | never |
 
-The second race has no Heart Piece chest any more (the one-race change lays that item at the goal), and a run under one minute opens the high rupee chest, so the "heart-shaped stone" promise names that chest's item.
+The second race has no Heart Piece chest any more (the one-race change lays that item at the goal) and its chests always hold their rupees, so the "heart-shaped stone" promise becomes a promise of some rupees.
 
 Leading voice and animation codes are kept. Sound codes in the middle of `Talk_03` are replaced by the leading ones.
 
@@ -121,7 +121,7 @@ Build with the setting on and a plando putting a recognisable item at the three 
 
 Pick Dampé's race by his first chest and name real minigame prizes
 
-With "Honest Minigame Prizes" on (off by default), Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries. His lines and Talon's name the items the seed really gives.
+With "Honest Minigame Prizes" on (off by default), Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries. His lines and Talon's name the items the seed really gives; in the second race he promises rupees, which is all its chests hold.
 
 ## Cause
 
