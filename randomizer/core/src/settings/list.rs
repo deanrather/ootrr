@@ -615,7 +615,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest Minigame Prizes", false)
-            .tip("Talon's Cucco game names the item you will really win, not Lon Lon milk. Off, he still talks about the milk."),
+            .tip("Talon and Dampé's ghost name the item you can really win from them."),
     );
     s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
