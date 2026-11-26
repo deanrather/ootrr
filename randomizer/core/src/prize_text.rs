@@ -1,7 +1,10 @@
+use std::collections::BTreeSet;
+
 use crate::bfevfl::{Bf, Case, Event, Flow, Kind};
 use crate::dungeon_text::is_english;
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt, Tok};
+use crate::prize_games::{self, Line};
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -10,7 +13,7 @@ use crate::staging::Out;
 
 pub const SETTING: &str = "prize_text";
 pub const NUM: u16 = 620;
-pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. His lines and Talon's name the real prizes (English text only).";
+pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. Minigame lines name the real prizes (English text only).";
 pub const FLOW: &str = crate::qol::dampe_race::FLOW;
 pub const RACE_GATES: [(usize, &str); 11] = [(39, "Event61"), (74, "Event0"), (75, "Event18"), (90, "Event129"), (95, "Event98"), (108, "Event157"), (165, "Event260"), (167, "Event262"), (422, "Event442"), (423, "Event443"), (424, "Event444")];
 const MASK: (usize, &str) = (193, "Event144");
@@ -124,6 +127,19 @@ fn lines(old: &[Tok], file: &str, key: &str, phrase: &str) -> Res<Vec<Tok>> {
     msbt::from_markup(&once(&laid, BIG))
 }
 
+fn later(lead: &[Tok]) -> Vec<Tok> {
+    lead.iter().filter(|x| !matches!(x, Tok::Code { grp, kind, .. } if *grp == 4 || (*grp == 0 && *kind == 2))).cloned().collect()
+}
+
+fn game_line(old: &[Tok], body: &str) -> Res<Vec<Tok>> {
+    let lead: Vec<Tok> = old.iter().take_while(|x| !matches!(x, Tok::Text(_))).cloned().collect();
+    let first: String = msbt::to_markup(&lead);
+    let rest: String = msbt::to_markup(&later(&lead));
+    let laid: String = crate::npc_hints::layout(body, &rest);
+    let tail: &str = laid.strip_prefix(&rest).ok_or(E::Format("prize text: a rewritten line has no text"))?;
+    msbt::from_markup(&format!("{first}{tail}"))
+}
+
 fn once(text: &str, code: &str) -> String {
     match text.split_once(code) {
         Some((a, b)) => format!("{a}{code}{}", b.replace(code, "")),
@@ -138,16 +154,17 @@ fn promise(old: &[Tok], item: &str) -> Res<Vec<Tok>> {
     msbt::from_markup(&format!("{}{tail}", &text[..at]))
 }
 
-fn text_file(raw: &[u8], jobs: &[Job]) -> Res<Vec<u8>> {
+pub(crate) fn text_file(raw: &[u8], jobs: &[Job], games: &[Line]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    for file in [TALON, DAMPE] {
-        let here: Vec<&Job> = jobs.iter().filter(|j| j.file == file).collect();
-        if here.is_empty() {
-            continue;
-        }
+    let files: BTreeSet<&str> = jobs.iter().map(|j| j.file).chain(games.iter().map(|g| g.file)).collect();
+    for file in files {
         let e: &sarc::Entry = sarc::get(&es, file).ok_or_else(|| E::Msg(format!("the language archive has no {file}")))?;
         let mut m: Msbt = msbt::parse(&e.data)?;
-        for j in here {
+        for g in games.iter().filter(|g| g.file == file) {
+            let old: Vec<Tok> = m.text(g.key)?;
+            m.put_tokens(g.key, &game_line(&old, &g.body)?)?;
+        }
+        for j in jobs.iter().filter(|j| j.file == file) {
             for key in j.keys {
                 let old: Vec<Tok> = m.text(key)?;
                 m.put_tokens(key, &lines(&old, file, key, &j.phrase)?)?;
@@ -160,12 +177,13 @@ fn text_file(raw: &[u8], jobs: &[Job]) -> Res<Vec<u8>> {
 
 pub fn stage_text(rf: &mut Romfs, on: bool, seed: &SeedFile, more: &mut Vec<Out>) -> Res<()> {
     let jobs: Vec<Job> = jobs(seed);
-    if !on || jobs.is_empty() {
+    let games: Vec<Line> = prize_games::lines(seed);
+    if !on || (jobs.is_empty() && games.is_empty()) {
         return Ok(());
     }
     for l in crate::hints::languages(rf)? {
         if is_english(&l) {
-            crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, &jobs))?;
+            crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, &jobs, &games))?;
         }
     }
     Ok(())
@@ -354,7 +372,7 @@ mod tests {
         let mut seen: usize = 0;
         for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &all).unwrap();
+            let out: Vec<u8> = text_file(&raw, &all, &[]).unwrap();
             for file in [TALON, DAMPE] {
                 let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
                 let m: Msbt = msbt::parse(&sarc::get(&es, file).unwrap().data).unwrap();
