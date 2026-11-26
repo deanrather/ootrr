@@ -537,6 +537,32 @@ Scripted runs (bridge kills, no weapon) on commit 5788d484 first reported two ro
 - **Ice Cavern room 1, Wolfos: ban withdrawn.** The cause of the missing Wolfos was the harness; the mod does nothing to the Wolfos there.
 - **Ice Cavern room 1, Wolfos seen idle: open.** A player watching a scripted run saw the changed Wolfos stand still and not attack. A probe on the same build did not reproduce it: the Wolfos ran at Link and hit him (life 80 to 65). Its placement keeps the room's AI group, enemy-counter link and groups; game-placed Wolfos carry no wake key either. Cause not found; no change made. The stage 3 test plan should check that each changed enemy attacks, since a room that clears when its enemies die does not show this.
 
+### The locked doors of the kill rooms show no bars
+
+A person played Ganon's tower room 22 on a build of commit 5788d484 (26 Nov): both changed guards died to the sword and the north door then opened, so the room works. The door showed no lock or bars while it was shut.
+
+**From the game files, the unmodified room shows no bars either.** Room 22 has two shutter sets in its module, one for each door. Each set takes the constant inputs `InvalidLatticePlusZ` = true and `InvalidLatticeMinusZ` = true, and the set's module wires each input to `Logic_Delete` of that side's bar actor. So both doors are locked from inside the room (`LockPlusZ` = NOT `InsideGanonCastle_Dungeon_Room22_Cleared`) with no bars on any side. The rewire does not change these inputs: it edits only the two guard nodes, and the test `room_22s_changed_guards_get_room_20s_node_and_nothing_else_in_the_module_changes` holds every other element to the game's own bytes. In the build tested, the door actors, the bar actors and the two enemy counters of room 22 are also the game's own. The two enemy placements differ in kind and by 0.003 in height, and the red Tektite carries its territory name.
+
+No change is made. Adding bars would show something the unmodified game does not.
+
+**The door has no other lock look.** The door actor (`Obj_InsideGanonCastle_SwitchShutter_A_02`) plays only opening, closing and pushing animations, so the bar actors are its only locked look. Each doorway also holds an `Obj_EnemyCounter_A_01` linked to the two guards. The game draws gems with this actor at some other doors, but none show at room 22's north door in the control view below. Why it shows nothing there is not established.
+
+**Seen in the game (26 Nov, scripted):** with the option off (the game's two Stalfos, commit 5788d484, with `skip_intro`, `skip_cutscenes` all and `faster_chests`), the north door shows no bars and no lock while both Stalfos live, the same as with the option on. Neither the time savers nor any other edit of that control build hides a lock: it writes no door, bar, counter or shutter module file, and its two `InsideGanonCastle` map files differ from the game's only in chest contents. A build with no mod at all was not viewed.
+
+The other rooms whose enemies this option changes, with the sides their module locks. The mod writes no shutter input and no door actor in any of them, so each door looks as the unmodified game builds it:
+
+| Room | Bars on the locked sides (game files) |
+|---|---|
+| Ganon's tower room 22 (rewired) | none, both doors |
+| Ganon's tower room 20 | none, both doors |
+| Fire Temple room 15 | none |
+| Shadow Temple room 21 | none |
+| Jabu-Jabu room 9 | bars on `PlusZ`, none on `MinusZ` |
+| Ice Cavern room 1 | no shutter lock in the module |
+| Death Mountain Crater hammer grotto (child and adult) | no shutter lock in the module |
+
+Locked doors with no bars are common in the unmodified game: of the locked sides in all room modules, 60 have no bars, 47 have bars and 8 could not be read as either (a script over `ootrr ainb-dump`, 1294 modules).
+
 ## MR Drafts
 
 ### Initial MR Draft
