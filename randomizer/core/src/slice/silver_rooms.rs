@@ -35,7 +35,7 @@ pub static HOLDS: [(&str, Hold); 5] = [
     ("Forest", Hold::Game),
     ("Light", Hold::Game),
     ("IceBlock", Hold::Gate(6393263390422659602, "IceCavern_Room06_Unlocked")),
-    ("Well", Hold::Game),
+    ("Well", Hold::Lock("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ", &[])),
     ("GtgSlopes", Hold::Lock("Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb", "LockMinusZ", &["GerudoTrainingGround_Room02_Passed_SideB"])),
 ];
 
@@ -731,7 +731,8 @@ mod tests {
         let mut more: Vec<Out> = Vec::new();
         stage_rooms(&mut rf, &mut more, &work, &seed).unwrap();
         let paths: BS<&str> = more.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, BS::from([ROOMS[2].logic, ROOMS[2].files[0], ROOMS[3].logic, ROOMS[3].files[0]]));
+        assert_eq!(paths, modules(&ROOMS[2]).unwrap().into_iter().chain(modules(&ROOMS[3]).unwrap()).chain([ROOMS[2].files[0], ROOMS[3].files[0]]).collect::<BS<&str>>());
+        assert!(paths.contains("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb"));
     }
 
     #[test]
@@ -912,7 +913,7 @@ mod tests {
         out
     }
 
-    const OPEN: [(u64, &str); 2] = [(16625183292448018016, "Well basement: its only way out"), (6357240931969779658, "GTG slopes room: the way back to room 1")];
+    const OPEN: [(u64, &str); 2] = [(16625183292448018016, "Well basement: left open by the first version"), (6357240931969779658, "GTG slopes room: the way back to room 1")];
     const NEAR: f32 = 4.0;
 
     fn unheld(rf: &mut Romfs, r: &Room, after: &Byml, edits: &BM<String, Vec<u8>>, open: &[u64]) -> Vec<u64> {
@@ -977,7 +978,8 @@ mod tests {
     fn every_doorway_a_gone_counter_held_is_locked_by_the_open_flag_or_left_open_on_purpose() {
         let Some(root) = root() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let open: Vec<u64> = OPEN.iter().map(|o| o.0).collect();
+        let open_first: Vec<u64> = OPEN.iter().map(|o| o.0).collect();
+        let open: Vec<u64> = vec![OPEN[1].0];
         let mut now: Vec<u64> = Vec::new();
         let mut first: Vec<u64> = Vec::new();
         let mut first_claimed: Vec<u64> = Vec::new();
@@ -985,7 +987,7 @@ mod tests {
             let (y, ed): (Byml, BM<String, Vec<u8>>) = this_version(&mut rf, r);
             now.extend(unheld(&mut rf, r, &y, &ed, &open));
             let (y1, ed1): (Byml, BM<String, Vec<u8>>) = first_version(&mut rf, r);
-            first.extend(unheld(&mut rf, r, &y1, &ed1, &open));
+            first.extend(unheld(&mut rf, r, &y1, &ed1, &open_first));
             first_claimed.extend(unheld(&mut rf, r, &y1, &ed1, &[]));
         }
         println!("unheld doorways: this version {now:?}, first version {first:?}, first version against its own claim (no door left open) {first_claimed:?}");
@@ -994,6 +996,7 @@ mod tests {
         let ice: u64 = 9589276576518015200;
         assert_eq!(first.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice]), "the first version left the GTG door onward and the Ice Cavern gate unheld");
         assert_eq!(first_claimed.iter().copied().collect::<BS<u64>>(), BS::from([gtg, ice, OPEN[0].0, OPEN[1].0]), "and the Well basement door, which its doc said stayed shut");
+        assert!(!now.contains(&OPEN[0].0));
     }
 
     #[test]
@@ -1219,17 +1222,26 @@ mod tests {
     }
 
     #[test]
-    fn the_well_basement_side_of_its_shutter_is_left_open_on_purpose() {
+    fn the_well_basement_side_of_its_shutter_is_locked_by_the_open_flag_and_the_corridor_side_keeps_its_lock() {
         let Some(root) = root() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let r: &Room = room("Well").unwrap();
-        assert_eq!(*hold(r).unwrap(), Hold::Game);
-        let path: &str = "Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb";
-        let a: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
+        let Hold::Lock(m, input, _) = hold(r).unwrap() else { panic!("the Well basement door is a lock") };
+        assert_eq!((*m, *input), ("Logic/BottomOfTheWell_Level_Room_10_Prefab_cb30.logic.module.ainb", "LockMinusZ"));
+        let raw: Vec<u8> = rf.read(m).unwrap();
+        let old: Ainb = Ainb::parse(&raw).unwrap();
+        let [d0] = old.find_els(SHUTTER)[..] else { panic!("one shutter set") };
+        let src_old: i16 = src_of(&old, d0, BOOL, "LockMinusZ");
+        println!("Well LockMinusZ in the game's module: src {src_old}, so locked from the basement side: {}", src_old != -1);
+        assert_eq!(src_old, -1);
+        assert_eq!(old.input(BOOL, old.find_in(d0, BOOL, "LockMinusZ").unwrap()).unwrap().val, vec![0, 0, 0, 0]);
+        let a: Ainb = Ainb::parse(&module_bytes(&raw, r, m).unwrap()).unwrap();
         let [d] = a.find_els(SHUTTER)[..] else { panic!("one shutter set") };
-        assert_eq!(src_of(&a, d, BOOL, "LockMinusZ"), -1);
-        assert_eq!(a.input(BOOL, a.find_in(d, BOOL, "LockMinusZ").unwrap()).unwrap().val, vec![0, 0, 0, 0]);
-        assert!(is_not(&a, src_of(&a, d, BOOL, "LockPlusZ") as usize, r.cut[0]));
+        let minus: i16 = src_of(&a, d, BOOL, "LockMinusZ");
+        let plus: i16 = src_of(&a, d, BOOL, "LockPlusZ");
+        assert!(minus >= 0 && is_not(&a, minus as usize, r.cut[0]), "LockMinusZ reads NOT the flag");
+        assert!(is_not(&a, plus as usize, r.cut[0]), "the corridor side keeps NOT the flag");
+        assert_eq!(a.input(BOOL, a.find_in(d, BOOL, "LockMinusZ").unwrap()).unwrap().plug, FALSE_OUT);
         let y: Byml = map_of(&mut rf, r);
         let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         let door: &Node = actors.iter().find(|x| hash_of(x) == Some(6524865327852541260)).unwrap();
@@ -1243,7 +1255,6 @@ mod tests {
         assert!(near.contains(&("SwitchShutterMinusZ".to_string(), Some(9))), "{near:?}");
         assert!(near.contains(&("SwitchShutterPlusZ".to_string(), Some(10))), "{near:?}");
         assert_eq!(counter_rooms(&y, r), BS::from([9]));
-        assert!(linked(door).unwrap().contains(&16625183292448018016), "in the game the counter at the door is what keeps the basement side shut");
     }
 
     #[test]

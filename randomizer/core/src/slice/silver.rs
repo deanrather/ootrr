@@ -27,8 +27,9 @@ pub const TOKEN: &str = "Obj_RupeeToken_Silver";
 pub const CONTENT: &str = "TBox_Rupee_Green";
 pub const ASK: &str = "EventQueryIsGameDataBool";
 pub const ENTRY: &str = "Success_Silver_";
-pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found only in chests. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door opens from inside at any time, because that door is the only way out of the basement. Only partly tested in the game.";
+pub const NOTE: &str = "Silver rupees are shuffled in the Forest and Light Trials of Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items, found only in chests. Each one is held up with its own Silver Rupee line and no other text, adds no rupee, and counts on a spare saved flag, and the fifth sets the flag that opens the room. The spots where these silver rupees hung hold rupees, and the room's own logic no longer lets its counter set the flag or start the door scene, so picking up the rupees does not open the room and nothing happens on arrival. The counters are removed, except in the Ice Cavern, where the counter is the gate and stays until the fifth item. The slopes room door to the next room in the Gerudo Training Ground stays locked from inside until the fifth item. The Bottom of the Well basement door stays locked from inside until the fifth item as well, and Return with Navi is the way out. Only partly tested in the game.";
 pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, because the 25 Silver Rupee items can only be found in chests and the other chests are already full of items that have nowhere else to go";
+pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, because the Bottom of the Well basement door stays locked from inside until the fifth Silver Rupee item and Return with Navi is the way out";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -138,13 +139,16 @@ pub const ROOMS: [Room; 5] = [
     },
 ];
 
-pub fn mode(s: &Settings, chests: Mode, bad: &mut Vec<String>) -> bool {
+pub fn mode(s: &Settings, chests: Mode, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) -> bool {
     let on: bool = s.flag(SETTING).unwrap_or_else(|e| {
         bad.push(e.to_string());
         false
     });
     if on && chests == Mode::Off {
         bad.push(NEEDS_CHESTS.to_string());
+    }
+    if on && navi == crate::qol::navi_return::Mode::Off {
+        bad.push(NEEDS_NAVI.to_string());
     }
     on
 }
@@ -737,6 +741,16 @@ mod tests {
         let mut s: Settings = with(true);
         s.set("shuffle_chests", Value::s("off")).unwrap();
         assert!(plan(&s).unwrap_err().to_string().contains(NEEDS_CHESTS));
+        let mut s: Settings = with(true);
+        s.set(crate::qol::NAVI, Value::s("off")).unwrap();
+        assert!(plan(&s).unwrap_err().to_string().contains(NEEDS_NAVI));
+        assert!(!s.is_enabled(SETTING));
+        for v in ["dungeons", "everywhere"] {
+            let mut s: Settings = with(true);
+            s.set(crate::qol::NAVI, Value::s(v)).unwrap();
+            assert!(plan(&s).unwrap().silver, "{v}");
+            assert!(s.is_enabled(SETTING), "{v}");
+        }
         // Chests are shuffled by default, which is all the Silver Rupee items need.
         let mut s: Settings = Settings::default();
         s.set(SETTING, Value::Bool(true)).unwrap();
