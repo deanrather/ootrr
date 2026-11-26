@@ -3,7 +3,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashSet as HS};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, idx, push, set_bool, sound, DROP, HOLDER, SET};
+use crate::dungeon_credit::{action_slot, add_int, flag, idx, push, set_bool, sound, DROP, HOLDER, SET};
 use crate::dungeon_grant::{merge, OURS, ROOT_ENTRY};
 use crate::dungeon_text::NAMES;
 use crate::error::{Error as E, Res};
@@ -352,6 +352,15 @@ fn query_slot(f: &mut Flow, actor: u16) -> Res<u16> {
     idx(j)
 }
 
+pub const ADD: &str = "EventTriggerAddOrSubGameDataInt";
+pub const COUNTS: [(&str, &str); 5] = [("Forest", "InsideTheDekuTree"), ("Light", "DodongoCavern"), ("IceBlock", "InsideJabuJabuBelly"), ("Well", "IceCavern"), ("GtgSlopes", "FinalBattleField")];
+pub const COUNT_MEMBER: &str = "SmallKeyTotalNum";
+
+pub fn count_flag(tag: &str) -> Res<String> {
+    let d: &str = COUNTS.iter().find(|c| c.0 == tag).map(|c| c.1).ok_or_else(|| E::Msg(format!("{tag} has no silver rupee count")))?;
+    Ok(flag(d, COUNT_MEMBER))
+}
+
 pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
     let name: String = entry_name(r.tag);
     if f.entries.iter().any(|e| e.name == name) {
@@ -376,7 +385,11 @@ pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
         let next: u16 = if j + 1 < r.solved.len() { solved + j as u16 + 1 } else { give };
         push(f, Ev::Action { next, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
     }
-    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main: first, pad });
+    let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
+    let one: u16 = push(f, Ev::Action { next: first, actor: a, act: add, params: Some(add_int(count_flag(r.tag)?)) })?;
+    let done: &str = r.solved.first().ok_or(E::Format("silver: a room has no solved flag"))?;
+    let count: u16 = push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: first }, Case { val: 1, ev: one }], params: Some(ask(done)) })?;
+    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main: count, pad });
     Ok(())
 }
 
@@ -541,7 +554,7 @@ mod tests {
         }
     }
 
-    fn walk(f: &Flow, entry: &str, st: &mut BS<String>) -> usize {
+    fn walk(f: &Flow, entry: &str, st: &mut BS<String>, added: &mut Vec<String>) -> usize {
         let mut i: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
         let mut gave: usize = 0;
         let mut steps: usize = 0;
@@ -556,7 +569,10 @@ mod tests {
                 }
                 Ev::Action { next, actor, act, params } => {
                     let a: &Actor = &f.actors[*actor as usize];
-                    if a.name == HOLDER {
+                    if a.name == HOLDER && a.actions[*act as usize] == ADD {
+                        assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Int(1)));
+                        added.push(name_of(params));
+                    } else if a.name == HOLDER {
                         assert_eq!(a.actions[*act as usize], SET);
                         assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Bool(1)));
                         st.insert(name_of(params));
@@ -588,8 +604,10 @@ mod tests {
             assert_eq!(e.pad, 3);
             assert!(matches!(f.events[e.subs[0] as usize].kind, Ev::Sub { .. }));
             let mut st: BS<String> = BS::new();
+            let mut added: Vec<String> = Vec::new();
             for k in 1..=5 {
-                assert_eq!(walk(&f, &entry_name(r.tag), &mut st), 1, "{} grant {k}", r.tag);
+                assert_eq!(walk(&f, &entry_name(r.tag), &mut st, &mut added), 1, "{} grant {k}", r.tag);
+                assert_eq!(added, vec![count_flag(r.tag).unwrap(); k], "{} grant {k} counts once", r.tag);
                 let spare: usize = r.spare.iter().filter(|s| st.contains(**s)).count();
                 assert_eq!(spare, k.min(4), "{} grant {k}", r.tag);
                 assert!(r.spare[..k.min(4)].iter().all(|s| st.contains(*s)), "{} grant {k} sets the flags in order", r.tag);
@@ -599,7 +617,8 @@ mod tests {
                 assert_eq!(st.len(), spare + if solved { r.solved.len() } else { 0 }, "{} grant {k} writes nothing else", r.tag);
             }
             let before: BS<String> = st.clone();
-            assert_eq!(walk(&f, &entry_name(r.tag), &mut st), 1, "{} a sixth grant still plays the get", r.tag);
+            assert_eq!(walk(&f, &entry_name(r.tag), &mut st, &mut added), 1, "{} a sixth grant still plays the get", r.tag);
+            assert_eq!(added.len(), 5, "{} a sixth grant does not count", r.tag);
             assert_eq!(st, before, "{} a sixth grant changes nothing", r.tag);
             let again: Flow = f.clone();
             edit_flow(&mut f, &BS::from([r.tag])).unwrap();
