@@ -571,6 +571,11 @@ Locked doors with no bars are common in the unmodified game: of the locked sides
 - Room 22 test mods (seed `r22-8`, option on and off) build with no missing loads. The room still gets a red Tektite and a Torch Slug.
 - Not played in the game on the merged code.
 
+### Tests with nightly 52db1a1 merged (27 Nov)
+
+- The merge changed two entries of the shipped room catalogue (`data/enemy_gates.json`): the Gerudo Training Ground Heavy Block Fourth Chest and the Spirit Temple First Mirror Left Chest are new locations in rooms that open when their enemies are beaten. The catalogue was regenerated with `OOTRR_UPDATE_PINS=1`.
+- Not played in the game on the merged code.
+
 ## MR Drafts
 
 ### Initial MR Draft

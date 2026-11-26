@@ -1858,6 +1858,7 @@
       "chests": [
         "Gerudo Training Ground Heavy Block Fifth Chest",
         "Gerudo Training Ground Heavy Block First Chest",
+        "Gerudo Training Ground Heavy Block Fourth Chest",
         "Gerudo Training Ground Heavy Block Second Chest",
         "Gerudo Training Ground Heavy Block Third Chest"
       ],
@@ -4077,6 +4078,7 @@
         "PushAirWall_DoorFront"
       ],
       "chests": [
+        "Spirit Temple First Mirror Left Chest",
         "Spirit Temple First Mirror Right Chest"
       ],
       "foes": [
