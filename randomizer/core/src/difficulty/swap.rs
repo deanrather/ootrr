@@ -3,6 +3,7 @@ use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
 use crate::byml::{Byml, Node};
+use crate::difficulty::ambush::{vec3, yaw_of};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
@@ -34,6 +35,8 @@ pub const KEEP: &[(&str, &str)] = &[
 ];
 pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy_Amos"];
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
+pub const MOUNT_FLAT: f32 = 0.5;
+pub const CEILING_DROP: f32 = 1.5;
 pub const COUNTER: &str = "Obj_EnemyCounter";
 pub const COUNTED_REACH: f32 = 30.0;
 pub const BOSS: &str = "Enemy_DungeonBoss";
@@ -236,6 +239,39 @@ pub fn spread(opts: &[&'static Kind], here: Option<&Map<String, u32>>, rng: &mut
     opts[opts.len() - 1]
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mount {
+    Wall,
+    Ceiling,
+    Open,
+}
+
+pub fn up_of(r: [f32; 3]) -> [f32; 3] {
+    let (sx, cx): (f32, f32) = r[0].sin_cos();
+    let (sy, cy): (f32, f32) = r[1].sin_cos();
+    let (sz, cz): (f32, f32) = r[2].sin_cos();
+    [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy]
+}
+
+pub fn perch(a: &Node, from: &Kind, to: &Kind) -> Option<(Mount, f32)> {
+    if !horde::percher(from.gyaml) || horde::percher(to.gyaml) {
+        return None;
+    }
+    let r: [f32; 3] = vec3(a, "Rotate")?;
+    let u: [f32; 3] = up_of(r);
+    let yaw: f32 = yaw_of(r).unwrap_or(0.0);
+    Some(if u[1] < -MOUNT_FLAT {
+        let (sx, cx): (f32, f32) = r[0].sin_cos();
+        let (sy, cy): (f32, f32) = r[1].sin_cos();
+        let (sz, cz): (f32, f32) = r[2].sin_cos();
+        (Mount::Ceiling, (cx * sy * cz + sx * sz).atan2(cx * cy))
+    } else if u[1] > MOUNT_FLAT {
+        (Mount::Open, yaw)
+    } else {
+        (Mount::Wall, u[0].atan2(u[2]))
+    })
+}
+
 pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeon: bool) -> Node {
     let mut n: Node = a.clone();
     n.set("Gyaml", Node::Str(to.gyaml.to_string()));
@@ -249,7 +285,15 @@ pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dunge
     } else {
         n.set("Dynamic", Node::Map(d));
     }
-    let up: f32 = lift_of(to, dungeon) - lift_of(from, dungeon);
+    let mount: Option<(Mount, f32)> = perch(a, from, to);
+    if let Some((_, yaw)) = mount {
+        n.set("Rotate", Node::Arr(vec![Node::F32(0.0), Node::F32(yaw), Node::F32(0.0)]));
+    }
+    let up: f32 = match mount {
+        Some((Mount::Ceiling, _)) => -lift_of(to, dungeon).max(CEILING_DROP),
+        Some(_) => 0.0,
+        None => lift_of(to, dungeon) - lift_of(from, dungeon),
+    };
     if let Some(p) = pos(a)
         && up != 0.0
     {
@@ -441,6 +485,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::{FRAC_PI_2, PI};
 
     fn foe(g: &str, h: u64, p: [f32; 3], room: Option<i32>, dynamic: Vec<(&str, Node)>) -> Node {
         let mut d: Vec<(String, Node)> = dynamic.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
@@ -568,6 +613,103 @@ mod tests {
         assert!((280..=360).contains(&sw.len()), "{}", sw.len());
         let (out, none): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), 0, "a");
         assert!(none.is_empty() && out == list);
+    }
+
+    fn tilted(g: &str, h: u64, p: [f32; 3], r: [f32; 3], room: Option<i32>) -> Node {
+        let mut n: Node = foe(g, h, p, room, Vec::new());
+        n.set("Rotate", Node::Arr(r.iter().map(|v| Node::F32(*v)).collect()));
+        n
+    }
+
+    fn turn(n: &Node) -> [f32; 3] {
+        vec3(n, "Rotate").unwrap()
+    }
+
+    fn kind_of(g: &str) -> &'static Kind {
+        horde::kind(g).unwrap()
+    }
+
+    #[test]
+    fn a_wall_keese_becomes_an_upright_bubble_facing_away_from_the_wall() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0001, [10.0, 20.0, 30.0], [-FRAC_PI_2, 0.0, PI], Some(3));
+        let n: Node = swapped(&a, kind_of("Enemy_Keese"), kind_of("Enemy_Bubble_Red"), &[], true);
+        let r: [f32; 3] = turn(&n);
+        assert!(r[0] == 0.0 && r[2] == 0.0, "{r:?}");
+        assert!(r[1].sin().abs() < 1e-3 && (r[1].cos() + 1.0).abs() < 1e-3, "{r:?}");
+        assert_eq!(pos(&n), pos(&a));
+        let e: Node = tilted("Enemy_Keese", 0x7_0000_0002, [10.0, 20.0, 30.0], [FRAC_PI_2, 0.0, 0.0], None);
+        let m: Node = swapped(&e, kind_of("Enemy_Keese"), kind_of("Enemy_Poe"), &[], false);
+        let q: [f32; 3] = turn(&m);
+        assert!(q[0] == 0.0 && q[2] == 0.0 && q[1].sin().abs() < 1e-3 && (q[1].cos() - 1.0).abs() < 1e-3, "{q:?}");
+        let s: Node = tilted("Enemy_Keese", 0x7_0000_0003, [10.0, 20.0, 30.0], [0.0, 0.0, FRAC_PI_2], None);
+        let o: [f32; 3] = turn(&swapped(&s, kind_of("Enemy_Keese"), kind_of("Enemy_Biri"), &[], false));
+        assert!(o[0] == 0.0 && o[2] == 0.0 && o[1].abs() > FRAC_PI_2 - 1e-3 && o[1].abs() < FRAC_PI_2 + 1e-3, "{o:?}");
+    }
+
+    #[test]
+    fn a_ceiling_keese_keeps_its_yaw_and_hangs_the_new_kinds_lift_below_the_ceiling() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0004, [10.0, 20.0, 30.0], [PI, 0.4, 0.0], Some(1));
+        let to: &Kind = kind_of("Enemy_Bubble_Red");
+        let n: Node = swapped(&a, kind_of("Enemy_Keese"), to, &[], true);
+        let r: [f32; 3] = turn(&n);
+        assert!(r[0] == 0.0 && r[2] == 0.0, "{r:?}");
+        assert!((r[1] - (0.4 - PI)).abs() < 1e-3, "{r:?}");
+        assert!(pos(&n).unwrap()[1] < 20.0 && (pos(&n).unwrap()[1] - (20.0 - lift_of(to, true).max(CEILING_DROP))).abs() < 1e-4);
+        let u: Node = tilted("Enemy_Keese", 0x7_0000_0009, [10.0, 20.0, 30.0], [PI, 0.4, PI], Some(1));
+        let q: [f32; 3] = turn(&swapped(&u, kind_of("Enemy_Keese"), to, &[], true));
+        assert!(q[0] == 0.0 && q[2] == 0.0 && (q[1] - (PI - 0.4)).abs() < 1e-3, "{q:?}");
+    }
+
+    #[test]
+    fn a_ceiling_keese_that_becomes_a_poe_does_not_sit_on_the_ceiling() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_000a, [10.0, 20.0, 30.0], [PI, 0.0, 0.0], Some(1));
+        let to: &Kind = kind_of("Enemy_Poe");
+        assert!(lift_of(to, true) < CEILING_DROP);
+        let y: f32 = pos(&swapped(&a, kind_of("Enemy_Keese"), to, &[], true)).unwrap()[1];
+        assert!((y - (20.0 - CEILING_DROP)).abs() < 1e-4, "{y}");
+    }
+
+    #[test]
+    fn a_wall_keese_is_not_lowered_by_the_hover_difference() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0005, [10.0, 20.0, 30.0], [-FRAC_PI_2, 0.0, PI], Some(3));
+        let from: &Kind = kind_of("Enemy_Keese");
+        let to: &Kind = kind_of("Enemy_Bubble_Red");
+        assert!(lift_of(to, true) < lift_of(from, true));
+        assert_eq!(pos(&swapped(&a, from, to, &[], true)).unwrap()[1], 20.0);
+    }
+
+    #[test]
+    fn rotation_stays_for_a_non_percher_and_for_a_percher_to_a_percher() {
+        let r: [f32; 3] = [-FRAC_PI_2, 0.0, PI];
+        let p: Node = tilted("Enemy_Poe", 0x7_0000_0006, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&p, kind_of("Enemy_Poe"), kind_of("Enemy_Bubble_Red"), &[], false)), r);
+        let k: Node = tilted("Enemy_Keese", 0x7_0000_0007, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&k, kind_of("Enemy_Keese"), kind_of("Enemy_Keese_Ice"), &[], false)), r);
+        let f: Node = tilted("Enemy_Keese_Fire", 0x7_0000_0008, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&f, kind_of("Enemy_Keese_Fire"), kind_of("Enemy_Keese"), &[], false)), r);
+    }
+
+    #[test]
+    fn no_kind_swapped_from_a_keese_is_tilted_on_any_seed() {
+        let rots: [[f32; 3]; 5] = [[-FRAC_PI_2, 0.0, PI], [FRAC_PI_2, 0.0, 0.0], [0.0, 0.7, FRAC_PI_2], [PI, 1.1, 0.0], [0.0, 0.3, 0.0]];
+        let list: Vec<Node> = (0..60u64).map(|i| tilted("Enemy_Keese", 0x6_0000_0000 + (i << 8), [i as f32 * 3.0, 3.5, 0.0], rots[(i % 5) as usize], Some(2))).collect();
+        let mut away: usize = 0;
+        for i in 0..30 {
+            let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), 100, &format!("perch-{i}"));
+            for (a, b) in list.iter().zip(out.iter()) {
+                let Some(s) = sw.iter().find(|s| Some(s.0) == hash_of(a)) else {
+                    continue;
+                };
+                if horde::percher(&s.2) {
+                    assert_eq!(turn(a), turn(b));
+                    continue;
+                }
+                away += 1;
+                let r: [f32; 3] = turn(b);
+                assert!(r[0] == 0.0 && r[2] == 0.0, "{} from {:?}: {r:?}", s.2, turn(a));
+            }
+        }
+        assert!(away >= 200, "{away}");
     }
 
     const P: [f32; 3] = [100.0, 10.0, 100.0];
@@ -795,7 +937,12 @@ mod tests {
                 }
                 assert!(!horde::percher(kq.gyaml) || horde::percher(kp.gyaml), "{map}: a {} became a {}", kp.gyaml, kq.gyaml);
                 assert_eq!(room(p), room(q));
-                assert_eq!(p.get("Rotate"), q.get("Rotate"));
+                if horde::percher(kp.gyaml) && !horde::percher(kq.gyaml) {
+                    let r: [f32; 3] = vec3(q, "Rotate").unwrap_or([0.0; 3]);
+                    assert!(r[0] == 0.0 && r[2] == 0.0, "{map}: {} became a tilted {}: {r:?}", kp.gyaml, kq.gyaml);
+                } else {
+                    assert_eq!(p.get("Rotate"), q.get("Rotate"));
+                }
                 let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
                 assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0);
                 if let Some(Node::Map(d)) = q.get("Dynamic") {

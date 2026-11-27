@@ -14,6 +14,7 @@ pub const LOCK_KEY: &str = "IsDisableSaveAndWarp";
 pub const LOCK_REACH: f32 = 30.0;
 pub const LAVA: &str = "Lava";
 pub const FLOOR_BAND: f32 = 1.0;
+pub const PERCH_DROP: f32 = 6.0;
 pub const BIG_CLEAR: f32 = 4.0;
 pub const LIKE_LIKE: &str = "Enemy_LikeLike";
 pub const TUNIC_MAPS: &[&str] = &["FireTemple", "DeathMountainCrater", "InsideGanonCastle", "GerudoTrainingGround", "WaterTemple"];
@@ -122,6 +123,14 @@ impl Site<'_> {
         self.bigs.iter().chain(placed.iter()).any(|b| flat(*b, p) < horde::BIG_GAP)
     }
 
+    pub fn wall_floor(&self, a: &Node, p: [f32; 3], from: &Kind, to: &Kind, dungeon: bool) -> Option<f32> {
+        if !matches!(swap::perch(a, from, to), Some((swap::Mount::Wall, _))) {
+            return None;
+        }
+        let g: &Ground = self.ground?;
+        g.floor_near(p[0], p[1], p[2], FLOOR_BAND, PERCH_DROP).map(|(y, _)| y + lift_of(to, dungeon))
+    }
+
     pub fn fit(&self, a: &Node, from: &Kind, to: &Kind, dungeon: bool, placed: &[[f32; 3]]) -> Option<Fit> {
         let p: [f32; 3] = pos(a)?;
         let grow: bool = horde::big(to.gyaml) && !horde::big(from.gyaml);
@@ -129,7 +138,7 @@ impl Site<'_> {
             return None;
         }
         if from.class == to.class {
-            return Some(Fit { y: None, big: grow });
+            return Some(Fit { y: self.wall_floor(a, p, from, to, dungeon), big: grow });
         }
         if self.calm(p) {
             return None;
@@ -305,6 +314,34 @@ mod tests {
         }
         let classes: Set<String> = kinds.iter().map(|k| format!("{:?}", horde::kind(k).unwrap().class)).collect();
         assert!(classes.len() >= 3, "{kinds:?}");
+    }
+
+    #[test]
+    fn a_wall_keese_that_becomes_another_flier_stands_on_the_floor_beneath_it() {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let g: Ground = floor();
+        let list: Vec<Node> = (0..12u64)
+            .map(|i| {
+                let mut n: Node = foe("Enemy_Keese", 0x9_0000_0000 + (i << 8), [i as f32 * 30.0, 1.0, 0.0], Some(3), Vec::new());
+                n.set("Rotate", Node::Arr(vec![Node::F32(-FRAC_PI_2), Node::F32(0.0), Node::F32(PI)]));
+                n
+            })
+            .collect();
+        let mut away: usize = 0;
+        for seed in ["a", "b", "c", "d"] {
+            let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), seed);
+            for (h, _, to) in &sw {
+                let n: &Node = out.iter().find(|a| hash_of(a) == Some(*h)).unwrap();
+                if horde::percher(to) {
+                    continue;
+                }
+                away += 1;
+                let k: &Kind = horde::kind(to).unwrap();
+                assert!((pos(n).unwrap()[1] - lift_of(k, true)).abs() < 1e-3, "{to} at {}", pos(n).unwrap()[1]);
+                assert_eq!(n.get("Rotate").and_then(|r| r.as_arr()).map(|r| r.len()), Some(3));
+            }
+        }
+        assert!(away >= 10, "{away}");
     }
 
     #[test]
