@@ -98,6 +98,10 @@ pub const GAMES: &[Game] = &[
         ("Talk_08", "Truly a magnificent dive!|Come here, and you shall have %1, just as promised."),
         ("Talk_14", "I was awaiting your return!|The world beneath the water is dangerous, and it is not to be taken lightly.|If you wish to earn %1, then show me what you're made of!"),
         ("Talk_57", "But I should be quite able to reward you with %1!"),
+        ("Talk_16", "I was waiting for you!|Yes, last time it had to be canceled due to unavoidable circumstances...|But I was hoping I'd see you again!|If you wish to earn %1, then show me what you can do!"),
+        ("Talk_18", "What?!|It's true that danger should be avoided when it is unsafe to engage.|Still, if you do wish to earn %1, I'll be here!"),
+        ("Talk_21", "Understood. I'll be here whenever you feel prepared to try once more.|When you return, you may try again to earn %1!"),
+        ("Talk_64", "Oh? Are you ready at last? Good!|Working to earn %1 is a stellar way to broaden one's horizons!|Are you prepared to take on my challenge?"),
         ("Talk_39", "Fail as many times as you need, and try as many as you want! Failing is the only way one learns to succeed!|You're sure to accomplish the feat!"),
         ("Talk_49", "Most impressive!|You wish to reach for greater depths, eh? Fantastic!|Allow me to plan some special training for you!"),
         ("Talk_69", "I knew you would return!|Anyone with my experience as a teacher would be able to see the thirst for knowledge that only I am able to quench.|I have prepared a new training regimen already!"),
@@ -111,6 +115,7 @@ pub const GAMES: &[Game] = &[
     Game { file: GORON, slots: &[slot(GORON_AT, "Bomb Bag")], lines: &[("Talk_06", "Aha! It's you! The kid who stopped me in the perfect spot.|I gave ya %1, didn't I?{5.1} I sure hope it's useful. That'd make me happy.")] },
     Game { file: FIRE_SAGE, slots: &[slot(GORON_GROWN, "Goron Tunic")], lines: &[("Talk_0028_2", "I'll give you %1, so please go save my dad and the others!")] },
     Game { file: DARUNIA_SON, slots: &[slot(GORON_GROWN, "Goron Tunic")], lines: &[
+        ("Talk_0003", "Just be ready for the heat, then go get the evil dragon and rescue everyone!"),
         ("Talk_0027", "Don't forget %1 I gave you, and go get the evil dragon!"),
         ("Talk_0028", "The dragon is deep in the Fire Temple, so be ready for the heat and go get it!"),
         ("Talk_0029", "Go deep into the Fire Temple and get the evil dragon!"),
@@ -128,6 +133,7 @@ pub const GAMES: &[Game] = &[
         ("Talk_03", "To save him, we'll probably need {0.3:0000}100{0.3:ffff} tokens, so put %1 to good use!"),
         ("Talk_10", "Now you're all set!"),
         ("Talk_08", "I'm sure you'll put it to good use!"),
+        ("Talk_09", "Now go and save the rest of my family!"),
         ("Talk_11", "Oh, nice! You got %1!{5.1} Want me to tell you about it?"),
         ("Talk_14", "He gave you %1, right?{5.1} I was going to tell you about it..."),
     ] },
@@ -347,7 +353,7 @@ mod tests {
 
     #[test]
     fn zora_diving_game() {
-        check(DIVING_AT, DIVING, &["Talk_67", "Talk_08", "Talk_14", "Talk_57", "Talk_39", "Talk_49", "Talk_69"], &["this scale", "silver scale", "dive deep", "as deep as"], &["Talk_67", "Talk_08", "Talk_14", "Talk_57"]);
+        check(DIVING_AT, DIVING, &["Talk_67", "Talk_08", "Talk_14", "Talk_57", "Talk_16", "Talk_18", "Talk_21", "Talk_64", "Talk_39", "Talk_49", "Talk_69"], &["this scale", "silver scale", "dive deep", "as deep as"], &["Talk_67", "Talk_08", "Talk_14", "Talk_57", "Talk_16", "Talk_18", "Talk_21", "Talk_64"]);
     }
 
     #[test]
@@ -368,7 +374,7 @@ mod tests {
     #[test]
     fn rolling_goron_as_adult() {
         check(GORON_GROWN, FIRE_SAGE, &["Talk_0028_2"], &["goron tunic"], &["Talk_0028_2"]);
-        check(GORON_GROWN, DARUNIA_SON, &["Talk_0027", "Talk_0028", "Talk_0029", "Talk_0030", "Talk_0031", "Talk_0032"], &["goron tunic", "use it", "with that"], &["Talk_0027"]);
+        check(GORON_GROWN, DARUNIA_SON, &["Talk_0003", "Talk_0027", "Talk_0028", "Talk_0029", "Talk_0030", "Talk_0031", "Talk_0032"], &["goron tunic", "use it", "with that"], &["Talk_0027"]);
     }
 
     #[test]
@@ -389,7 +395,7 @@ mod tests {
 
     #[test]
     fn skulltula_house_twenty_tokens() {
-        check(SKULL_20, SKULL_SECOND, &["Talk_01", "Talk_02", "Talk_03", "Talk_08", "Talk_10", "Talk_11", "Talk_14"], &["echo gem", "useful anymore", "cinch"], &["Talk_02", "Talk_03", "Talk_11", "Talk_14"]);
+        check(SKULL_20, SKULL_SECOND, &["Talk_01", "Talk_02", "Talk_03", "Talk_08", "Talk_09", "Talk_10", "Talk_11", "Talk_14"], &["echo gem", "useful anymore", "cinch", "with it"], &["Talk_02", "Talk_03", "Talk_11", "Talk_14"]);
     }
 
     #[test]
@@ -411,6 +417,6 @@ mod tests {
     #[test]
     fn every_game_has_a_test_of_its_own_lines() {
         let all: usize = GAMES.iter().map(|g| g.lines.len()).sum();
-        assert_eq!(all, 68);
+        assert_eq!(all, 74);
     }
 }

@@ -34,8 +34,8 @@ struct Prize {
 }
 
 const PRIZES: [Prize; 3] = [
-    Prize { file: TALON, location: "LLR Talons Chickens", keep: Some("Bottle with Milk"), keys: &["Talk_29", "Talk_28", "Talk_30"] },
-    Prize { file: DAMPE, location: "Graveyard Dampe Race Hookshot Chest", keep: Some("Progressive Hookshot"), keys: &["Talk_14", "Talk_15", "Talk_16", "Talk_17", "Talk_03", "Talk_55", "Talk_10"] },
+    Prize { file: TALON, location: "LLR Talons Chickens", keep: Some("Bottle with Milk"), keys: &["Talk_29", "Talk_09_2", "Talk_28", "Talk_30"] },
+    Prize { file: DAMPE, location: "Graveyard Dampe Race Hookshot Chest", keep: Some("Progressive Hookshot"), keys: &["Talk_14", "Talk_15", "Talk_16", "Talk_17", "Talk_22", "Talk_03", "Talk_55", "Talk_10", "Talk_58"] },
     Prize { file: DAMPE, location: "Graveyard Dampe Race High Rupee Chest", keep: None, keys: &["Talk_42", "Talk_49"] },
 ];
 
@@ -114,13 +114,16 @@ fn lines(old: &[Tok], file: &str, key: &str, phrase: &str) -> Res<Vec<Tok>> {
     let prefix: String = msbt::to_markup(&lead);
     let item: String = named(phrase);
     let body: String = match (file, key) {
-        (TALON, "Talk_29") => format!("{}{phrase}!", msbt::to_markup(&before_milk(old)[lead.len()..])),
+        (TALON, "Talk_29") => format!("{}{phrase}!|After your first win, it's Lon Lon milk!", msbt::to_markup(&before_milk(old)[lead.len()..])),
+        (TALON, "Talk_09_2") => format!("It's {item}!{{5.1}} Cheers."),
         (TALON, "Talk_28") => "That's the best prize I've got.{5.0} Come on back for another game anytime!".to_string(),
         (TALON, "Talk_30") => format!("I'm so confident in the quality of this prize,{{5.0}} I'm handing over {phrase} to anyone who wins!"),
         (DAMPE, "Talk_14") => "It's a real beauty...".to_string(),
         (DAMPE, "Talk_15") => "one of a kind...".to_string(),
         (DAMPE, "Talk_16") => "and WHOOSH! What a find!".to_string(),
         (DAMPE, "Talk_17") => format!("It's {item}.|I dug it up around here, so it's mine now.|It's Ol' Dampé's finest treasure!|So? You up for the challenge?"),
+        (DAMPE, "Talk_22") => "What, you really don't want my treasure?|I dug it up around here myself, yanno!|Come on back if ya change your mind.".to_string(),
+        (DAMPE, "Talk_58") => "The exit's at the end of this room.|If ya got a Hookshot, there's a target up there ya can grab.|Aim there and shoot!".to_string(),
         (DAMPE, "Talk_03") => format!("You did it, bucko!|Keepin' up with me is no small feat.|Heh heh heh! As promised, I'll be givin' ya my pride and joy.|It's {item}!"),
         (DAMPE, "Talk_55") => "I don't really have much use for it, so have at it.|Bein' a ghost an' all, what would I do with it?".to_string(),
         (DAMPE, "Talk_10") => format!("Somethin' the matter?|That treasure chest holds {item}.|Never mind me. Just take it and go."),
@@ -238,11 +241,13 @@ mod tests {
     }
 
     #[test]
-    fn the_milk_promise_keeps_its_voice_and_drops_the_milk() {
+    fn the_milk_promise_names_the_first_prize_and_keeps_the_milk_for_later_wins() {
         let old: Vec<Tok> = msbt::from_markup(MILK).unwrap();
         let out: String = msbt::to_markup(&lines(&old, TALON, "Talk_29", "a Piece of Heart").unwrap()).replace('\n', " ");
         assert!(out.starts_with("{3.0:000000}"), "{out}");
-        assert!(out.contains("a Piece of Heart!") && !out.contains("milk"), "{out}");
+        let (first, later): (&str, &str) = out.split_once(crate::npc_hints::PAGE).unwrap();
+        assert!(first.contains("a Piece of Heart!") && !first.contains("milk"), "{out}");
+        assert!(later.contains("After your first win, it's Lon Lon milk!"), "{out}");
         assert!(lines(&old, TALON, "Talk_01", "x").is_err());
         assert!(promise(&old, "x").is_err());
     }
@@ -352,6 +357,38 @@ mod tests {
     }
 
     #[test]
+    fn dampe_race_keeps_the_ammo_guard_of_the_first_chest() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let path: &str = crate::special::SPOTS[0].flow;
+        let raw: Vec<u8> = rf.read_zs(path).unwrap();
+        let chest: u64 = crate::special::DAMPE_HOOK;
+        let family: String = crate::progressive::guard_family("Item_BombBundle_Small");
+        let guard: String = crate::special::target(Some(&family), crate::progressive::Size::Big);
+        let guarded: Vec<u8> = crate::special::edit_raw(path, &raw, &[(chest, family)], &[], &[chest]).unwrap();
+        for one_race in [false, true] {
+            let mut b: Bf = Bf::parse(&guarded).unwrap();
+            if one_race {
+                crate::qol::dampe_race::patch(&mut b).unwrap();
+            }
+            patch_race(&mut b).unwrap();
+            assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b);
+            let f: &Flow = &b.flows[0];
+            let wrap: usize = f.events.iter().position(|e| e.name == format!("OOTRR_Wrap_{chest}")).unwrap();
+            assert_eq!(f.events[wrap].kind.params().and_then(|c| c.get(crate::special::PARAM)), Some(&Val::Str(guard.clone())));
+            let crate::special::Hook::Clone { switch, name }: crate::special::Hook = crate::special::SPOTS[0].hook else { panic!("hook") };
+            assert_eq!(f.events[switch].name, name);
+            let Kind::Switch { cases, .. } = &f.events[switch].kind else { panic!("{name}") };
+            assert_eq!(cases.iter().find(|c| c.val == 0).map(|c| usize::from(c.ev)), Some(wrap));
+            for l in STATES {
+                let (first, second, said): (bool, bool, Vec<String>) = pitch(f, l);
+                assert_eq!((first, second), (!l.won, l.won), "won {} carries {} {said:?}", l.won, l.carries);
+            }
+        }
+    }
+
+    #[test]
     fn dampe_race_has_no_other_check_that_reads_the_hookshot() {
         let Some(mut rf) = romfs() else {
             return;
@@ -389,8 +426,17 @@ mod tests {
                     }
                     let new: String = markup(&out, file, key);
                     println!("LINE {file} {key}: {}", new.replace('\n', " / "));
-                    let low: String = new.to_lowercase();
-                    assert!(!low.contains("milk") && !low.contains("hookshot") && !low.contains("heart-shaped"), "{l} {key} {new}");
+                    let still_true: &str = match (file, key) {
+                        (TALON, "Talk_29") => "after your first win, it's lon lon milk",
+                        (DAMPE, "Talk_58") => "if ya got a hookshot",
+                        _ => "",
+                    };
+                    let mut low: String = new.replace('\n', " ").to_lowercase();
+                    if !still_true.is_empty() {
+                        assert!(low.contains(still_true), "{l} {key} {new}");
+                        low = low.replace(still_true, "");
+                    }
+                    assert!(!low.contains("milk") && !low.contains("hookshot") && !low.contains("sheikah") && !low.contains("heart-shaped"), "{l} {key} {new}");
                     let ours: &str = new.rfind(THINK).filter(|_| matches!(key, "Talk_42" | "Talk_49") && file == DAMPE).map_or(new.as_str(), |i| &new[i..]);
                     assert!(fits(ours), "{l} {key} {new}");
                     if key == "Talk_03" {
@@ -401,9 +447,126 @@ mod tests {
             for k in ["Talk_17", "Talk_03", "Talk_10", "Talk_42", "Talk_49"] {
                 assert!(markup(&out, DAMPE, k).replace('\n', " ").contains(item), "{l} {k}");
             }
-            for k in ["Talk_29", "Talk_30"] {
+            for k in ["Talk_29", "Talk_09_2", "Talk_30"] {
                 assert!(markup(&out, TALON, k).replace('\n', " ").contains(item), "{l} {k}");
             }
+            seen += 1;
+        }
+        assert!(seen > 0);
+    }
+
+    const OLD: [(&str, &[&str]); 22] = [
+        ("Npc_Hylia_067_Shop_Child", &["bombchu", "bombchus", "bomb bag", "bag", "bombs", "heart"]),
+        ("Npc_Hylia_019_Shop_Child", &["seed", "seeds", "bag"]),
+        ("Npc_Hylia_019_Shop_Adult", &["quiver", "arrows", "bow"]),
+        ("Npc_Hylia_022_Shop_Child", &["heart"]),
+        ("Npc_Gerudo_008", &["heart", "quiver", "arrows"]),
+        ("MiniGame_Fishing", &["heart", "gold", "golden", "scale"]),
+        ("MiniGame_FrogTenors", &["heart"]),
+        ("MiniGame_Diving", &["scale", "scales", "silver", "dive deep", "deep", "underwater", "one of these"]),
+        ("Npc_Hylia_048_BottleShop", &["bottle", "catching poes"]),
+        ("Npc_Hylia_049_Child", &["bottle", "handle it with care"]),
+        ("Npc_Goron_006_Child", &["bomb bag", "bag", "bombs"]),
+        ("SageOfFire", &["tunic", "heat"]),
+        ("Npc_Goron_DaruniaJr_Adult", &["tunic", "tunics", "heat"]),
+        ("Npc_Hylia_Dampe_001", &["shiny", "rock", "heart"]),
+        ("Npc_Hylia_029", &["wallet", "rupees", "buy"]),
+        ("Npc_Hylia_028", &["echo", "gem", "equip", "with it", "use it"]),
+        ("Npc_Hylia_027", &["wallet", "rupees", "money", "finance", "shopping"]),
+        ("Npc_Hylia_026", &["bombchu", "bombchus", "use it", "use them", "hang of them"]),
+        ("Npc_Gerudo_009", &["ice arrows", "arrows", "heirloom"]),
+        ("Npc_Gerudo_004", &["ice arrows", "arrows", "treasure"]),
+        ("Npc_Hylia_Talon_Child", &["milk", "bottle", "bottles"]),
+        ("Npc_Hylia_Dampe_002", &["hookshot", "longshot", "sheikah", "grab", "latch", "whoosh", "heart", "stone", "shiny", "one of a kind"]),
+    ];
+
+    const LEFT: &[(&str, &[&str], &str)] = &[
+        ("Npc_Hylia_067_Shop_Child", &["0009", "Talk_02", "Talk_13", "Talk_23", "Talk_43", "Talk_45", "Talk_46", "Talk_71"], "the game itself: Bombchus are what Link bowls with"),
+        ("Npc_Hylia_067_Shop_Child", &["Talk_61", "Talk_62", "Talk_64", "Talk_66"], "the closed alley has no Bombchus to bowl with"),
+        ("Npc_Hylia_019_Shop_Child", &["Talk_14", "Talk_45", "Talk_46", "Talk_50"], "the seeds lent for the game"),
+        ("Npc_Hylia_019_Shop_Adult", &["Talk_06", "Talk_07", "Talk_14", "Talk_16"], "the arrows lent for the game"),
+        ("Npc_Hylia_019_Shop_Adult", &["Talk_70", "Talk_71"], "the game needs a bow"),
+        ("Npc_Hylia_022_Shop_Child", &["Talk_50"], "a figure of speech"),
+        ("Npc_Gerudo_008", &["Talk_15", "Talk_50", "Talk_51", "Talk_93"], "the arrows lent for the game"),
+        ("MiniGame_Diving", &["Talk_03", "Talk_15", "Talk_62"], "the scales thrown in the water to be picked up"),
+        ("MiniGame_Diving", &["Talk_25"], "praise for Link's swimming"),
+        ("MiniGame_Diving", &["Talk_30_2"], "a remark at the hand over that names no item, a known limit"),
+        ("Npc_Hylia_049_Child", &["Talk_28"], "a remark at the hand over that names no item, a known limit"),
+        ("Npc_Goron_006_Child", &["Talk_05"], "never said: the randomizer removes the bomb bag refusal"),
+        ("Npc_Goron_006_Child", &["Talk_16"], "praise for stopping him with bombs"),
+        ("Npc_Goron_DaruniaJr_Adult", &["0002", "Talk_0006"], "Link asks what a Goron Tunic is and is told, no tunic is promised"),
+        ("Npc_Hylia_Dampe_001", &["Mask_09", "Talk_06", "Talk_07", "Talk_25", "Talk_35", "Talk_49", "Talk_76", "Talk_83"], "the tour's name"),
+        ("Npc_Hylia_Dampe_001", &["Talk_23", "Talk_52", "Mask_06"], "an ordinary rock"),
+        ("Npc_Hylia_Dampe_001", &["OcarinaMelodySpiritRequiem_00"], "about a song"),
+        ("Npc_Hylia_029", &["GlassTruth", "Mask_01", "Mask_02", "Mask_03", "Mask_04", "Mask_05", "Mask_06", "Mask_07", "Mask_08", "Mask_10", "Mask_101", "Mask_102", "Mask_103"], "about buying masks and goggles, not about the reward"),
+        ("Npc_Hylia_027", &["0000", "Talk_03"], "the money lesson, which is offered whatever the reward is"),
+        ("Npc_Hylia_027", &["Talk_11", "Mask_05"], "about shopping once the curse is broken"),
+        ("Npc_Gerudo_009", &["Talk_11"], "the ice arrows he says are his own, as in Talk_09"),
+        ("Npc_Gerudo_004", &["Talk_16", "Mask_17"], "the treasure of the Gerudo, which names no item"),
+        ("Npc_Hylia_Talon_Child", &["0003", "Talk_12", "Talk_57"], "buying milk, which gives milk"),
+        ("Npc_Hylia_Talon_Child", &["Talk_11", "Talk_56"], "a later win, which gives milk"),
+        ("Npc_Hylia_Talon_Child", &["Talk_54", "Talk_55", "Talk_58"], "said once the first prize is won, when the milk needs an empty bottle"),
+        ("Npc_Hylia_Dampe_002", &["Talk_00", "Talk_35"], "the old tour's name and a figure of speech"),
+        ("Npc_Hylia_Dampe_002", &["Talk_05"], "true as written: it speaks of the Hookshot only as long as Link has one"),
+        ("Npc_Hylia_Dampe_002", &["Talk_06"], "said only while a Hookshot or Longshot is carried"),
+    ];
+
+    fn spoken(raw: &str) -> String {
+        let mut out: String = String::new();
+        let mut code: bool = false;
+        for c in raw.replace(crate::npc_hints::PAGE, " ").chars() {
+            match c {
+                '{' => code = true,
+                '}' => code = false,
+                _ if code => {}
+                _ if c.is_alphanumeric() || c == '\'' => out.extend(c.to_lowercase()),
+                _ => out.push(' '),
+            }
+        }
+        format!(" {} ", out.split_whitespace().collect::<Vec<&str>>().join(" "))
+    }
+
+    #[test]
+    fn no_line_left_alone_still_speaks_of_the_old_prize() {
+        let ours: BTreeSet<(String, &str)> = prize_games::GAMES
+            .iter()
+            .flat_map(|g| g.lines.iter().map(|(k, _)| (g.file.to_string(), *k)))
+            .chain(PRIZES.iter().flat_map(|p| p.keys.iter().map(|k| (p.file.to_string(), *k))))
+            .collect();
+        let path = |f: &str| format!("EventFlowMsg/{f}.msbt");
+        let files: BTreeSet<String> = ours.iter().map(|(f, _)| f.clone()).collect();
+        assert_eq!(files, OLD.iter().map(|(f, _)| path(f)).collect::<BTreeSet<String>>());
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let mut seen: usize = 0;
+        for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
+            let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&l).unwrap()).unwrap();
+            let mut unlisted: Vec<String> = Vec::new();
+            let mut used: BTreeSet<(&str, &str)> = BTreeSet::new();
+            for (file, words) in OLD {
+                let m: Msbt = msbt::parse(&sarc::get(&es, &path(file)).unwrap().data).unwrap();
+                for (key, _) in m.names() {
+                    if ours.contains(&(path(file), key)) {
+                        continue;
+                    }
+                    let text: String = spoken(&msbt::to_markup(&m.text(key).unwrap()));
+                    let hits: Vec<&&str> = words.iter().filter(|w| text.contains(&format!(" {w} "))).collect();
+                    if hits.is_empty() {
+                        continue;
+                    }
+                    match LEFT.iter().find(|(f, keys, _)| *f == file && keys.contains(&key)) {
+                        Some((_, keys, why)) => {
+                            println!("LEFT {file} {key} {hits:?} {why}");
+                            used.extend(keys.iter().filter(|k| **k == key).map(|k| (file, *k)));
+                        }
+                        None => unlisted.push(format!("{file} {key} {hits:?} {text}")),
+                    }
+                }
+            }
+            assert!(unlisted.is_empty(), "{l}: rewrite these or allow them with a reason\n{}", unlisted.join("\n"));
+            let listed: usize = LEFT.iter().map(|(_, keys, _)| keys.len()).sum();
+            assert_eq!(used.len(), listed, "{l}: an allowed line no longer matches {used:?}");
             seen += 1;
         }
         assert!(seen > 0);
