@@ -312,6 +312,17 @@ pub fn wall_out(yaw: f32) -> [f32; 2] {
     [yaw.sin() * WALL_OUT, yaw.cos() * WALL_OUT]
 }
 
+pub fn place(a: &Node, n: &mut Node, y: Option<f32>, pushed: bool) {
+    let (Some(p), Some(q)) = (pos(a), pos(n)) else {
+        return;
+    };
+    let (x, z): (f32, f32) = if pushed { (q[0], q[2]) } else { (p[0], p[2]) };
+    let h: f32 = y.unwrap_or(q[1]);
+    if [x, h, z] != q {
+        n.set("Translate", Node::Arr(vec![Node::F32(x), Node::F32(h), Node::F32(z)]));
+    }
+}
+
 fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[2] - b[2])
 }
@@ -394,7 +405,9 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        *a = swapped(a, k, to, s, g.dungeon);
+        let mut new: Node = swapped(a, k, to, s, g.dungeon);
+        place(a, &mut new, None, false);
+        *a = new;
         out.push((h, n, to.gyaml.to_string()));
     }
     out
@@ -699,6 +712,20 @@ mod tests {
     }
 
     #[test]
+    fn same_ground_has_no_floor_data_so_a_wall_keese_stays_on_its_wall_spot() {
+        let list: Vec<Node> = (0..40u64).map(|i| tilted("Enemy_Keese", 0x6_1000_0000 + (i << 8), [i as f32 * 3.0, 3.5, 30.0], [-FRAC_PI_2, 0.0, PI], Some(2))).collect();
+        let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), 100, "wall-ground");
+        let mut away: usize = 0;
+        for (a, b) in list.iter().zip(out.iter()) {
+            if sw.iter().any(|s| Some(s.0) == hash_of(a) && !horde::percher(&s.2)) {
+                away += 1;
+            }
+            assert_eq!(pos(a).map(|p| [p[0], p[2]]), pos(b).map(|p| [p[0], p[2]]));
+        }
+        assert!(away >= 10, "{away}");
+    }
+
+    #[test]
     fn a_wall_keese_is_not_lowered_by_the_hover_difference() {
         let a: Node = tilted("Enemy_Keese", 0x7_0000_0005, [10.0, 20.0, 30.0], [-FRAC_PI_2, 0.0, PI], Some(3));
         let from: &Kind = kind_of("Enemy_Keese");
@@ -974,8 +1001,7 @@ mod tests {
                     assert_eq!(p.get("Rotate"), q.get("Rotate"));
                 }
                 let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
-                let slide: f32 = if horde::percher(kp.gyaml) && !horde::percher(kq.gyaml) { WALL_OUT + 1e-3 } else { 0.0 };
-                assert!((pp[0] - pq[0]).hypot(pp[2] - pq[2]) <= slide && (pp[1] - pq[1]).abs() <= 7.0);
+                assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0);
                 if let Some(Node::Map(d)) = q.get("Dynamic") {
                     assert!(d.iter().all(|e| !e.0.contains("Event") && !e.0.contains("GameData") && !e.0.contains("Drop__DropActor")));
                 }

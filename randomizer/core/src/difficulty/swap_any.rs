@@ -222,9 +222,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
         let mut new: Node = swap::swapped(a, k, to, sh, g.dungeon);
-        if let (Some(y), Some(p)) = (fit.y, pos(&new)) {
-            new.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(y), Node::F32(p[2])]));
-        }
+        swap::place(a, &mut new, fit.y, fit.y.is_some());
         if fit.big
             && let Some(p) = pos(a)
         {
@@ -742,6 +740,22 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_keese_with_no_floor_at_the_pushed_spot_stays_on_its_wall_spot() {
+        let verts: Vec<[f32; 3]> = vec![[-500.0, 0.0, -500.0], [500.0, 0.0, -500.0], [500.0, 0.0, 20.0], [-500.0, 0.0, 20.0]];
+        let g: Ground = Ground::build(&[Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }]);
+        let list: Vec<Node> = (0..40u64).map(|i| tilted("Enemy_Keese", 0x7_3000_0000 + (i << 8), [10.0 + 6.0 * i as f32, 1.0, 30.0], WALL_KEESE)).collect();
+        let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), "wall-pit");
+        let mut away: usize = 0;
+        for (a, b) in list.iter().zip(out.iter()) {
+            if sw.iter().any(|s| Some(s.0) == hash_of(a) && !horde::percher(&s.2)) {
+                away += 1;
+            }
+            assert_eq!(pos(a).map(|p| [p[0], p[2]]), pos(b).map(|p| [p[0], p[2]]));
+        }
+        assert!(away >= 10, "{away}");
+    }
+
+    #[test]
     fn only_a_wall_keese_is_pushed_out() {
         let from: &Kind = horde::kind("Enemy_Keese").unwrap();
         let to: &Kind = horde::kind("Enemy_Bubble_Red").unwrap();
@@ -770,6 +784,7 @@ mod tests {
         let from: &Kind = horde::kind("Enemy_Keese").unwrap();
         let to: &Kind = horde::kind("Enemy_Bubble_Red").unwrap();
         let (mut all, mut before, mut after): (usize, usize, usize) = (0, 0, 0);
+        let (mut moved, mut stayed): (usize, usize) = (0, 0);
         for (map, acts) in &m.acts {
             let Some(g) = crate::difficulty::ground::load(&mut rf, map).unwrap() else {
                 continue;
@@ -783,9 +798,21 @@ mod tests {
                 let reach = |at: [f32; 3]| g.floor_near(at[0], p[1], at[2], 1.0, 8.0).is_some_and(|(y, _)| g.clear([at[0], y, at[2]]) >= MESH_CLEAR);
                 before += usize::from(reach(p));
                 after += usize::from(reach(q));
+                let s: Site = site(acts, Some(&g));
+                let y: Option<f32> = s.wall_floor(a, p, from, to, true);
+                let mut placed: Node = n.clone();
+                swap::place(a, &mut placed, y, y.is_some());
+                let r: [f32; 3] = pos(&placed).unwrap();
+                if y.is_some() {
+                    moved += 1;
+                    assert!(g.floor_near(r[0], r[1], r[2], 1.0, 8.0).is_some(), "{map}: moved onto no floor {r:?}");
+                } else {
+                    stayed += 1;
+                    assert!(r[0] == p[0] && r[2] == p[2], "{map}: {p:?} -> {r:?}");
+                }
             }
         }
-        println!("wall Keese {all}: over the walk mesh with clearance {MESH_CLEAR} before the push {before}, after {after}");
-        assert!(all >= 36 && before == 0 && after >= 25, "{all} {before} {after}");
+        println!("wall Keese {all}: over the walk mesh with clearance {MESH_CLEAR} before the push {before}, after {after}; with a floor at the pushed spot {moved} move, {stayed} stay");
+        assert!(all >= 36 && before == 0 && after >= 25 && moved >= after && moved + stayed == all, "{all} {before} {after} {moved} {stayed}");
     }
 }

@@ -35,9 +35,7 @@ pub fn rekind(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeo
         d.sort_by(|x, y| x.0.cmp(&y.0));
         n.set("Dynamic", Node::Map(d));
     }
-    if let (Some(y), Some(p)) = (fit.y, pos(a)) {
-        n.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(y), Node::F32(p[2])]));
-    }
+    swap::place(a, &mut n, fit.y, false);
     n
 }
 
@@ -136,6 +134,18 @@ mod tests {
         let keys: Vec<&str> = dy.iter().map(|e| e.0.as_str()).collect();
         assert_eq!(keys, vec!["DeathGameDataFlag", ROOM, "New"]);
         assert_eq!(pos(&n), Some([1.0, 3.5, 3.0]));
+    }
+
+    #[test]
+    fn a_wall_keese_in_a_kill_room_keeps_its_spot_and_takes_the_fit_height() {
+        let r: Vec<Node> = [-std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI].iter().map(|v| Node::F32(*v)).collect();
+        let a: Node = Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(9)), ("Rotate".to_string(), Node::Arr(r)), ("Translate".to_string(), Node::Arr(vec![Node::F32(10.0), Node::F32(5.0), Node::F32(30.0)]))]);
+        let from: Kind = gate_scan::source("Enemy_Keese").unwrap();
+        let to: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let n: Node = rekind(&a, &from, to, &[], true, Fit { y: Some(3.5), big: false });
+        assert_eq!(pos(&n), Some([10.0, 3.5, 30.0]));
+        let m: Node = rekind(&a, &from, to, &[], true, Fit { y: None, big: false });
+        assert_eq!(pos(&m), Some([10.0, 5.0, 30.0]));
     }
 
     #[test]
