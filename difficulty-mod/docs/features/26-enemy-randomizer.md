@@ -288,7 +288,7 @@ From the investigation working notes (not in the repo); probes built with the te
 | Generic nodes only (grotto chests and others) | 21 | unchanged (not reviewed) |
 | Other (Poe sisters, Wallmaster's own node, enemies not in the module) | 6 | unchanged |
 
-36 of the 91 have at least one chest joined to a logic location by its hash (43 chests); 17 are in a room with a locking door. The doors a gate opens are logic exits with no link to the game files: those are only mapped for the 7 open gates. **Covered: 7 of 91 gates. The other 84 keep their enemies.**
+36 of the 91 have at least one chest joined to a logic location by its hash (45 chests); 17 are in a room with a locking door. The doors a gate opens are logic exits with no link to the game files: those are only mapped for the 7 open gates. **Covered: 7 of 91 gates. The other 84 keep their enemies.**
 
 The dungeons a child reaches first have nothing to open: the Deku Tree's only kill gate is the web room (a Skulltula on a typed node and two wall Skulltulas, which never change), and Dodongo's Cavern's are the two Lizalfos fights and the boss (minibosses and a boss). The first child gate is Jabu-Jabu room 9.
 
