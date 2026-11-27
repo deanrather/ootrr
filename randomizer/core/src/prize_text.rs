@@ -117,7 +117,7 @@ fn lines(old: &[Tok], file: &str, key: &str, phrase: &str) -> Res<Vec<Tok>> {
         (TALON, "Talk_29") => format!("{}{phrase}!|After your first win, it's Lon Lon milk!", msbt::to_markup(&before_milk(old)[lead.len()..])),
         (TALON, "Talk_09_2") => format!("It's {item}!{{5.1}} Cheers."),
         (TALON, "Talk_28") => "That's the best prize I've got.{5.0} Come on back for another game anytime!".to_string(),
-        (TALON, "Talk_30") => format!("I'm so confident in the quality of this prize,{{5.0}} I'm handing over {phrase} to anyone who wins!"),
+        (TALON, "Talk_30") => format!("I'm so confident in the quality of this prize,{{5.0}} I'm handing over {phrase} to every first-time winner!"),
         (DAMPE, "Talk_14") => "It's a real beauty...".to_string(),
         (DAMPE, "Talk_15") => "one of a kind...".to_string(),
         (DAMPE, "Talk_16") => "and WHOOSH! What a find!".to_string(),
@@ -450,6 +450,7 @@ mod tests {
             for k in ["Talk_29", "Talk_09_2", "Talk_30"] {
                 assert!(markup(&out, TALON, k).replace('\n', " ").contains(item), "{l} {k}");
             }
+            assert!(markup(&out, TALON, "Talk_30").replace('\n', " ").contains("first-time winner"), "{l}");
             seen += 1;
         }
         assert!(seen > 0);
