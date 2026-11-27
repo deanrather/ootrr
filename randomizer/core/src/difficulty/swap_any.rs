@@ -124,11 +124,12 @@ impl Site<'_> {
     }
 
     pub fn wall_floor(&self, a: &Node, p: [f32; 3], from: &Kind, to: &Kind, dungeon: bool) -> Option<f32> {
-        if !matches!(swap::perch(a, from, to), Some((swap::Mount::Wall, _))) {
+        let Some((swap::Mount::Wall, yaw)) = swap::perch(a, from, to) else {
             return None;
-        }
+        };
         let g: &Ground = self.ground?;
-        g.floor_near(p[0], p[1], p[2], FLOOR_BAND, PERCH_DROP).map(|(y, _)| y + lift_of(to, dungeon))
+        let out: [f32; 2] = swap::wall_out(yaw);
+        g.floor_near(p[0] + out[0], p[1], p[2] + out[1], FLOOR_BAND, PERCH_DROP).map(|(y, _)| y + lift_of(to, dungeon))
     }
 
     pub fn fit(&self, a: &Node, from: &Kind, to: &Kind, dungeon: bool, placed: &[[f32; 3]]) -> Option<Fit> {
@@ -221,7 +222,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
         let mut new: Node = swap::swapped(a, k, to, sh, g.dungeon);
-        if let (Some(y), Some(p)) = (fit.y, pos(a)) {
+        if let (Some(y), Some(p)) = (fit.y, pos(&new)) {
             new.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(y), Node::F32(p[2])]));
         }
         if fit.big
@@ -591,7 +592,8 @@ mod tests {
                     assert_eq!(gyaml(q), kt.gyaml);
                     assert_eq!(room(p), room(q));
                     let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
-                    assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0, "{map} {:?} -> {:?}", pp, pq);
+                    let slide: f32 = if horde::percher(kf.gyaml) && !horde::percher(kt.gyaml) { swap::WALL_OUT + 1e-3 } else { 0.0 };
+                    assert!((pp[0] - pq[0]).hypot(pp[2] - pq[2]) <= slide && (pp[1] - pq[1]).abs() <= 7.0, "{map} {:?} -> {:?}", pp, pq);
                     if kf.class != kt.class {
                         crossed += 1;
                     }
@@ -665,5 +667,109 @@ mod tests {
         assert!(swap::class(BEAMOS.gyaml).is_none());
         assert_eq!(swap::beat(BEAMOS.gyaml), swap::Beat::More);
         assert_eq!(target("Enemy_Wolfos", true).map(|k| k.gyaml), swap::class("Enemy_Wolfos").map(|k| k.gyaml));
+    }
+
+    fn tilted(g: &str, h: u64, p: [f32; 3], r: [f32; 3]) -> Node {
+        let mut n: Node = foe(g, h, p, Some(3), Vec::new());
+        n.set("Rotate", Node::Arr(r.iter().map(|v| Node::F32(*v)).collect()));
+        n
+    }
+
+    const WALL_KEESE: [f32; 3] = [-std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI];
+
+    #[test]
+    fn a_wall_keeses_replacement_moves_out_from_the_wall_by_the_margin() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0001, [10.0, 1.0, 30.0], WALL_KEESE);
+        let from: &Kind = horde::kind("Enemy_Keese").unwrap();
+        for to in ["Enemy_Bubble_Red", "Enemy_Poe", "Enemy_Biri"] {
+            let p: [f32; 3] = pos(&swap::swapped(&a, from, horde::kind(to).unwrap(), &[], true)).unwrap();
+            assert!((p[0] - 10.0).abs() < 1e-3 && (p[2] - (30.0 - swap::WALL_OUT)).abs() < 1e-3 && p[1] == 1.0 && (30.0 - p[2]) >= 1.0, "{to}: {p:?}");
+        }
+        let b: Node = tilted("Enemy_Keese", 0x7_0000_0002, [10.0, 1.0, 30.0], [0.0, 0.0, std::f32::consts::FRAC_PI_2]);
+        let q: [f32; 3] = pos(&swap::swapped(&b, from, horde::kind("Enemy_Bubble_Red").unwrap(), &[], true)).unwrap();
+        assert!((q[0] - (10.0 - swap::WALL_OUT)).abs() < 1e-3 && (q[2] - 30.0).abs() < 1e-3, "{q:?}");
+    }
+
+    #[test]
+    fn the_new_height_is_read_where_the_replacement_now_stands() {
+        let verts: Vec<[f32; 3]> = vec![[-500.0, 0.0, -500.0], [500.0, 0.0, -500.0], [500.0, 0.0, 29.0], [-500.0, 0.0, 29.0]];
+        let g: Ground = Ground::build(&[Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }]);
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0001, [10.0, 1.0, 30.0], WALL_KEESE);
+        let s: Site = site(std::slice::from_ref(&a), Some(&g));
+        let from: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let to: &Kind = horde::kind("Enemy_Bubble_Red").unwrap();
+        assert!(g.floor_near(10.0, 1.0, 30.0, FLOOR_BAND, PERCH_DROP).is_none());
+        let y: Option<f32> = s.wall_floor(&a, [10.0, 1.0, 30.0], from, to, true);
+        assert!(y.is_some_and(|y| (y - lift_of(to, true)).abs() < 1e-4), "{y:?}");
+    }
+
+    #[test]
+    fn the_any_kind_swap_keeps_the_pushed_out_spot() {
+        let verts: Vec<[f32; 3]> = vec![[-500.0, 0.0, -500.0], [500.0, 0.0, -500.0], [500.0, 0.0, 29.0], [-500.0, 0.0, 29.0]];
+        let g: Ground = Ground::build(&[Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }]);
+        let list: Vec<Node> = (0..40u64).map(|i| tilted("Enemy_Keese", 0x7_2000_0000 + (i << 8), [10.0 + 6.0 * i as f32, 1.0, 30.0], WALL_KEESE)).collect();
+        let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), "wall");
+        let mut away: usize = 0;
+        for (a, b) in list.iter().zip(out.iter()) {
+            let Some(s) = sw.iter().find(|s| Some(s.0) == hash_of(a)) else {
+                continue;
+            };
+            let (p, q): ([f32; 3], [f32; 3]) = (pos(a).unwrap(), pos(b).unwrap());
+            if horde::percher(&s.2) {
+                assert!(p == q, "{}", s.2);
+                continue;
+            }
+            away += 1;
+            assert!((q[0] - p[0]).abs() < 1e-3 && (q[2] - (p[2] - swap::WALL_OUT)).abs() < 1e-3, "{} {q:?}", s.2);
+        }
+        assert!(away >= 10, "{away}");
+    }
+
+    #[test]
+    fn only_a_wall_keese_is_pushed_out() {
+        let from: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let to: &Kind = horde::kind("Enemy_Bubble_Red").unwrap();
+        for (h, rot) in [(1u64, [0.0, 1.0, 0.0]), (2, [std::f32::consts::PI, 0.4, 0.0]), (3, [0.0, 0.3, 0.0])] {
+            let a: Node = tilted("Enemy_Keese", 0x7_1000_0000 + h, [10.0, 20.0, 30.0], rot);
+            let p: [f32; 3] = pos(&swap::swapped(&a, from, to, &[], true)).unwrap();
+            assert!(p[0] == 10.0 && p[2] == 30.0, "{h}: {p:?}");
+        }
+        let b: Node = tilted("Enemy_Poe", 0x7_1000_0010, [10.0, 20.0, 30.0], WALL_KEESE);
+        let w: [f32; 3] = pos(&swap::swapped(&b, horde::kind("Enemy_Poe").unwrap(), to, &[], true)).unwrap();
+        assert!(w[0] == 10.0 && w[2] == 30.0, "{w:?}");
+        let c: Node = tilted("Enemy_Keese", 0x7_1000_0011, [10.0, 20.0, 30.0], WALL_KEESE);
+        assert_eq!(pos(&swap::swapped(&c, from, horde::kind("Enemy_Keese_Ice").unwrap(), &[], true)), pos(&c));
+    }
+
+    const MESH_CLEAR: f32 = 0.43;
+
+    #[test]
+    fn the_wall_keeses_in_the_games_maps_reach_the_walk_mesh_only_once_pushed_out() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let m: crate::difficulty::gate_scan::Maps = crate::difficulty::gate_scan::maps(&mut rf).unwrap();
+        let from: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let to: &Kind = horde::kind("Enemy_Bubble_Red").unwrap();
+        let (mut all, mut before, mut after): (usize, usize, usize) = (0, 0, 0);
+        for (map, acts) in &m.acts {
+            let Some(g) = crate::difficulty::ground::load(&mut rf, map).unwrap() else {
+                continue;
+            };
+            for a in acts.iter().filter(|a| gyaml(a) == from.gyaml && matches!(swap::perch(a, from, to), Some((swap::Mount::Wall, _)))) {
+                let n: Node = swap::swapped(a, from, to, &[], true);
+                let (Some(p), Some(q)) = (pos(a), pos(&n)) else {
+                    continue;
+                };
+                all += 1;
+                let reach = |at: [f32; 3]| g.floor_near(at[0], p[1], at[2], 1.0, 8.0).is_some_and(|(y, _)| g.clear([at[0], y, at[2]]) >= MESH_CLEAR);
+                before += usize::from(reach(p));
+                after += usize::from(reach(q));
+            }
+        }
+        println!("wall Keese {all}: over the walk mesh with clearance {MESH_CLEAR} before the push {before}, after {after}");
+        assert!(all >= 36 && before == 0 && after >= 25, "{all} {before} {after}");
     }
 }

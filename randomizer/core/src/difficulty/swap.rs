@@ -37,6 +37,7 @@ pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MOUNT_FLAT: f32 = 0.5;
 pub const CEILING_DROP: f32 = 1.5;
+pub const WALL_OUT: f32 = 1.5;
 pub const COUNTER: &str = "Obj_EnemyCounter";
 pub const COUNTED_REACH: f32 = 30.0;
 pub const BOSS: &str = "Enemy_DungeonBoss";
@@ -294,12 +295,20 @@ pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dunge
         Some(_) => 0.0,
         None => lift_of(to, dungeon) - lift_of(from, dungeon),
     };
+    let out: [f32; 2] = match mount {
+        Some((Mount::Wall, yaw)) => wall_out(yaw),
+        _ => [0.0, 0.0],
+    };
     if let Some(p) = pos(a)
-        && up != 0.0
+        && (up != 0.0 || out != [0.0, 0.0])
     {
-        n.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(p[1] + up), Node::F32(p[2])]));
+        n.set("Translate", Node::Arr(vec![Node::F32(p[0] + out[0]), Node::F32(p[1] + up), Node::F32(p[2] + out[1])]));
     }
     n
+}
+
+pub fn wall_out(yaw: f32) -> [f32; 2] {
+    [yaw.sin() * WALL_OUT, yaw.cos() * WALL_OUT]
 }
 
 fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -636,7 +645,8 @@ mod tests {
         let r: [f32; 3] = turn(&n);
         assert!(r[0] == 0.0 && r[2] == 0.0, "{r:?}");
         assert!(r[1].sin().abs() < 1e-3 && (r[1].cos() + 1.0).abs() < 1e-3, "{r:?}");
-        assert_eq!(pos(&n), pos(&a));
+        let (pa, pn): ([f32; 3], [f32; 3]) = (pos(&a).unwrap(), pos(&n).unwrap());
+        assert!((pn[0] - pa[0]).abs() < 1e-3 && (pn[1] - pa[1]).abs() < 1e-3 && ((pa[2] - pn[2]) - WALL_OUT).abs() < 1e-3, "{pa:?} {pn:?}");
         let e: Node = tilted("Enemy_Keese", 0x7_0000_0002, [10.0, 20.0, 30.0], [FRAC_PI_2, 0.0, 0.0], None);
         let m: Node = swapped(&e, kind_of("Enemy_Keese"), kind_of("Enemy_Poe"), &[], false);
         let q: [f32; 3] = turn(&m);
@@ -676,6 +686,7 @@ mod tests {
         let to: &Kind = kind_of("Enemy_Bubble_Red");
         assert!(lift_of(to, true) < lift_of(from, true));
         assert_eq!(pos(&swapped(&a, from, to, &[], true)).unwrap()[1], 20.0);
+        assert_eq!(pos(&swapped(&a, from, to, &[], true)).unwrap()[0], 10.0);
     }
 
     #[test]
@@ -944,7 +955,8 @@ mod tests {
                     assert_eq!(p.get("Rotate"), q.get("Rotate"));
                 }
                 let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
-                assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0);
+                let slide: f32 = if horde::percher(kp.gyaml) && !horde::percher(kq.gyaml) { WALL_OUT + 1e-3 } else { 0.0 };
+                assert!((pp[0] - pq[0]).hypot(pp[2] - pq[2]) <= slide && (pp[1] - pq[1]).abs() <= 7.0);
                 if let Some(Node::Map(d)) = q.get("Dynamic") {
                     assert!(d.iter().all(|e| !e.0.contains("Event") && !e.0.contains("GameData") && !e.0.contains("Drop__DropActor")));
                 }
