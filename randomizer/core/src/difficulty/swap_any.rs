@@ -174,7 +174,7 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
     pool.kinds()
         .into_iter()
         .filter_map(|o| target(o, wide))
-        .filter(|o| o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
+        .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
         .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
         .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
@@ -292,6 +292,22 @@ mod tests {
 
     fn row(g: &str, n: u64, room: Option<i32>, y: f32) -> Vec<Node> {
         (0..n).map(|i| foe(g, 0x9_0000_0000 + (i << 8), [i as f32 * 30.0, y, 0.0], room, Vec::new())).collect()
+    }
+
+    #[test]
+    fn no_enemy_becomes_a_red_bubble_in_any_kind_mode() {
+        let g: Ground = floor();
+        let mut moved: usize = 0;
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            for from in ["Enemy_Wolfos", "Enemy_Keese", "Enemy_Poe", "Enemy_Bubble_Red"] {
+                let mut list: Vec<Node> = row(from, 12, Some(3), if from == "Enemy_Wolfos" { 0.0 } else { 3.5 });
+                list.push(foe("Enemy_Bubble_Red", 0x8_0000_0100, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]));
+                let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &list, Some(&g), seed);
+                moved += sw.len();
+                assert!(sw.iter().all(|s| s.2 != "Enemy_Bubble_Red"), "{from} {sw:?}");
+            }
+        }
+        assert!(moved > 0);
     }
 
     #[test]

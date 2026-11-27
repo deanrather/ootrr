@@ -50,6 +50,7 @@ pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
+pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 
@@ -209,7 +210,7 @@ pub fn loose(pool: BTreeMap<&'static str, Vec<(String, Node)>>) -> BTreeMap<&'st
 }
 
 pub fn options(map: &str, k: &Kind, pool: &Pool, g: &Guard, blade: bool) -> Vec<&'static Kind> {
-    pool.kinds().into_iter().filter_map(class).filter(|o| o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || beat(o.gyaml) == Beat::Blade)).collect()
+    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || beat(o.gyaml) == Beat::Blade)).collect()
 }
 
 pub fn spot(a: &Node, dungeon: bool) -> i64 {
@@ -616,6 +617,24 @@ mod tests {
     }
 
     #[test]
+    fn no_enemy_becomes_a_red_bubble_but_a_red_bubble_can_still_change() {
+        let mut elsewhere: Vec<Node> = others();
+        elsewhere.push(foe("Enemy_Bubble_Red", 0x8_0000_0100, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]));
+        let mut offered: usize = 0;
+        let mut left: usize = 0;
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &many(12, "Enemy_Keese", Some(3), 3.5), &elsewhere, 100, seed);
+            offered += sw.len();
+            assert!(sw.iter().all(|s| s.2 != "Enemy_Bubble_Red"), "{sw:?}");
+            let own: Vec<Node> = many(12, "Enemy_Bubble_Red", Some(3), 3.5);
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &own, &elsewhere, 100, seed);
+            left += sw.len();
+            assert!(sw.iter().all(|s| s.2 != "Enemy_Bubble_Red"), "{sw:?}");
+        }
+        assert!(offered > 0 && left > 0, "{offered} {left}");
+    }
+
+    #[test]
     fn about_four_in_five_free_enemies_change() {
         let list: Vec<Node> = many(400, "Enemy_Keese", Some(2), 3.5);
         let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), SHARE, "a");
@@ -731,7 +750,7 @@ mod tests {
             foe("Enemy_Dodongo", 0x1_0000_0002, [120.0, 10.0, 100.0], None, Vec::new()),
             foe("Enemy_Floormaster", 0x1_0000_0003, [140.0, 10.0, 100.0], None, vec![("Wake", Node::I32(2))]),
             foe("Enemy_Keese", 0x1_0000_0004, [100.0, 13.5, 120.0], None, Vec::new()),
-            foe("Enemy_Bubble_Red", 0x1_0000_0005, [100.0, 11.5, 140.0], None, Vec::new()),
+            foe("Enemy_Bubble_Green", 0x1_0000_0005, [100.0, 11.5, 140.0], None, Vec::new()),
             foe("Enemy_Octorok", 0x1_0000_0006, [100.0, 0.0, 160.0], None, Vec::new()),
             foe("Enemy_Skulltula_Gold", 0x1_0000_0007, [100.0, 10.0, 180.0], None, Vec::new()),
         ]
@@ -753,7 +772,7 @@ mod tests {
         assert_eq!(gyaml(&out[6]), "Enemy_Skulltula_Gold");
         assert_eq!(out[6], field()[6]);
         let flier: &Node = &out[3];
-        assert_eq!(gyaml(flier), "Enemy_Bubble_Red");
+        assert_eq!(gyaml(flier), "Enemy_Bubble_Green");
         assert!((pos(flier).unwrap()[1] - (13.5 - 3.5 + 1.5)).abs() < 0.001);
         for a in &out[..3] {
             match gyaml(a) {

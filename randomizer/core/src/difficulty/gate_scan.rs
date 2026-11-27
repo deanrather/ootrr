@@ -114,6 +114,7 @@ impl Place<'_> {
         let ok: bool = !family
             && !barred
             && horde::wanted(self.map)
+            && !swap::NO_TARGET.contains(&to.gyaml)
             && !swap::kept(self.map, to.gyaml)
             && self.allowed(to)
             && swap::fits(self.map, &walk, g)
@@ -318,7 +319,7 @@ mod tests {
             assert!(!g.foes.is_empty() && !g.drives.is_empty(), "{}", g.id);
             for f in &g.foes {
                 for o in &f.options {
-                    assert!(gate_kills::pool().contains(&o.as_str()) && !g.boss, "{} {o}", g.id);
+                    assert!(gate_kills::pool().contains(&o.as_str()) && !g.boss && !swap::NO_TARGET.contains(&o.as_str()), "{} {o}", g.id);
                     assert!(rf.root.join("Pack/Actor").join(format!("{o}.pack.zs")).is_file(), "{o}");
                 }
             }
