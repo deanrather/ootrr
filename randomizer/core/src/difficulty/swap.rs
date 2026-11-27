@@ -31,6 +31,7 @@ pub const KEEP: &[(&str, &str)] = &[
     ("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle"),
     ("LostWood", "Enemy_SkullKid"),
     ("IceCavern", "Enemy_TorchSlug"),
+    ("IceCavern", "Enemy_Dodongo"),
 ];
 pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy_Amos"];
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];

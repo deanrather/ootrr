@@ -103,7 +103,7 @@ pub const KEPT_ROOMS: &[(&str, &str)] = &[
     ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too"),
 ];
 
-pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data"), ("IceCavern/", "Enemy_TorchSlug", "a Torch Slug in Ice Cavern room 1 lost 2 to 6 of its 8 life within seconds of Link arriving (5 of 5 loads, 27 Nov), then ran from him and attacked only after relighting; the game's own slug in the Fire Temple is never hurt and rushes at once")];
+pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data"), ("IceCavern/", "Enemy_TorchSlug", "a Torch Slug in Ice Cavern room 1 lost 2 to 6 of its 8 life within seconds of Link arriving (5 of 5 loads, 27 Nov), then ran from him and attacked only after relighting; the game's own slug in the Fire Temple is never hurt and rushes at once"), ("IceCavern/", "Enemy_Dodongo", "a Dodongo placed in the first Ice Cavern room was never created in the game (3 reads, 28 Nov), while a Wolfos and a silver Iron Knuckle in the same slot were; the room opened without it, so the seed only loses that enemy")];
 
 pub fn banned(gate: &str, gyaml: &str) -> bool {
     BANNED.iter().any(|b| gate.starts_with(b.0) && gyaml == b.1)
@@ -176,6 +176,15 @@ mod tests {
         assert!(!banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Wolfos"));
         assert!(!banned("FireTemple/FireTemple_Level_Room_05", "Enemy_TorchSlug"));
         assert!(swap::kept("IceCavern_Level_Room_01", "Enemy_TorchSlug") && !swap::kept("FireTemple", "Enemy_TorchSlug"));
+    }
+
+    #[test]
+    fn the_ice_cavern_bans_the_dodongo_and_only_there() {
+        assert!(banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Dodongo"));
+        assert!(banned("IceCavern/IceCavern_Level_Room_04_Prefab_2b51", "Enemy_Dodongo"));
+        assert!(!banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Dinolfos"));
+        assert!(!banned("DodongoCavern/DodongoCavern_Room_01", "Enemy_Dodongo"));
+        assert!(swap::kept("IceCavern_Level_Room_01", "Enemy_Dodongo") && !swap::kept("FireTemple", "Enemy_Dodongo"));
     }
 
     #[test]

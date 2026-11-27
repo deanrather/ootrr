@@ -2287,7 +2287,6 @@
             "Enemy_ReDead",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
-            "Enemy_Dodongo",
             "Enemy_BabyDodongo",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
@@ -2317,7 +2316,6 @@
             "Enemy_ReDead",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
-            "Enemy_Dodongo",
             "Enemy_BabyDodongo",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
@@ -2354,7 +2352,6 @@
           "counted": true,
           "node": "ActorLogicSimpleActor",
           "options": [
-            "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
