@@ -46,7 +46,7 @@ pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
-pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit"];
+pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -552,9 +552,13 @@ mod tests {
         let mut p: BTreeMap<&'static str, Vec<(String, Node)>> = BTreeMap::new();
         p.insert("Enemy_ReDead", vec![("Enemy_Redead_IsBottomOfTheWell".to_string(), Node::Bool(true)), ("Fierce".to_string(), Node::Bool(true))]);
         p.insert("Enemy_Bubble_Red", vec![("ApperMinHeightLimit".to_string(), Node::F32(2.0)), ("BubbleBase_UseCustomPerceptionRangeName".to_string(), Node::Str("x".to_string()))]);
+        p.insert("Enemy_Tektite_Red", vec![("Tektite_CustomTerritoryName".to_string(), Node::Str("HyruleField_NearKakariko".to_string())), ("Fierce".to_string(), Node::Bool(true))]);
+        p.insert("Enemy_Dodongo", vec![("Dodongo_CustomTerritoryName".to_string(), Node::Str("HyruleField_NearKakariko".to_string()))]);
         let l: BTreeMap<&'static str, Vec<(String, Node)>> = loose(p);
         assert_eq!(l["Enemy_ReDead"], vec![("Fierce".to_string(), Node::Bool(true))]);
         assert!(l["Enemy_Bubble_Red"].is_empty());
+        assert_eq!(l["Enemy_Tektite_Red"], vec![("Fierce".to_string(), Node::Bool(true))]);
+        assert!(l.values().all(|s| s.iter().all(|e| !e.0.contains("Territory"))));
     }
 
     #[test]
