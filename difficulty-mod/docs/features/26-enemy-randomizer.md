@@ -576,6 +576,13 @@ Locked doors with no bars are common in the unmodified game: of the locked sides
 - The merge changed two entries of the shipped room catalogue (`data/enemy_gates.json`): the Gerudo Training Ground Heavy Block Fourth Chest and the Spirit Temple First Mirror Left Chest are new locations in rooms that open when their enemies are beaten. The catalogue was regenerated with `OOTRR_UPDATE_PINS=1`.
 - Not played in the game on the merged code.
 
+### Tests with nightly ce63c08 merged (27 Nov)
+
+- The merge (Full Wallets, Ice Traps and Requiem, the Ice crash fix) touched no file of this branch and needed no change. The room catalogue needed no change: the game data folder of nightly is the same as at 52db1a1.
+- `cargo test --workspace --no-fail-fast` with the game files: 2512 passed, 0 failed, 13 ignored.
+- The default build of this branch is byte-identical to the default build of nightly ce63c08 (286 files).
+- Audits: `randomizer` FAIL 0, `difficulty-mod` FAIL 0.
+
 ## MR Drafts
 
 ### Initial MR Draft
@@ -645,3 +652,33 @@ Checked by tests and scripts, not yet played in the game. It builds on the previ
 For details about implementation and testing, see difficulty-mod/docs/features/26-enemy-randomizer.md.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+## Commit message
+
+```
+Enemy randomizer can now change any kind, and kill rooms with logic
+
+The Enemy randomizer (Difficulty > Enemy randomizer) is now a choice of Off, Same ground, Any kind and Any kind, with logic. Off by default. Same ground is what the checkbox did. Any kind also turns walkers into fliers and fliers into walkers where there is floor below. Any kind, with logic also changes the enemies of rooms that stay shut until their enemies are beaten, and the seed's logic asks for what beats the new kinds. Old settings strings, settings files and presets with true or false still load, as Same ground and Off.
+
+## Cause
+
+The checkbox only swapped a kind for another of the same ground class, and every room that waits on its enemies kept the game's own, because a swapped enemy there could leave the room unwinnable or the logic wrong. The Forest Temple Deku Babas the logic counts on for sticks and nuts could be swapped away on adult maps.
+
+## Change
+
+- `difficulty/swap.rs`, `swap_any.rs`: the four values. Any kind reads the walk meshes to place a new class only where it has floor and room, and keeps every enemy in a room with a locking door or an enemy counter, and every enemy something refers to. Deku Babas keep their kind on every map.
+- `difficulty/gate_*.rs`, `data/enemy_gates.json`, `data/enemy_gate_rules.json`: the kill rooms the last value may change, the kinds each may take, the plan per seed and the map edits. Bosses, minibosses with their own scenes and kinds that cannot be beaten or that leave their room are never placed.
+- `difficulty/gate_rewire.rs`, `ainb/retype.rs`: Ganon's Castle room 22 creates its two guards on a node class that only counts the game's Stalfos. A changed guard's node becomes the node class room 20 uses, so the room counts the new kinds and opens.
+- `slice/enemy_rules.rs`, `slice/generate.rs`, `slice/starts.rs`: with the last value only, the logic gets a kill rule on every check and exit a changed room guards. Every other value builds the world as before.
+- `settings/list.rs`, `settings/state.rs`, `settings/presets.rs`: the checkbox becomes a choice with the same number (150) and default. `swap::legacy` maps an old true or false, so default seeds and old settings strings are unchanged.
+- `required.rs`: `Phive/NavMesh` and `Phive/StitchedNavMesh` are unpacked for every build (about 34 MB), so a build from a game package places the same enemies. Default output does not read them.
+- `difficulty/wake.rs`, `horde.rs`: the knight wake edit is added once when both More enemies and the randomizer place a silver Iron Knuckle.
+- `web/assets/js/search.js`: search words for the setting.
+
+## Checked
+
+- `cargo test --workspace` with the game files: 2512 passed, 0 failed, 13 ignored.
+- Default output is byte-identical to the default build of nightly (286 files). Same ground writes what the checkbox wrote over 20 seeds.
+- Every built-in preset, 50 seeds each with the last value: all 250 generate and have a playthrough with the kill rules. 20 seeds of generate, build and flow-loads pass.
+- Scripted in the game, not played by a person: GAME_RESULTS
+```
