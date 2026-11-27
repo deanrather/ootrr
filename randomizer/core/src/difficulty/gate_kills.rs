@@ -103,7 +103,7 @@ pub const KEPT_ROOMS: &[(&str, &str)] = &[
     ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too"),
 ];
 
-pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data")];
+pub const BANNED: &[(&str, &str, &str)] = &[("SpiritTemple/", "Enemy_Stalfos", "Stalfos jump out of the child Spirit Temple clear room (Ship of Harkinian's rule); kept out of every Spirit Temple kill room, since which room is the child one is not in the gate data"), ("IceCavern/", "Enemy_TorchSlug", "a Torch Slug in Ice Cavern room 1 lost 2 to 6 of its 8 life within seconds of Link arriving (5 of 5 loads, 27 Nov), then ran from him and attacked only after relighting; the game's own slug in the Fire Temple is never hurt and rushes at once")];
 
 pub fn banned(gate: &str, gyaml: &str) -> bool {
     BANNED.iter().any(|b| gate.starts_with(b.0) && gyaml == b.1)
@@ -169,6 +169,14 @@ mod tests {
     use crate::difficulty::lottery::{find, Doc, Slot};
     use crate::difficulty::{horde, hurt, swap};
     use crate::murmur::murmur3_32;
+
+    #[test]
+    fn the_ice_cavern_bans_the_torch_slug_and_only_there() {
+        assert!(banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_TorchSlug"));
+        assert!(!banned("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Enemy_Wolfos"));
+        assert!(!banned("FireTemple/FireTemple_Level_Room_05", "Enemy_TorchSlug"));
+        assert!(swap::kept("IceCavern_Level_Room_01", "Enemy_TorchSlug") && !swap::kept("FireTemple", "Enemy_TorchSlug"));
+    }
 
     #[test]
     fn every_kind_that_may_be_placed_is_sword_only_or_needs_items_and_has_one_clean_death() {

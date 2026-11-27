@@ -30,6 +30,7 @@ pub const KEEP: &[(&str, &str)] = &[
     ("WaterTemple", "Enemy_Spike"),
     ("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle"),
     ("LostWood", "Enemy_SkullKid"),
+    ("IceCavern", "Enemy_TorchSlug"),
 ];
 pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy_Amos"];
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
@@ -554,6 +555,27 @@ mod tests {
         let l: BTreeMap<&'static str, Vec<(String, Node)>> = loose(p);
         assert_eq!(l["Enemy_ReDead"], vec![("Fierce".to_string(), Node::Bool(true))]);
         assert!(l["Enemy_Bubble_Red"].is_empty());
+    }
+
+    #[test]
+    fn same_ground_places_no_torch_slug_in_the_ice_cavern_in_100_seeds() {
+        let mut elsewhere: Vec<Node> = others();
+        elsewhere.push(foe("Enemy_TorchSlug", 0x8_0000_0100, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]));
+        let list: Vec<Node> = many(12, "Enemy_ReDead", Some(3), 0.0);
+        let mut ice: usize = 0;
+        let mut placed: usize = 0;
+        let mut forest: usize = 0;
+        for i in 0..100 {
+            let seed: String = format!("slug{i}");
+            let (_, a): (Vec<Node>, Vec<(u64, String, String)>) = run_with("IceCavern_Level_Room_01", &list, &elsewhere, 100, &seed);
+            let (_, b): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &elsewhere, 100, &seed);
+            placed += a.len();
+            ice += a.iter().filter(|s| s.2 == "Enemy_TorchSlug").count();
+            forest += b.iter().filter(|s| s.2 == "Enemy_TorchSlug").count();
+        }
+        println!("Same ground, Torch Slugs in 100 seeds: Ice Cavern {ice} of {placed} placed, Forest Temple {forest}");
+        assert!(forest > 0 && placed > 0);
+        assert_eq!(ice, 0);
     }
 
     #[test]
