@@ -342,30 +342,6 @@ mod tests {
     }
 
     #[test]
-    fn no_torch_slug_is_placed_in_the_ice_cavern_in_200_seeds() {
-        let gates: Vec<Gate> = gate_data::catalog().unwrap();
-        let rules: Vec<Rule> = gate_data::rules().unwrap();
-        let mut seeds: Vec<String> = (0..200).map(|i| format!("seed{i}")).collect();
-        seeds.extend(["er3-4", "att-2", "att-4"].iter().map(|s| s.to_string()));
-        seeds.extend((0..200).map(|i| format!("er3-{i}")));
-        let mut slugs: usize = 0;
-        let mut ice: usize = 0;
-        for s in &seeds {
-            for c in plan_of(&gates, &rules, s, SHARE) {
-                if c.gate.starts_with("IceCavern/") {
-                    ice += 1;
-                    if c.to == "Enemy_TorchSlug" {
-                        slugs += 1;
-                    }
-                }
-            }
-        }
-        println!("{} seeds: {ice} Ice Cavern changes, {slugs} Torch Slugs", seeds.len());
-        assert!(ice > 0);
-        assert_eq!(slugs, 0);
-    }
-
-    #[test]
     fn no_dodongo_is_placed_in_the_ice_cavern_in_400_seeds() {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<Rule> = gate_data::rules().unwrap();
@@ -373,6 +349,7 @@ mod tests {
         seeds.extend(["er3-4", "att-2", "att-4"].iter().map(|s| s.to_string()));
         seeds.extend((0..200).map(|i| format!("er3-{i}")));
         let mut dodongos: usize = 0;
+        let mut slugs: usize = 0;
         let mut ice: usize = 0;
         let mut elsewhere: usize = 0;
         for s in &seeds {
@@ -382,13 +359,16 @@ mod tests {
                     if c.to == "Enemy_Dodongo" {
                         dodongos += 1;
                     }
+                    if c.to == "Enemy_TorchSlug" {
+                        slugs += 1;
+                    }
                 } else if c.to == "Enemy_Dodongo" {
                     elsewhere += 1;
                 }
             }
         }
-        println!("{} seeds: {ice} Ice Cavern changes, {dodongos} Dodongos there, {elsewhere} Dodongos in other kill rooms", seeds.len());
-        assert!(ice > 0 && elsewhere > 0);
+        println!("{} seeds: {ice} Ice Cavern changes, {dodongos} Dodongos and {slugs} Torch Slugs there, {elsewhere} Dodongos in other kill rooms", seeds.len());
+        assert!(ice > 0 && elsewhere > 0 && slugs > 0);
         assert_eq!(dodongos, 0);
     }
 

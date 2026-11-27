@@ -308,25 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn no_torch_slug_comes_to_the_ice_cavern_in_100_seeds() {
-        let g: Ground = floor();
-        let mut ice: usize = 0;
-        let mut forest: usize = 0;
-        let mut placed: usize = 0;
-        for i in 0..100 {
-            let seed: String = format!("slug{i}");
-            let (_, a): (Vec<Node>, Vec<(u64, String, String)>) = run("IceCavern_Level_Room_01", &row("Enemy_Wolfos", 12, Some(3), 0.0), Some(&g), &seed);
-            let (_, b): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_Wolfos", 12, Some(3), 0.0), Some(&g), &seed);
-            placed += a.len();
-            ice += a.iter().filter(|s| s.2 == "Enemy_TorchSlug").count();
-            forest += b.iter().filter(|s| s.2 == "Enemy_TorchSlug").count();
-        }
-        println!("Torch Slugs in 100 seeds: Ice Cavern {ice} of {placed} placed, Forest Temple {forest}");
-        assert!(forest > 0 && placed > 0);
-        assert_eq!(ice, 0);
-    }
-
-    #[test]
     fn without_a_floor_a_walker_only_takes_a_looser_walker_or_a_flier() {
         for seed in ["a", "b", "c", "d", "e", "f"] {
             let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &row("Enemy_TorchSlug", 10, Some(3), 0.0), None, seed);

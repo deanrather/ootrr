@@ -2285,6 +2285,7 @@
           "options": [
             "Enemy_Wolfos",
             "Enemy_ReDead",
+            "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_BabyDodongo",
@@ -2300,6 +2301,7 @@
           "counted": true,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_BabyDodongo",
@@ -2314,6 +2316,7 @@
           "options": [
             "Enemy_Wolfos",
             "Enemy_ReDead",
+            "Enemy_TorchSlug",
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_BabyDodongo",
