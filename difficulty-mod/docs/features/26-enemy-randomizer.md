@@ -720,7 +720,7 @@ The checkbox only swapped a kind for another of the same ground class, and every
 
 ## Checked
 
-- `cargo test --workspace` with the game files: 2549 passed, 0 failed, 13 ignored. Six new tests (a Keese's replacement stands upright, hangs right and keeps its height; non-perchers and percher to percher keep their rotation; none tilted over 30 seeds; one over a navmesh floor); all but the "keeps its rotation" one fail on the code before this change (that one guards the limit of the fix). The Ice Cavern plan test over 403 seeds counts 0 Dodongos in the Ice Cavern, 285 in other kill rooms, and asserts Torch Slugs there again.
+- `cargo test --workspace` with the game files: 2550 passed, 0 failed, 13 ignored, on the branch merged with nightly f99427b6. Seven new tests (a Keese's replacement stands upright, hangs right and keeps its height; a ceiling Keese's replacement, a Poe included, hangs below the ceiling; non-perchers and percher to percher keep their rotation; none tilted over 30 seeds; one over a navmesh floor); all but the "keeps its rotation" one fail on the code before this change (that one guards the limit of the fix). The Ice Cavern plan test over 403 seeds counts 0 Dodongos in the Ice Cavern, 285 in other kill rooms, and asserts Torch Slugs there again.
 - Default output is byte-identical to the default build of nightly (286 files). Same ground writes what the checkbox wrote over 20 seeds except for swaps that start from a Keese (rotation and height, above); that pin was moved on purpose.
 - Every built-in preset, 50 seeds each with the last value: all 250 generate and have a playthrough with the kill rules. 20 seeds of generate, build and flow-loads pass.
 - Scripted in the game, not played by a person: GAME_RESULTS
