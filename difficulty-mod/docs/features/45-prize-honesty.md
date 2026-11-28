@@ -126,6 +126,7 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 - `Talk_50` and `Talk_44` (later second-race pitches) say "my treasure" is already won.
 - The bag is asked about when the line is said. A line that can be said after the prize was claimed (the Skulltula House children, the rolling Goron, Darunia's son, the Training Ground man and gatekeeper, and Talon's pitch said again after a first win) names the ammo to a Link who got 10 rupees and found the bag later.
 - Archery with the bag at 1,000 points and its ammo at 1,500: that the hand-over's own bag question already sees the bag just given has not been seen in the game.
+- A line that names ammo can break between the number and the name ("5" at the end of one line, "Bombs" on the next).
 - A line names ammo by the item's name ("10 bombs", "30 arrows"). The bundle handed over can hold fewer: the item table marks those counts approximate.
 - The frogs' bug game hands out ammo without asking for the bag. Read in the build's flows, not seen in the game.
 - Diving `Talk_30_2` ("you've more than earned the right to carry one of these") and Anju's `Talk_28` ("Pretty, isn't it? Handle it with care now!") are the game's own remarks at the hand-over. They name no item, and can read oddly with some.
@@ -177,18 +178,45 @@ Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarin
 - A build with ammo moved to Talon's spot writes the bag questions into his flow, the second line and the pond's lines into the English archives. With the two calls in `slice/` removed this test fails.
 - The same run walks the pond's flow with the size checks at 0: without the change 10 lines it can say ask for a big fish, with it none does, and every other fishing label is unchanged.
 - Quick test set (`quicktest`, slow tests skipped) with the game files, nightly f99427b6 plus this feature: 2419 passed, 0 failed, 12 ignored. Clippy is not installed for this toolchain and was not run.
-- Release checks on ff0a536b (before the archery rule): workspace tests 2518 passed, 0 failed, 13 ignored, default output identical to nightly f99427b6 (298 files), audits and push check clean. They were not repeated after the rule.
+- Release checks on f09c7a32: workspace tests 2521 passed, 0 failed, 13 ignored, default output identical to nightly f99427b6 (298 files), audits and push check clean.
 - A mod built with ammo at seven prizes (chest game, Dampé's race chest, digging tour, both archery prizes, Talon, the 10-token reward), setting on and off from the same plando: `flow-loads` finds no missing call. The two differ only in the flows of those prizes and Dampé's race, the language archives and the size table.
 - `cargo test -p ootrr-core prize_text` with the game files: unchanged when the prize stays vanilla; in every English archive the listed labels of Talon and Dampé name the new item where they name a prize, fit three lines of 46 characters, no longer promise milk, the Hookshot or the heart-shaped stone (Talon's pitch keeps the milk for later wins and `Talk_58` the conditional Hookshot), and every other label of both files is unchanged.
 - The same filter runs the test of the lines left alone: in every message file the setting rewrites, a label that is not rewritten and uses a word of the old prize must be on the allow list.
 - `cargo test -p ootrr-core dampe_race_keeps_the_ammo_guard`: with Bombs in the first race chest, the upstream bomb bag guard and the race-order edit combine, with and without the one-race edit. The chest still starts the guard and all six states pitch the right race.
 - `cargo test -p ootrr-core prize_games` with the game files: one test for each game in the list. In every English archive exactly the listed labels change, each fits three lines of 46 characters a box, none still says the old prize, the lines that name the item contain it, and every other label of the file is unchanged. A further test checks every location name against the catalog.
-- Played, on an older version (c53ad38d), by script with a different item planted at each location: the Bombchu Bowling first pitch, the treasure chest game's one-time prize and Anju's cucco request named the planted item, the old prize words were gone from the boxes read and the text fitted. With the setting off, Anju still says an empty bottle. The Market shooting gallery, fishing, Talon and horseback archery pitches were not reached; the other lines were not tried. No line added or reworded since then has been seen in the game.
-- Full workspace tests with the game files, on an earlier version (nightly 29a859e0 plus the feature as it was): 2510 passed, 0 failed, 13 ignored, and default output identical to that nightly (298 files).
 - Some locations in the list (the frogs' bug game among them) are not shuffled by the generator with ordinary settings, so their lines stay the game's own until they are.
 - `cargo test -p ootrr-core dampe_race`: walks the talk entry of the game's flow in six states (first chest opened or not; no Hookshot, Hookshot, Longshot). Without the change 3 of 6 pitch the wrong race. With it all 6 pitch the right one, with the one-race edit on and off and with `special::open_gate` applied first or not. Also checks the balloon, the eleven switches, `Talk_06`, and that no other check in the flow reads the Hookshot.
-- Played, on an older version (277a08b8), by script with the chest flag set by the test: with the chest not opened and a Hookshot carried he pitches the first race; with it opened, with or without a Longshot, the second race (that version named a planted item there; the "some rupees" line that replaced it has not been seen); with the setting off and the flag set he still pitches the first race. No box overflowed in the shots.
-- Not seen in the game: the first race's item name, a race timer, winning the first race, and so that the game itself sets the chest flag when this summoned chest opens.
+- Played, on an older version (277a08b8), by script: with the setting off and the chest flag set by the test, Dampé still pitches the first race.
+- Not seen in the game: a race timer, winning the first race, and so that the game itself sets the chest flag when this summoned chest opens.
+
+## Played
+
+The lines below were read in the game, on a mod with a different item planted at each prize, with the flags each talk needs set by the test. A script or an agent driving by hand pressed through the talks. Each line named the planted item, the old prize's words were gone from the box and the text fitted. No minigame was won, so no hand-over was compared with its pitch.
+
+| Game | Seen | Version |
+|---|---|---|
+| Bombchu Bowling | the pitch of all three rounds | 8c3ecccb |
+| Treasure chest game, Market shooting gallery | the prize pitch | 8c3ecccb |
+| Skulltula House | the lines of the 10, 20, 30 and 40 token rewards | a8f88980 |
+| Dampé's races | the first pitch (Stone of Agony) and the second (rupees) | a8f88980 |
+| Talon | the pitch, with the milk for later wins | 64d40aa1 |
+| Kakariko shooting gallery | both pitches | 64d40aa1 |
+| Big Poes | the points answer | 64d40aa1 |
+| Fishing, child and adult | the pitch: any fish, with the item | ff0a536b |
+| Anju, Zora diving, adult rolling Goron | the request, the offer and its repeat, the promise | ff0a536b |
+| Training Ground talker and gatekeeper | 10 rupees for the final chest's arrows, no quiver | ff0a536b, gatekeeper also f09c7a32 |
+| Bombchu Bowling with bombs as the prize | "10 rupees" without a bomb bag, "5 Bombs" with one | f09c7a32 |
+| Market shooting gallery with arrows as the prize | "10 rupees" without a quiver, "10 Arrows" with one | f09c7a32 |
+
+Each game in the table was read on f09c7a32 or on a version whose test mod has the same message files for that game as f09c7a32's. The flow files were compared from 64d40aa1 on, and match for the same games.
+
+Not seen in the game:
+
+- horseback archery: the keeper turns Link away unless he has his own Epona,
+- the frogs' bug game: the talk waits for an ocarina song,
+- the child rolling Goron's line after the prize and the digging tour's big win: both need real play,
+- the refusals, repeats and lines after a win, apart from those in the table,
+- ammo lines of any other game, and Dampé with an ammo prize.
 
 ## How to test it in the game
 
@@ -220,4 +248,4 @@ A line that can be said after the prize was claimed (the Skulltula children, the
 
 ## Checked
 
-The race-order test fails without the change in 3 of its 6 states. The bag tests cover 1278 line and bag states, 714 of them with a bag missing, where the line must say 10 rupees (counted by the test, not measured on an unpatched build). The archery pair test fails without its rule, the build test fails when the build stops calling the new stages, and without the pond edit 10 lines the pond can say ask for a big fish. Automated tests over the game's own files cover each minigame's English lines, the bag states against the hand-overs, the second labels in every language and the Dampé talk. On older versions, scripted game runs read three of the new pitches (bowling, treasure chest game, Anju) and showed the first or second race pitched by a chest flag the script set. The ammo and fishing lines and the other lines have not been seen in the game, and winning a race has not been played. Quick test set (slow tests skipped): 2419 passed, 0 failed, 12 ignored. Release checks on ff0a536b, before the archery rule: workspace 2518 passed, 0 failed, 13 ignored, default output identical to nightly f99427b6 (298 files), audits and push check clean. Those results are for ff0a536b.
+The race-order test fails without the change in 3 of its 6 states. The bag tests cover 1278 line and bag states, 714 of them with a bag missing, where the line must say 10 rupees (counted by the test, not measured on an unpatched build). The archery pair test fails without its rule, the build test fails when the build stops calling the new stages, and without the pond edit 10 lines the pond can say ask for a big fish. Automated tests over the game's own files cover each minigame's English lines, the bag states against the hand-overs, the second labels in every language and the Dampé talk. Seen in the game, with the talk's flags set by the test: prize lines of bowling, both shooting galleries, the treasure chest game, fishing, diving, Big Poes, Anju, the adult rolling Goron, Dampé's two pitches, Talon, the Skulltula House and the Training Ground, and the bomb and arrow lines of bowling and the Market gallery with and without the bag. Not seen: horseback archery, the frogs, the child rolling Goron, the digging tour and most later lines. No minigame was won. Workspace tests 2521 passed, 0 failed, 13 ignored. Default output identical to nightly f99427b6 (298 files). Audits and push check clean.
