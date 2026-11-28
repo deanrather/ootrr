@@ -301,7 +301,7 @@ Unproven, resting on the game's native counter (nobody has seen it):
 
 Not proven but seen elsewhere: an AI graph reading a dotted save integer (`PouchData.<item>.StockNum`) works in the Like Like feature, and created or deleted placed actors from compare gates work in the Lost Woods trade shuffle.
 
-Tests (`cargo test -p ootrr-core silver`, game files set, 43 passed on 8ac1697c, branch merged with nightly a9b4e6a3):
+Tests (`cargo test -p ootrr-core silver`, game files set, 43 passed on the tree of efbc3a17, branch merged with nightly a9b4e6a3):
 - `the_ice_gate_lights_one_gem_per_silver_rupee_item_held` (new): evaluates the edited module for held 0 to 5 and 7 and counts the stand-ins alive by their group reference and node: 5 - N, so N lit (5 at 5 and over). The same evaluation on the 27 Nov edit (cut and `Vanish` only, the stand-ins in no logic group) shows the wrong number for 4 of the held counts 0 to 4 (all five always alive): printed and asserted. A build of the 27 Nov squash (cab7363d) with the shuffle on writes no count read into that module (0 of the five stand-ins follow the count). Also: every counter link is referenced by the room's own group, only that group changes, the module audits clean, a second edit is refused.
 - `the_ice_gate_counter_links_five_hidden_silver_rupees_no_spot_and_vanishes_on_the_open_flag`: now also `Start` is a constant true where the game links it.
 - `each_room_module_loses_only_its_cut_flag_triggers_and_its_counter_request` and `each_room_map_has_its_counters_linked_to_exactly_its_spots_and_unlinks_only_them`: the Ice module gains exactly 16 elements and only `Start` changes besides the earlier edits; the Ice map's groups gain exactly the five references.
