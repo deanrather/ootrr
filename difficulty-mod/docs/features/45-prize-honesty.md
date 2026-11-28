@@ -2,7 +2,7 @@
 
 ## Requested
 
-A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried. Extended again: an ammo prize that turns into rupees for a Link without the bag is named as rupees, and the fishing lines no longer ask for a size the build does not check.
+A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried. Extended again: an ammo prize that turns into rupees for a Link without the bag is named as rupees, and the fishing lines no longer ask for a size the build does not check. Extended again after a play session where a Piece of Heart rose from Dampé's hole and he then handed over a Purple Rupee: the item that rises at the digging tour's big win is the one Dampé names.
 
 ## Decisions
 
@@ -87,6 +87,27 @@ Every build lets any fish win the pond's prize (`qol::fishing`, always on). With
 
 `Talk_145_2` ("You get a BIG prize!") speaks of the prize, not the fish, and stays. The lines about the record and a fish's size stay. The sinking lure is still banned and taken away (`Talk_36`, `200`), which says nothing about winning. The size lines the pond can no longer say with every size check at 0 (`Talk_140`, `143`, `164`, `165`, `176`, `177`, `195` to `199`) are not edited. Without `any_fish` the two pitches keep 50 cm and 60 cm, with the prize's name.
 
+## What Dampé digs up
+
+At the digging tour's big win the item rises out of the hole before Dampé names it. In a build with another item there, the Piece of Heart still rose and Dampé then handed over the other item (hands-on, 28 Nov, a Purple Rupee at the tour). With the setting on, the hole shows the item the seed places there.
+
+What can rise is fixed by Dampé's own files. His flow event `Event82` asks his AI command `EventMiniGameDiggingHoleAdventActor` for `ActorName="Obj_Heart_Piece"`. In `AI/Npc_Hylia_Dampe_001.event.root.ainb` that command is a string switch with seven cases (the five rupee pickups, `Dm_Obj_Graveyard_Rock_A_01` and `Obj_Heart_Piece`) and a default case that does nothing. Each case wakes one slot of Dampé's actor holder (`Component/ActorHolderParam/Npc_Hylia_Dampe_001...`). The `Obj_Heart_Piece` case wakes the `HeartPiece` slot, which holds `Obj_Heart_Piece_Digging_Hole`, a Piece of Heart pickup that plays the rising animation `Act_Dig`. The slot is never released into the world: `Event301` (`EventMiniGameDiggingHoleRequestDeleteHeartPiece`) deletes it 15 frames after the item get starts. Any other actor name falls to the default case, so a flow edit alone can only show a rupee, the rock, the Piece of Heart or nothing, and the five rupee cases release a real rupee Link can collect.
+
+So the build points the `HeartPiece` slot at another actor and leaves the AI file alone. One pack holds the holder file (`Npc_Hylia_Dampe_001`). `Npc_Hylia_Dampe_002` names it through the actor file it inherits but does not ship it.
+
+| The prize | What rises | How |
+|---|---|---|
+| A Piece of Heart (any of its three names) | the Piece of Heart | nothing changes |
+| An item with a pickup the game ships (rupees, hearts, Heart Container, shields, tunics, Fire Arrows, bombs, arrows, seeds, nuts, a stick, five Bombchus, Gold Skulltula Token, large magic jar, fairy, scrub seed) | that pickup, for example `Obj_Rupee_Purple` | the slot holds the shipped pickup |
+| An item the build can make a pickup pack for (songs as the harp, the Ocarina, swords, bags, upgrades, bottles, medallions and stones, dungeon keys, maps and compasses, and the rest of the 103 such items) | `Obj_DampeDigPrize`, a pickup pack this build adds for the item | `slice::seed_packs` builds the pack with its three actor rows and size table entries, as it does for a key item in a pot, and the slot holds it |
+| An Ice Trap | the item it is disguised as | the trap's disguise is the item the build sees at the tour |
+| Bombs, arrows or Deku seeds while Link has no bag for them | nothing | the flow asks for the bags, as the hand-over does, and skips `Event82` without one |
+| An item with no pickup (masks, trade items, Milk, the Treasure Chest Game's key, the Scarecrow's Song, the Thieves' Hideout keys, shop-only items, an item for another world) | nothing | `Event291` goes straight to the event after `Event82` |
+
+An upgrade shows its first tier (the Hookshot for a Progressive Hookshot), since Dampé's line names the upgrade and not a tier. A tier the build fixes for the spot is shown instead. The pickup pack is pressed with A, never touched up, so Link cannot collect it while it sits in the hole during the scene.
+
+`prize_dig` holds the rules. `seed_packs::need` asks it for the pack, and the late stage writes the holder edit to Dampé's pack and, where needed, the flow edit to both Dampé flows (`Npc_Hylia_Dampe_001` and `.110`). It merges with the ammo stage's edit of the same flows. The build report names what rises.
+
 ## Which race Dampé offers
 
 The first race is won once its chest is opened. The check is `IsTreasureBoxOpen.16041366920820397198`, the saved open flag of the chest at `Graveyard Dampe Race Hookshot Chest`.
@@ -133,6 +154,11 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 - English only.
 - With the frog character hint also on, this setting's `Talk_19` is the one used; both name the same item.
 - An Ice Trap is named as the disguise the game's other item names give it.
+- Default taken, for the user to decide: Dampé's hole shows nothing for bombs, arrows or seeds while Link has no bag for them, and nothing for an item with no pickup. Each of the hole's seven names either shows another prize or releases a real rupee Link could pick up as well as his 10 rupees, so nothing is the only honest choice without editing Dampé's AI file.
+- Only the Piece of Heart plays the rising animation (`Act_Dig`, set on `Obj_Heart_Piece_Digging_Hole` alone). Other pickups appear at the bottom of the hole and turn in place. Whether they show above the rim has not been seen in the game.
+- The fairy (Fairy Drop) is a live fairy pickup and may drift out of the hole before the item get deletes it.
+- `Obj_DampeDigPrize` is a real pickup of the item, pressed with A. The game deletes it 15 frames into the item get, as it deletes the Piece of Heart. Not seen in the game.
+- An upgrade shows its first tier, whatever tier Link gets.
 
 ## Lines left alone that use the old prize's words
 
@@ -172,6 +198,11 @@ Found by reading all English message files and the event flows that use them. "N
 Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, mask judging at the theater, the man on the roof, the frogs' song rounds, the Big Poe shop's 1,000-point gold rupee (never shuffled), Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
 
 ## Tested
+
+- `cargo test -p ootrr-core prize_dig` with the game files: 11 passed. Dampé's holder has the seven slots the hole's command names, the edit moves only the `HeartPiece` slot and no other file of the pack, and a second edit is refused. Of the items the tour can hold (and every dungeon item), 3 Pieces of Heart keep the Piece of Heart, 32 show a shipped pickup whose pack and actor row the game has, 103 build a pressed pickup pack on an item with an actor row, and 55 show nothing (the list is pinned in the test). An Ice Trap shows its disguise (Ice Arrows in the test seed), an item for another world shows nothing, an upgrade its first tier or the fixed one. In both Dampé flows, for bombs, arrows and seeds, the scene reaches `Event82` with any bag of that ammo and skips it without one. The ammo stage and this stage write one file each and combine on the same flows.
+- The same filter's build test: a generated seed with the tour's item swapped for a chest's (Small Key (Bottom of the Well) in that seed), setting on, writes Dampé's pack with the slot on `Obj_DampeDigPrize`, that pack and its three actor rows, and leaves the flows' rise in place. The same seed with the setting off writes neither Dampé's pack nor the new pack. With the late stage call removed from `slice/edit.rs` this test fails (no Dampé pack in the mod, so the Piece of Heart rises).
+- `cargo test -p ootrr-core prize_` 56 passed and `cargo test -p ootrr-core seed_packs` 7 passed after this change.
+- Not seen in the game: anything rising from the hole other than the Piece of Heart.
 
 - `cargo test -p ootrr-core prize_` with the game files: 45 passed. Ammo of the three kinds at every prize, staged as a build stages it: in six states of owned bags, every hand-over gives the ammo or 10 rupees and every line that names it says the matching version. The test covers 1278 line and bag states, and in 714 of them a bag the line asks about is missing, so the second version is said. That is a count of the states tested, not a measurement of an unpatched build, whose one line for each label names the item. A chest's bag question gives the same answer as the lines. Every language has the second labels; only English rewords them. Lens of Truth or Bombchus at every prize make no second label.
 - Archery pair: with each bag, Bow or Slingshot at 1,000 points and its ammo at 1,500, `Talk_16` asks nothing and names the ammo; other pairs still ask. This test fails without the rule (the pitch said 10 rupees). A second test reads the game's flow: the 1,500-point prize is only handed over after the 1,000-point one or once that is already won.
@@ -214,13 +245,15 @@ Not seen in the game:
 
 - horseback archery: the keeper turns Link away unless he has his own Epona,
 - the frogs' bug game: the talk waits for an ocarina song,
-- the child rolling Goron's line after the prize and the digging tour's big win: both need real play,
+- the child rolling Goron's line after the prize and the digging tour's big win, with what rises from the hole: both need real play,
 - the refusals, repeats and lines after a win, apart from those in the table,
 - ammo lines of any other game, and Dampé with an ammo prize.
 
 ## How to test it in the game
 
 For each game in the list, plant a recognisable item at its location and read the listed lines. Reaching some needs progress: the Skulltula children need the tokens, the Gerudo talk needs the Training Ground cleared, the Big Poe lines need points.
+
+For Dampé's hole, plant an item at `Graveyard Dampe Gravedigging Tour` (a Purple Rupee, a Boomerang, bombs), go to the graveyard as a child at night, pay Dampé and lead him to one of the three big-hit soils (`Dm_Locator_Soil_A`, `B` or `C`). The first dig there is the big win. Watch what rises, then compare it with what he names and hands over. Build the same plando with the setting off as a control: the Piece of Heart rises.
 
 For the ammo lines, put an ammo item at a prize and read its lines without the bag (they say 10 rupees and the hand-over gives rupees), then again with the bag (they name the ammo). For the pond, read the owner's lines with the setting on: none asks for a big fish.
 
@@ -234,7 +267,7 @@ With "Honest Minigame Prizes" on (off by default), Dampé offers the first race 
 
 ## Cause
 
-The prize lines are fixed game text. Dampé also chooses which race to offer by whether Link carries a Hookshot, the first race's usual prize. With shuffled items he offered the first race again after it was won, or the second race before the first was ever run. The randomizer gives 10 rupees for bombs, arrows or seeds to a Link without the bag, and lets any fish win the pond's prizes, but the lines did not follow either change.
+The prize lines are fixed game text. Dampé also chooses which race to offer by whether Link carries a Hookshot, the first race's usual prize. With shuffled items he offered the first race again after it was won, or the second race before the first was ever run. The randomizer gives 10 rupees for bombs, arrows or seeds to a Link without the bag, and lets any fish win the pond's prizes, but the lines did not follow either change. Dampé's digging tour raised the Piece of Heart from the hole whatever it then handed over (seen in a play session with a Purple Rupee there), because the hole's flow event names `Obj_Heart_Piece` and its actor holder slot holds `Obj_Heart_Piece_Digging_Hole`.
 
 ## Change
 
@@ -242,10 +275,12 @@ Dampé now looks at whether the first race's chest has been opened. He only asks
 
 Where bombs, arrows or Deku seeds are a prize, each line that names them has a second version saying 10 rupees, and the flow asks for the bags as the hand-over does before it picks one. The horseback archery pitch names both prizes: when the 1,000-point prize brings the bag the 1,500-point ammo needs, it keeps the ammo's name, since the first prize is handed over before the second. Other languages get the second labels with the game's own words. The frogs' bug game gives its ammo without asking, so its line names the ammo. The fishing pond's lines that asked for a big fish say any fish.
 
-The two edits in `slice/` pass the item data to the text stage and add the bag questions as a late flow step. Both run only with the setting on, so default output does not change. The setting is number 620.
+At the digging tour's big win the item that rises from the hole is the seed's prize. Dampé's hole can raise only seven names, each tied to a slot of his actor holder, so the build points the Piece of Heart's slot at the prize's pickup: a pickup the game ships (rupees, hearts, shields, ammo and the like), or a pressed pickup pack this build adds with its actor rows (songs as the harp, swords, bags, upgrades at their first tier, dungeon keys). An Ice Trap shows its disguise. Nothing rises for ammo while Link has no bag for it (the flow asks for the bags as the hand-over does) or for an item with no pickup (masks, trade items, an item for another world).
+
+The two edits in `slice/` pass the item data to the text stage and add the bag questions as a late flow step, and a third stages the hole's holder and flow edit. `slice::seed_packs::need` asks for the hole's pickup pack only when the setting is on and the prize needs one. All run only with the setting on, so default output does not change. The setting is number 620.
 
 A line that can be said after the prize was claimed (the Skulltula children, the rolling Goron, Darunia's son, the Training Ground talk and Talon's repeated pitch) asks for the bag at that moment, so a bag found in between makes it name the ammo.
 
 ## Checked
 
-The race-order test fails without the change in 3 of its 6 states. The bag tests cover 1278 line and bag states, 714 of them with a bag missing, where the line must say 10 rupees (counted by the test, not measured on an unpatched build). The archery pair test fails without its rule, the build test fails when the build stops calling the new stages, and without the pond edit 10 lines the pond can say ask for a big fish. Automated tests over the game's own files cover each minigame's English lines, the bag states against the hand-overs, the second labels in every language and the Dampé talk. Seen in the game, with the talk's flags set by the test: prize lines of bowling, both shooting galleries, the treasure chest game, fishing, diving, Big Poes, Anju, the adult rolling Goron, Dampé's two pitches, Talon, the Skulltula House and the Training Ground, and the bomb and arrow lines of bowling and the Market gallery with and without the bag. Not seen: horseback archery, the frogs, the child rolling Goron, the digging tour and most later lines. No minigame was won. Workspace tests 2521 passed, 0 failed, 13 ignored. Default output identical to nightly f99427b6 (298 files). Audits and push check clean.
+The race-order test fails without the change in 3 of its 6 states. The bag tests cover 1278 line and bag states, 714 of them with a bag missing, where the line must say 10 rupees (counted by the test, not measured on an unpatched build). The archery pair test fails without its rule, the build test fails when the build stops calling the new stages, and without the pond edit 10 lines the pond can say ask for a big fish. Automated tests over the game's own files cover each minigame's English lines, the bag states against the hand-overs, the second labels in every language and the Dampé talk. Seen in the game, with the talk's flags set by the test: prize lines of bowling, both shooting galleries, the treasure chest game, fishing, diving, Big Poes, Anju, the adult rolling Goron, Dampé's two pitches, Talon, the Skulltula House and the Training Ground, and the bomb and arrow lines of bowling and the Market gallery with and without the bag. The hole's tests cover every item the tour can hold (3 keep the Piece of Heart, 32 a shipped pickup, 103 a built pack, 55 nothing), the bag question in both Dampé flows, and a build with the setting on and off from one seed. The build test fails without the stage call. Not seen: horseback archery, the frogs, the child rolling Goron, the digging tour and what rises from its hole, and most later lines. No minigame was won. Workspace tests 2521 passed, 0 failed, 13 ignored. Default output identical to nightly f99427b6 (298 files). Audits and push check clean.
