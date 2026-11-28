@@ -664,6 +664,80 @@ pub fn cut_darunia_talk(b: &mut Bf) -> Res<()> {
     set_next(&mut f.events[*part].kind, *close as u16)
 }
 
+// ---------------------------------------------------------------- Mido after the Deku Tree
+
+/// Mido and Saria's scene after the Deku Tree. Coming back to the village with the Forest Stone
+/// quest done, an EventRequestActor in KokiriForest_Child_Static starts Mido's entry
+/// KokiriForest_Get_StoneOfForest_Completed_Event: Link rolls to a stop, Dm_Kokiri_0145 plays
+/// (Mido blames Link, Saria and the fairies; the scene writes nothing and ends faded out with a
+/// sound ducking held), then the entry clears Mido's blocker flag, sets
+/// Get_StoneOfForest_Complete_Mido_TalkEnd (Mido's post-Deku talk; the logic module that shows
+/// the scene's extra Saria deletes her on it), warps Mido to his schedule anchor and Link to the
+/// scene's end spot, releases the ducking, fades in, Navi says two lines, the camera resets and the
+/// game autosaves. The rolling start now goes to a new chain: 0145's played flag, the two flag
+/// writes, Mido's warp, the camera reset and the autosave. The scene, Link's warp, the sound and
+/// fade pair the scene opened, and Navi's lines are left out. The vanilla events stay in the flow.
+pub const MIDO_FLOW: &str = "Npc_Kokiri_Mido_Child";
+pub const MIDO_ENTRY: &str = "KokiriForest_Get_StoneOfForest_Completed_Event";
+pub const MIDO_SCENE: &str = "Dm_Kokiri_0145";
+pub const MIDO_PREFIX: &str = "OOTRRMido";
+const MIDO_START: &str = "Player_Event.EventTriggerPlayerEventStartWithRolling";
+/// The scene, then the two flag writes it is followed by.
+const MIDO_PLAY: (&str, &str) = ("Event111", TRANSITION);
+const MIDO_WRITES: [(&str, &str); 2] = [("Event29", "KokiriForest_Npc_Kokiri_Mido_Child_Blocker"), ("Event69", "Get_StoneOfForest_Complete_Mido_TalkEnd")];
+/// Mido's branch of the fork after the writes: cancel his sleeping fairy, wait a frame, warp him.
+const MIDO_WARP: [(&str, &str); 3] = [
+    ("Event163", "Npc_Kokiri_Mido_Child.EventTriggerKokiriCancelSleepFairy"),
+    ("Event170", "EventSystemActor.EventWait"),
+    ("Event2", "Npc_Kokiri_Mido_Child.EventAIScheduleWarpToAnchor"),
+];
+/// The entry's close: camera reset, then the autosave that ends it.
+const MIDO_CLOSE: [(&str, &str); 2] = [
+    ("Event127", "EventCamera.EventTriggerSendReserveCameraResetMessageToPlayerCamera"),
+    ("Event102", "GameSystemActor.EventTriggerRequestAutoSave"),
+];
+
+pub fn cut_mido_scene(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, MIDO_FLOW)?;
+    guard(f, MIDO_PREFIX)?;
+    let start: usize = f.entries.iter().find(|e| e.name == MIDO_ENTRY).map(|e| e.main as usize).ok_or_else(|| Error::Msg(format!("story skip: {MIDO_FLOW} has no entry {MIDO_ENTRY}")))?;
+    if action(f, start).as_deref() != Some(MIDO_START) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer starts with Link's roll, the game files differ"));
+    }
+    let play: usize = find_action(f, MIDO_PLAY)?;
+    if text(&f.events[play], "EventName") != Some(MIDO_SCENE) || next_of(&f.events[start].kind) != Some(idx(play)?) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer plays his scene first, the game files differ"));
+    }
+    let mut kinds: Vec<Kind> = vec![set_bool(f, &format!("HavePlayedEvent.{MIDO_SCENE}"), true)?];
+    let mut at: usize = play;
+    for (name, data) in MIDO_WRITES {
+        let i: usize = find_action(f, (name, "GameDataActor.EventTriggerSetGameDataBool"))?;
+        if text(&f.events[i], "GameDataName") != Some(data) || next_of(&f.events[at].kind) != Some(idx(i)?) {
+            return Err(Error::Msg(format!("story skip: Mido's scene is no longer followed by the {data} write, the game files differ")));
+        }
+        kinds.push(f.events[i].kind.clone());
+        at = i;
+    }
+    let mut prev: Option<usize> = None;
+    for w in MIDO_WARP {
+        let i: usize = find_action(f, w)?;
+        if let Some(p) = prev {
+            if next_of(&f.events[p].kind) != Some(idx(i)?) {
+                return Err(Error::Format("story skip: Mido's warp after his scene changed, the game files differ"));
+            }
+        }
+        kinds.push(f.events[i].kind.clone());
+        prev = Some(i);
+    }
+    let close: usize = find_action(f, MIDO_CLOSE[0])?;
+    let save: usize = find_action(f, MIDO_CLOSE[1])?;
+    if next_of(&f.events[close].kind) != Some(idx(save)?) || next_of(&f.events[save].kind) != Some(NONE) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer ends with the camera reset and the autosave"));
+    }
+    let first: u16 = chain(f, MIDO_PREFIX, kinds, idx(close)?)?;
+    set_next(&mut f.events[start].kind, first)
+}
+
 // ---------------------------------------------------------------- Darunia's Joy
 
 /// Darunia's Joy. Saria's Song to child Darunia runs Get_StoneOfFire entry
@@ -899,9 +973,38 @@ pub const DROPPED: [&str; 3] = ["ToT Light Arrows Cutscene", "LW Gift from Saria
 /// that the minigames run with no NPC.
 pub const ITEM_GET: (&str, &str) = ("Dm_SY_GetInEvent", "GetInEvent_NotTurn_NotNpc");
 
+pub fn item_get_checks(story: bool, endings: bool, meeting: bool) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = vec![crate::flow_extra::sun::LOC, crate::flow_extra::goron_pot::LOC];
+    if story {
+        out.extend(DROPPED);
+        out.extend(FAIRIES.iter().map(|f| f.0));
+        for t in &SONG_TRIGGERS {
+            out.push(t.loc);
+            out.extend(t.also.iter().copied());
+        }
+        out.push(REQUIEM_LOC);
+    }
+    if endings {
+        out.extend(REWARD_SCENES.iter().map(|r| r.0));
+    }
+    if meeting {
+        out.extend([crate::open_world::zelda::LETTER_LOC, crate::open_world::zelda::SONG_LOC]);
+    }
+    out
+}
+
 /// Adds the item get for `g` to `f`, ending on `then`, and returns its first event. A dungeon item
 /// runs the item get's window-only copy (crate::item_window), then its credit; an upgrade gets its
 /// tier checks. The call joins the preload list (subs) of `entries`.
+pub fn give_item(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]) -> Res<u16> {
+    item_get(f, name, g, then, entries)
+}
+
+/// The scene `scene` played by the transition `name` becomes its played flag (crate::open_world::zelda).
+pub fn cut_scene(f: &mut Flow, prefix: &str, name: &str, scene: &str) -> Res<usize> {
+    transition_to_flag(f, prefix, name, scene, None)
+}
+
 fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]) -> Res<u16> {
     if f.events.iter().any(|e| e.name == name) {
         return Err(Error::Msg(format!("story skip: the item get {name} is already in {}", f.name)));
@@ -1930,7 +2033,12 @@ pub fn patch_saria_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     let k1: Kind = set_bool(f, LONG_FLAG, true)?;
     let k2: Kind = set_bool(f, "HavePlayedEvent.Dm_Kokiri_0155", true)?;
     let k3: Kind = set_bool(f, SARIA_AFTER, false)?;
-    let first: u16 = chain(f, SARIA_GIVE, vec![k1, k2, k3], at)?;
+    let mut kinds: Vec<Kind> = vec![k1, k2, k3];
+    // The field intro the bridge would have led into (crate::open_world::zelda::FIELD_INTRO).
+    for (n, v) in crate::open_world::zelda::FIELD_INTRO.iter().filter(|(n, _)| *n != SARIA_AFTER) {
+        kinds.push(set_bool(f, n, *v)?);
+    }
+    let first: u16 = chain(f, SARIA_GIVE, kinds, at)?;
     set_next(&mut f.events[wait].kind, first)?;
     set_next(&mut f.events[roll].kind, idx(join)?)?;
     set_next(&mut f.events[join].kind, idx(unequip)?)?;
@@ -2121,6 +2229,7 @@ pub const REQUIEM: &str = "Dm_MelodyGet_Spilit";
 pub const REQUIEM_LOC: &str = "Sheik at Colossus";
 const REQUIEM_ENTRY: &str = "EntryPoint0";
 const REQUIEM_GRANT: &str = "Event17";
+const REQUIEM_CLOSE: &str = "Event14";
 const REQUIEM_PREFIX: &str = "OOTRRRequiem";
 pub const SARIA_ROW: &str = "KokiriForest_ArriveLostWood";
 const ROW_FIELDS: [&str; 3] = ["EventBaseSetting", "EventSettingComponentList", "EventSoundSetting"];
@@ -2140,12 +2249,47 @@ pub fn patch_requiem(b: &mut Bf) -> Res<()> {
     let k2: Kind = player(f, "EventTriggerParticipateEvent", None)?;
     let k3: Kind = player(f, "EventPlayerUnequip", Some(Cont { items: vec![item("IsWaitEnd", Val::Bool(1))] }))?;
     let first: u16 = chain(f, REQUIEM_PREFIX, vec![k1, k2, k3], grant)?;
+    // The game lists the grant in Learn_melody's preload list, and EntryPoint0 now runs it. An
+    // upgrade or ammo turns the grant into owner checks (crate::progressive), so EntryPoint0 lists
+    // the calls those checks lead to, never the checks: a listed non-call makes the game refuse the
+    // event, and the Colossus asked for it again every frame (Bombs (5) at Sheik at Colossus).
+    let close: usize = find_action(f, (REQUIEM_CLOSE, "GameSystemActor.EventCloseMessageDialog"))?;
+    let calls: Vec<u16> = calls_until(f, grant, idx(close)?);
     let e = f.entries.iter_mut().find(|e| e.name == REQUIEM_ENTRY).ok_or(Error::Format("story skip: Requiem has no EntryPoint0"))?;
     e.main = first;
-    if !e.subs.contains(&grant) {
-        e.subs.push(grant);
+    for c in calls {
+        if !e.subs.contains(&c) {
+            e.subs.push(c);
+        }
     }
     Ok(())
+}
+
+/// The sub calls reached from `from` before `stop`, through every branch.
+fn calls_until(f: &Flow, from: u16, stop: u16) -> Vec<u16> {
+    let mut seen: Vec<u16> = Vec::new();
+    let mut out: Vec<u16> = Vec::new();
+    let mut todo: Vec<u16> = vec![from];
+    while let Some(i) = todo.pop() {
+        if i == NONE || i == stop || seen.contains(&i) {
+            continue;
+        }
+        seen.push(i);
+        let Some(e) = f.events.get(usize::from(i)) else { continue };
+        if matches!(e.kind, Kind::Sub { .. } | Kind::SubSwitch { .. }) {
+            out.push(i);
+        }
+        match &e.kind {
+            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+            Kind::Fork { join, forks } => {
+                todo.extend(forks.iter().copied());
+                todo.push(*join);
+            }
+            k => todo.extend(next_of(k)),
+        }
+    }
+    out.sort_unstable();
+    out
 }
 
 fn player(f: &mut Flow, act: &str, params: Option<Cont>) -> Res<Kind> {
@@ -2345,6 +2489,46 @@ mod tests {
                 for e in f.entries.iter().filter(|e| ins.contains(&e.name)) {
                     assert!(e.subs.contains(&(i as u16)), "{}: entry {} does not preload {}", t.flow, e.name, f.events[i].name);
                 }
+            }
+        }
+    }
+
+    /// Bombs (5) at Sheik at Colossus: the ammo guard turned the grant into bag checks, and the skip
+    /// listed those checks in EntryPoint0's preload list instead of the gives behind them, so the
+    /// game refused the event and the Colossus asked for it every frame (HUD gone, Link stuttering).
+    #[test]
+    fn requiem_preloads_the_gives_behind_an_ammo_or_upgrade_grant_and_no_check() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&sheik_file(REQUIEM)).unwrap();
+        let cut: &SheikCut = SHEIK_CUTS.iter().find(|c| c.scene == REQUIEM).unwrap();
+        for (actor, family) in [("Item_BombBundle_Small", None), ("Item_Hookshot", Some("Hookshot")), ("Item_Bottle", None)] {
+            let mut b: Bf = Bf::parse(&raw).unwrap();
+            {
+                let f: &mut Flow = flow_mut(&mut b, REQUIEM).unwrap();
+                let g: usize = find(f, REQUIEM_GRANT).unwrap();
+                set_param(&mut f.events[g].kind, "ActorName", Val::Str(actor.to_string())).unwrap();
+                match family {
+                    Some(fam) => crate::progressive::wrap_grant(f, g, REQUIEM_GRANT, "ActorName", fam).unwrap(),
+                    None => {
+                        crate::progressive::ammo_guard(f, g, REQUIEM_GRANT, "ActorName").unwrap();
+                    }
+                }
+            }
+            patch_sheik(&mut b, cut).unwrap();
+            patch_requiem(&mut b).unwrap();
+            let f: &Flow = flow_mut(&mut b, REQUIEM).unwrap();
+            for e in &f.entries {
+                for s in &e.subs {
+                    assert!(matches!(f.events[usize::from(*s)].kind, Kind::Sub { .. } | Kind::SubSwitch { .. }), "{actor}: {} preloads {}, which is not a call", e.name, f.events[usize::from(*s)].name);
+                }
+            }
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == REQUIEM_ENTRY).unwrap();
+            let close: u16 = find_action(f, (REQUIEM_CLOSE, "GameSystemActor.EventCloseMessageDialog")).unwrap() as u16;
+            let calls: Vec<u16> = calls_until(f, e.main, close);
+            assert!(calls.iter().any(|&c| matches!(&f.events[usize::from(c)].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{actor}: no item get");
+            for c in calls {
+                assert!(e.subs.contains(&c), "{actor}: EntryPoint0 does not preload {}", f.events[usize::from(c)].name);
             }
         }
     }
@@ -2665,6 +2849,45 @@ mod tests {
         let flag = |n: &str| format!("GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.{n})");
         assert_eq!(w[at - 3..at].to_vec(), vec![flag("Dm_Kokiri_0080"), flag("Dm_Kokiri_0095"), flag("Dm_Kokiri_0090")]);
         assert_eq!(w[at + 1], flag("Dm_Kokiri_0140"));
+        Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_real_mido_scene_after_the_deku_tree_is_cut_to_its_writes() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{MIDO_FLOW}.bfevfl.zs")).unwrap()).unwrap();
+        cut_mido_scene(&mut b).unwrap();
+        assert!(cut_mido_scene(&mut b).is_err());
+        let f: &Flow = b.flows.iter().find(|f| f.name == MIDO_FLOW).unwrap();
+        let main: u16 = f.entries.iter().find(|e| e.name == MIDO_ENTRY).unwrap().main;
+        let w: Vec<String> = walk(f, main, 20);
+        let flag = |n: &str| format!("GameDataActor.EventTriggerSetGameDataBool({n})");
+        assert_eq!(
+            w,
+            vec![
+                format!("{MIDO_START}()"),
+                flag("HavePlayedEvent.Dm_Kokiri_0145"),
+                flag("KokiriForest_Npc_Kokiri_Mido_Child_Blocker"),
+                flag("Get_StoneOfForest_Complete_Mido_TalkEnd"),
+                "Npc_Kokiri_Mido_Child.EventTriggerKokiriCancelSleepFairy()".to_string(),
+                "EventSystemActor.EventWait()".to_string(),
+                "Npc_Kokiri_Mido_Child.EventAIScheduleWarpToAnchor()".to_string(),
+                "EventCamera.EventTriggerSendReserveCameraResetMessageToPlayerCamera()".to_string(),
+                "GameSystemActor.EventTriggerRequestAutoSave()".to_string(),
+            ]
+        );
+        // The flag writes keep their values; nothing reached plays a scene, talks or calls out.
+        let reached: Vec<usize> = reach(f, main);
+        let val = |n: &str| reached.iter().find(|&&i| text(&f.events[i], "GameDataName") == Some(n)).and_then(|&i| f.events[i].kind.params().and_then(|c| c.get("Value")).cloned());
+        assert_eq!(val("KokiriForest_Npc_Kokiri_Mido_Child_Blocker"), Some(Val::Bool(FALSE)));
+        assert_eq!(val("Get_StoneOfForest_Complete_Mido_TalkEnd"), Some(Val::Bool(TRUE)));
+        assert!(reached.iter().all(|&i| !matches!(&f.events[i].kind, Kind::Sub { .. } | Kind::Fork { .. })));
+        assert!(reached.iter().all(|&i| action(f, i).is_none_or(|a| a != TRANSITION && !a.ends_with(".EventTalk"))));
+        // The open forest edit of Mido's flow still applies on top.
+        crate::open_world::kokiri::mido_flow(&mut b).unwrap();
         Bf::parse(&b.write().unwrap()).unwrap();
     }
 
