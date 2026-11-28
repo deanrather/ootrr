@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 use std::path::Path as P;
 
+use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
@@ -25,8 +26,19 @@ pub const VANISH: &str = "Vanish";
 pub const BARS: &str = "InvalidLattice";
 pub const STAND_INS: usize = 5;
 pub const DEPTH: f32 = 40.0;
+pub const SIMPLE: &str = "ActorLogicSimpleActor";
+pub const GET_INT: &str = "HoldGameDataGetIntSimple";
+pub const COMPARE: &str = "OperateCompareInt";
+pub const START: &str = "Start";
+pub const CREATE: &str = "Logic_Create";
+pub const DELETE: &str = "Logic_Delete";
+pub const NAME: &str = "InstanceName";
+pub const BIGGER: i16 = 0;
+const INT: usize = 0;
 const BOOL: usize = 1;
+const STR: usize = 3;
 const FALSE_OUT: i16 = 0;
+const TRUE_OUT: i16 = 1;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -183,6 +195,58 @@ pub fn vanish(a: &mut Ainb, r: &Room, flag: &str) -> Res<()> {
     mark_read(a, read, 0)
 }
 
+pub fn gem_id(k: usize) -> String {
+    format!("{TOKEN}_gem{k}")
+}
+
+pub fn gems(a: &mut Ainb, r: &Room) -> Res<()> {
+    let [c] = a.find_els(COUNTER_EL)[..] else {
+        return Err(E::Msg(format!("silver: {} should hold one counter", r.logic)));
+    };
+    if (0..STAND_INS).any(|k| (0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(gem_id(k).as_str()))) {
+        return Err(E::Msg(format!("silver: {} already lights its gate from the count", r.logic)));
+    }
+    if !a.force_bool(c, START, true)? {
+        return Err(E::Msg(format!("silver: the counter's {START} in {} was not linked", r.logic)));
+    }
+    let count: String = crate::slice::silver::count_flag(r.tag)?;
+    let tag: String = format!("silver gems {}", r.tag);
+    let name: Vec<u8> = a.pool.add(&count).to_le_bytes().to_vec();
+    let mut g: Spec = Spec::node(GET_INT, &tag).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).constant(STR, "GameDataNameInt", name).out(INT, "Int");
+    g.role = QUERY;
+    let get: usize = a.add_node(&g)?;
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    for k in 0..STAND_INS {
+        let id: String = gem_id(k);
+        let seed_c: String = format!("{tag} {k} held");
+        let seed_n: String = format!("{tag} {k} kept");
+        let seed_a: String = format!("{tag} {k} rupee");
+        let below: i32 = i32::try_from(k).map_err(|_| E::Format("silver: too many stand-ins"))?;
+        let mut cmp: Spec = Spec::node(COMPARE, &seed_c)
+            .linked(INT, "Int_A", get, 0)
+            .constant(INT, "Int_B", below.to_le_bytes().to_vec())
+            .out(BOOL, "A_Bigger")
+            .spare(BOOL, "A_Smaller")
+            .spare(BOOL, "Equal");
+        cmp.role = QUERY;
+        let held: usize = a.add_node(&cmp)?;
+        let mut not: Spec = Spec::node(NOT, &seed_n).linked(BOOL, "BoolMulti", held, BIGGER).idle(BOOL, "UpdateOnce", zero.clone()).out(BOOL, "False").out(BOOL, "True");
+        not.role = QUERY;
+        let kept: usize = a.add_node(&not)?;
+        let n: Vec<u8> = a.pool.add(&id).to_le_bytes().to_vec();
+        let mut s: Spec = Spec::node(SIMPLE, &seed_a)
+            .prop(STR, NAME, n)
+            .linked(BOOL, CREATE, kept, FALSE_OUT)
+            .linked(BOOL, DELETE, kept, TRUE_OUT)
+            .idle(BOOL, "RespawnTrigger", zero.clone())
+            .spare(BOOL, "Dead")
+            .spare(BOOL, "Logic_Alive");
+        s.role = QUERY;
+        a.add_node(&s)?;
+    }
+    Ok(())
+}
+
 pub fn setters(a: &Ainb, flag: &str) -> Vec<usize> {
     a.find_els(SETTER)
         .into_iter()
@@ -239,6 +303,7 @@ pub fn module_bytes(raw: &[u8], r: &Room, path: &str) -> Res<Vec<u8>> {
         cut(&mut a, r)?;
         if let Hold::Gate(flag) = hold(r)? {
             vanish(&mut a, r, flag)?;
+            gems(&mut a, r)?;
         }
     }
     if let Hold::Lock(m, input, _) = hold(r)? {
@@ -351,6 +416,15 @@ fn stand_ins(y: &mut Byml, at: usize, r: &Room) -> Res<()> {
     }
     let a: &mut Node = list.get_mut(at).ok_or(E::Format("silver: the counter vanished"))?;
     a.set("Links", Node::Arr(links));
+    let logic: &mut Vec<Node> = y.root.get_mut("AiGroups").and_then(|g| g.as_arr_mut()).ok_or(E::Format("silver: the room's map has no AiGroups"))?;
+    let mut owners: Vec<&mut Node> = logic.iter_mut().filter(|g| refs_of(g).contains(&own)).collect();
+    let [group] = &mut owners[..] else {
+        return Err(E::Msg(format!("silver: the gate counter of {} should be in one logic group", r.tag)));
+    };
+    let refs: &mut Vec<Node> = group.get_mut("References").and_then(|v| v.as_arr_mut()).ok_or(E::Format("silver: the gate's logic group has no references"))?;
+    for (k, m) in made.iter().enumerate() {
+        refs.push(crate::difficulty::ambush::link(&gem_id(k), *m));
+    }
     for key in crate::difficulty::ambush::GROUPS {
         let groups: &mut Vec<Node> = y.root.get_mut(key).and_then(|g| g.as_arr_mut()).ok_or_else(|| E::Msg(format!("silver: the room's map has no {key} list")))?;
         let mine: &mut Vec<Node> = groups
@@ -362,6 +436,10 @@ fn stand_ins(y: &mut Byml, at: usize, r: &Room) -> Res<()> {
         mine.sort_by_key(|n| if let Node::U64(v) = n { *v } else { 0 });
     }
     Ok(())
+}
+
+pub fn refs_of(g: &Node) -> Vec<u64> {
+    g.get("References").and_then(|v| v.as_arr()).map(|v| v.iter().filter_map(|x| if let Some(Node::U64(h)) = x.get("Reference") { Some(*h) } else { None }).collect()).unwrap_or_default()
 }
 
 pub fn map_bytes(raw: &[u8], r: &Room) -> Res<Vec<u8>> {
@@ -596,7 +674,8 @@ mod tests {
                 assert!(out.len() <= raw.len(), "{}", r.tag);
             }
             let b: Ainb = Ainb::parse(&out).unwrap();
-            assert_eq!(a.els.len(), b.els.len(), "{}", r.tag);
+            let gate: bool = matches!(h, Hold::Gate(_));
+            assert_eq!(a.els.len() + if gate { 1 + 3 * STAND_INS } else { 0 }, b.els.len(), "{}", r.tag);
             let mut held: usize = 0;
             for i in 0..a.els.len() {
                 assert_eq!(a.el_name(i), b.el_name(i), "{} {i}", r.tag);
@@ -611,7 +690,10 @@ mod tests {
                             _ => None,
                         };
                         let bare: bool = k == BOOL && a.el_name(i) == SHUTTER && bars(r).unwrap().is_some_and(|(m, n)| m == r.logic && a.s(x.name) == n);
-                        if bare {
+                        let start: bool = gate && k == BOOL && a.el_name(i) == COUNTER_EL && a.s(x.name) == START;
+                        if start {
+                            assert_eq!((y.src, y.val.clone()), (-1, vec![1, 0, 0, 0]), "{} {i}", r.tag);
+                        } else if bare {
                             assert_eq!((x.val.clone(), y.src, y.val.clone()), (vec![1, 0, 0, 0], -1, vec![0, 0, 0, 0]), "{} {i}", r.tag);
                         } else if let Some(s) = to {
                             assert_ne!(x.src, s, "{} {i}", r.tag);
@@ -703,7 +785,17 @@ mod tests {
                         assert_eq!(a, b, "{} {i}", r.tag);
                     }
                 }
-                assert_eq!(y.root.get("AiGroups"), z.root.get("AiGroups"), "{}", r.tag);
+                let mut back: Byml = z.clone();
+                let mut gained: usize = 0;
+                for g in back.root.get_mut("AiGroups").unwrap().as_arr_mut().unwrap() {
+                    if let Some(v) = g.get_mut("References").and_then(|v| v.as_arr_mut()) {
+                        let n: usize = v.len();
+                        v.retain(|x| !(0..STAND_INS).any(|k| x.get("Id").and_then(|i| i.as_str()) == Some(gem_id(k).as_str())));
+                        gained += n - v.len();
+                    }
+                }
+                assert_eq!(gained, if gate { STAND_INS } else { 0 }, "{}", r.tag);
+                assert_eq!(y.root.get("AiGroups"), back.root.get("AiGroups"), "{}", r.tag);
                 assert!(map_bytes(&out, r).is_err(), "{} a second unlink is refused", r.tag);
             }
         }
@@ -1352,8 +1444,120 @@ mod tests {
         let [k] = b.find_els(COUNTER_EL)[..] else { panic!("one counter") };
         assert_eq!(Some(src_of(&b, k, BOOL, VANISH) as usize), reads(&b, flag).first().copied());
         assert_ne!(src_of(&vanilla, k, BOOL, VANISH), src_of(&b, k, BOOL, VANISH));
-        assert_eq!(src_of(&b, k, BOOL, "Start"), src_of(&vanilla, k, BOOL, "Start"));
+        assert!(src_of(&vanilla, k, BOOL, START) >= 0);
+        let st: crate::ainb::Input = b.input(BOOL, b.find_in(k, BOOL, START).unwrap()).unwrap();
+        assert_eq!((st.src, st.val), (-1, vec![1, 0, 0, 0]), "the gate counts from the start, before Link reaches its area");
         assert!(room_bytes(&b.write().unwrap(), r).is_err(), "a second edit is refused");
+    }
+
+    fn input_of(a: &Ainb, el: usize, k: usize, name: &str) -> crate::ainb::Input {
+        a.input(k, a.find_in(el, k, name).unwrap_or_else(|| panic!("element {el} has no {name}"))).unwrap()
+    }
+
+    fn int_of(a: &Ainb, el: usize, name: &str, count: &str, held: i32) -> i32 {
+        let x: crate::ainb::Input = input_of(a, el, 0, name);
+        if x.src == -1 {
+            return i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]);
+        }
+        let s: usize = x.src as usize;
+        assert_eq!(a.el_name(s), GET_INT);
+        assert_eq!(a.in_str(s, "GameDataNameInt"), Some(count));
+        held
+    }
+
+    fn bool_of(a: &Ainb, el: usize, out: i16, count: &str, held: i32) -> bool {
+        match a.el_name(el) {
+            COMPARE => {
+                let (x, y): (i32, i32) = (int_of(a, el, "Int_A", count, held), int_of(a, el, "Int_B", count, held));
+                [x > y, x < y, x == y][out as usize]
+            }
+            NOT => {
+                let x: crate::ainb::Input = input_of(a, el, BOOL, "BoolMulti");
+                assert!(x.src >= 0, "a NOT of one source");
+                let v: bool = bool_of(a, x.src as usize, x.plug, count, held);
+                if out == FALSE_OUT { !v } else { v }
+            }
+            other => panic!("element {el} {other} is not part of the gem logic"),
+        }
+    }
+
+    fn input_bool(a: &Ainb, el: usize, name: &str, count: &str, held: i32) -> bool {
+        let x: crate::ainb::Input = input_of(a, el, BOOL, name);
+        if x.src == -1 {
+            return x.val[0] != 0;
+        }
+        bool_of(a, x.src as usize, x.plug, count, held)
+    }
+
+    fn lit(a: &Ainb, y: &Byml, r: &Room, held: i32) -> usize {
+        let count: String = crate::slice::silver::count_flag(r.tag).unwrap();
+        let [c] = counters_any(y)[..] else { panic!("one gate counter") };
+        let actors: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        let links: BS<u64> = linked(&actors[c]).unwrap();
+        let groups: &[Node] = y.root.get("AiGroups").unwrap().as_arr().unwrap();
+        let mut live: usize = 0;
+        for h in &links {
+            let ids: Vec<String> = groups
+                .iter()
+                .flat_map(|g| g.get("References").and_then(|v| v.as_arr()).map(|v| v.to_vec()).unwrap_or_default())
+                .filter(|x| x.get("Reference") == Some(&Node::U64(*h)))
+                .filter_map(|x| x.get("Id").and_then(|v| v.as_str()).map(str::to_string))
+                .collect();
+            let alive: bool = match ids.as_slice() {
+                [] => true,
+                [id] => {
+                    let [el] = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(id.as_str())).collect::<Vec<usize>>()[..] else { panic!("one node named {id}") };
+                    input_bool(a, el, CREATE, &count, held) && !input_bool(a, el, DELETE, &count, held)
+                }
+                _ => panic!("{h} is in more than one logic group"),
+            };
+            live += usize::from(alive);
+        }
+        links.len() - live
+    }
+
+    fn counters_any(y: &Byml) -> Vec<usize> {
+        y.root.get("Actors").unwrap().as_arr().unwrap().iter().enumerate().filter(|(_, a)| hash_of(a) == Some(9589276576518015200)).map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn the_ice_gate_lights_one_gem_per_silver_rupee_item_held() {
+        let Some(root) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let r: &Room = room("IceBlock").unwrap();
+        let raw: Vec<u8> = rf.read(r.logic).unwrap();
+        let after: Ainb = Ainb::parse(&room_bytes(&raw, r).unwrap()).unwrap();
+        let map: Byml = Byml::parse(&map_bytes(&rf.read_zs(r.files[0]).unwrap(), r).unwrap()).unwrap();
+        let mut old: Ainb = Ainb::parse(&raw).unwrap();
+        cut(&mut old, r).unwrap();
+        let Hold::Gate(flag) = hold(r).unwrap() else { panic!("the Ice Cavern counter is a gate") };
+        vanish(&mut old, r, flag).unwrap();
+        let mut old_map: Byml = map.clone();
+        for g in old_map.root.get_mut("AiGroups").unwrap().as_arr_mut().unwrap() {
+            if let Some(v) = g.get_mut("References").and_then(|v| v.as_arr_mut()) {
+                v.retain(|x| !x.get("Id").and_then(|i| i.as_str()).is_some_and(|i| i.contains("_gem")));
+            }
+        }
+        let wrong: usize = (0..5).filter(|&n| lit(&old, &old_map, r, n) != n as usize).count();
+        println!("without the count: {wrong} of the held counts 0 to 4 show the wrong number of gems");
+        assert_eq!(wrong, 4);
+        for n in 0..=5 {
+            assert_eq!(lit(&after, &map, r, n), n as usize, "held {n}");
+        }
+        assert_eq!(lit(&after, &map, r, 7), STAND_INS);
+        let [c] = counters_any(&map)[..] else { panic!("one gate counter") };
+        let links: BS<u64> = linked(&map.root.get("Actors").unwrap().as_arr().unwrap()[c]).unwrap();
+        let groups: &[Node] = map.root.get("AiGroups").unwrap().as_arr().unwrap();
+        let [g] = groups.iter().filter(|g| refs_of(g).contains(&9589276576518015200)).collect::<Vec<&Node>>()[..] else { panic!("one group") };
+        assert!(g.get("Logic").and_then(|v| v.as_str()).is_some_and(|p| p.ends_with("IceCavern_Level_Room_06_Prefab_ef28.logic.module.ain")));
+        assert!(links.iter().all(|h| refs_of(g).contains(h)), "every stand-in is driven by the room's own module");
+        let olds: Byml = map_of(&mut rf, r);
+        let before: &[Node] = olds.root.get("AiGroups").unwrap().as_arr().unwrap();
+        assert_eq!(before.len(), groups.len());
+        let changed: usize = before.iter().zip(groups.iter()).filter(|(x, y)| x != y).count();
+        assert_eq!(changed, 1, "only the gate's own group gains references");
+        assert!(gems(&mut after.clone(), r).is_err(), "a second edit is refused");
+        assert!(crate::ainb::audit(&after).is_empty());
     }
 
     #[test]
