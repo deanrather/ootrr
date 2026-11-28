@@ -182,6 +182,7 @@ pub fn audit(rf: &mut Romfs, base: &P, wants: &BM<String, Want>) -> Res<Vec<Stri
             return Err(E::Msg(format!("audit: {} has the wrong size table entry", w.name)));
         }
         out.push(format!("  {} | {} | {}", w.name, w.spots.join(", "), match w.kind {
+            Kind::Free if w.name == crate::prize_dig::SHOWN => "rises from Dampé's hole at the digging tour's big win",
             Kind::Free => "on the ground",
             Kind::Holder => "dropped by a pot, crate, flying pot, beehive, rock or grass tuft",
             Kind::Skull => "skulltula kit drop",
@@ -193,6 +194,10 @@ pub fn audit(rf: &mut Romfs, base: &P, wants: &BM<String, Want>) -> Res<Vec<Stri
         }
     }
     Ok(out)
+}
+
+pub fn song_packs(wants: &BM<String, Want>) -> Vec<(String, &'static str)> {
+    wants.values().filter_map(|w| crate::song_models::song_of_pack(&w.name).or_else(|| crate::song_models::song_of_item(&w.pick.content)).map(|s| (w.name.clone(), s))).collect()
 }
 
 pub fn build(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -> Res<Built> {
@@ -234,8 +239,7 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     }
     let songs = crate::slice::support::plan(&seed.settings()?.settings)?;
     if songs.songs == crate::slice::support::Songs::Anywhere && songs.harp_colors {
-        let names: Vec<String> = wants.keys().cloned().collect();
-        let tinted: Vec<String> = crate::song_models::color_packs(&mut rf, &base, &names)?;
+        let tinted: Vec<String> = crate::song_models::color_packs(&mut rf, &base, &song_packs(&wants))?;
         if !tinted.is_empty() {
             let _ = writeln!(b.report, "Song pickups show the harp in their song colour: {}", tinted.join(", "));
         }

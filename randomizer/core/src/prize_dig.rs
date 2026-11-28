@@ -510,6 +510,36 @@ mod tests {
     }
 
     #[test]
+    fn a_song_at_the_tour_rises_as_the_harp_in_its_song_colour() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut st: crate::settings::Settings = crate::settings::Settings::default();
+        st.set(crate::prize_text::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        st.set("shuffle_songs", crate::settings::Value::s("anywhere")).unwrap();
+        st.set(crate::song_models::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let mut g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &st, "dig song", &crate::slice::GenOpts::default()).unwrap();
+        let at: String = g.seed_file.placements.iter().find(|(l, i)| *l != TOUR && d.cat.by_name(l).is_some_and(|c| c.kind == "chest") && d.item(i).and_then(|x| x.actor.as_deref()).is_some_and(|a| crate::song_models::song_of_item(a).is_some())).map(|(l, _)| l.clone()).unwrap();
+        let item: String = g.seed_file.placements[&at].clone();
+        let song: &str = crate::song_models::song_of_item(d.item(&item).unwrap().actor.as_deref().unwrap()).unwrap();
+        let was: Option<String> = g.seed_file.placements.insert(TOUR.to_string(), item.clone());
+        match was {
+            Some(w) => g.seed_file.placements.insert(at, w),
+            None => g.seed_file.placements.remove(&at),
+        };
+        let wants: BM<String, crate::slice::seed_packs::Want> = crate::slice::seed_packs::need(&d, &g.seed_file, &crate::slice::tier_order::fixed_actors(&d, &g.seed_file).unwrap().assign).unwrap();
+        assert!(crate::slice::seed_packs::song_packs(&wants).contains(&(SHOWN.to_string(), song)), "{item}");
+        let out: std::path::PathBuf = built(&g.seed_file, "song");
+        let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(file(&out, &crate::pickup_pack::pack_of(SHOWN))).unwrap()).unwrap()).unwrap();
+        let y: Byml = Byml::parse(&sarc::get(&es, &crate::song_models::actor_of(SHOWN)).unwrap().data).unwrap();
+        let shows: Option<&str> = y.root.get("Components").and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str());
+        eprintln!("{item} at the tour shows {shows:?}");
+        assert_eq!(shows, Some(format!("?{}", crate::song_models::info_of(song)).as_str()), "{item}");
+        let _ = std::fs::remove_dir_all(out.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
     fn the_ammo_stage_and_the_dig_stage_combine_on_dampe_s_flow() {
         let Some(mut rf) = romfs() else {
             return;
