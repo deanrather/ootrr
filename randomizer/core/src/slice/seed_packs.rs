@@ -101,6 +101,10 @@ pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<Str
         let p: Pick = resolve(d, item, seed.tiers.get(name).map(|t| t.as_str())).map_err(|e| E::Msg(format!("the pickup {name} for {item} cannot be built: {e}")))?;
         out.insert(name.clone(), Want { name: name.clone(), pick: p, kind: Kind::Free, spots: Vec::new(), named: true });
     }
+    if let Some(p) = crate::prize_dig::wanted(d, seed, fixed)? {
+        let name: String = crate::prize_dig::SHOWN.to_string();
+        out.insert(name.clone(), Want { name, pick: p, kind: Kind::Free, spots: vec![crate::prize_dig::TOUR.to_string()], named: true });
+    }
     for w in out.values() {
         w.spec()?;
     }

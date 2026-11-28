@@ -657,6 +657,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.rewards.prize_text {
         crate::prize_ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish)?;
+        crate::prize_dig::stage(&mut rf, &mut late, &work, &d, seed, &order.assign)?;
     }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
@@ -817,6 +818,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.rewards.prize_text {
         notes.push(crate::prize_text::NOTE.to_string());
+        notes.extend(crate::prize_dig::note(&d, seed, &order.assign));
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));
