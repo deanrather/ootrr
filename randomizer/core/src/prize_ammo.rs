@@ -58,6 +58,14 @@ pub fn bags(d: &Data, spot: &str, item: &str) -> Option<Bags> {
     d.item(item).and_then(|i| i.actor.as_deref()).and_then(crate::progressive::bags_of)
 }
 
+pub fn brings(d: &Data, item: &str, bags: Bags) -> bool {
+    let Some(i) = d.item(item) else {
+        return false;
+    };
+    let given: Vec<&String> = if i.tiers.is_empty() { i.actor.iter().collect() } else { i.tiers.iter().collect() };
+    !given.is_empty() && given.iter().all(|a| bags.contains(&a.as_str()) || crate::starter_bags::bag_for(a).is_some_and(|b| b.tiers.iter().all(|t| bags.contains(t))))
+}
+
 pub fn short_key(key: &str, mask: usize) -> String {
     format!("{key}{MARK}{mask}")
 }
@@ -311,7 +319,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let mut lied: usize = 0;
+        let mut second: usize = 0;
         let mut checked: usize = 0;
         for turn in 0..AMMO.len() {
             let s: SeedFile = everywhere(turn);
@@ -379,7 +387,7 @@ mod tests {
                                 _ => None,
                             }).collect();
                             assert_eq!(said, vec![want.as_str()], "{flow} {base} {owned:?}");
-                            lied += usize::from(mask != 0);
+                            second += usize::from(mask != 0);
                             checked += 1;
                         }
                     }
@@ -388,8 +396,8 @@ mod tests {
             let flows: BTreeSet<&str> = cs.iter().map(|c| c.location.as_str()).collect();
             assert_eq!(granted.into_iter().collect::<BTreeSet<&str>>(), flows);
         }
-        println!("without the change {lied} of {checked} line and bag states name ammo that is not given");
-        assert!(lied > 0 && lied < checked);
+        println!("{second} of {checked} line and bag states lack a bag and take a second version");
+        assert!(second > 0 && second < checked);
     }
 
     #[test]
@@ -418,6 +426,120 @@ mod tests {
                 assert_eq!(got, want, "{name} {owned:?}");
             }
         }
+    }
+
+    #[test]
+    fn archery_keeps_the_ammo_in_the_pitch_when_the_first_prize_brings_its_bag() {
+        let d: Data = Data::load().unwrap();
+        let said = |first: &str, then: &str| -> Vec<Line> {
+            let s: SeedFile = seed(&[("GF HBA 1000 Points", first), ("GF HBA 1500 Points", then)]);
+            prize_games::lines(&d, &s, true).into_iter().filter(|l| l.file == prize_games::ARCHERY).collect()
+        };
+        let asked = |l: &[Line], key: &str| -> Vec<Bags> { l.iter().find(|x| x.key == key).unwrap().asks.clone() };
+        for (first, ammo) in [("Bomb Bag", "Bombs (10)"), ("Bow", "Arrows (30)"), ("Slingshot", "Deku Seeds (30)")] {
+            let l: Vec<Line> = said(first, ammo);
+            let pitch: &Line = l.iter().find(|x| x.key == "Talk_16").unwrap();
+            assert!(pitch.asks.is_empty() && pitch.short.is_empty(), "{first} then {ammo}: {:?}", pitch.short);
+            assert!(pitch.body.contains(&crate::npc_hints::item_phrase(ammo)) && !pitch.body.contains(SHORT), "{}", pitch.body);
+            let need: Bags = bags(&d, "GF HBA 1500 Points", ammo).unwrap();
+            for key in ["Talk_17", "Talk_07_3"] {
+                assert_eq!(asked(&l, key), vec![need], "{first} then {ammo} {key}");
+            }
+        }
+        for (first, ammo) in [("Bomb Bag", "Arrows (30)"), ("Bow", "Bombs (10)"), ("Slingshot", "Arrows (30)"), ("Lens of Truth", "Bombs (10)"), ("Arrows (10)", "Arrows (30)")] {
+            let need: Bags = bags(&d, "GF HBA 1500 Points", ammo).unwrap();
+            assert_eq!(asked(&said(first, ammo), "Talk_16"), vec![need], "{first} then {ammo}");
+        }
+        let both: Vec<Line> = said("Bombs (10)", "Bomb Bag");
+        assert_eq!(asked(&both, "Talk_16"), vec![bags(&d, "GF HBA 1000 Points", "Bombs (10)").unwrap()]);
+        let two: Vec<&str> = GAMES.iter().filter(|g| g.slots.len() > 1).map(|g| g.file).collect();
+        assert_eq!(two, vec![prize_games::ARCHERY]);
+    }
+
+    #[test]
+    fn archery_hands_the_first_prize_over_before_the_second() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let b: Bf = Bf::parse(&vanilla(&mut rf, "Minigame_HorsebackArchery")).unwrap();
+        let f: &Flow = &b.flows[0];
+        let entry = |i: usize| -> &str {
+            match &f.events[i].kind {
+                Kind::Sub { entry, .. } => entry,
+                _ => "",
+            }
+        };
+        let before = |i: usize| -> Vec<(usize, u32)> {
+            let to: u16 = u16::try_from(i).unwrap();
+            (0..f.events.len())
+                .flat_map(|n| match &f.events[n].kind {
+                    Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => vec![(n, u32::MAX); usize::from(*next == to)],
+                    Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().filter(|c| c.ev == to).map(|c| (n, c.val)).collect(),
+                    Kind::Fork { forks, .. } => vec![(n, u32::MAX); usize::from(forks.contains(&to))],
+                    Kind::Label { .. } => Vec::new(),
+                })
+                .collect()
+        };
+        let mut seen: usize = 0;
+        for i in 0..f.events.len() {
+            let from: Vec<(usize, u32)> = before(i);
+            match entry(i) {
+                "HourseBackArchery_MakeQuiverLarger_DoubleGet" => {
+                    assert!(!from.is_empty() && from.iter().all(|(n, _)| entry(*n) == "HourseBackArchery_HeartGet"), "{i} {from:?}");
+                }
+                "HourseBackArchery_MakeQuiverLarger" => {
+                    let won: Val = Val::Str("MiniGame_HorsebackArchery_GotaHeart".to_string());
+                    assert!(!from.is_empty() && from.iter().all(|(n, v)| *v == 0 && f.events[*n].kind.params().and_then(|c| c.get("GameDataName")) == Some(&won)), "{i} {from:?}");
+                }
+                _ => continue,
+            }
+            assert!(f.entries.iter().all(|e| usize::from(e.main) != i), "{i}");
+            seen += 1;
+        }
+        assert_eq!(seen, 2);
+    }
+
+    #[test]
+    fn a_build_calls_the_ammo_stage_and_the_pond_text() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let d: Data = Data::load().unwrap();
+        let mut st: crate::settings::Settings = crate::settings::Settings::default();
+        st.set(prize_text::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let mut g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &st, "prize stages", &crate::slice::GenOpts::default()).unwrap();
+        let spot: &str = "LLR Talons Chickens";
+        let at: String = g.seed_file.placements.iter().find(|(l, i)| d.cat.by_name(l).is_some_and(|c| c.kind == "chest") && bags(&d, spot, i).is_some()).map(|(l, _)| l.clone()).unwrap();
+        let ammo: String = g.seed_file.placements[&at].clone();
+        let there: String = g.seed_file.placements.insert(spot.to_string(), ammo).unwrap();
+        g.seed_file.placements.insert(at, there);
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_prize_stages_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: std::path::PathBuf = crate::slice::edit::build(&g.seed_file, &root, &load, "prize stages").unwrap().root.join("romfs");
+        let mut missing: Vec<String> = Vec::new();
+        let flow: std::path::PathBuf = out.join("Event").join("EventFlow").join("Minigame_FindOutCucco.bfevfl.zs");
+        let b: Bf = Bf::parse(&rf.zs.decompress(&std::fs::read(flow).unwrap()).unwrap()).unwrap();
+        for key in ["Talk_09_2", "Talk_29", "Talk_30"] {
+            let short: String = message(prize_text::TALON, &short_key(key, 1));
+            if saying(&b.flows[0], &short).is_empty() || !b.flows[0].events.iter().any(|e| e.name.starts_with(EVENT)) {
+                missing.push(format!("bag question before {key}"));
+            }
+        }
+        for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| crate::dungeon_text::is_english(l)) {
+            let file: std::path::PathBuf = l.split('/').fold(out.clone(), |a, s| a.join(s));
+            let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(file).unwrap()).unwrap();
+            if !markup(&raw, prize_text::TALON, &short_key("Talk_29", 1)).is_some_and(|t| plain(&t).contains(SHORT)) {
+                missing.push(format!("{l} second Talk_29"));
+            }
+            for (key, want) in [("Talk_145", "you caught a fish"), ("Talk_152", "any fish"), ("Talk_153", "any fish")] {
+                if !markup(&raw, prize_games::FISHING, key).is_some_and(|t| plain(&t).contains(want)) {
+                    missing.push(format!("{l} pond {key}"));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&load);
+        assert!(missing.is_empty(), "{missing:#?}");
     }
 
     fn markup(raw: &[u8], file: &str, key: &str) -> Option<String> {

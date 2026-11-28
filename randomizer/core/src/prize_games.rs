@@ -208,7 +208,11 @@ fn filled(d: &Data, g: &Game, seed: &SeedFile) -> Option<Vec<Named>> {
     if items.len() != g.slots.len() || items.iter().all(|(s, _, i)| s.keep == Some(i.as_str())) {
         return None;
     }
-    Some(items.iter().map(|(_, l, i)| named(d, l, i)).collect())
+    Some(items.iter().enumerate().map(|(n, (_, l, i))| {
+        let mut x: Named = named(d, l, i);
+        x.bags = x.bags.filter(|b| !items[..n].iter().any(|(_, _, first)| prize_ammo::brings(d, first, b)));
+        x
+    }).collect())
 }
 
 pub fn lines(d: &Data, seed: &SeedFile, any_fish: bool) -> Vec<Line> {
