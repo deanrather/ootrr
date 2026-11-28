@@ -190,6 +190,26 @@ impl Sim {
                 }
                 None => self.note(m, name, "actor is not resolvable"),
             },
+            "EventTriggerPushToEmptyBottle" if self.opts.bottles => match ["Item", "Actor", "ActorName", "ContentName", "PouchContentName"].iter().find_map(|k| p.s(k)).or_else(|| {
+                let envs: Vec<&Env> = std::iter::once(env)
+                    .chain(m.stack.iter().rev().map(|r| match r {
+                        crate::flow_sim::run::Ret::Sub { env, .. } | crate::flow_sim::run::Ret::Sw { env, .. } | crate::flow_sim::run::Ret::Fork { env, .. } => &env.1,
+                    }))
+                    .collect();
+                envs.iter().find_map(|e| ["Item", "ActorName", "ContentName"].iter().find_map(|k| match e.get(*k) {
+                    Some(crate::bfevfl::Val::Str(s)) => Some(s.clone()),
+                    _ => None,
+                }))
+            }) {
+                Some(a) => {
+                    push(m, RK::Ev, format!("{name}: {a} into a bottle"));
+                    self.grant(m, &a, 1, false);
+                }
+                None => {
+                    let ks: String = c.as_ref().map(|c| c.items.iter().map(|(k, v)| format!("{k}={v:?}")).collect::<Vec<String>>().join(" ")).unwrap_or_default();
+                    self.note(m, name, &format!("content is not resolvable ({ks})"))
+                }
+            },
             "EventTriggerIncreaseRupee" => match p.i("Value") {
                 Some(v) => {
                     let cur: i64 = self.read_int(m, RUPEE);
