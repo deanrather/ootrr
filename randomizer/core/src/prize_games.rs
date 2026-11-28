@@ -1,4 +1,6 @@
+use crate::prize_ammo::{self, Bags};
 use crate::settings::seed::SeedFile;
+use crate::slice::data::Data;
 
 pub struct Slot {
     pub at: &'static [&'static str],
@@ -15,6 +17,13 @@ pub struct Line {
     pub file: &'static str,
     pub key: &'static str,
     pub body: String,
+    pub asks: Vec<Bags>,
+    pub short: Vec<String>,
+}
+
+pub struct Named {
+    pub phrase: String,
+    pub bags: Option<Bags>,
 }
 
 const fn slot(at: &'static [&'static str], keep: &'static str) -> Slot {
@@ -25,26 +34,26 @@ const fn always(at: &'static [&'static str]) -> Slot {
     Slot { at, keep: None }
 }
 
-const BOWL: &str = "EventFlowMsg/Npc_Hylia_067_Shop_Child.msbt";
-const GALLERY: &str = "EventFlowMsg/Npc_Hylia_019_Shop_Child.msbt";
-const KAK_GALLERY: &str = "EventFlowMsg/Npc_Hylia_019_Shop_Adult.msbt";
-const CHESTS: &str = "EventFlowMsg/Npc_Hylia_022_Shop_Child.msbt";
-const ARCHERY: &str = "EventFlowMsg/Npc_Gerudo_008.msbt";
-const FISHING: &str = "EventFlowMsg/MiniGame_Fishing.msbt";
-const FROGS: &str = "EventFlowMsg/MiniGame_FrogTenors.msbt";
-const DIVING: &str = "EventFlowMsg/MiniGame_Diving.msbt";
-const POES: &str = "EventFlowMsg/Npc_Hylia_048_BottleShop.msbt";
-const ANJU: &str = "EventFlowMsg/Npc_Hylia_049_Child.msbt";
-const GORON: &str = "EventFlowMsg/Npc_Goron_006_Child.msbt";
-const TOUR: &str = "EventFlowMsg/Npc_Hylia_Dampe_001.msbt";
-const SKULL_FIRST: &str = "EventFlowMsg/Npc_Hylia_029.msbt";
-const SKULL_SECOND: &str = "EventFlowMsg/Npc_Hylia_028.msbt";
-const SKULL_THIRD: &str = "EventFlowMsg/Npc_Hylia_027.msbt";
-const SKULL_FOURTH: &str = "EventFlowMsg/Npc_Hylia_026.msbt";
-const TRAINING: &str = "EventFlowMsg/Npc_Gerudo_009.msbt";
-const GATE_GUARD: &str = "EventFlowMsg/Npc_Gerudo_004.msbt";
-const FIRE_SAGE: &str = "EventFlowMsg/SageOfFire.msbt";
-const DARUNIA_SON: &str = "EventFlowMsg/Npc_Goron_DaruniaJr_Adult.msbt";
+pub(crate) const BOWL: &str = "EventFlowMsg/Npc_Hylia_067_Shop_Child.msbt";
+pub(crate) const GALLERY: &str = "EventFlowMsg/Npc_Hylia_019_Shop_Child.msbt";
+pub(crate) const KAK_GALLERY: &str = "EventFlowMsg/Npc_Hylia_019_Shop_Adult.msbt";
+pub(crate) const CHESTS: &str = "EventFlowMsg/Npc_Hylia_022_Shop_Child.msbt";
+pub(crate) const ARCHERY: &str = "EventFlowMsg/Npc_Gerudo_008.msbt";
+pub(crate) const FISHING: &str = "EventFlowMsg/MiniGame_Fishing.msbt";
+pub(crate) const FROGS: &str = "EventFlowMsg/MiniGame_FrogTenors.msbt";
+pub(crate) const DIVING: &str = "EventFlowMsg/MiniGame_Diving.msbt";
+pub(crate) const POES: &str = "EventFlowMsg/Npc_Hylia_048_BottleShop.msbt";
+pub(crate) const ANJU: &str = "EventFlowMsg/Npc_Hylia_049_Child.msbt";
+pub(crate) const GORON: &str = "EventFlowMsg/Npc_Goron_006_Child.msbt";
+pub(crate) const TOUR: &str = "EventFlowMsg/Npc_Hylia_Dampe_001.msbt";
+pub(crate) const SKULL_FIRST: &str = "EventFlowMsg/Npc_Hylia_029.msbt";
+pub(crate) const SKULL_SECOND: &str = "EventFlowMsg/Npc_Hylia_028.msbt";
+pub(crate) const SKULL_THIRD: &str = "EventFlowMsg/Npc_Hylia_027.msbt";
+pub(crate) const SKULL_FOURTH: &str = "EventFlowMsg/Npc_Hylia_026.msbt";
+pub(crate) const TRAINING: &str = "EventFlowMsg/Npc_Gerudo_009.msbt";
+pub(crate) const GATE_GUARD: &str = "EventFlowMsg/Npc_Gerudo_004.msbt";
+pub(crate) const FIRE_SAGE: &str = "EventFlowMsg/SageOfFire.msbt";
+pub(crate) const DARUNIA_SON: &str = "EventFlowMsg/Npc_Goron_DaruniaJr_Adult.msbt";
 
 const BOWL_CHUS: &[&str] = &["Market Bombchu Bowling Bombchus"];
 const BOWL_BAG: &[&str] = &["Market Bombchu Bowling First Prize"];
@@ -54,8 +63,8 @@ const KAK_GALLERY_AT: &[&str] = &["Kak Shooting Gallery Reward"];
 const CHESTS_AT: &[&str] = &["Market Treasure Chest Game Reward"];
 const HBA_LOW: &[&str] = &["GF HBA 1000 Points"];
 const HBA_HIGH: &[&str] = &["GF HBA 1500 Points"];
-const FISH_CHILD: &[&str] = &["LH Child Fishing"];
-const FISH_ADULT: &[&str] = &["LH Adult Fishing"];
+pub(crate) const FISH_CHILD: &[&str] = &["LH Child Fishing"];
+pub(crate) const FISH_ADULT: &[&str] = &["LH Adult Fishing"];
 const FROGS_AT: &[&str] = &["ZR Frogs Bug Game"];
 const DIVING_AT: &[&str] = &["ZD Diving Minigame"];
 const POES_AT: &[&str] = &["Market 5 Big Poes"];
@@ -160,31 +169,58 @@ pub const GAMES: &[Game] = &[
     ] },
 ];
 
-fn colored(item: &str) -> String {
-    format!("{{0.3:0000}}{}{{0.3:ffff}}", crate::npc_hints::item_phrase(item))
+fn colored(phrase: &str) -> String {
+    format!("{{0.3:0000}}{phrase}{{0.3:ffff}}")
 }
 
-fn filled(g: &Game, seed: &SeedFile) -> Option<Vec<String>> {
-    let items: Vec<(&Slot, &String)> = g.slots.iter().filter_map(|s| s.at.iter().find_map(|l| seed.placements.get(*l)).map(|i| (s, i))).collect();
-    if items.len() != g.slots.len() || items.iter().all(|(s, i)| s.keep == Some(i.as_str())) {
+pub fn named(d: &Data, spot: &str, item: &str) -> Named {
+    Named { phrase: colored(&crate::npc_hints::item_phrase(item)), bags: prize_ammo::bags(d, spot, item) }
+}
+
+fn mark(n: usize) -> String {
+    format!("%{}", n + 1)
+}
+
+fn fill(text: &str, items: &[Named], asks: &[Bags], mask: usize) -> String {
+    let mut body: String = text.to_string();
+    for (n, item) in items.iter().enumerate() {
+        let short: bool = item.bags.and_then(|b| asks.iter().position(|a| *a == b)).is_some_and(|i| mask >> i & 1 == 1);
+        let word: String = if short { colored(prize_ammo::SHORT) } else { item.phrase.clone() };
+        body = body.replace(&mark(n), &word);
+    }
+    body
+}
+
+pub fn line(file: &'static str, key: &'static str, text: &str, items: &[Named]) -> Line {
+    let mut asks: Vec<Bags> = Vec::new();
+    for (n, item) in items.iter().enumerate() {
+        if let Some(b) = item.bags.filter(|b| text.contains(&mark(n)) && !asks.contains(b)) {
+            asks.push(b);
+        }
+    }
+    let body: String = fill(text, items, &asks, 0);
+    let short: Vec<String> = (1..1usize << asks.len()).map(|mask| fill(text, items, &asks, mask)).collect();
+    Line { file, key, body, asks, short }
+}
+
+fn filled(d: &Data, g: &Game, seed: &SeedFile) -> Option<Vec<Named>> {
+    let items: Vec<(&Slot, &str, &String)> = g.slots.iter().filter_map(|s| s.at.iter().find_map(|l| seed.placements.get(*l).map(|i| (s, *l, i)))).collect();
+    if items.len() != g.slots.len() || items.iter().all(|(s, _, i)| s.keep == Some(i.as_str())) {
         return None;
     }
-    Some(items.iter().map(|(_, i)| colored(i)).collect())
+    Some(items.iter().map(|(_, l, i)| named(d, l, i)).collect())
 }
 
-pub fn lines(seed: &SeedFile) -> Vec<Line> {
+pub fn lines(d: &Data, seed: &SeedFile, any_fish: bool) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
-    for g in GAMES {
-        let Some(items) = filled(g, seed) else {
+    for g in GAMES.iter().filter(|g| !(any_fish && g.file == FISHING)) {
+        let Some(items) = filled(d, g, seed) else {
             continue;
         };
-        for (key, text) in g.lines {
-            let mut body: String = (*text).to_string();
-            for (n, item) in items.iter().enumerate() {
-                body = body.replace(&format!("%{}", n + 1), item);
-            }
-            out.push(Line { file: g.file, key, body });
-        }
+        out.extend(g.lines.iter().map(|(key, text)| line(g.file, key, text, &items)));
+    }
+    if any_fish {
+        out.extend(crate::prize_fish::lines(d, seed));
     }
     out
 }
@@ -218,6 +254,10 @@ mod tests {
         s
     }
 
+    fn data() -> Data {
+        Data::load().unwrap()
+    }
+
     fn markup(raw: &[u8], file: &str, key: &str) -> String {
         let es: Vec<sarc::Entry> = sarc::parse(raw).unwrap();
         let m: Msbt = msbt::parse(&sarc::get(&es, file).unwrap().data).unwrap();
@@ -244,7 +284,7 @@ mod tests {
 
     fn check(at: &[&str], file: &str, keys: &[&str], gone: &[&str], named: &[&str]) {
         let s: SeedFile = seed(&at.iter().zip([ITEM, OTHER]).map(|(a, i)| (*a, i)).collect::<Vec<(&str, &str)>>());
-        let lines: Vec<Line> = lines(&s).into_iter().filter(|l| l.file == file).collect();
+        let lines: Vec<Line> = lines(&data(), &s, false).into_iter().filter(|l| l.file == file).collect();
         let got: BTreeSet<&str> = lines.iter().map(|l| l.key).collect();
         assert_eq!(got, keys.iter().copied().collect::<BTreeSet<&str>>(), "{file}");
         let Some(mut rf) = romfs() else {
@@ -253,7 +293,7 @@ mod tests {
         let mut seen: usize = 0;
         for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| crate::dungeon_text::is_english(l)) {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = crate::prize_text::text_file(&raw, &[], &lines).unwrap();
+            let out: Vec<u8> = crate::prize_text::text_file(&raw, &[], &lines, &[]).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, file).unwrap().data).unwrap();
             for (key, _) in m.names() {
@@ -293,10 +333,14 @@ mod tests {
     }
 
     #[test]
-    fn prizes_left_in_place_change_only_the_lines_that_state_a_size() {
+    fn prizes_left_in_place_change_only_the_fishing_lines_and_only_with_any_fish() {
         let s: SeedFile = seed(&[("Market Bombchu Bowling Bombchus", "Bombchus (10)"), ("Kak Anju as Child", "Bottle"), ("LH Child Fishing", "Piece of Heart"), ("Market 5 Big Poes", "Bottle")]);
-        assert!(lines(&s).is_empty());
-        assert!(lines(&seed(&[])).is_empty());
+        assert!(lines(&data(), &s, false).is_empty());
+        assert!(lines(&data(), &seed(&[]), false).is_empty());
+        let pond: Vec<(&str, &str)> = vec![(FISHING, "Talk_152"), (FISHING, "Talk_153"), (FISHING, "Talk_154")];
+        for p in [s, seed(&[])] {
+            assert_eq!(lines(&data(), &p, true).iter().map(|l| (l.file, l.key)).collect::<Vec<(&str, &str)>>(), pond);
+        }
     }
 
     #[test]
@@ -332,7 +376,7 @@ mod tests {
     #[test]
     fn horseback_archery_both_prizes() {
         check(&[HBA_LOW[0], HBA_HIGH[0]], ARCHERY, &["Talk_16", "Talk_17", "Talk_07_3"], &["piece of heart", "quiver"], &["Talk_16", "Talk_17", "Talk_07_3"]);
-        let raw: Vec<Line> = lines(&seed(&[(HBA_LOW[0], ITEM), (HBA_HIGH[0], "Bow")]));
+        let raw: Vec<Line> = lines(&data(), &seed(&[(HBA_LOW[0], ITEM), (HBA_HIGH[0], "Bow")]), false);
         assert_eq!(raw.iter().map(|l| l.key).collect::<Vec<&str>>(), vec!["Talk_16"]);
     }
 
@@ -379,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_vanilla_bow_or_bomb_bag_keeps_the_games_own_lines() {
-        assert!(lines(&seed(&[(KAK_GALLERY_AT[0], "Bow"), (HBA_HIGH[0], "Bow"), (GORON_AT[0], "Bomb Bag")])).is_empty());
+        assert!(lines(&data(), &seed(&[(KAK_GALLERY_AT[0], "Bow"), (HBA_HIGH[0], "Bow"), (GORON_AT[0], "Bomb Bag")]), false).is_empty());
     }
 
     #[test]

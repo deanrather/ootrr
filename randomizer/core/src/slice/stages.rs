@@ -117,7 +117,7 @@ fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::prize_text::stage_text(rf, c.p.rewards.prize_text, c.seed, more)
+    crate::prize_text::stage_text(rf, c.d, c.p.rewards.prize_text, c.p.qol.any_fish, c.seed, more)
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

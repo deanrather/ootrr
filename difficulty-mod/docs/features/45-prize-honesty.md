@@ -2,7 +2,13 @@
 
 ## Requested
 
-A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried.
+A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried. Extended again: an ammo prize that turns into rupees for a Link without the bag is named as rupees, and the fishing lines no longer ask for a size the build does not check.
+
+## Decisions
+
+- 26 Nov: Dampé offers the first race once and the second race every other time, decided by the first race won, not by the Hookshot carried.
+- 28 Nov: when an ammo prize (bombs, arrows, seeds) turns into rupees because Link lacks the bag, the host's text names what is really given, not the ammo.
+- 28 Nov: the fishing 50 cm and 60 cm lines follow the seed's settings.
 
 ## Setting
 
@@ -10,7 +16,7 @@ A minigame's prize lines should name the item the seed really gives, in every mi
 
 ## How it works
 
-One text stage ("minigame prize text") rewrites English message labels only when the setting is on. A line is left alone while its location holds the vanilla prize, except where this document says it is always rewritten (lines that state a size, and Dampé's second-race lines). One flow edit (`prize_text::patch_race` on `MiniGame_DampeRace`) applies whenever the setting is on, in every language and also when the prizes stay vanilla.
+One text stage ("minigame prize text") rewrites English message labels only when the setting is on. A line is left alone while its location holds the vanilla prize, except where this document says it is always rewritten (lines that state a size, the fishing pond's lines and Dampé's second-race lines). One flow edit (`prize_text::patch_race` on `MiniGame_DampeRace`) applies whenever the setting is on, in every language and also when the prizes stay vanilla. A second kind of flow edit (`prize_ammo`) applies only where ammo is a prize.
 
 | Game | Location read | Labels | Skipped when the location holds |
 |---|---|---|---|
@@ -26,7 +32,60 @@ Leading voice and animation codes are kept. Sound codes in the middle of `Talk_0
 
 The other games are a table in `prize_games.rs`: for each message file, the location or locations read, the item that leaves the game's own lines in place, and the new line for each label (the list under "Every minigame and prize-giving challenge"). A line is rewritten when the location holds something else. Where the game's line states a size ("holds 30 bombs", "up to 500 rupees", "a bigger Deku-seed bag" at the Market gallery), it is rewritten whatever the location holds, because a shuffled item may not be that size.
 
-Lines rewritten this way keep the leading voice code on every box and the leading animation and text-size codes on the first box only. Codes in the middle of a line are dropped, apart from the pauses and name colours the new line writes itself. English only.
+Lines rewritten this way keep the leading voice code on every box and the leading animation and text-size codes on the first box only. Codes in the middle of a line are dropped, apart from the pauses and name colours the new line writes itself. Wording is English only.
+
+## An ammo prize for a Link without the bag
+
+The randomizer never hands bombs, arrows or Deku seeds to a Link who has not got a bag for them: he gets a Blue Rupee and 5 rupees more (`progressive::NO_BAG`, `NO_BAG_EXTRA`). Minigame and NPC hand-overs do this (`progressive::ammo_guard`), and so do Dampé's race chest and the Training Ground's final chest (`progressive::guard`) and the treasure chest game (`progressive::guard_entry`). Each asks `GameDataActor.EventQueryCheckIsGet` for the small, medium and large bag of that ammo. Bombchus are not converted.
+
+With the setting on and one of those ammo items at a prize:
+
+- every label that names it gets a second version, `<label>_OOTRR_Short<n>`, that says "10 rupees" in its place;
+- every flow event that says the label is replaced by the same bag questions the hand-over asks. With a bag it says the label, without one the second version;
+- a line that names two prizes (horseback archery `Talk_16`) asks about each kind of bag and has up to three second versions;
+- the other languages get the second labels too, holding a copy of the game's own line, because the flow edit is the same for every language.
+
+A seed with no ammo at a prize gets no second label and no such flow edit.
+
+| Message file | Flow file | Labels that can name ammo |
+|---|---|---|
+| `Npc_Hylia_067_Shop_Child` | `MiniGame_BombchuBowling` | `Talk_05`, `06`, `22`, `30`, `31`, `36`, `37`, `72`, `73`, `74` |
+| `Npc_Hylia_019_Shop_Child` | `MiniGame_HitTarget` | `Talk_04`, `23` |
+| `Npc_Hylia_019_Shop_Adult` | `MiniGame_HitTarget` | `Talk_04`, `05` |
+| `Npc_Hylia_022_Shop_Child` | `MiniGame_SequentialChoiceTreasure` | `Talk_04` |
+| `Npc_Gerudo_008` | `Minigame_HorsebackArchery` | `Talk_07_3`, `16`, `17` |
+| `MiniGame_Fishing` | `MiniGame_Fishing` | `Talk_153`, `154` |
+| `MiniGame_Diving` | `MiniGame_Diving` | `Talk_08`, `14`, `16`, `18`, `21`, `57`, `64`, `67` |
+| `Npc_Hylia_048_BottleShop` | `Npc_Hylia_048_BottleShop` | `Talk_63` |
+| `Npc_Hylia_049_Child` | `Minigame_CatchCucco` | `Talk_07`, `12`, `21` |
+| `Npc_Goron_006_Child` | `Npc_Goron_006_Child` | `Talk_06` |
+| `SageOfFire` | `SageOfFire` | `Talk_0028_2` |
+| `Npc_Goron_DaruniaJr_Adult` | `Npc_Goron_DaruniaJr_Adult` | `Talk_0027` |
+| `Npc_Hylia_Dampe_001` | `Npc_Hylia_Dampe_001`, `Npc_Hylia_Dampe_001.110` | `Talk_26` |
+| `Npc_Hylia_029` | `Npc_Hylia_029` | `Talk_12`, `13`, `15`, `16` |
+| `Npc_Hylia_028` | `Npc_Hylia_028` | `Talk_02`, `03`, `11`, `14` |
+| `Npc_Hylia_027` | `Npc_Hylia_027` | `Talk_05`, `06`, `14` |
+| `Npc_Hylia_026` | `Npc_Hylia_026` | `Talk_06`, `09`, `14` |
+| `Npc_Gerudo_004` | `Npc_Gerudo_004` | `Talk_15`, `22`, `24` |
+| `Npc_Gerudo_009` | `Npc_Gerudo_009` | `Talk_09`, `10` |
+| `Npc_Hylia_Talon_Child` | `Minigame_FindOutCucco` | `Talk_09_2`, `29`, `30` |
+| `Npc_Hylia_Dampe_002` | `MiniGame_DampeRace` | `Talk_03`, `10`, `17` |
+
+The frogs' bug game (`ZR Frogs Bug Game`, `Talk_19`) is the exception: its hand-over does not ask for the bag, so it gives the ammo and the line names the ammo. A test holds the list of such spots against the staged flows.
+
+## The fishing pond with any fish
+
+Every build lets any fish win the pond's prize (`qol::fishing`, always on). With the setting on and that change in the build (`any_fish`), the lines the pond can still say that ask for a big fish are reworded, also when the prizes stay vanilla:
+
+| Label | Change |
+|---|---|
+| `Talk_01`, `01_2`, `51`, `129`, `129_2` | "a big enough fish" becomes "any fish" |
+| `Talk_144` | "It's seriously huge!" becomes "That's a fine catch!" |
+| `Talk_145` | "a BIG fish" becomes "a fish" |
+| `Talk_152` | a new line: any fish wins a prize (it said bigger fish, fancier prize) |
+| `Talk_153`, `154` | a new pitch: any fish wins, followed by the prize's name (the heart-shaped or golden prize while the vanilla one is there) |
+
+`Talk_145_2` ("You get a BIG prize!") speaks of the prize, not the fish, and stays. The lines about the record and a fish's size stay. The sinking lure is still banned and taken away (`Talk_36`, `200`), which says nothing about winning. The size lines the pond can no longer say with every size check at 0 (`Talk_140`, `143`, `164`, `165`, `176`, `177`, `195` to `199`) are not edited. Without `any_fish` the two pitches keep 50 cm and 60 cm, with the prize's name.
 
 ## Which race Dampé offers
 
@@ -65,8 +124,9 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 - The Skulltula children's follow-up tips are replaced by three short remarks when the 10-token reward is not a wallet.
 - Not changed: Dampé's `Talk_05` (it speaks of the Hookshot only "as long as you have" one) and the general "treasure" lines.
 - `Talk_50` and `Talk_44` (later second-race pitches) say "my treasure" is already won.
-- Ammo placed at the Treasure Chest Game's first win, Dampé's race chest or the Training Ground's final chest gives rupees to a Link without the matching bag, while the line names the ammo.
-- Both fishing pitches still state a size (50 cm and 60 cm).
+- The bag is asked about when the line is said. A line that can be said after the prize was claimed (the Skulltula House children, the rolling Goron, Darunia's son, the Training Ground man and gatekeeper) names the ammo to a Link who got 10 rupees and found the bag later.
+- A line names ammo by the item's name ("10 bombs", "30 arrows"). The bundle handed over can hold fewer: the item table marks those counts approximate.
+- The frogs' bug game hands out ammo without asking for the bag. Read in the build's flows, not seen in the game.
 - Diving `Talk_30_2` ("you've more than earned the right to carry one of these") and Anju's `Talk_28` ("Pretty, isn't it? Handle it with care now!") are the game's own remarks at the hand-over. They name no item, and can read oddly with some.
 - English only.
 - With the frog character hint also on, this setting's `Talk_19` is the one used; both name the same item.
@@ -111,12 +171,16 @@ Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarin
 
 ## Tested
 
+- `cargo test -p ootrr-core prize_` with the game files: 42 passed. Ammo of the three kinds at every prize, staged as a build stages it: in six states of owned bags, every hand-over gives the ammo or 10 rupees and every line that names it says the matching version. Without the change, 714 of those 1278 line and bag states name ammo that is not given. A chest's bag question gives the same answer as the lines. Every language has the second labels; only English rewords them. Lens of Truth or Bombchus at every prize make no second label.
+- The same run walks the pond's flow with the size checks at 0: without the change 10 lines it can say ask for a big fish, with it none does, and every other fishing label is unchanged.
+- Quick test set (`quicktest`, slow tests skipped) with the game files, nightly f99427b6 plus this feature: 2416 passed, 0 failed, 12 ignored. Clippy is not installed for this toolchain and was not run.
+- A mod built with ammo at seven prizes (chest game, Dampé's race chest, digging tour, both archery prizes, Talon, the 10-token reward), setting on and off from the same plando: `flow-loads` finds no missing call. The two differ only in the flows of those prizes and Dampé's race, the language archives and the size table.
 - `cargo test -p ootrr-core prize_text` with the game files: unchanged when the prize stays vanilla; in every English archive the listed labels of Talon and Dampé name the new item where they name a prize, fit three lines of 46 characters, no longer promise milk, the Hookshot or the heart-shaped stone (Talon's pitch keeps the milk for later wins and `Talk_58` the conditional Hookshot), and every other label of both files is unchanged.
 - The same filter runs the test of the lines left alone: in every message file the setting rewrites, a label that is not rewritten and uses a word of the old prize must be on the allow list.
 - `cargo test -p ootrr-core dampe_race_keeps_the_ammo_guard`: with Bombs in the first race chest, the upstream bomb bag guard and the race-order edit combine, with and without the one-race edit. The chest still starts the guard and all six states pitch the right race.
 - `cargo test -p ootrr-core prize_games` with the game files: one test for each game in the list. In every English archive exactly the listed labels change, each fits three lines of 46 characters a box, none still says the old prize, the lines that name the item contain it, and every other label of the file is unchanged. A further test checks every location name against the catalog.
 - Played, on an older version (c53ad38d), by script with a different item planted at each location: the Bombchu Bowling first pitch, the treasure chest game's one-time prize and Anju's cucco request named the planted item, the old prize words were gone from the boxes read and the text fitted. With the setting off, Anju still says an empty bottle. The Market shooting gallery, fishing, Talon and horseback archery pitches were not reached; the other lines were not tried. No line added or reworded since then has been seen in the game.
-- Full workspace tests with the game files, on nightly 29a859e0 plus this feature: 2510 passed, 0 failed, 13 ignored. Default output identical to that nightly (298 files).
+- Full workspace tests with the game files, on an earlier version (nightly 29a859e0 plus the feature as it was): 2510 passed, 0 failed, 13 ignored, and default output identical to that nightly (298 files). Neither was repeated for the ammo and fishing lines.
 - Some locations in the list (the frogs' bug game among them) are not shuffled by the generator with ordinary settings, so their lines stay the game's own until they are.
 - `cargo test -p ootrr-core dampe_race`: walks the talk entry of the game's flow in six states (first chest opened or not; no Hookshot, Hookshot, Longshot). Without the change 3 of 6 pitch the wrong race. With it all 6 pitch the right one, with the one-race edit on and off and with `special::open_gate` applied first or not. Also checks the balloon, the eleven switches, `Talk_06`, and that no other check in the flow reads the Hookshot.
 - Played, on an older version (277a08b8), by script with the chest flag set by the test: with the chest not opened and a Hookshot carried he pitches the first race; with it opened, with or without a Longshot, the second race (that version named a planted item there; the "some rupees" line that replaced it has not been seen); with the setting off and the flag set he still pitches the first race. No box overflowed in the shots.
@@ -126,24 +190,30 @@ Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarin
 
 For each game in the list, plant a recognisable item at its location and read the listed lines. Reaching some needs progress: the Skulltula children need the tokens, the Gerudo talk needs the Training Ground cleared, the Big Poe lines need points.
 
+For the ammo lines, put an ammo item at a prize and read its lines without the bag (they say 10 rupees and the hand-over gives rupees), then again with the bag (they name the ammo). For the pond, read the owner's lines with the setting on: none asks for a big fish.
+
 Build with the setting on and a plando putting a recognisable item at `LLR Talons Chickens` and `Graveyard Dampe Race Hookshot Chest` (the second race's chests are not shuffled, and its pitch should offer some rupees). Talk to Talon before and after the Cucco game; talk to Dampé's ghost with a Hookshot already carried and check that he still pitches the first race. Choose "Humdinger?", win, talk by the chest and open it. Talk again, with and without a Hookshot, and check that he pitches the second race and that its timer shows at the start and goes at the goal.
 
 ## Commit message
 
 Pick Dampé's race by his first chest and name real minigame prizes
 
-With "Honest Minigame Prizes" on (off by default), Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries. His lines and Talon's name the items the seed really gives; in the second race he promises rupees, which is all its chests hold.
+With "Honest Minigame Prizes" on (off by default), Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries. Minigame hosts name what the seed really gives, including 10 rupees where an ammo prize turns into rupees because Link has no bag for it, and the fishing pond stops asking for a big fish.
 
 ## Cause
 
-The prize lines are fixed game text. Dampé also chooses which race to offer by whether Link carries a Hookshot, the first race's usual prize. With shuffled items he offered the first race again after it was won, or the second race before the first was ever run.
+The prize lines are fixed game text. Dampé also chooses which race to offer by whether Link carries a Hookshot, the first race's usual prize. With shuffled items he offered the first race again after it was won, or the second race before the first was ever run. The randomizer gives 10 rupees for bombs, arrows or seeds to a Link without the bag, and lets any fish win the pond's prizes, but the lines did not follow either change.
 
 ## Change
 
-Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one, and when that chest holds another item his exit hint mentions the Hookshot only on the condition that Link has one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron (child and adult), Dampé's first race and digging tour (his second race promises rupees), Talon, the Skulltula children and the Training Ground talk, including the gatekeeper's. Talon repeats his pitch after the first win, so it names the prize for the first win and Lon Lon milk after it. With the setting off nothing changes. The setting is number 620.
+Dampé now looks at whether the first race's chest has been opened. He only asks how the Hookshot is going while Link carries one, and when that chest holds another item his exit hint mentions the Hookshot only on the condition that Link has one. The prize lines of every minigame that names one are written from the items the seed places (English only): bowling, both shooting galleries, the treasure chest game, horseback archery, fishing, the frogs, diving, Big Poes, Anju's cuccos, the rolling Goron (child and adult), Dampé's first race and digging tour (his second race promises rupees), Talon, the Skulltula children and the Training Ground talk, including the gatekeeper's. Talon repeats his pitch after the first win, so it names the prize for the first win and Lon Lon milk after it.
 
-Ammo placed at the Treasure Chest Game's first win, Dampé's race chest or the Training Ground's final chest still gives rupees without the matching bag, while the line names the ammo.
+Where bombs, arrows or Deku seeds are a prize, each line that names them has a second version saying 10 rupees, and the flow asks for the bags as the hand-over does before it picks one. Other languages get the second labels with the game's own words. The frogs' bug game gives its ammo without asking, so its line names the ammo. The fishing pond's lines that asked for a big fish say any fish.
+
+The two edits in `slice/` pass the item data to the text stage and add the bag questions as a late flow step. Both run only with the setting on, so default output does not change. The setting is number 620.
+
+A line that can be said after the prize was claimed asks for the bag at that moment, so a bag found in between makes it name the ammo.
 
 ## Checked
 
-The race-order test fails without the change in 3 of its 6 states. Automated tests over the game's own files cover, for each minigame, every English line rewritten, the Dampé talk with and without the first chest opened and a Hookshot carried, and the same talk with ammo in the first chest. A further test fails when a line left alone in a rewritten file uses the old prize's words and is not allowed with a reason. On older versions, scripted game runs read three of the new pitches (bowling, treasure chest game, Anju) and showed the first or second race pitched by a chest flag the script set. The other lines have not been seen, and winning a race has not been played. Workspace tests: 2510 passed, 0 failed, 13 ignored. Default output is identical to nightly (298 files).
+The race-order test fails without the change in 3 of its 6 states. Without the bag questions, 714 of 1278 tested line and bag states name ammo that is not given, and without the pond edit 10 lines it can say ask for a big fish. Automated tests over the game's own files cover each minigame's English lines, the bag states against the hand-overs, the second labels in every language and the Dampé talk. On older versions, scripted game runs read three of the new pitches (bowling, treasure chest game, Anju) and showed the first or second race pitched by a chest flag the script set. The ammo and fishing lines and the other lines have not been seen in the game, and winning a race has not been played. Quick test set (slow tests skipped): 2416 passed, 0 failed, 12 ignored.

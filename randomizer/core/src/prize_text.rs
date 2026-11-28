@@ -4,23 +4,26 @@ use crate::bfevfl::{Bf, Case, Event, Flow, Kind};
 use crate::dungeon_text::is_english;
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt, Tok};
+use crate::prize_ammo::{self, Bags, Fork};
+use crate::prize_fish::{self, Swap};
 use crate::prize_games::{self, Line};
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
+use crate::slice::data::Data;
 use crate::staging::Out;
 
 pub const SETTING: &str = "prize_text";
 pub const NUM: u16 = 620;
-pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. Minigame lines name the real prizes (English text only).";
+pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. Minigame lines name the real prizes, and 10 rupees for ammo while Link has no bag for it. The fishing lines say any fish wins (English text only).";
 pub const FLOW: &str = crate::qol::dampe_race::FLOW;
 pub const RACE_GATES: [(usize, &str); 11] = [(39, "Event61"), (74, "Event0"), (75, "Event18"), (90, "Event129"), (95, "Event98"), (108, "Event157"), (165, "Event260"), (167, "Event262"), (422, "Event442"), (423, "Event443"), (424, "Event444")];
 const MASK: (usize, &str) = (193, "Event144");
 const ASK_SHOT: u16 = 38;
 const HOLDS: [(usize, &str); 2] = [(74, "OOTRR_AsksHookshot"), (75, "OOTRR_AsksLongshot")];
-const TALON: &str = "EventFlowMsg/Npc_Hylia_Talon_Child.msbt";
-const DAMPE: &str = "EventFlowMsg/Npc_Hylia_Dampe_002.msbt";
+pub(crate) const TALON: &str = "EventFlowMsg/Npc_Hylia_Talon_Child.msbt";
+pub(crate) const DAMPE: &str = "EventFlowMsg/Npc_Hylia_Dampe_002.msbt";
 const MILK_CODE: u16 = 201;
 const THINK: &str = "I think";
 const BIG: &str = "{0.2:7d00}";
@@ -31,18 +34,21 @@ struct Prize {
     location: &'static str,
     keep: Option<&'static str>,
     keys: &'static [&'static str],
+    names: &'static [&'static str],
 }
 
 const PRIZES: [Prize; 3] = [
-    Prize { file: TALON, location: "LLR Talons Chickens", keep: Some("Bottle with Milk"), keys: &["Talk_29", "Talk_09_2", "Talk_28", "Talk_30"] },
-    Prize { file: DAMPE, location: "Graveyard Dampe Race Hookshot Chest", keep: Some("Progressive Hookshot"), keys: &["Talk_14", "Talk_15", "Talk_16", "Talk_17", "Talk_22", "Talk_03", "Talk_55", "Talk_10", "Talk_58"] },
-    Prize { file: DAMPE, location: "Graveyard Dampe Race High Rupee Chest", keep: None, keys: &["Talk_42", "Talk_49"] },
+    Prize { file: TALON, location: "LLR Talons Chickens", keep: Some("Bottle with Milk"), keys: &["Talk_29", "Talk_09_2", "Talk_28", "Talk_30"], names: &["Talk_29", "Talk_09_2", "Talk_30"] },
+    Prize { file: DAMPE, location: "Graveyard Dampe Race Hookshot Chest", keep: Some("Progressive Hookshot"), keys: &["Talk_14", "Talk_15", "Talk_16", "Talk_17", "Talk_22", "Talk_03", "Talk_55", "Talk_10", "Talk_58"], names: &["Talk_17", "Talk_03", "Talk_10"] },
+    Prize { file: DAMPE, location: "Graveyard Dampe Race High Rupee Chest", keep: None, keys: &["Talk_42", "Talk_49"], names: &[] },
 ];
 
 pub struct Job {
     pub file: &'static str,
     pub keys: &'static [&'static str],
     pub phrase: String,
+    pub names: &'static [&'static str],
+    pub bags: Option<Bags>,
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
@@ -52,15 +58,15 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     })
 }
 
-pub fn jobs(seed: &SeedFile) -> Vec<Job> {
+pub fn jobs(d: &Data, seed: &SeedFile) -> Vec<Job> {
     PRIZES
         .iter()
         .filter_map(|p| {
             if crate::qol::dampe_race::RUPEE_CHESTS.contains(&p.location) {
-                return Some(Job { file: p.file, keys: p.keys, phrase: LATER_PRIZE.to_string() });
+                return Some(Job { file: p.file, keys: p.keys, phrase: LATER_PRIZE.to_string(), names: p.names, bags: None });
             }
             let item: &String = seed.placements.get(p.location).filter(|i| Some(i.as_str()) != p.keep)?;
-            Some(Job { file: p.file, keys: p.keys, phrase: crate::npc_hints::item_phrase(item) })
+            Some(Job { file: p.file, keys: p.keys, phrase: crate::npc_hints::item_phrase(item), names: p.names, bags: prize_ammo::bags(d, p.location, item) })
         })
         .collect()
 }
@@ -161,36 +167,62 @@ fn promise(old: &[Tok], item: &str) -> Res<Vec<Tok>> {
     msbt::from_markup(&format!("{}{tail}", &text[..at]))
 }
 
-pub(crate) fn text_file(raw: &[u8], jobs: &[Job], games: &[Line]) -> Res<Vec<u8>> {
+fn swapped(old: &[Tok], s: &Swap) -> Res<Vec<Tok>> {
+    let text: String = msbt::to_markup(old);
+    if text.matches(s.from).count() != 1 {
+        return Err(E::Msg(format!("prize text: {} no longer says \"{}\" once, the game files differ", s.key, s.from)));
+    }
+    msbt::from_markup(&text.replacen(s.from, s.to, 1))
+}
+
+pub(crate) fn text_file(raw: &[u8], jobs: &[Job], games: &[Line], swaps: &[Swap]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let files: BTreeSet<&str> = jobs.iter().map(|j| j.file).chain(games.iter().map(|g| g.file)).collect();
+    let pond: Option<&str> = Some(prize_games::FISHING).filter(|_| !swaps.is_empty());
+    let files: BTreeSet<&str> = jobs.iter().map(|j| j.file).chain(games.iter().map(|g| g.file)).chain(pond).collect();
     for file in files {
         let e: &sarc::Entry = sarc::get(&es, file).ok_or_else(|| E::Msg(format!("the language archive has no {file}")))?;
         let mut m: Msbt = msbt::parse(&e.data)?;
         for g in games.iter().filter(|g| g.file == file) {
             let old: Vec<Tok> = m.text(g.key)?;
             m.put_tokens(g.key, &game_line(&old, &g.body)?)?;
+            for (n, body) in g.short.iter().enumerate() {
+                m.put_tokens(&prize_ammo::short_key(g.key, n + 1), &game_line(&old, body)?)?;
+            }
         }
         for j in jobs.iter().filter(|j| j.file == file) {
             for key in j.keys {
                 let old: Vec<Tok> = m.text(key)?;
                 m.put_tokens(key, &lines(&old, file, key, &j.phrase)?)?;
+                if j.bags.is_some() && j.names.contains(key) {
+                    m.put_tokens(&prize_ammo::short_key(key, 1), &lines(&old, file, key, prize_ammo::SHORT)?)?;
+                }
             }
+        }
+        for s in swaps.iter().filter(|_| pond == Some(file)) {
+            let old: Vec<Tok> = m.text(s.key)?;
+            m.put_tokens(s.key, &swapped(&old, s)?)?;
         }
         sarc::set(&mut es, file, m.write()?);
     }
     sarc::write(&es)
 }
 
-pub fn stage_text(rf: &mut Romfs, on: bool, seed: &SeedFile, more: &mut Vec<Out>) -> Res<()> {
-    let jobs: Vec<Job> = jobs(seed);
-    let games: Vec<Line> = prize_games::lines(seed);
-    if !on || (jobs.is_empty() && games.is_empty()) {
+pub fn stage_text(rf: &mut Romfs, d: &Data, on: bool, any_fish: bool, seed: &SeedFile, more: &mut Vec<Out>) -> Res<()> {
+    if !on {
         return Ok(());
     }
+    let jobs: Vec<Job> = jobs(d, seed);
+    let games: Vec<Line> = prize_games::lines(d, seed, any_fish);
+    let swaps: &[Swap] = if any_fish { &prize_fish::SWAPS } else { &[] };
+    if jobs.is_empty() && games.is_empty() {
+        return Ok(());
+    }
+    let forks: Vec<Fork> = prize_ammo::forks(&jobs, &games);
     for l in crate::hints::languages(rf)? {
         if is_english(&l) {
-            crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, &jobs, &games))?;
+            crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, &jobs, &games, swaps))?;
+        } else if !forks.is_empty() {
+            crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| prize_ammo::copies(raw, &forks))?;
         }
     }
     Ok(())
@@ -234,9 +266,10 @@ mod tests {
     #[test]
     fn a_prize_left_in_place_changes_no_line() {
         let only_rupees = |j: Vec<Job>| j.iter().map(|x| (x.keys, x.phrase.clone())).collect::<Vec<(&[&str], String)>>() == vec![(PRIZES[2].keys, LATER_PRIZE.to_string())];
-        assert!(only_rupees(jobs(&seed(&[]))));
-        assert!(only_rupees(jobs(&seed(&[("LLR Talons Chickens", "Bottle with Milk"), ("Graveyard Dampe Race Hookshot Chest", "Progressive Hookshot")]))));
-        let j: Vec<Job> = jobs(&seed(&[("Graveyard Dampe Race Hookshot Chest", "Progressive Bomb Bag"), ("Graveyard Dampe Race High Rupee Chest", "Megaton Hammer")]));
+        let d: Data = Data::load().unwrap();
+        assert!(only_rupees(jobs(&d, &seed(&[]))));
+        assert!(only_rupees(jobs(&d, &seed(&[("LLR Talons Chickens", "Bottle with Milk"), ("Graveyard Dampe Race Hookshot Chest", "Progressive Hookshot")]))));
+        let j: Vec<Job> = jobs(&d, &seed(&[("Graveyard Dampe Race Hookshot Chest", "Progressive Bomb Bag"), ("Graveyard Dampe Race High Rupee Chest", "Megaton Hammer")]));
         assert_eq!(j.iter().map(|x| x.phrase.as_str()).collect::<Vec<&str>>(), vec!["a Progressive Bomb Bag", "some rupees"]);
     }
 
@@ -410,11 +443,11 @@ mod tests {
             return;
         };
         let item: &str = "the Lens of Truth";
-        let all: Vec<Job> = PRIZES.iter().map(|p| Job { file: p.file, keys: p.keys, phrase: item.to_string() }).collect();
+        let all: Vec<Job> = PRIZES.iter().map(|p| Job { file: p.file, keys: p.keys, phrase: item.to_string(), names: p.names, bags: None }).collect();
         let mut seen: usize = 0;
         for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &all, &[]).unwrap();
+            let out: Vec<u8> = text_file(&raw, &all, &[], &[]).unwrap();
             for file in [TALON, DAMPE] {
                 let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
                 let m: Msbt = msbt::parse(&sarc::get(&es, file).unwrap().data).unwrap();
@@ -449,6 +482,12 @@ mod tests {
             }
             for k in ["Talk_29", "Talk_09_2", "Talk_30"] {
                 assert!(markup(&out, TALON, k).replace('\n', " ").contains(item), "{l} {k}");
+            }
+            for p in &PRIZES {
+                let naming: Vec<&str> = p.keys.iter().copied().filter(|k| markup(&out, p.file, k).replace('\n', " ").contains(item)).collect();
+                if p.keep.is_some() {
+                    assert_eq!(naming.iter().collect::<BTreeSet<&&str>>(), p.names.iter().collect::<BTreeSet<&&str>>(), "{l} {}", p.location);
+                }
             }
             assert!(markup(&out, TALON, "Talk_30").replace('\n', " ").contains("first-time winner"), "{l}");
             seen += 1;

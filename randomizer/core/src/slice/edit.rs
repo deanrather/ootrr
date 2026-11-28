@@ -641,6 +641,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         // Zelda meeting skipped none of them is in the game).
         crate::open_world::trade_shuffle::stage_kid(&mut rf, &mut late, &work)?;
     }
+    if p.rewards.prize_text {
+        crate::prize_ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish)?;
+    }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {

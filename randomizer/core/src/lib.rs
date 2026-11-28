@@ -74,6 +74,8 @@ pub mod bomb_pickup;
 pub mod fairy_prices;
 pub mod fire_gorons;
 pub mod merchant_prices;
+pub mod prize_ammo;
+pub mod prize_fish;
 pub mod prize_games;
 pub mod prize_text;
 pub mod scrub_prices;
