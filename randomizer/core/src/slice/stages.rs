@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 30] = [
+pub const STAGES: [(&str, Stage); 31] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -37,6 +37,7 @@ pub const STAGES: [(&str, Stage); 30] = [
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
     ("silver rupee text", silver_text),
+    ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
     ("bomb flowers", bomb_lift),
     ("quiet bomb and arrow pickups", quiet_pickups),
@@ -120,6 +121,10 @@ fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::slice::silver::stage_text(rf, more, c.silver)
+}
+
+fn silver_rooms(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::slice::silver_rooms::stage_rooms(rf, more, c.work, c.seed)
 }
 
 fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
