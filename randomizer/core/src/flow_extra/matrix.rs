@@ -219,7 +219,7 @@ mod tests {
         let mut out: Vec<(BS<String>, Vec<&'a crate::flow_locations::Loc>)> = Vec::new();
         for l in locs {
             let f: BS<String> = files(l);
-            match out.iter_mut().find(|(g, _)| g.is_disjoint(&f)) {
+            match out.iter_mut().find(|(g, v)| v.len() < GROUP_MAX && g.is_disjoint(&f)) {
                 Some((g, v)) => {
                     g.extend(f);
                     v.push(*l);
@@ -275,6 +275,8 @@ mod tests {
         let mut s: Sim = sim(r, flows).unwrap();
         s.opts.free = vec![root.to_string()];
         s.opts.bottles = true;
+        s.opts.max_paths = MAX_PATHS;
+        s.opts.max_steps = MAX_STEPS;
         s
     }
 
@@ -319,6 +321,8 @@ mod tests {
         pub pins: Vec<(String, String)>,
         pub vcall: Option<&'static str>,
         pub loc: String,
+        pub end: bool,
+        pub cogrant: bool,
     }
 
     pub fn own_pins(loc: &str) -> Vec<(String, i64)> {
@@ -361,6 +365,22 @@ mod tests {
 
     pub const ONCE_BY_MAP: &[(&str, &str)] = &[("Dm_FairyFountain_", "C15-01")];
 
+    pub fn credit_of(label: &str) -> Option<&'static str> {
+        match label {
+            "small_key" => Some("SmallKeyNum"),
+            "boss_key" => Some("IsGetBossKey"),
+            "map" => Some("IsGetMap"),
+            "compass" => Some("IsGetCompass"),
+            _ => None,
+        }
+    }
+
+    pub fn credits(f: &Fin, member: Option<&str>) -> i64 {
+        let Some(m) = member else { return 0 };
+        let n: usize = crate::flow_sim::run::lines(&f.m.log).iter().filter(|(_, t)| t.starts_with("write ") && t.split(" = ").next().is_some_and(|k| k.ends_with(m))).count();
+        n as i64
+    }
+
     pub fn trap_grants(f: &Fin) -> i64 {
         f.m.gr.iter().filter(|(k, n)| **n > 0 && (k.contains("Frost") || k.contains("Trap") || k.contains("Fake"))).map(|(_, n)| *n).sum()
     }
@@ -386,7 +406,7 @@ mod tests {
             }
         }
         let start: i64 = sc.set.iter().rev().find(|(k, _)| k == "PlayerStatus.CurrentRupee").and_then(|(_, v)| v.parse::<i64>().ok()).unwrap_or(0);
-        let vpay: Vec<&Fin> = va.iter().filter(|f| f.end == End::Done && (vgot(f, &w.vanilla, w.vcall) || rupees_up(f, &w.vanilla, start))).collect();
+        let vpay: Vec<&Fin> = va.iter().filter(|f| f.end == End::Done && (w.end || vgot(f, &w.vanilla, w.vcall) || rupees_up(f, &w.vanilla, start))).collect();
         if vpay.is_empty() {
             let any: String = va.iter().filter(|f| f.end == End::Done).map(gifts).filter(|g| !g.is_empty()).collect::<BS<String>>().into_iter().take(4).collect::<Vec<String>>().join(" | ");
             return (Res::NoScene, format!("no vanilla Done path grants {:?} ({} paths, {} done, {} broken; done gifts: {any})", w.vanilla, va.len(), va.iter().filter(|f| f.end == End::Done).count(), broken(&va)));
@@ -404,10 +424,11 @@ mod tests {
         let mut notes: Vec<String> = Vec::new();
         let trap: bool = w.kind.want.is_empty();
         let fam: Vec<String> = w.kind.fam.iter().filter(|x| !w.vanilla.contains(x)).cloned().collect();
-        let count = |f: &Fin| -> i64 { if trap { trap_grants(f) } else { family(f, &fam) } };
+        let cm: Option<&str> = credit_of(w.kind.label);
+        let count = |f: &Fin| -> i64 { if trap { trap_grants(f) } else { family(f, &fam) + credits(f, cm) } };
         let pay: Vec<&Fin> = vb
             .iter()
-            .filter(|f| f.end == End::Done && if trap { trap_grants(f) == 1 } else { w.kind.want.iter().any(|x| granted(f, x) == 1) && family(f, &fam) == 1 })
+            .filter(|f| f.end == End::Done && if trap { trap_grants(f) == 1 } else if cm.is_some() { count(f) == 1 } else { w.kind.want.iter().any(|x| granted(f, x) == 1) && family(f, &fam) == 1 })
             .collect();
         notes.push(format!("paths {} vanilla {} pay {} vpay {}", vb.len(), va.len(), pay.len(), vpay.len()));
         if pay.is_empty() {
@@ -418,9 +439,12 @@ mod tests {
         if !many.is_empty() {
             fails.push(format!("{} paths grant it more than once (most {}: {})", many.len(), many.iter().map(|f| count(f)).max().unwrap_or(0), gifts(many[0])));
         }
-        if !w.keep {
+        if w.end {
+        } else if !w.keep {
             let both: Vec<&Fin> = vb.iter().filter(|f| count(f) > 0 && vgot(f, &w.vanilla, w.vcall) && !fam.iter().any(|x| w.vanilla.contains(x))).collect();
-            if !both.is_empty() {
+            if !both.is_empty() && w.cogrant {
+                notes.push(format!("cow: {} paths fill a bottle with milk after the item on the same visit", both.len()));
+            } else if !both.is_empty() {
                 fails.push(format!("{} paths grant it and the vanilla item ({})", both.len(), gifts(both[0])));
             }
         } else {
@@ -445,7 +469,7 @@ mod tests {
                 fails.push(format!("{miss} of {} paying paths do not write the bound flag {fl}", pay.len()));
             }
         }
-        if !pay.is_empty() {
+        if !pay.is_empty() && !w.end {
             let vw: BS<&String> = vpay[0].m.writes.keys().filter(|k| vpay.iter().all(|f| f.m.writes.contains_key(*k))).collect();
             let skip = |k: &str| w.vanilla.iter().any(|v| k.contains(v.as_str())) || k.starts_with("PouchData.") || k.starts_with("IsGet.") || k.starts_with("CaptionData.") || k.starts_with("HavePlayedGetEvent.");
             let dropped: Vec<&String> = vw.into_iter().filter(|k| !skip(k) && !pay.iter().any(|f| f.m.writes.contains_key(*k))).collect();
@@ -453,7 +477,7 @@ mod tests {
                 notes.push(format!("dropped: {d}"));
             }
         }
-        let by_map: bool = ONCE_BY_MAP.iter().any(|(f, e)| st0.flow.starts_with(f) && st0.entry == *e);
+        let by_map: bool = (st0.flow.starts_with("Dm_") && !(st0.flow.starts_with("Dm_FairyFountain_") && st0.entry == "EntryPoint0")) || ONCE_BY_MAP.iter().any(|(f, e)| st0.flow.starts_with(f) && st0.entry == *e);
         if by_map {
             notes.push("return visit not checked: the map plays this entry once".to_string());
         }
@@ -586,6 +610,8 @@ mod tests {
             pins: pins_of(&l.name),
             vcall: vcall_of(&l.name),
             loc: l.name.clone(),
+            end: false,
+            cogrant: l.cat == "cow",
         };
         let mut out: Vec<Row> = Vec::new();
         for s in &ss {
@@ -640,7 +666,10 @@ mod tests {
         std::env::var("OOTRR_MATRIX_KINDS").ok().filter(|s| !s.is_empty()).map(|s| s.split(',').map(|x| x.to_string()).collect())
     }
 
-    pub const PARTS: usize = 24;
+    pub const PARTS: usize = 72;
+    pub const MAX_PATHS: usize = 1000;
+    pub const MAX_STEPS: usize = 4000;
+    pub const GROUP_MAX: usize = 10;
 
     fn flow_part(part: usize) {
         let Some(r) = root() else { return };
@@ -693,6 +722,180 @@ mod tests {
         giver_matrix_flow_part_22 = 21,
         giver_matrix_flow_part_23 = 22,
         giver_matrix_flow_part_24 = 23,
+        giver_matrix_flow_part_25 = 24,
+        giver_matrix_flow_part_26 = 25,
+        giver_matrix_flow_part_27 = 26,
+        giver_matrix_flow_part_28 = 27,
+        giver_matrix_flow_part_29 = 28,
+        giver_matrix_flow_part_30 = 29,
+        giver_matrix_flow_part_31 = 30,
+        giver_matrix_flow_part_32 = 31,
+        giver_matrix_flow_part_33 = 32,
+        giver_matrix_flow_part_34 = 33,
+        giver_matrix_flow_part_35 = 34,
+        giver_matrix_flow_part_36 = 35,
+        giver_matrix_flow_part_37 = 36,
+        giver_matrix_flow_part_38 = 37,
+        giver_matrix_flow_part_39 = 38,
+        giver_matrix_flow_part_40 = 39,
+        giver_matrix_flow_part_41 = 40,
+        giver_matrix_flow_part_42 = 41,
+        giver_matrix_flow_part_43 = 42,
+        giver_matrix_flow_part_44 = 43,
+        giver_matrix_flow_part_45 = 44,
+        giver_matrix_flow_part_46 = 45,
+        giver_matrix_flow_part_47 = 46,
+        giver_matrix_flow_part_48 = 47,
+        giver_matrix_flow_part_49 = 48,
+        giver_matrix_flow_part_50 = 49,
+        giver_matrix_flow_part_51 = 50,
+        giver_matrix_flow_part_52 = 51,
+        giver_matrix_flow_part_53 = 52,
+        giver_matrix_flow_part_54 = 53,
+        giver_matrix_flow_part_55 = 54,
+        giver_matrix_flow_part_56 = 55,
+        giver_matrix_flow_part_57 = 56,
+        giver_matrix_flow_part_58 = 57,
+        giver_matrix_flow_part_59 = 58,
+        giver_matrix_flow_part_60 = 59,
+        giver_matrix_flow_part_61 = 60,
+        giver_matrix_flow_part_62 = 61,
+        giver_matrix_flow_part_63 = 62,
+        giver_matrix_flow_part_64 = 63,
+        giver_matrix_flow_part_65 = 64,
+        giver_matrix_flow_part_66 = 65,
+        giver_matrix_flow_part_67 = 66,
+        giver_matrix_flow_part_68 = 67,
+        giver_matrix_flow_part_69 = 68,
+        giver_matrix_flow_part_70 = 69,
+        giver_matrix_flow_part_71 = 70,
+        giver_matrix_flow_part_72 = 71,
+    );
+
+    pub const END_SPOTS: [&str; 3] = ["Deku Tree Slingshot Chest", "KF Midos Top Left Chest", "Kak Impas House Freestanding PoH"];
+
+    pub struct End0 {
+        pub name: &'static str,
+        pub flow: &'static str,
+        pub entry: &'static str,
+        pub at: Option<String>,
+    }
+
+    pub fn ends(flows: &HM<String, Flow>, r: &P) -> Vec<End0> {
+        let mut out: Vec<End0> = vec![
+            End0 { name: "chest small", flow: "Dm_SY_TreasureboxSmall", entry: "Success_", at: None },
+            End0 { name: "chest big", flow: "Dm_SY_Treasurebox", entry: "Success_", at: None },
+            End0 { name: "ground pickup", flow: "Dm_SY_Get", entry: "Dm_SY_Get", at: None },
+            End0 { name: "ground pickup without player", flow: "Dm_SY_Get_WithoutPlayer", entry: "Event0", at: None },
+            End0 { name: "scrub sale 430", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event430".to_string()) },
+            End0 { name: "scrub sale 442", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event442".to_string()) },
+            End0 { name: "story give 124", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event124".to_string()) },
+            End0 { name: "bottle give 432", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event432".to_string()) },
+            End0 { name: "bottle give pouch", flow: "GetPouchContent", entry: "", at: Some("Event3".to_string()) },
+            End0 { name: "ap mailbox", flow: "Dm_SY_GetInEvent", entry: crate::ap::mailbox::GIVE_ENTRY, at: None },
+            End0 { name: "shop bottle goods 171", flow: "DisplayShop", entry: "", at: Some("Event171".to_string()) },
+        ];
+        let shop: Option<Flow> = flows.get("DisplayShop").cloned().or_else(|| {
+            let mut s: Sim = sim(r, HM::new()).ok()?;
+            let i: usize = s.flow_id("DisplayShop").ok()??;
+            Some((*s.flows[i]).clone())
+        });
+        if let Some(f) = shop {
+            for e in &f.events {
+                if let crate::bfevfl::Kind::Action { actor, act, .. } = &e.kind
+                    && f.actors.get(usize::from(*actor)).and_then(|a| a.actions.get(usize::from(*act))).is_some_and(|n| n == "EventTriggerGetItemAtShop")
+                {
+                    out.push(End0 { name: "shop get", flow: "DisplayShop", entry: "", at: Some(e.name.clone()) });
+                }
+            }
+        }
+        out
+    }
+
+    pub fn end_start(r: &P, flows: &HM<String, Flow>, e: &End0, k: &Kind, sd: &crate::slice::data::Data) -> Result<Start, String> {
+        let flow: Flow = match flows.get(e.flow) {
+            Some(f) => f.clone(),
+            None => {
+                let mut s: Sim = sim(r, HM::new()).map_err(|x| x.to_string())?;
+                let i: usize = s.flow_id(e.flow).map_err(|x| x.to_string())?.ok_or_else(|| format!("no flow {}", e.flow))?;
+                (*s.flows[i]).clone()
+            }
+        };
+        let has = |n: &str| flow.entries.iter().any(|x| x.name == n);
+        let actor: String = match k.want.first() {
+            Some(_) if k.label.starts_with("prog_") || k.label == "magic_meter" => k.fam[0].clone(),
+            _ => sd.item(k.item).and_then(|i| i.actor.clone()).unwrap_or_default(),
+        };
+        if actor.is_empty() {
+            return Err(format!("{} has no actor to hand a generic get", k.item));
+        }
+        let mut entry: String = e.entry.to_string();
+        if e.flow.starts_with("Dm_SY_Treasurebox") {
+            if let Some(f) = crate::progressive::FAMILIES.iter().find(|f| f.1.contains(&actor.as_str())) {
+                let n: String = crate::progressive::entry_name(f.0);
+                if has(&n) {
+                    entry = n;
+                }
+            }
+            let g: String = crate::progressive::guard_family(&actor);
+            if has(&g) {
+                entry = g;
+            }
+        }
+        if entry.is_empty() {
+            entry = flow.entries.first().map(|x| x.name.clone()).ok_or("flow has no entry")?;
+        }
+        if !has(&entry) {
+            return Err(format!("{} has no entry {entry}; entries: {}", e.flow, flow.entries.iter().map(|x| x.name.as_str()).collect::<Vec<&str>>().join(", ")));
+        }
+        let args: Vec<(String, String)> = ["ActorName", "ContentName", "Item", "Actor"].iter().map(|n| (n.to_string(), actor.clone())).collect();
+        Ok(Start { flow: e.flow.to_string(), entry, at: e.at.clone(), args })
+    }
+
+    fn end_part(part: usize) {
+        let Some(r) = root() else { return };
+        let t0: Instant = Instant::now();
+        let c: Ctx = ctx();
+        let ks: Vec<Kind> = kinds().into_iter().filter(|k| kinds_only().is_none_or(|o| o.iter().any(|x| x == k.label))).collect();
+        let mut rows: Vec<Row> = Vec::new();
+        for k in ks.iter().skip(part).step_by(END_PARTS) {
+            let spots: Vec<&str> = END_SPOTS.iter().copied().filter(|s| refused(&c, k.item, s).is_none()).collect();
+            let built: Result<Built, String> = build(&r, placements(&spots, k), &format!("e{part}"));
+            let flows: HM<String, Flow> = match &built {
+                Ok(b) => b.flows.clone(),
+                Err(e) => {
+                    rows.push(Row { loc: "generic ends".to_string(), cat: "get_end".to_string(), kind: k.label.to_string(), entry: "-".to_string(), res: Res::NotBuildable, note: e.clone() });
+                    continue;
+                }
+            };
+            for e in ends(&flows, &r) {
+                let row = |entry: String, res: Res, note: String| Row { loc: e.name.to_string(), cat: "get_end".to_string(), kind: k.label.to_string(), entry, res, note };
+                let st0: Start = match end_start(&r, &flows, &e, k, &c.sd) {
+                    Ok(s) => s,
+                    Err(x) => {
+                        rows.push(row(format!("{}:{}", e.flow, e.entry), Res::NoScene, x));
+                        continue;
+                    }
+                };
+                let w: Want = Want { kind: k, vanilla: Vec::new(), keep: false, own_flags: Vec::new(), bound: Vec::new(), revisit: false, pins: Vec::new(), vcall: None, loc: e.name.to_string(), end: true, cogrant: false };
+                let (res, note): (Res, String) = check(&r, &flows, &st0, &w);
+                rows.push(row(format!("{} {}", st0.name(), st0.args[0].1), res, format!("placed at {spots:?}; {note}")));
+            }
+        }
+        eprintln!("end part {part}: {:.1}s", t0.elapsed().as_secs_f32());
+        report(&format!("ends{part:02}"), &rows);
+    }
+
+    pub const END_PARTS: usize = 6;
+
+    parts!(
+        end_part,
+        giver_matrix_ends_part_1 = 0,
+        giver_matrix_ends_part_2 = 1,
+        giver_matrix_ends_part_3 = 2,
+        giver_matrix_ends_part_4 = 3,
+        giver_matrix_ends_part_5 = 4,
+        giver_matrix_ends_part_6 = 5,
     );
 
     #[test]

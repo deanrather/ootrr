@@ -252,6 +252,10 @@ impl Sim {
                 let (h, _) = self.open(m, &n, Ty::Bool)?;
                 Some(two(h, &n, V::B(true), V::B(false)))
             }
+            "EventQueryPlayerIsChild" => {
+                let (h, _) = self.open(m, CHILD, Ty::Bool)?;
+                Some(two(h, CHILD, V::B(true), V::B(false)))
+            }
             "EventQueryHavePlayedEvent" => {
                 let n: String = format!("HavePlayedEvent.{}", p.s("EventName")?);
                 let (h, _) = self.open(m, &n, Ty::Bool)?;
