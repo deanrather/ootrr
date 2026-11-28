@@ -298,10 +298,16 @@ pub fn item_at(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
     seed.placements.get(loc).or_else(|| d.vanilla.get(loc)).cloned()
 }
 
-/// Where an item lies: the first placement holding it, else an unshuffled
-/// location that holds it in the vanilla game.
+fn offer(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
+    let item: String = item_at(d, seed, loc)?;
+    let name: String = pretty(crate::spoiler::hinted(&item));
+    Some(crate::frost::misname(d, seed, loc, item_phrase(&item), &name))
+}
+
+/// Where an item lies: the first placement holding it that is not an Ice Trap
+/// looking like it, else an unshuffled location that holds it in the vanilla game.
 pub fn where_is(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
-    if let Some((l, _)) = seed.placements.iter().find(|(_, i)| i.as_str() == item) {
+    if let Some((l, _)) = seed.placements.iter().find(|(l, i)| i.as_str() == item && !seed.cold.contains(*l)) {
         return Some(l.clone());
     }
     let mut v: Vec<&String> = d.vanilla.iter().filter(|(l, i)| i.as_str() == item && !seed.placements.contains_key(*l)).map(|(l, _)| l).collect();
@@ -390,7 +396,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     }
     if o.has(Kind::Skulltulas) {
         for (i, (label, loc)) in SKULL_REWARDS.iter().enumerate() {
-            let Some(item) = item_at(d, seed, loc) else {
+            let Some(it) = offer(d, seed, loc) else {
                 continue;
             };
             let n: &str = ["10", "20", "30", "40", "50", "100"][i];
@@ -405,14 +411,14 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 label,
                 Op::Set(format!(
                     "If you collect a total of {HI}{n}{LO} tokens, {whom}|And in my gratitude, I would bestow upon you {}.",
-                    hi(&item_phrase(&item))
+                    hi(&it)
                 )),
                 "",
             );
         }
     }
     if o.has(Kind::Frogs) {
-        if let Some(item) = item_at(d, seed, FROG_GAME) {
+        if let Some(it) = offer(d, seed, FROG_GAME) {
             push(
                 Kind::Frogs,
                 FROG_FILE,
@@ -420,15 +426,15 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 Op::Set(format!(
                     "Play your ocarina, and we'll hop to the tune!|{HI}Make us jump at the right time{LO} so we can catch insects to fill our bellies.|\
                      Once we're full, we'll give you {}! Ribbit!",
-                    hi(&item_phrase(&item))
+                    hi(&it)
                 )),
                 "",
             );
         }
-        if let Some(item) = item_at(d, seed, FROG_RAIN) {
+        if let Some(it) = offer(d, seed, FROG_RAIN) {
             let t: String = format!(
                 "Ribbit! Nothing gets us froggier than a good {HI}rainstorm{LO}...|Play us a stormy tune, and we'll give you {}!",
-                hi(&item_phrase(&item))
+                hi(&it)
             );
             for l in FROG_INVITES {
                 push(Kind::Frogs, FROG_FILE, l, Op::Append(t.clone()), "");
@@ -437,10 +443,9 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     }
     if o.has(Kind::Fairies) {
         for (loc, price, first) in FAIRIES {
-            let Some(item) = item_at(d, seed, loc) else {
+            let Some(it) = offer(d, seed, loc).map(|x| hi(&x)) else {
                 continue;
             };
-            let it: String = hi(&item_phrase(&item));
             let rupees: String = format!("{HI}$0 rupees{LO}");
             for (suffix, text) in [
                 ("_01", format!("Will you offer me {rupees}? In return, I shall grant you {it}.")),
@@ -768,6 +773,49 @@ mod tests {
         assert_eq!(read(&s, true, &mut bad).on, [Kind::Mido].into_iter().collect());
         assert_eq!(read(&s, false, &mut bad).on, [Kind::Malon, Kind::Mido].into_iter().collect());
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    fn said(es: &[Edit], kind: Kind, label: &str) -> String {
+        match &es.iter().find(|e| e.kind == kind && e.label == label).unwrap().op {
+            Op::Set(t) | Op::Append(t) => t.clone(),
+        }
+    }
+
+    #[test]
+    fn no_character_sends_the_player_to_an_ice_trap() {
+        let d: Data = Data::load().unwrap();
+        let trap: &str = "Graveyard Dampe Race Hookshot Chest";
+        for item in ["Kokiri Sword", "Light Arrows", "Light Medallion"] {
+            let mut s: SeedFile = seed(&[(trap, item), ("LH Sun", item)]);
+            s.cold.insert(trap.to_string());
+            assert_eq!(where_is(&d, &s, item).as_deref(), Some("LH Sun"), "{item}");
+        }
+        let mut s: SeedFile = seed(&[(trap, "Kokiri Sword"), ("KF Kokiri Sword Chest", "Bombs (5)"), ("LH Sun", "Kokiri Sword")]);
+        s.cold.insert(trap.to_string());
+        let t: String = said(&edits(&d, &s, &all()), Kind::Mido, MIDO_TALKS[0]);
+        assert!(t.contains("Lake Hylia") && !t.contains("Graveyard"), "{t}");
+    }
+
+    #[test]
+    fn a_character_offering_an_ice_trap_gets_its_name_wrong() {
+        let d: Data = Data::load().unwrap();
+        let spots: [(&str, &str, &str, Kind, &str); 3] = [
+            ("DMT Great Fairy Reward", "Biggoron Sword", "Biggoron's Sword", Kind::Fairies, "Dm_FairyFountain_0304_01"),
+            ("Kak 10 Gold Skulltula Reward", "Iron Boots", "Iron Boots", Kind::Skulltulas, "Talk_28"),
+            ("ZR Frogs Ocarina Game", "Nayrus Love", "Nayru's Love", Kind::Frogs, "Talk_19"),
+        ];
+        let mut s: SeedFile = seed(&spots.map(|x| (x.0, x.1)));
+        let honest: Vec<Edit> = edits(&d, &s, &all());
+        s.cold = spots.iter().map(|x| x.0.to_string()).collect();
+        let es: Vec<Edit> = edits(&d, &s, &all());
+        for (loc, _, name, kind, label) in spots {
+            let (real, lie): (String, String) = (said(&honest, kind, label), said(&es, kind, label));
+            assert!(real.contains(name), "{loc}: {real}");
+            assert!(!lie.contains(name), "{loc} names the trap as the real item: {lie}");
+            let head: &str = real.split(name).next().unwrap();
+            assert!(lie.starts_with(head), "{loc}: only the name changes: {lie}");
+        }
+        assert_eq!(es.len(), honest.len());
     }
 
     #[test]

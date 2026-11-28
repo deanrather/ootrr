@@ -1,4 +1,4 @@
-use std::collections::BTreeSet as BS;
+use std::collections::BTreeMap as BM;
 
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
@@ -105,7 +105,7 @@ pub fn item_text(name: &str) -> String {
 }
 
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
-    let mut seen: BS<(String, String)> = BS::new();
+    let mut seen: BM<(String, String), (usize, bool)> = BM::new();
     let mut out: Vec<Hint> = Vec::new();
     for (loc, item) in &seed.placements {
         let Some(i) = d.item(item) else {
@@ -117,8 +117,18 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_of(d, loc) else {
             continue;
         };
-        if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
+        let trap: bool = seed.cold.contains(loc);
+        let told: String = crate::frost::misname(d, seed, loc, item_text(item), crate::spoiler::hinted(item));
+        match seen.get(&(item.clone(), place.clone())).copied() {
+            None => {
+                seen.insert((item.clone(), place.clone()), (out.len(), trap));
+                out.push(Hint { item: told, place });
+            }
+            Some((at, true)) if !trap => {
+                seen.insert((item.clone(), place.clone()), (at, false));
+                out[at].item = told;
+            }
+            Some(_) => {}
         }
     }
     out
@@ -284,6 +294,53 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frost::Trap;
+    use crate::settings::presets::Preset;
+    use crate::settings::Settings;
+    use crate::slice::generate::{generate_data, GenOpts, Generated};
+
+    #[test]
+    fn a_gossip_stone_never_names_an_ice_trap_as_the_real_item() {
+        let d: Data = Data::load().unwrap();
+        let races: Preset = crate::settings::presets::builtin().unwrap().into_iter().find(|p| p.id == "races").unwrap();
+        let s: Settings = races.apply(&Settings::default()).unwrap();
+        let g: Generated = generate_data(&d, &s, "play-de63ea123b", &GenOpts { extras: true, ..GenOpts::default() }).unwrap();
+        let (seed, traps): (SeedFile, Vec<Trap>) = crate::frost::prepare(&g.seed_file).unwrap();
+        assert!(traps.iter().any(|t| t.loc == "GF Chest" && t.look == "Biggoron Sword"), "{traps:?}");
+        let mut real: SeedFile = seed.clone();
+        real.placements.retain(|l, _| !seed.cold.contains(l));
+        let honest: Vec<Hint> = candidates(&d, &real);
+        let all: Vec<Hint> = candidates(&d, &seed);
+        let lies: Vec<Hint> = traps.iter().filter_map(|t| area_of(&d, &t.loc).map(|place| Hint { item: item_text(&t.look), place })).filter(|h| all.contains(h) && !honest.contains(h)).collect();
+        println!("ice traps hinted by the real item's name: {} {lies:?}", lies.len());
+        assert!(lies.is_empty(), "{} traps are hinted as the real item: {lies:?}", lies.len());
+        let wrong: Vec<&Hint> = all.iter().filter(|h| !honest.contains(h)).collect();
+        assert_eq!(wrong.len(), 5, "{wrong:?}");
+        let names: Vec<String> = d.items.iter().map(|i| item_text(&i.name)).collect();
+        assert!(wrong.iter().all(|h| !names.contains(&h.item)), "{wrong:?}");
+        let sword: Vec<&Hint> = all.iter().filter(|h| h.item == "the Biggoron Sword").collect();
+        assert_eq!(sword, vec![&Hint { item: "the Biggoron Sword".to_string(), place: "Kokiri Forest".to_string() }]);
+        let mut plain: SeedFile = seed.clone();
+        plain.cold.clear();
+        let before: Vec<Hint> = candidates(&d, &plain);
+        assert_eq!(before.len(), all.len());
+        let moved: usize = before.iter().zip(all.iter()).filter(|(a, b)| a != b).count();
+        assert_eq!(moved, wrong.len(), "only the trap hints change");
+    }
+
+    #[test]
+    fn a_real_item_and_its_trap_in_one_area_are_told_once_by_the_real_name() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &Settings::default(), "two swords", &GenOpts::default()).unwrap();
+        let mut seed: SeedFile = g.seed_file.clone();
+        seed.placements.clear();
+        seed.placements.insert("KF Midos Bottom Left Chest".to_string(), "Biggoron Sword".to_string());
+        seed.placements.insert("KF Midos Top Left Chest".to_string(), "Biggoron Sword".to_string());
+        for trap in ["KF Midos Bottom Left Chest", "KF Midos Top Left Chest"] {
+            seed.cold = [trap.to_string()].into_iter().collect();
+            assert_eq!(candidates(&d, &seed), vec![Hint { item: "the Biggoron Sword".to_string(), place: "Kokiri Forest".to_string() }], "trap at {trap}");
+        }
+    }
 
     #[test]
     fn a_short_hint_is_one_page_with_the_game_prefix() {

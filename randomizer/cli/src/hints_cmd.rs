@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::error::{Error, Res};
+use ootrr_core::frost::Trap;
 use ootrr_core::hints::{labels, markup, pick, sentence, FILE};
 use ootrr_core::msbt;
 use ootrr_core::romfs::Romfs;
@@ -12,7 +13,7 @@ use ootrr_core::slice::data::Data;
 pub fn show(a: &[String]) -> Res<()> {
     let seed: &str = a.first().ok_or(Error::Format("missing seed file"))?;
     let root: &str = a.get(1).ok_or(Error::Format("missing romfs_root"))?;
-    let s: SeedFile = SeedFile::parse(&fs::read_to_string(seed)?)?;
+    let (s, _): (SeedFile, Vec<Trap>) = ootrr_core::frost::prepare(&SeedFile::parse(&fs::read_to_string(seed)?)?)?;
     let d: Data = Data::load()?;
     let mut rf: Romfs = Romfs::open(P::new(root))?;
     let raw: Vec<u8> = rf.read_zs("Mals/USen.Product.110.sarc.zs")?;

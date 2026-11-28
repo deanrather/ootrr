@@ -109,6 +109,16 @@ pub fn fake_name(actor: &str) -> String {
     format!("OOTRR_{actor}_Cold")
 }
 
+pub fn misname(d: &Data, seed: &SeedFile, loc: &str, said: String, name: &str) -> String {
+    if !seed.cold.contains(loc) {
+        return said;
+    }
+    let item: &str = seed.placements.get(loc).map_or(name, |x| x.as_str());
+    let actor: &str = d.item(item).and_then(|i| i.actor.as_deref()).unwrap_or(item);
+    let mut r: Rng = Rng::from_text(&format!("{}/{}/typo", seed.seed, fake_name(actor)));
+    said.replacen(name, &typo::word(name, &mut r), 1)
+}
+
 /// What a trap's stand-in keeps of the pouch row of the item it looks like: how its get is shown.
 const SHOWN: [&str; 2] = ["BundleActorNum", "PouchGetType"];
 const CATEGORY: &str = "PouchCategory";
@@ -876,6 +886,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
+    use std::collections::BTreeSet as BS;
 
     /// A song has no animation, so a song-look trap at a gift that holds the item up (the shooting
     /// gallery prize) left Link reaching up for nothing until the game crashed.
@@ -1124,6 +1135,30 @@ mod tests {
                 let held: &str = out.placements.get(&t.loc).map(|x| x.as_str()).unwrap();
                 assert!(held == t.look || crate::slice::silver::junk(held).is_some(), "{} holds {held} for a trap that shows as {}", t.loc, t.look);
                 assert!(held != t.look || d.family(held).is_none(), "{} holds the upgrade {held}", t.loc);
+            }
+        }
+    }
+
+    #[test]
+    fn every_look_a_trap_can_take_is_misnamed_in_a_hint_and_nothing_else_is() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &wide(), "cold names", &on()).unwrap();
+        let mut seed: SeedFile = g.seed_file.clone();
+        let real: BS<String> = d.items.iter().map(|i| i.name.clone()).collect();
+        let looks: Vec<String> = pool(&d, &seed);
+        assert!(LOOKS.iter().all(|l| looks.iter().any(|x| x == l)));
+        let loc: &str = "KF Midos Top Left Chest";
+        for look in looks.iter().filter(|l| !keys::is_key(&d, l)) {
+            seed.placements.insert(loc.to_string(), look.clone());
+            for n in 0..40 {
+                seed.seed = format!("cold names {n}");
+                seed.cold = [loc.to_string()].into_iter().collect();
+                let said: String = format!("the {look}");
+                let told: String = misname(&d, &seed, loc, said.clone(), look);
+                assert!(told.starts_with("the ") && told != said && !real.contains(&told[4..]), "{look}: {told}");
+                assert_eq!(told, misname(&d, &seed, loc, said.clone(), look));
+                seed.cold.clear();
+                assert_eq!(misname(&d, &seed, loc, said.clone(), look), said);
             }
         }
     }
