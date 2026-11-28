@@ -29,7 +29,7 @@ Cause, read from the files: each room's silver rupee counter (`Obj_silverRupeeCo
 | Bottom of the Well basement (room 9) | `Obj_silverRupeeCounter` 16625183292448018016 | the room's own module `BottomOfTheWell_Level_Room_10_Prefab_e580`, `EventRequestActor_98e5` | `BottomOfTheWell_Level_Room_09_A_Clear` (and `..._A_SilverRupee_GetAll`) | `_cb30`: shutter `_5a6e` `LockPlusZ` = NOT `Clear`; `_fa99` reads `Clear` into the room-clear step |
 | Gerudo Training Ground slopes room (room 2) | two, 6357240931969779658 and 12823581757598790153, one per entry side (each links one of the two token sets) | the shared group (a475) and `Obj_SilverToken_FirstDemoGroup_Prefab_2b57` | `GerudoTrainingGround_Dungeon_Room02_SilverRupee` | `_08f2`: the flag drives `TriggerDungeonRoomStepClear` directly; the room's shutter `Obj_Gerudo_SwitchShutter_A_04` has both lock inputs constant false |
 
-The unlock scenes (`InsideGanonCastle_CommonGimmick` `CounterUnlock_Room03`/`_Room14`, `IceCavern_Gimmick` `CounterUnlock`, `BottomOfTheWell_Gimmick` `CounterUnlock`, `GerudoTrainingGround_Gimmick` `GerudoTrainingGround_02_SilverToken_Unlock` and `_02From03_`) write no game data (checked by a test that walks every event of those entries): they move the camera and Link. Their request's outputs only make the counter vanish (`EventBool`) and set the bookkeeping flags (`EventFinish`: Well `GetAll` and `Clear`, Ice `Unlocked`, GTG the room flag through the groups' `GimmickClear`). So every door and room-clear step opens from the flag alone, and the fifth item, which sets that flag, opens the room by the game's own mechanism; the unlock scene does not have to run for it. The investigator saw the Well shutter's lock input flip from 1 to 0 right after the fifth chest; the door opening itself is still to be seen (see "How to test").
+The unlock scenes (`InsideGanonCastle_CommonGimmick` `CounterUnlock_Room03`/`_Room14`, `IceCavern_Gimmick` `CounterUnlock`, `BottomOfTheWell_Gimmick` `CounterUnlock`, `GerudoTrainingGround_Gimmick` `GerudoTrainingGround_02_SilverToken_Unlock` and `_02From03_`) write no game data (checked by a test that walks every event of those entries): they move the camera and Link. Their request's outputs only make the counter vanish (`EventBool`) and set the bookkeeping flags (`EventFinish`: Well `GetAll` and `Clear`, Ice `Unlocked`, GTG the room flag through the groups' `GimmickClear`). So every door and room-clear step opens from the flag alone, and the fifth item, which sets that flag, opens the room by the game's own mechanism; the unlock scene does not have to run for it. The investigator saw the Well shutter's lock input flip from 1 to 0 right after the fifth chest.
 
 ## The fix
 
@@ -39,16 +39,9 @@ Edits per room whose spots the build swaps for rupees (`silver_rooms::swapped`),
 2. **The room's own module no longer lets a counter set the flag** (the first version of this fix, kept as a second guard): the one linked `TriggerGameDataSetBoolTrue` of each cut flag gets a constant false `IsDrive`. Cut flags: Forest `..._Room03_SilverRupee`, Light `..._Room14_SilverRupee`, Ice `IceCavern_Room06_SilverRupeeGet`, Well `..._A_Clear`, GTG `..._Room02_SilverRupee`. The bookkeeping flags (Ice `Unlocked`, Well `GetAll`) keep their setters.
 3. **The room's own unlock request no longer starts from a counter** (Well `EventRequestActor_98e5`, Ice `EventRequestActor_ebe8`): its `EventRequestTrigger` becomes constant false. The rooms whose request is in a shared group have no such request in their own module (the edit refuses a module where the count differs from the table's `request`).
 4. **Gerudo Training Ground: for a player who came in from room 1, the slopes room's door to room 3 is locked from inside until the fifth item.** In `GerudoTrainingGround_Level_Room_02_Prefab_e14a`, the shutter set `DungeonSwitchShutterWithLockSet_3b94_3326` gets its `LockMinusZ` input (constant false in the game) linked to the `False` output of the module's own `OperateOR` whose two inputs read `GerudoTrainingGround_Dungeon_Room02_SilverRupee` and `GerudoTrainingGround_Room02_Passed_SideB` (element 3; the module's other such OR, element 4, reads the flag and `_Passed_SideA`). So the lock is NOT (open flag OR entered from room 3): it holds only a player who entered from room 1 without the items, and never the way back for one who came in from room 3. It is the shape of the Forest and Light Trial doors (the `False` output of an OR on the flag). The edit also marks that `False` output as read (see "The GTG lock's output mark" below). The edit refuses a module whose input is already linked, or that has not exactly one NOT with exactly those inputs (`silver_rooms::or_reads`, which follows multi-input links), or whose NOT has no `False` output.
-5. **Ice Cavern: the counter is the gate, so it stays.** (Its links were replaced twice; the present ones are five silver rupees hidden under the floor.) Its map links are kept and one `Reference` link is added to the room's floor piece `Land_IceCave_Floor_A_04` (6393263390422659602, a placed actor with no links and in no logic group), so the counter does not delete itself on a later visit after the plain rupees have been picked up (its AI counts only live linked actors). In `IceCavern_Level_Room_06_Prefab_ef28` the counter's `Vanish` input is relinked from the unlock request's output to the read of `IceCavern_Room06_Unlocked`, which the fifth item sets: the gate vanishes then, with no camera.
+5. **Ice Cavern: the counter is the gate, so it stays.** Its five spot links are replaced by five silver rupees hidden under the floor (see "Changes after that test (27 Nov, not played)"), and its `Vanish` input reads `IceCavern_Room06_Unlocked`, which the fifth item sets: the gate vanishes then, with no camera. It lights no gem for plain rupees and does not follow the items held.
 
-**Does the counter count the floor piece? Not proven.** The extra link only works if the counter's `QueryActorGetReferenceLinkDstActorCount` (in `AI/Obj_silverRupeeCounter.root.ainb`, with `IsNoCountIfDead` true) counts `Land_IceCave_Floor_A_04` as a live linked actor. If it does not, then once the five plain rupees are picked up and the map is loaded again the counter deletes itself on creation and the gate is gone with no item: issue #77 again, in this room only. What the game files show (read 25 Nov):
-- No vanilla counter links anything but `Obj_RupeeToken_Silver` (17 counters in 6 maps), and this counter is the only AI in the AI pack that uses this query. So the game never relies on it counting anything else: no direct evidence either way.
-- `Bakeable: true` pieces are live actors elsewhere: shutter bars and chain locks (`Obj_SwitchShutter*`, `Obj_DoorChainLock*`, all `Bakeable`) are `Reference` link targets of the shutters and move in the game; the logic groups of other maps reference `Bakeable` `Land_` pieces by actor hash (for example `Land_GerudoTraining_Pillar_C_01`, `Land_FireTemple_26_Floor_A_02`), and a Ganon's Castle shutter links one (`Land_InsideGanonCastle_Room26_A_06`). `Land_IceCave_Floor_A_04` has its own actor pack (`Pack/Actor/Land_IceCave_Floor_A_04.pack.zs`) and a `Phive.Placement.ID`, the shape the game gives to placed actors whose collision is baked.
-- The floor piece has no `DefaultDungeonRoomIndex`; the counter is in room 8. A floor piece never dies, so `IsNoCountIfDead` cannot drop it, but whether a piece with no room index exists as an actor when the counter is created is not shown by the files.
-
-Seen in the game so far: on the fix the Ice Cavern loads and the gate's counter is listed in its doorway (`s77door` on the second version), also after a map reload (`s77door2`); both readings were taken from the room's lower floor, and the gate could not be reached by script to try walking through it. The two ways this room could still go wrong: if the floor-piece link is not counted, the gate opens with no item once the five plain rupees are picked up and the map is loaded again (the old bug, in this one room and later than today, where it is open on arrival); the worse case, the gate not vanishing after the fifth item, has not been seen, and the gate's `Vanish` reads `IceCavern_Room06_Unlocked` live, the same way the doors that were seen to open read their flags. So the link is kept, and the first hands-on check is this one: pick up the five plain rupees, load the map again, and check that the gate is still there and still blocks Link. If it fails, the fallback is to link the counter to an actor of its own room that nothing removes: `Obj_Abyss_A_01` 8031034453736472584 (room 8, at -43.5 90.17 -11.2, no links, in no logic group, not `Bakeable`), which shares the counter's room and so is loaded whenever the counter is. Not done, since nothing yet shows the floor piece fails.
-
-The rule per room is the table `silver_rooms::HOLDS` (`Hold::Game`: only the game's own locks; `Hold::Lock(module, input, extra flags)`: the lock module, the shutter input, and the flags besides the open flag that the NOT it links must read, for GTG `_Passed_SideB`; `Hold::Gate(link target, flag)`). The Well basement side is one row there: `Hold::Lock` on `BottomOfTheWell_Level_Room_10_Prefab_cb30` with `LockMinusZ` and no extra flags (user decision, 26 Nov: Return with Navi is on by default upstream and is the way out, so the basement door is locked from inside until the fifth item, as in SoH; the setting needs Return with Navi, see "The Bottom of the Well basement and soft-locks"). Its NOT is the one `LockPlusZ` already reads (`NOT Room_09_A_Clear`), so the lock adds one link and no node.
+The rule per room is the table `silver_rooms::HOLDS` (`Hold::Game`: only the game's own locks; `Hold::Lock(module, input, extra flags)`: the lock module, the shutter input, and the flags besides the open flag that the NOT it links must read, for GTG `_Passed_SideB`; `Hold::Gate(flag)`). The Well basement side is one row there: `Hold::Lock` on `BottomOfTheWell_Level_Room_10_Prefab_cb30` with `LockMinusZ` and no extra flags (user decision, 26 Nov: Return with Navi is on by default upstream and is the way out, so the basement door is locked from inside until the fifth item, as in SoH; the setting needs Return with Navi, see "The Bottom of the Well basement and soft-locks"). Its NOT is the one `LockPlusZ` already reads (`NOT Room_09_A_Clear`), so the lock adds one link and no node.
 
 The chest flow is unchanged: the first four items each set one spare counting flag, the fifth sets every `solved` flag of the room (the open flag and the bookkeeping flags), so after the fifth item the room is in the state vanilla leaves it in after its camera scene.
 
@@ -277,78 +270,48 @@ Not tested: the Training Ground slopes room out to room 1 and back; counts after
 - A room's "solved" flags are not all locks: some only record that the unlock camera has played and delete its request.
 - Read the flag at arrival first: in this bug the state was wrong before any input.
 
-## MR Drafts
+## Played in the game: b5e7ad2c (28 Nov, by hand)
 
-### Initial MR Draft
-**Title:** Improved Dungeons > Silver Rupees Fix: rooms no longer open on arrival
+The user, on a build of b5e7ad2c (merged with nightly c147b11d). The Ice Cavern gate shows no gem after plain rupees: PASS. The gate goes once the five-rupee flags are set by the test panel: PASS.
 
-With silver rupees shuffled, each room's silver rupee counter still pointed at the five spots, now plain rupees, so it reported "all collected" as soon as Link arrived: the door opened (and its unlock camera played) before any Silver Rupee item was found (issue #77, reproduced in the game in all five rooms). The counters lose those links and remove themselves, and the room logic no longer lets a counter set the room's flag or start the unlock scene; the fifth Silver Rupee item opens the room. A counter also stands in its doorway, so removing it opened two doors from inside: the Gerudo Training Ground slopes room's door onward now gets the lock the game uses for the trial doors, and the Ice Cavern counter, which is that room's gate, stays and vanishes on the fifth item. Decisions to review: the Bottom of the Well basement door opens from inside at any time, because it is the basement's only way out and the five rupees that open it in the normal game are elsewhere (the corridor side stays locked; logic already treats the basement as free to leave); the "door unlocked" camera no longer plays; a save where a room already opened keeps it open (no repair). Played by script on build 025 (arrival, revisit, pickups, Well chests in five rooms); the GTG and Ice door edits and the Well door from inside are in the tester plan, not yet played. Fixes #77. Merged with nightly dda8087, which fixed nightly's own tests. Data edits only, nothing changes with the setting off: outside the new `slice/silver_rooms.rs` the only hunks are one late stage in `slice/stages.rs`, one module line in `slice.rs`, and in `slice/silver.rs` three fields of the room table and the build note, which write nothing when no silver rupee spot is placed (default output checked byte for byte against nightly).
+## Adventure log listing (29 Nov)
 
-For details about implementation and testing, see difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-### 2nd MR Draft
-**Title:** Improved Dungeons > Silver Rupees Fix: rooms no longer open on arrival
-
-With silver rupees shuffled, each room's silver rupee counter still linked its five spots, now plain rupees, so it reported "all collected" on arrival and the room opened with no Silver Rupee item. The counters lose those links and remove themselves, and the room logic no longer lets a counter open the room; the fifth Silver Rupee item does. Where the counter was what blocked a doorway, the Gerudo Training Ground slopes room's door onward gets the game's own lock, and the Ice Cavern counter, which is that room's gate, stays and vanishes on the fifth item.
-
-Decision to review: the Bottom of the Well basement door opens from inside at any time, since it is the basement's only way out and its five rupees are now elsewhere; the corridor side stays locked.
-
-Played by script on the first version: arrival and revisit in five rooms, pickups in the Well and Forest Trial, chests in the Well. The door locks and the kept Ice Cavern gate are not yet played.
-
-Merged with nightly dda8087. Fixes #77.
-
-For details about implementation and testing, see difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-### 3rd MR Draft
-**Title:** Improved Dungeons > Silver Rupees Fix: rooms no longer open on arrival
-
-With silver rupees shuffled, each room's silver rupee counter still linked its five spots, now plain rupees, so it reported "all collected" on arrival and the room opened with no Silver Rupee item. The counters lose those links and remove themselves, and the room logic no longer lets a counter open the room; the fifth Silver Rupee item does. Where the counter was what blocked a doorway, the Gerudo Training Ground slopes room's door to room 3 gets the game's own lock for a player who came in from room 1, and the Ice Cavern counter, which is that room's gate, stays and vanishes on the fifth item.
-
-Decision to review: the Bottom of the Well basement door opens from inside at any time, since it is the basement's only way out and its five rupees are now elsewhere.
-
-Played by script: the bug in all five rooms; on the fix, arrival in five rooms, the Forest Trial and Gerudo Training Ground doors shut with no item and open after the fifth, the Bottom of the Well basement door opens from inside by design. Not yet seen in the game: the Ice Cavern gate and the Light Trial door.
-
-Merged with nightly dda8087. Fixes #77.
-
-For details about implementation and testing, see difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-### 4th MR Draft
-**Title:** Improved Dungeons > Silver Rupees Fix: rooms no longer open on arrival, and a Silver Rupee chest shows only its own line
-
-With "Silver rupees" shuffled, each room's Silver Rupee items are found in chests, and the room's silver rupee counter still watched the spots where the silver rupees used to hang.
-
-The room opened as soon as Link arrived, with no Silver Rupee item found; and opening a Silver Rupee chest first said you got a green rupee, then gave the Silver Rupee line.
-
-This PR removes the counters' hold on those spots so only the fifth Silver Rupee item of a room opens it, and gives each room's Silver Rupee its own chest content so the chest shows only the Silver Rupee line and adds no rupee.
-
-Decision to review: the Bottom of the Well basement door opens from inside at any time, since it is the basement's only way out and its rupees are now elsewhere. Fixes #77.
-
-For details about implementation and testing, see difficulty-mod/docs/features/71-silver-rupee-shuffle-fix.md.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+A review of the nightly merge found that the Ice Cavern panel was listed in the adventure log with the setting on, unlike the dungeon panels: nightly's filter walked `DUNGEONS` only. `key_log::edit_table` now includes `SILVER_ONLY`. Test `every_key_quest_with_silver_rupees_on_stays_out_of_the_adventure_log` fails without the fix (`OOTRR_Keys_IceCavern` has no `IsListAdventureLog`) and passes with it. Not seen in the game.
 
 ## Commit message
 
-**Title:** Silver rupee rooms open only with all five Silver Rupee items, and show it
+Silver Rupee rooms now open only with all five Silver Rupee items
 
-With Shuffle > Silver rupees on, a room opened as soon as Link arrived, with no Silver Rupee item found; a Silver Rupee chest said you got a green rupee; and once locked, the doors did not look locked and nothing counted what you held.
+With Dungeons > Silver Rupees on, a room opened as soon as Link arrived, with no Silver Rupee item found. A Silver Rupee chest said it held a green rupee, added one, and then named the Silver Rupee.
 
-## Cause
+### Cause
 
-Each room's silver rupee counter still linked its five spots, now plain rupees, so it reported all collected. The chest content was a copy of the green rupee's and kept its name in the actor table. The locked sides of the doors had their bars left out.
+Each room's silver rupee counter still links its five spots. The shuffle turns them into plain rupees with the same hashes, so the counter finds no silver rupee left, reports all collected at once and sets the room's solved flag. The chest entry called the green rupee's get with `TBox_Rupee_Green`.
 
-## Change
+### Change
 
-The counters lose those links, and only the fifth Silver Rupee item opens a room. The Bottom of the Well basement door stays locked until then, so the setting now needs Return with Navi, the way out. The locked doors show bars. A Silver Rupee chest holds up a silver rupee with its own message. Threads of Time shows each room's count out of five, kept in the unused key total of a place with no small keys. The Ice Cavern gate links five silver rupees hidden under the floor, so it stays and lights no gem for plain rupees. Everything is inside the Silver rupees setting; nothing is written with it off.
+Everything is inside the Silver Rupees setting. With it off nothing is written.
 
-## Checked
+- In four rooms the counter loses its links, so it deletes itself, and the counter's flag setters and unlock requests in the room modules are cut. Only the fifth Silver Rupee item opens a room.
+- The "door unlocked" camera no longer plays, because the fifth item is usually found somewhere else. This is a design decision to check.
+- In the Ice Cavern the counter is the gate, so it stays and links five silver rupees hidden under the floor. It lights no gem and goes on the fifth item.
+- The Forest and Light Trial end doors and the Bottom of the Well basement door stay locked from inside, with bars, until the fifth item. The Gerudo Training Ground slopes room's door ahead does the same for a player who came in from room 1. The way back stays open.
+- The basement door is the way out of the Well, so the setting now needs Return with Navi and is refused without it.
+- A Silver Rupee chest holds up a silver rupee with its own message and adds no rupee.
+- Threads of Time shows each room's count out of five, kept in the unused small key total of five places that have no small keys. The Ice Cavern gets its own panel, left out of the adventure log like the dungeon panels.
+- A save in which a room already opened is not repaired.
+- In the shared files (`key_log.rs`, `settings/list.rs`, `slice.rs`, `slice/edit.rs`, `slice/stages.rs`, `slice/support.rs`) every new path depends on the setting, and the only other change is the setting's description, so default seeds are unchanged.
 
-Workspace: 2465 passed, 0 failed, 13 ignored. With the setting off, output is byte-identical to nightly 52db1a16 for the default settings and one time-saver preset. Played by script, before the last merge with nightly: the chest message, the menu count and the Ice Cavern gate; doors and the silver chest model on an earlier version. On the merged build: counts after a save and load, the Light Trial door and two doors after a map reload. Not played: the Training Ground room 2 to 1 and back. Fixes #77.
+### Checked
+
+- Seen in the game by script on an upstream build before the fix: the Well basement and Forest Trial rooms read as solved on arrival. The test `without_the_fix_every_room_counter_finds_five_live_plain_rupees` counts five plain rupees and no silver rupee for the counters of all 5 rooms.
+- The adventure log test fails without its fix on the Ice Cavern panel and passes with it.
+- @@TESTS@@
+- @@DEFAULT@@
+- Played by hand on a build on nightly c147b11d: the Ice Cavern gate lights no gem for plain rupees, and goes once the flags of the fifth item are set.
+- Played by script on earlier builds, with flags and counts set by the test: a Forest Trial chest says its Silver Rupee line and adds no rupee, the counts show and survive a manual save and load, the Forest Trial, Light Trial, Well and Training Ground doors stay shut without the flags and open with them, and the Ice Cavern gate is still there after leaving and returning.
+- Not played: Return with Navi from the locked Well basement, the fifth item taken from a chest inside its own room, the Training Ground slopes room out to room 1 and back, counts after the autosave, stray keys on the pause map, and the adventure log with the setting on.
+
+Fixes #77.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -293,7 +293,7 @@ pub fn edit_table(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
         }
         r.set(ROW_ID, Node::Str(row_id(q)));
         r.set("Category", Node::U32(MAIN));
-        if DUNGEONS.iter().any(|d| *q == child_id(d)) {
+        if DUNGEONS.iter().chain(silver.then_some(&SILVER_ONLY)).any(|d| *q == child_id(d)) {
             r.set("IsListAdventureLog", Node::Bool(false));
         }
         let steps: Vec<Node> = ["Ready", STEP]
@@ -758,6 +758,22 @@ mod tests {
             }
         }
         assert_eq!(quiet_steps(&mut y).unwrap(), 0);
+    }
+
+    #[test]
+    fn every_key_quest_with_silver_rupees_on_stays_out_of_the_adventure_log() {
+        let Some(mut rf) = real() else { return };
+        let mut y: Byml = rf.read_byml(TABLE).unwrap();
+        edit_table(&mut y, &[], true).unwrap();
+        let rows: &[Node] = y.root.as_arr().unwrap();
+        for q in ids(true) {
+            let r: &Node = rows.iter().find(|r| id_of(r) == row_id(&q)).unwrap();
+            let listed: Option<bool> = match r.get("IsListAdventureLog") {
+                Some(Node::Bool(b)) => Some(*b),
+                _ => None,
+            };
+            assert_eq!(listed, (q != PARENT).then_some(false), "{q}");
+        }
     }
 
     #[test]

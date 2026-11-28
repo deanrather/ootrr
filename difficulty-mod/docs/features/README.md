@@ -32,7 +32,7 @@ All 19 are in rc 4 (`<builds>\rc-4\`).
 | 25 | [Spawn enemies](25-spawn-enemies-combo.md) | `enemy_spawn_combo` | Yes, by hand |
 | 27 | [Unbreakable Bombchu Bowling grass](27-unbreakable-bowling-grass.md) (idea by Sabriel) | `unbreakable_bowling_grass` | Yes, by hand |
 | 29 | [Fireball storms](29-fireball-storms.md) | `fireball_storms` | Yes, by hand (two of four spots) |
-| 71 | [Silver rupee shuffle: rooms no longer open on arrival](71-silver-rupee-shuffle-fix.md) (fix for upstream issue #77) | `shuffle_silver_rupees` | Partly played by script: doors on f259ddfc, chest message, menu count and Ice Cavern gate on d8c05ab3; save load, Light Trial door and doors after reload on 7e72c4ec; Training Ground return not played |
+| 71 | [Silver rupee shuffle: rooms no longer open on arrival](71-silver-rupee-shuffle-fix.md) (fix for upstream issue #77) | `shuffle_silver_rupees` | Partly played by script: doors on f259ddfc, chest message, menu count and Ice Cavern gate on d8c05ab3; save load, Light Trial door and doors after reload on 7e72c4ec; Ice Cavern gate by hand on b5e7ad2c; Training Ground return not played |
 | 72 | [Hyrule Field sun fix](72-field-sun-palette-fix.md) (the sunrise bug) | none, always on | Partly, by script |
 | 75 | [Return with Navi: saving after a locked room](75-navi-warp-keeps-saving.md) | `navi_return` (fix for #71, #72) | Reproduced in the game; fix not yet |
 | 77 | [Archipelago: a slot with Shopsanity builds](77-ap-shopsanity-build.md) | none (fix in `ap::patch::check`) | No, scripted command line only |

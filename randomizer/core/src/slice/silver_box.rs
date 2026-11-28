@@ -285,7 +285,7 @@ pub fn after(seed: &SeedFile, romfs: &Path, mut b: Built) -> Res<Built> {
 }
 
 pub fn report(names: &[String]) -> String {
-    format!("Silver Rupee items in chests use their own chest content actors ({}): a copy of the green rupee's with the silver rupee's model, as its own pouch item that adds nothing, whose get window says the Silver Rupee line. Not tested in the game yet.", names.join(", "))
+    format!("Silver Rupee items in chests use their own chest content actors ({}): a copy of the green rupee's with the silver rupee's model, as its own pouch item that adds nothing, whose get window says the Silver Rupee line.", names.join(", "))
 }
 
 #[cfg(test)]
