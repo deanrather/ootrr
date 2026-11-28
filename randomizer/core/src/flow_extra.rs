@@ -7,6 +7,8 @@ pub mod entries;
 pub mod frogs;
 mod gate;
 pub mod goron_pot;
+#[cfg(test)]
+mod matrix;
 mod op;
 pub mod potion;
 pub mod sim;
