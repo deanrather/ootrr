@@ -404,6 +404,72 @@ mod tests {
         }
     }
 
+    fn wallets(f: &Fin) -> i64 {
+        crate::progressive::tiers("Wallet").unwrap().iter().map(|t| granted(f, t)).sum()
+    }
+
+    #[test]
+    fn a_tier_chain_on_a_trade_spot_still_hands_over_the_trade_item() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let first: &str = crate::progressive::tiers("Wallet").unwrap()[0];
+        for h in &HANDS {
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &[], &[(h.loc, "Progressive Wallet")], &Opts::default()).unwrap();
+            let mut b: Sim = sim(&r, fl).unwrap();
+            let vb: Vec<Fin> = run(&mut b, &scene(h)).unwrap();
+            let lost: usize = vb.iter().filter(|f| wallets(f) == 1 && granted(f, h.gives) != 1).count();
+            eprintln!("{}: {} paths, {lost} hand out the wallet without {}", h.loc, vb.len(), h.gives);
+            assert_eq!(lost, 0, "{} gives the wallet in place of {}", h.loc, h.gives);
+            for f in &vb {
+                assert_eq!(wallets(f), granted(f, h.gives), "{} {:?}", h.loc, f.m.gr);
+            }
+            assert!(vb.iter().filter(|f| f.end == End::Done).any(|f| granted(f, first) == 1 && granted(f, h.gives) == 1), "{}", h.loc);
+            if let Some(s) = h.shown {
+                assert!(vb.iter().filter(|f| granted(f, h.gives) == 1).all(|f| granted(f, s) == -1), "{} removes {s}", h.loc);
+            }
+            let o: Opts = Opts { trades: true, ..Opts::default() };
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &[], &[(h.loc, "Progressive Wallet")], &o).unwrap();
+            let mut s: Sim = sim(&r, fl).unwrap();
+            let shuffled: Vec<Fin> = run(&mut s, &scene(h)).unwrap();
+            assert!(shuffled.iter().all(|f| granted(f, h.gives) == 0), "{} with trade shuffle the chain replaces the trade item", h.loc);
+            assert!(shuffled.iter().any(|f| granted(f, first) == 1), "{}", h.loc);
+        }
+        for (flow, entry, step, gives) in RETRIES {
+            let loc: &str = HANDS.iter().find(|h| h.flow == flow && h.gives == gives).map(|h| h.loc).unwrap();
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &[], &[(loc, "Progressive Wallet")], &Opts::default()).unwrap();
+            let mut b: Sim = sim(&r, fl).unwrap();
+            let sc: Scene = Scene { flow: flow.to_string(), entry: entry.to_string(), set: vec![(STEP.to_string(), step.to_string())], own: Vec::new() };
+            let vb: Vec<Fin> = run(&mut b, &sc).unwrap();
+            let tiered: usize = vb.iter().filter(|f| wallets(f) > 0).count();
+            eprintln!("{loc} {entry}: {} paths, {tiered} hand out the wallet on the retry", vb.len());
+            assert_eq!(tiered, 0, "{loc} {entry} hands out the wallet on the retry");
+            assert!(vb.iter().any(|f| granted(f, gives) == 1), "{loc} {entry} gives {gives}");
+        }
+    }
+
+    #[test]
+    fn bombs_at_a_trade_spot_need_a_bomb_bag() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let bombs: &str = "Item_BombBundle_Small";
+        let no: &str = crate::progressive::NO_BAG;
+        for h in &HANDS {
+            let cs: Vec<Choice> = vec![Choice { location: h.loc.to_string(), item: bombs.to_string() }];
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &cs, &[], &Opts { untested: true, ..Opts::default() }).unwrap();
+            let mut b: Sim = sim(&r, fl).unwrap();
+            let bare: Vec<Fin> = run(&mut b, &scene(h)).unwrap();
+            let loose: usize = bare.iter().filter(|f| granted(f, bombs) > 0).count();
+            eprintln!("{}: {} paths with no bomb bag, {loose} give bombs", h.loc, bare.len());
+            assert_eq!(loose, 0, "{} gives bombs with no bomb bag", h.loc);
+            assert!(bare.iter().filter(|f| f.end == End::Done).any(|f| granted(f, no) == 1 && granted(f, h.gives) == 1), "{}", h.loc);
+            let mut sc: Scene = scene(h);
+            sc.own.push(("Item_BombBag_Small".to_string(), 1));
+            let bag: Vec<Fin> = run(&mut b, &sc).unwrap();
+            assert!(bag.iter().filter(|f| f.end == End::Done).any(|f| granted(f, bombs) == 1 && granted(f, h.gives) == 1), "{}", h.loc);
+            assert!(bag.iter().all(|f| granted(f, no) == 0), "{}", h.loc);
+        }
+    }
+
     #[test]
     fn the_child_egg_hatch_is_untouched() {
         let Some(r) = root() else { return };

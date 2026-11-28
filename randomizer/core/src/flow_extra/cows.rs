@@ -174,6 +174,63 @@ mod tests {
         check_quiet(&r, "GV Cow", "PushToBottleMilk_LinkHouse0", &flag, &[(CHILD, "false")]);
     }
 
+    #[test]
+    fn bombs_on_a_cow_need_a_bomb_bag() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let bombs: &str = "Item_BombBundle_Small";
+        let no: &str = crate::progressive::NO_BAG;
+        for (loc, entry, set) in [("KF Links House Cow", "PushToBottleMilk_LinkHouse", Vec::new()), ("GV Cow", "PushToBottleMilk_LinkHouse0", vec![(CHILD, "true")])] {
+            let flag: String = flag_of(loc).unwrap();
+            let cs: Vec<crate::flow_locations::Choice> = vec![crate::flow_locations::Choice { location: loc.to_string(), item: bombs.to_string() }];
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &cs, &[], &crate::flow_locations::Opts { untested: true, ..crate::flow_locations::Opts::default() }).unwrap();
+            let mut b: Sim = sim(&r, fl).unwrap();
+            let sc: Scene = scene_in(&flow_of(loc), entry, &set);
+            let bare: Vec<Fin> = run(&mut b, &sc).unwrap();
+            let loose: usize = bare.iter().filter(|f| granted(f, bombs) > 0).count();
+            eprintln!("{loc}: {} paths with no bomb bag, {loose} give bombs", bare.len());
+            assert_eq!(loose, 0, "{loc} gives bombs with no bomb bag");
+            assert!(bare.iter().any(|f| granted(f, no) == 1), "{loc}");
+            for f in &bare {
+                assert_eq!(gave(f, &flag), granted(f, no) == 1, "{loc} the rupee and the flag write go together");
+            }
+            let mut owned: Scene = sc.clone();
+            owned.own.push(("Item_BombBag_Small".to_string(), 1));
+            let bag: Vec<Fin> = run(&mut b, &owned).unwrap();
+            assert!(bag.iter().any(|f| granted(f, bombs) == 1), "{loc}");
+            assert!(bag.iter().all(|f| granted(f, no) == 0), "{loc}");
+        }
+    }
+
+    #[test]
+    fn a_bow_on_one_valley_cow_brings_its_quiver_only_to_that_cow() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, ..crate::flow_locations::Opts::default() };
+        for (bow, boots) in [("GV Cow", "GF Cow"), ("GF Cow", "GV Cow")] {
+            let cs: Vec<crate::flow_locations::Choice> = vec![
+                crate::flow_locations::Choice { location: bow.to_string(), item: "Item_Range_Bow".to_string() },
+                crate::flow_locations::Choice { location: boots.to_string(), item: "Item_HoverBoot".to_string() },
+            ];
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &cs, &[], &o).unwrap();
+            let f: &Flow = fl.get("Animal_Cow").unwrap();
+            let bagged = |item: &str| -> Vec<bool> {
+                f.events
+                    .iter()
+                    .filter(|e| matches!(&e.kind, crate::bfevfl::Kind::Sub { params, .. } if params.as_ref().and_then(|c| c.get(PARAM)) == Some(&crate::bfevfl::Val::Str(item.to_string()))))
+                    .map(|e| match &e.kind {
+                        crate::bfevfl::Kind::Sub { next, .. } => f.events.get(usize::from(*next)).is_some_and(|n| n.name.starts_with("OOTRRGiveBag")),
+                        _ => false,
+                    })
+                    .collect()
+            };
+            let (b, h): (Vec<bool>, Vec<bool>) = (bagged("Item_Range_Bow"), bagged("Item_HoverBoot"));
+            eprintln!("Bow on {bow}, Hover Boots on {boots}: bow gives followed by a bag {b:?}, boots gives {h:?}");
+            assert!(!b.is_empty() && b.iter().all(|x| *x), "Bow on {bow}: its give brings no quiver");
+            assert!(!h.is_empty() && h.iter().all(|x| !*x), "Hover Boots on {boots}: its give brings the Bow's quiver");
+        }
+    }
+
     fn with(on: bool) -> Settings {
         let mut s: Settings = Settings::default();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();

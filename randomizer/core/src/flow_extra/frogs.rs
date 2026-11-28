@@ -200,6 +200,35 @@ mod tests {
         assert_eq!(broken(&b), broken(&a));
     }
 
+    #[test]
+    fn bombs_at_the_frogs_need_a_bomb_bag() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let bombs: &str = "Item_BombBundle_Small";
+        let no: &str = crate::progressive::NO_BAG;
+        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, ..crate::flow_locations::Opts::default() };
+        let songs: Vec<Choice> = SONGS.iter().map(|l| Choice { location: l.to_string(), item: bombs.to_string() }).collect();
+        let bug: Vec<Choice> = vec![Choice { location: BUG.to_string(), item: bombs.to_string() }];
+        let cases: [(&str, Vec<Choice>, Scene); 3] = [
+            ("songs", songs, scene(MELODY, &song_state(&[], 0))),
+            ("bug game", bug.clone(), bug_state(false, false).0),
+            ("bug game retry", bug, bug_state(false, true).0),
+        ];
+        for (what, cs, sc) in cases {
+            let fl: HM<String, Flow> = crate::flow_extra::sim::staged(&mut rf, &cs, &[], &o).unwrap();
+            let mut b: Sim = sim(&r, fl).unwrap();
+            let bare: Vec<Fin> = run(&mut b, &sc).unwrap();
+            let loose: usize = bare.iter().filter(|f| granted(f, bombs) > 0).count();
+            eprintln!("{what}: {} paths with no bomb bag, {loose} give bombs", bare.len());
+            assert_eq!(loose, 0, "{what} gives bombs with no bomb bag");
+            assert!(bare.iter().any(|f| granted(f, no) == 1), "{what}");
+            let mut owned: Scene = sc.clone();
+            owned.own.push(("Item_BombBag_Small".to_string(), 1));
+            let bag: Vec<Fin> = run(&mut b, &owned).unwrap();
+            assert!(bag.iter().any(|f| granted(f, bombs) == 1), "{what}");
+        }
+    }
+
     fn bug_state(repel: bool, retry: bool) -> (Scene, Vec<(String, String)>) {
         let set: Vec<(String, String)> = pairs(&[
             ("MiniGame_FrogTenors_SongClear", "true"),

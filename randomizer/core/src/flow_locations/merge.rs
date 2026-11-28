@@ -1,11 +1,11 @@
 use std::collections::BTreeMap as BM;
 
-use crate::bfevfl::{Bf, Flow};
+use crate::bfevfl::{Bf, Flow, Val};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::build::{plan, Change, Choice, Opts, Stage, StagedFile, FRAME_DICT};
 use crate::flow_locations::data::{path_of, Data};
 use crate::flow_locations::edit::{set_param, Req};
-use crate::flow_extra::{apply_op, ops_for, wrapped_ops, Op};
+use crate::flow_extra::{apply_op, ops_for, wrapped_ops, How, Op};
 use crate::progressive::Grant;
 use crate::romfs::Romfs;
 use crate::zs;
@@ -17,6 +17,7 @@ struct Work<'a> {
     grants: Vec<&'a Grant>,
     ammo: Vec<(usize, String, String)>,
     bags: Vec<(usize, String)>,
+    extra: Vec<(usize, String, String, String)>,
 }
 
 /// The roles whose change hands the placed item to the player.
@@ -43,6 +44,25 @@ fn frogs_with_wraps(d: &Data, cs: &[Choice], wrapped: &BM<String, &'static str>,
     Ok(())
 }
 
+fn holds(f: &Flow, at: usize, param: &str, item: &str) -> bool {
+    f.events.get(at).and_then(|e| e.kind.params()).and_then(|c| c.get(param)) == Some(&Val::Str(item.to_string()))
+}
+
+fn kept_edits<'a>(d: &'a Data, wrapped: &BM<String, &'static str>, o: &Opts) -> Vec<(&'a str, usize, &'a str)> {
+    let mut out: Vec<(&'a str, usize, &'a str)> = Vec::new();
+    if o.trades {
+        return out;
+    }
+    for l in wrapped.keys().filter(|l| crate::flow_extra::trade::is(l)).filter_map(|l| d.by_name(l)) {
+        for e in &l.edits {
+            for file in std::iter::once(&e.file).chain(e.also.iter()) {
+                out.push((file.as_str(), e.index, e.event.as_str()));
+            }
+        }
+    }
+    out
+}
+
 pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapped: &BM<String, &'static str>, o: &Opts) -> Res<Stage> {
     let (mut changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     frogs_with_wraps(d, cs, wrapped, &mut changes)?;
@@ -62,10 +82,15 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
             by.entry(c.file.clone()).or_default().bags.push((c.index, c.new.clone()));
         }
     }
+    for c in changes.iter().filter(|c| !crate::flow_extra::trade::plain(c)) {
+        if crate::progressive::guarded(&c.new) || crate::starter_bags::bag_for(&c.new).is_some() {
+            by.entry(c.file.clone()).or_default().extra.push((c.index, c.event.clone(), c.param.clone(), c.new.clone()));
+        }
+    }
     for (file, os) in ops_for(&changes)? {
         by.entry(file).or_default().ops.extend(os);
     }
-    for (file, os) in wrapped_ops(wrapped)? {
+    for (file, os) in wrapped_ops(wrapped, o.trades)? {
         let list: &mut Vec<Op> = &mut by.entry(file).or_default().ops;
         for x in os {
             if !list.contains(&x) {
@@ -76,6 +101,7 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
     for g in gs {
         by.entry(g.file.clone()).or_default().grants.push(g);
     }
+    let kept: Vec<(&str, usize, &str)> = kept_edits(d, wrapped, o);
     let mut files: Vec<StagedFile> = Vec::new();
     for (file, w) in &by {
         let path: String = path_of(file);
@@ -84,12 +110,29 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
         for r in &w.reqs {
             set_param(&mut b, r)?;
         }
+        let mut moved: Vec<(usize, String, usize, String)> = Vec::new();
+        let mut gives: Vec<(usize, String, String, String)> = Vec::new();
         for x in &w.ops {
+            let before: usize = b.flows.first().map(|f| f.events.len()).unwrap_or(0);
             apply_op(&mut b, x).map_err(|e| E::Msg(format!("{} edit on {}: {e}", x.kind(), x.file)))?;
+            let Some((at, name)) = x.give_at(before) else {
+                continue;
+            };
+            if matches!(x.how, How::Clone { .. }) {
+                moved.push((x.index, x.event.clone(), at, name.clone()));
+            }
+            let f: &Flow = b.flows.first().ok_or(E::Format("flow_locations: the file holds no flow"))?;
+            for (_, _, param, item) in w.extra.iter().filter(|(i, e, p, it)| *i == x.index && *e == x.event && holds(f, at, p, it)) {
+                gives.push((at, name.clone(), param.clone(), item.clone()));
+            }
         }
         for g in &w.grants {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
-            g.apply(f)?;
+            match moved.iter().find(|(i, e, _, _)| *i == g.index && *e == g.event) {
+                Some((_, _, at, name)) => Grant { index: *at, event: name.clone(), ..(*g).clone() }.apply(f)?,
+                None if kept.contains(&(file.as_str(), g.index, g.event.as_str())) => {}
+                None => g.apply(f)?,
+            }
         }
         // Ammo that needs a bag gives a green rupee to a player without one (progressive::ammo_guard).
         for (index, event, param) in &w.ammo {
@@ -100,6 +143,14 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
         for (index, tier) in &w.bags {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
             crate::starter_bags::follow(f, *index, tier)?;
+        }
+        for (index, event, param, item) in &gives {
+            let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
+            if crate::progressive::guarded(item) {
+                crate::progressive::ammo_guard(f, *index, event, param)?;
+            } else {
+                crate::starter_bags::follow(f, *index, item)?;
+            }
         }
         let out: Vec<u8> = b.write()?;
         if Bf::parse(&out)? != b {

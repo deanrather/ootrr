@@ -80,6 +80,27 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
     Ok(out)
 }
 
+pub fn staged(rf: &mut Romfs, cs: &[Choice], chained: &[(&str, &str)], o: &FlowOpts) -> Res<HM<String, Flow>> {
+    let sd: crate::slice::data::Data = crate::slice::data::Data::load()?;
+    let map: BM<String, String> = chained.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+    let s: crate::settings::seed::SeedFile = crate::settings::seed::SeedFile::new("t", &crate::settings::Settings::default(), &sd.scan.game, map)?;
+    let w: BM<String, &'static str> = crate::slice::flow_wrap::wraps(&sd, &s);
+    if let Some((l, _)) = chained.iter().find(|(l, _)| !w.contains_key(*l)) {
+        return Err(E::Msg(format!("{l} does not become a tier chain")));
+    }
+    let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &s, &std::collections::BTreeSet::new(), &w);
+    let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(rf, &sd.flow, cs, &gs, &w, o)?;
+    let mut out: HM<String, Flow> = HM::new();
+    for f in &st.files {
+        let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z)?)?;
+        let name: &str = f.path.rsplit('/').next().and_then(|n| n.split('.').next()).ok_or(E::Format("flow extra: a staged path has no file name"))?;
+        if !b.flows.is_empty() {
+            out.insert(name.to_string(), b.flows.remove(0));
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub flow: String,

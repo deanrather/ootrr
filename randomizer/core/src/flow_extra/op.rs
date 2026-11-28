@@ -99,6 +99,14 @@ impl Op {
             How::Backfill(_) => "backfill",
         }
     }
+
+    pub fn give_at(&self, before: usize) -> Option<(usize, String)> {
+        match self.how {
+            How::Clone { .. } | How::Once(_) => Some((before, format!("Extra{before}"))),
+            How::SwapSub { .. } | How::Set { .. } => Some((self.index, self.event.clone())),
+            _ => None,
+        }
+    }
 }
 
 fn idx(n: usize) -> Res<u16> {
@@ -534,6 +542,27 @@ mod tests {
             params: vec![("ActorName".to_string(), Val::Str(ITEM.to_string())), ("IsNpcEventStarter".to_string(), Val::Bool(0))],
         };
         op(0, How::Once(w)).bind("Item_C")
+    }
+
+    #[test]
+    fn give_at_names_the_event_that_hands_out_the_placed_item() {
+        let mut b: Bf = sample();
+        let n: usize = b.flows[0].events.len();
+        let o: Op = once_op(false);
+        apply(&mut b, &o).unwrap();
+        let (at, name): (usize, String) = o.give_at(n).unwrap();
+        assert_eq!(b.flows[0].events[at].name, name);
+        assert_eq!(b.flows[0].events[at].kind.params().and_then(|c| c.get("ActorName")), Some(&Val::Str("Item_C".to_string())));
+        let mut c: Bf = sample();
+        let n: usize = c.flows[0].events.len();
+        let o: Op = op(1, How::Clone { param: "ActorName".to_string(), old: "Item_A".to_string(), new: ITEM.to_string() }).bind("Item_D");
+        apply(&mut c, &o).unwrap();
+        let (at, name): (usize, String) = o.give_at(n).unwrap();
+        assert_eq!(c.flows[0].events[at].name, name);
+        assert_eq!(c.flows[0].events[at].kind.params().and_then(|p| p.get("ActorName")), Some(&Val::Str("Item_D".to_string())));
+        let s: Op = op(2, How::Set { param: "ActorName".to_string(), old: "Item_A".to_string(), new: ITEM.to_string() });
+        assert_eq!(s.give_at(9), Some((2, s.event.clone())));
+        assert_eq!(op(2, How::Next { old: 1, new: 0 }).give_at(9), None);
     }
 
     #[test]

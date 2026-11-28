@@ -45,7 +45,7 @@ pub fn ops_for(changes: &[Change]) -> Res<BM<String, Vec<Op>>> {
     Ok(out)
 }
 
-pub fn wrapped_ops(wrapped: &BM<String, &'static str>) -> Res<BM<String, Vec<Op>>> {
+pub fn wrapped_ops(wrapped: &BM<String, &'static str>, trades: bool) -> Res<BM<String, Vec<Op>>> {
     let x: Extra = Extra::load()?;
     let mut out: BM<String, Vec<Op>> = BM::new();
     for (loc, family) in wrapped {
@@ -53,7 +53,8 @@ pub fn wrapped_ops(wrapped: &BM<String, &'static str>) -> Res<BM<String, Vec<Op>
             continue;
         };
         let first: &str = crate::progressive::tiers(family)?.first().copied().ok_or(E::Format("flow extra: a progressive family has no tiers"))?;
-        for o in s.ops.iter().filter(|o| !matches!(o.how, How::Once(_) | How::Clone { .. })) {
+        let clone: bool = !trades && crate::flow_extra::trade::is(loc);
+        for o in s.ops.iter().filter(|o| !matches!(o.how, How::Once(_)) && (clone || !matches!(o.how, How::Clone { .. }))) {
             let b: Op = o.bind(first);
             let list: &mut Vec<Op> = out.entry(o.file.clone()).or_default();
             if !list.contains(&b) {
