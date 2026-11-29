@@ -247,6 +247,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("The grass in the Bombchu Bowling lanes can't be broken, so steer your Bombchus around it."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder cucco game at Lon Lon Ranch", false)
             .tip("In Talon's game there are more cuccos to dig through, they don't stay put after they land, and you get 20 seconds instead of 30. Anju's cuccos are not changed."),
+        Setting::toggle(d::VERY_DARK_NUM, d::VERY_DARK, "difficulty", "Very dark (experimental)", false)
+            .tip("The world is dark, the sky outside is always stormy, and Navi lights the way. Experimental, untested in the game."),
         Setting::toggle(d::FIREBALLS_NUM, d::FIREBALLS, "difficulty", "Fireball storms", false)
             .tip("Burning rocks rain down on quiet stretches of Hyrule Field, Desert Colossus, the Haunted Wasteland and the Castle garden, and on every visit to the Death Mountain Trail. Dodge them."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Spawn enemies (sticks + D-pad)", false)
