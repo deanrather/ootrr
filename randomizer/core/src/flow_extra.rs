@@ -8,6 +8,8 @@ mod gate;
 pub mod goron_pot;
 #[cfg(test)]
 mod matrix;
+#[cfg(test)]
+mod matrix_left_out;
 mod op;
 pub mod potion;
 pub mod sim;

@@ -1330,6 +1330,24 @@ mod tests {
         assert!(rows.iter().any(|x| x.res == Res::Fail && x.note.contains("push Item_Bottle_RedPotion=1")), "{rows:?}");
     }
 
+    // An item nobody gave a row or a reason goes untested without a word.
+    #[test]
+    fn giver_matrix_rule_every_item_has_a_row_or_a_reason() {
+        let items: Vec<crate::slice::data::Item> = crate::slice::data::parse_items(crate::slice::data::ITEMS_JSON).unwrap();
+        let rows: BS<&str> = kinds().iter().map(|k| k.item).collect();
+        let left: Vec<&str> = crate::flow_extra::matrix_left_out::LEFT_OUT.iter().flat_map(|(_, v)| v.iter().copied()).collect();
+        let once: BS<&str> = left.iter().copied().collect();
+        assert_eq!(once.len(), left.len(), "an item is left out twice");
+        let names: BS<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        let none = |known: &BS<&str>| -> Vec<String> { names.iter().filter(|n| !rows.contains(**n) && !known.contains(**n)).map(|n| n.to_string()).collect() };
+        assert!(none(&once).is_empty(), "no row and no reason: {:?}", none(&once));
+        let less: BS<&str> = once.iter().copied().filter(|n| *n != "Boomerang").collect();
+        assert_eq!(none(&less), vec!["Boomerang".to_string()], "an item with no reason must be found");
+        let both: Vec<&&str> = once.iter().filter(|n| rows.contains(**n) || !names.contains(**n)).collect();
+        assert!(both.is_empty(), "left out, but has a row or is no item: {both:?}");
+        assert!(crate::flow_extra::matrix_left_out::LEFT_OUT.iter().all(|(w, v)| !w.is_empty() && !v.is_empty()));
+    }
+
     #[test]
     fn giver_matrix_probe() {
         let Some(r) = root() else { return };
