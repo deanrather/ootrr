@@ -6,7 +6,7 @@ A minigame's prize lines should name the item the seed really gives, in every mi
 
 ## Decisions
 
-- 30 Nov 06:56 (user): the Bean Merchant is not part of this sweep; his lines (PR 171) stay as they are.
+- 30 Nov 06:56 (user): the Bean Merchant is not part of this sweep. His lines (PR 171) stay as they are.
 - 26 Nov: Dampé offers the first race once and the second race every other time, decided by the first race won, not by the Hookshot carried.
 - 28 Nov: when an ammo prize (bombs, arrows, seeds) turns into rupees because Link lacks the bag, the host's text names what is really given, not the ammo.
 - 28 Nov: the fishing 50 cm and 60 cm lines follow the seed's settings.
@@ -173,15 +173,15 @@ The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, 
 
 | Who | Location read | Labels | Names the item |
 |---|---|---|---|
-| Goron City pot hider (`Npc_Goron_004_Child`) | `GC Darunia Pot 3`, with pots shuffled | `Talk_04`, `Talk_52`, `Near_03` | `Talk_04`, `Talk_52`; ammo is named |
+| Goron City pot hider (`Npc_Goron_004_Child`) | `GC Darunia Pot 3`, with pots shuffled | `Talk_04`, `Talk_52`, `Near_03` | `Talk_04` and `Talk_52`, ammo named |
 | Theater elder, Skull Mask (`SubEvent_ForestStage`) | `Deku Theater Skull Mask` | `Talk_01` | yes |
 | Theater elder, Mask of Truth | `Deku Theater Mask of Truth` | `Talk_02` | yes |
 | Kokiri at the passage (`Npc_Kokiri_006_Child`) | `KF Kokiri Sword Chest` | `Talk_21`, `Talk_21_2`, `Talk_23`, `Talk_24`, `Talk_75` | `Talk_21_2` |
 | Sword trial sign (`SignboardWood`) | `KF Kokiri Sword Chest` | `KokiriForest_014` | yes, "something useful" for ammo |
-| Mido's chest sign (`SignboardWood`) | the four `KF Midos ...` chests | `KokiriForest_021` | every chest's item, each name once; kept when every moved item is a rupee |
+| Mido's chest sign (`SignboardWood`) | the four `KF Midos ...` chests | `KokiriForest_021` | every chest's item, each name once, kept when every moved item is a rupee |
 | Password scrub (`Enemy_Event`) | `HF Deku Scrub Grotto` | `Enemy_Scrub_Business_Secret_07`, `_10`, `_11` | yes, "something useful" for ammo |
 | Darunia after his dance (`Get_StoneOfFire`) | `GC Darunias Joy` | `DodongoCavernOpne_Talk_01` | yes |
-| Medigoron (`Npc_Goron_Medigoron_Adult`) | `GC Medigoron` | `Talk_01`, `Talk_02`, `Talk_03`, `Talk_06`, `Talk_07`, `Talk_09`, `Talk_17`, `Talk_18` | all but `Talk_06` and `Talk_07`; "something useful" for ammo |
+| Medigoron (`Npc_Goron_Medigoron_Adult`) | `GC Medigoron` | `Talk_01`, `Talk_02`, `Talk_03`, `Talk_06`, `Talk_07`, `Talk_09`, `Talk_17`, `Talk_18` | all but `Talk_06` and `Talk_07`, "something useful" for ammo |
 | Sheik, adult Market (`Npc_Hylia_Sheik_Adult`) | `Graveyard Dampe Race Hookshot Chest` | `Talk_00` to `Talk_03` | no (neutral) |
 
 Kokiri `Talk_23`, `Talk_24` and `Talk_75` are said once Link has a sword and `Talk_75` while he has none. They spoke of "the sword that was hidden back there". They now speak of "the sword you found" and "a sword", which is true wherever the sword came from. Medigoron's `Talk_06` ("Let the world witness my masterwork!") is said at a sale and becomes "Let the world witness your purchase!".
@@ -194,12 +194,16 @@ Ammo (bombs, arrows, seeds) at a spot whose flow asks for the bag (the theater e
 
 Each row has its own test (`prize_lines`), and one build test builds a seed with 20 rupees in the Goron City pot, with the setting on and off. Width rule: 3 lines of 46 characters, Sheik 54 (his untouched lines are already that wide).
 
-Not changed, and still true or not about an item: Goron `Talk_03` and `Talk_08` and the other Deku stick talk of that Goron. The Bean Merchant is left alone (Decisions).
+The Goron's other labels are left as they are. `Near_04`, `Talk_50` and `Talk_51` name no item. The rest are general tips about Deku sticks that stay true whatever the pot holds. The Bean Merchant is left alone (Decisions).
+
+Tests added for this table: an Ice Trap at every spot it reads that can hold one (the pot and Mido's four chests among them) never reaches a line, because `frost::prepare` swaps in the disguise first. The test found that the pot hider named the stand-in rupee the prepared seed holds in the pot while the pot drops the disguise. `prize_lines::disguise` now reads the disguise from the seed's drop and ground names, so the pot hider names what the pot shows. Without `prepare` the lines name a single rupee, not the disguise, and the test compares the two. A progressive item is named as the progressive item. Archives in other languages keep every label of the table.
 
 ## Known limits
 
 - The new lines of "Characters and signs outside the minigames" have not been seen in the game.
-- The Goron City pot hider's scene looks at the actor `Obj_DekuStick` (the camera turns to the drop; `Event87` waits for nothing, but actor 7 binds with `EventMemberCreateMethod` 2). With another item in the pot the scene could freeze. Pot shuffle alone has that exposure, with the setting off too. Not seen in the game.
+- The new lines of that section are English only. In the other languages the Goron still names the stick, Sheik still names Kakariko Village, and so on. Only the ammo labels exist in every language.
+- A progressive item is named by its progressive name ("a Progressive Hookshot"), never by the tier Link gets.
+- The Goron City pot hider's scene looks at the actor `Obj_DekuStick` (the camera turns to the drop, and `Event87` waits for nothing, but actor 7 binds with `EventMemberCreateMethod` 2). With another item in the pot the scene could freeze. Pot shuffle alone has that exposure, with the setting off too. Not seen in the game.
 - With the setting off, Dampé still picks the talk by the pouch.
 - The Skulltula children's follow-up tips are replaced by three short remarks when the 10-token reward is not a wallet.
 - Not changed: Dampé's `Talk_05` (it speaks of the Hookshot only "as long as you have" one) and the general "treasure" lines.
@@ -264,7 +268,7 @@ Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarin
 The lines of characters and signs outside the minigames and the tests of the displays, on the commit that adds them (base nightly a873ca20):
 
 - `cargo test -p ootrr-core prize_` with the game files: 77 passed on the first commit of this step, 13 `prize_lines` tests passed after the four added lines. Each row has its own test: the lines change, fit 3 lines of 46 characters (Sheik 54), keep their leading codes, name the item only where the table says so, and every other label of the file is unchanged. A seed with the item at home changes nothing. The Medigoron price code and the Kokiri `{3.0:000000}` voice code in `Talk_24` are kept (tested).
-- Taken out alone or in groups, these make tests fail (each test names its mutation): the line table rows for the pot hider, Skull Mask, Mask of Truth, Kokiri, the sign, the scrub, Darunia and Medigoron (one test each; the Skull Mask and Mask of Truth in separate runs), Sheik's swaps (2 tests), Mido's sign (1), the call to the stage in `prize_text.rs` and the bag questions in `prize_ammo.rs` together (11 `prize_lines` tests, the ammo test among them; run in one batch, so the two are not told apart), and the setting-off return (2). In `prize_show`, the performer copy (the potion test), the member removal (the potion test), the pack size entry, the file size entry and the grow of a changed flow (the two tests each).
+- Taken out alone or in groups, these make tests fail (each test names its mutation): the line table rows for the pot hider, Skull Mask, Mask of Truth, Kokiri, the sign, the scrub, Darunia and Medigoron (one test each, the Skull Mask and Mask of Truth in separate runs), Sheik's swaps (2 tests), Mido's sign (1), the call to the stage in `prize_text.rs` and the bag questions in `prize_ammo.rs` together (11 `prize_lines` tests, the ammo test among them, run in one batch so the two are not told apart), and the setting-off return (2). In `prize_show`, the performer copy (the potion test), the member removal (the potion test), the pack size entry, the file size entry and the grow of a changed flow (the two tests each).
 - Workspace tests with the game files: 2693 passed, 0 failed, 13 ignored.
 - Default output identical to nightly a873ca20 (301 files) and 9 of 9 seeds (3 each for default settings, dungeon chests and pots). These compare builds with the setting off, so they show that the setting off changes nothing, not that the new lines are right.
 - Build tests: a plando with the Lens of Truth, Boomerang, Hover Boots, Iron Boots, Megaton Hammer, Fire Arrows, Ice Arrows, Mirror Shield and Goron Tunic at the nine spots builds with the setting on and off, and `flow-loads` finds no missing call.

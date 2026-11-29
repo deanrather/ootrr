@@ -98,6 +98,11 @@ fn moved<'a>(d: &Data, seed: &'a SeedFile, loc: &str) -> Option<&'a String> {
     seed.placements.get(loc).filter(|i| d.vanilla_of(loc) != Some(i.as_str()))
 }
 
+fn disguise<'a>(seed: &'a SeedFile, loc: &str) -> Option<&'a String> {
+    let drop: &String = seed.drops.get(loc).filter(|_| seed.cold.contains(loc))?;
+    seed.named.get(drop).or_else(|| seed.kits.get(drop))
+}
+
 fn told(d: &Data, loc: &str, item: &str, ammo: Ammo) -> Named {
     let mut n: Named = prize_games::named(d, loc, item);
     if ammo == Ammo::Vague && n.bags.is_some() {
@@ -138,7 +143,7 @@ pub fn lines(d: &Data, seed: &SeedFile) -> Vec<Line> {
         let Some(item) = moved(d, seed, s.loc) else {
             continue;
         };
-        let n: [Named; 1] = [told(d, s.loc, item, s.ammo)];
+        let n: [Named; 1] = [told(d, s.loc, disguise(seed, s.loc).unwrap_or(item), s.ammo)];
         out.extend(s.lines.iter().map(|(key, text)| prize_games::line(s.file, key, text, &n)));
     }
     out.extend(mido(d, seed));
@@ -269,6 +274,12 @@ mod tests {
         let Some(mut rf) = romfs() else {
             return;
         };
+        let table: BS<&str> = LABELS
+            .iter()
+            .filter(|(f, k)| *f == file && (SAYS.iter().any(|s| s.file == file && at.iter().any(|(l, _)| *l == s.loc) && s.lines.iter().any(|x| x.0 == *k)) || (*k == MIDO_SIGN && at.iter().any(|(l, _)| MIDO.contains(l)))))
+            .map(|x| x.1)
+            .collect();
+        assert!(table.iter().all(|k| keys.contains(k)), "{file} the table says more than the test checks");
         let mut seen: usize = 0;
         for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
@@ -394,6 +405,16 @@ mod tests {
         }
     }
 
+    const LABELS: [(&str, &str); 24] = [
+        (GORON, "Talk_04"), (GORON, "Talk_52"), (GORON, "Near_03"),
+        (ELDER, "Talk_01"), (ELDER, "Talk_02"),
+        (KOKIRI, "Talk_21"), (KOKIRI, "Talk_21_2"), (KOKIRI, "Talk_23"), (KOKIRI, "Talk_24"), (KOKIRI, "Talk_75"),
+        (SIGNS, "KokiriForest_014"), (SIGNS, MIDO_SIGN),
+        (SCRUB, "Enemy_Scrub_Business_Secret_07"), (SCRUB, "Enemy_Scrub_Business_Secret_10"), (SCRUB, "Enemy_Scrub_Business_Secret_11"),
+        (DARUNIA, "DodongoCavernOpne_Talk_01"),
+        (MEDIGORON, "Talk_01"), (MEDIGORON, "Talk_02"), (MEDIGORON, "Talk_03"), (MEDIGORON, "Talk_06"), (MEDIGORON, "Talk_07"), (MEDIGORON, "Talk_09"), (MEDIGORON, "Talk_17"), (MEDIGORON, "Talk_18"),
+    ];
+
     #[test]
     fn every_place_is_real_and_every_line_has_its_own_test() {
         let d: Data = data();
@@ -401,8 +422,97 @@ mod tests {
             assert!(d.vanilla_of(l).is_some(), "{l}");
             assert!(d.cat.by_name(l).is_some() || d.flow.by_name(l).is_some() || d.pots.get(l).is_some(), "{l}");
         }
-        assert_eq!(SAYS.iter().map(|s| s.lines.len()).sum::<usize>() + 1, 24);
-        assert_eq!(ASIDE.iter().map(|s| s.key).collect::<BS<&str>>().len(), 4);
+        let table: BS<(&str, &str)> = SAYS.iter().flat_map(|s| s.lines.iter().map(|x| (s.file, x.0))).chain([(SIGNS, MIDO_SIGN)]).collect();
+        let tested: BS<(&str, &str)> = LABELS.iter().copied().collect();
+        assert_eq!(table, tested);
+        assert_eq!(ASIDE.iter().map(|s| s.key).collect::<BS<&str>>(), ["Talk_00", "Talk_01", "Talk_02", "Talk_03"].into());
+    }
+
+    #[test]
+    fn an_ice_trap_is_never_named_in_any_line() {
+        let d: Data = data();
+        let mut held: usize = 0;
+        let mut apart: usize = 0;
+        for loc in SAYS.iter().map(|s| s.loc).chain(MIDO) {
+            if !crate::frost::can_hold(&d, loc) {
+                continue;
+            }
+            let bare: SeedFile = seed(&[(loc, crate::frost::TRAP)]);
+            let bare_said: Vec<String> = lines(&d, &bare).into_iter().map(|l| l.body).collect();
+            assert!(!bare_said.is_empty(), "{loc}");
+            let (out, traps): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&bare).unwrap();
+            let t: &crate::frost::Trap = traps.iter().find(|t| t.loc == loc).unwrap();
+            let said: Vec<Line> = lines(&d, &out);
+            assert!(!said.is_empty(), "{loc}");
+            for l in &said {
+                assert!(!l.body.contains(crate::frost::TRAP) && l.short.iter().all(|s| !s.contains(crate::frost::TRAP)), "{loc} {} {}", l.key, l.body);
+            }
+            let looked: Vec<String> = lines(&d, &seed(&[(loc, t.look.as_str())])).into_iter().map(|l| l.body).collect();
+            let got: Vec<String> = said.into_iter().map(|l| l.body).collect();
+            assert_eq!(got, looked, "{loc} does not name the disguise");
+            apart += usize::from(got != bare_said);
+            held += 1;
+        }
+        assert!(held >= 2 && apart >= 1, "{held} {apart}");
+        for loc in [GC_POT, MIDO[0]] {
+            assert!(crate::frost::can_hold(&d, loc), "{loc}");
+        }
+    }
+
+    #[test]
+    fn a_progressive_item_is_named_as_the_progressive_item() {
+        let d: Data = data();
+        let said: Vec<Line> = lines(&d, &seed(&[(GC_POT, "Progressive Hookshot")]));
+        assert_eq!(said.len(), 3);
+        for l in said.iter().filter(|l| l.key != "Near_03") {
+            assert!(l.body.contains("a Progressive Hookshot"), "{}", l.body);
+        }
+    }
+
+    #[test]
+    fn other_languages_keep_their_text() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let langs: Vec<String> = crate::hints::languages(&rf).unwrap().into_iter().filter(|l| !is_english(l)).collect();
+        for l in langs {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let s: SeedFile = seed(&[(GC_POT, ITEM), (TOOL, ITEM), (MEDI, ITEM), (MIDO[0], ITEM)]);
+            let out: Vec<u8> = built(&mut rf, &s, &l);
+            for (file, key) in LABELS.iter().copied().chain(ASIDE.iter().map(|x| (SHEIK, x.key))) {
+                assert_eq!(markup(&out, file, key), markup(&raw, file, key), "{l} {file} {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn open_forest_with_a_shuffled_sword_and_ammo_at_the_sword_chest() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let root: PB = ootrr_game::test_romfs::path();
+        let mut st: crate::settings::Settings = crate::settings::Settings::default();
+        st.set("open_forest", crate::settings::Value::s("open")).unwrap();
+        st.set(crate::slice::pick::SWORD, crate::settings::Value::Bool(true)).unwrap();
+        st.set(crate::prize_text::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let o: crate::slice::GenOpts = crate::slice::GenOpts { plando: vec![crate::slice::plando::parse(&format!("{SWORD}=Bombs (5)")).unwrap()], ..Default::default() };
+        let sf: SeedFile = crate::slice::generate::generate_data(&data(), &st, "prize lines forest", &o).unwrap().seed_file;
+        assert_eq!(sf.placements[SWORD], "Bombs (5)");
+        let load: PB = std::env::temp_dir().join(format!("ootrr_prize_forest_{}", std::process::id()));
+        let out: PB = crate::slice::edit::build(&sf, &root, &load, "prize forest").unwrap().root.join("romfs");
+        let flow: Vec<u8> = rf.zs.decompress(&std::fs::read(out.join("Event/EventFlow/Npc_Kokiri_006_Child.bfevfl.zs")).unwrap()).unwrap();
+        let b: Bf = Bf::parse(&flow).unwrap();
+        let want: String = prize_ammo::message(KOKIRI, &prize_ammo::short_key("Talk_21_2", 1));
+        let says: bool = b.flows[0].events.iter().any(|e| e.kind.params().is_some_and(|c| c.items.iter().any(|(_, v)| *v == crate::bfevfl::Val::Str(want.clone()))));
+        assert!(says, "the sword Kokiri never says {want}");
+        let l: String = crate::hints::languages(&rf).unwrap().into_iter().find(|l| is_english(l)).unwrap();
+        let raw: Vec<u8> = match std::fs::read(out.join(&l)) {
+            Ok(z) => rf.zs.decompress(&z).unwrap(),
+            Err(_) => rf.read_zs(&l).unwrap(),
+        };
+        let t: String = plain(&markup(&raw, KOKIRI, "Talk_21_2"));
+        assert!(t.to_lowercase().contains("5 bombs"), "{t}");
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]
