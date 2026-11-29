@@ -1,5 +1,5 @@
 use crate::byml::{Byml, Node};
-use crate::difficulty::extras::{gyaml, pos, raw, TIED};
+use crate::difficulty::extras::{gyaml, raw, TIED};
 use crate::difficulty::gate_plan::{self, Change};
 use crate::difficulty::gate_rewire;
 use crate::difficulty::gate_scan::{self, Maps, Place};
@@ -112,7 +112,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::extras::{room, ROOM};
+    use crate::difficulty::extras::{pos, room, ROOM};
     use crate::difficulty::gate_data::{self, Gate};
     use crate::difficulty::horde;
 
