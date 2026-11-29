@@ -15,11 +15,14 @@
 // 3. a return visit (the paying path's end state, run again without free flags) grants nothing of it;
 // 4. broken paths (loop, fail, limit) are not above vanilla; writes every vanilla paying path made
 //    and no edited paying path makes are listed as "dropped" in the note, not failed.
-// Results: PASS, FAIL, NOT BUILDABLE (placement rule, seed or build refuses the pair), NO SCENE (the
+// A spot that hands out one fixed tier (slice::tier_order, the songs) is checked as the build fixed
+// it: with the tiers below it owned.
+// Results: PASS, FAIL, IO ERROR (the build hit a file error, so the cell was not tested), NOT
+// BUILDABLE (placement rule, seed or build refuses the pair), NO SCENE (the
 // entry or the whole location has no vanilla paying path in the simulator, or a generic get end
 // starts after the point that picks the tier or checks the bag). The sweep never stops on
 // a cell; it prints a table, writes TSV to $OOTRR_MATRIX_OUT.<part> when set, and fails only on a
-// FAIL that is not in KNOWN.
+// FAIL or an IO ERROR that is not in KNOWN.
 
 #[cfg(test)]
 mod tests {
@@ -90,7 +93,9 @@ mod tests {
         vec![a.to_string()]
     }
 
-    const RUPEES: [&str; 10] = ["TBox_Rupee_Green", "TBox_Rupee_Blue", "TBox_Rupee_Red", "TBox_Rupee_Purple", "TBox_Rupee_Gold", "Obj_Rupee_Green", "Obj_Rupee_Blue", "Obj_Rupee_Red", "Obj_Rupee_Purple", "Obj_Rupee_Gold"];
+    // No giver and no neighbour spot of one hands out a Gold Rupee as its own or as a consolation,
+    // except the spot whose vanilla item it is.
+    const RUPEES: [&str; 2] = ["TBox_Rupee_Gold", "Obj_Rupee_Gold"];
     const BOMB_BAGS: [&str; 3] = ["Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large"];
     pub const UNCOVERED: &str = "Hookshot";
     pub const FILLER: &str = "Rupees (5)";
@@ -141,7 +146,7 @@ mod tests {
             Kind { label: "map", item: "Map (Deku Tree)", own: Vec::new(), want: one("Item_Dungeon_Map"), fam: one("Item_Dungeon_Map") },
             Kind { label: "compass", item: "Compass (Deku Tree)", own: Vec::new(), want: one("Item_Dungeon_Compass"), fam: one("Item_Dungeon_Compass") },
             Kind { label: "song", item: "Minuet of Forest", own: vec![("Item_Melody_ForestMinuet".to_string(), 0)], want: one("Item_Melody_ForestMinuet"), fam: one("Item_Melody_ForestMinuet") },
-            Kind { label: "rupees", item: "Rupees (20)", own: Vec::new(), want: RUPEES.iter().map(|s| s.to_string()).collect(), fam: RUPEES.iter().map(|s| s.to_string()).collect() },
+            Kind { label: "rupees", item: "Rupees (200)", own: Vec::new(), want: RUPEES.iter().map(|s| s.to_string()).collect(), fam: RUPEES.iter().map(|s| s.to_string()).collect() },
             Kind { label: "heart_piece", item: "Piece of Heart", own: Vec::new(), want: one("Obj_Heart_Piece"), fam: one("Obj_Heart_Piece") },
             Kind { label: "ice_trap", item: "Ice Trap", own: Vec::new(), want: Vec::new(), fam: Vec::new() },
             Kind { label: "gs_token", item: "Gold Skulltula Token", own: Vec::new(), want: one("Item_Token_Gold"), fam: one("Item_Token_Gold") },
@@ -153,6 +158,25 @@ mod tests {
     pub struct Built {
         pub flows: HM<String, Flow>,
         pub pouch: Option<crate::byml::Byml>,
+        pub fixed: BM<String, (&'static str, String)>,
+    }
+
+    pub fn fixed_tiers(sd: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> Result<BM<String, (&'static str, String)>, String> {
+        let v: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(sd, seed).map_err(|e| format!("tier order: {e}"))?;
+        let mut out: BM<String, (&'static str, String)> = BM::new();
+        for (loc, actor) in v.assign {
+            let Some(f) = seed.placements.get(&loc).and_then(|i| sd.family(i)) else { continue };
+            if !crate::pickup_tiers::runtime(sd, &loc, f) {
+                out.insert(loc, (f, actor));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn fixed_kind(k: &Kind, family: &str, actor: &str) -> Option<Kind> {
+        let n: usize = crate::slice::tier_order::rank(family, actor)?;
+        let t: String = crate::progressive::tiers(family).ok()?.get(n)?.to_string();
+        Some(Kind { own: owned(family, n), want: vec![t], ..k.clone() })
     }
 
     pub fn build_with(r: &P, map: BM<String, String>, tag: &str, keys: bool) -> Result<Built, String> {
@@ -189,7 +213,8 @@ mod tests {
             Err(_) => None,
         };
         let _ = std::fs::remove_dir_all(&load);
-        Ok(Built { flows, pouch })
+        let fixed: BM<String, (&'static str, String)> = fixed_tiers(&sd, &seed)?;
+        Ok(Built { flows, pouch, fixed })
     }
 
     pub struct Ctx {
@@ -248,6 +273,11 @@ mod tests {
         NotBuildable,
         NoScene,
         NotInFlow,
+        IoError,
+    }
+
+    pub fn unbuilt(why: &str) -> Res {
+        if why.contains("(os error ") { Res::IoError } else { Res::NotBuildable }
     }
 
     impl Res {
@@ -258,6 +288,7 @@ mod tests {
                 Res::NotBuildable => "NOT BUILDABLE",
                 Res::NoScene => "NO SCENE",
                 Res::NotInFlow => "NOT IN FLOW",
+                Res::IoError => "IO ERROR",
             }
         }
     }
@@ -373,6 +404,7 @@ mod tests {
         vanilla.iter().any(|v| v.contains("Rupee")) && f.m.writes.get("PlayerStatus.CurrentRupee").and_then(|x| x.parse::<i64>().ok()).is_some_and(|n| n > start)
     }
 
+    const TRADE: [&str; 10] = ["Item_PocketCucco", "Item_CojiroCucco", "Item_OddMushroom", "Item_OddPowder", "Item_PoacherSaw", "Item_BrokenSword", "Item_Prescription", "Item_EyeballFrog", "Item_EyeDrop", "Item_ClaimCheck"];
     const FROGS: [&str; 5] = ["MiniGame_FrogTenors_ZeldaLullaby", "MiniGame_FrogTenors_EponaSong", "MiniGame_FrogTenors_SariaSong", "MiniGame_FrogTenors_SunSong", "MiniGame_FrogTenors_TimeSong"];
 
     pub fn pins_of(loc: &str) -> Vec<(String, String)> {
@@ -391,6 +423,8 @@ mod tests {
                 v
             }
             "DMT Biggoron" => p(&[("Step_SubEvent_GetSwordBigGoron", "Step11")]),
+            // The flow asks for every later trade item, twice; left free they alone run out the paths.
+            "Kak Anju as Adult" => TRADE.iter().map(|t| (format!("PouchData.{t}.StockNum"), "0".to_string())).collect(),
             _ => Vec::new(),
         }
     }
@@ -675,12 +709,12 @@ mod tests {
                     out.extend(cell(r, l, k, &b));
                 }
             }
-            Err(e) if ok.len() == 1 => out.push(row(ok[0], k, "-", Res::NotBuildable, e)),
+            Err(e) if ok.len() == 1 => out.push(row(ok[0], k, "-", unbuilt(&e), e)),
             Err(_) => {
                 for l in &ok {
                     match build_with(r, placements(&[l.name.as_str()], k), tag, c.keys) {
                         Ok(b) => out.extend(cell(r, l, k, &b)),
-                        Err(e) => out.push(row(l, k, "-", Res::NotBuildable, e)),
+                        Err(e) => out.push(row(l, k, "-", unbuilt(&e), e)),
                     }
                 }
             }
@@ -697,8 +731,9 @@ mod tests {
             }
             return vec![row("-", Res::NoScene, "the location lists no grant or offer entry".to_string())];
         }
+        let tier: Option<Kind> = built.fixed.get(&l.name).and_then(|(f, a)| fixed_kind(k, f, a));
         let w: Want = Want {
-            kind: k,
+            kind: tier.as_ref().unwrap_or(k),
             vanilla: vanilla_items(l),
             own_flags: once_flag(&l.name).into_iter().collect(),
             bound: l.bound_flags.clone(),
@@ -711,7 +746,10 @@ mod tests {
         };
         let mut out: Vec<Row> = Vec::new();
         for s in &ss {
-            let (res, note): (Res, String) = check(r, &built.flows, s, &w);
+            let (res, mut note): (Res, String) = check(r, &built.flows, s, &w);
+            if let Some(t) = &tier {
+                note = format!("{note}; the spot gives one fixed tier, {}", t.want[0]);
+            }
             out.push(row(&s.name(), res, note));
         }
         out
@@ -720,6 +758,8 @@ mod tests {
     pub fn verdict(rows: &[Row]) -> Res {
         if rows.iter().any(|x| x.res == Res::Fail) {
             Res::Fail
+        } else if rows.iter().any(|x| x.res == Res::IoError) {
+            Res::IoError
         } else if rows.iter().any(|x| x.res == Res::Pass) {
             Res::Pass
         } else if rows.iter().any(|x| x.res == Res::NotInFlow) {
@@ -752,8 +792,12 @@ mod tests {
         {
             std::fs::write(format!("{p}.{part}.tsv"), text.join("\n")).unwrap();
         }
-        let bad: Vec<String> = rows.iter().filter(|x| x.res == Res::Fail && !KNOWN.contains(&(x.loc.as_str(), x.kind.as_str()))).map(|x| format!("{} x {} @ {}: {}", x.loc, x.kind, x.entry, x.note)).collect();
+        let bad: Vec<String> = bad(rows);
         assert!(bad.is_empty(), "{} failing cells not in KNOWN:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    pub fn bad(rows: &[Row]) -> Vec<String> {
+        rows.iter().filter(|x| matches!(x.res, Res::Fail | Res::IoError) && !KNOWN.contains(&(x.loc.as_str(), x.kind.as_str()))).map(|x| format!("{} x {} @ {}: {}", x.loc, x.kind, x.entry, x.note)).collect()
     }
 
     fn only() -> Option<Vec<String>> {
@@ -1019,7 +1063,7 @@ mod tests {
             let flows: HM<String, Flow> = match &built {
                 Ok(b) => b.flows.clone(),
                 Err(e) => {
-                    rows.push(Row { loc: "generic ends".to_string(), cat: "get_end".to_string(), kind: k.label.to_string(), entry: "-".to_string(), res: Res::NotBuildable, note: e.clone() });
+                    rows.push(Row { loc: "generic ends".to_string(), cat: "get_end".to_string(), kind: k.label.to_string(), entry: "-".to_string(), res: unbuilt(&e), note: e.clone() });
                     continue;
                 }
             };
@@ -1223,6 +1267,67 @@ mod tests {
         let Some(r) = root() else { return };
         let (_, rows): (Built, Vec<Row>) = one_cell(&r, "ZR Frogs Eponas Song", "prog_ocarina_t1", "rule_frog_ocarina");
         assert!(rows.iter().any(|x| x.note.contains("a return visit grants it again")), "{:?}", rows.iter().map(|x| x.note.clone()).collect::<Vec<String>>());
+    }
+
+    // Baseline: FAIL, a neighbour song's own rupee or the booth's consolation counted as the placed one.
+    #[test]
+    fn giver_matrix_rule_rupees_are_told_from_the_neighbours() {
+        let Some(r) = root() else { return };
+        for loc in ["ZR Frogs Eponas Song", "ZR Frogs Ocarina Game", "Market Bombchu Bowling First Prize", "LH Child Fishing"] {
+            let (_, rows): (Built, Vec<Row>) = one_cell(&r, loc, "rupees", "rule_rupees");
+            assert_eq!(verdict(&rows), Res::Pass, "{loc}: {rows:?}");
+        }
+    }
+
+    // Baseline: FAIL, "limit": ten trade items left free were asked for twice.
+    #[test]
+    fn giver_matrix_rule_anju_holds_no_later_trade_item() {
+        let Some(r) = root() else { return };
+        let (_, rows): (Built, Vec<Row>) = one_cell(&r, "Kak Anju as Adult", "ordinary", "rule_anju");
+        assert!(!rows.is_empty() && rows.iter().all(|x| x.res == Res::Pass), "{rows:?}");
+    }
+
+    // Baseline: FAIL, a song hands out the tier the reach order fixed for it.
+    #[test]
+    fn giver_matrix_rule_fixed_spot_gives_its_own_tier() {
+        let Some(r) = root() else { return };
+        let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+        for (loc, kind, want) in [("Song from Windmill", "prog_strength_t1", "Item_Gauntlet_Silver"), ("Song from Impa", "prog_strength_t2", "Item_Gauntlet_Goron"), ("Sheik in Kakariko", "prog_ocarina_t1", "Item_Ocarina_Time")] {
+            let (mut b, rows): (Built, Vec<Row>) = one_cell(&r, loc, kind, "rule_fixed");
+            assert_eq!(b.fixed.get(loc).map(|x| x.1.as_str()), Some(want), "{loc}");
+            assert_eq!(verdict(&rows), Res::Pass, "{loc}: {rows:?}");
+            let (f, _): (&'static str, String) = b.fixed[loc].clone();
+            let other: String = crate::progressive::tiers(f).unwrap().iter().find(|t| **t != want).unwrap().to_string();
+            b.fixed.insert(loc.to_string(), (f, other));
+            let l: &crate::flow_locations::Loc = d.locs.iter().find(|l| l.name == loc).unwrap();
+            assert_eq!(verdict(&cell(&r, l, &kind_of(kind), &b)), Res::Fail, "{loc}: a tier the flow does not give must fail");
+        }
+    }
+
+    #[test]
+    fn giver_matrix_rule_io_error_is_its_own_result() {
+        assert_eq!(unbuilt("build: io: Access is denied. (os error 5)"), Res::IoError);
+        assert_eq!(unbuilt("build: io: The process cannot access the file. (os error 32)"), Res::IoError);
+        assert_eq!(unbuilt("placement rules refuse X at Y"), Res::NotBuildable);
+        let x = |res: Res| -> Row { Row { loc: "l".to_string(), cat: "c".to_string(), kind: "k".to_string(), entry: "e".to_string(), res, note: String::new() } };
+        assert_eq!(verdict(&[x(Res::NotBuildable), x(Res::IoError), x(Res::Pass)]), Res::IoError);
+        assert_eq!(bad(&[x(Res::IoError), x(Res::NotBuildable), x(Res::Pass)]).len(), 1);
+    }
+
+    // A real fault: the credit hangs behind the song's call, outside its once check.
+    #[test]
+    fn giver_matrix_rule_frog_song_credit_repeat_is_seen() {
+        let Some(r) = root() else { return };
+        let (_, rows): (Built, Vec<Row>) = one_cell(&r, "ZR Frogs Eponas Song", "small_key", "rule_frog_key");
+        assert!(rows.iter().any(|x| x.note.contains("a return visit grants it again")), "{rows:?}");
+    }
+
+    // A real fault: an item equal to the spot's own is skipped, and the spot only fills a bottle.
+    #[test]
+    fn giver_matrix_rule_potion_shop_home_bottle_is_seen() {
+        let Some(r) = root() else { return };
+        let (_, rows): (Built, Vec<Row>) = one_cell(&r, "Market Potion Shop Red Potion", "bottle_red_potion", "rule_potion_home");
+        assert!(rows.iter().any(|x| x.res == Res::Fail && x.note.contains("push Item_Bottle_RedPotion=1")), "{rows:?}");
     }
 
     #[test]
