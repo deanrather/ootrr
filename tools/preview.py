@@ -1,5 +1,9 @@
 """Early access previews of the web build: one folder per commit, never overwritten.
 
+python tools/preview.py request --github-ref <ref> --asked <ref input> --sha <sha> --ref-name <name>
+    Prints what a workflow run was asked to publish. A publish/<unique>/<commit>/<branch> tag
+    names it, else the ref input, else the pushed commit.
+
 python tools/preview.py plan --src <checkout> --pages <published site> --label <branch> [--replace]
     Prints the builds to make as JSON: the checkout's commit, and the upstream nightly commit
     it started from, each only if it is not published yet.
@@ -33,6 +37,7 @@ UPSTREAM = "https://github.com/ootrando/ootrr"
 UPSTREAM_BRANCH = "nightly"
 BASE_LABEL = "nightly"
 ROOT_DIR = "prerelease"
+TAG_PREFIX = "refs/tags/publish/"
 SITE_LIMIT = 1_000_000_000
 SITE_WARN = 900_000_000
 
@@ -48,6 +53,17 @@ def slug(ref: str) -> str:
 
 def short(sha: str) -> str:
     return sha[:7]
+
+
+def request(github_ref: str, asked: str, sha: str, ref_name: str) -> tuple[str, str]:
+    if github_ref.startswith(TAG_PREFIX):
+        m = re.fullmatch(r"[^/]+/([0-9a-f]{40})/(.+)", github_ref.removeprefix(TAG_PREFIX))
+        if not m:
+            sys.exit(f"a publish tag is {TAG_PREFIX}<anything unique>/<full commit>/<branch>, not {github_ref}")
+        return m.group(1), m.group(2)
+    if asked:
+        return asked, asked
+    return sha, ref_name
 
 
 def has_site(src: Path, sha: str) -> bool:
@@ -214,6 +230,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, flags in (
+        ("request", ("github-ref", "asked", "sha", "ref-name")),
         ("plan", ("src", "pages", "label")),
         ("stamp", ("src",)),
         ("finish", ("src", "dist", "label", "repo")),
@@ -225,7 +242,10 @@ def main() -> None:
         if name in ("plan", "publish"):
             p.add_argument("--replace", action="store_true")
     a = ap.parse_args()
-    if a.cmd == "plan":
+    if a.cmd == "request":
+        checkout, label = request(a.github_ref, a.asked, a.sha, a.ref_name)
+        print(f"checkout={checkout}\nlabel={label}")
+    elif a.cmd == "plan":
         print(json.dumps(plan(a.src, a.pages, a.label, a.replace), separators=(",", ":")))
     elif a.cmd == "stamp":
         stamp(a.src)

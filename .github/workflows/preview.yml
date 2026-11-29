@@ -4,7 +4,7 @@ name: preview
 # prerelease/<branch>/<commit>/ and never overwritten, with the upstream nightly
 # commit the branch started from beside it. GitHub Pages serves that branch
 # (Settings > Pages > Deploy from a branch > early-access-pages, / (root)).
-# pages.yml calls this from the early-access-preview branch.
+# pages.yml calls this from the early-access-preview branch and for publish/ tags.
 
 on:
   workflow_call:
@@ -32,9 +32,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tool
+      - name: Request
+        id: request
+        env:
+          ASKED: ${{ inputs.ref }}
+        run: python3 -I tool/tools/preview.py request --github-ref "$GITHUB_REF" --asked "$ASKED" --sha "$GITHUB_SHA" --ref-name "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ steps.request.outputs.checkout }}
           path: src
           fetch-depth: 0
       - name: Published builds
@@ -42,7 +47,7 @@ jobs:
       - name: Plan
         id: plan
         env:
-          LABEL: ${{ inputs.ref || github.ref_name }}
+          LABEL: ${{ steps.request.outputs.label }}
           REPLACE: ${{ inputs.replace }}
         run: |
           flags=()

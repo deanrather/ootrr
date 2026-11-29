@@ -39,6 +39,13 @@ These need Node 24 or newer.
 
 A push to the `early-access-preview` branch publishes that commit as a page of its own. To publish another branch, run the `pages` workflow by hand (Actions, pages, Run workflow), choose `early-access-preview` under "Use workflow from" and type the branch or commit in `ref`.
 
+Without the web page: push the branch, then push the newest `early-access-preview` commit as the tag `publish/<anything unique>/<full commit to publish>/<branch>`.
+
+```
+git push <remote> <branch>
+git push <remote> <remote>/early-access-preview:refs/tags/publish/<unique>/<commit>/<branch>
+```
+
 - Pages are at `prerelease/<branch>/<commit>/`, and `prerelease/<branch>/` leads to the newest one. The root lists them all.
 - The upstream nightly commit a branch started from is published as `prerelease/nightly/<commit>/`, to compare old with new.
 - A published build is never overwritten. Ticking `replace` builds it again.

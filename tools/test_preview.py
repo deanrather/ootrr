@@ -60,6 +60,17 @@ class Case(unittest.TestCase):
             self.assertRegex(preview.slug(ref), r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
             self.assertNotIn("..", preview.slug(ref))
 
+    def test_request_reads_a_publish_tag_then_the_input_then_the_push(self) -> None:
+        sha = "a" * 40
+        tag = f"refs/tags/publish/20260101000000/{sha}/pr/kf-rock-11"
+        self.assertEqual(preview.request(tag, "", "b" * 40, "x"), (sha, "pr/kf-rock-11"))
+        branch = "refs/heads/early-access-preview"
+        self.assertEqual(preview.request(branch, "feat/x", sha, "early-access-preview"), ("feat/x", "feat/x"))
+        self.assertEqual(preview.request(branch, "", sha, "early-access-preview"), (sha, "early-access-preview"))
+        for bad in ("refs/tags/publish/feat", f"refs/tags/publish/1/{sha[:7]}/feat", f"refs/tags/publish/1/{sha}"):
+            with self.assertRaises(SystemExit):
+                preview.request(bad, "", sha, "x")
+
     def test_plan_takes_the_branch_and_the_nightly_it_started_from(self) -> None:
         up = self.repo("up")
         base = commit(up, "base", {"site/make.mjs": "x"})
