@@ -190,7 +190,10 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, spot: &Spot, look: &Look) -> Res<
     if let Some(f) = dangling_with(&p, &files, &known, &c)?.first() {
         return Err(E::Msg(format!("{f} is referenced by the prize display {} but left out", spot.name)));
     }
-    let es: Vec<Entry> = files.iter().map(|f| Entry { name: f.clone(), data: p.get(f).unwrap_or(&[]).to_vec() }).collect();
+    let es: Vec<Entry> = files
+        .iter()
+        .map(|f| p.get(f).map(|x| Entry { name: f.clone(), data: x.to_vec() }).ok_or_else(|| E::Msg(format!("the prize display {} has no data for {f}", spot.name))))
+        .collect::<Res<Vec<Entry>>>()?;
     Ok(Made { name: spot.name.to_string(), look: look.model.clone(), pack: sarc::write(&es)?, fresh, peers, project: tint.map(|t| t.1) })
 }
 
@@ -468,6 +471,46 @@ mod tests {
         y.root.get(COMPONENTS).and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str()).map(|x| x.to_string())
     }
 
+    fn comps(rf: &mut Romfs, out: &P, name: &str) -> (Node, Vec<Entry>) {
+        let es: Vec<Entry> = sarc::parse(&file(rf, out, &pack_of(name))).unwrap();
+        let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(name)).unwrap().data).unwrap();
+        (y.root.get(COMPONENTS).unwrap().clone(), es)
+    }
+
+    fn performs(rf: &mut Romfs, out: &P, sp: &Spot) {
+        let (got, es): (Node, Vec<Entry>) = comps(rf, out, sp.name);
+        let (from, _): (Node, Vec<Entry>) = comps(rf, out, if sp.acts { PERFORMER_FROM } else { MILK });
+        assert_eq!(got.get(PERFORMER), from.get(PERFORMER), "{} does not perform events as it should", sp.name);
+        let (milk, _): (Node, Vec<Entry>) = comps(rf, out, MILK);
+        assert!(milk.get(MEMBER).is_some());
+        assert_eq!(got.get(MEMBER).is_some(), !sp.acts, "{}", sp.name);
+        if sp.acts {
+            let r: &str = got.get(PERFORMER).and_then(|v| v.as_str()).unwrap();
+            let data: &[u8] = &sarc::get(&es, r.trim_start_matches('?')).unwrap().data;
+            assert!(!data.is_empty(), "{r}");
+        }
+    }
+
+    fn sized(rf: &mut Romfs, out: &P, plain: &P, sp: &Spot) {
+        let rst: Rst = Rst::parse(&file(rf, out, TABLE_PATH)).unwrap();
+        let was: Rst = Rst::parse(&file(rf, plain, TABLE_PATH)).unwrap();
+        let flow: String = path_of(if sp.acts { POTION_FLOW } else { TALON_FLOW });
+        for path in [ACTOR_INFO, GAME_ACTOR_INFO, sp.map, flow.as_str()] {
+            let (now, before): (usize, usize) = (file(rf, out, path).len(), file(rf, plain, path).len());
+            let (entry, old): (usize, usize) = (rst.get(path).unwrap() as usize, was.get(path).unwrap() as usize);
+            assert!(entry >= now, "{path}: entry {entry}, file {now}");
+            assert!(now > before || path == flow, "{path}: {now} and {before}, the edit does not grow it");
+            assert!(entry >= old + now.saturating_sub(before), "{path}: entry {old} to {entry}, file {before} to {now}");
+        }
+        let es: Vec<Entry> = sarc::parse(&file(rf, out, &pack_of(sp.name))).unwrap();
+        let whole: usize = file(rf, out, &pack_of(sp.name)).len();
+        assert!(rst.get(&pack_of(sp.name)).unwrap() as usize >= whole, "{} pack", sp.name);
+        for e in &es {
+            let entry: usize = rst.get(&e.name).unwrap_or_else(|| panic!("{} has no size table entry", e.name)) as usize;
+            assert!(entry >= e.data.len(), "{}: entry {entry}, file {}", e.name, e.data.len());
+        }
+    }
+
     fn build(g: &SeedFile, root: &P, tag: &str) -> Built {
         let dir: PB = std::env::temp_dir().join(format!("ootrr_prize_show_{tag}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -543,7 +586,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let b: Bf = Bf::parse(&rf.read_zs(&path_of(TALON_FLOW)).unwrap()).unwrap();
         let f: &Flow = &b.flows[0];
-        let reach = |won: u32| -> bool {
+        let reach = |case: u32| -> bool {
             let mut todo: Vec<usize> = f.entries.iter().map(|e| usize::from(e.main)).collect();
             let mut seen: BS<usize> = BS::new();
             while let Some(i) = todo.pop() {
@@ -560,7 +603,7 @@ mod tests {
                     Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| usize::from(c.ev))),
                     Kind::Switch { cases, params, .. } => {
                         let asks: bool = params.as_ref().and_then(|c| c.get("GameDataName")) == Some(&crate::bfevfl::Val::Str(WON.to_string()));
-                        todo.extend(cases.iter().filter(|c| !asks || c.val == won).map(|c| usize::from(c.ev)));
+                        todo.extend(cases.iter().filter(|c| !asks || c.val == case).map(|c| usize::from(c.ev)));
                     }
                 }
             }
@@ -591,6 +634,8 @@ mod tests {
         assert!(rows::sorted(&info).unwrap() && rows::sorted(&game).unwrap());
         let rst: Rst = Rst::parse(&file(&mut rf, &out, TABLE_PATH)).unwrap();
         assert!(rst.get(&pack_of(sp.name)).is_some() && rst.get(&actor_file(sp.name)).is_some());
+        performs(&mut rf, &out, sp);
+        sized(&mut rf, &out, &plain, sp);
         let l: Look = look(&Data::load().unwrap(), &sf.placements[sp.loc]).unwrap();
         assert_eq!(x.get("Translate").unwrap().as_arr().unwrap()[1], Node::F32(sp.top - bottom(&info, &l.model).unwrap()));
         assert_eq!(model(&mut rf, &out, sp), Some(format!("?Component/ModelInfo/{info_file}.engine__component__ModelInfo.bgyml")));
