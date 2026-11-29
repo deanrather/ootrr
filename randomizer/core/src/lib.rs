@@ -83,6 +83,7 @@ pub mod prize_ammo;
 pub mod prize_dig;
 pub mod prize_fish;
 pub mod prize_games;
+pub mod prize_show;
 pub mod prize_text;
 pub mod scrub_prices;
 pub mod scrubs_a;
