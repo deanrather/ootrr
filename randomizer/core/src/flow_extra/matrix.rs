@@ -52,7 +52,7 @@ mod tests {
             }
         }
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
-        for t in ["shuffle_rewards_extra", "shuffle_trade_checks", "shuffle_cows", "shuffle_cows_other", "shuffle_scrubs_a", "shuffle_scrubs_b", crate::flow_extra::frogs::SONGS_SETTING, crate::flow_extra::frogs::BUG_SETTING, crate::flow_extra::potion::SETTING] {
+        for t in ["shuffle_rewards_extra", crate::open_world::trade_shuffle::SETTING, "shuffle_cows", "shuffle_cows_other", "shuffle_scrubs_a", "shuffle_scrubs_b", crate::flow_extra::frogs::SONGS_SETTING, crate::flow_extra::frogs::BUG_SETTING, crate::flow_extra::potion::SETTING] {
             s.set(t, Value::Bool(true)).unwrap();
         }
         s.set("shuffle_dungeon_rewards", Value::s("anywhere")).unwrap();
