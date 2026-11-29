@@ -108,6 +108,33 @@ An upgrade shows its first tier (the Hookshot for a Progressive Hookshot), since
 
 `prize_dig` holds the rules. `seed_packs::need` asks it for the pack, and the late stage writes the holder edit to Dampé's pack and, where needed, the flow edit to both Dampé flows (`Npc_Hylia_Dampe_001` and `.110`). It merges with the ammo stage's edit of the same flows. The build report names what rises.
 
+## What stands on a counter before it is given
+
+With the setting on, the two counters that show a prize before Link has it show the item the seed places there. A display is left as the game has it when its spot is not shuffled, holds its vanilla item, or holds an item of another world. Nothing in this section has been seen in the game.
+
+| Counter | Location | The game shows | With the setting on |
+|---|---|---|---|
+| Talon's table at Lon Lon Ranch | `LLR Talons Chickens` | `Item_OrnamentalBottle_Milk` (`HyruleField_Child_Static`, 11457557478267217151, named `LonLon_Milk`) | `Obj_TalonPrize` until the first win, the milk after |
+| Market Potion Shop counter | `Market Potion Shop Free Bottle` | `Weapon_Bottle` (`Market_Child_Dynamic`, 6177505292770218128) until the keeper's scene takes it | `Obj_PotionShopPrize`, taken by the same scene |
+
+`prize_show` builds both, after the shelves. Each new actor is the milk bottle's actor file with the prize's model, in its own pack with its own rows in the two actor tables and its own size table entries. The model is the one the dig shows (`prize_dig::show`), else the item's own or its shop model. A song is the harp, in its song's colour when that setting is on. An Ice Trap shows its disguise. The height is the counter's top minus the model's lowest point, and both tops (151.70 and 101.08) are computed from the standing bottle's size, not measured.
+
+1. Talon's table: the placement keeps its hash and its name `LonLon_Milk`, so Talon's links and `EventMemberRef` still point at it. `Event340` of `Minigame_FindOutCucco`, which turns the camera to the bottle by class name, names `Obj_TalonPrize`. The display is present while the game's own flag `IsClear_Minigame_FindOutCucco` is false. A second milk placement (new hash, no name) is present while it is true, because later wins give milk. No path of the flow reaches `Event340` once the flag is true, so the camera never looks for a display that is gone. No saved flag is added.
+2. Potion shop: the placement keeps its Presence (`Npc_Hylia_020_Shop_Item_Bottle_Present`, negated). In the keeper's scene `Event133` takes the bottle's actor offstage and waits for it, then sets that flag. The flow's actor is renamed to `Obj_PotionShopPrize`, which carries the event performer of `Item_Ocarina_Fairy`, an actor the game itself takes offstage this way (the milk bottle has none).
+
+Note: if the game does not let `Obj_PotionShopPrize` perform `Event133`, the keeper's scene freezes, since the event waits for its end. That is read from the files and not proven either way.
+
+These two are not the only places the game shows an item before giving it. A search of the 167 map files and 914 flows found six more: the Lost Woods target's bullet bag scene, Lake Hylia's Fire Arrows (unproven), the moat's Ocarina of Time, Zelda's letter in her hand (probable), the Sapphire in Jabu-Jabu's Belly (a story prop) and the Treasure Chest Game's Lens of Truth previews. They keep the game's item. So do five hidden held-item slots of people (Anju, Malon, Darunia's son, King Zora and the Bombchu salesman), which only the game can show to be visible or not.
+
+### Limits of the two displays
+
+- An upgrade shows its first tier, although Link may get a later one. A placed actor cannot ask what Link owns.
+- Bombs, arrows or Deku seeds are shown also to a Link without the bag, who then gets 10 rupees. The dig hides them in that case, and a counter cannot.
+- Multiworld: an item of another world keeps the vanilla display, and the build report says it was skipped. No test covers this.
+- A long item (the Megaton Hammer, the Bow, the Hookshot) may hang over the counter's edge.
+- Whether Talon's table changes at the first win or only when the map next loads is not known. A save that already won shows milk.
+- Talon's placement links to the display as a `Reference`. After the first win that actor is absent. What the link is read for is not known.
+
 ## Which race Dampé offers
 
 The first race is won once its chest is opened. The check is `IsTreasureBoxOpen.16041366920820397198`, the saved open flag of the chest at `Graveyard Dampe Race Hookshot Chest`.
@@ -201,6 +228,16 @@ Found by reading all English message files and the event flows that use them. "N
 Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, mask judging at the theater, the man on the roof, the frogs' song rounds, the Big Poe shop's 1,000-point gold rupee (never shuffled), Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
 
 ## Tested
+
+The two counter displays, on nightly a873ca20:
+
+- `cargo test -p ootrr-core prize_show` with the game files: 7 tests. One seed with the Lens of Truth at Talon's and one with 20 rupees at the potion shop are each built twice, with the setting on and off. 193 items build a display at Talon's and 99 at the potion shop, none without a model.
+- Each of these, taken out alone, makes the tests fail: the call in `slice/edit.rs` (3 fail, both counters still show the vanilla prize), the presence flag on Talon's display (1 fails, no milk afterwards), the rename of the flow's actor (2 fail, the scene takes `Weapon_Bottle`).
+- 10 seeds built with the setting on, `shuffle_rewards` supported and `shuffle_potion_shop` on: no build failed, `flow-loads` finds no missing call in any. Both displays are built in all 10.
+- Workspace tests with the game files: 2680 passed, 0 failed, 13 ignored. Default output identical to nightly (301 files), and 9 of 9 seeds (3 each for default settings, dungeon chests, and pots). The default settings string and the pins are unchanged.
+- Not seen in the game: both displays, the keeper's scene and Talon's camera.
+
+The rest of the feature, on earlier bases:
 
 - `cargo test -p ootrr-core prize_dig` with the game files: 12 passed. Dampé's holder has the seven slots the hole's command names, the edit moves only the `HeartPiece` slot and no other file of the pack, and a second edit is refused. Of the items the tour can hold (and every dungeon item), 3 Pieces of Heart keep the Piece of Heart, 32 show a shipped pickup whose pack and actor row the game has, 103 build a pressed pickup pack on an item with an actor row, and 55 show nothing (the list is pinned in the test). An Ice Trap shows its disguise (Ice Arrows in the test seed), an item for another world shows nothing, an upgrade its first tier or the fixed one. In both Dampé flows, for bombs, arrows and seeds, the scene reaches `Event82` with any bag of that ammo and skips it without one. The ammo stage and this stage write one file each and combine on the same flows.
 - The same filter's build test: a generated seed with the tour's item swapped for a chest's (Small Key (Bottom of the Well) in that seed), setting on, writes Dampé's pack with the slot on `Obj_DampeDigPrize`, that pack and its three actor rows, and leaves the flows' rise in place. The same seed with the setting off writes neither Dampé's pack nor the new pack. With the late stage call removed from `slice/edit.rs` this test fails (no Dampé pack in the mod, so the Piece of Heart rises).
