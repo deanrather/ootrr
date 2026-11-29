@@ -550,27 +550,40 @@ mod tests {
                 if s.db.defs.contains_key(&played) {
                     st.v.insert(played, crate::flow_sim::state::V::B(true));
                 }
+                // TriForcePoint starts every fountain and sets this when it is back (Check_MeetFirst).
+                if flow.starts_with("Dm_FairyFountain_") {
+                    let met: u32 = s.db.reg("GreatFairy_MeetFirst");
+                    st.v.insert(met, crate::flow_sim::state::V::B(true));
+                }
                 st
             };
             a.opts.free.clear();
             let mut vrep: usize = 0;
+            // A consolation prize of the same family, such as a rupee, is vanilla's own.
+            let mut vmax: BM<String, i64> = BM::new();
             for f in vpay.iter().take(3) {
                 let st: State = back(&mut a, f, &v0.flow);
-                if let Ok(again) = go(&mut a, &v0, &sca, st)
-                    && again.iter().any(|g| vgot(g, &w.vanilla, w.vcall))
-                {
-                    vrep += 1;
+                if let Ok(again) = go(&mut a, &v0, &sca, st) {
+                    for x in &fam {
+                        let n: i64 = again.iter().map(|g| have(g, x)).max().unwrap_or(0);
+                        let m: &mut i64 = vmax.entry(x.clone()).or_insert(0);
+                        *m = n.max(*m);
+                    }
+                    if again.iter().any(|g| vgot(g, &w.vanilla, w.vcall)) {
+                        vrep += 1;
+                    }
                 }
             }
             b.opts.free.clear();
+            let over = |g: &Fin| -> bool { if trap || cm.is_some() { count(g) > 0 } else { fam.iter().any(|x| have(g, x) > vmax.get(x).copied().unwrap_or(0)) } };
             let mut hit: Option<String> = None;
             for f in pay.iter().take(3) {
                 let st: State = back(&mut b, f, &st0.flow);
                 match go(&mut b, st0, &sc, st) {
                     Ok(again) => {
-                        let n: i64 = again.iter().map(|g| count(g)).max().unwrap_or(0);
+                        let n: i64 = again.iter().filter(|g| over(g)).map(|g| count(g)).max().unwrap_or(0);
                         if n > 0 {
-                            hit = Some(format!("{n}: {}", again.iter().find(|g| count(g) > 0).map(gifts).unwrap_or_default()));
+                            hit = Some(format!("{n}: {}", again.iter().find(|g| over(g)).map(gifts).unwrap_or_default()));
                             break;
                         }
                     }
@@ -1184,6 +1197,32 @@ mod tests {
         let Some(r) = root() else { return };
         let (_, rows) = one_cell(&r, "ZR Frogs Ocarina Game", "ordinary", "rule_frogs");
         assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
+
+    // Baseline: FAIL, the consolation rupee of a later visit was taken for a second gift.
+    #[test]
+    fn giver_matrix_rule_consolation_prize_is_vanillas() {
+        let Some(r) = root() else { return };
+        for (loc, kind) in [("Kak Anju as Child", "rupees"), ("Market Bombchu Bowling First Prize", "heart_piece")] {
+            let (_, rows): (Built, Vec<Row>) = one_cell(&r, loc, kind, "rule_consolation");
+            assert!(rows.iter().any(|x| x.res == Res::Pass) && rows.iter().all(|x| x.res != Res::Fail), "{loc}: {:?}", rows.iter().map(|x| x.note.clone()).collect::<Vec<String>>());
+        }
+    }
+
+    // Baseline: FAIL, the flag TriForcePoint sets after the fountain was left out.
+    #[test]
+    fn giver_matrix_rule_fountain_visit_sets_meet_first() {
+        let Some(r) = root() else { return };
+        let (_, rows): (Built, Vec<Row>) = one_cell(&r, "DMT Great Fairy Reward", "ordinary", "rule_fountain");
+        assert!(rows.len() > 1 && rows.iter().all(|x| x.res == Res::Pass), "{:?}", rows.iter().map(|x| x.note.clone()).collect::<Vec<String>>());
+    }
+
+    // A real fault the rules above must not hide: every replay of the song reaches the added Ocarina.
+    #[test]
+    fn giver_matrix_rule_frog_song_ocarina_repeat_is_seen() {
+        let Some(r) = root() else { return };
+        let (_, rows): (Built, Vec<Row>) = one_cell(&r, "ZR Frogs Eponas Song", "prog_ocarina_t1", "rule_frog_ocarina");
+        assert!(rows.iter().any(|x| x.note.contains("a return visit grants it again")), "{:?}", rows.iter().map(|x| x.note.clone()).collect::<Vec<String>>());
     }
 
     #[test]
