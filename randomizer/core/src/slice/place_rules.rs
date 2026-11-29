@@ -30,10 +30,10 @@ pub fn setting_verdict(s: &Spot) -> Option<bool> {
     SETTING_RULES.iter().find_map(|(_, r)| r(s))
 }
 
-/// The adult trade chain keeps its items at home: the sequence is not shuffled, unless adult trade
-/// shuffle makes each trade item its own item (crate::open_world::trade_shuffle).
+/// The adult trade chain keeps its items at home, unless the adult trade quest checks make each
+/// trade item its own item (crate::open_world::trade_shuffle).
 fn adult_trade(s: &Spot) -> Option<bool> {
-    if s.p.rewards.trade_items {
+    if s.p.rewards.trade {
         return None;
     }
     let child: [&str; 2] = ["Item_WeirdEgg", "Item_ZeldaLetter"];
@@ -165,19 +165,23 @@ mod tests {
     fn with(v: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
         for (k, x) in v {
-            s.set(k, Value::s(x)).unwrap();
+            // The new game checks come from skipping the Zelda meeting, a toggle.
+            match *x {
+                "true" | "false" => s.set(k, Value::Bool(*x == "true")).unwrap(),
+                _ => s.set(k, Value::s(x)).unwrap(),
+            }
         }
         s.finish().unwrap()
     }
 
     fn open_keys() -> Settings {
-        with(&[("open_forest", "open"), ("open_kakariko", "open"), ("shuffle_smallkeys", "keysanity")])
+        with(&[("open_forest", "open"), ("skip_child_zelda", "true"), ("shuffle_smallkeys", "keysanity")])
     }
 
     fn every_kind() -> Settings {
         with(&[
             ("open_forest", "open"),
-            ("open_kakariko", "open"),
+            ("skip_child_zelda", "true"),
             ("shuffle_smallkeys", "keysanity"),
             ("shuffle_bosskeys", "keysanity"),
             ("shuffle_mapcompass", "keysanity"),
@@ -242,7 +246,7 @@ mod tests {
     #[test]
     fn keys_in_their_own_dungeon_never_reach_the_new_game_checks() {
         let d: Data = Data::load().unwrap();
-        let s: Settings = with(&[("open_forest", "open"), ("open_kakariko", "open")]);
+        let s: Settings = with(&[("open_forest", "open"), ("skip_child_zelda", "true")]);
         assert_eq!(dungeon_items_at_new_game(&d, &s, 0..20), 0);
     }
 

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, HashMap as HM};
 use std::path::Path as P;
 
-use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
+use crate::bfevfl::{Actor, Bf, Case, Cont, Entry as En, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::entr::build::actor;
 use crate::entr::data::{Cat, Door};
@@ -123,11 +123,11 @@ fn push(f: &mut Flow, kind: Kind) -> Res<u16> {
 fn who(f: &Flow, i: usize) -> Option<(&str, &str)> {
     match &f.events.get(i)?.kind {
         Kind::Action { actor, act, .. } => {
-            let a = f.actors.get(*actor as usize)?;
+            let a: &Actor = f.actors.get(*actor as usize)?;
             Some((a.name.as_str(), a.actions.get(*act as usize)?.as_str()))
         }
         Kind::Switch { actor, query, .. } => {
-            let a = f.actors.get(*actor as usize)?;
+            let a: &Actor = f.actors.get(*actor as usize)?;
             Some((a.name.as_str(), a.queries.get(*query as usize)?.as_str()))
         }
         _ => None,
@@ -473,7 +473,7 @@ pub fn patch_scene(b: &mut Bf, scene: &str, to: &[Landing; 2], how: &Ask) -> Res
 fn declare_subs(f: &mut Flow) {
     for n in 0..f.entries.len() {
         let calls: Vec<u16> = reach(f, f.entries[n].main).into_iter().filter(|&i| matches!(f.events[i].kind, Kind::Sub { .. })).map(|i| i as u16).collect();
-        let e = &mut f.entries[n];
+        let e: &mut En =&mut f.entries[n];
         for c in calls {
             if f.events[c as usize].name.starts_with(PREFIX) && !e.subs.contains(&c) {
                 e.subs.push(c);
@@ -521,7 +521,7 @@ mod tests {
         crate::story_skip::patch_fire_ending(&mut b).unwrap();
         let gives: Vec<(&str, &[&str], crate::story_skip::SceneGive)> = crate::story_skip::REWARD_SCENES
             .iter()
-            .map(|(_, scene, extra)| (*scene, *extra, crate::story_skip::SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None }))
+            .map(|(_, scene, extra)| (*scene, *extra, crate::story_skip::SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }))
             .collect();
         crate::story_skip::patch_reward_gives(&mut b, &gives).unwrap();
         b
@@ -716,6 +716,50 @@ mod tests {
             }
         }
         assert!(tried > 20, "{tried}");
+    }
+
+    fn flips(f: &Flow, l: &Layout) -> usize {
+        let cat: Cat = load().unwrap();
+        let mut n: usize = 0;
+        for (b, (_, name)) in BOSS_WARPS.iter().enumerate() {
+            let j: usize = find(BOSSES[b]).unwrap();
+            for age in crate::entr::layout::inside(&cat, l.spot_of(j), j).unwrap() {
+                let a: usize = usize::from(age == "adult");
+                if lands(f, name, a as u32).iter().any(|(map, _)| !map.ends_with(&format!("_{}", AGES[a]))) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn the_unpatched_flow_changes_links_age_and_the_patched_one_never_does() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let cat: Cat = load().unwrap();
+        let rows: HM<String, Row> = table(&mut rf).unwrap();
+        let (mut before, mut after, mut layouts): (usize, usize, usize) = (0, 0, 0);
+        for a in 0..DUNGEONS.len() {
+            for b in a + 1..DUNGEONS.len() {
+                let mut l: Layout = Layout::vanilla();
+                l.at.swap(a, b);
+                if !crate::entr::layout::ages_fit(&cat, &l).unwrap().is_empty() {
+                    continue;
+                }
+                let plain: Bf = vanilla(&mut rf);
+                before += flips(flow(&plain), &l);
+                let to: Vec<[Landing; 2]> = landings(&mut rf, &cat, &l).unwrap();
+                let mut fixed: Bf = vanilla(&mut rf);
+                patch(&mut fixed, &to, &rows).unwrap();
+                after += flips(flow(&fixed), &l);
+                layouts += 1;
+            }
+        }
+        eprintln!("age changes over {layouts} layouts: unpatched {before}, patched {after}");
+        assert!(before > 0);
+        assert_eq!(after, 0);
     }
 
     #[test]

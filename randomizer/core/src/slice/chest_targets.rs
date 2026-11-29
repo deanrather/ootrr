@@ -48,6 +48,10 @@ fn vanilla_actor(d: &Data, loc: &str) -> Res<String> {
         }
     }
     if let Some(l) = d.cat.by_name(loc) {
+        if l.item == crate::slice::trap_chests::ACTOR {
+            let item: &str = d.pool_item(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
+            return d.item(item).and_then(|i| i.actor.clone()).ok_or_else(|| E::Msg(format!("{item} has no remake item actor")));
+        }
         return Ok(l.item.clone());
     }
     d.flow
@@ -120,7 +124,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if stripped {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
-        if pl.rewards.trade_items {
+        if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {
@@ -180,7 +184,12 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             if wrapped.contains_key(loc) {
                 continue;
             }
-            let actor: String = fixed.get(loc).or_else(|| given.get(loc)).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?;
+            // A priced sale's upgrade is the tier the reach order fixed (tier_order); a hold up
+            // cannot show an Ocarina tier, so it sells its pickup actor (crate::ocarina_hold).
+            let actor: String = match fixed.get(loc) {
+                Some(a) => crate::ocarina_hold::shown_at(d, loc, a).unwrap_or_else(|| a.clone()),
+                None => given.get(loc).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?,
+            };
             if Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
                 same += 1;
             } else {
