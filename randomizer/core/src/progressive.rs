@@ -366,6 +366,32 @@ fn with_param(k: &Kind, param: &str, value: &str) -> Res<Kind> {
     Ok(out)
 }
 
+/// The parameters of one give that name the item it hands out. A shop call names both the sold
+/// actor and its display model (SimpleShop's ActorName and DisplayItemActor, as at GC Medigoron).
+const ITEM_PARAMS: [&str; 2] = ["ActorName", MODEL];
+const MODEL: &str = "DisplayItemActor";
+
+/// with_param for a tier's give: the other item parameter follows the tier too when it named the
+/// same item or any of `chain` (the family's tiers and their forms), so a sale wrapped on its
+/// display model also sells the tier it shows. At GC Medigoron the gated edit already set ActorName
+/// to the first tier while DisplayItemActor still held the vanilla model.
+fn with_item(k: &Kind, param: &str, value: &str, chain: &[&str]) -> Res<Kind> {
+    let was: Option<Val> = k.params().and_then(|c| c.get(param)).cloned();
+    let mut out: Kind = with_param(k, param, value)?;
+    if let (true, Some(c)) = (ITEM_PARAMS.contains(&param), out.params_mut()) {
+        for (n, v) in c.items.iter_mut() {
+            let follows: bool = match &*v {
+                Val::Str(s) => chain.contains(&s.as_str()) || matches!(&was, Some(Val::Str(o)) if o == s),
+                _ => false,
+            };
+            if n != param && ITEM_PARAMS.contains(&n.as_str()) && follows {
+                *v = Val::Str(value.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn wrap_grant(f: &mut Flow, index: usize, event: &str, param: &str, family: &str) -> Res<()> {
     wrap_grant_as(f, index, event, param, family, &[])
 }
@@ -401,9 +427,14 @@ fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str,
         e.kind.clone()
     };
     let (a, q) = ensure_query(f)?;
+    let named: Vec<&str> = tiers_of.iter().chain(t.iter()).copied().collect();
     let mut gives: Vec<u16> = Vec::new();
     for (k, (x, tier)) in t.iter().zip(tiers_of).enumerate() {
-        let mut give: Kind = with_param(&base, param, x)?;
+        let mut give: Kind = with_item(&base, param, x, &named)?;
+        // Only the sold actor is the pickup form; the display model stays the tier item.
+        if x != tier && give.params().is_some_and(|c| c.get(MODEL).is_some()) {
+            give = with_param(&give, MODEL, tier)?;
+        }
         let then: Option<u16> = next_of(&give);
         // A pickup actor handed out in place of a tier with no animation (crate::ocarina_hold) is
         // followed by the tier item added like Saria's gift.
@@ -498,6 +529,14 @@ pub fn guard_grant(f: &mut Flow, index: usize, event: &str, param: &str, family:
 /// bag, the give becomes a question: a player with a bag gets it, anyone else a green rupee given
 /// the same way. Other actors, and a give that is already a question, are left alone.
 pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, true)
+}
+
+pub fn ammo_shown(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, false)
+}
+
+fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, pays: bool) -> Res<bool> {
     let kept: Kind = {
         let e: &Event = f.events.get(index).ok_or_else(|| Error::Msg(format!("event index {index} is out of range")))?;
         if e.name != event {
@@ -520,7 +559,7 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     };
-    if let Some(t) = then {
+    if let Some(t) = then.filter(|_| pays) {
         let more: u16 = extra_rupees(f, t)?;
         if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut rupee {
             *next = more;
@@ -1172,6 +1211,22 @@ mod tests {
         assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
         assert_eq!(f, before);
         assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem").is_err());
+    }
+
+    #[test]
+    fn an_event_that_only_shows_the_ammo_adds_no_rupees() {
+        let item: &str = "TBox_ArrowBundle_Medium";
+        let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
+        let n: usize = f.events.len();
+        assert!(ammo_shown(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+        assert!(f.events[n..].iter().all(|e| !matches!(e.kind, Kind::Action { .. })));
+        let mut shown: Vec<Option<Val>> = Vec::new();
+        for e in &f.events[n..] {
+            if let Kind::Sub { next: 7, params, .. } = &e.kind {
+                shown.push(params.as_ref().and_then(|c| c.get("ReveiveItem").cloned()));
+            }
+        }
+        assert_eq!(shown, vec![Some(Val::Str(item.to_string())), Some(Val::Str(NO_BAG.to_string()))]);
     }
 
     #[test]

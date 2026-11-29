@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::bfevfl::{Bf, Flow};
 use crate::error::{Error as E, Res};
-use crate::flow_extra::apply::{edit_flow, ops_for};
+use crate::flow_extra::apply::{edit_flow, ops_with};
 use crate::flow_extra::op::Op;
 use crate::flow_locations::{plan, Change, Choice, Data, Opts as FlowOpts, Req};
 use crate::flow_sim::db::Db;
@@ -50,7 +50,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
     let d: Data = Data::load()?;
     let (changes, _, _): (Vec<Change>, usize, Vec<String>) = plan(&d, cs, o)?;
     let mut rs: BM<String, Vec<Req>> = BM::new();
-    for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
+    for c in changes.iter().filter(|c| crate::flow_extra::plain(c)) {
         rs.entry(c.file.clone()).or_default().push(Req {
             index: c.index,
             event: c.event.clone(),
@@ -59,7 +59,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
             new: c.new.clone(),
         });
     }
-    let os: BM<String, Vec<Op>> = ops_for(&changes)?;
+    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts)?;
     let mut files: Vec<&String> = rs.keys().chain(os.keys()).collect();
     files.sort();
     files.dedup();
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(w.get(loc), Some(&"Wallet"), "{loc}");
         let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &s, &std::collections::BTreeSet::new(), &w);
         let mut rf: Romfs = Romfs::open(r).unwrap();
-        let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &w, &FlowOpts::default()).unwrap();
+        let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap();
         let mut out: HM<String, Flow> = HM::new();
         for f in &st.files {
             let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
@@ -813,7 +813,7 @@ mod tests {
                 continue;
             }
             let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &seed, &std::collections::BTreeSet::new(), &w);
-            let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &w, &FlowOpts::default()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
             for f in &st.files {
                 let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
                 assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b, "{} {}", s.name, f.path);
@@ -849,5 +849,44 @@ mod tests {
         assert!(a.iter().any(|f| !f.m.gr.is_empty()));
         assert_eq!(max(&b, NEW), 1);
         assert_eq!(broken(&b), broken(&a));
+    }
+
+    #[test]
+    fn a_chained_medigoron_sells_the_tier_it_shows() {
+        // Each tier's copy of the SimpleShop call named the tier as DisplayItemActor only, and
+        // ActorName (the item sold) stayed at the first tier: an Adult's Wallet owner bought it again.
+        let Some(r) = root() else { return };
+        let loc: &str = "GC Medigoron";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let ts: &[&str] = crate::progressive::tiers("Wallet").unwrap();
+        for (i, owned) in std::iter::once(None).chain(ts.iter().take(ts.len() - 1).map(Some)).enumerate() {
+            let own: Vec<(&str, i64)> = owned.map(|o| vec![(*o, 1)]).unwrap_or_default();
+            let sc: Scene = scene("Npc_Goron_Medigoron_Adult", "Talk", &[("PlayerStatus.CurrentRupee", "300")], &own);
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &sc, None);
+            let want: &str = ts[i];
+            assert!(b.iter().any(|f| f.end == End::Done && granted(f, want) == 1), "{loc} owning {owned:?}: no path sells {want}");
+            for t in ts.iter().filter(|t| **t != want) {
+                assert_eq!(max(&b, t), 0, "{loc} owning {owned:?} sells {t}, not {want}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_chained_frog_song_leaves_every_other_song_naming_its_payout() {
+        // The payout swap makes every TeachNewMusic caller pass ActorName. A wrapped song makes no
+        // Choice, so the other songs' callers were not completed and handed out an unset actor.
+        let Some(r) = root() else { return };
+        for (i, loc) in crate::flow_extra::frogs::SONGS.iter().enumerate() {
+            let fl: HM<String, Flow> = chained(&r, loc);
+            let f: &Flow = fl.get("MiniGame_FrogTenors").unwrap();
+            let callers: Vec<&crate::bfevfl::Event> = f.events.iter().filter(|e| matches!(&e.kind, crate::bfevfl::Kind::Sub { entry, flow, .. } if entry == "TeachNewMusic" && flow.is_empty())).collect();
+            for (j, flag) in FROG_FLAGS.iter().enumerate().filter(|(j, _)| *j != i) {
+                let named: bool = callers.iter().any(|e| {
+                    let p = e.kind.params();
+                    p.and_then(|c| c.get("GameDataName")).is_some_and(|v| matches!(v, crate::bfevfl::Val::Str(s) if s == flag)) && p.and_then(|c| c.get("ActorName")).is_some()
+                });
+                assert!(named, "{loc} wrapped: the song {j} caller ({flag}) passes no ActorName");
+            }
+        }
     }
 }

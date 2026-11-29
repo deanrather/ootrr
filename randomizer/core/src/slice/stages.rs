@@ -38,6 +38,7 @@ pub const STAGES: [(&str, Stage); 31] = [
     ("fairy price text", fairy_text),
     ("minigame prize text", prize_text),
     ("silver rupee text", silver_text),
+    ("bean seller text", bean_seller_text),
     ("pouch", pouch),
     ("bomb flowers", bomb_lift),
     ("quiet bomb and arrow pickups", quiet_pickups),
@@ -125,6 +126,10 @@ fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::slice::silver::stage_text(rf, more, c.silver)
+}
+
+fn bean_seller_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::bean_text::stage(rf, c.d, c.seed, more)
 }
 
 fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -271,6 +276,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
+    edits.extend(crate::trap_rooms::edits());
     crate::start_defaults::stage(rf, more, &edits)
 }
 
