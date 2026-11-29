@@ -326,8 +326,8 @@ mod tests {
             let item = |spot: &str| -> &str { s.placements.get(spot).unwrap() };
             let cs: Vec<Choice> = spots().into_iter().filter(|l| d.flow.by_name(l).is_some()).map(|l| Choice { location: l.to_string(), item: d.item(item(l)).unwrap().actor.clone().unwrap() }).collect();
             assert_eq!(cs.len() + CHESTS.len(), spots().len());
-            let opts: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, songs: false, trades: false };
-            let staged: Stage = crate::flow_locations::stage_merged(&mut rf, &d.flow, &cs, &[], &std::collections::BTreeMap::new(), &opts).unwrap();
+            let opts: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, ..Default::default() };
+            let staged: Stage = crate::flow_locations::stage_merged(&mut rf, &d.flow, &cs, &[], &[], &std::collections::BTreeMap::new(), &opts).unwrap();
             let all: Vec<Fork> = forks(&prize_text::jobs(&d, &s), &prize_games::lines(&d, &s, true));
             let mut granted: BTreeSet<&str> = BTreeSet::new();
             let touched: BTreeSet<&str> = staged.changes.iter().filter(|c| spots().contains(&c.location.as_str())).map(|c| c.file.trim_end_matches(".bfevfl")).collect();
