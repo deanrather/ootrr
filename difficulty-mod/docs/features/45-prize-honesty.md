@@ -2,10 +2,11 @@
 
 ## Requested
 
-A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried. Extended again: an ammo prize that turns into rupees for a Link without the bag is named as rupees, and the fishing lines no longer ask for a size the build does not check. Extended again after a play session where a Piece of Heart rose from Dampé's hole and he then handed over a Purple Rupee: the item that rises at the digging tour's big win is the one Dampé names.
+A minigame's prize lines should name the item the seed really gives, in every minigame that names a prize. Extended after a play session where Dampé offered the first race and promised the Hookshot for it. Extended again: Dampé picks the race by whether the first race was won, not by a Hookshot or Longshot carried. Extended again: an ammo prize that turns into rupees for a Link without the bag is named as rupees, and the fishing lines no longer ask for a size the build does not check. Extended again after a play session where a Piece of Heart rose from Dampé's hole and he then handed over a Purple Rupee: the item that rises at the digging tour's big win is the one Dampé names. Extended again: the characters and signs outside the minigames that say what a spot holds (the Goron City pot hider, the theater elder, Sheik in the adult Market, the Kokiri at the passage and the sword trial sign, Mido's chest sign, the password scrub, Darunia after his dance and Medigoron) name the item the seed really placed there.
 
 ## Decisions
 
+- 30 Nov 06:56 (user): the Bean Merchant is not part of this sweep; his lines (PR 171) stay as they are.
 - 26 Nov: Dampé offers the first race once and the second race every other time, decided by the first race won, not by the Hookshot carried.
 - 28 Nov: when an ammo prize (bombs, arrows, seeds) turns into rupees because Link lacks the bag, the host's text names what is really given, not the ammo.
 - 28 Nov: the fishing 50 cm and 60 cm lines follow the seed's settings.
@@ -166,8 +167,39 @@ Flags not used: `Minigame_DampeRace_TreasureBoxState` and `HavePlayedEvent.MiniG
 
 The one-race change (`qol/dampe_race.rs`) edits another event of the same flow, so the two combine in either state. The grave logic graph `UnderTheGrave` is not edited.
 
+## Characters and signs outside the minigames
+
+`prize_lines.rs` rewrites the lines of characters and signs that state what a spot holds. Each row is read when the location holds something other than its vanilla item, and the new box is a new box (`|`) where the old text had one. English archives only, as the other lines of this setting. Leading voice and animation codes are kept on every row (tested).
+
+| Who | Location read | Labels | Names the item |
+|---|---|---|---|
+| Goron City pot hider (`Npc_Goron_004_Child`) | `GC Darunia Pot 3`, with pots shuffled | `Talk_04`, `Talk_52`, `Near_03` | `Talk_04`, `Talk_52`; ammo is named |
+| Theater elder, Skull Mask (`SubEvent_ForestStage`) | `Deku Theater Skull Mask` | `Talk_01` | yes |
+| Theater elder, Mask of Truth | `Deku Theater Mask of Truth` | `Talk_02` | yes |
+| Kokiri at the passage (`Npc_Kokiri_006_Child`) | `KF Kokiri Sword Chest` | `Talk_21`, `Talk_21_2`, `Talk_23`, `Talk_24`, `Talk_75` | `Talk_21_2` |
+| Sword trial sign (`SignboardWood`) | `KF Kokiri Sword Chest` | `KokiriForest_014` | yes, "something useful" for ammo |
+| Mido's chest sign (`SignboardWood`) | the four `KF Midos ...` chests | `KokiriForest_021` | every chest's item, each name once; kept when every moved item is a rupee |
+| Password scrub (`Enemy_Event`) | `HF Deku Scrub Grotto` | `Enemy_Scrub_Business_Secret_07`, `_10`, `_11` | yes, "something useful" for ammo |
+| Darunia after his dance (`Get_StoneOfFire`) | `GC Darunias Joy` | `DodongoCavernOpne_Talk_01` | yes |
+| Medigoron (`Npc_Goron_Medigoron_Adult`) | `GC Medigoron` | `Talk_01`, `Talk_02`, `Talk_03`, `Talk_06`, `Talk_07`, `Talk_09`, `Talk_17`, `Talk_18` | all but `Talk_06` and `Talk_07`; "something useful" for ammo |
+| Sheik, adult Market (`Npc_Hylia_Sheik_Adult`) | `Graveyard Dampe Race Hookshot Chest` | `Talk_00` to `Talk_03` | no (neutral) |
+
+Kokiri `Talk_23`, `Talk_24` and `Talk_75` are said once Link has a sword and `Talk_75` while he has none. They spoke of "the sword that was hidden back there". They now speak of "the sword you found" and "a sword", which is true wherever the sword came from. Medigoron's `Talk_06` ("Let the world witness my masterwork!") is said at a sale and becomes "Let the world witness your purchase!".
+
+Sheik's lines are exact text swaps, so the Light Arrows box the misc hint adds survives (tested). With the Dampé race chest holding another item they no longer name Kakariko Village. The one that said the tool lies hidden elsewhere now says "where it lies hidden now, I cannot say", which stays true when another Kakariko spot holds the Hookshot.
+
+Mido's sign lists all four chests, up to three boxes with long dungeon item names. Default taken, for the user to decide: the shorter "Help yourself to what's in the treasure chests."
+
+Ammo (bombs, arrows, seeds) at a spot whose flow asks for the bag (the theater elder, the passage Kokiri, Darunia) says "10 rupees" when Link has no bag, through the same second labels as the minigames (`prize_ammo`, tested in the flows and in all languages). Signs, the scrub and Medigoron do not ask, and say "something useful". Whether Medigoron's and the scrub's sales turn ammo into rupees was not checked.
+
+Each row has its own test (`prize_lines`), and one build test builds a seed with 20 rupees in the Goron City pot, with the setting on and off. Width rule: 3 lines of 46 characters, Sheik 54 (his untouched lines are already that wide).
+
+Not changed, and still true or not about an item: Goron `Talk_03` and `Talk_08` and the other Deku stick talk of that Goron. The Bean Merchant is left alone (Decisions).
+
 ## Known limits
 
+- The new lines of "Characters and signs outside the minigames" have not been seen in the game.
+- The Goron City pot hider's scene looks at the actor `Obj_DekuStick` (the camera turns to the drop; `Event87` waits for nothing, but actor 7 binds with `EventMemberCreateMethod` 2). With another item in the pot the scene could freeze. Pot shuffle alone has that exposure, with the setting off too. Not seen in the game.
 - With the setting off, Dampé still picks the talk by the pouch.
 - The Skulltula children's follow-up tips are replaced by three short remarks when the 10-token reward is not a wallet.
 - Not changed: Dampé's `Talk_05` (it speaks of the Hookshot only "as long as you have" one) and the general "treasure" lines.
@@ -225,9 +257,19 @@ Found by reading all English message files and the event flows that use them. "N
 | Gerudo Training Ground, talk after clearing it (`Npc_Gerudo_009`) | `Gerudo Training Ground Maze Path Final Chest` | ice arrows | `Talk_09`, `Talk_10`, `Talk_12` |
 | Gerudo Training Ground, gatekeeper (`Npc_Gerudo_004`) | `Gerudo Training Ground Maze Path Final Chest` | ice arrows | `Talk_15`, `Talk_22`, `Talk_24` |
 
-Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, mask judging at the theater, the man on the roof, the frogs' song rounds, the Big Poe shop's 1,000-point gold rupee (never shuffled), Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
+Prize-giving challenges that name no prize, so nothing changes: lost dog, Ocarina memory game, target in the woods, Lake Hylia lab dive, the man on the roof, the frogs' song rounds, the Big Poe shop's 1,000-point gold rupee (never shuffled), Skulltula house 50 and 100 tokens, the father's own lines, the rolling Goron before the prize, shooting gallery repeat rupee awards (true as written), Ingo's horse race (the prize is Epona, not shuffled), Malon's obstacle race (the prize is the cow, not shuffled), the running man's race.
 
 ## Tested
+
+The lines of characters and signs outside the minigames and the tests of the displays, on the commit that adds them (base nightly a873ca20):
+
+- `cargo test -p ootrr-core prize_` with the game files: 77 passed on the first commit of this step, 13 `prize_lines` tests passed after the four added lines. Each row has its own test: the lines change, fit 3 lines of 46 characters (Sheik 54), keep their leading codes, name the item only where the table says so, and every other label of the file is unchanged. A seed with the item at home changes nothing. The Medigoron price code and the Kokiri `{3.0:000000}` voice code in `Talk_24` are kept (tested).
+- Taken out alone or in groups, these make tests fail (each test names its mutation): the line table rows for the pot hider, Skull Mask, Mask of Truth, Kokiri, the sign, the scrub, Darunia and Medigoron (one test each; the Skull Mask and Mask of Truth in separate runs), Sheik's swaps (2 tests), Mido's sign (1), the call to the stage in `prize_text.rs` and the bag questions in `prize_ammo.rs` together (11 `prize_lines` tests, the ammo test among them; run in one batch, so the two are not told apart), and the setting-off return (2). In `prize_show`, the performer copy (the potion test), the member removal (the potion test), the pack size entry, the file size entry and the grow of a changed flow (the two tests each).
+- Workspace tests with the game files: 2693 passed, 0 failed, 13 ignored.
+- Default output identical to nightly a873ca20 (301 files) and 9 of 9 seeds (3 each for default settings, dungeon chests and pots). These compare builds with the setting off, so they show that the setting off changes nothing, not that the new lines are right.
+- Build tests: a plando with the Lens of Truth, Boomerang, Hover Boots, Iron Boots, Megaton Hammer, Fire Arrows, Ice Arrows, Mirror Shield and Goron Tunic at the nine spots builds with the setting on and off, and `flow-loads` finds no missing call.
+- 10 seeds built with the setting on, pots shuffled, Kokiri Sword shuffled and merchants shuffled: no build failed and `flow-loads` finds no missing call in any.
+- Not seen in the game: any of the new lines, and the Goron City pot with another item in it.
 
 The two counter displays, on nightly a873ca20:
 
@@ -306,6 +348,8 @@ For each game in the list, plant a recognisable item at its location and read th
 
 For Dampé's hole, plant an item at `Graveyard Dampe Gravedigging Tour` (a Purple Rupee, a Boomerang, bombs), go to the graveyard as a child at night, pay Dampé and lead him to one of the three big-hit soils (`Dm_Locator_Soil_A`, `B` or `C`). The first dig there is the big win. Watch what rises, then compare it with what he names and hands over. Build the same plando with the setting off as a control: the Piece of Heart rises.
 
+For the characters and signs, plant the Lens of Truth at each location of "Characters and signs outside the minigames" (the pot hider needs `shuffle_pots` set to all) and read the listed labels with the setting on, then the same plando with the setting off as a control. Break the Goron City pot first as a child: the Goron should say where he hid the Lens, the camera should still turn to the drop and Link should be free at the end. Walk to the theater with each mask, to Sheik in the adult Market before the Hookshot, to the passage Kokiri and the two signs in Kokiri Forest, to the grotto scrub after buying out his stock (speak twice), to Darunia after his dance, and to Medigoron (adult, merchants shuffled: the offer with its price, the line after the sale, and with a broken knife).
+
 For the ammo lines, put an ammo item at a prize and read its lines without the bag (they say 10 rupees and the hand-over gives rupees), then again with the bag (they name the ammo). For the pond, read the owner's lines with the setting on: none asks for a big fish.
 
 Build with the setting on and a plando putting a recognisable item at `LLR Talons Chickens` and `Graveyard Dampe Race Hookshot Chest` (the second race's chests are not shuffled, and its pitch should offer some rupees). Talk to Talon before and after the Cucco game; talk to Dampé's ghost with a Hookshot already carried and check that he still pitches the first race. Choose "Humdinger?", win, talk by the chest and open it. Talk again, with and without a Hookshot, and check that he pitches the second race and that its timer shows at the start and goes at the goal.
@@ -314,7 +358,7 @@ Build with the setting on and a plando putting a recognisable item at `LLR Talon
 
 Name real minigame prizes, show them in Dampé's hole, and pick his race by his first chest
 
-With "Honest Minigame Prizes" on (off by default), minigame hosts name what the seed really gives, including 10 rupees where an ammo prize turns into rupees because Link has no bag for it, and the fishing pond stops asking for a big fish. At Dampé's digging tour the item that rises from the hole at the big win is that prize instead of a Piece of Heart, and nothing rises for bombs, arrows or seeds while Link has no bag for them or for a prize with no pickup (masks, trade items, an item for another world). Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries.
+With "Honest Minigame Prizes" on (off by default), minigame hosts, and nine characters and signs elsewhere (the Goron City pot hider, the theater elder, Sheik in the adult Market, the Kokiri at the passage and his sign, Mido's chest sign, the password scrub, Darunia and Medigoron), name what the seed really gives, including 10 rupees where an ammo prize turns into rupees because Link has no bag for it, and the fishing pond stops asking for a big fish. At Dampé's digging tour the item that rises from the hole at the big win is that prize instead of a Piece of Heart, and nothing rises for bombs, arrows or seeds while Link has no bag for them or for a prize with no pickup (masks, trade items, an item for another world). Dampé offers the first race until its chest is opened and the second race after that, whatever Link carries.
 
 ## Cause
 
@@ -329,6 +373,8 @@ Where bombs, arrows or Deku seeds are a prize, each line that names them has a s
 At the digging tour's big win the item that rises from the hole is the seed's prize. Dampé's hole can raise only seven names, each tied to a slot of his actor holder, so the build points the Piece of Heart's slot at the prize's pickup: a pickup the game ships (rupees, hearts, shields, ammo and the like), or a pressed pickup pack this build adds with its actor rows (songs as the harp, swords, bags, upgrades at their first tier, dungeon keys). An Ice Trap shows its disguise. Nothing rises for ammo while Link has no bag for it (the flow asks for the bags as the hand-over does) or for an item with no pickup (masks, trade items, an item for another world).
 
 The two edits in `slice/` pass the item data to the text stage and add the bag questions as a late flow step, and a third stages the hole's holder and flow edit. `slice::seed_packs::need` asks for the hole's pickup pack only when the setting is on and the prize needs one. All run only with the setting on, so default output does not change. The setting is number 620.
+
+The characters and signs listed under "Characters and signs outside the minigames" are rewritten the same way, from the item placed at their spot, by `prize_lines.rs`. Sheik's four lines in the adult Market stop naming Kakariko Village when the Dampé race chest holds another item. The Kokiri apprentice's `Talk_23`, `Talk_24` and `Talk_75` and Medigoron's `Talk_06` no longer claim the old item. The prize displays' tests read the performer and every size table entry.
 
 A line that can be said after the prize was claimed (the Skulltula children, the rolling Goron, Darunia's son, the Training Ground talk and Talon's repeated pitch) asks for the bag at that moment, so a bag found in between makes it name the ammo.
 

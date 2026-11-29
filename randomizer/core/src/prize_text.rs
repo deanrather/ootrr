@@ -16,7 +16,7 @@ use crate::staging::Out;
 
 pub const SETTING: &str = "prize_text";
 pub const NUM: u16 = 620;
-pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. Minigame lines name the real prizes, and 10 rupees for ammo while Link has no bag for it. The fishing lines say any fish wins (English text only).";
+pub const NOTE: &str = "Dampé offers the first race until its chest is opened, then the second. Minigame lines name the real prizes, and 10 rupees for ammo while Link has no bag for it. The fishing lines say any fish wins. Nine other characters and signs name the item placed at their spot (English text only).";
 pub const FLOW: &str = crate::qol::dampe_race::FLOW;
 pub const RACE_GATES: [(usize, &str); 11] = [(39, "Event61"), (74, "Event0"), (75, "Event18"), (90, "Event129"), (95, "Event98"), (108, "Event157"), (165, "Event260"), (167, "Event262"), (422, "Event442"), (423, "Event443"), (424, "Event444")];
 const MASK: (usize, &str) = (193, "Event144");
@@ -167,7 +167,7 @@ fn promise(old: &[Tok], item: &str) -> Res<Vec<Tok>> {
     msbt::from_markup(&format!("{}{tail}", &text[..at]))
 }
 
-fn swapped(old: &[Tok], s: &Swap) -> Res<Vec<Tok>> {
+pub(crate) fn swapped(old: &[Tok], s: &Swap) -> Res<Vec<Tok>> {
     let text: String = msbt::to_markup(old);
     if text.matches(s.from).count() != 1 {
         return Err(E::Msg(format!("prize text: {} no longer says \"{}\" once, the game files differ", s.key, s.from)));
@@ -211,6 +211,7 @@ pub fn stage_text(rf: &mut Romfs, d: &Data, on: bool, any_fish: bool, seed: &See
     if !on {
         return Ok(());
     }
+    crate::prize_lines::stage_text(rf, d, seed, more)?;
     let jobs: Vec<Job> = jobs(d, seed);
     let games: Vec<Line> = prize_games::lines(d, seed, any_fish);
     let swaps: &[Swap] = if any_fish { &prize_fish::SWAPS } else { &[] };

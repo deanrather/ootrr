@@ -178,6 +178,7 @@ pub fn copies(raw: &[u8], forks: &[Fork]) -> Res<Vec<u8>> {
 
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, d: &Data, seed: &SeedFile, any_fish: bool) -> Res<()> {
     let all: Vec<Fork> = forks(&prize_text::jobs(d, seed), &prize_games::lines(d, seed, any_fish));
+    crate::prize_lines::stage_flows(rf, late, work, d, seed)?;
     let flows: BTreeSet<&str> = FLOWS.iter().map(|x| x.0).collect();
     for flow in flows {
         let mine: Vec<&Fork> = all.iter().filter(|x| FLOWS.contains(&(flow, x.file))).collect();
