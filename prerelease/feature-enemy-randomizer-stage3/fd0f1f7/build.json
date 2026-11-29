@@ -1,0 +1,8 @@
+{
+  "label": "feature-enemy-randomizer-stage3",
+  "sha": "fd0f1f7ba09d36144f253960ff6522436d45df83",
+  "version": "0.9.0-preview.gfd0f1f7",
+  "date": "2026-11-29T19:52:23+11:00",
+  "subject": "Enemy randomizer doc: counts and default-output check after merging nightly d310b9fc",
+  "repo": "deanrather/ootrr"
+}
