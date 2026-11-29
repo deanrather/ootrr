@@ -1,0 +1,8 @@
+{
+  "label": "nightly",
+  "sha": "f99427b62f6a1e79cba572d6b034854025ca88d8",
+  "version": "0.9.0-preview.gf99427b",
+  "date": "2026-11-27T15:20:53-03:00",
+  "subject": "Merge pull request #157 from OnticoDev/fix/trap-looks-and-kokiri-unpack",
+  "repo": "deanrather/ootrr"
+}

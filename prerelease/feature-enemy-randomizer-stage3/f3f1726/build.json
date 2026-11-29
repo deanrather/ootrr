@@ -1,0 +1,8 @@
+{
+  "label": "feature-enemy-randomizer-stage3",
+  "sha": "f3f1726e1f6eb315276a4d963ef867f4d378e3c1",
+  "version": "0.9.0-preview.gf3f1726",
+  "date": "2026-11-28T07:39:12+11:00",
+  "subject": "Enemy randomizer: a wall Keese's replacement is only pushed out where there is floor",
+  "repo": "deanrather/ootrr"
+}
