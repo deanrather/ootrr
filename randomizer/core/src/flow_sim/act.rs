@@ -24,6 +24,12 @@ const CONTENTS: [&str; 12] = [
     "Item_Bottle_HalfMilk",
 ];
 
+/// The gift name of a push of `item` into a bottle the player has. It is not the bottle item
+/// `item`, which needs no bottle.
+pub fn pushed(item: &str) -> String {
+    format!("push {item}")
+}
+
 fn not_ready() -> u32 {
     hash_name("NotReady")
 }
@@ -212,7 +218,7 @@ impl Sim {
                 Some(n) => match usize::try_from(n).ok().and_then(|i| CONTENTS.get(i)) {
                     Some(a) => {
                         push(m, RK::Ev, format!("{name}: {a} into a bottle"));
-                        self.grant(m, a, 1, false);
+                        self.grant(m, &pushed(a), 1, false);
                     }
                     None => self.note(m, name, &format!("bottle content {n} is not known")),
                 },

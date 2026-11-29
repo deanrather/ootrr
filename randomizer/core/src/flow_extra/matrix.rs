@@ -8,14 +8,16 @@
 //
 // A cell asserts, per entry, against the same entry's vanilla run:
 // 1. some Done path grants the placed item (its right tier) exactly once, no path grants it twice,
-//    and no path grants the vanilla item with it (the ten trade checks must keep the trade item);
+//    and no path grants the vanilla item with it. A dungeon item is owned only through its credit
+//    write (its pouch row pushes nothing), so a location counts credits, not get windows;
 // 2. every paying path writes the location's own flags (bound flags the vanilla paying paths write,
 //    the flow_extra once flag);
 // 3. a return visit (the paying path's end state, run again without free flags) grants nothing of it;
 // 4. broken paths (loop, fail, limit) are not above vanilla; writes every vanilla paying path made
 //    and no edited paying path makes are listed as "dropped" in the note, not failed.
 // Results: PASS, FAIL, NOT BUILDABLE (placement rule, seed or build refuses the pair), NO SCENE (the
-// entry or the whole location has no vanilla paying path in the simulator). The sweep never stops on
+// entry or the whole location has no vanilla paying path in the simulator, or a generic get end
+// starts after the point that picks the tier or checks the bag). The sweep never stops on
 // a cell; it prints a table, writes TSV to $OOTRR_MATRIX_OUT.<part> when set, and fails only on a
 // FAIL that is not in KNOWN.
 
@@ -26,7 +28,7 @@ mod tests {
     use std::time::Instant;
 
     use crate::bfevfl::{Bf, Flow};
-    use crate::flow_extra::sim::{granted, run_from, sim, state, Scene};
+    use crate::flow_extra::sim::{granted, sim, state, Scene};
     use crate::flow_sim::run::{End, Env, Fin, Mach, Sim};
     use crate::flow_sim::state::State;
     use crate::romfs::Romfs;
@@ -150,6 +152,7 @@ mod tests {
 
     pub struct Built {
         pub flows: HM<String, Flow>,
+        pub pouch: Option<crate::byml::Byml>,
     }
 
     pub fn build_with(r: &P, map: BM<String, String>, tag: &str, keys: bool) -> Result<Built, String> {
@@ -181,8 +184,12 @@ mod tests {
                 flows.insert(stem.to_string(), bf.flows.remove(0));
             }
         }
+        let pouch: Option<crate::byml::Byml> = match std::fs::read(b.root.join("romfs").join(crate::dungeon_credit::POUCH_TABLE)) {
+            Ok(z) => Some(crate::byml::Byml::parse(&rf.zs.decompress(&z).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?),
+            Err(_) => None,
+        };
         let _ = std::fs::remove_dir_all(&load);
-        Ok(Built { flows })
+        Ok(Built { flows, pouch })
     }
 
     pub struct Ctx {
@@ -265,8 +272,14 @@ mod tests {
         pub note: String,
     }
 
+    // An ocarina or a song is held up as its pickup actor, which adds the item, and an ocarina is then
+    // added once more without a window (crate::ocarina_hold): one gift under either name, or both.
+    pub fn have(f: &Fin, a: &str) -> i64 {
+        crate::ocarina_hold::shown(a).map(|o| granted(f, &o)).unwrap_or(0).max(granted(f, a))
+    }
+
     pub fn family(f: &Fin, fam: &[String]) -> i64 {
-        fam.iter().map(|a| granted(f, a).max(0)).sum()
+        fam.iter().map(|a| have(f, a).max(0)).sum()
     }
 
     fn gifts(f: &Fin) -> String {
@@ -275,6 +288,19 @@ mod tests {
 
     pub fn broken(fins: &[Fin]) -> usize {
         fins.iter().filter(|f| matches!(f.end, End::Loop(_) | End::Fail(_) | End::Limit)).count()
+    }
+
+    // Where paths loop, fail or run out. A count says nothing: a question the edit adds before a loop
+    // of the vanilla flow doubles the paths that end in it.
+    pub fn stops(fins: &[Fin]) -> BS<String> {
+        fins.iter()
+            .filter_map(|f| match &f.end {
+                End::Loop(w) => Some(format!("loop {w}")),
+                End::Fail(w) => Some(format!("fail {w}")),
+                End::Limit => Some("limit".to_string()),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn free_sim(r: &P, flows: HM<String, Flow>, root: &str) -> Sim {
@@ -326,7 +352,6 @@ mod tests {
     pub struct Want<'a> {
         pub kind: &'a Kind,
         pub vanilla: Vec<String>,
-        pub keep: bool,
         pub own_flags: Vec<String>,
         pub bound: Vec<String>,
         pub revisit: bool,
@@ -359,6 +384,12 @@ mod tests {
         }
         match loc {
             l if l == crate::flow_extra::frogs::BUG => p(&[("MiniGame_FrogTenors_SongClear", "true"), ("MiniGame_FrogTenors_InsectRepellent", "false"), ("MiniGame_FrogTenors_InsectRepellent_Explanation", "true"), ("MiniGame_FrogTenors_InsectRepellent_Clearnumber", "0")]),
+            // The bug game gives the same vanilla item, so its spot is pinned as taken.
+            "ZR Frogs Ocarina Game" => {
+                let mut v: Vec<(String, String)> = p(&[("MiniGame_FrogTenors_SongClear", "false"), ("MiniGame_FrogTenors_StormSong", "false"), ("MiniGame_FrogTenors_InsectRepellent", "true")]);
+                v.extend(FROGS.iter().map(|f| (f.to_string(), "true".to_string())));
+                v
+            }
             "DMT Biggoron" => p(&[("Step_SubEvent_GetSwordBigGoron", "Step11")]),
             _ => Vec::new(),
         }
@@ -372,7 +403,7 @@ mod tests {
     }
 
     pub fn vgot(f: &Fin, vanilla: &[String], call: Option<&str>) -> bool {
-        vanilla.iter().any(|v| granted(f, v) > 0) || call.is_some_and(|c| crate::flow_extra::sim::called(f, c))
+        vanilla.iter().any(|v| granted(f, v) > 0 || granted(f, &crate::flow_sim::act::pushed(v)) > 0) || call.is_some_and(|c| crate::flow_extra::sim::called(f, c))
     }
 
     pub const ONCE_BY_MAP: &[(&str, &str)] = &[("Dm_FairyFountain_", "C15-01")];
@@ -391,6 +422,10 @@ mod tests {
         let Some(m) = member else { return 0 };
         let n: usize = crate::flow_sim::run::lines(&f.m.log).iter().filter(|(_, t)| t.starts_with("write ") && t.split(" = ").next().is_some_and(|k| k.ends_with(m))).count();
         n as i64
+    }
+
+    pub fn got(f: &Fin, fam: &[String], member: Option<&str>, end: bool) -> i64 {
+        if member.is_some() && !end { credits(f, member) } else { family(f, fam) }
     }
 
     pub fn is_trap(actor: &str) -> bool {
@@ -426,10 +461,11 @@ mod tests {
             }
         }
         let start: i64 = sc.set.iter().rev().find(|(k, _)| k == "PlayerStatus.CurrentRupee").and_then(|(_, v)| v.parse::<i64>().ok()).unwrap_or(0);
-        let vpay: Vec<&Fin> = va.iter().filter(|f| f.end == End::Done && (w.end || vgot(f, &w.vanilla, w.vcall) || rupees_up(f, &w.vanilla, start))).collect();
+        let handed: String = st0.args.first().map(|(_, a)| a.clone()).unwrap_or_default();
+        let vpay: Vec<&Fin> = va.iter().filter(|f| f.end == End::Done && if w.end { granted(f, &handed) > 0 } else { vgot(f, &w.vanilla, w.vcall) || rupees_up(f, &w.vanilla, start) }).collect();
         if vpay.is_empty() {
             let any: String = va.iter().filter(|f| f.end == End::Done).map(gifts).filter(|g| !g.is_empty()).collect::<BS<String>>().into_iter().take(4).collect::<Vec<String>>().join(" | ");
-            return (Res::NoScene, format!("no vanilla Done path grants {:?} ({} paths, {} done, {} broken; done gifts: {any})", w.vanilla, va.len(), va.iter().filter(|f| f.end == End::Done).count(), broken(&va)));
+            return (Res::NoScene, format!("no vanilla Done path grants {:?} ({} paths, {} done, {} broken; done gifts: {any})", if w.end { vec![handed] } else { w.vanilla.clone() }, va.len(), va.iter().filter(|f| f.end == End::Done).count(), broken(&va)));
         }
         let vb: Vec<Fin> = match go(&mut b, st0, &sc, sb) {
             Ok(v) => v,
@@ -443,12 +479,14 @@ mod tests {
         let mut fails: Vec<String> = Vec::new();
         let mut notes: Vec<String> = Vec::new();
         let trap: bool = w.kind.want.is_empty();
-        let fam: Vec<String> = w.kind.fam.iter().filter(|x| !w.vanilla.contains(x)).cloned().collect();
+        // Placed on its own vanilla item, the gift is counted under its own name.
+        let home: bool = w.kind.want.iter().any(|x| w.vanilla.contains(x));
+        let fam: Vec<String> = w.kind.fam.iter().filter(|x| home || !w.vanilla.contains(x)).cloned().collect();
         let cm: Option<&str> = credit_of(w.kind.label);
-        let count = |f: &Fin| -> i64 { if trap { trap_grants(f) } else { family(f, &fam) + credits(f, cm) } };
+        let count = |f: &Fin| -> i64 { if trap { trap_grants(f) } else { got(f, &fam, cm, w.end) } };
         let pay: Vec<&Fin> = vb
             .iter()
-            .filter(|f| f.end == End::Done && if trap { trap_grants(f) == 1 } else if cm.is_some() { count(f) == 1 } else { w.kind.want.iter().any(|x| granted(f, x) == 1) && family(f, &fam) == 1 })
+            .filter(|f| f.end == End::Done && if trap { trap_grants(f) == 1 } else if cm.is_some() { count(f) == 1 } else { w.kind.want.iter().any(|x| have(f, x) == 1) && family(f, &fam) == 1 })
             .collect();
         notes.push(format!("paths {} vanilla {} pay {} vpay {}", vb.len(), va.len(), pay.len(), vpay.len()));
         if pay.is_empty() {
@@ -462,18 +500,12 @@ mod tests {
         if !many.is_empty() {
             fails.push(format!("{} paths grant it more than once (most {}: {})", many.len(), many.iter().map(|f| count(f)).max().unwrap_or(0), gifts(many[0])));
         }
-        if w.end {
-        } else if !w.keep {
+        if !w.end {
             let both: Vec<&Fin> = vb.iter().filter(|f| count(f) > 0 && vgot(f, &w.vanilla, w.vcall) && !fam.iter().any(|x| w.vanilla.contains(x))).collect();
             if !both.is_empty() && w.cogrant {
                 notes.push(format!("cow: {} paths fill a bottle with milk after the item on the same visit", both.len()));
             } else if !both.is_empty() {
                 fails.push(format!("{} paths grant it and the vanilla item ({})", both.len(), gifts(both[0])));
-            }
-        } else {
-            let lost: usize = pay.iter().filter(|f| !vgot(f, &w.vanilla, w.vcall)).count();
-            if lost > 0 {
-                fails.push(format!("{lost} of {} paying paths drop the trade item {:?}", pay.len(), w.vanilla));
             }
         }
         let every = |fl: &str, v: &[&Fin]| -> bool { v.iter().all(|f| f.m.writes.contains_key(fl)) };
@@ -510,10 +542,7 @@ mod tests {
         if by_map {
             notes.push("return visit not checked: the map plays this entry once".to_string());
         }
-        if w.keep {
-            notes.push("return visit not checked: the trade item is handed over and the vanilla flow repeats the trade whenever it is held".to_string());
-        }
-        if w.revisit && !by_map && !w.keep {
+        if w.revisit && !by_map {
             let back = |s: &mut Sim, f: &Fin, flow: &str| -> State {
                 let mut st: State = f.m.st.clone();
                 st.npc.retain(|k, _| !k.ends_with(".recent") && !k.ends_with(".volatile"));
@@ -554,11 +583,10 @@ mod tests {
                 Some(h) => notes.push(format!("return visit repeats ({h}) as vanilla's does ({vrep} of {} vanilla paying paths): the once gate is outside the flow", vpay.len().min(3))),
                 None => {}
             }
-            let _ = run_from;
         }
-        let (bb, ba): (usize, usize) = (broken(&vb), broken(&va));
-        if bb > ba {
-            fails.push(format!("broken paths {bb} above vanilla {ba}"));
+        let new: Vec<String> = stops(&vb).difference(&stops(&va)).cloned().collect();
+        if !new.is_empty() {
+            fails.push(format!("broken paths where vanilla has none ({})", new.join(", ")));
         }
         if fails.is_empty() {
             (Res::Pass, notes.join("; "))
@@ -659,7 +687,6 @@ mod tests {
         let w: Want = Want {
             kind: k,
             vanilla: vanilla_items(l),
-            keep: crate::flow_extra::trade::is(&l.name),
             own_flags: once_flag(&l.name).into_iter().collect(),
             bound: l.bound_flags.clone(),
             revisit: true,
@@ -889,6 +916,8 @@ mod tests {
         pub at: Option<String>,
     }
 
+    pub const LATE_KINDS: [&str; 3] = ["prog_wallet_t2", "prog_strength_t2", "ammo_no_bag"];
+
     pub fn ends(flows: &HM<String, Flow>, r: &P) -> Vec<End0> {
         let mut out: Vec<End0> = vec![
             End0 { name: "chest small", flow: "Dm_SY_TreasureboxSmall", entry: "Success_", at: None },
@@ -898,8 +927,6 @@ mod tests {
             End0 { name: "scrub sale 430", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event430".to_string()) },
             End0 { name: "scrub sale 442", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event442".to_string()) },
             End0 { name: "story give 124", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event124".to_string()) },
-            End0 { name: "bottle give 432", flow: "Dm_SY_GetInEvent", entry: "", at: Some("Event432".to_string()) },
-            End0 { name: "bottle give pouch", flow: "GetPouchContent", entry: "", at: Some("Event3".to_string()) },
             End0 { name: "ap mailbox", flow: "Dm_SY_GetInEvent", entry: crate::ap::mailbox::GIVE_ENTRY, at: None },
             End0 { name: "shop bottle goods 171", flow: "DisplayShop", entry: "", at: Some("Event171".to_string()) },
         ];
@@ -929,6 +956,9 @@ mod tests {
                 (*s.flows[i]).clone()
             }
         };
+        if e.flow == "Dm_SY_GetInEvent" && LATE_KINDS.contains(&k.label) {
+            return Err("the caller picks the tier or checks the bag before this event (story_skip::item_get, scrubs_b, ap::mailbox, flow_locations::merge)".to_string());
+        }
         let has = |n: &str| flow.entries.iter().any(|x| x.name == n);
         let actor: String = match k.want.first() {
             Some(_) if k.label.starts_with("prog_") || k.label == "magic_meter" => k.fam[0].clone(),
@@ -945,7 +975,7 @@ mod tests {
                     entry = n;
                 }
             }
-            let g: String = crate::progressive::guard_family(&actor);
+            let g: String = crate::progressive::entry_name(&crate::progressive::guard_family(&actor));
             if has(&g) {
                 entry = g;
             }
@@ -989,7 +1019,7 @@ mod tests {
                         continue;
                     }
                 };
-                let w: Want = Want { kind: k, vanilla: Vec::new(), keep: false, own_flags: Vec::new(), bound: Vec::new(), revisit: false, pins: Vec::new(), vcall: None, loc: e.name.to_string(), end: true, cogrant: false };
+                let w: Want = Want { kind: k, vanilla: Vec::new(), own_flags: Vec::new(), bound: Vec::new(), revisit: false, pins: Vec::new(), vcall: None, loc: e.name.to_string(), end: true, cogrant: false };
                 let (res, note): (Res, String) = check(&r, &flows, &st0, &w);
                 rows.push(row(format!("{} {}", st0.name(), st0.args[0].1), res, format!("placed at {spots:?}; {note}")));
             }
@@ -1009,6 +1039,152 @@ mod tests {
         giver_matrix_ends_part_5 = 4,
         giver_matrix_ends_part_6 = 5,
     );
+
+    fn kind_of(label: &str) -> Kind {
+        kinds().into_iter().find(|k| k.label == label).unwrap()
+    }
+
+    fn one_cell(r: &P, loc: &str, label: &str, tag: &str) -> (Built, Vec<Row>) {
+        let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+        let l: &crate::flow_locations::Loc = d.locs.iter().find(|l| l.name == loc).unwrap();
+        let k: Kind = kind_of(label);
+        let b: Built = build_with(r, placements(&[loc], &k), tag, credit_of(label).is_some()).unwrap();
+        let rows: Vec<Row> = cell(r, l, &k, &b);
+        (b, rows)
+    }
+
+    fn end_row(r: &P, name: &str, label: &str) -> (Res, String) {
+        let flows: HM<String, Flow> = HM::new();
+        let e: End0 = ends(&flows, r).into_iter().find(|e| e.name == name).unwrap();
+        let k: Kind = kind_of(label);
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let s: Start = match end_start(r, &flows, &e, &k, &sd) {
+            Ok(s) => s,
+            Err(x) => return (Res::NoScene, x),
+        };
+        check(r, &flows, &s, &Want { kind: &k, vanilla: Vec::new(), own_flags: Vec::new(), bound: Vec::new(), revisit: false, pins: Vec::new(), vcall: None, loc: name.to_string(), end: true, cogrant: false })
+    }
+
+    // A trade spot replaces its gift like any NPC gift (fb3afc8b).
+    #[test]
+    fn giver_matrix_rule_trade_spot_replaces_its_gift() {
+        let Some(r) = root() else { return };
+        let (_, rows) = one_cell(&r, "DMT Trade Broken Sword", "prog_wallet_t1", "rule_trade");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
+
+    #[test]
+    fn giver_matrix_rule_dungeon_items_count_by_their_credit() {
+        let Some(r) = root() else { return };
+        let (b, rows) = one_cell(&r, "Market Potion Shop Free Bottle", "small_key", "rule_key");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+        let y: crate::byml::Byml = b.pouch.unwrap();
+        for k in ["small_key", "boss_key", "map", "compass"] {
+            let x: crate::byml::Node = crate::pickup_pack::rows::find(&y, &kind_of(k).fam[0]).unwrap().clone();
+            assert_eq!(x.get(crate::pickup_pack::rows::DEAL).and_then(|v| v.as_str()), Some(crate::pickup_pack::rows::QUIET_DEAL), "{k}");
+            assert!(x.get(crate::pickup_pack::rows::STOCK).is_none(), "{k}");
+        }
+    }
+
+    // The engine does the add after these flows, so no path of the vanilla flow grants what it is handed.
+    #[test]
+    fn giver_matrix_rule_end_needs_a_vanilla_give() {
+        let Some(r) = root() else { return };
+        for e in ["ground pickup", "ground pickup without player", "shop bottle goods 171", "shop get"] {
+            assert_eq!(end_row(&r, e, "ordinary").0, Res::NoScene, "{e}");
+        }
+        for e in ["chest small", "chest big", "scrub sale 430", "story give 124", "ap mailbox"] {
+            assert_eq!(end_row(&r, e, "ordinary").0, Res::Pass, "{e}");
+        }
+    }
+
+    #[test]
+    fn giver_matrix_rule_ends_after_the_tier_choice_have_no_scene() {
+        let Some(r) = root() else { return };
+        for e in ["scrub sale 430", "story give 124", "ap mailbox"] {
+            for k in LATE_KINDS {
+                assert_eq!(end_row(&r, e, k).0, Res::NoScene, "{e} {k}");
+            }
+            assert_eq!(end_row(&r, e, "prog_wallet_t1").0, Res::Pass, "{e}");
+        }
+    }
+
+    // A chest that holds ammo starts at its bag check, whose entry is named after the guard.
+    #[test]
+    fn giver_matrix_rule_chest_ammo_starts_at_the_bag_check() {
+        let Some(r) = root() else { return };
+        let k: Kind = kind_of("ammo_no_bag");
+        let b: Built = build_with(&r, placements(&END_SPOTS[..2], &k), "rule_chest", false).unwrap();
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let es: Vec<End0> = ends(&b.flows, &r);
+        for n in ["chest small", "chest big"] {
+            let s: Start = end_start(&r, &b.flows, es.iter().find(|e| e.name == n).unwrap(), &k, &sd).unwrap();
+            assert!(s.entry != "Success_", "{n}");
+            let (res, note): (Res, String) = check(&r, &b.flows, &s, &Want { kind: &k, vanilla: Vec::new(), own_flags: Vec::new(), bound: Vec::new(), revisit: false, pins: Vec::new(), vcall: None, loc: n.to_string(), end: true, cogrant: false });
+            assert_eq!(res, Res::Pass, "{n}: {note}");
+        }
+    }
+
+    // A bottle push takes a content number, so an end that hands it an item name is not a giver.
+    #[test]
+    fn giver_matrix_rule_no_end_is_a_bottle_push() {
+        let Some(r) = root() else { return };
+        let mut s: Sim = sim(&r, HM::new()).unwrap();
+        for e in ends(&HM::new(), &r) {
+            let Some(at) = &e.at else { continue };
+            let i: usize = s.flow_id(e.flow).unwrap().unwrap();
+            let f: Flow = (*s.flows[i]).clone();
+            let ev: &crate::bfevfl::Event = f.events.iter().find(|x| x.name == *at).unwrap();
+            if let crate::bfevfl::Kind::Action { actor, act, .. } = &ev.kind {
+                assert!(f.actors[usize::from(*actor)].actions[usize::from(*act)] != "EventTriggerPushToEmptyBottle", "{} {at}", e.name);
+            }
+        }
+    }
+
+    #[test]
+    fn giver_matrix_rule_bottle_push_counts_the_content() {
+        let Some(r) = root() else { return };
+        for (n, want) in [(10, "Item_Bottle_Milk"), (0, "Item_Bottle_RedPotion"), (2, "Item_Bottle_BluePotion")] {
+            let mut s: Sim = free_sim(&r, HM::new(), "Dm_SY_GetInEvent");
+            let sc: Scene = Scene { flow: "Dm_SY_GetInEvent".to_string(), entry: "GetInEventInBottle".to_string(), set: Vec::new(), own: Vec::new() };
+            let st: State = state(&mut s, &sc).unwrap();
+            let mut env: Env = Env::new();
+            env.insert("ActorName".to_string(), crate::bfevfl::Val::Str("Item_HoverBoot".to_string()));
+            env.insert("BottleItem".to_string(), crate::bfevfl::Val::Int(n));
+            let m: Mach = s.start(&sc.flow, &sc.entry, st, env).unwrap();
+            let done: Vec<Fin> = s.explore(m).into_iter().filter(|f| f.end == End::Done).collect();
+            assert!(!done.is_empty() && done.iter().any(|f| granted(f, &crate::flow_sim::act::pushed(want)) == 1), "{want}: {:?}", done.iter().map(gifts).collect::<Vec<String>>());
+            assert!(done.iter().all(|f| granted(f, "Item_HoverBoot") == 0 && granted(f, want) == 0), "{want}");
+        }
+    }
+
+    #[test]
+    fn giver_matrix_rule_held_up_song_counts_by_its_pickup_actor() {
+        let Some(r) = root() else { return };
+        let (_, rows) = one_cell(&r, "Market Lost Dog", "song", "rule_song");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
+
+    #[test]
+    fn giver_matrix_rule_item_at_home_counts() {
+        let Some(r) = root() else { return };
+        let (_, rows) = one_cell(&r, "Market Lost Dog", "heart_piece", "rule_home");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
+
+    #[test]
+    fn giver_matrix_rule_broken_paths_compare_by_place() {
+        let Some(r) = root() else { return };
+        let (_, rows) = one_cell(&r, "Graveyard Dampe Gravedigging Tour", "ordinary", "rule_stops");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
+
+    #[test]
+    fn giver_matrix_rule_frogs_storms_spot_is_not_the_bug_game() {
+        let Some(r) = root() else { return };
+        let (_, rows) = one_cell(&r, "ZR Frogs Ocarina Game", "ordinary", "rule_frogs");
+        assert_eq!(verdict(&rows), Res::Pass, "{rows:?}");
+    }
 
     #[test]
     fn giver_matrix_probe() {
