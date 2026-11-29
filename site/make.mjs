@@ -66,7 +66,7 @@ edit(js("run.js"), (t) => {
   } }, "Open mod folder");`, "  const open_mod = zip_button();");
   s = must(s, "function summary(res) {", `function zip_button() {
   const z = last_zip();
-  const name = \`\${(state.paths.name || "ootrr").replace(/[^A-Za-z0-9._ !-]/g, "-")}.zip\`;
+  const name = \`\${(run.name || "ootrr").replace(/[^A-Za-z0-9._ !-]/g, "-")}.zip\`;
   return h("button", { type: "button", class: "btn primary", disabled: !z, onclick: () => {
     const u = URL.createObjectURL(z);
     const a = h("a", { href: u, download: name });
@@ -118,7 +118,7 @@ edit(js("config.js"), (t) => {
   if (f.id === "game" || f.id === "mod") {`);
   s = must(s, 'label: "Mod folder", tip: "The folder your emulator or loader reads mods from. Generate writes the mod here." }',
     'label: "Mod download", tip: "The browser builds the mod and offers it as a zip. Nothing is uploaded." }');
-  s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${mid}${state.paths.name}, in the zip`;");
+  s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${name}`;", "  return `${mid}${name}, in the zip`;");
   s = must(s, 'import { pick_folder, pick_package } from "./picker.js";', 'import { pick_folder, pick_package } from "./picker.js";\nimport { drop_zone } from "./drop.js";');
   s = must(s, 'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);',
     'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, f.id === "game" ? drop_zone(set) : null, upd && upd.el], stat);');
@@ -126,7 +126,7 @@ edit(js("config.js"), (t) => {
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", name: "My Seed", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", name: "My Seed", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", name: "", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", name: "", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;

@@ -54,7 +54,7 @@ The page has four steps along the top: Setup, Settings, Generate, Result.
 
 **Emulator mod folder.** This is the folder Lichii loads mods from. To find it, in Lichii right click the game and choose **Open Mod Data Location** (screenshot in section 7). A folder named `0400486024DEC000` opens. The folder to enter in OOTRR is the folder that holds `0400486024DEC000`. On a default Lichii install that is `%APPDATA%\eden\load`.
 
-**Mod name.** Any name you like. OOTRR creates the folder `<mod folder>\0400486024DEC000\<mod name>`.
+**Mod name.** Leave it empty to name each mod `ootrr-<version>-<seed>`, or type your own. OOTRR creates the folder `<mod folder>\0400486024DEC000\<mod name>`.
 
 When both boxes show a tick it looks like this:
 
@@ -132,7 +132,7 @@ In this screenshot several test mods are ticked. Untick any other mod that edits
 
 ## Trying another seed
 
-Go back to the **Generate** step, make a new seed and build it with the same mod name. The old mod is replaced. Start another new game.
+Go back to the **Generate** step, make a new seed and build it. With the mod name left empty it is a new mod, so untick the old one in the Add-Ons tab. With the same typed name, the old mod is replaced. Start another new game.
 
 To remove the mod, untick it in the Add-Ons tab, or delete the folder `<mod folder>\0400486024DEC000\<mod name>`.
 

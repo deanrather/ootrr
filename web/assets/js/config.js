@@ -8,6 +8,8 @@ import { marked } from "./controls.js";
 
 const NAME_RE = /^[A-Za-z0-9 _\-!.]{1,64}$/;
 
+let name_shown = () => {};
+
 export function name_ok(s) {
   return NAME_RE.test(s) && !s.includes("..") && s.trim() === s;
 }
@@ -30,13 +32,29 @@ export function update_used() {
   return !!(r && r.ok && r.update);
 }
 
-export function mod_target() {
+function default_name(seed) {
+  const clean = (t) => String(t).replace(/[^A-Za-z0-9_\-!.]+/g, "-").replace(/\.{2,}/g, ".");
+  const version = (state.info && state.info.version) || "";
+  return `ootrr-${clean(version)}-${clean(seed)}`.slice(0, 64).replace(/[-.]+$/, "");
+}
+
+export function mod_name(seed) {
+  return state.paths.name || default_name(seed);
+}
+
+export function shown_name() {
+  const seed = state.seed.trim();
+  if (state.paths.name || seed) return mod_name(seed);
+  return `${default_name("")}-<seed>`;
+}
+
+export function mod_target(name = shown_name()) {
   const base = state.paths.mod.trim();
   if (!base || !state.info) return "";
   const sep = state.info.sep;
   const flat = ["hookshot", "nx2navi"].includes(state.paths.host);
   const mid = flat ? "" : `${state.info.title_id}${sep}`;
-  return `${base}${base.endsWith(sep) ? "" : sep}${mid}${state.paths.name}`;
+  return `${base}${base.endsWith(sep) ? "" : sep}${mid}${name}`;
 }
 
 const HOSTS = [
@@ -60,7 +78,7 @@ export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
     tip: "The folder with your extracted game files, version 1.1.1 (the game with its 1.1.1 update installed), or the game packed as a .nup or .nx (Package…). Version 1.0.0 is not enough on its own: if a 1.0.0 game is picked, a second field for the 1.1.1 update appears below it. A package holding the base and its update is read as both. Games are only read, never changed. From a package, only the files the build reads (about 370 MB, or about 2.3 GB with music or sound shuffle) are unpacked for each build into the app's data folder and deleted afterwards." },
   { id: "mod", page: CONFIG, section: "Folders", label: "Mod folder", tip: "The folder your emulator or loader reads mods from. Generate writes the mod here." },
-  { id: "name", page: CONFIG, section: "Folders", label: "Mod name", tip: "The name of the mod's own folder. Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends." },
+  { id: "name", page: CONFIG, section: "Folders", label: "Mod name", tip: "The name of the mod's own folder. Left empty, it is ootrr-<version>-<seed>. Otherwise use up to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends." },
   { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete all other seeds",
     tip: "After Generate writes this mod, every other seed beside it in the mod folder is deleted: the folders that hold a Spoiler.txt and a romfs folder, which only randomizer seeds have. Other mods are left alone. Seeds built without a spoiler log are not found." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
@@ -268,9 +286,9 @@ export function field_el(f, terms = []) {
   }
   if (f.id === "name") {
     const out = h("div", { class: "hint", "aria-live": "polite" });
-    const inp = h("input", { type: "text", id: "f_name", value: p.name, spellcheck: "false", autocomplete: "off", maxlength: "64" });
+    const inp = h("input", { type: "text", id: "f_name", value: p.name, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for ootrr-<version>-<seed>" });
     const show = () => {
-      if (!name_ok(p.name)) return fill(out, h("span", { class: "mark bad" }, "Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
+      if (p.name && !name_ok(p.name)) return fill(out, h("span", { class: "mark bad" }, "Use up to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
       const t = mod_target();
       fill(out, t ? `The mod will go to ${t}` : "");
     };
@@ -280,6 +298,7 @@ export function field_el(f, terms = []) {
       show();
     });
     show();
+    name_shown = show;
     return row(f, terms, inp, out);
   }
   if (f.id === "seed") {
@@ -287,6 +306,7 @@ export function field_el(f, terms = []) {
     inp.addEventListener("input", () => {
       state.seed = inp.value;
       touch();
+      name_shown();
     });
     return row(f, terms, inp);
   }

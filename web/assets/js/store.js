@@ -9,7 +9,7 @@ export const state = {
   vals: {},
   seed: "",
   plando: [],
-  paths: { game: "", update: "", mod: "", name: "My Seed", host: "eden" },
+  paths: { game: "", update: "", mod: "", name: "", host: "eden" },
   include_update: false,
   cosmetic: { music: "off", sfx: "off", seed: "", title: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
@@ -75,6 +75,7 @@ export function restore(schema) {
       if (typeof s.paths[k] === "string") state.paths[k] = s.paths[k].slice(0, 1000);
     }
     if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";
+    if (state.paths.name === "My Seed") state.paths.name = "";
   }
   if (s && s.cosmetic && typeof s.cosmetic === "object") {
     if (["off", "grouped", "anywhere", "none"].includes(s.cosmetic.music)) state.cosmetic.music = s.cosmetic.music;

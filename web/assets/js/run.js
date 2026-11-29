@@ -5,9 +5,9 @@ import { state, touch, color_request } from "./store.js";
 import { effective } from "./rules.js";
 import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
-import { gen_missing, mod_target, name_ok, update_used } from "./config.js";
+import { gen_missing, mod_name, mod_target, name_ok, update_used } from "./config.js";
 
-export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
+export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "", name: "" };
 const subs = new Set();
 let pages = [];
 
@@ -37,10 +37,12 @@ function spoiler_for(res) {
 
 async function build(res) {
   const p = state.paths;
-  if (!name_ok(p.name)) throw new Error("Mod name: use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends.");
+  const name = mod_name(res.seed);
+  if (!name_ok(name)) throw new Error("Mod name: use up to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends.");
   run.phase = "building";
   run.line = "Building the mod";
-  run.target = mod_target();
+  run.name = name;
+  run.target = mod_target(name);
   changed();
   const r = await post("/api/build", {
     seed_text: res.seed_text,
@@ -48,7 +50,7 @@ async function build(res) {
     update_dir: p.update.trim(),
     include_update: update_used() && state.include_update,
     mod_dir: p.mod.trim(),
-    mod_name: p.name,
+    mod_name: name,
     host: p.host || "eden",
     music: state.cosmetic.music,
     sfx: state.cosmetic.sfx,
