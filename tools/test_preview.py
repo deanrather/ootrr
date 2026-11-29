@@ -82,10 +82,85 @@ class Case(unittest.TestCase):
         pages = self.root / "pages"
         pages.mkdir()
         got = preview.plan(src, pages, "feat/x", False, str(up))
-        self.assertEqual(got, [{"label": "feat-x", "sha": head}, {"label": "nightly", "sha": base}])
+        self.assertEqual([(g["label"], g["sha"], g["branch"], g["base"]) for g in got], [("feat-x", head, "feat/x", base), ("nightly", base, "nightly", base)])
+        self.assertRegex(got[0]["base_date"], r"^\d{4}-\d\d-\d\dT")
         write(pages / "prerelease" / "nightly" / base[:7] / "build.json", "{}")
         self.assertEqual(preview.plan(src, pages, "feat/x", False, str(up)), got[:1])
         self.assertEqual(preview.plan(src, pages, "feat/x", True, str(up)), got)
+
+    def test_plan_base_is_the_latest_nightly_merged_in(self) -> None:
+        up = self.repo("up")
+        commit(up, "base", {"site/make.mjs": "x"})
+        src = self.root / "src"
+        subprocess.run(["git", "clone", "-q", str(up), str(src)], check=True, capture_output=True)
+        run(src, "checkout", "-q", "-b", "feat/x")
+        commit(src, "work", {"a": "1"})
+        merged = commit(up, "second nightly", {"b": "2"})
+        commit(up, "third nightly", {"c": "3"})
+        run(src, "fetch", "-q", str(up), "nightly")
+        run(src, "merge", "-q", "--no-edit", merged)
+        head = run(src, "rev-parse", "HEAD")
+        got = preview.plan(src, self.root, "feat/x", False, str(up))
+        self.assertEqual([(g["label"], g["sha"], g["base"]) for g in got], [("feat-x", head, merged), ("nightly", merged, merged)])
+
+    def test_plan_without_a_common_commit_has_no_base(self) -> None:
+        up = self.repo("up")
+        commit(up, "nightly", {"site/make.mjs": "x"})
+        src = self.repo("src")
+        head = commit(src, "unrelated", {"site/make.mjs": "y"})
+        got = preview.plan(src, self.root, "feat/x", False, str(up))
+        self.assertEqual(got, [{"label": "feat-x", "sha": head, "branch": "feat/x", "base": "", "base_date": ""}])
+
+    def test_bar_names_branch_commit_base_and_version(self) -> None:
+        src = self.repo("src")
+        sha = commit(src, "s", {"Cargo.toml": TOML, "Cargo.lock": LOCK})
+        base = "c" * 40
+        dist = self.root / "dist"
+        write(dist / "index.html", INDEX)
+        preview.finish(src, dist, "feat-x", "o/r", "feat/x", base, "2026-11-20T10:00:00+00:00")
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'<a href="https://github.com/o/r/commit/{sha}">{sha[:7]}</a>', index)
+        self.assertIn(f'Based on nightly <a href="{preview.UPSTREAM}/commit/{base}">ccccccc</a>, 2026-11-20', index)
+        self.assertIn("Branch <b>feat/x</b>", index)
+        self.assertIn("OOTRR version 0.8.3", index)
+        self.assertNotIn("behind", index)
+        none = self.root / "dist2"
+        write(none / "index.html", INDEX)
+        preview.finish(src, none, "feat-x", "o/r", "feat/x", "", "")
+        text = (none / "index.html").read_text(encoding="utf-8")
+        self.assertIn("No commit in common with upstream nightly", text)
+        self.assertNotIn("Based on nightly", text)
+        nightly = self.root / "dist3"
+        write(nightly / "index.html", INDEX)
+        preview.finish(src, nightly, "nightly", "o/r", "nightly", sha, "d")
+        text = (nightly / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"{preview.UPSTREAM}/commit/{sha}", text)
+        self.assertNotIn("Branch <b>", text)
+
+    def test_bar_escapes_odd_branch_names(self) -> None:
+        src = self.repo("src")
+        commit(src, "s", {"Cargo.toml": TOML, "Cargo.lock": LOCK})
+        dist = self.root / "dist"
+        write(dist / "index.html", INDEX)
+        odd = 'x"><script>alert(1)</script>&'
+        preview.finish(src, dist, "x", "o/r", odd, "e" * 40, '"><b>')
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<script>alert", index)
+        self.assertIn("x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;", index)
+        self.assertIn("&quot;&gt;.</span>", index)
+
+    def test_index_shows_the_base_and_copes_with_old_builds(self) -> None:
+        pages = self.root / "pages"
+        old, new = "1" * 40, "2" * 40
+        preview.publish(pages, self.site("one", "feat-x", old, "2026-01-01T00:00:00Z"), False)
+        builds = self.site("two", "feat-y", new, "2026-01-02T00:00:00Z")
+        info = json.loads((builds / "a" / "build.json").read_text(encoding="utf-8"))
+        info["base"] = "f" * 40
+        write(builds / "a" / "build.json", json.dumps(info))
+        preview.publish(pages, builds, False)
+        index = (pages / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"{preview.UPSTREAM}/commit/{'f' * 40}", index)
+        self.assertEqual(index.count("based on nightly"), 1)
 
     def test_plan_refuses_a_commit_without_the_web_build(self) -> None:
         src = self.repo("src")

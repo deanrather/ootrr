@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 0
       - name: Published builds
         run: git clone -q --depth 1 --branch "$PAGES_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" pages || mkdir -p pages
-      - name: Plan
+      - name: Plan (fetches the whole upstream nightly history to find the base)
         id: plan
         env:
           LABEL: ${{ steps.request.outputs.label }}
@@ -96,7 +96,10 @@ jobs:
       - name: Preview page
         env:
           LABEL: ${{ matrix.build.label }}
-        run: python3 -I tool/tools/preview.py finish --src src --dist src/site/dist --label "$LABEL" --repo "$GITHUB_REPOSITORY"
+          BRANCH: ${{ matrix.build.branch }}
+          BASE: ${{ matrix.build.base }}
+          BASE_DATE: ${{ matrix.build.base_date }}
+        run: python3 -I tool/tools/preview.py finish --src src --dist src/site/dist --label "$LABEL" --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --base "$BASE" --base-date "$BASE_DATE"
       - uses: actions/upload-artifact@v4
         with:
           name: preview-${{ matrix.build.label }}-${{ matrix.build.sha }}

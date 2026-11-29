@@ -50,7 +50,7 @@ git push <remote> <remote>/early-access-preview:refs/tags/publish/<unique>/<comm
 - The upstream nightly commit a branch started from is published as `prerelease/nightly/<commit>/`, to compare old with new.
 - A published build is never overwritten. Ticking `replace` builds it again.
 - Each page keeps its own settings and remembered folders: `tools/preview/isolate.js` puts the page's path in front of every browser storage key. All pages still share one origin, so publish only code you trust.
-- The version is `<next release>-preview.g<commit>`, and a bar at the top names the build.
+- The version is `<next release>-preview.g<commit>`, and a bar at the top names the build: the branch and its commit (linked to the fork), the upstream nightly commit it is based on (the merge-base with `nightly`, linked to upstream, or a plain note when there is none) and the version. `tools/preview.py` writes it, so it appears even when the built branch lacks this work.
 - A branch needs the web build (`site/make.mjs`) to get a page. A branch without the empty default mod name gets `ootrr-<version>` as its default.
 - Old builds stay until someone deletes their folder from the `early-access-pages` branch. A publish fails once the site passes 1 GB.
 

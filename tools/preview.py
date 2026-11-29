@@ -6,14 +6,17 @@ python tools/preview.py request --github-ref <ref> --asked <ref input> --sha <sh
 
 python tools/preview.py plan --src <checkout> --pages <published site> --label <branch> [--replace]
     Prints the builds to make as JSON: the checkout's commit, and the upstream nightly commit
-    it started from, each only if it is not published yet.
+    it started from, each only if it is not published yet. Each carries the branch name and the
+    nightly commit it is based on (empty when it has none in common with upstream), worked out
+    here, where the whole history is fetched.
 
 python tools/preview.py stamp --src <checkout>
     Gives the checkout the version <next release>-preview.g<commit>.
 
 python tools/preview.py finish --src <checkout> --dist <site/dist> --label <name> --repo <owner/name>
-    Turns a built site into a preview: its own browser storage, a bar naming the build, and
-    build.json.
+        [--branch <name>] [--base <commit or empty>] [--base-date <date>]
+    Turns a built site into a preview: its own browser storage, a bar naming the branch and
+    commit, the nightly commit it is based on and the version, and build.json.
 
 python tools/preview.py publish --pages <published site> --builds <folder> [--replace]
     Adds the builds to the published site and writes its index.
@@ -74,14 +77,27 @@ def published(pages: Path, label: str, sha: str) -> bool:
     return (pages / ROOT_DIR / label / short(sha) / "build.json").is_file()
 
 
+def merge_base(src: Path, sha: str, other: str) -> str:
+    r = subprocess.run(["git", "-C", str(src), "merge-base", sha, other], capture_output=True, text=True, encoding="utf-8")
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def commit_date(src: Path, sha: str) -> str:
+    return git(src, "log", "-1", "--format=%cI", sha) if sha else ""
+
+
 def plan(src: Path, pages: Path, label: str, replace: bool, upstream: str = UPSTREAM) -> list[dict]:
     head = git(src, "rev-parse", "HEAD")
     if not has_site(src, head):
         sys.exit(f"{label} ({short(head)}) has no web build (site/make.mjs), so it cannot have a preview")
+    if git(src, "rev-parse", "--is-shallow-repository") == "true":
+        git(src, "fetch", "-q", "--unshallow", upstream, UPSTREAM_BRANCH)
     git(src, "fetch", "-q", upstream, UPSTREAM_BRANCH)
-    base = git(src, "merge-base", head, "FETCH_HEAD")
+    base = merge_base(src, head, "FETCH_HEAD")
     wanted = [(slug(label), head)]
-    if base != head:
+    if not base:
+        print(f"{label} ({short(head)}) has no commit in common with upstream {UPSTREAM_BRANCH}", file=sys.stderr)
+    if base and base != head:
         if has_site(src, base):
             wanted.append((BASE_LABEL, base))
         else:
@@ -91,7 +107,9 @@ def plan(src: Path, pages: Path, label: str, replace: bool, upstream: str = UPST
         if published(pages, name, sha) and not replace:
             print(f"{name} {short(sha)} is already published", file=sys.stderr)
         else:
-            out.append({"label": name, "sha": sha})
+            own = sha if name == BASE_LABEL else merge_base(src, sha, "FETCH_HEAD")
+            branch = BASE_LABEL if name == BASE_LABEL else label.removeprefix("refs/heads/").removeprefix("refs/tags/")
+            out.append({"label": name, "sha": sha, "branch": branch, "base": own, "base_date": commit_date(src, own)})
     return out
 
 
@@ -111,13 +129,33 @@ def replace_once(text: str, find: str, put: str, where: Path) -> str:
 
 
 def edit(path: Path, find: str, put: str, required: bool = True) -> None:
+    if not required and not path.is_file():
+        return
     text = path.read_text(encoding="utf-8")
     if not required and find not in text:
         return
     path.write_text(replace_once(text, find, put, path), encoding="utf-8", newline="\n")
 
 
-def finish(src: Path, dist: Path, label: str, repo: str) -> dict:
+def bar_html(info: dict) -> str:
+    e = {k: html.escape(str(v)) for k, v in info.items()}
+    parts = ["<b>Early access preview</b>"]
+    if info["label"] == BASE_LABEL:
+        parts.append(f'<span>Upstream nightly <a href="{UPSTREAM}/commit/{e["sha"]}">{short(e["sha"])}</a>, {e["date"][:10]}.</span>')
+    else:
+        parts.append(f'<span>Branch <b>{e["branch"]}</b> at <a href="https://github.com/{e["repo"]}/commit/{e["sha"]}">{short(e["sha"])}</a>.</span>')
+        base = info.get("base")
+        if base:
+            parts.append(f'<span>Based on nightly <a href="{UPSTREAM}/commit/{e["base"]}">{short(e["base"])}</a>, {e["base_date"][:10]}.</span>')
+        elif base is not None:
+            parts.append("<span>No commit in common with upstream nightly was found, so what this is based on is unknown.</span>")
+    parts.append(f'<span>OOTRR version {e["version"]}.</span>')
+    parts.append("<span>Untested: use a spare save.</span>")
+    parts.append('<a class="preview-all" href="../../../">All previews</a>')
+    return '<div class="preview-bar" role="note">' + " ".join(parts) + "</div>"
+
+
+def finish(src: Path, dist: Path, label: str, repo: str, branch: str = "", base: str | None = None, base_date: str = "") -> dict:
     sha = git(src, "rev-parse", "HEAD")
     nv.TOML = src / "Cargo.toml"
     info = {
@@ -127,7 +165,11 @@ def finish(src: Path, dist: Path, label: str, repo: str) -> dict:
         "date": git(src, "log", "-1", "--format=%cI"),
         "subject": git(src, "log", "-1", "--format=%s"),
         "repo": repo,
+        "branch": branch or label,
     }
+    if base is not None:
+        info["base"] = base
+        info["base_date"] = base_date
     e = {k: html.escape(v) for k, v in info.items()}
     for name in ("isolate.js", "preview.css"):
         shutil.copyfile(HERE / "preview" / name, dist / name)
@@ -138,12 +180,7 @@ def finish(src: Path, dist: Path, label: str, repo: str) -> dict:
         sys.exit("index.html has no title")
     text = title.sub(lambda _: f"<title>OOTRR {e['label']} {short(sha)}</title>", text, count=1)
     text = replace_once(text, "</head>", '<link rel="stylesheet" href="preview.css">\n<script src="isolate.js"></script>\n</head>', index)
-    bar = (
-        '<div class="preview-bar" role="note">'
-        f"<b>Early access preview</b> <span>{e['label']} {short(sha)}, version {e['version']}.</span> "
-        "<span>Untested: use a spare save.</span> "
-        '<a href="../../../">All previews</a></div>'
-    )
+    bar = bar_html(info)
     text = replace_once(text, "<body>", f"<body>\n{bar}", index)
     index.write_text(text, encoding="utf-8", newline="\n")
     edit(dist / "js" / "menu.js", f'href: "{UPSTREAM}"', f'href: "https://github.com/{repo}/tree/{sha}"', required=False)
@@ -168,6 +205,15 @@ def page(title: str, body: str, head: str = "") -> str:
     )
 
 
+def base_note(info: dict) -> str:
+    base = info.get("base")
+    if info["label"] == BASE_LABEL or base is None:
+        return ""
+    if not base:
+        return ", no base on upstream nightly found"
+    return f', based on nightly <a href="{UPSTREAM}/commit/{html.escape(base)}">{short(html.escape(base))}</a>'
+
+
 def write_index(pages: Path) -> None:
     labels: dict[str, list[dict]] = {}
     for _, info in read_builds(pages / ROOT_DIR):
@@ -188,7 +234,7 @@ def write_index(pages: Path) -> None:
             sha = short(i["sha"])
             body.append(
                 f'<tr><td><a href="{ROOT_DIR}/{n}/{sha}/">{sha}</a></td><td>{html.escape(i["date"][:10])}</td>'
-                f'<td>{html.escape(i["subject"])}<br><small>{html.escape(i["version"])}</small></td></tr>'
+                f'<td>{html.escape(i["subject"])}<br><small>{html.escape(i["version"])}{base_note(i)}</small></td></tr>'
             )
         body.append("</table>")
         newest = short(labels[name][0]["sha"])
@@ -241,6 +287,10 @@ def main() -> None:
             p.add_argument(f"--{f}", required=True, type=Path if f in ("src", "pages", "dist", "builds") else str)
         if name in ("plan", "publish"):
             p.add_argument("--replace", action="store_true")
+        if name == "finish":
+            p.add_argument("--branch", default="")
+            p.add_argument("--base", default=None)
+            p.add_argument("--base-date", default="")
     a = ap.parse_args()
     if a.cmd == "request":
         checkout, label = request(a.github_ref, a.asked, a.sha, a.ref_name)
@@ -250,7 +300,7 @@ def main() -> None:
     elif a.cmd == "stamp":
         stamp(a.src)
     elif a.cmd == "finish":
-        finish(a.src, a.dist, a.label, a.repo)
+        finish(a.src, a.dist, a.label, a.repo, a.branch, a.base, a.base_date)
     else:
         publish(a.pages, a.builds, a.replace)
 
