@@ -519,15 +519,11 @@ mod tests {
         st.set(crate::prize_text::SETTING, crate::settings::Value::Bool(true)).unwrap();
         st.set("shuffle_songs", crate::settings::Value::s("anywhere")).unwrap();
         st.set(crate::song_models::SETTING, crate::settings::Value::Bool(true)).unwrap();
-        let mut g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &st, "dig song", &crate::slice::GenOpts::default()).unwrap();
-        let at: String = g.seed_file.placements.iter().find(|(l, i)| *l != TOUR && d.cat.by_name(l).is_some_and(|c| c.kind == "chest") && d.item(i).and_then(|x| x.actor.as_deref()).is_some_and(|a| crate::song_models::song_of_item(a).is_some())).map(|(l, _)| l.clone()).unwrap();
-        let item: String = g.seed_file.placements[&at].clone();
-        let song: &str = crate::song_models::song_of_item(d.item(&item).unwrap().actor.as_deref().unwrap()).unwrap();
-        let was: Option<String> = g.seed_file.placements.insert(TOUR.to_string(), item.clone());
-        match was {
-            Some(w) => g.seed_file.placements.insert(at, w),
-            None => g.seed_file.placements.remove(&at),
-        };
+        st.set("shuffle_rewards", crate::settings::Value::s("supported")).unwrap();
+        let item: &str = "Minuet of Forest";
+        let o: crate::slice::GenOpts = crate::slice::GenOpts { plando: vec![crate::slice::plando::parse(&format!("{TOUR}={item}")).unwrap()], ..crate::slice::GenOpts::default() };
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &st, "dig song", &o).unwrap();
+        let song: &str = crate::song_models::song_of_item(d.item(item).unwrap().actor.as_deref().unwrap()).unwrap();
         let wants: BM<String, crate::slice::seed_packs::Want> = crate::slice::seed_packs::need(&d, &g.seed_file, &crate::slice::tier_order::fixed_actors(&d, &g.seed_file).unwrap().assign).unwrap();
         assert!(crate::slice::seed_packs::song_packs(&wants).contains(&(SHOWN.to_string(), song)), "{item}");
         let out: std::path::PathBuf = built(&g.seed_file, "song");
