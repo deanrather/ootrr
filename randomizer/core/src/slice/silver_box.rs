@@ -144,13 +144,13 @@ pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
     Ok(())
 }
 
-fn load(rf: &mut Romfs, base: &P, path: &str) -> Res<(Vec<u8>, Option<u32>)> {
+pub fn load(rf: &mut Romfs, base: &P, path: &str) -> Res<(Vec<u8>, Option<u32>)> {
     let p: PB = base.join(path);
     let z: Vec<u8> = if p.is_file() { fs::read(&p)? } else { rf.read(path)? };
     Ok((rf.zs.decompress(&z)?, zs::dict_of(&z)))
 }
 
-fn write(base: &P, path: &str, raw: &[u8], dict: Option<u32>) -> Res<()> {
+pub fn write(base: &P, path: &str, raw: &[u8], dict: Option<u32>) -> Res<()> {
     let p: PB = base.join(path);
     if let Some(d) = p.parent() {
         fs::create_dir_all(d)?;

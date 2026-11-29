@@ -151,9 +151,11 @@ pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Hos
 pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
+    crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(seed)?;
     let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
+    let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let on: bool = crate::slice::support::plan(&seed.settings()?.settings)?.full_wallet;
@@ -333,6 +335,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let placed: BM<String, &'static str> = flow_wraps(&d, seed);
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
+    let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
     if !upgrades.is_empty() || roam || gr.active() || !passes.silver_used.is_empty() {
         let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys)? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
@@ -353,7 +356,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }
         }
     }
-    let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, trades: p.rewards.trade_items })?;
+    let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts() })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
     crate::scrub_prices::stage(&mut rf, &d, seed, p.rewards.scrub_prices, &mut staged.files)?;
     crate::merchant_prices::stage_medigoron(&mut rf, seed, p.rewards.merchant_prices, p.rewards.medigoron, &mut staged.files)?;
@@ -528,6 +531,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
+    let marks: BM<String, String> = crate::slice::data::away().marks;
     let give_for = |loc: &str| -> crate::story_skip::SceneGive {
         let vanilla: String = d.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap_or_default();
         crate::story_skip::SceneGive {
@@ -542,6 +546,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }),
             key: key_at(loc),
             line: if p.debug_names { crate::debug_names::scene_line(&d, loc) } else { None },
+            mark: marks.get(loc).cloned(),
         }
     };
     if p.story {
@@ -601,6 +606,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.qol.free_scarecrow {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::FLOW, crate::qol::scarecrow::patch_flow)?;
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::COVER_FLOW, crate::qol::scarecrow::patch_cover)?;
     }
     if p.qol.first_dig {
         for flow in crate::qol::dampe_dig::FLOWS {
@@ -622,6 +628,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
+    if crate::ocarina_hold::offered(&d, seed) {
+        crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
+    }
     if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor)) {
         crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor)?;
     }
@@ -655,14 +664,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
-    if p.rewards.trade_items {
-        crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work)?;
-    } else if !p.gates.zelda {
-        // The child's three trade items share one slot: the child switches between the Weird
-        // Egg, the cucco and Zelda's Letter as the adult trade shuffle does (always on; with the
-        // Zelda meeting skipped none of them is in the game).
-        crate::open_world::trade_shuffle::stage_kid(&mut rf, &mut late, &work)?;
-    }
+    // Always on: each age's own trade items in the slot, and switching between the held ones. The
+    // hand ins and the quest only follow the trade items when those are shuffled.
+    crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -763,6 +767,22 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }
         }
     }
+    let mut unmarked: Vec<String> = Vec::new();
+    if !marks.is_empty() {
+        let mut tail: Vec<crate::staging::Out> = Vec::new();
+        crate::ap::checks::stage(&mut rf, &d, &work, &mut tail, &marks)?;
+        for o in tail {
+            pk.write_romfs(&o.path, &o.z)?;
+            extra += 1;
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
+            }
+        }
+        unmarked = crate::ap::checks::verify(&mut rf, &d, &work, &marks, &seed.placements)?;
+    }
     if let Some(h) = hook.as_mut() {
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         h(&mut rf, &work, &mut outs)?;
@@ -775,6 +795,16 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             if let Some(t) = rst.as_mut() {
                 grown += crate::staging::grow_out(&mut rf, t, &o)?;
             }
+        }
+    }
+    for o in crate::no_bag_view::stage(&mut rf, &pk.work.join("romfs"))? {
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
     crate::flow_extra::entries::check(&mut rf, &pk.work.join("romfs"))?;
@@ -816,6 +846,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     notes.extend(difficulty_notes);
     if !debug_missed.is_empty() {
         notes.push(format!("Debug location names could not hook: {}", debug_missed.join(", ")));
+    }
+    if !unmarked.is_empty() {
+        notes.push(format!("The Archipelago client cannot see these checks, which hold your own items: {}", unmarked.join(", ")));
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
@@ -1203,7 +1236,7 @@ mod tests {
             // so a name no game flow hands out is listed as untested instead of refused.
             let songs: bool = plan(&st).unwrap().songs != Songs::Off;
             let (_, _, untested): (Vec<crate::flow_locations::Change>, usize, Vec<String>) =
-                crate::flow_locations::plan(&d.flow, &flows, &FlowOpts { songs, untested: true, trades: plan(&st).unwrap().rewards.trade_items }).unwrap_or_else(|e| panic!("seed split {n}: {e}"));
+                crate::flow_locations::plan(&d.flow, &flows, &FlowOpts { songs, untested: true, ..FlowOpts::default() }).unwrap_or_else(|e| panic!("seed split {n}: {e}"));
             for c in &flows {
                 // Reward events hand out any item a chest gives, through its chest content actor (#24).
                 let allowed: bool = g.seed_file.placements.get(&c.location).and_then(|it| d.item(it)).is_some_and(|i| crate::slice::flow_rules::allows(&d, &c.location, i) || crate::slice::flow_rules::linked(i, &c.item));
