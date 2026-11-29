@@ -1,0 +1,149 @@
+name: preview
+
+# One web build per commit, published to the early-access-pages branch under
+# prerelease/<branch>/<commit>/ and never overwritten, with the upstream nightly
+# commit the branch started from beside it. GitHub Pages serves that branch
+# (Settings > Pages > Deploy from a branch > early-access-pages, / (root)).
+# pages.yml calls this from the early-access-preview branch.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ""
+      replace:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PAGES_BRANCH: early-access-pages
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: src
+          fetch-depth: 0
+      - name: Published builds
+        run: git clone -q --depth 1 --branch "$PAGES_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" pages || mkdir -p pages
+      - name: Plan
+        id: plan
+        env:
+          LABEL: ${{ inputs.ref || github.ref_name }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          flags=()
+          if [ "$REPLACE" = true ]; then flags+=(--replace); fi
+          builds="$(python3 -I tool/tools/preview.py plan --src src --pages pages --label "$LABEL" "${flags[@]}")"
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+          echo "To build: $builds" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build.sha }}
+          path: src
+      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preview version
+        run: python3 -I tool/tools/preview.py stamp --src src
+      - name: Build
+        working-directory: src
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$HOME=user --remap-path-prefix=$GITHUB_WORKSPACE/src=ootrr"
+          cargo build --release --locked -p ootrr --target wasm32-wasip1
+          cargo build --release --locked -p ootrr
+      - name: Audit
+        working-directory: src
+        run: python3 -I tools/audit.py target/wasm32-wasip1/release/ootrr.wasm
+      - name: Parity with the native build
+        working-directory: src
+        run: node site/test/parity.mjs --exe target/release/ootrr --wasm target/wasm32-wasip1/release/ootrr.wasm
+      - name: Site
+        working-directory: src
+        run: node site/make.mjs
+      - name: Preview page
+        env:
+          LABEL: ${{ matrix.build.label }}
+        run: python3 -I tool/tools/preview.py finish --src src --dist src/site/dist --label "$LABEL" --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.build.label }}-${{ matrix.build.sha }}
+          path: src/site/dist
+          if-no-files-found: error
+
+  # Builds that succeeded are published even when another one failed. History is
+  # kept and nothing is forced, so a bad publish can be reverted. A push that
+  # loses a race with another run starts again from the new tip.
+  publish:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+          pattern: preview-*
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          flags=()
+          if [ "$REPLACE" = true ]; then flags+=(--replace); fi
+          mkdir -p builds
+          for attempt in 1 2 3 4 5; do
+            rm -rf pub
+            git init -q -b "$PAGES_BRANCH" pub
+            if git ls-remote --exit-code "$url" "refs/heads/$PAGES_BRANCH" > /dev/null; then
+              git -C pub fetch -q --depth 1 "$url" "$PAGES_BRANCH"
+              git -C pub reset -q --hard FETCH_HEAD
+            fi
+            python3 -I tool/tools/preview.py publish --pages pub --builds builds "${flags[@]}"
+            git -C pub add -A
+            if git -C pub diff --cached --quiet; then
+              echo "Nothing new to publish"
+              exit 0
+            fi
+            git -C pub config user.name "github-actions[bot]"
+            git -C pub config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C pub commit -q -m "Previews from run ${GITHUB_RUN_ID}"
+            if git -C pub push -q "$url" "HEAD:refs/heads/$PAGES_BRANCH"; then
+              exit 0
+            fi
+            echo "Attempt $attempt could not push, trying again"
+            sleep 10
+          done
+          exit 1

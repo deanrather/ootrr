@@ -35,6 +35,22 @@ These need Node 24 or newer.
 - `node --experimental-wasm-jspi site/test/drop_build.mjs --wasm <ootrr.wasm> --game <romfs> --out <dir>` does the same through the drop path, with stand-in folder entries that follow the browser's callback API.
 - `node site/test/api_build.mjs --mode files|handle --wasm <ootrr.wasm> --game <romfs> --out <dir>` validates the game, generates and builds twice through the web code path in the Firefox or the Chrome mode, and writes the mod and its zip, for a byte comparison with `ootrr build`. The handle mode needs `node --experimental-wasm-jspi`.
 
+## Early access previews
+
+A push to the `early-access-preview` branch publishes that commit as a page of its own. To publish another branch, run the `pages` workflow by hand (Actions, pages, Run workflow), choose `early-access-preview` under "Use workflow from" and type the branch or commit in `ref`.
+
+- Pages are at `prerelease/<branch>/<commit>/`, and `prerelease/<branch>/` leads to the newest one. The root lists them all.
+- The upstream nightly commit a branch started from is published as `prerelease/nightly/<commit>/`, to compare old with new.
+- A published build is never overwritten. Ticking `replace` builds it again.
+- Each page keeps its own settings and remembered folders: `tools/preview/isolate.js` puts the page's path in front of every browser storage key. All pages still share one origin, so publish only code you trust.
+- The version is `<next release>-preview.g<commit>`, and a bar at the top names the build.
+- A branch needs the web build (`site/make.mjs`) to get a page. A branch without the empty default mod name gets `ootrr-<version>` as its default.
+- Old builds stay until someone deletes their folder from the `early-access-pages` branch. A publish fails once the site passes 1 GB.
+
+Setup, once: after the first run has made the `early-access-pages` branch, set Settings, Pages to deploy from that branch, `/ (root)`. A custom domain set there adds a `CNAME` file to the branch, which later publishes keep.
+
+`.github/workflows/preview.yml` and `tools/preview.py` do the work (`python -m unittest discover -s tools -p test_preview.py`).
+
 ## Deploy
 
 `.github/workflows/pages.yml` builds, tests, audits and checks parity on pull requests that touch the code. On a push to `main` it also publishes `site/dist` to GitHub Pages. Set Settings, Pages, Source to GitHub Actions once.

@@ -1,0 +1,128 @@
+"""Tests for tools/preview.py: python -m unittest discover -s tools -p test_preview.py"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import preview  # noqa: E402
+
+INDEX = '<!doctype html>\n<html>\n<head>\n<title>OOTRR Web</title>\n<script type="module" src="app.js"></script>\n</head>\n<body>\n<div class="app"></div>\n</body>\n</html>\n'
+TOML = '[workspace.package]\nversion = "0.8.3"\n\n[workspace.metadata.nightly]\nnext = "0.9.0"\n'
+LOCK = '# lock\n\n[[package]]\nname = "ootrr"\nversion = "0.8.3"\n'
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def run(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(repo: Path, subject: str, files: dict[str, str]) -> str:
+    for name, text in files.items():
+        write(repo / name, text)
+    run(repo, "add", "-A")
+    run(repo, "commit", "-q", "--allow-empty", "-m", subject)
+    return run(repo, "rev-parse", "HEAD")
+
+
+class Case(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def repo(self, name: str) -> Path:
+        path = self.root / name
+        path.mkdir()
+        run(path, "init", "-q", "-b", "nightly")
+        return path
+
+    def site(self, name: str, label: str, sha: str, date: str, mark: str = "one") -> Path:
+        builds = self.root / name
+        write(builds / "a" / "build.json", json.dumps({"label": label, "sha": sha, "version": "v", "date": date, "subject": "<b> & more", "repo": "o/r"}))
+        write(builds / "a" / "index.html", mark)
+        return builds
+
+    def test_slug_is_one_safe_folder_name(self) -> None:
+        self.assertEqual(preview.slug("refs/heads/pr/kf-rock-11"), "pr-kf-rock-11")
+        self.assertEqual(preview.slug("../.."), "build")
+        for ref in ("a/../b", "x y", "..a..", "é"):
+            self.assertRegex(preview.slug(ref), r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
+            self.assertNotIn("..", preview.slug(ref))
+
+    def test_plan_takes_the_branch_and_the_nightly_it_started_from(self) -> None:
+        up = self.repo("up")
+        base = commit(up, "base", {"site/make.mjs": "x"})
+        src = self.root / "src"
+        subprocess.run(["git", "clone", "-q", str(up), str(src)], check=True, capture_output=True)
+        run(src, "checkout", "-q", "-b", "feat/x")
+        head = commit(src, "work", {"a": "1"})
+        commit(up, "later nightly", {"b": "2"})
+        pages = self.root / "pages"
+        pages.mkdir()
+        got = preview.plan(src, pages, "feat/x", False, str(up))
+        self.assertEqual(got, [{"label": "feat-x", "sha": head}, {"label": "nightly", "sha": base}])
+        write(pages / "prerelease" / "nightly" / base[:7] / "build.json", "{}")
+        self.assertEqual(preview.plan(src, pages, "feat/x", False, str(up)), got[:1])
+        self.assertEqual(preview.plan(src, pages, "feat/x", True, str(up)), got)
+
+    def test_plan_refuses_a_commit_without_the_web_build(self) -> None:
+        src = self.repo("src")
+        commit(src, "old", {"a": "1"})
+        with self.assertRaises(SystemExit):
+            preview.plan(src, self.root, "old", False, str(src))
+
+    def test_stamp_and_finish_name_the_build(self) -> None:
+        src = self.repo("src")
+        sha = commit(src, "A <change>", {"Cargo.toml": TOML, "Cargo.lock": LOCK})
+        self.assertEqual(preview.stamp(src), f"0.9.0-preview.g{sha[:7]}")
+        dist = self.root / "dist"
+        write(dist / "index.html", INDEX)
+        write(dist / "js" / "menu.js", f'h("a", {{ href: "{preview.UPSTREAM}", rel: "noopener" }}, "Source")')
+        write(dist / "js" / "store.js", 'paths: { name: "My Seed" }')
+        info = preview.finish(src, dist, "feat/x", "o/r")
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"<title>OOTRR feat-x {sha[:7]}</title>", index)
+        self.assertLess(index.index('src="isolate.js"'), index.index("</head>"))
+        self.assertIn("use a spare save", index)
+        self.assertIn(f"https://github.com/o/r/tree/{sha}", (dist / "js" / "menu.js").read_text(encoding="utf-8"))
+        self.assertIn(f'name: "ootrr-{info["version"]}"', (dist / "js" / "store.js").read_text(encoding="utf-8"))
+        self.assertEqual(json.loads((dist / "build.json").read_text(encoding="utf-8")), info)
+        self.assertEqual(info["subject"], "A <change>")
+        self.assertTrue((dist / "isolate.js").is_file() and (dist / "preview.css").is_file())
+
+    def test_publish_keeps_every_build_and_never_overwrites(self) -> None:
+        pages = self.root / "pages"
+        write(pages / "CNAME", "example.invalid\n")
+        old, new = "1" * 40, "2" * 40
+        preview.publish(pages, self.site("one", "feat-x", old, "2026-01-01T00:00:00Z"), False)
+        preview.publish(pages, self.site("two", "feat-x", new, "2026-01-02T00:00:00Z"), False)
+        again = self.site("three", "feat-x", old, "2026-01-01T00:00:00Z", "changed")
+        self.assertEqual(preview.publish(pages, again, False), [])
+        first = pages / "prerelease" / "feat-x" / old[:7] / "index.html"
+        self.assertEqual(first.read_text(encoding="utf-8"), "one")
+        self.assertIn(f"url={new[:7]}/", (pages / "prerelease" / "feat-x" / "index.html").read_text(encoding="utf-8"))
+        index = (pages / "index.html").read_text(encoding="utf-8")
+        self.assertLess(index.index(new[:7]), index.index(old[:7]))
+        self.assertIn("&lt;b&gt; &amp; more", index)
+        self.assertEqual((pages / "CNAME").read_text(encoding="utf-8"), "example.invalid\n")
+        preview.publish(pages, again, True)
+        self.assertEqual(first.read_text(encoding="utf-8"), "changed")
+
+    def test_publish_fails_over_the_size_limit(self) -> None:
+        with self.assertRaises(SystemExit):
+            preview.publish(self.root / "pages", self.site("one", "x", "3" * 40, "2026-01-01T00:00:00Z"), False, limit=10)
+
+
+if __name__ == "__main__":
+    unittest.main()

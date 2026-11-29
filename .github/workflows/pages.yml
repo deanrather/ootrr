@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - nightly
+      - early-access-preview
   pull_request:
     paths:
       - "site/**"
@@ -14,19 +15,39 @@ on:
       - "Cargo.lock"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Early access preview only: the branch or commit to publish (empty: this branch)"
+        type: string
+        default: ""
+      replace:
+        description: "Early access preview only: build again what is already published"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Every preview run finishes: a newer one must not cancel the build of an older commit.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.ref }}-${{ github.ref == 'refs/heads/early-access-preview' && github.run_id || '' }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  preview:
+    if: github.ref == 'refs/heads/early-access-preview'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/preview.yml
+    with:
+      ref: ${{ inputs.ref || '' }}
+      replace: ${{ inputs.replace || false }}
+
   build:
+    if: github.ref != 'refs/heads/early-access-preview'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
