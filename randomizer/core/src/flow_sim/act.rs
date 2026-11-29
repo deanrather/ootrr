@@ -6,6 +6,24 @@ use crate::flow_sim::run::{push, Env, Mach, Sim, RK};
 use crate::flow_sim::state::{State, V};
 use crate::flow_sim::vocab::Class;
 
+/// What EventTriggerPushToEmptyBottle's Item number fills the bottle with: the values of
+/// PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem without Empty. The flow's ActorName is
+/// only the model Link holds up.
+const CONTENTS: [&str; 12] = [
+    "Item_Bottle_RedPotion",
+    "Item_Bottle_GreenPotion",
+    "Item_Bottle_BluePotion",
+    "Item_Bottle_BlueFire",
+    "Item_Bottle_Fish",
+    "Item_Bottle_Letter",
+    "Item_Bottle_BigPoe",
+    "Item_Bottle_Poe",
+    "Item_Bottle_Bug",
+    "Item_Bottle_Fairy",
+    "Item_Bottle_Milk",
+    "Item_Bottle_HalfMilk",
+];
+
 fn not_ready() -> u32 {
     hash_name("NotReady")
 }
@@ -190,25 +208,15 @@ impl Sim {
                 }
                 None => self.note(m, name, "actor is not resolvable"),
             },
-            "EventTriggerPushToEmptyBottle" if self.opts.bottles => match ["Item", "Actor", "ActorName", "ContentName", "PouchContentName"].iter().find_map(|k| p.s(k)).or_else(|| {
-                let envs: Vec<&Env> = std::iter::once(env)
-                    .chain(m.stack.iter().rev().map(|r| match r {
-                        crate::flow_sim::run::Ret::Sub { env, .. } | crate::flow_sim::run::Ret::Sw { env, .. } | crate::flow_sim::run::Ret::Fork { env, .. } => &env.1,
-                    }))
-                    .collect();
-                envs.iter().find_map(|e| ["Item", "ActorName", "ContentName"].iter().find_map(|k| match e.get(*k) {
-                    Some(crate::bfevfl::Val::Str(s)) => Some(s.clone()),
-                    _ => None,
-                }))
-            }) {
-                Some(a) => {
-                    push(m, RK::Ev, format!("{name}: {a} into a bottle"));
-                    self.grant(m, &a, 1, false);
-                }
-                None => {
-                    let ks: String = c.as_ref().map(|c| c.items.iter().map(|(k, v)| format!("{k}={v:?}")).collect::<Vec<String>>().join(" ")).unwrap_or_default();
-                    self.note(m, name, &format!("content is not resolvable ({ks})"))
-                }
+            "EventTriggerPushToEmptyBottle" if self.opts.bottles => match p.i("Item") {
+                Some(n) => match usize::try_from(n).ok().and_then(|i| CONTENTS.get(i)) {
+                    Some(a) => {
+                        push(m, RK::Ev, format!("{name}: {a} into a bottle"));
+                        self.grant(m, a, 1, false);
+                    }
+                    None => self.note(m, name, &format!("bottle content {n} is not known")),
+                },
+                None => self.note(m, name, "content is not resolvable"),
             },
             "EventTriggerIncreaseRupee" => match p.i("Value") {
                 Some(v) => {
