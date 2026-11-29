@@ -223,7 +223,7 @@ mod tests {
         let stingers = |locking: bool| -> Vec<Gate> { vec![gate("a", COUNTER, locking, (0..12).map(|i| foe(200 + i, "Enemy_Stinger", true, ALL)).collect())] };
         for s in ["a", "b", "c", "d", "e"] {
             let shut: Vec<Change> = plan_of(&stingers(true), &[rule("a", true, &[])], s, 100);
-            assert!(!shut.is_empty() && shut.iter().all(|c| c.to == "Enemy_Tektite_Red"), "{shut:?}");
+            assert!(!shut.is_empty() && shut.iter().all(|c| gate_kills::of(&c.to).is_some_and(|k| gate_kills::covers(gate_kills::of("Enemy_Stinger").unwrap(), k))), "{shut:?}");
             let gated: Vec<Change> = plan_of(&stingers(true), &[rule("a", true, &[("A", "B")])], s, 100);
             let open: Vec<Change> = plan_of(&stingers(false), &[rule("a", true, &[])], s, 100);
             assert_eq!(gated.len(), 12);

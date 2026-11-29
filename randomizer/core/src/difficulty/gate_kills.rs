@@ -1,9 +1,8 @@
 use crate::json::Json;
 
 pub const ADULT: &str = "is_adult";
-pub const WIDE: &str = "has_explosives";
-pub const NARROW: &[&str] = &["Bombs", "has_bombchus"];
-pub const NUT_BOMB: &str = "(Nuts and has_explosives)";
+pub const WIDE: &str = "Bombs";
+pub const NUT_BOMB: &str = "(Nuts and Bombs)";
 pub const CHILD: &str = "is_child";
 pub const MINIS: &[&str] = &["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Silver"];
 pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss", "Enemy_Lizalfos", "Enemy_IronKnuckle_White", "Enemy_IronKnuckle_Black", "Enemy_DeadHand"];
@@ -53,19 +52,19 @@ pub const KILLS: &[Kill] = &[
     row("Enemy_ReDead", "kill_redead", &["Kokiri_Sword", "can_use(Dins_Fire)"], true),
     row("Enemy_TorchSlug", "kill_torch_slug", &["Kokiri_Sword", "Bombs"], true),
     row("Enemy_LikeLike", "kill_like_like", &["Kokiri_Sword", "Slingshot", "Bombs", "can_use(Dins_Fire)"], false),
-    row("Enemy_Tektite_Red", "kill_red_tektite", &["Kokiri_Sword", "Slingshot", "has_explosives"], true),
+    row("Enemy_Tektite_Red", "kill_red_tektite", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
     row("Enemy_Bubble_Green", "kill_green_bubble", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
-    row("Enemy_Dodongo", "kill_dodongo", &["Kokiri_Sword", "Slingshot", "has_explosives"], true),
-    row("Enemy_BabyDodongo", "kill_baby_dodongo", &["Kokiri_Sword", "Slingshot", "Boomerang", "has_explosives"], true),
+    row("Enemy_Dodongo", "kill_dodongo", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
+    row("Enemy_BabyDodongo", "kill_baby_dodongo", &["Kokiri_Sword", "Slingshot", "Boomerang", "Bombs"], true),
     row("Enemy_Keese", "kill_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], true),
-    row("Enemy_Stinger", "kill_stinger", &["Kokiri_Sword", "Slingshot", "has_explosives"], false),
+    row("Enemy_Stinger", "kill_stinger", &["Kokiri_Sword", "Slingshot", "Bombs"], false),
     row("Enemy_Stalfos", "kill_stalfos", &["Kokiri_Sword"], true),
     row("Enemy_Dinolfos", "kill_dinolfos", &["Kokiri_Sword"], true),
     row("Enemy_IronKnuckle_Silver", "kill_iron_knuckle", &["Kokiri_Sword"], true),
     needs("Enemy_Beamos", "kill_beamos", &[WIDE], &[WIDE], true),
     row("Enemy_Floormaster", "kill_floormaster", &["Kokiri_Sword"], false),
     row("Enemy_Floormaster_Truth", "kill_unseen_floormaster", &["Kokiri_Sword"], false),
-    row("Enemy_Freezard_Fixed", "kill_freezard", &["has_explosives", "can_use(Dins_Fire)"], false),
+    row("Enemy_Freezard_Fixed", "kill_freezard", &["Bombs", "can_use(Dins_Fire)"], false),
 ];
 
 pub const NEVER: &[(&str, &str)] = &[
@@ -145,7 +144,7 @@ pub fn helpers() -> String {
 }
 
 fn has(ways: &[&str], alt: &str) -> bool {
-    ways.contains(&alt) || ((NARROW.contains(&alt) || alt == NUT_BOMB) && ways.contains(&WIDE))
+    ways.contains(&alt) || (alt == NUT_BOMB && ways.contains(&WIDE))
 }
 
 pub fn covers(old: &Kill, new: &Kill) -> bool {
@@ -221,7 +220,7 @@ mod tests {
         }
         let j: crate::json::Json = crate::json::parse(&helpers()).unwrap();
         assert_eq!(j.get("kill_wolfos").and_then(|x| x.as_str()), Some("is_adult or Kokiri_Sword or Slingshot or can_use(Dins_Fire)"));
-        assert_eq!(j.get("kill_beamos").and_then(|x| x.as_str()), Some("(is_adult and (has_explosives)) or (is_child and (has_explosives))"));
+        assert_eq!(j.get("kill_beamos").and_then(|x| x.as_str()), Some("(is_adult and (Bombs)) or (is_child and (Bombs))"));
     }
 
     fn ways(k: &Kill) -> Vec<&'static str> {
@@ -237,7 +236,7 @@ mod tests {
         assert!(!covers(stinger, of("Enemy_Keese").unwrap()));
         assert!(covers(of("Enemy_Keese").unwrap(), of("Enemy_BabyDodongo").unwrap()));
         assert!(!covers(stinger, of("Enemy_Wolfos").unwrap()));
-        assert!(!covers(stinger, of("Enemy_LikeLike").unwrap()));
+        assert!(covers(stinger, of("Enemy_LikeLike").unwrap()));
         assert!(never("Enemy_Floormaster_Truth") && never("Enemy_Leever_Fixed") && never("Enemy_LikeLike") && !never("Enemy_Wolfos"));
         assert!(KILLS.iter().all(|k| !k.place || !never(k.gyaml)));
         assert!(covers(of("Enemy_TorchSlug").unwrap(), of("Enemy_Dodongo").unwrap()));
@@ -365,8 +364,8 @@ mod tests {
             }
             lines.push(format!("{} within {up}", k.helper));
         }
-        assert_eq!(top_terms("has_soul(Keese) and (is_adult or Boomerang or (Nuts and has_explosives))"), vec!["is_adult", "Boomerang", "(Nuts and has_explosives)"]);
-        assert!(!top_terms("has_soul(Keese) and (is_adult or (Nuts and has_explosives))").contains(&WIDE.to_string()));
+        assert_eq!(top_terms("has_soul(Keese) and (is_adult or Boomerang or (Nuts and Bombs))"), vec!["is_adult", "Boomerang", "(Nuts and Bombs)"]);
+        assert!(!top_terms("has_soul(Keese) and (is_adult or (Nuts and Bombs))").contains(&WIDE.to_string()));
         println!("{}", lines.join("
 "));
         assert_eq!(lines.len(), KILLS.len());
