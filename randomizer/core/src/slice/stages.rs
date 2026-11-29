@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 29] = [
+pub const STAGES: [(&str, Stage); 31] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -37,6 +37,7 @@ pub const STAGES: [(&str, Stage); 29] = [
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
     ("silver rupee text", silver_text),
+    ("bean seller text", bean_seller_text),
     ("pouch", pouch),
     ("bomb flowers", bomb_lift),
     ("quiet bomb and arrow pickups", quiet_pickups),
@@ -47,6 +48,7 @@ pub const STAGES: [(&str, Stage); 29] = [
     ("bombchu alley", bombchu),
     ("water temple gate", water_gate),
     ("lake hylia tree wall", lake_tree_wall),
+    ("zora river front wall", zr_front_wall),
     ("medallion gate", medal_gate),
     ("fire temple gorons", fire_gorons),
     ("start reward and flags", start_reward),
@@ -60,7 +62,9 @@ pub const STAGES: [(&str, Stage); 29] = [
 ];
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::key_log::stage(rf, more, &crate::key_log::plan(c.d, c.seed)?)
+    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed)?;
+    kp.events = crate::quest_events::plan(c.p);
+    crate::key_log::stage(rf, more, &kp)
 }
 
 pub fn run(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -119,6 +123,10 @@ fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::slice::silver::stage_text(rf, more, c.silver)
 }
 
+fn bean_seller_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::bean_text::stage(rf, c.d, c.seed, more)
+}
+
 fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     more.push(crate::dungeon_credit::stage_pouch(rf, c.roam)?);
     Ok(())
@@ -170,6 +178,10 @@ fn water_gate(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn lake_tree_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::lake_tree_wall::stage(rf, more, c.work)
+}
+
+fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::zr_front_wall::stage(rf, more, c.work)
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -259,6 +271,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
+    edits.extend(crate::trap_rooms::edits());
     crate::start_defaults::stage(rf, more, &edits)
 }
 

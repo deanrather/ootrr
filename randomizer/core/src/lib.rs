@@ -12,7 +12,7 @@ macro_rules! parts {
 
 pub use ootrr_game::{bfevfl, bfres, byml, catalog, catalog_json, chest_slot, dungeon_text, entrance_swap, entrances, error, flags, flags_build, flags_gen, flags_harvest, flags_keyed, flags_map, flags_names, flags_rel, flags_scan, ips, items, json, modpack, msbt, murmur, placement, rng, romfs, rsizetable, sarc, save, tex, zs};
 pub use ootrr_logic::{fill, logic_demo, logic_items, logic_json, logic_synth, logic_val, rule_ast, rules, search, spoiler, tier_chain, world};
-pub use ootrr_cosmetics::{colors, cosmetic, sfx, slink, title_logo};
+pub use ootrr_cosmetics::{colors, cosmetic, hash_art, sfx, silence, slink, title_logo};
 
 pub mod ap;
 pub mod ainb;
@@ -31,11 +31,13 @@ pub mod door_fix;
 pub mod door_gate;
 pub mod water_gate;
 pub mod lake_tree_wall;
+pub mod zr_front_wall;
 pub mod door_open;
 pub mod dungeon_fixes;
 pub mod dungeon_credit;
 pub mod dungeon_grant;
 pub mod key_log;
+pub mod quest_events;
 pub mod dungeon_packs;
 pub mod entr;
 pub mod event_chests;
@@ -67,13 +69,16 @@ pub mod pot_slice;
 pub mod pots;
 pub mod pregrant;
 pub mod qol;
+pub mod race;
 pub mod progressive;
+pub mod no_bag_view;
 pub mod required;
 pub mod bomb_lift;
 pub mod bomb_pickup;
 pub mod fairy_prices;
 pub mod fire_gorons;
 pub mod merchant_prices;
+pub mod bean_text;
 pub mod scrub_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;
@@ -104,6 +109,7 @@ pub mod teleport_flow;
 pub mod teleport_merge;
 pub mod teleport_sim;
 pub mod teleport_start;
+pub mod trap_rooms;
 
 pub const TITLE_ID: &str = "0400486024DEC000";
 

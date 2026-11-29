@@ -180,6 +180,7 @@ impl Plan {
         if self.area_intros {
             out.extend(crate::area_intros::start_flags());
         }
+        out.extend(crate::qol::skip::start_flags(&self.qol));
         out
     }
 
@@ -207,7 +208,7 @@ impl Plan {
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
         out.extend(crate::open_world::trade::LOGIC);
-        if self.rewards.trade_items {
+        if self.rewards.trade {
             out.push(crate::open_world::trade_shuffle::LOGIC);
         }
         out.extend(self.trials.logic());
@@ -392,8 +393,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (endings, crate::story_skip::NOTE_ENDINGS),
         (hints, "Gossip stones give hints. Their text is replaced in every language."),
         (rewards.extra, "Kak 20 Gold Skulltula Reward, DMT Biggoron and GC Medigoron are shuffled with structural event edits."),
-        (rewards.trade && !rewards.trade_items, "The ten adult trade quest hand ins each give one extra shuffled item the first time. The trade items themselves stay in their chain."),
-        (rewards.trade_items, crate::open_world::trade_shuffle::NOTE),
+        (rewards.trade, crate::open_world::trade_shuffle::NOTE),
         (rewards.cows, crate::flow_extra::cows::NOTE),
         (rewards.cows_other, crate::flow_extra::cows::NOTE_OTHER),
         (rewards.frog_songs, crate::flow_extra::frogs::SONGS_NOTE),
@@ -460,6 +460,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.push(crate::bombchu_open::NOTE.to_string());
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
+    notes.push(crate::zr_front_wall::NOTE.to_string());
     if short {
         notes.push(crate::short_get::NOTE.to_string());
     }
@@ -492,8 +493,9 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 27);
+        assert_eq!(p.notes.len(), 28);
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
+        assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::qol::gear_cycle::NOTE), "the gear cycle is always on");
         assert!(p.short && p.notes.iter().any(|n| n == crate::short_get::NOTE));
         assert!(!p.notes.iter().any(|n| n == crate::deku_bridge::NOTE));
