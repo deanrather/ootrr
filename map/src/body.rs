@@ -230,10 +230,10 @@ impl World<'_> {
         if moved && !excused {
             return Err(Error::Msg(format!("{} {hash:#018x}: its collision is not where the map file puts it", act.map(|a| a.actor.as_str()).unwrap_or("?"))));
         }
-        let moves: bool = excused || act.is_some_and(|a| self.actors.may_move(self.fs, &a.actor));
+        let moves: bool = excused || act.map(|a| self.actors.may_move(self.fs, &a.actor)).transpose()?.unwrap_or(false);
         let solid: Vec<u16> = t.solid(&rec)?;
         let before: usize = out.tris.len();
-        let hidden: bool = act.is_some_and(|a| self.actors.air_wall(self.fs, &a.actor));
+        let hidden: bool = act.map(|a| self.actors.air_wall(self.fs, &a.actor)).transpose()?.unwrap_or(false);
         let marks: u16 = if moves { MOVES } else { 0 } | if hidden { HIDDEN } else { 0 };
         let put: Put = Put { b: t.b, kinds, solid: &solid, marks };
         put.shape(shape_at(t.b, e)?, &m, at, 0, out)?;

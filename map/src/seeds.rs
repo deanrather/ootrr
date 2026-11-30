@@ -19,6 +19,7 @@ use ootrr_core::spoiler::{shown, unshown};
 use ootrr_core::world::{LocId, Placement};
 
 pub const SEED: &str = "Seed.ootrr";
+pub const MAX_SEED: u64 = 16 << 20;
 const ANY: &str = "map viewer";
 
 pub struct Chosen {
@@ -106,12 +107,19 @@ pub fn presets_json() -> Res<Json> {
 pub fn of_folder(romfs: &P) -> Option<String> {
     let top: &P = romfs.parent()?;
     let at: PB = top.join(SEED);
-    if let Ok(t) = fs::read_to_string(&at) {
+    if let Some(t) = small(&at) {
         return Some(t);
     }
     let mut found: Vec<PB> = fs::read_dir(top).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ootrr"))).collect();
     found.sort();
-    fs::read_to_string(found.first()?).ok()
+    small(found.first()?)
+}
+
+fn small(p: &P) -> Option<String> {
+    if fs::metadata(p).ok()?.len() > MAX_SEED {
+        return None;
+    }
+    fs::read_to_string(p).ok()
 }
 
 impl Chosen {
@@ -184,6 +192,28 @@ impl Chosen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_apootrr_race_seed_gives_no_items() {
+        let p = |seed: &str| Patch {
+            app: String::new(),
+            preset: String::new(),
+            settings: Settings::default().encode().unwrap(),
+            seed: seed.to_string(),
+            seed_name: String::new(),
+            slot: String::new(),
+            seed_key: String::new(),
+            placements: BM::from([("KF Midos Top Left Chest".to_string(), "Bombs (5)".to_string())]),
+            foreign: BM::new(),
+            remote: Vec::new(),
+            start: Vec::new(),
+            extra: Vec::new(),
+            location_ids: BM::new(),
+        };
+        assert_eq!(of_patch(p("plain")).unwrap().items.len(), 1);
+        let c: Chosen = of_patch(p("race:1")).unwrap();
+        assert!(c.race && c.items.is_empty());
+    }
 
     #[test]
     fn a_race_seed_never_gives_its_items() {

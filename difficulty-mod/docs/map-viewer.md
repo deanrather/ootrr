@@ -14,7 +14,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - Saves are looked for beside the game, then in Longshot's own save folder, so a game without a save of its own shows that one.
 - It only reads. It writes no game file, mod, save or memory.
 - A race seed never shows its items. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
-- A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor whose files can't be read is judged by its name alone. A wall the collision files lack is not drawn.
+- A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read refuses the tile. A wall the collision files lack is not drawn.
 - The web build: `site/README.md`.
 
 ## How it was tested
@@ -31,3 +31,23 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 ## How to test it in the game
 
 Start Longshot on a known map, start `ootrr-map <game romfs>`, and compare the Running game section with the place Link stands, at three spots on two maps, as child and adult. Collect one check and see it marked. Save and see the save's name change.
+
+## Commit message
+
+```
+Added a map viewer for developers, ootrr-map, as its own program and as a web page
+
+A developer opens the game's maps in a browser and sees collision, actors, the checks, what each check needs and, with Longshot running, where Link is and what has been collected. It isn't in the players' packages.
+
+## Change
+
+- New workspace member `map`, with no outside crate. It reads the game, mods, saves and the running game's memory, and writes none of them.
+- `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before.
+- `randomizer/mem`: reads Link's map, age, position and facing.
+- `web/src/lib.rs`: seven modules are public, with no other change.
+- `site`: `host.js` and `worker.js` take the program to run, with `ootrr` as before when none is named. `make.mjs` adds `/map/` only when `ootrr-map.wasm` is there.
+
+## Checked
+
+Not complete. Web against local and tiles against the Python viewer: the sections above. Not played. The default output's comparison with nightly and the full test counts go here before this is used.
+```

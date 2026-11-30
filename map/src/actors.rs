@@ -89,6 +89,15 @@ fn door_logic(r: &str) -> bool {
     n.strip_prefix("ActorLogic").is_some_and(|x| x.contains("Door") || x.contains("Shutter") || x == "GanonCastleGate")
 }
 
+fn pack_of(actor: &str) -> String {
+    format!("Pack/Actor/{actor}.pack.zs")
+}
+
+fn uses_shape(body: &Node, entity: &Node, units: &[(String, String)], shape: &str) -> bool {
+    let name: Option<&str> = text(entity, "Name");
+    text(body, "ShapeName") == Some(shape) || name == Some(shape) || units.iter().any(|u| u.1 == shape && name == Some(&u.0))
+}
+
 fn says_air_wall(s: &str) -> bool {
     s.to_lowercase().replace("air_wall", "airwall").contains("airwall")
 }
@@ -183,15 +192,15 @@ impl Actors {
         }
     }
 
-    fn judge(&mut self, fs: &mut Files, actor: &str) -> Res<bool> {
-        let pack: Vec<Entry> = sarc::parse(&fs.read_zs(&format!("Pack/Actor/{actor}.pack.zs"))?)?;
+    fn judge(&mut self, fs: &mut Files, actor: &str, raw: &[u8]) -> Res<bool> {
+        let pack: Vec<Entry> = sarc::parse(&fs.unpack(raw)?)?;
         let top: Node = self.file(fs, &pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), 0)?;
         let comp: Option<&Node> = top.get("Components");
         Ok(self.states_motion(fs, &pack, comp)? || self.door(fs, &pack, comp)?)
     }
 
-    fn wall_of(&mut self, fs: &mut Files, actor: &str) -> Res<bool> {
-        let pack: Vec<Entry> = sarc::parse(&fs.read_zs(&format!("Pack/Actor/{actor}.pack.zs"))?)?;
+    fn wall_of(&mut self, fs: &mut Files, actor: &str, raw: &[u8]) -> Res<bool> {
+        let pack: Vec<Entry> = sarc::parse(&fs.unpack(raw)?)?;
         let top: Node = self.file(fs, &pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), 0)?;
         let Some(comp) = top.get("Components") else {
             return Ok(false);
@@ -224,7 +233,7 @@ impl Actors {
             }
             let mut wall: bool = named || text(&body, "SubLayerEntity") == Some("AirWall");
             for s in of("ShapeNamePathAry") {
-                let mine: bool = text(s, "Name").is_some_and(|n| text(&body, "ShapeName") == Some(n) || text(e, "Name") == Some(n) || units.iter().any(|u| u.1 == n && text(e, "Name") == Some(&u.0)));
+                let mine: bool = text(s, "Name").is_some_and(|n| uses_shape(&body, e, &units, n));
                 if let Some(p) = text(s, "FilePath").filter(|_| mine && !wall) {
                     wall = preset_wall(&self.file(fs, &pack, p, 0)?);
                 }
@@ -237,22 +246,29 @@ impl Actors {
         Ok(any)
     }
 
-    pub fn air_wall(&mut self, fs: &mut Files, actor: &str) -> bool {
+    pub fn air_wall(&mut self, fs: &mut Files, actor: &str) -> Res<bool> {
         if let Some(w) = self.walls.get(actor) {
-            return *w;
+            return Ok(*w);
         }
-        let w: bool = self.wall_of(fs, actor).unwrap_or_else(|_| says_air_wall(actor));
+        let w: bool = match fs.read_opt(&pack_of(actor))? {
+            Some(b) => self.wall_of(fs, actor, &b).unwrap_or_else(|_| says_air_wall(actor)),
+            None => says_air_wall(actor),
+        };
         self.walls.insert(actor.to_string(), w);
-        w
+        Ok(w)
     }
 
-    pub fn may_move(&mut self, fs: &mut Files, actor: &str) -> bool {
+    pub fn may_move(&mut self, fs: &mut Files, actor: &str) -> Res<bool> {
         if let Some(m) = self.moves.get(actor) {
-            return *m;
+            return Ok(*m);
         }
-        let m: bool = named_mover(actor) || self.judge(fs, actor).unwrap_or(true);
+        let m: bool = named_mover(actor)
+            || match fs.read_opt(&pack_of(actor))? {
+                Some(b) => self.judge(fs, actor, &b).unwrap_or(true),
+                None => true,
+            };
         self.moves.insert(actor.to_string(), m);
-        m
+        Ok(m)
     }
 }
 
@@ -268,8 +284,25 @@ mod tests {
         let mut fs: Files = Files::folder(std::path::Path::new(&root)).unwrap();
         let mut a: Actors = Actors::default();
         for n in ["Land_DeathMtTrail_Base_A_13", "Land_Deku_Ground_A_06", "Land_IvyClimbableAirWall_A_01"] {
-            assert!(!a.judge(&mut fs, n).unwrap(), "{n}");
+            let b: Vec<u8> = fs.read(&pack_of(n)).unwrap();
+            assert!(!a.judge(&mut fs, n, &b).unwrap(), "{n}");
         }
+    }
+
+    fn wall(a: &mut Actors, fs: &mut Files, n: &str) -> bool {
+        let b: Vec<u8> = fs.read(&pack_of(n)).unwrap();
+        a.wall_of(fs, n, &b).unwrap()
+    }
+
+    #[test]
+    fn a_shape_may_be_named_by_the_controller_alone() {
+        let of = |v: &[(&str, &str)]| Node::Map(v.iter().map(|(k, t)| (k.to_string(), Node::Str(t.to_string()))).collect());
+        let (body, entity): (Node, Node) = (of(&[]), of(&[("Name", "Body")]));
+        let units: [(String, String); 1] = [("Body".to_string(), "Wall".to_string())];
+        assert!(uses_shape(&body, &entity, &units, "Wall"));
+        assert!(!uses_shape(&body, &entity, &[], "Wall"));
+        assert!(!uses_shape(&body, &of(&[("Name", "Other")]), &units, "Wall"));
+        assert!(uses_shape(&of(&[("ShapeName", "Wall")]), &entity, &[], "Wall"));
     }
 
     #[test]
@@ -280,8 +313,8 @@ mod tests {
         };
         let mut fs: Files = Files::folder(std::path::Path::new(&root)).unwrap();
         let mut a: Actors = Actors::default();
-        assert!(a.wall_of(&mut fs, "Land_IvyClimbableAirWall_A_01").unwrap());
-        assert!(!a.wall_of(&mut fs, "Land_Deku_Ground_A_06").unwrap());
+        assert!(wall(&mut a, &mut fs, "Land_IvyClimbableAirWall_A_01"));
+        assert!(!wall(&mut a, &mut fs, "Land_Deku_Ground_A_06"));
     }
 
     #[test]

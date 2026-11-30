@@ -17,13 +17,12 @@ use ootrr_web::tracker::state::{S, Track};
 use ootrr_web::tracker::targets::{self, Target};
 use ootrr_web::watch::{self, Out, Watcher};
 
-use crate::seeds::{Chosen, of_text, plainly, text_of};
+use crate::seeds::{Chosen, MAX_SEED, of_text, plainly, text_of};
 
 const UP: usize = 4;
 const SAVES: [&str; 3] = ["user", "save", "LongshotLauncher-data"];
 const LOOK: Duration = Duration::from_secs(5);
 const DEPTH: usize = 5;
-const MAX_SEED: u64 = 16 << 20;
 const MAX_DIRS: usize = 4000;
 const SKIP: [&str; 2] = ["romfs", "exefs"];
 const ENDS: [&str; 2] = ["ootrr", "apootrr"];
