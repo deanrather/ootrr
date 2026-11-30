@@ -334,7 +334,7 @@ function absentShow() {
     el("div", { className: "soft", textContent: `Rows with no actor and no map at all, so no map can show them (${un.length}):` }), ...un.map(line));
 }
 function notes() {
-  const out = [...new Set([...(S.notes || []), ...(S.map ? S.map.notes : [])])];
+  const out = [...(S.notes || []), ...(S.map ? S.map.notes : [])];
   if (S.failed.length) out.unshift(`No collision for ${S.failed.length} of ${S.map.tiles.length} ${S.map.tiles.length > 1 ? "tiles" : "files"}: ${[...new Set(S.failed)].slice(0, 3).join(" | ")}`);
   if (S.empty) out.unshift(`${S.empty} of ${S.map.tiles.length} tiles hold no triangle`);
   if (S.boxesWhy) out.unshift(S.boxesWhy);

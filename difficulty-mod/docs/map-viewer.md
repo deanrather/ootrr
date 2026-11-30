@@ -25,7 +25,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - `Player_Rot_For_Map` is one number. `randomizer/game/src/save/pos.rs` writes it into a save as the heading in degrees minus 180, beside `PlayerStatus.SavePosRadY` in radians. That the running game uses the same convention isn't checked, so the page shows the number and draws no arrow.
 - It only reads. It writes no game file, mod, save or memory.
 - Choosing a check in the search opens the first of its maps the game has, unless the map shown holds it. Where every rule of the check can be met at one age only, the maps of the other age come last (`age.rs`, through helpers and `can_use`). A rule that can't be read, an unknown helper, an event and `here` or `at` bar no age, and the order by name stays. Whether the check's area can be reached at that age isn't judged.
-- A race seed never shows its items, nor its seed text: `/api/settings`, `/api/mod-seed` and `/api/live/seed` leave both out. A mod built from a race seed isn't compared: the maps, actors and boxes are the game's own, and a note names the mod. The seed file is looked for beside the mod's `romfs` at each request, as for "Seed of": `Seed.ootrr`, otherwise the first `.ootrr` file by name. `ootrr build` writes no seed file, so a race mod built with it, or one whose seed file was moved, isn't recognised and its placed items show. A race mod's folder given as the game or with `--update` isn't recognised either. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
+- A race seed's file shows no items. A mod built from one is compared like any other, so its placed items can be seen: this is a developer tool. "Seed of" looks beside the mod's `romfs`: `Seed.ootrr`, otherwise the first `.ootrr` file by name. `ootrr build` writes no seed file. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
 - A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read, its own or the shared one, refuses the tile. A wall the collision files lack is not drawn.
 - The web build: `site/README.md`.
 
@@ -37,8 +37,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
 - Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rules for the marker, the cut, its link and the number of enemies without a box were run in node with made-up answers, not in a browser: 16 of 16 right, 8 of them wrong on 06bbdd12's page. A further 17 checks, on when the page asks and redraws, with `start.js` run as well: 17 of 17 right, 10 of them wrong on the page before them.
 - The first map the page opens holds an actor of the check, for every check that has one on any of its maps, against the game's files. The Kokiri Sword's chest is in both of Kokiri Forest's placement files.
-- A built mod of a race seed and one of a normal seed, each with its seed file, opened on the local program with `--no-live`: of the race mod 0 maps, 0 changed actors and no boxes, and the note. Of the normal one 45 maps, 288 rows and 264 boxes. A race seed's file posted to `/api/settings` gives no seed text. Asked by a script, not seen in a browser.
-- The tests of the age order, the `live` field, the race mod and the race seed's text each fail with their own part of the code taken out.
+- The tests of the age order and the `live` field each fail with their own part of the code taken out.
 - The full tests were not run, by the user's decision: the branch doesn't change the game.
 
 ## Not tested
@@ -68,7 +67,7 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 
 ## Checked
 
-- `cargo test -p ootrr-map -p ootrr-mem`: 104 passed, 0 failed, 1 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
+- `cargo test -p ootrr-map -p ootrr-mem`: 103 passed, 0 failed, 1 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
 - Default output against nightly: <RERUN, WITH COMMIT>
 - Web against local: <RERUN, WITH COMMIT>
 - Tiles against the Python viewer it is ported from: <RERUN, WITH COMMIT>
