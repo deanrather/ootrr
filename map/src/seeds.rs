@@ -101,6 +101,14 @@ pub fn chosen(j: &Json) -> Res<Chosen> {
     Ok(Chosen { settings, seed: None, items: BM::new(), race: false, warnings: Vec::new() })
 }
 
+fn homes(p: &Prep) -> BM<&str, &str> {
+    p.w.locs.iter().filter_map(|l| Some((plain(&l.name), p.w.regions[l.region].dungeon.as_deref()?))).collect()
+}
+
+fn spot(d: &Data, homes: &BM<&str, &str>, k: &str) -> String {
+    d.cat.by_name(plain(k)).map(at).or_else(|| homes.get(plain(k)).map(|a| format!("{}|{a}", plain(k)))).unwrap_or_else(|| plain(k).to_string())
+}
+
 pub fn presets_json() -> Res<Json> {
     Ok(Json::Arr(presets::builtin()?.iter().map(|p| Json::obj().with("id", p.id.as_str().into()).with("name", p.name.as_str().into()).with("tip", p.tip.as_str().into())).collect()))
 }
@@ -149,7 +157,8 @@ impl Chosen {
         }
         let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
         let ctx: Ctx = Ctx { chus: p.p.chus, owned: p.p.start.owned.clone() };
-        let big = |k: &str, v: &str| d.item(unshown(v)).or_else(|| d.item(v)).is_some_and(|i| major(i, &d.cat.by_name(plain(k)).map(at).unwrap_or_else(|| plain(k).to_string()), &ctx));
+        let homes: BM<&str, &str> = homes(&p);
+        let big = |k: &str, v: &str| d.item(unshown(v)).or_else(|| d.item(v)).is_some_and(|i| major(i, &spot(d, &homes, k), &ctx));
         let majors: BS<&str> = self.items.iter().filter(|(k, v)| big(k, v)).map(|(k, _)| plain(k)).collect();
         Ok(Json::obj()
             .with("settings_string", self.settings.encode()?.into())
@@ -291,6 +300,22 @@ mod tests {
         assert!(none.len() + 100 < every.len());
         assert!(none.iter().all(|n| every.contains(n)));
         assert!(c.reach(&d, &["no such item"], &[]).is_err());
+    }
+
+    #[test]
+    fn a_pot_in_its_own_dungeon_holds_no_major_key() {
+        let d: Data = Data::load().unwrap();
+        let key: &str = "Small Key (Ganons Castle)";
+        let pot: &str = "Shadow Temple Whispering Walls Front Pot 1";
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_pots", ootrr_core::settings::Value::s("all")).unwrap();
+        let mut c: Chosen = pick(&format!("{{\"settings_string\":\"{}\"}}", s.finish().unwrap().encode().unwrap()));
+        c.items = BM::from([("Ganons Castle Forest Trial Pot 1".to_string(), key.to_string()), ("GC Medigoron Pot".to_string(), key.to_string())]);
+        assert_eq!(names(&c.json(&d).unwrap(), "major"), ["GC Medigoron Pot"]);
+        let p: Prep = c.prep(&d).unwrap();
+        let h: BM<&str, &str> = homes(&p);
+        assert_eq!(spot(&d, &h, pot), format!("{pot}|Shadow Temple"));
+        assert_eq!(spot(&d, &h, "GC Medigoron Pot"), "GC Medigoron Pot");
     }
 
     #[test]

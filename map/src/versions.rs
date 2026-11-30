@@ -6,11 +6,14 @@ use ootrr_core::json::Json;
 
 use crate::diff::{Docs, KINDS, hash_of};
 use crate::library::{Library, age};
-use crate::maps::Def;
+use crate::maps::{Def, vec3 as v3};
 use crate::mods::Mod;
 use crate::names::{Entry, RETIRED};
 use crate::need::Logic;
 use crate::search::{label_of, map_of};
+
+const PEOPLE: [&str; 1] = ["gift"];
+const SPOT: f64 = 0.5;
 
 #[derive(Default)]
 struct Check {
@@ -24,10 +27,12 @@ struct Seen {
     map: String,
     hashes: BM<String, String>,
     names: BM<String, usize>,
+    at: Vec<(String, String, [f64; 3])>,
 }
 
 struct Row {
     twin: Vec<String>,
+    same: Vec<(String, String)>,
     other: BS<String>,
     told: BS<String>,
     has: Vec<String>,
@@ -67,12 +72,29 @@ impl Check {
     }
 
     fn twin(&self, has: &Seen, not: &Seen) -> bool {
-        self.hashes.iter().filter_map(|h| has.hashes.get(h)).any(|n| !n.is_empty() && has.names.get(n) == Some(&1) && not.names.contains_key(n))
+        self.kinds.iter().any(|k| PEOPLE.contains(&k.as_str())) && self.hashes.iter().filter_map(|h| has.hashes.get(h)).any(|n| !n.is_empty() && has.names.get(n) == Some(&1) && not.names.contains_key(n))
+    }
+}
+
+fn near(a: &[f64; 3], b: &[f64; 3]) -> bool {
+    a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt() <= SPOT
+}
+
+impl Check {
+    fn same(&self, has: &Seen, not: &Seen, all: &BM<String, Check>, me: &str) -> BS<String> {
+        let mut out: BS<String> = BS::new();
+        for (_, n, p) in has.at.iter().filter(|a| self.hashes.contains(&a.0)) {
+            for (g, _, _) in not.at.iter().filter(|b| b.1 == *n && near(p, &b.2)) {
+                let own: Vec<String> = all.iter().filter(|(k, c)| k.as_str() != me && c.hashes.contains(g)).map(|(k, _)| k.clone()).collect();
+                out.extend(if own.is_empty() { vec![String::new()] } else { own });
+            }
+        }
+        out
     }
 }
 
 fn read(lib: &mut Library, d: &Def, m: Option<&Mod>) -> Res<Seen> {
-    let mut s: Seen = Seen { map: d.base.clone(), hashes: BM::new(), names: BM::new() };
+    let mut s: Seen = Seen { map: d.base.clone(), hashes: BM::new(), names: BM::new(), at: Vec::new() };
     let own: Docs = match m {
         Some(m) => m.docs(d, &mut lib.fs)?,
         None => [None, None],
@@ -86,6 +108,9 @@ fn read(lib: &mut Library, d: &Def, m: Option<&Mod>) -> Res<Seen> {
             let name: &str = a.get("Gyaml").and_then(Node::as_str).unwrap_or("");
             s.hashes.extend(hash_of(a).map(|h| (h.to_string(), name.to_string())));
             *s.names.entry(name.to_string()).or_default() += 1;
+            if let (Some(h), Some(p)) = (hash_of(a), v3(a.get("Translate"))) {
+                s.at.push((h.to_string(), name.to_string(), p));
+            }
         }
     }
     Ok(s)
@@ -133,10 +158,11 @@ pub fn all(lib: &mut Library, pick: Option<usize>, entries: &[Entry], logic: &Lo
             let side = |on: bool| at.iter().filter(|x| *x.1 == on).map(|x| x.0.to_string()).collect::<Vec<String>>();
             let other: BS<String> = seen.iter().filter(|s| !maps.contains(&s.map) && c.on(s)).map(|s| s.map.clone()).collect();
             let twin: Vec<String> = here.iter().filter(|s| !c.on(s) && here.iter().any(|h| c.on(h) && c.twin(h, s))).map(|s| s.map.clone()).collect();
-            rows.push(Row { twin, other, told: logic.told(n), has: side(true), not: side(false), name: n.clone() });
+            let same: BS<(String, String)> = here.iter().filter(|s| !c.on(s)).flat_map(|s| here.iter().filter(|h| c.on(h)).flat_map(|h| c.same(h, s, &checks, n)).map(|x| (s.map.clone(), x)).collect::<Vec<(String, String)>>()).collect();
+            rows.push(Row { twin, same: same.into_iter().collect(), other, told: logic.told(n), has: side(true), not: side(false), name: n.clone() });
         }
     }
-    rows.sort_by(|a, b| (!a.other.is_empty(), !a.told.is_empty(), !a.twin.is_empty(), &a.has, &a.name).cmp(&(!b.other.is_empty(), !b.told.is_empty(), !b.twin.is_empty(), &b.has, &b.name)));
+    rows.sort_by(|a, b| (!a.told.is_empty(), !a.twin.is_empty(), !a.other.is_empty(), &a.has, &a.name).cmp(&(!b.told.is_empty(), !b.twin.is_empty(), !b.other.is_empty(), &b.has, &b.name)));
     let out: Vec<Json> = rows
         .iter()
         .map(|r| {
@@ -148,6 +174,7 @@ pub fn all(lib: &mut Library, pick: Option<usize>, entries: &[Entry], logic: &Lo
                 .with("not", texts(&r.not))
                 .with("other", texts(&r.other))
                 .with("twin", texts(&r.twin))
+                .with("same", Json::Arr(r.same.iter().map(|(m, n)| Json::obj().with("map", m.as_str().into()).with("n", n.as_str().into())).collect()))
                 .with("told", texts(&r.told))
                 .with("l", Json::Arr(logic.paths(&r.name)))
         })
@@ -190,8 +217,27 @@ mod tests {
         }
 
         fn put(&self, side: &str, map: &str, actors: &[(&str, u64)]) {
+            let at: Vec<(&str, u64, Option<f32>)> = actors.iter().map(|(n, h)| (*n, *h, None)).collect();
+            self.lay(side, map, &at);
+        }
+
+        fn put_at(&self, side: &str, map: &str, actors: &[(&str, u64, f32)]) {
+            let at: Vec<(&str, u64, Option<f32>)> = actors.iter().map(|(n, h, x)| (*n, *h, Some(*x))).collect();
+            self.lay(side, map, &at);
+        }
+
+        fn lay(&self, side: &str, map: &str, actors: &[(&str, u64, Option<f32>)]) {
             for (k, part) in KINDS.into_iter().zip([actors, &[]]) {
-                let list: Vec<Node> = part.iter().map(|(n, h)| Node::Map(vec![("Gyaml".into(), Node::Str(n.to_string())), ("Hash".into(), Node::U64(*h))])).collect();
+                let list: Vec<Node> = part
+                    .iter()
+                    .map(|(n, h, x)| {
+                        let mut m: Vec<(String, Node)> = vec![("Gyaml".into(), Node::Str(n.to_string())), ("Hash".into(), Node::U64(*h))];
+                        if let Some(x) = x {
+                            m.push(("Translate".into(), Node::Arr(vec![Node::F32(*x), Node::F32(0.0), Node::F32(0.0)])));
+                        }
+                        Node::Map(m)
+                    })
+                    .collect();
                 let b: Byml = Byml { root: Node::Map(vec![("Actors".into(), Node::Arr(list))]), version: 7, big: false };
                 let at: PB = self.0.join(side).join(format!("Banc/Town/{map}_{k}.bcett.byml.zs"));
                 std::fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -332,9 +378,50 @@ mod tests {
         let g: Game = Game::new("twin");
         g.put("game", OLD, &[("Npc_King", 1), ("Obj_Pot", 2), ("Obj_Pot", 3), ("Npc_Cook", 5)]);
         g.put("game", NEW, &[("Npc_King", 4), ("Obj_Pot", 6)]);
-        let j: Json = g.ask(&[OLD, NEW], &[pot("cook", &[(5, OLD)]), pot("a king", &[(1, OLD)]), pot("pot", &[(2, OLD)])], None);
+        let gift = |n: &str, h: u64| Entry { kind: "gift".into(), ..pot(n, &[(h, OLD)]) };
+        let j: Json = g.ask(&[OLD, NEW], &[gift("cook", 5), gift("a king", 1), pot("pot", &[(2, OLD)])], None);
         let got: Vec<(String, Vec<String>)> = j.get("rows").and_then(Json::as_arr).unwrap().iter().map(|r| (r.get("n").and_then(Json::as_str).unwrap().to_string(), list(r, "twin"))).collect();
         assert_eq!(got, [("cook".to_string(), Vec::new()), ("pot".to_string(), Vec::new()), ("a king".to_string(), strs(&[NEW]))]);
+    }
+
+    #[test]
+    fn only_a_person_or_a_gift_has_a_namesake() {
+        let g: Game = Game::new("people");
+        g.put("game", OLD, &[("Npc_King", 1), ("Obj_Pot", 2), ("Obj_Grass", 3), ("Obj_Crate", 4), ("Obj_Rock", 5), ("Obj_Chest", 6)]);
+        g.put("game", NEW, &[("Npc_King", 11), ("Obj_Pot", 12), ("Obj_Grass", 13), ("Obj_Crate", 14), ("Obj_Rock", 15), ("Obj_Chest", 16)]);
+        let one = |n: &str, k: &str, h: u64| Entry { kind: k.into(), ..pot(n, &[(h, OLD)]) };
+        let e: [Entry; 6] = [one("king", "gift", 1), one("pot", "pot", 2), one("grass", "grass", 3), one("crate", "crate", 4), one("rock", "rock", 5), one("chest", "chest", 6)];
+        let j: Json = g.ask(&[OLD, NEW], &e, None);
+        let got: BM<String, Vec<String>> = j.get("rows").and_then(Json::as_arr).unwrap().iter().map(|r| (r.get("n").and_then(Json::as_str).unwrap().to_string(), list(r, "twin"))).collect();
+        let want: BM<String, Vec<String>> = ["king", "pot", "grass", "crate", "rock", "chest"].iter().map(|n| (n.to_string(), if *n == "king" { strs(&[NEW]) } else { Vec::new() })).collect();
+        assert_eq!(got, want);
+    }
+
+    fn same(j: &Json, n: &str) -> Vec<(String, String)> {
+        let r: &Json = j.get("rows").and_then(Json::as_arr).unwrap().iter().find(|r| r.get("n").and_then(Json::as_str) == Some(n)).unwrap_or_else(|| panic!("{n}"));
+        r.get("same").and_then(Json::as_arr).unwrap().iter().map(|s| (s.get("map").and_then(Json::as_str).unwrap().to_string(), s.get("n").and_then(Json::as_str).unwrap().to_string())).collect()
+    }
+
+    #[test]
+    fn the_check_at_the_same_spot_of_the_other_version_is_told() {
+        let g: Game = Game::new("spot");
+        g.put_at("game", OLD, &[("Obj_Pot", 1, 0.0), ("Obj_Pot", 2, 10.0), ("Obj_Grass", 3, 20.0), ("Obj_Pot", 7, 30.0), ("Obj_Pot", 8, 40.0)]);
+        g.put_at("game", NEW, &[("Obj_Pot", 4, 0.3), ("Obj_Pot", 5, 10.9), ("Obj_Grass", 6, 20.2), ("Obj_Rock", 9, 30.0), ("Obj_Pot", 10, 40.5)]);
+        let e: [Entry; 6] = [
+            pot("near", &[(1, OLD)]),
+            pot("far", &[(2, OLD)]),
+            Entry { kind: "grass".into(), ..pot("grass", &[(3, OLD)]) },
+            pot("other name", &[(7, OLD)]),
+            pot("edge", &[(8, OLD)]),
+            pot("after", &[(4, NEW)]),
+        ];
+        let j: Json = g.ask(&[OLD, NEW], &e, None);
+        assert_eq!(same(&j, "near"), [(NEW.to_string(), "after".to_string())]);
+        assert_eq!(same(&j, "far"), []);
+        assert_eq!(same(&j, "grass"), [(NEW.to_string(), String::new())]);
+        assert_eq!(same(&j, "other name"), []);
+        assert_eq!(same(&j, "edge"), [(NEW.to_string(), String::new())]);
+        assert_eq!(same(&j, "after"), [(OLD.to_string(), "near".to_string())]);
     }
 
     #[test]
@@ -380,6 +467,27 @@ mod tests {
         let order: Vec<&str> = j.get("rows").and_then(Json::as_arr).unwrap().iter().filter_map(|r| r.get("n").and_then(Json::as_str)).collect();
         let at = |n: &str| order.iter().position(|x| *x == n).unwrap();
         assert!(at("Kak Man on Roof") < at("Kak Anju Trade Pocket Cucco"));
+        let people: [&str; 6] = ["Kak Anju as Adult", "Kak Man on Roof", "Kak Anju Trade Pocket Cucco", "Kak Granny Buy Blue Potion", "Kak Granny Trade Odd Mushroom", "ZD Trade Prescription"];
+        for r in j.get("rows").and_then(Json::as_arr).unwrap() {
+            let n: &str = r.get("n").and_then(Json::as_str).unwrap();
+            assert_eq!(!list(r, "twin").is_empty(), people.contains(&n), "{n}");
+        }
+        let (old, new): (&str, &str) = ("KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative");
+        let (v, b): (&str, &str) = ("Kakariko Village Adult Remake Pot", "Kak Backyard Adult Remake Pot");
+        let mut pairs: Vec<(String, String)> = [(9, 4), (10, 3), (11, 2), (12, 1), (13, 8), (14, 7), (15, 5), (16, 6)].iter().map(|(o, n)| (format!("{v} {o}"), format!("{v} {n}"))).collect();
+        pairs.extend([(3, 1), (4, 2)].iter().map(|(o, n)| (format!("{b} {o}"), format!("{b} {n}"))));
+        for (o, n) in &pairs {
+            let (a, b): (Vec<(String, String)>, Vec<(String, String)>) = (same(&j, o), same(&j, n));
+            assert!(a.contains(&(new.to_string(), n.clone())) && a.iter().all(|x| x.0 == new), "{o} {a:?}");
+            assert!(b.contains(&(old.to_string(), o.clone())) && b.iter().all(|x| x.0 == old), "{n} {b:?}");
+        }
+        assert_eq!(same(&j, "Kak Adult Grass 1"), [(new.to_string(), String::new())]);
+        let top: BS<&str> = order.iter().take(21).copied().collect();
+        let mut want: BS<&str> = pairs.iter().flat_map(|(o, n)| [o.as_str(), n.as_str()]).collect();
+        want.insert("Kak Adult Grass 1");
+        assert_eq!(top, want);
+        let last: usize = (1..=5).map(|i| at(&format!("ZD Pot {i}"))).max().unwrap();
+        assert!(last >= 21 && people.iter().all(|p| last < at(p)));
         assert_eq!((count(&j, "groups"), count(&j, "unread"), count(&j, "odd")), (2, 0, 0));
     }
 
@@ -391,7 +499,7 @@ mod tests {
         };
         for r in j.get("rows").and_then(Json::as_arr).unwrap() {
             let rule: Vec<&str> = r.get("l").and_then(Json::as_arr).unwrap().iter().filter_map(|p| p.get("rule").and_then(Json::as_str)).collect();
-            println!("ROW {} | {} | {} | has {} | not {} | other {} | twin {} | told {} | {rule:?}", r.get("n").unwrap(), r.get("area").unwrap(), r.get("k").unwrap(), r.get("has").unwrap(), r.get("not").unwrap(), r.get("other").unwrap(), r.get("twin").unwrap(), r.get("told").unwrap());
+            println!("ROW {} | {} | {} | has {} | not {} | other {} | twin {} | told {} | same {} | {rule:?}", r.get("n").unwrap(), r.get("area").unwrap(), r.get("k").unwrap(), r.get("has").unwrap(), r.get("not").unwrap(), r.get("other").unwrap(), r.get("twin").unwrap(), r.get("told").unwrap(), r.get("same").unwrap());
         }
         for k in ["groups", "odd", "none", "checks", "unread"] {
             println!("{k}: {}", j.get(k).unwrap());

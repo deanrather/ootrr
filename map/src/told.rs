@@ -27,8 +27,10 @@ impl<'a> Walk<'a> {
     }
 
     fn value(&mut self, a: &Ast) {
-        if !matches!(a, Ast::Str(_)) {
-            self.rule(a);
+        match a {
+            Ast::Str(_) => {}
+            Ast::List(v) | Ast::Tuple(v) => v.iter().for_each(|x| self.value(x)),
+            _ => self.rule(a),
         }
     }
 
@@ -93,6 +95,10 @@ mod tests {
         assert_eq!(told("at('Kakariko Village', 'Gate Open')"), ["Gate Open"]);
         assert_eq!(told("here('Gate Open')"), ["Gate Open"]);
         assert!(told("has_hearts('Gate Open')").is_empty());
+        for r in ["age in ['child', 'adult']", "age in ('child', 'adult')", "has_hearts(['Gate Open', 'Round'])", "has_hearts(('Gate Open',))", "age == 'adult' and age in ['child']"] {
+            assert!(told(r).is_empty(), "{r} {:?}", told(r));
+        }
+        assert_eq!(told("age in ['child'] and 'Gate Open'"), ["Gate Open"]);
         assert_eq!(told("turns or Shadow_Medallion"), ["Round", "Shadow Medallion"]);
     }
 }

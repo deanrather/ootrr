@@ -137,10 +137,11 @@ const V = { mod: null, major: false };
 function versionRow(r, go) {
   const item = placedItem(r.n), box = el("div", { className: "version" }, go);
   box.append(para(`On ${r.has.join(", ")}. Not on ${r.not.join(", ")}.`));
-  box.append(para(r.other.length ? `Also on ${r.other.join(", ")}` : "On no other map", "soft"));
+  box.append(para(r.other.length ? `Also on ${r.other.join(", ")}. That only helps if that map can be reached at the same point.` : "On no other map", "soft"));
   if (item) box.append(para(`This seed put ${item} there${P.major.has(r.n) ? ", a major item" : ""}`, "warn"));
   else if (P.seed && !P.seedChecks.has(r.n)) box.append(para("Not a check with these settings", "soft"));
   if (r.twin.length) box.append(para(`An actor of the same name is on ${r.twin.join(", ")}. No data row gives it this check, so whether it is the same one isn't known.`, "soft"));
+  for (const s of r.same) box.append(para(s.n ? `On ${s.map}, an actor of the same name stands at the same spot (within 0.5), and it is the check ${s.n}.` : `On ${s.map}, an unnamed actor of the same name stands at the same spot: no check names it.`, "soft"));
   if (r.told.length) box.append(para(`Its rule names ${r.told.join(", ")}`, "soft"));
   box.append(r.l.length ? el("details", {}, el("summary", { textContent: `Rule: ${r.l.map(p => p.rule).join(" / ")}` }), ...r.l.map((p, k) => pathBox(p, k, r.l.length))) : para("No logic for this location.", "odd"));
   return box;
@@ -168,7 +169,7 @@ async function showVersions() {
   const only = check("vmajor", "only checks this seed put a major item on", placed && V.major, v => { V.major = v; list(); });
   box.replaceChildren(close, pick,
     para("Maps of one folder and one age are versions of each other. A check is listed when the placement files put it in some of them and not in all. What loads each version and what hides or removes an actor as the story goes on isn't read, so being listed isn't proof that a check can be missed, and not being listed isn't proof that it can't."),
-    para("First come the checks that no other map has and whose rule, with its helpers, names no event and no medallion, and of those the ones without an actor of the same name in the version that lacks it. A name in the rule needn't be what brings the version. What the area needs isn't looked at.", "soft"),
+    para("First come the checks whose rule, with its helpers, names no event and no medallion. Of those, first the ones with no person or gift of the same name in the version that lacks them, then the ones that another map has too. Another map having a check is safe only if that map can be reached at the same point, which isn't looked at. A name in the rule needn't be what brings the version. What the area needs isn't looked at.", "soft"),
     ...(placed ? [only] : [para(P.seed && P.seed.race ? "A race seed: its items aren't shown" : "No seed with placed items is loaded.", "soft")]),
     out, para(`${j.none} of ${j.checks} checks have no actor on any map that was read, and aren't judged.`, "soft"),
     ...j.groups.map(g => para(`${g.read ? "Judged" : "Not judged, a map of it can't be read"}: ${g.maps.join(", ")}`, g.read ? "soft" : "warn")),
