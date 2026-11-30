@@ -421,15 +421,15 @@ pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<
     made_as(rf, have, seed, share, Mode::Ground)
 }
 
-pub fn need_floor(root: &std::path::Path, mode: Mode) -> Res<()> {
-    if mode.any_kind() && !ground::DIRS.iter().all(|d| root.join(d).is_dir()) {
+pub fn need_floor(rf: &Romfs, mode: Mode) -> Res<()> {
+    if mode.any_kind() && !ground::DIRS.iter().map(|d| rf.has_dir(d)).collect::<Res<Vec<bool>>>()?.iter().all(|b| *b) {
         return Err(Error::Msg(format!("the enemy randomizer's Any kind needs the navmesh files: {} is missing from the game files", ground::DIRS.join(" or "))));
     }
     Ok(())
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
-    need_floor(&rf.root, mode)?;
+    need_floor(rf, mode)?;
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
@@ -553,10 +553,11 @@ mod tests {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_need_floor_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join(ground::NAV_DIR)).unwrap();
-        let half: Res<()> = need_floor(&d, Mode::Any);
-        let ground_ok: Res<()> = need_floor(&d, Mode::Ground);
+        let rf: Romfs = Romfs::bare(&d);
+        let half: Res<()> = need_floor(&rf, Mode::Any);
+        let ground_ok: Res<()> = need_floor(&rf, Mode::Ground);
         std::fs::create_dir_all(d.join(ground::STITCHED_DIR)).unwrap();
-        let full: Res<()> = need_floor(&d, Mode::Any);
+        let full: Res<()> = need_floor(&rf, Mode::Any);
         let _ = std::fs::remove_dir_all(&d);
         assert!(half.unwrap_err().to_string().contains("navmesh"));
         assert!(ground_ok.is_ok() && full.is_ok());

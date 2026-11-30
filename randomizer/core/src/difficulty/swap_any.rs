@@ -566,7 +566,7 @@ mod tests {
             assert!(hot.iter().any(|h| h.as_str() == m), "{m} has lava");
         }
         assert!(!hot.iter().any(|h| h.starts_with("ForestTemple") || h.starts_with("HyruleField")), "{hot:?}");
-        assert!(TUNIC_MAPS.iter().all(|m| rf.root.join("Banc").join(m).is_dir()));
+        assert!(TUNIC_MAPS.iter().all(|m| rf.has_dir(&format!("Banc/{m}")).unwrap()));
         let mut total: usize = 0;
         let mut crossed: usize = 0;
         let mut to: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -589,7 +589,7 @@ mod tests {
                     assert!(!s.shut(p, &g), "seed {seed}: {map} {} {:x} in a locked or counted room became {}", w.from, w.hash, w.to);
                     assert!(swap::free(p, &sc.seen) && !g.barred(p) && !swap::SOURCES.contains(&w.from.as_str()));
                     let (kf, kt): (&Kind, &Kind) = (swap::class(&w.from).unwrap(), swap::class(&w.to).unwrap());
-                    assert!(rf.root.join(format!("Pack/Actor/{}.pack.zs", kt.gyaml)).is_file(), "{} has no pack", kt.gyaml);
+                    assert!(rf.has(&format!("Pack/Actor/{}.pack.zs", kt.gyaml)).unwrap(), "{} has no pack", kt.gyaml);
                     assert!(swap::fits(&map, kt, &g), "{} does not fit {map}", kt.gyaml);
                     assert!(!matches!(kt.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(!matches!(kf.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);

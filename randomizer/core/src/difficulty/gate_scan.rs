@@ -157,7 +157,7 @@ pub fn short(logic: &str) -> String {
 pub fn nodes(rf: &Romfs, logic: &str) -> Res<Map<String, String>> {
     let rel: String = format!("{LOGIC_DIR}/{}b", base(logic));
     let mut out: Map<String, String> = Map::new();
-    if !base(logic).ends_with(".ain") || !rf.root.join(LOGIC_DIR).join(format!("{}b", base(logic))).is_file() {
+    if !base(logic).ends_with(".ain") || !rf.has(&rel)? {
         return Ok(out);
     }
     let a: Ainb = Ainb::parse(&rf.read(&rel)?)?;
@@ -320,7 +320,7 @@ mod tests {
             for f in &g.foes {
                 for o in &f.options {
                     assert!(gate_kills::pool().contains(&o.as_str()) && !g.boss && !swap::NO_TARGET.contains(&o.as_str()), "{} {o}", g.id);
-                    assert!(rf.root.join("Pack/Actor").join(format!("{o}.pack.zs")).is_file(), "{o}");
+                    assert!(rf.has(&format!("Pack/Actor/{o}.pack.zs")).unwrap(), "{o}");
                 }
             }
         }

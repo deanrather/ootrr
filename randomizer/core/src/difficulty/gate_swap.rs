@@ -193,7 +193,7 @@ mod tests {
                     let lift: f32 = horde::lift_of(&gate_scan::target(&c.to).unwrap(), room(y).is_some());
                     let under: Option<(f32, u32)> = floors[&c.map].as_ref().and_then(|g| g.floor_near(q[0], q[1] - lift, q[2], 0.05, 0.05));
                     assert!(under.is_some(), "{c:?} has no floor under it at {q:?}");
-                    assert!(rf.root.join("Pack/Actor").join(format!("{}.pack.zs", c.to)).is_file());
+                    assert!(rf.has(&format!("Pack/Actor/{}.pack.zs", c.to)).unwrap());
                     found += 1;
                     seen.insert(c.gate.clone());
                 }
