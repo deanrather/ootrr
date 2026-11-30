@@ -12,7 +12,7 @@ use crate::mods;
 use crate::names::Names;
 use crate::opts::Opts;
 use crate::target::{self, Found, Target};
-use crate::{ask, spots};
+use crate::{ask, show, spots};
 
 const CHOICES: usize = 40;
 
@@ -118,6 +118,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "spot" => spots::spot(&mut s, o),
         "judge" => spots::all(&mut s, o),
         "audit" => audit::run(&mut s, o),
+        "show" => show::run(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

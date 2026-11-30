@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::error::Res;
+use ootrr_core::flow_sim::db::Db;
 use ootrr_core::json::{Json, parse};
 use ootrr_core::spoiler::shown;
 
@@ -19,9 +20,13 @@ use crate::search::label_of;
 use crate::seeds::{self, Chosen};
 use crate::seek::Scene;
 use crate::target::{self, Placed, Target, vec};
-use crate::versions::{Check, Groups, Seen, checks, groups, near};
+use crate::version_flag as vf;
+use crate::versions::{Check, Groups, Seen, checks, groups, near, only_some};
 
 const ENTRANCES: &str = include_str!("../../data/entrances.json");
+pub const ONE_VERSION: &str = "only_in_one_version";
+pub const NO_FLAG_IN_RULE: &str = "rule_names_no_version_flag";
+pub const PAIR_OF: &str = "pair_of ";
 const SAME: f64 = 0.15;
 const SUPPORTED: f64 = 0.8;
 const TRACKER: &str = "tracker_targets.json";
@@ -52,6 +57,7 @@ pub struct Ctx<'a> {
     pub groups: Groups,
     pub book: BM<String, Mapped>,
     pub items: Option<BM<String, String>>,
+    pub versions: BM<String, Json>,
 }
 
 pub struct Geo {
@@ -202,8 +208,26 @@ pub fn geo(sc: &Scene, t: &Target) -> Geo {
     Geo { facts: list, patch, id }
 }
 
+pub fn risk(c: &Ctx, map: &str, label: &str, rule: &Json, pairs: &[Json]) -> Vec<String> {
+    let all: Vec<&String> = mates(c, map);
+    let here: Vec<&Seen> = all.iter().filter_map(|g| c.book.get(g.as_str())).map(|m| &m.seen).collect();
+    let one: bool = all.len() > 1 && here.len() == all.len() && c.checks.get(label).is_some_and(|k| only_some(k, &here));
+    let mut out: BS<String> = BS::new();
+    if one {
+        out.insert(ONE_VERSION.to_string());
+        let flag: Option<&str> = c.versions.get(map).and_then(|v| v.get("name")).and_then(Json::as_str);
+        let named: bool = flag.is_some_and(|f| rule.as_arr().unwrap_or(&[]).iter().filter_map(Json::as_str).any(|r| r.contains(f)));
+        if flag.is_some() && !named {
+            out.insert(NO_FLAG_IN_RULE.to_string());
+        }
+    }
+    out.extend(pairs.iter().filter_map(|p| p.get("with").and_then(Json::as_str)).map(|w| format!("{PAIR_OF}{w}")));
+    out.into_iter().collect()
+}
+
 pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<String>, g: &Geo, ents: &[Ent]) -> Json {
     let t: &Target = &p.target;
+    let rule: Json = rules(c, label);
     let mut j: Json = Json::obj()
         .with("check", label.into())
         .with("kind", kind_of(kinds))
@@ -212,7 +236,7 @@ pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<S
         .with("actor", t.actor.as_str().into())
         .with("at", vec(t.at))
         .with("from", p.from.as_str().into())
-        .with("rule", rules(c, label))
+        .with("rule", rule.clone())
         .with("stands", unstood(&t.actor, kinds).is_none().into())
         .with("stands_why", unstood(&t.actor, kinds).map(Json::from).unwrap_or(Json::Null));
     if let Some(i) = item(c, p, label) {
@@ -225,19 +249,29 @@ pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<S
     let moves: bool = g.facts.iter().any(|(k, f)| *k == "floor" && f.get("is").and_then(Json::as_arr).is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|x| x.contains("moves")))));
     let notes: Vec<&str> = if moves { vec!["its floor moves or is switched"] } else { Vec::new() };
     let there: Json = exists(c, map, t, label);
+    let pairs: Vec<Json> = same_spot(c, map, m, t, label);
+    let risks: Vec<String> = risk(c, map, label, &rule, &pairs);
+    if let Some(v) = c.versions.get(map) {
+        j.put("version_flag", v.clone());
+    }
     j.with("patch", g.patch.clone())
         .with("entrances_on_patch", Json::Arr(on))
-        .with("same_spot", Json::Arr(same_spot(c, map, m, t, label)))
+        .with("risk", Json::strs(risks.iter().map(String::as_str)))
+        .with("same_spot", Json::Arr(pairs))
         .with("maps", there.get("maps").cloned().unwrap_or(Json::Null))
         .with("exists", there)
         .with("notes", Json::strs(notes))
 }
 
-pub fn rows(c: &Ctx, map: &str, m: &Mapped, geo: &dyn Fn(&Target) -> Geo, ents: &[Ent]) -> Vec<Json> {
+pub fn rows_of(c: &Ctx, map: &str, m: &Mapped, geo: &dyn Fn(&Target) -> Geo, ents: &[Ent], only: Option<&str>) -> Vec<Json> {
     let mut out: Vec<Json> = Vec::new();
     for p in m.labeled.iter().map(|i| &m.placed[*i]) {
+        let names: BM<String, BS<String>> = labelled(c.names, p).into_iter().filter(|(l, _)| only.is_none_or(|o| o == l)).collect();
+        if names.is_empty() {
+            continue;
+        }
         let g: Geo = geo(&p.target);
-        for (label, kinds) in labelled(c.names, p) {
+        for (label, kinds) in names {
             out.push(row(c, map, m, p, &label, &kinds, &g, ents));
         }
     }
@@ -383,12 +417,46 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
         None => None,
     };
     let chosen: Option<Chosen> = seed(o)?;
-    let ents: BM<String, String> = entrances()?;
     let Shelf { lib, names } = s;
     let names: &Names = names;
+    let Collected { c, rows: mut all, maps, flags, list } = collect(lib, names, one.map(|m| vec![m]), &chosen, None, times)?;
+    if o.all {
+        let seen: BS<String> = all.iter().filter_map(|r| r.get("check").and_then(Json::as_str)).map(str::to_string).collect();
+        all.extend(unplaced(&c, &seen));
+    }
+    all.sort_by(order);
+    let read: usize = maps.iter().filter(|m| m.get("read").and_then(Json::as_bool) == Some(true)).count();
+    let bad: usize = maps.len() - read;
+    let code: u8 = if bad > 0 || unread_rows(&all) { 3 } else { 0 };
+    let seed_json: Json = match &chosen {
+        Some(x) => Json::obj().with("seed", x.seed.as_deref().map(Json::from).unwrap_or(Json::Null)).with("race", x.race.into()).with("items", Json::Int(x.items.len() as i64)),
+        None => Json::Null,
+    };
+    let out: Json = Json::obj()
+        .with("from", (if o.mods.is_empty() { "game" } else { "game, with the actor files of the mods given" }).into())
+        .with("seed", seed_json)
+        .with("never_judged", Json::strs(NEVER))
+        .with("game_data_list", list)
+        .with("version_flags", flags)
+        .with("sums", sums(&all, &c, o.all, bad, read))
+        .with("maps", Json::Arr(maps))
+        .with("rows", Json::Arr(all));
+    said_code(out, code)
+}
+
+pub struct Collected<'a> {
+    pub c: Ctx<'a>,
+    pub rows: Vec<Json>,
+    pub maps: Vec<Json>,
+    pub flags: Json,
+    pub list: Json,
+}
+
+pub fn collect<'a>(lib: &mut Library, names: &'a Names, one: Option<Vec<String>>, chosen: &Option<Chosen>, only: Option<&str>, times: &mut Vec<(String, f64)>) -> Ask<Collected<'a>> {
+    let ents: BM<String, String> = entrances()?;
     let defs: Vec<Def> = lib.defs.iter().filter(|d| !d.variant).cloned().collect();
     let want: Vec<String> = match one {
-        Some(m) => vec![m],
+        Some(m) => m,
         None => defs.iter().map(|d| d.base.clone()).collect(),
     };
     let loaded: std::time::Instant = std::time::Instant::now();
@@ -407,7 +475,11 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
         }
     }
     times.push(("(actors of every map)".to_string(), loaded.elapsed().as_secs_f64()));
-    let c: Ctx = Ctx { names, checks: checks(&names.entries, &names.logic), groups: groups(&defs), book, items: items(&chosen) };
+    let grouped: Groups = groups(&defs);
+    let (got, list_info): (Res<Db>, Json) = vf::load(&mut lib.fs);
+    let list: Option<Db> = got.ok();
+    let (versions, flags): (BM<String, Json>, Json) = vf::of_groups(&grouped, &vf::doors()?, list.as_ref());
+    let c: Ctx = Ctx { names, checks: checks(&names.entries, &names.logic), groups: grouped, book, items: items(chosen), versions };
     let mut all: Vec<Json> = Vec::new();
     let mut maps: Vec<Json> = Vec::new();
     for map in &want {
@@ -434,7 +506,7 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
             Ok(l) => geo(&Scene { solid: &l.solid, nav: l.nav.as_ref(), things: &things, play: None }, t),
             Err(why) => Geo { facts: facts::lost(&format!("the map's collision can't be opened: {why}")).into_iter().chain([("on_mesh", facts::fact(NOT_READ, why))]).collect(), patch: Json::Null, id: None },
         };
-        let got: Vec<Json> = rows(&c, map, m, &read, &here);
+        let got: Vec<Json> = rows_of(&c, map, m, &read, &here, only);
         let mut notes: Vec<String> = land.as_ref().map(|l| l.notes.clone()).unwrap_or_default();
         notes.dedup();
         let more: usize = notes.len().saturating_sub(10);
@@ -443,26 +515,7 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
         all.extend(got);
         times.push((map.clone(), began.elapsed().as_secs_f64()));
     }
-    if o.all {
-        let seen: BS<String> = all.iter().filter_map(|r| r.get("check").and_then(Json::as_str)).map(str::to_string).collect();
-        all.extend(unplaced(&c, &seen));
-    }
-    all.sort_by(order);
-    let read: usize = maps.iter().filter(|m| m.get("read").and_then(Json::as_bool) == Some(true)).count();
-    let bad: usize = maps.len() - read;
-    let code: u8 = if bad > 0 || unread_rows(&all) { 3 } else { 0 };
-    let seed_json: Json = match &chosen {
-        Some(x) => Json::obj().with("seed", x.seed.as_deref().map(Json::from).unwrap_or(Json::Null)).with("race", x.race.into()).with("items", Json::Int(x.items.len() as i64)),
-        None => Json::Null,
-    };
-    let out: Json = Json::obj()
-        .with("from", (if o.mods.is_empty() { "game" } else { "game, with the actor files of the mods given" }).into())
-        .with("seed", seed_json)
-        .with("never_judged", Json::strs(NEVER))
-        .with("sums", sums(&all, &c, o.all, bad, read))
-        .with("maps", Json::Arr(maps))
-        .with("rows", Json::Arr(all));
-    said_code(out, code)
+    Ok(Collected { c, rows: all, maps, flags, list: list_info })
 }
 
 #[cfg(test)]
@@ -519,7 +572,7 @@ mod tests {
         book.insert("Fake_Adult_Alternative".to_string(), other);
         let mut groups: Groups = Groups::new();
         groups.insert(("Fake".to_string(), "adult"), vec!["Fake_Adult".to_string(), "Fake_Adult_Alternative".to_string()]);
-        Ctx { names, checks: checks(&names.entries, &names.logic), groups, book, items }
+        Ctx { names, checks: checks(&names.entries, &names.logic), groups, book, items, versions: BM::new() }
     }
 
     #[test]
@@ -557,7 +610,7 @@ mod tests {
         let c: Ctx = world(&names, &e, None);
         let m: &Mapped = &c.book["Fake_Adult"];
         let geo = |_: &Target| Geo { facts: vec![("floor", facts::fact(YES, "x"))], patch: Json::Null, id: None };
-        let got: Vec<Json> = rows(&c, "Fake_Adult", m, &geo, &[]);
+        let got: Vec<Json> = rows_of(&c, "Fake_Adult", m, &geo, &[], None);
         let who: Vec<(&str, &str)> = got.iter().map(|r| (g(r, "check"), g(r, "hash"))).collect();
         assert_eq!(who, vec![("Fake Pot One", "1"), ("Fake Pot Three", "1"), ("Fake Pot Two", "2"), ("Fake Pot Far", "3"), ("Fake Data Pot", "11"), ("Fake Tracker Name", "11")]);
         let one: &Json = &got[0];
@@ -572,12 +625,12 @@ mod tests {
         let c: Ctx = world(&names, &e, Some(items));
         let m: &Mapped = &c.book["Fake_Adult"];
         let geo = |_: &Target| Geo { facts: Vec::new(), patch: Json::Null, id: None };
-        let got: Vec<Json> = rows(&c, "Fake_Adult", m, &geo, &[]);
+        let got: Vec<Json> = rows_of(&c, "Fake_Adult", m, &geo, &[], None);
         let item = |k: &str| got.iter().find(|r| g(r, "check") == k).and_then(|r| r.get("item").cloned());
         assert_eq!(item("Fake Pot One"), Some(Json::from("Bombs")));
         assert_eq!(item("Fake Pot Two"), Some(Json::Null));
         let none: Ctx = world(&names, &e, None);
-        assert!(rows(&none, "Fake_Adult", &none.book["Fake_Adult"], &geo, &[]).iter().all(|r| r.get("item").is_none()));
+        assert!(rows_of(&none, "Fake_Adult", &none.book["Fake_Adult"], &geo, &[], None).iter().all(|r| r.get("item").is_none()));
     }
 
     #[test]
@@ -704,6 +757,145 @@ mod tests {
         }
         let want: BS<(String, String)> = [(1, 3), (2, 4), (5, 6)].iter().map(|(a, b)| (format!("Spirit Temple Lobby Remake Pot {a}"), format!("Spirit Temple Lobby Remake Pot {b}"))).collect();
         assert_eq!(got, want);
+    }
+
+    fn risks(r: &Json) -> Vec<&str> {
+        r.get("risk").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect()
+    }
+
+    #[test]
+    fn a_check_of_one_version_is_flagged_and_a_rule_that_names_the_flag_clears_the_second_fact() {
+        let (names, e) = made_up();
+        let mut c: Ctx = world(&names, &e, None);
+        let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
+        c.checks = [("Only".to_string(), some(&["1"])), ("Both".to_string(), some(&["1", "9"]))].into_iter().collect();
+        let none: Json = Json::Arr(Vec::new());
+        let pair: Json = Json::obj().with("with", "Other".into());
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[]), [ONE_VERSION]);
+        assert_eq!(risk(&c, "Fake_Adult", "Both", &none, &[]), Vec::<String>::new());
+        assert_eq!(risk(&c, "Fake_Adult", "Both", &none, &[pair.clone()]), ["pair_of Other"]);
+        assert_eq!(risk(&c, "Nowhere", "Only", &none, &[]), Vec::<String>::new());
+        c.versions.insert("Fake_Adult".to_string(), Json::obj().with("name", "Flag_X".into()));
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[pair]), [ONE_VERSION, "pair_of Other", NO_FLAG_IN_RULE]);
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &Json::strs(["is_adult"]), &[]), [ONE_VERSION, NO_FLAG_IN_RULE]);
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &Json::strs(["is_adult and Flag_X"]), &[]), [ONE_VERSION]);
+        assert_eq!(risk(&c, "Fake_Adult", "Both", &Json::strs(["is_adult"]), &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn kakariko_s_twenty_pots_and_its_grass_carry_the_risk_facts_and_a_chest_in_midos_house_none() {
+        let Some(old) = said_for("audit KakarikoVillage_Adult") else {
+            return;
+        };
+        let Some(new) = said_for("audit KakarikoVillage_Adult_Alternative") else {
+            return;
+        };
+        let v = |r: &Json, k: &str| r.get("version_flag").and_then(|f| f.get(k)).and_then(Json::as_str).unwrap_or("").to_string();
+        let mut pots: usize = 0;
+        for (s, when, list) in [(&old, "absent", [("Kakariko Village Adult Remake Pot", 9..17), ("Kak Backyard Adult Remake Pot", 3..5)]), (&new, "present", [("Kakariko Village Adult Remake Pot", 1..9), ("Kak Backyard Adult Remake Pot", 1..3)])] {
+            for (n, range) in list {
+                for i in range {
+                    let r: &Json = row_of(s, &format!("{n} {i}"));
+                    let k: Vec<&str> = risks(r);
+                    assert!(k.contains(&ONE_VERSION) && k.contains(&NO_FLAG_IN_RULE) && k.iter().any(|x| x.starts_with(PAIR_OF)), "{n} {i} {k:?}");
+                    assert_eq!((v(r, "name"), v(r, "when")), ("Sequence_IsAlternative_KakarikoAdult".to_string(), when.to_string()));
+                    pots += 1;
+                }
+            }
+        }
+        assert_eq!(pots, 20);
+        let grass: Vec<&str> = risks(row_of(&old, "Kak Adult Grass 1"));
+        assert!(grass.contains(&ONE_VERSION) && grass.contains(&NO_FLAG_IN_RULE), "{grass:?}");
+        assert_eq!(v(row_of(&old, "Kak Adult Grass 1"), "formula"), "NOT Sequence_IsChildhood AND SageOfShadow_Kakariko_Burning");
+        let zd: Option<Said> = said_for("audit ZoraDomain_Adult_Alternative");
+        if let Some(z) = zd {
+            let r: &Json = row_of(&z, "ZD Pot 1");
+            assert_eq!((v(r, "name"), v(r, "when"), v(r, "formula")), ("Sequence_IsAlternative_ZoraDomainAdult".to_string(), "present".to_string(), "NOT Sequence_IsChildhood AND SageOfWater_IsCompleted_Exp".to_string()));
+        }
+        let Some(kf) = said_for("audit KokiriForest_Child") else {
+            return;
+        };
+        for c in ["KF Midos Top Left Chest", "KF Midos Bottom Right Chest"] {
+            assert!(risks(row_of(&kf, c)).is_empty(), "{c}");
+            assert!(row_of(&kf, c).get("version_flag").is_none());
+        }
+    }
+
+    fn disagree(r: &Json) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (k, bad) in [("floor", NO), ("buried", YES), ("outside", YES), ("walled_in", YES), ("nearest", NO), ("on_mesh", NO)] {
+            if answer(r, k) == bad {
+                out.push(format!("{k} {bad}"));
+            }
+        }
+        if r.get("nearest").and_then(|n| n.get("clear")).and_then(Json::as_bool) == Some(false) {
+            out.push("nearest clear false".to_string());
+        }
+        out
+    }
+
+    fn unread(r: &Json) -> Vec<&'static str> {
+        FACTS.iter().copied().filter(|k| answer(r, k) == NOT_READ).collect()
+    }
+
+    #[test]
+    fn the_known_answers_are_read_and_the_false_alarms_are_printed_and_a_pair_not_flagged_fails() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let known: Json = parse(include_str!("../known.json")).unwrap();
+        let list: &[Json] = known.get("entries").and_then(Json::as_arr).unwrap();
+        let mut said: BM<String, Said> = BM::new();
+        let (mut good, mut alarms, mut flagged, mut caught): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        let mut missed: Vec<String> = Vec::new();
+        for e in list {
+            let (kind, map, check): (&str, &str, &str) = (g(e, "kind"), g(e, "map"), g(e, "check"));
+            if !said.contains_key(map) {
+                said.insert(map.to_string(), said_for(&format!("audit {map}")).unwrap());
+            }
+            let hash: &str = g(e, "hash");
+            let r: Option<&Json> = all_rows(&said[map]).iter().find(|r| g(r, "check") == check && (hash.is_empty() || g(r, "hash") == hash));
+            let Some(r) = r else {
+                missed.push(format!("NO ROW {map} {check}"));
+                continue;
+            };
+            let bad: Vec<String> = disagree(r);
+            let risk: Vec<&str> = risks(r);
+            match kind {
+                "stands" => {
+                    good += 1;
+                    alarms += usize::from(!bad.is_empty());
+                    println!("KNOWN stands | {map} | {check} | disagrees {bad:?} | not_read {:?}", unread(r));
+                }
+                "flagged" => {
+                    flagged += 1;
+                    caught += usize::from(!bad.is_empty() || !risk.is_empty());
+                    println!("KNOWN flagged | {map} | {check} | disagrees {bad:?} | risk {risk:?}");
+                }
+                _ => {
+                    let want: String = format!("{PAIR_OF}{}", g(e, "with"));
+                    let ok: bool = risk.contains(&want.as_str());
+                    println!("KNOWN pair | {map} | {check} | {} | {}", g(e, "with"), if ok { "flagged" } else { "NOT FLAGGED" });
+                    if !ok {
+                        missed.push(format!("{map} | {check} | {want}"));
+                    }
+                }
+            }
+        }
+        println!("KNOWN false alarms {alarms} of {good} known-good checks, {:.0} per 100; flagged cases caught {caught} of {flagged}", alarms as f64 * 100.0 / good.max(1) as f64);
+        assert!(good >= 5 && flagged >= 5, "{good} {flagged}");
+        assert!(missed.is_empty(), "{missed:?}");
+    }
+
+    #[test]
+    fn the_spirit_temple_lobby_pots_are_pairs_in_the_risk_list() {
+        let Some(s) = said_for("audit SpiritTemple") else {
+            return;
+        };
+        for i in 1..=6 {
+            let k: Vec<&str> = risks(row_of(&s, &format!("Spirit Temple Lobby Remake Pot {i}")));
+            assert!(k.iter().any(|x| x.starts_with(PAIR_OF) && x.contains("Lobby Remake Pot")), "{i} {k:?}");
+        }
     }
 
     #[test]

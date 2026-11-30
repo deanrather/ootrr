@@ -88,6 +88,11 @@ impl Check {
     }
 }
 
+pub fn only_some(c: &Check, here: &[&Seen]) -> bool {
+    let at: Vec<bool> = here.iter().map(|s| c.on(s)).collect();
+    at.iter().any(|x| *x) && !at.iter().all(|x| *x)
+}
+
 pub fn near(a: &[f64; 3], b: &[f64; 3]) -> bool {
     a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt() <= SPOT
 }
@@ -164,7 +169,7 @@ pub fn all(lib: &mut Library, pick: Option<usize>, entries: &[Entry], logic: &Lo
                 continue;
             }
             odd.extend(at.iter().filter(|(k, on)| !c.files.is_empty() && **on != c.files.contains(**k)).map(|(k, on)| apart((n, k, !on))));
-            if at.values().all(|x| *x) {
+            if !only_some(c, &here) {
                 continue;
             }
             let side = |on: bool| at.iter().filter(|x| *x.1 == on).map(|x| x.0.to_string()).collect::<Vec<String>>();

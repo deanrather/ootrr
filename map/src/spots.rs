@@ -7,6 +7,7 @@ use crate::ask::{every, round};
 use crate::boxes;
 use crate::cli::{Ask, No, Said, Shelf, choice, said};
 use crate::land::Land;
+use crate::library::Library;
 use crate::mat::{V3, len, sub};
 use crate::opts::Opts;
 use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK, Place, Span, judge, open_way};
@@ -71,7 +72,7 @@ fn nav(p: &Place) -> Json {
     p.nav.map(Json::from).unwrap_or(Json::Null)
 }
 
-fn place_json(p: &Place, f: V3) -> Json {
+pub fn place_json(p: &Place, f: V3) -> Json {
     let mut j: Json = Json::obj().with("at", vec(p.at)).with("facing", vec(f)).with("yaw", Json::Num(yaw(f))).with("slope", Json::Num(round(p.slope))).with("navmesh", nav(p)).with("patch", Json::Num(p.patch.round()));
     if p.of != 0 {
         j.put("on", p.of.to_string().into());
@@ -82,7 +83,7 @@ fn place_json(p: &Place, f: V3) -> Json {
     j
 }
 
-fn stand_json(s: &Stand, t: &Target) -> Json {
+pub fn stand_json(s: &Stand, t: &Target) -> Json {
     place_json(&s.place, s.facing).with("from_target", Json::Num(s.dist)).with("sees_it", s.clear.into()).with("target", t.json())
 }
 
@@ -154,6 +155,25 @@ fn map_for(s: &mut Shelf, text: &str) -> Ask<(String, String)> {
     }
 }
 
+pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Target) -> Ask<(Result<Stand, String>, Land)> {
+    let mut land: Land = Land::of(lib, map)?;
+    land.solid.open = o.open;
+    land.near(lib, t.at[0], t.at[2]);
+    let play: Play = Play::of(land.nav.as_ref(), all);
+    let mut got: Result<Stand, String> = stand(&within(&land, all, &play), &o.link(), t, o, None);
+    if let Err(e) = &got
+        && !o.open
+    {
+        let mut free: Land = Land::of(lib, map)?;
+        free.solid.open = true;
+        free.near(lib, t.at[0], t.at[2]);
+        if stand(&within(&free, all, &play), &o.link(), t, o, None).is_ok() {
+            got = Err(format!("{e}; it fits once what moves or is switched is out of the way (--open)"));
+        }
+    }
+    Ok((got, land))
+}
+
 pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let text: String = o.tail(0);
     let (map, name): (String, String) = match &o.map {
@@ -162,20 +182,7 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     };
     let all: Vec<Target> = s.things(&map)?;
     let t: &Target = &all[s.one(&all, &map, &name)?];
-    let mut land: Land = land(s, o, &map)?;
-    land.near(&mut s.lib, t.at[0], t.at[2]);
-    let play: Play = Play::of(land.nav.as_ref(), &all);
-    let mut got: Result<Stand, String> = stand(&within(&land, &all, &play), &o.link(), t, o, None);
-    if let Err(e) = &got
-        && !o.open
-    {
-        let mut free: Land = Land::of(&mut s.lib, &map)?;
-        free.solid.open = true;
-        free.near(&mut s.lib, t.at[0], t.at[2]);
-        if stand(&within(&free, &all, &play), &o.link(), t, o, None).is_ok() {
-            got = Err(format!("{e}; it fits once what moves or is switched is out of the way (--open)"));
-        }
-    }
+    let (got, land): (Result<Stand, String>, Land) = stand_of(&mut s.lib, o, &map, &all, t)?;
     let found: bool = got.is_ok();
     let (yes, no): (Vec<Json>, Vec<Json>) = match got {
         Ok(p) => (vec![stand_json(&p, t)], Vec::new()),
