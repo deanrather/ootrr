@@ -120,6 +120,8 @@ fn texts<'a>(v: impl IntoIterator<Item = &'a String>) -> Json {
     Json::strs(v.into_iter().map(String::as_str))
 }
 
+const LATER: &str = "_Alternative";
+
 pub fn all(lib: &mut Library, pick: Option<usize>, entries: &[Entry], logic: &Logic) -> Res<Json> {
     let m: Option<Mod> = match pick {
         Some(i) => Some(lib.mods.get(i).cloned().ok_or_else(|| Error::Msg(format!("no mod has the number {i}")))?),
@@ -162,7 +164,8 @@ pub fn all(lib: &mut Library, pick: Option<usize>, entries: &[Entry], logic: &Lo
             rows.push(Row { twin, same: same.into_iter().collect(), other, told: logic.told(n), has: side(true), not: side(false), name: n.clone() });
         }
     }
-    rows.sort_by(|a, b| (!a.told.is_empty(), !a.twin.is_empty(), !a.other.is_empty(), &a.has, &a.name).cmp(&(!b.told.is_empty(), !b.twin.is_empty(), !b.other.is_empty(), &b.has, &b.name)));
+    let early = |r: &Row| !r.has.iter().any(|m| m.ends_with(LATER));
+    rows.sort_by(|a, b| (!a.told.is_empty(), !a.twin.is_empty(), !a.other.is_empty(), early(a), &a.has, &a.name).cmp(&(!b.told.is_empty(), !b.twin.is_empty(), !b.other.is_empty(), early(b), &b.has, &b.name)));
     let out: Vec<Json> = rows
         .iter()
         .map(|r| {
@@ -486,6 +489,8 @@ mod tests {
         let mut want: BS<&str> = pairs.iter().flat_map(|(o, n)| [o.as_str(), n.as_str()]).collect();
         want.insert("Kak Adult Grass 1");
         assert_eq!(top, want);
+        let late: BS<&str> = pairs.iter().map(|p| p.1.as_str()).collect();
+        assert_eq!(order.iter().take(10).copied().collect::<BS<&str>>(), late);
         let last: usize = (1..=5).map(|i| at(&format!("ZD Pot {i}"))).max().unwrap();
         assert!(last >= 21 && people.iter().all(|p| last < at(p)));
         assert_eq!((count(&j, "groups"), count(&j, "unread"), count(&j, "odd")), (2, 0, 0));
