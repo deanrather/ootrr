@@ -33,6 +33,15 @@ fn plain(n: &str) -> &str {
     n.split(SEP).next().unwrap_or(n)
 }
 
+pub fn plainly(c: &Chosen) -> Res<Json> {
+    let mut items: Json = Json::obj();
+    for (k, v) in &c.items {
+        items.put(k, v.as_str().into());
+    }
+    let out: Json = Json::obj().with("settings_string", c.settings.encode()?.into()).with("race", c.race.into());
+    Ok(if c.race { out } else { out.with("seed", c.seed.as_deref().map(Json::from).unwrap_or(Json::Null)).with("items", items) })
+}
+
 pub fn text_of(raw: &[u8]) -> Res<String> {
     let b: Vec<u8> = if raw.starts_with(b"PK") { container::entry(raw, PATCH_FILE)? } else { raw.to_vec() };
     String::from_utf8(b).map_err(|_| Error::Format("the seed file is not text"))
@@ -40,6 +49,9 @@ pub fn text_of(raw: &[u8]) -> Res<String> {
 
 fn of_patch(p: Patch) -> Res<Chosen> {
     let l: Loaded = Settings::decode(&p.settings)?;
+    if race::reserved(&p.seed) {
+        return Ok(Chosen { settings: l.settings, seed: Some(p.seed), items: BM::new(), race: true, warnings: l.warnings });
+    }
     let items: BM<String, String> = p.placements.into_iter().map(|(k, v)| (k, p.foreign.get(&v).map(|f| format!("{}'s {}", f.player, f.item)).unwrap_or(v))).collect();
     Ok(Chosen { settings: l.settings, seed: Some(p.seed), items, race: false, warnings: l.warnings })
 }
@@ -67,7 +79,14 @@ pub fn chosen(j: &Json) -> Res<Chosen> {
     }
     if let Some(t) = text("settings_string") {
         let l: Loaded = Settings::decode(t.trim())?;
-        return Ok(Chosen { settings: l.settings, seed: None, items: BM::new(), race: false, warnings: l.warnings });
+        let race: bool = j.get("race").and_then(Json::as_bool).unwrap_or(false);
+        let seed: Option<String> = text("seed").map(str::to_string);
+        let race: bool = race || seed.as_deref().is_some_and(race::reserved);
+        let mut items: BM<String, String> = BM::new();
+        if let (false, Some(Json::Obj(o))) = (race, j.get("items")) {
+            items.extend(o.iter().filter_map(|(k, v)| Some((k.to_string(), v.as_str()?.to_string()))));
+        }
+        return Ok(Chosen { settings: l.settings, seed, items, race, warnings: l.warnings });
     }
     let base: Settings = Settings::default();
     let settings: Settings = match text("preset") {
@@ -165,6 +184,21 @@ impl Chosen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_race_seed_never_gives_its_items() {
+        let s: String = Settings::default().encode().unwrap();
+        let mut items: Json = Json::obj();
+        items.put("KF Midos Top Left Chest", "Bombs (5)".into());
+        let ask = |race: bool| Json::obj().with("settings_string", s.as_str().into()).with("seed", "x".into()).with("race", race.into()).with("items", items.clone());
+        assert_eq!(chosen(&ask(false)).unwrap().items.len(), 1);
+        assert!(chosen(&ask(true)).unwrap().items.is_empty());
+        let mut c: Chosen = chosen(&ask(false)).unwrap();
+        assert!(plainly(&c).unwrap().get("items").is_some());
+        c.race = true;
+        let j: Json = plainly(&c).unwrap();
+        assert!(j.get("items").is_none() && j.get("seed").is_none());
+    }
     use ootrr_core::json::parse;
 
     fn pick(t: &str) -> Chosen {

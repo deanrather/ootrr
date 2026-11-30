@@ -72,7 +72,7 @@ async function openGame(game, update, mods) {
   if (!info.open) throw new Error(info.why || "that game can't be opened");
   return info;
 }
-async function readModSeed(i) { return (await get("/api/mod-seed?mod=" + i)).seed_text; }
+async function readModSeed(i) { return (await get("/api/mod-seed?mod=" + i)).seed; }
 function choose(dir, accept) {
   return new Promise(ok => {
     const input = el("input", { type: "file" });

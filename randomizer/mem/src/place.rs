@@ -8,6 +8,7 @@ const TEXT: (u64, u64, u64) = (0x770, 0x108, 0x68);
 const VEC: (u64, u64) = (0x40, 0x24);
 const MAX_CNT: u32 = 1 << 17;
 const MAX_CAP: u32 = 1 << 18;
+const MAX_PROBES: u32 = 4096;
 const MAX_TEXT: usize = 64;
 const FAR: f32 = 1e6;
 
@@ -36,7 +37,7 @@ fn entry(rd: Read, at: u64, stride: u64, hash: u32) -> Option<u64> {
         return None;
     }
     let (ents, table): (u64, u64) = (r64(&hd, 0x10), r64(&hd, 0x18));
-    for i in 0..cap {
+    for i in 0..cap.min(MAX_PROBES) {
         let slot: u32 = ((hash as u64 + i as u64) % cap as u64) as u32;
         let s: Vec<u8> = rd(table.checked_add(slot as u64 * 8)?, 8)?;
         match r32(&s, 0) {

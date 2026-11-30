@@ -94,7 +94,7 @@ fn says_air_wall(s: &str) -> bool {
 }
 
 fn stops_link(body: &Node) -> bool {
-    let layer: bool = text(body, "LayerEntity").is_some_and(|l| !NO_STOP_LAYERS.contains(&l));
+    let layer: bool = body.get("LayerEntity").and_then(Node::as_str).is_some_and(|l| !NO_STOP_LAYERS.contains(&l));
     let hit: bool = text(body, "EnableLayerHitMask").is_none_or(|m| !NO_STOP_HIT.contains(&m));
     layer && hit && text(body, "EnableSubLayerHitMask").is_none_or(|m| !NO_STOP_SUB.contains(&m))
 }
@@ -207,6 +207,15 @@ impl Actors {
         };
         let set: Node = self.file(fs, &pack, set, 0)?;
         let of = |k: &str| set.get(k).and_then(Node::as_arr).unwrap_or(&[]);
+        let mut units: Vec<(String, String)> = Vec::new();
+        for e in of("ControllerEntityNamePathAry") {
+            let c: Node = self.file(fs, &pack, text(e, "FilePath").ok_or(Error::Format("a controller has no file"))?, 0)?;
+            for u in c.get("RigidBodyControllerUnitAry").and_then(Node::as_arr).unwrap_or(&[]) {
+                if let (Some(n), Some(s)) = (text(u, "Name"), text(u, "ShapeName")) {
+                    units.push((n.to_string(), s.to_string()));
+                }
+            }
+        }
         let mut any: bool = false;
         for e in of("RigidBodyEntityNamePathAry") {
             let body: Node = self.file(fs, &pack, text(e, "FilePath").ok_or(Error::Format("a body has no file"))?, 0)?;
@@ -215,7 +224,7 @@ impl Actors {
             }
             let mut wall: bool = named || text(&body, "SubLayerEntity") == Some("AirWall");
             for s in of("ShapeNamePathAry") {
-                let mine: bool = text(s, "Name").is_some_and(|n| text(&body, "ShapeName") == Some(n) || text(e, "Name") == Some(n));
+                let mine: bool = text(s, "Name").is_some_and(|n| text(&body, "ShapeName") == Some(n) || text(e, "Name") == Some(n) || units.iter().any(|u| u.1 == n && text(e, "Name") == Some(&u.0)));
                 if let Some(p) = text(s, "FilePath").filter(|_| mine && !wall) {
                     wall = preset_wall(&self.file(fs, &pack, p, 0)?);
                 }

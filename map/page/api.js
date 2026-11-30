@@ -35,4 +35,4 @@ async function pickPath(start, title, file) {
   const r = await post("/api/pick", { start, title, kind: file ? "file" : "folder" });
   return r.path || "";
 }
-async function readModSeed(i) { return (await get("/api/mod-seed?mod=" + i)).seed_text; }
+async function readModSeed(i) { return (await get("/api/mod-seed?mod=" + i)).seed; }

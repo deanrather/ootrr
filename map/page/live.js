@@ -26,8 +26,7 @@ async function newSeed(sig) {
   L.seed = sig;
   if (!sig) { L.seedWhy = ""; return; }
   const j = await liveGet("/api/live/seed");
-  if (j.seed_text) await useSeed({ seed_text: j.seed_text });
-  else if (j.settings_string) await useSeed({ settings_string: j.settings_string });
+  if (j.settings_string) await useSeed({ settings_string: j.settings_string, seed: j.seed || "", items: j.items || {}, race: !!j.race });
   L.seedWhy = j.why || (j.race ? "A race seed: its items aren't shown" : "");
 }
 async function newSave(sig) {

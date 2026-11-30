@@ -101,7 +101,7 @@ async function showSeed() {
   file.addEventListener("change", guard(async () => { if (file.files[0]) await useSeed({ seed_text: await file.files[0].text() }); }));
   const s = P.seed, out = [para("The map shows what is a check with these settings.", "soft"), sel, text,
     el("div", { className: "row" }, button("Use this string", guard(() => useSeed({ settings_string: text.value }))), button("Seed file...", () => file.click()),
-      ...S.mods.map((m, i) => button(`Seed of ${m.name}`, guard(async () => { const t = await readModSeed(i); if (!t) throw new Error(`${m.name} holds no seed file`); await useSeed({ seed_text: t }); })))), file];
+      ...S.mods.map((m, i) => button(`Seed of ${m.name}`, guard(async () => { const t = await readModSeed(i); if (!t) throw new Error(`${m.name} holds no seed file`); await useSeed(t); })))), file];
   if (s) out.push(para(`${s.checks.length} checks${s.seed ? `, seed ${s.seed}` : ""}${s.race ? ", a race seed: its items aren't shown" : ""}`), ...s.warnings.map(w => para(w, "warn")));
   if (s) {
     const list = el("div", { id: "reachlist" }, ...s.pool.map(([n, most]) => {

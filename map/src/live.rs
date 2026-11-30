@@ -17,12 +17,13 @@ use ootrr_web::tracker::state::{S, Track};
 use ootrr_web::tracker::targets::{self, Target};
 use ootrr_web::watch::{self, Out, Watcher};
 
-use crate::seeds::{Chosen, of_text, text_of};
+use crate::seeds::{Chosen, of_text, plainly, text_of};
 
 const UP: usize = 4;
 const SAVES: [&str; 3] = ["user", "save", "LongshotLauncher-data"];
 const LOOK: Duration = Duration::from_secs(5);
 const DEPTH: usize = 5;
+const MAX_SEED: u64 = 16 << 20;
 const MAX_DIRS: usize = 4000;
 const SKIP: [&str; 2] = ["romfs", "exefs"];
 const ENDS: [&str; 2] = ["ootrr", "apootrr"];
@@ -41,6 +42,7 @@ pub struct Live {
     seed: Option<Found>,
     chosen: Option<Chosen>,
     watch: Option<Watcher>,
+    root: Option<PB>,
     save: Option<(String, u64, Peek)>,
     track: Track,
     table: Table,
@@ -80,6 +82,9 @@ fn newest_of(mods: &[PB]) -> Option<Found> {
 }
 
 fn seed_text(f: &Found) -> Option<String> {
+    if f.size > MAX_SEED {
+        return None;
+    }
     text_of(&fs::read(&f.at).ok()?).ok()
 }
 
@@ -96,7 +101,7 @@ fn newest_seed(mods: &P) -> Option<Found> {
             let p: PB = e.path();
             if p.is_dir() {
                 let name: String = e.file_name().to_string_lossy().to_lowercase();
-                if depth < DEPTH && !SKIP.contains(&name.as_str()) {
+                if depth < DEPTH && !name.starts_with('_') && !SKIP.contains(&name.as_str()) {
                     todo.push((p, depth + 1));
                 }
                 continue;
@@ -117,7 +122,7 @@ fn newest_seed(mods: &P) -> Option<Found> {
 
 impl Live {
     pub fn new() -> Res<Live> {
-        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0 })
+        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0 })
     }
 
     fn look(&mut self, now: Instant) {
@@ -130,10 +135,14 @@ impl Live {
         if moved {
             self.exe = exe;
             self.watch = None;
+            self.root = None;
             self.save = None;
         }
-        if self.watch.is_none() {
-            self.watch = self.exe.as_deref().and_then(saves_of).map(|r| Watcher::new(r, None));
+        let root: Option<PB> = self.exe.as_deref().and_then(saves_of);
+        if root != self.root {
+            self.watch = root.clone().map(|r| Watcher::new(r, None));
+            self.root = root;
+            self.save = None;
         }
         let found: Option<Found> = self.exe.as_deref().and_then(|e| newest_of(&mods_dirs(e)));
         if found != self.seed {
@@ -177,6 +186,7 @@ impl Live {
         let Place { map, child, pos, rot } = place;
         let out: Json = Json::obj()
             .with("live", true.into())
+            .with("pid", self.reader.attached().map(|p| Json::Int(p as i64)).unwrap_or(Json::Null))
             .with("map", map.into())
             .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
             .with("pos", nums(pos))
@@ -195,11 +205,9 @@ impl Live {
     }
 
     pub fn seed(&self) -> Json {
-        let text: Option<String> = self.seed.as_ref().and_then(seed_text);
-        match (&self.chosen, text) {
-            (Some(c), Some(t)) if !c.race => Json::obj().with("sig", self.seed_sig()).with("seed_text", t.into()),
-            (Some(c), _) => Json::obj().with("sig", self.seed_sig()).with("settings_string", c.settings.encode().map(Json::from).unwrap_or(Json::Null)).with("race", true.into()),
-            (None, _) => Json::obj().with("sig", self.seed_sig()).with("why", "the running game's mods hold no seed file this version can read".into()),
+        match self.chosen.as_ref().and_then(|c| plainly(c).ok()) {
+            Some(j) => j.with("sig", self.seed_sig()),
+            None => Json::obj().with("sig", self.seed_sig()).with("why", "the running game's mods hold no seed file this version can read".into()),
         }
     }
 
@@ -219,7 +227,7 @@ mod tests {
     fn the_newest_seed_outside_the_mod_s_files_is_found() {
         let d: PB = std::env::temp_dir().join(format!("ootrr-map-live-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        for (f, ago) in [("A/Seed.ootrr", 100), ("B/Seed.apootrr", 50), ("C/romfs/Seed.ootrr", 1), ("D/notes.txt", 2)] {
+        for (f, ago) in [("A/Seed.ootrr", 100), ("B/Seed.apootrr", 50), ("C/romfs/Seed.ootrr", 1), ("D/notes.txt", 2), ("_off/Seed.ootrr", 3)] {
             let p: PB = d.join(f);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(&p, "x").unwrap();

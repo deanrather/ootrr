@@ -151,7 +151,11 @@ impl Api {
             "/api/mod-seed" => {
                 let i: usize = p("mod")?.parse().map_err(|_| Fail::bad("mod is not a number"))?;
                 let t: Option<String> = self.with(|s| Ok(s.lib.mods.get(i).and_then(|m| seeds::of_folder(&m.root))))?;
-                Answer::json(&Json::obj().with("seed_text", t.map(Json::from).unwrap_or(Json::Null)))
+                let j: Json = match t {
+                    Some(t) => seeds::plainly(&seeds::of_text(&t)?)?,
+                    None => Json::Null,
+                };
+                Answer::json(&Json::obj().with("seed", j))
             }
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {

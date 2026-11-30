@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ootrr_core::byml::Node;
+use ootrr_core::byml::{Byml, Node};
 use ootrr_core::error::{Error, Res};
 
 use crate::files::Files;
@@ -58,8 +58,11 @@ pub fn vec3(n: Option<&Node>) -> Option<[f64; 3]> {
     Some([num(x)?, num(y)?, num(z)?])
 }
 
-fn param(fs: &mut Files, base: &str) -> Option<Node> {
-    fs.view(&format!("Banc/GameBancParam/{base}.game__banc__GameBancParam.bgyml")).ok()
+fn param(fs: &mut Files, base: &str) -> Res<Option<Node>> {
+    match fs.read_opt(&format!("Banc/GameBancParam/{base}.game__banc__GameBancParam.bgyml"))? {
+        Some(b) => Ok(Some(Byml::view(&b)?)),
+        None => Ok(None),
+    }
 }
 
 pub fn merged(fs: &mut Files, base: &str) -> Res<Node> {
@@ -69,7 +72,7 @@ pub fn merged(fs: &mut Files, base: &str) -> Res<Node> {
         if chain.len() > DEPTH {
             return Err(Error::Msg(format!("GameBancParam {base}: a parent chain deeper than {DEPTH}")));
         }
-        let n: Node = param(fs, &at).unwrap_or(Node::Map(Vec::new()));
+        let n: Node = param(fs, &at)?.unwrap_or(Node::Map(Vec::new()));
         let up: Option<String> = n.get("$parent").and_then(Node::as_str).map(|s| s.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").to_string());
         chain.push(n);
         match up {
@@ -152,7 +155,7 @@ pub fn list(fs: &mut Files) -> Res<Vec<Def>> {
     let mut out: Vec<Def> = Vec::new();
     for d in found.values() {
         out.push(d.clone());
-        let p: Option<Node> = param(fs, &d.base);
+        let p: Option<Node> = param(fs, &d.base).unwrap();
         let units: &[Node] = p.as_ref().and_then(|p| p.get("NavMeshSceneAndConditionUnits")).and_then(Node::as_arr).unwrap_or(&[]);
         for u in units {
             let Some(v) = u.get("SceneName").and_then(Node::as_str).filter(|v| !v.is_empty()) else {
