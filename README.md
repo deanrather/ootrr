@@ -88,6 +88,10 @@ ootrr set-drop <romfs_root> <load_dir> <mod_name> <actor_hash> <item_name> [no-e
 ootrr check-byml <romfs_root> <subfolder> <suffix>
 ```
 
+## Map viewer for developers
+
+`cargo run --release -p ootrr-map -- <your game folder>` opens a map of the game in the browser: collision, actors, the checks and what each one needs. It only reads, and is not part of the packages. See `difficulty-mod/docs/map-viewer.md`.
+
 ## Build and test
 
 ```

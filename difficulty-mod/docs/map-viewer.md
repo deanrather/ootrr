@@ -1,0 +1,30 @@
+# Map viewer (`ootrr-map`)
+
+## What was requested
+
+A map of the game for OOTRR developers, in a browser: collision, actors, the randomizer's checks, what each needs, and with Longshot running, where Link is and what has been collected. Written in Rust, read from the repository it is built in, with no outside crate and nothing added to the players' download. It can also be hosted on the web.
+
+## How it works
+
+- `map/` is its own workspace member with its own program. The packages copy only `ootrr`.
+- `ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live]` serves 127.0.0.1 only. `--no-live` never looks for a running game.
+- Collision is read from the game's body files: `bin`, `tag`, `shape`, `body`, `tile`. Placements: `maps`, `actors`. Names, logic text and mod comparison: `names`, `need`, `words`, `diff`, `mods`. Search and the mismatch page: `search`. Settings, seeds and reach: `seeds`. Running game: `live`, on `randomizer/mem`.
+- It only reads. It writes no game file, mod, save or memory.
+- A race seed never shows its items. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
+- A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. A wall the collision files lack is not drawn.
+- The web build: `site/README.md`.
+
+## How it was tested
+
+- Every map and tile against the Python viewer it is ported from, and the web build against the local one, byte for byte.
+- In a browser: the local page, and the hosted page with no game open.
+
+## Not tested
+
+- Nothing has been seen with a running game: Link's place, the map following him, the seed, the save, collected checks. The height cut for his floor is his height plus 4 and has not been checked against a floor.
+- The hosted page has not been used with a picked folder, and Connect has not been pressed in any browser.
+- No `.nup` or `.nx` package has been opened.
+
+## How to test it in the game
+
+Start Longshot on a known map, start `ootrr-map <game romfs>`, and compare the Running game section with the place Link stands, at three spots on two maps, as child and adult. Collect one check and see it marked. Save and see the save's name change.

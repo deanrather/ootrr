@@ -3,7 +3,7 @@ async function begin() {
   const info = await get("/api/info");
   showGame(info);
   showLive();
-  if (!info.open) { $("maps").textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
+  if (!info.open) { for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
   if (!await loadMaps()) return;
   const j = await get("/api/search");
   P.checks = j.checks; P.byName = new Map(j.checks.map(c => [c.n, c]));
