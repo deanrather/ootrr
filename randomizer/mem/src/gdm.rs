@@ -41,7 +41,7 @@ fn r64(b: &[u8], o: usize) -> u64 {
     u64::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7]])
 }
 
-fn gdm(g: &Game) -> Res<u64> {
+pub(crate) fn gdm(g: &Game) -> Res<u64> {
     let p: u64 = g.u64_at(g.main + GDM_BSS).ok_or_else(|| E::Msg("the game memory could not be read".to_string()))?;
     if p < MIN_PTR || g.u64_at(p) != Some(g.main + GDM_VT) {
         return Err(E::Msg("no game loaded yet".to_string()));
