@@ -13,6 +13,7 @@ use ootrr_core::settings::schema;
 use ootrr_core::slice::world_files;
 use ootrr_core::spots::overrides;
 
+use crate::age;
 use crate::words::{Helper, Words, one_line};
 
 const SHIMS: &str = include_str!("../../data/logic/shims.json");
@@ -203,6 +204,16 @@ impl Logic {
 
     pub fn area(&self, n: &str) -> Option<&str> {
         Some(&self.by_name.get(n)?.first()?.area)
+    }
+
+    pub fn only(&self, n: &str) -> Option<&'static str> {
+        let p: &[Path] = self.by_name.get(n)?;
+        let can = |a: &'static str| p.iter().any(|x| age::can(&self.words, &x.rule, a));
+        match (can("child"), can("adult")) {
+            (true, false) => Some("child"),
+            (false, true) => Some("adult"),
+            _ => None,
+        }
     }
 
     pub fn known<'a>(&self, names: &[&'a str]) -> Option<&'a str> {

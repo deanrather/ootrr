@@ -286,6 +286,7 @@ impl Actors {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::tests::folder as files;
 
     #[test]
     fn fixed_scenery_is_read_and_stays_fixed() {
@@ -354,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_controller_s_unit_gives_a_body_its_shape() {
-        let mut fs: Files = Files::bare_folder(std::path::Path::new("."));
+        let mut fs: Files = files(std::path::Path::new("."));
         let mut a: Actors = Actors::default();
         assert!(a.wall_in(&mut fs, "Obj_A", &wall_pack("Body")).unwrap());
         assert!(!a.wall_in(&mut fs, "Obj_A", &wall_pack("Other")).unwrap());
@@ -366,7 +367,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Pack")).unwrap();
         std::fs::write(d.join(SHARED), b"not a pack").unwrap();
-        let mut fs: Files = Files::bare_folder(&d);
+        let mut fs: Files = files(&d);
         assert!(Actors::default().air_wall(&mut fs, "Obj_A").is_err());
         assert!(Actors::default().may_move(&mut fs, "Obj_A").is_err());
         std::fs::remove_dir_all(&d).unwrap();

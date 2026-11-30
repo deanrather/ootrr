@@ -8,29 +8,42 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 - `map/` is its own workspace member with its own program. The packages copy only `ootrr`.
 - `ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live]` serves 127.0.0.1 only. `--no-live` never looks for a running game.
+- `/api/info` says in `live` whether the program looks for a running game. The page of a program started with `--no-live` doesn't ask `/api/live`, and says so. The hosted page doesn't use that field: it asks after Connect.
+- The page asks `/api/live` once a second and redraws only what an answer changes. The same answer twice rebuilds nothing.
 - Collision is read from the game's body files: `bin`, `tag`, `shape`, `body`, `tile`. Placements: `maps`, `actors`. Names, logic text and mod comparison: `names`, `need`, `words`, `diff`, `mods`. Search and the mismatch page: `search`. Settings, seeds and reach: `seeds`. Running game: `live`, on `randomizer/mem`.
 - While it runs, any web page open on the computer can ask `/api/live`, `/api/live/seed` and `/api/live/save`: Link's place, the save's items, and the seed's settings and placed items (none of a race seed, and not an `.apootrr` file's other contents). No other answer is open to another site. An `.apootrr` file's contents are stored, not compressed, so the 16 MB limit on the file is also the limit on what is read from it.
 - The running game's seed is a guess: the newest seed file under the `mods` folders near the game, without folders whose name starts with an underscore. With two games running it follows the first it can read. The answer gives its process id.
 - Saves and mods are looked for beside the game and up to three folders above it, saves then in Longshot's own save folder, so a game without a save of its own shows that one.
-- Boxes round enemies, off by default: `/api/boxes` reads `ModelAabbMin` and `ModelAabbMax` of each `Enemy_` row from `RSDB/ActorInfo` of the game at run time, and from a compared mod's own copy of that file. The box is turned by the placement's `Rotate` and not scaled. An enemy without a size in the table has no box, and the page says how many.
-- The filter "Vanilla enemies" is every `Enemy_` actor of the game that the compared mod leaves alone, without Gold Skulltulas, which have their own.
+- Boxes round enemies, off by default: `/api/boxes` reads `ModelAabbMin` and `ModelAabbMax` of each `Enemy_` row from `RSDB/ActorInfo` of the game at run time, and from a compared mod's own copy of that file. The box is turned by the placement's `Rotate` and not scaled. An enemy with no size found has no box, and the page says how many. A mod's table is looked for only under the game's newest table name, so the new enemies of a mod built on an older table have no box.
+- The filter "Vanilla enemies" is every `Enemy_` actor of the game that the compared mod leaves alone, without Gold Skulltulas, which have their own. `Enemy_FlockGuayManager`, `Enemy_KotakeKoumeBattleManager` and the museum's `*_Dictionary*` figures count as enemies.
 - Link's place is trusted only after it has changed twice, the second time at most 3 seconds after the first, on the same map of the same game. Until then `/api/live` says `moving: false` and the page doesn't mark Link or cut the height at his floor, and says so. `Player_Pos_For_Map` has been seen not to change in three dungeons. Two writes at a map's load would be taken for walking.
-- `Player_Rot_For_Map` is one number. Its unit isn't known, so the page shows it and draws no arrow.
+- When the place can't be read, at the title screen for example, the watch starts again.
+- The 3 seconds assume a request about every second. A browser may slow the timers of a hidden tab: at one request a minute a map entered while the tab is hidden isn't trusted until the tab is shown. The state belongs to the program, so every page, tab, site or script that asks `/api/live` shares it and changes it.
+- The place is read while the game may be writing it, so a half-written one can count as one of the two changes.
+- The page cuts the height at Link's floor while it follows him and his place is trusted. That cut isn't kept in the page's link, and ends when his place can't be read or trusted or he is on another map than the one shown. Turning Follow Link off leaves the cut as it is.
+- A table, text or entry below the game's memory isn't read. An entry of the true/false and number tables must be of its table's kind, as `gdm.rs` checks. The kinds of the text and place tables aren't in the repository, so those entries aren't checked for it.
+- `Player_Rot_For_Map` is one number. `randomizer/game/src/save/pos.rs` writes it into a save as the heading in degrees minus 180, beside `PlayerStatus.SavePosRadY` in radians. That the running game uses the same convention isn't checked, so the page shows the number and draws no arrow.
 - It only reads. It writes no game file, mod, save or memory.
-- A race seed never shows its items. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
+- Choosing a check in the search opens the first of its maps the game has, unless the map shown holds it. Where every rule of the check can be met at one age only, the maps of the other age come last (`age.rs`, through helpers and `can_use`). A rule that can't be read, an unknown helper, an event and `here` or `at` bar no age, and the order by name stays. Whether the check's area can be reached at that age isn't judged.
+- A race seed never shows its items, nor its seed text: `/api/settings`, `/api/mod-seed` and `/api/live/seed` leave both out. A mod built from a race seed isn't compared: the maps, actors and boxes are the game's own, and a note names the mod. The seed file is looked for beside the mod's `romfs` at each request, as for "Seed of": `Seed.ootrr`, otherwise the first `.ootrr` file by name. `ootrr build` writes no seed file, so a race mod built with it, or one whose seed file was moved, isn't recognised and its placed items show. A race mod's folder given as the game or with `--update` isn't recognised either. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
 - A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read, its own or the shared one, refuses the tile. A wall the collision files lack is not drawn.
 - The web build: `site/README.md`.
 
 ## How it was tested
 
-- Every map and tile against the Python viewer it is ported from, without the climbing and invisible wall marks, and the web build against the local one, byte for byte.
+- Tiles against the Python viewer it is ported from, without the climbing and invisible wall marks, at a5ab7fb1: 2064 the same, 28 read by neither, 0 different. Not repeated since. `map/src/shape.rs` and `actors.rs` have changed.
+- The web build against the local one, byte for byte, at 30eb456c: 395 of 395 answers the same. Not repeated since. `/api/boxes` isn't in it.
+- The default output against nightly 4c7defbe, at 1b7eb9bc: 293 of 293 files the same. Not repeated since.
 - In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
-- `cargo test -p ootrr-map -p ootrr-mem`: 89 passed, 0 failed, 1 ignored. The whole suite has not been run since the boxes and the filter were added.
-- Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rule for the marker and the cut was run in node with made-up answers, not in a browser.
+- Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rules for the marker, the cut, its link and the number of enemies without a box were run in node with made-up answers, not in a browser: 16 of 16 right, 8 of them wrong on 06bbdd12's page. A further 17 checks, on when the page asks and redraws, with `start.js` run as well: 17 of 17 right, 10 of them wrong on the page before them.
+- The first map the page opens holds an actor of the check, for every check that has one on any of its maps, against the game's files. The Kokiri Sword's chest is in both of Kokiri Forest's placement files.
+- A built mod of a race seed and one of a normal seed, each with its seed file, opened on the local program with `--no-live`: of the race mod 0 maps, 0 changed actors and no boxes, and the note. Of the normal one 45 maps, 288 rows and 264 boxes. A race seed's file posted to `/api/settings` gives no seed text. Asked by a script, not seen in a browser.
+- The tests of the age order, the `live` field, the race mod and the race seed's text each fail with their own part of the code taken out.
+- The full tests were not run, by the user's decision: the branch doesn't change the game.
 
 ## Not tested
 
-- With a running game, seen once by the code's author and not by a tester: the map, the age, the process id and the save's name, in three dungeons as adult. Not seen: Link's place changing, the facing as it is read now, the seed, a check being collected. The height cut for his floor is his height plus 4 and has not been checked against a floor.
+- With a running game, seen once by the code's author and not by a tester: the map, the age, the process id and the save's name, in three dungeons as adult. Not seen: Link's place changing, the facing as it is read now and whether it is the heading in degrees minus 180, the seed, a check being collected. The height cut for his floor is his height plus 4 and has not been checked against a floor.
 - The hosted page has not been used with a picked folder, and Connect has not been pressed in any browser.
 - No `.nup` or `.nx` package has been opened.
 
@@ -48,12 +61,20 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 ## Change
 
 - New workspace member `map`, with no outside crate. It reads the game, mods, saves and the running game's memory, and writes none of them.
-- `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before.
-- `randomizer/mem`: reads Link's map, age, position and facing. The position and facing have not been seen to change in a running game.
-- `web/src/lib.rs`: seven modules are public, with no other change.
+- `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before. Only `map` calls `view`, so no build's output can change by it.
+- `randomizer/mem`: `Reader::place` reads Link's map, age, position and facing. `Reader::poll` and `gdm::snap` read as before. In `gdm.rs` the tables and the lowest address are visible to the crate, with no other change. Callers checked: `place::read` is called by `Reader::place` only, which only `map` calls. The position and facing have not been seen to change in a running game. A facing in degrees, the heading minus 180, is what `save/pos.rs` writes into a save, and isn't checked against the game.
+- `web/src/lib.rs`: seven modules are public, and `Side` is added to the public `game_source` names. No other change.
 - `site`: `host.js` and `worker.js` take the program to run, with `ootrr` as before when none is named. `make.mjs` adds `/map/` only when `ootrr-map.wasm` is there.
 
 ## Checked
 
-Not complete. Web against local and tiles against the Python viewer: the sections above. Not played. The default output's comparison with nightly and the full test counts go here before this is used.
+- `cargo test -p ootrr-map -p ootrr-mem`: 104 passed, 0 failed, 1 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
+- Default output against nightly: <RERUN, WITH COMMIT>
+- Web against local: <RERUN, WITH COMMIT>
+- Tiles against the Python viewer it is ported from: <RERUN, WITH COMMIT>
+- The page's rules for the marker, the height cut, and when it asks and redraws were run in node with made-up answers.
+- Not played. With a running game only its author has seen the map, the age, the process id and the save's name, in three dungeons.
+- The game's packages are read through `Archive`, and an actor whose pack is missing is judged by its name.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```

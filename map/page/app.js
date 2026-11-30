@@ -334,7 +334,7 @@ function absentShow() {
     el("div", { className: "soft", textContent: `Rows with no actor and no map at all, so no map can show them (${un.length}):` }), ...un.map(line));
 }
 function notes() {
-  const out = [...(S.notes || []), ...(S.map ? S.map.notes : [])];
+  const out = [...new Set([...(S.notes || []), ...(S.map ? S.map.notes : [])])];
   if (S.failed.length) out.unshift(`No collision for ${S.failed.length} of ${S.map.tiles.length} ${S.map.tiles.length > 1 ? "tiles" : "files"}: ${[...new Set(S.failed)].slice(0, 3).join(" | ")}`);
   if (S.empty) out.unshift(`${S.empty} of ${S.map.tiles.length} tiles hold no triangle`);
   if (S.boxesWhy) out.unshift(S.boxesWhy);
@@ -401,7 +401,7 @@ function rebuild() {
   });
   fillSet(pts, pos, col); fillSet(ring, rpos, rcol); fillSet(wire, wpos, wcol);
   for (const k of allKeys()) { const e = $("n_" + k); if (e) e.textContent = S.map ? n[k] + (absentOf(k) ? ` (+${absentOf(k)} not placed)` : "") : ""; }
-  $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: the game's table has no size for them` : "") : "";
+  $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
   touch();
 }
 function check(id, text, on, set, extra) {
@@ -472,7 +472,7 @@ function hashText() {
   p.set("walls", Object.keys(WALLS).filter(k => S.walls[k]).join(","));
   if (S.check) p.set("check", S.check);
   if (S.mods.length) p.set("mods", S.mods.map((m, i) => modOn(i) ? 1 : 0).join(""));
-  if (S.cutOn) p.set("cut", n(S.cut));
+  if (S.cutOn && S.cut !== L.cut) p.set("cut", n(S.cut));
   if (S.q) p.set("q", S.q);
   p.set("label", S.label);
   return "#" + p;

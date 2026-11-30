@@ -77,11 +77,6 @@ impl Files {
         Ok(f)
     }
 
-    #[cfg(test)]
-    pub fn bare_folder(root: &P) -> Files {
-        Files { layers: vec![Layer::Dir(Romfs::bare(root))], zs: Zs::new() }
-    }
-
     pub fn folder(root: &P) -> Res<Files> {
         Files::new(vec![Layer::Dir(Romfs::bare(root))])
     }
@@ -138,13 +133,17 @@ impl Files {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf as PB;
 
     fn bare(layers: Vec<Layer>) -> Files {
         Files { layers, zs: Zs::new() }
+    }
+
+    pub fn folder(root: &P) -> Files {
+        bare(vec![Layer::Dir(Romfs::bare(root))])
     }
 
     #[test]

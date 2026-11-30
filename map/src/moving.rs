@@ -14,7 +14,11 @@ pub struct Moving {
 }
 
 impl Moving {
-    pub fn see(&mut self, now: Instant, pid: Option<u32>, p: &Place) -> bool {
+    pub fn see(&mut self, now: Instant, pid: Option<u32>, p: Option<&Place>) -> bool {
+        let Some(p): Option<&Place> = p else {
+            *self = Moving::default();
+            return false;
+        };
         if self.pid != pid || self.map != p.map {
             *self = Moving { pid, map: p.map.clone(), pos: p.pos, ..Moving::default() };
             return false;
@@ -41,7 +45,7 @@ mod tests {
     fn run(steps: &[(u64, Option<u32>, &str, f32)]) -> Vec<bool> {
         let t: Instant = Instant::now();
         let mut m: Moving = Moving::default();
-        steps.iter().map(|(s, pid, map, x)| m.see(t + Duration::from_secs(*s), *pid, &at(map, *x))).collect()
+        steps.iter().map(|(s, pid, map, x)| m.see(t + Duration::from_secs(*s), *pid, Some(&at(map, *x)))).collect()
     }
 
     #[test]
@@ -67,9 +71,9 @@ mod tests {
         let t: Instant = Instant::now();
         let mut m: Moving = Moving::default();
         let none: Place = Place { pos: None, ..at("A", 0.0) };
-        assert!(!m.see(t, None, &at("A", 1.0)));
-        assert!(!m.see(t, None, &at("A", 2.0)));
-        assert!(m.see(t, None, &at("A", 3.0)));
-        assert!(!m.see(t, None, &none));
+        assert!(!m.see(t, None, Some(&at("A", 1.0))));
+        assert!(!m.see(t, None, Some(&at("A", 2.0))));
+        assert!(m.see(t, None, Some(&at("A", 3.0))));
+        assert!(!m.see(t, None, Some(&none)));
     }
 }

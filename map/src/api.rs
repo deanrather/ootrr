@@ -118,6 +118,7 @@ impl Api {
             .with("commit", COMMIT.into())
             .with("version", env!("CARGO_PKG_VERSION").into())
             .with("desktop", self.desktop.into())
+            .with("live", (self.desktop && self.look).into())
             .with("open", g.is_some().into())
             .with("game", g.as_ref().map(|s| Json::from(s.name.as_str())).unwrap_or(Json::Null))
             .with("why", lock(&self.why).as_str().into())
@@ -237,6 +238,13 @@ mod tests {
         assert_eq!(status(rq("OPTIONS", "/api/info", &[("origin", "https://any.example")], "")), 403);
         assert_eq!(status(rq("POST", "/api/live", &[], "{}")), 405);
         assert_eq!(status(rq("GET", "/api/live", &[("origin", "https://any.example")], "")), 200);
+    }
+
+    #[test]
+    fn the_page_is_told_whether_to_ask_for_a_running_game() {
+        for (desktop, look, want) in [(true, true, true), (true, false, false), (false, true, false), (false, false, false)] {
+            assert_eq!(Api::new(desktop, look).info().get("live"), Some(&Json::Bool(want)), "{desktop} {look}");
+        }
     }
 
     #[test]

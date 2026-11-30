@@ -189,18 +189,24 @@ impl Live {
             .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null))
     }
 
+    fn answer(&mut self, now: Instant, pid: Option<u32>, place: Res<Place>) -> Res<Json> {
+        let moving: bool = self.moving.see(now, pid, place.as_ref().ok());
+        Ok(self.told(place?, pid, moving))
+    }
+
     pub fn state(&mut self) -> Json {
         let now: Instant = Instant::now();
-        let place: Place = match self.reader.place(now) {
-            Ok(p) => p,
+        let place: Res<Place> = self.reader.place(now);
+        if place.is_ok() {
+            let exe: Option<PB> = self.reader.exe();
+            self.look(now, exe, &saves_of);
+            self.saves(now);
+        }
+        let pid: Option<u32> = self.reader.attached();
+        let out: Json = match self.answer(now, pid, place) {
+            Ok(j) => j,
             Err(e) => return Json::obj().with("live", false.into()).with("why", e.to_string().into()),
         };
-        let exe: Option<PB> = self.reader.exe();
-        self.look(now, exe, &saves_of);
-        self.saves(now);
-        let pid: Option<u32> = self.reader.attached();
-        let moving: bool = self.moving.see(now, pid, &place);
-        let out: Json = self.told(place, pid, moving);
         match self.reader.poll(now) {
             Ok(s) => {
                 let p: Peek = peek_of(&s);
@@ -230,6 +236,7 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ootrr_core::error::Error as E;
 
     #[test]
     fn the_newest_seed_outside_the_mod_s_files_is_found() {
@@ -324,6 +331,20 @@ mod tests {
         let j: Json = l.told(p(), None, false);
         assert!(matches!(j.get("pid"), Some(Json::Null)));
         assert_eq!(j.get("moving").and_then(Json::as_bool), Some(false));
+    }
+
+    #[test]
+    fn a_place_that_can_t_be_read_starts_the_watch_again() {
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        let moving = |l: &mut Live, s: u64, x: f32| {
+            let p: Place = Place { map: "A".into(), child: None, pos: Some([x, 0.0, 0.0]), yaw: None };
+            l.answer(t + Duration::from_secs(s), Some(7), Ok(p)).unwrap().get("moving").and_then(Json::as_bool).unwrap()
+        };
+        assert_eq!([moving(&mut l, 0, 1.0), moving(&mut l, 1, 2.0), moving(&mut l, 2, 3.0)], [false, false, true]);
+        assert!(l.answer(t + Duration::from_secs(3), Some(7), Err(E::Msg("no map loaded yet".into()))).is_err());
+        assert!(!moving(&mut l, 4, 3.0));
+        assert_eq!([moving(&mut l, 5, 4.0), moving(&mut l, 6, 5.0)], [false, true]);
     }
 
     #[test]

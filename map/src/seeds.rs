@@ -123,6 +123,10 @@ pub fn of_mod(romfs: &P) -> Res<Json> {
     Ok(Json::obj().with("seed", j))
 }
 
+pub fn race_mod(romfs: &P) -> bool {
+    of_folder(romfs).is_some_and(|t| of_text(&t).map_or_else(|_| race::is_race_text(&t), |c| c.race))
+}
+
 fn small(p: &P) -> Option<String> {
     if fs::metadata(p).ok()?.len() > MAX_SEED {
         return None;
@@ -149,7 +153,7 @@ impl Chosen {
         let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
         Ok(Json::obj()
             .with("settings_string", self.settings.encode()?.into())
-            .with("seed", self.seed.as_deref().map(Json::from).unwrap_or(Json::Null))
+            .with("seed", self.seed.as_deref().filter(|_| !self.race).map(Json::from).unwrap_or(Json::Null))
             .with("race", self.race.into())
             .with("checks", Json::strs(free))
             .with("items", items)
@@ -316,10 +320,12 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, BM::from([("KF Midos Top Left Chest".to_string(), "Progressive Bow".to_string())])).unwrap();
         let c: Chosen = of_text(&sf.to_text()).unwrap();
+        assert_eq!(c.json(&d).unwrap().get("seed").and_then(Json::as_str), Some("s"));
         assert_eq!(c.json(&d).unwrap().get("items").unwrap().get("KF Midos Top Left Chest").and_then(Json::as_str), Some(shown("Progressive Bow")));
         sf.seed = race::rolled("s");
         let c: Chosen = of_text(&sf.to_text()).unwrap();
         assert!(c.race && c.items.is_empty());
+        assert_eq!(c.json(&d).unwrap().get("seed"), Some(&Json::Null));
         assert!(c.reach(&d, &[], &["KF Midos Top Left Chest"]).is_err());
     }
 }

@@ -2,6 +2,7 @@
 async function begin() {
   const info = await get("/api/info");
   showGame(info);
+  if (!HOSTED) { L.on = info.live; L.off = !info.live; }
   showLive();
   if (!info.open) { for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
   if (!await loadMaps()) return;

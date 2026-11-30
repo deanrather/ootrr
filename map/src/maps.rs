@@ -173,6 +173,7 @@ pub fn list(fs: &mut Files) -> Res<Vec<Def>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::tests::folder as files;
 
     #[test]
     fn a_parameter_file_that_is_not_one_is_an_error() {
@@ -181,7 +182,7 @@ mod tests {
         let at: std::path::PathBuf = d.join("Banc").join("GameBancParam");
         std::fs::create_dir_all(&at).unwrap();
         std::fs::write(at.join("A.game__banc__GameBancParam.bgyml"), b"not a table").unwrap();
-        let mut fs: Files = Files::bare_folder(&d);
+        let mut fs: Files = files(&d);
         assert!(param(&mut fs, "A").is_err());
         assert!(param(&mut fs, "B").unwrap().is_none());
         std::fs::remove_dir_all(&d).unwrap();

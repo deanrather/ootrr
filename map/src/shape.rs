@@ -175,6 +175,9 @@ pub fn convex(b: &[u8], o: usize, kind: &str, scale: f64) -> Res<Vec<Tri64>> {
     for i in 0..vn {
         v.push(floats(b, vo + 12 * i)?);
     }
+    if !r.is_finite() || v.iter().flatten().any(|x| !x.is_finite()) {
+        return Err(Error::Format("a convex hull has a corner or a radius that is no number"));
+    }
     if kind == CAPSULE || kind == SPHERE {
         if v.len() != if kind == SPHERE { 1 } else { 2 } {
             return Err(Error::Msg(format!("a {kind} has {} hull points", v.len())));
@@ -199,6 +202,9 @@ pub fn convex(b: &[u8], o: usize, kind: &str, scale: f64) -> Res<Vec<Tri64>> {
         }
         faces.push(fc);
         let p: [f64; 4] = floats(b, po + 16 * j)?;
+        if p.iter().any(|x| !x.is_finite()) {
+            return Err(Error::Format("a convex hull has a plane that is no number"));
+        }
         planes.push(([p[0], p[1], p[2]], p[3]));
     }
     if v.iter().any(|x| planes.iter().any(|p| dot(*x, p.0) + p.1 > 0.02)) {
@@ -240,6 +246,54 @@ mod tests {
         }
         assert!(round(c, c, 0.0, 1.0).is_err());
         assert!(round(c, c, 1e6, 1.0).is_err());
+    }
+
+    fn hull() -> Vec<u8> {
+        let mut b: Vec<u8> = vec![0; 256];
+        let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
+        for (k, at, n) in [(56, 112, 3), (64, 160, 1), (72, 176, 1), (80, 192, 3)] {
+            put(k, &(at - k as i32).to_le_bytes());
+            put(k + 4, &i32::to_le_bytes(n));
+        }
+        for (i, x) in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0].iter().enumerate() {
+            put(112 + 4 * i, &x.to_le_bytes());
+        }
+        put(164, &1f32.to_le_bytes());
+        put(178, &[3]);
+        put(192, &[0, 1, 2]);
+        b
+    }
+
+    #[test]
+    fn a_hull_s_face_past_its_list_of_corners_is_an_error() {
+        let mut b: Vec<u8> = hull();
+        assert_eq!(convex(&b, 0, CONVEX[0], 1.0).unwrap(), [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]]);
+        b[178] = 4;
+        assert!(convex(&b, 0, CONVEX[0], 1.0).is_err());
+        b[178] = 3;
+        b[176] = 1;
+        assert!(convex(&b, 0, CONVEX[0], 1.0).is_err());
+    }
+
+    #[test]
+    fn a_hull_with_a_corner_that_is_no_number_is_an_error() {
+        for x in [f32::NAN, f32::NEG_INFINITY] {
+            for at in [112, 120, 144, 104, 160, 172] {
+                let mut b: Vec<u8> = hull();
+                b[at..at + 4].copy_from_slice(&x.to_le_bytes());
+                assert!(convex(&b, 0, CONVEX[0], 1.0).is_err(), "{x} at {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_ball_at_no_number_is_an_error() {
+        let mut b: Vec<u8> = hull();
+        b[60] = 1;
+        b[104..108].copy_from_slice(&1f32.to_le_bytes());
+        assert!(convex(&b, 0, SPHERE, 1.0).is_ok());
+        b[112..116].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(convex(&b, 0, SPHERE, 1.0).is_err());
     }
 
     #[test]

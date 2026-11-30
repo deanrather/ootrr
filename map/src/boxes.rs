@@ -52,12 +52,12 @@ fn table(fs: &Files) -> Res<String> {
     newest.map(|n| n.1).ok_or_else(|| Error::Msg(format!("the game has no {DIR}/{START}*{END}, so the enemies' sizes are not known")))
 }
 
-pub fn all(fs: &mut Files, mods: &[Mod]) -> Res<Json> {
+pub fn all(fs: &mut Files, mods: &[Option<Mod>]) -> Res<Json> {
     let rel: String = table(fs)?;
     let game: Json = boxes(&fs.view(&rel)?)?;
     let mut own: Vec<Json> = Vec::new();
     for m in mods {
-        own.push(match m.read(&rel)? {
+        own.push(match m.as_ref().map(|m| m.read(&rel)).transpose()?.flatten() {
             Some(b) => boxes(&Byml::view(&fs.unpack(&b)?)?)?,
             None => Json::Null,
         });
