@@ -146,10 +146,14 @@ mod tests {
     }
 
     #[test]
-    fn the_facing_is_one_number_and_the_place_three() {
+    fn a_facing_that_is_no_number_is_none() {
         let mut f: Fake = game();
         f.put(0x7000 + 0x28 + 0x1c, &f32::INFINITY.to_le_bytes());
         assert_eq!(read(&|a, n| f.read(a, n), 0).unwrap().yaw, None);
+    }
+
+    #[test]
+    fn a_place_outside_the_vector_table_is_none() {
         let mut f: Fake = game();
         f.put(0x530, &[0; 0x28]);
         f.table(0x2f0, 0x7000, &["Player_Rot_For_Map", "Player_Pos_For_Map"]);

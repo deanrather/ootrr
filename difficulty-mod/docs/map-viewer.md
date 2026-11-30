@@ -14,7 +14,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - Saves and mods are looked for beside the game and up to three folders above it, saves then in Longshot's own save folder, so a game without a save of its own shows that one.
 - Boxes round enemies, off by default: `/api/boxes` reads `ModelAabbMin` and `ModelAabbMax` of each `Enemy_` row from `RSDB/ActorInfo` of the game at run time, and from a compared mod's own copy of that file. The box is turned by the placement's `Rotate` and not scaled. An enemy without a size in the table has no box, and the page says how many.
 - The filter "Vanilla enemies" is every `Enemy_` actor of the game that the compared mod leaves alone, without Gold Skulltulas, which have their own.
-- Link's place is trusted only after it has changed twice within 3 seconds, at two or more polls, on the same map of the same game. Until then `/api/live` says `moving: false` and the page doesn't mark Link or cut the height at his floor, and says so. `Player_Pos_For_Map` has been seen not to change in three dungeons. Two writes at a map's load would be taken for walking.
+- Link's place is trusted only after it has changed twice, the second time at most 3 seconds after the first, on the same map of the same game. Until then `/api/live` says `moving: false` and the page doesn't mark Link or cut the height at his floor, and says so. `Player_Pos_For_Map` has been seen not to change in three dungeons. Two writes at a map's load would be taken for walking.
 - `Player_Rot_For_Map` is one number. Its unit isn't known, so the page shows it and draws no arrow.
 - It only reads. It writes no game file, mod, save or memory.
 - A race seed never shows its items. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
@@ -25,8 +25,8 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 - Every map and tile against the Python viewer it is ported from, without the climbing and invisible wall marks, and the web build against the local one, byte for byte.
 - In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
-- `cargo test -p ootrr-map -p ootrr-mem`: 88 passed, 0 failed, 1 ignored. The whole suite has not been run since the boxes and the filter were added.
-- The facing's tests fail on the reader before (two of two). The page's rule for the marker and the cut was run in node with made-up answers, not in a browser.
+- `cargo test -p ootrr-map -p ootrr-mem`: 89 passed, 0 failed, 1 ignored. The whole suite has not been run since the boxes and the filter were added.
+- Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rule for the marker and the cut was run in node with made-up answers, not in a browser.
 
 ## Not tested
 
