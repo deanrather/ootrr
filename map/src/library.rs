@@ -43,7 +43,7 @@ impl Library {
         Ok(Library { fs, defs, mods, actors: Actors::default() })
     }
 
-    fn def(&self, base: &str) -> Res<Def> {
+    pub fn def(&self, base: &str) -> Res<Def> {
         self.defs.iter().find(|d| d.base == base).cloned().ok_or_else(|| Error::Msg(format!("{base} is not a map the game has a collision body for")))
     }
 
@@ -177,15 +177,17 @@ impl Library {
 }
 
 impl Open {
-    pub fn tile(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Vec<u8>> {
+    pub fn ground(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Ground> {
         let b: Vec<u8> = fs.read_zs(&self.def.body_rel(cell))?;
         let origin: Option<[f64; 3]> = match (&self.grid, cell) {
             (Ok(Some(g)), Some(c)) => Some(g.origin(c)),
             (Err(e), Some(_)) => return Err(Error::Msg(e.to_string())),
             _ => None,
         };
-        let g: Ground = World { places: &self.places, origin, fs, actors }.read(&b)?;
-        drop(b);
-        Ok(tile::pack(&g))
+        World { places: &self.places, origin, fs, actors }.read(&b)
+    }
+
+    pub fn tile(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Vec<u8>> {
+        Ok(tile::pack(&self.ground(cell, fs, actors)?))
     }
 }

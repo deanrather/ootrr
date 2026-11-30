@@ -32,6 +32,8 @@ pub const MOVES: u16 = 4;
 pub const TERRAIN: u16 = 8;
 pub const CLIMB: u16 = 16;
 pub const HIDDEN: u16 = 32;
+pub const VOID: u16 = 64;
+const VOID_TAG: u64 = 1 << 4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -46,6 +48,7 @@ pub struct Ground {
     pub tris: Vec<Tri>,
     pub flags: Vec<u16>,
     pub undecoded: Vec<String>,
+    pub of: Vec<(usize, u64)>,
 }
 
 pub fn add_places(doc: &Node, out: &mut Places) {
@@ -96,6 +99,16 @@ impl Tables<'_> {
         (s..e).map(|i| self.row::<4>(6, i).map(link_solid)).collect()
     }
 
+    fn voids(&self, rec: &[u32; 5]) -> Res<Vec<bool>> {
+        let n: usize = self.rows(6, 16);
+        if self.size[5] % 16 != 0 || self.rows(5, 16) != n {
+            return Ok(Vec::new());
+        }
+        let s: usize = (rec[3] as usize).min(n);
+        let e: usize = (rec[3] as usize).saturating_add(rec[4] as usize).min(n);
+        (s..e).map(|i| self.row::<4>(5, i).map(is_void)).collect()
+    }
+
     fn frame(&self, link: &[u32; 8]) -> Res<(M3, V3)> {
         let g: usize = link[6] as usize;
         let hash: u64 = (link[3] as u64) << 32 | link[2] as u64;
@@ -133,6 +146,10 @@ fn link_solid(f: [u32; 4]) -> u16 {
     }
 }
 
+fn is_void(r: [u32; 4]) -> bool {
+    ((r[3] as u64) << 32 | r[2] as u64) & VOID_TAG != 0
+}
+
 fn instance(b: &[u8], e: usize) -> Res<(M3, V3)> {
     let mut m: M3 = quat(floats(b, e)?)?;
     let s: V3 = floats(b, e + 32)?;
@@ -152,6 +169,7 @@ struct Put<'a> {
     b: &'a [u8],
     kinds: &'a Map<usize, &'a str>,
     solid: &'a [u16],
+    voids: &'a [bool],
     marks: u16,
 }
 
@@ -180,10 +198,11 @@ impl Put<'_> {
             for (t, k) in d.tris.iter().zip(&d.mats) {
                 let s: u16 = *self.solid.get(*k as usize).ok_or_else(|| Error::Msg(format!("a mesh uses material {k} of {}", self.solid.len())))?;
                 out.tris.push(self.place(t.map(|v| v.map(|x| x as f64)), m, at, flip));
-                out.flags.push(s | self.marks);
+                let v: u16 = if self.voids.get(*k as usize) == Some(&true) { VOID } else { 0 };
+                out.flags.push(s | self.marks | v);
             }
         } else if CONVEX.contains(&kind) {
-            let s: u16 = self.solid.iter().copied().max().unwrap_or(NO);
+            let s: u16 = self.solid.iter().copied().max().unwrap_or(NO) | if self.voids.contains(&true) { VOID } else { 0 };
             for t in shape::convex(self.b, o, kind, stretch(m))? {
                 out.tris.push(self.place(t, m, at, flip));
                 out.flags.push(s | self.marks);
@@ -231,11 +250,12 @@ impl World<'_> {
             return Err(Error::Msg(format!("{} {hash:#018x}: its collision is not where the map file puts it", act.map(|a| a.actor.as_str()).unwrap_or("?"))));
         }
         let moves: bool = excused || act.map(|a| self.actors.may_move(self.fs, &a.actor)).transpose()?.unwrap_or(false);
-        let solid: Vec<u16> = t.solid(&rec)?;
+        let (solid, voids): (Vec<u16>, Vec<bool>) = (t.solid(&rec)?, t.voids(&rec)?);
         let before: usize = out.tris.len();
+        out.of.push((before, hash));
         let hidden: bool = act.map(|a| self.actors.air_wall(self.fs, &a.actor)).transpose()?.unwrap_or(false);
         let marks: u16 = if moves { MOVES } else { 0 } | if hidden { HIDDEN } else { 0 };
-        let put: Put = Put { b: t.b, kinds, solid: &solid, marks };
+        let put: Put = Put { b: t.b, kinds, solid: &solid, voids: &voids, marks };
         put.shape(shape_at(t.b, e)?, &m, at, 0, out)?;
         if moved && out.tris.len() == before {
             return Err(Error::Msg(format!("{hash:#018x}: it is not where the map file puts it and no shape of it was read")));
@@ -266,6 +286,7 @@ impl World<'_> {
                         continue;
                     }
                     let at: V3 = self.origin.ok_or(Error::Format("a terrain mesh and no tile grid, so its origin has no source"))?;
+                    out.of.push((out.tris.len(), 0));
                     for tri in shape::mesh(b, root)?.tris {
                         out.tris.push(tri.map(|v| [0, 1, 2].map(|i| (v[i] as f64 + at[i]) as f32)));
                         out.flags.push(YES | TERRAIN);
@@ -296,6 +317,12 @@ mod tests {
         assert_eq!(link_solid([8, 0, 3, 0]), YES);
         assert_eq!(link_solid([8, 0, 2, 0]), NO);
         assert_eq!(link_solid([4, 0, 3, 0]), NO);
+    }
+
+    #[test]
+    fn a_void_is_told_by_the_material_s_tag() {
+        assert!(is_void([0, 0, 0x10, 0]) && is_void([0, 0, 0x1f, 5]));
+        assert!(!is_void([0x10, 0x10, 0xef, 0x10]));
     }
 
     #[test]

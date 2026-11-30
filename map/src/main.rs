@@ -2,11 +2,15 @@ mod actors;
 mod age;
 mod api;
 mod args;
+mod ask;
 mod bin;
 mod body;
 mod boxes;
+mod cli;
 mod diff;
 mod files;
+mod help;
+mod land;
 mod library;
 mod live;
 mod maps;
@@ -15,12 +19,18 @@ mod mods;
 mod moving;
 mod names;
 mod need;
+mod opts;
 mod page;
+mod rules;
 mod search;
 mod seeds;
+mod seek;
 mod serve;
 mod shape;
+mod solid;
+mod spots;
 mod tag;
+mod target;
 mod tile;
 mod words;
 
@@ -57,7 +67,11 @@ fn run(a: &Args) -> Res<()> {
 }
 
 fn main() -> ExitCode {
-    let done: Res<()> = Args::parse(std::env::args().skip(1)).and_then(|a| run(&a));
+    let v: Vec<String> = std::env::args().skip(1).collect();
+    if opts::is_command(&v) {
+        return cli::run(&v);
+    }
+    let done: Res<()> = Args::parse(v.into_iter()).and_then(|a| run(&a));
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

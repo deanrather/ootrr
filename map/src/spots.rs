@@ -1,0 +1,489 @@
+use std::collections::BTreeMap as BM;
+
+use ootrr_core::json::Json;
+use ootrr_core::rng::Rng;
+
+use crate::ask::{every, round};
+use crate::boxes;
+use crate::cli::{Ask, No, Said, Shelf, choice, said};
+use crate::land::Land;
+use crate::mat::{V3, len, sub};
+use crate::opts::Opts;
+use crate::rules::{Body, LINK, Place, Span, judge, open_way};
+use crate::seek::{self, Areas, Blocker, Disc, FRONT, OUTSIDE, Play, Scene, Sort, Stand};
+use crate::solid::unit;
+use crate::target::{self, Target, checks, hang, maps_of, vec, yaw};
+
+const SPIDER: &str = "Enemy_Skullwalltula";
+const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
+const NOT_CHECKED: [&str; 3] = ["walked in the game", "water: a floor below a map's water passes", "what the game makes while it runs"];
+const NO_TURN: &str = "the turn about the wall's normal, which way its head points";
+const WITHIN: f64 = 20.0;
+const LOW: f64 = 2.0;
+const HIGH: f64 = 6.0;
+const TRIES: usize = 4000;
+const PER: usize = 400;
+const SOON: Span = Span { up: 1.5, down: 1.5 };
+
+struct Size {
+    name: String,
+    wide: f64,
+    tall: f64,
+    deep: f64,
+}
+
+fn size(s: &mut Shelf, who: &str) -> Ask<Size> {
+    pick(&s.lib.boxes()?, who)
+}
+
+fn pick(j: &Json, who: &str) -> Ask<Size> {
+    let sets: Vec<&Json> = j.get("game").into_iter().chain(j.get("mods").and_then(Json::as_arr).unwrap_or(&[])).collect();
+    let mut all: BM<String, Vec<f64>> = BM::new();
+    for (n, c) in sets.iter().filter_map(|j| j.as_obj()).flatten() {
+        let v: Vec<f64> = c.as_arr().unwrap_or(&[]).iter().filter_map(Json::as_arr).flatten().filter_map(Json::as_f64).collect();
+        if v.len() == 6 {
+            all.insert(n.clone(), v);
+        }
+    }
+    let t: String = who.to_lowercase();
+    let full: String = format!("{}{t}", boxes::ENEMY.to_lowercase());
+    let Some((name, v)) = all.iter().find(|(n, _)| n.to_lowercase() == t || n.to_lowercase() == full) else {
+        let some: Vec<Json> = all.keys().filter(|n| n.to_lowercase().contains(&t)).map(|n| n.as_str().into()).collect();
+        return Err(No { msg: format!("{who} is no enemy whose size the game's table holds"), choices: some });
+    };
+    let top = |i: usize| v[i].abs().max(v[i + 3].abs());
+    Ok(Size { name: name.clone(), wide: top(0).max(top(2)), tall: v[4], deep: top(0).max(top(1)).max(top(2)) })
+}
+
+fn body(s: &mut Shelf, o: &Opts) -> Ask<(Body, String)> {
+    let Some(who) = &o.who else {
+        return Ok((o.link(), "Link".to_string()));
+    };
+    let z: Size = size(s, who)?;
+    Ok((o.body(Body { radius: z.wide, height: z.tall, ..LINK }), z.name))
+}
+
+fn body_json(b: &Body, who: &str) -> Json {
+    Json::obj().with("who", who.into()).with("radius", Json::Num(round(b.radius))).with("height", Json::Num(round(b.height))).with("slope", Json::Num(b.slope))
+}
+
+fn nav(p: &Place) -> Json {
+    p.nav.map(Json::from).unwrap_or(Json::Null)
+}
+
+fn place_json(p: &Place, f: V3) -> Json {
+    let mut j: Json = Json::obj().with("at", vec(p.at)).with("facing", vec(f)).with("yaw", Json::Num(yaw(f))).with("slope", Json::Num(round(p.slope))).with("navmesh", nav(p)).with("patch", Json::Num(p.patch.round()));
+    if p.of != 0 {
+        j.put("on", p.of.to_string().into());
+    }
+    if p.moves {
+        j.put("moves", true.into());
+    }
+    j
+}
+
+fn stand_json(s: &Stand, t: &Target) -> Json {
+    place_json(&s.place, s.facing).with("from_target", Json::Num(s.dist)).with("sees_it", s.clear.into()).with("target", t.json())
+}
+
+fn refused(t: &Target, why: &str) -> Json {
+    t.json().with("why", why.into())
+}
+
+fn told(j: Json, sc: &Scene, b: &Body, p: V3, span: Span, why: &str) -> Json {
+    let by: Option<Blocker> = seek::blocker(sc, b, p, span, why, b.skip);
+    let mut j: Json = j.with("why", seek::told(why, &by).into());
+    if let Some(b) = by {
+        let hash: Json = if b.of == 0 { Json::Null } else { b.of.to_string().into() };
+        j.put("blocker", Json::obj().with("hash", hash).with("actor", b.actor.as_str().into()).with("distance", Json::Num(round(b.far))));
+    }
+    j
+}
+
+fn head(map: &str) -> Json {
+    Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(PASSED)).with("not_checked", Json::strs(NOT_CHECKED))
+}
+
+fn notes(s: &Shelf, land: &Land) -> Json {
+    let mut all: Vec<String> = land.notes.clone();
+    if !s.lib.mods.is_empty() {
+        all.push("the collision is the game's own: the mods change only the actors".to_string());
+    }
+    all.dedup();
+    Json::strs(all.iter().map(String::as_str))
+}
+
+fn stand(sc: &Scene, b: &Body, t: &Target, o: &Opts, from: Option<V3>) -> Result<Stand, String> {
+    if t.faced() && !o.any_side { seek::front(sc, b, t, &FRONT) } else { seek::beside(sc, b, t, from) }
+}
+
+fn scene<'a>(land: &'a Land, things: &'a [Target]) -> Scene<'a> {
+    Scene { solid: &land.solid, nav: land.nav.as_ref(), things, play: None }
+}
+
+fn within<'a>(land: &'a Land, things: &'a [Target], p: &'a Play) -> Scene<'a> {
+    Scene { play: Some(p), ..scene(land, things) }
+}
+
+fn land(s: &mut Shelf, o: &Opts, map: &str) -> Ask<Land> {
+    let mut l: Land = Land::of(&mut s.lib, map)?;
+    l.solid.open = o.open;
+    Ok(l)
+}
+
+fn map_for(s: &mut Shelf, text: &str) -> Ask<(String, String)> {
+    let named: Vec<(String, Vec<usize>)> = checks(&s.names, text);
+    let mut on: Vec<(String, String)> = Vec::new();
+    for (name, rows) in &named {
+        on.extend(maps_of(&s.lib, &s.names, rows).into_iter().map(|m| (m, name.clone())));
+    }
+    if on.is_empty() {
+        let (hit, _): (Vec<(String, Target)>, Vec<String>) = every(s, &|all| target::find(all, text).rows);
+        return match &hit[..] {
+            [] => Err(No::from(format!("nothing on any map is called {text}: see the command find"))),
+            [(m, t)] => Ok((m.clone(), t.hash.to_string())),
+            _ => Err(No { msg: format!("{text} could be {} things: name the map with --map, or one by its hash", hit.len()), choices: hit.iter().take(40).map(|(m, t)| choice(m, t)).collect() }),
+        };
+    }
+    match &on[..] {
+        [one] => Ok(one.clone()),
+        _ => {
+            let msg: String = format!("{text} could be {} checks on {} maps: name the map with --map", named.len(), on.len());
+            Err(No { msg, choices: on.iter().take(40).map(|(m, n)| Json::obj().with("map", m.as_str().into()).with("check", n.as_str().into())).collect() })
+        }
+    }
+}
+
+pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let text: String = o.tail(0);
+    let (map, name): (String, String) = match &o.map {
+        Some(m) => (s.map(m)?, text),
+        None => map_for(s, &text)?,
+    };
+    let all: Vec<Target> = s.things(&map)?;
+    let t: &Target = &all[s.one(&all, &map, &name)?];
+    let mut land: Land = land(s, o, &map)?;
+    land.near(&mut s.lib, t.at[0], t.at[2]);
+    let mut got: Result<Stand, String> = stand(&scene(&land, &all), &o.link(), t, o, None);
+    if let Err(e) = &got
+        && !o.open
+    {
+        let mut free: Land = Land::of(&mut s.lib, &map)?;
+        free.solid.open = true;
+        free.near(&mut s.lib, t.at[0], t.at[2]);
+        if stand(&scene(&free, &all), &o.link(), t, o, None).is_ok() {
+            got = Err(format!("{e}; it fits once what moves or is switched is out of the way (--open)"));
+        }
+    }
+    let found: bool = got.is_ok();
+    let (yes, no): (Vec<Json>, Vec<Json>) = match got {
+        Ok(p) => (vec![stand_json(&p, t)], Vec::new()),
+        Err(e) => (Vec::new(), vec![refused(t, &e)]),
+    };
+    said(head(&map).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+}
+
+fn route(from: Option<V3>, at: &[V3]) -> Vec<usize> {
+    let start: Vec<V3> = from.into_iter().collect();
+    let pts: Vec<V3> = start.iter().chain(at).copied().collect();
+    seek::order(&pts).into_iter().filter(|k| *k >= start.len()).map(|k| k - start.len()).collect()
+}
+
+pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let map: String = s.map(&o.words[0])?;
+    let all: Vec<Target> = s.things(&map)?;
+    let text: String = o.tail(1);
+    let found: target::Found = s.rows(&all, &map, &text)?;
+    let order: Vec<usize> = route(o.from, &found.rows.iter().map(|i| all[*i].at).collect::<Vec<V3>>()).into_iter().map(|k| found.rows[k]).collect();
+    let mut land: Land = land(s, o, &map)?;
+    let mut last: Option<V3> = o.from;
+    let (mut yes, mut no): (Vec<Json>, Vec<Json>) = (Vec::new(), Vec::new());
+    let (mut far, mut lost): (f64, usize) = (0.0, 0);
+    for t in order.iter().map(|i| &all[*i]) {
+        land.near(&mut s.lib, t.at[0], t.at[2]);
+        match stand(&scene(&land, &all), &o.link(), t, o, last) {
+            Ok(p) => {
+                far += last.map(|l| len(sub(l, p.place.at))).unwrap_or(0.0);
+                last = Some(p.place.at);
+                yes.push(stand_json(&p, t).with("stop", Json::Int(yes.len() as i64 + 1)));
+            }
+            Err(e) => {
+                lost += 1;
+                no.push(refused(t, &e));
+            }
+        }
+    }
+    let ok: bool = !yes.is_empty();
+    let sums: Json = Json::obj().with("targets", Json::Int(order.len() as i64)).with("stops", Json::Int(yes.len() as i64)).with("refused", Json::Int(lost as i64)).with("length", Json::Num(round(far)));
+    said(head(&map).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
+}
+
+fn seed(o: &Opts) -> String {
+    o.seed.clone().unwrap_or_else(|| {
+        let t: u128 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        ((t ^ std::process::id() as u128) % 1_000_000_000).to_string()
+    })
+}
+
+enum From {
+    Mesh(Play),
+    Round(Disc),
+    Floors(Areas),
+}
+
+fn source(s: &mut Shelf, o: &Opts, map: &str, all: &[Target], land: &mut Land, slope: f64) -> Ask<From> {
+    if let Some(t) = &o.near {
+        let at: V3 = s.round(all, map, t)?;
+        land.near(&mut s.lib, at[0], at[2]);
+        return Ok(From::Round(Disc { at, within: o.within.unwrap_or(WITHIN) }));
+    }
+    if land.nav.is_some() && !o.any_floor {
+        return Ok(From::Mesh(Play::of(land.nav.as_ref(), all)));
+    }
+    land.all(&mut s.lib);
+    Ok(From::Floors(Areas::of(&land.solid, slope)))
+}
+
+fn draw(f: &From, land: &Land, rng: &mut Rng) -> Option<V3> {
+    match f {
+        From::Mesh(p) => p.draw(land.nav.as_ref()?, rng),
+        From::Round(d) => seek::draw_in(d, &land.solid, rng),
+        From::Floors(a) => a.draw(&land.solid, rng),
+    }
+}
+
+fn gap(f: &From, land: &Land) -> Option<&'static str> {
+    match f {
+        From::Round(d) => land.solid.gap(d.at[0], d.at[2], 0.0),
+        _ => land.solid.any_gap(),
+    }
+}
+
+struct Bag {
+    places: Vec<Json>,
+    at: Vec<V3>,
+    why: BM<&'static str, usize>,
+    tries: usize,
+}
+
+struct Fit {
+    at: V3,
+    json: Json,
+}
+
+fn gather(s: &mut Shelf, o: &Opts, land: &mut Land, f: &From, apart: f64, rng: &mut Rng, one: &dyn Fn(&Land, V3, &mut Rng) -> Result<Fit, &'static str>) -> Bag {
+    let want: usize = o.count.unwrap_or(1);
+    let mut b: Bag = Bag { places: Vec::new(), at: Vec::new(), why: BM::new(), tries: 0 };
+    while b.places.len() < want && b.tries < TRIES + PER * want {
+        b.tries += 1;
+        let got: Result<Fit, &'static str> = match draw(f, land, rng) {
+            None => {
+                if matches!(f, From::Mesh(_)) {
+                    land.all(&mut s.lib);
+                }
+                Err(gap(f, land).unwrap_or("nothing drawn there"))
+            }
+            Some(p) => {
+                land.near(&mut s.lib, p[0], p[2]);
+                one(land, p, rng)
+            }
+        };
+        match got {
+            Ok(x) if b.at.iter().all(|q| len(sub(*q, x.at)) >= apart) => {
+                b.at.push(x.at);
+                b.places.push(x.json);
+            }
+            Ok(_) => *b.why.entry("too close to another of the places").or_default() += 1,
+            Err(e) => *b.why.entry(e).or_default() += 1,
+        }
+    }
+    b
+}
+
+fn bag_json(j: Json, b: Bag, seed: &str) -> (Json, bool) {
+    let mut why: Vec<(&str, usize)> = b.why.into_iter().collect();
+    why.sort_by_key(|w| std::cmp::Reverse(w.1));
+    let rejected: Json = why.into_iter().fold(Json::obj(), |j, (k, n)| j.with(k, Json::Int(n as i64)));
+    let found: bool = !b.places.is_empty();
+    (j.with("seed", seed.into()).with("tries", Json::Int(b.tries as i64)).with("places", Json::Arr(b.places)).with("rejected", rejected), found)
+}
+
+pub fn place(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let map: String = s.map(&o.words[0])?;
+    let (b, who): (Body, String) = body(s, o)?;
+    let all: Vec<Target> = s.things(&map)?;
+    let mut land: Land = land(s, o, &map)?;
+    let from: From = source(s, o, &map, &all, &mut land, b.slope)?;
+    let key: String = seed(o);
+    let mut rng: Rng = Rng::from_text(&key);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    let one = |land: &Land, p: V3, _: &mut Rng| {
+        let got: Place = seek::fits(&within(land, &all, &play), &b, p, !o.any_floor)?;
+        let f: V3 = open_way(&land.solid, got.at);
+        Ok(Fit { at: got.at, json: place_json(&got, f) })
+    };
+    let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * b.radius + 1.0), &mut rng, &one);
+    let (j, found): (Json, bool) = bag_json(head(&map).with("body", body_json(&b, &who)), bag, &key);
+    said(j.with("notes", notes(s, &land)), found)
+}
+
+fn hung(sc: &Scene, w: &Sort, play: Option<&Play>, from: V3, dir: V3) -> Result<seek::Wall, &'static str> {
+    let got: seek::Wall = seek::wall(sc, w, from, dir)?;
+    if play.is_some() && got.stand.nav == Some(false) {
+        return Err("off the walk mesh");
+    }
+    if play.is_some_and(|p| !p.holds(&got.stand)) {
+        return Err(OUTSIDE);
+    }
+    if seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, got.at, 0) {
+        return Err("another actor is there");
+    }
+    Ok(got)
+}
+
+pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let map: String = s.map(&o.words[0])?;
+    let z: Size = size(s, o.who.as_deref().unwrap_or(SPIDER))?;
+    let w: Sort = Sort { radius: o.radius.unwrap_or(z.deep), low: o.low.unwrap_or(LOW), high: o.high.unwrap_or(HIGH), depth: z.deep, moving: o.moving };
+    if w.high < w.low {
+        return Err(No::from(format!("--high ({}) is below --low ({})", w.high, w.low)));
+    }
+    let all: Vec<Target> = s.things(&map)?;
+    let mut land: Land = land(s, o, &map)?;
+    let from: From = source(s, o, &map, &all, &mut land, LINK.slope)?;
+    let key: String = seed(o);
+    let mut rng: Rng = Rng::from_text(&key);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    let one = |land: &Land, p: V3, rng: &mut Rng| {
+        let up: f64 = w.low + seek::share(rng) * (w.high - w.low);
+        let dir: V3 = seek::away(rng.below(16) as usize);
+        let sc: Scene = scene(land, &all);
+        let got: seek::Wall = hung(&sc, &w, (!o.any_floor).then_some(&play), [p[0], p[1] + up, p[2]], dir)?;
+        let back: V3 = unit([-got.normal[0], 0.0, -got.normal[2]]);
+        let j: Json = Json::obj()
+            .with("at", vec(got.at))
+            .with("facing", vec(got.normal))
+            .with("yaw", Json::Num(yaw(got.normal)))
+            .with("rotate", vec(hang(got.normal)))
+            .with("above_floor", Json::Num(round(got.up)))
+            .with("on", got.of.to_string().into())
+            .with("link", place_json(&got.stand, back));
+        Ok(Fit { at: got.at, json: j })
+    };
+    let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * w.radius + 1.0), &mut rng, &one);
+    let size: Json = Json::obj().with("who", z.name.as_str().into()).with("radius", Json::Num(round(w.radius))).with("low", Json::Num(w.low)).with("high", Json::Num(w.high));
+    let (j, found): (Json, bool) = bag_json(head(&map).with("body", size), bag, &key);
+    said(j.with("not_checked", Json::strs(NOT_CHECKED.into_iter().chain([NO_TURN]))).with("notes", notes(s, &land)), found)
+}
+
+pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let map: String = s.map(&o.words[0])?;
+    let p: V3 = o.at()?;
+    let (b, who): (Body, String) = body(s, o)?;
+    let all: Vec<Target> = s.things(&map)?;
+    let mut land: Land = land(s, o, &map)?;
+    land.near(&mut s.lib, p[0], p[2]);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    let got: Result<Place, &'static str> = seek::fits(&within(&land, &all, &play), &b, p, !o.any_floor);
+    let found: bool = got.is_ok();
+    let (yes, no): (Vec<Json>, Vec<Json>) = match got {
+        Ok(g) => (vec![place_json(&g, open_way(&land.solid, g.at))], Vec::new()),
+        Err(e) => (Vec::new(), vec![told(Json::obj().with("at", vec(p)), &scene(&land, &all), &b, p, SOON, e)]),
+    };
+    said(head(&map).with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+}
+
+pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let map: String = s.map(&o.words[0])?;
+    let (b, who): (Body, String) = body(s, o)?;
+    let all: Vec<Target> = s.things(&map)?;
+    let text: String = o.tail(1);
+    let rows: Vec<usize> = if text.is_empty() { (0..all.len()).filter(|i| ["Obj_TBox", "Npc_", boxes::ENEMY].iter().any(|k| all[*i].actor.starts_with(k))).collect() } else { s.rows(&all, &map, &text)?.rows };
+    let mut land: Land = land(s, o, &map)?;
+    let mut why: BM<&'static str, usize> = BM::new();
+    let mut no: Vec<Json> = Vec::new();
+    for t in rows.iter().map(|i| &all[*i]) {
+        land.near(&mut s.lib, t.at[0], t.at[2]);
+        let own: Body = Body { skip: t.hash, ..b.clone() };
+        if let Err(e) = judge(&land.solid, land.nav.as_ref(), &own, t.at, SOON) {
+            *why.entry(e).or_default() += 1;
+            let w: Json = seek::wall_by(&land.solid, t.at, t.hash).map(|h| Json::obj().with("at", vec(h.at)).with("facing", vec(h.normal)).with("yaw", Json::Num(yaw(h.normal))).with("of", h.of.to_string().into())).unwrap_or(Json::Null);
+            no.push(told(t.json(), &scene(&land, &all), &own, t.at, SOON, e).with("wall", w));
+        }
+    }
+    let by: Json = why.into_iter().fold(Json::obj(), |j, (k, n)| j.with(k, Json::Int(n as i64)));
+    let sums: Json = Json::obj().with("actors", Json::Int(rows.len() as i64)).with("fit", Json::Int((rows.len() - no.len()) as i64)).with("reasons", by);
+    said(Json::obj().with("map", map.as_str().into()).with("body", body_json(&b, &who)).with("sums", sums).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), !rows.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::YES;
+    use crate::rules::made::{cube, floor};
+    use crate::solid::Solid;
+    use ootrr_core::difficulty::ground::{Ground as Nav, Mesh};
+
+    #[test]
+    fn an_enemy_s_size_is_the_farthest_its_box_reaches() {
+        let own = |a: [f64; 3], b: [f64; 3]| Json::Arr([a, b].map(|v| Json::Arr(v.map(Json::Num).to_vec())).to_vec());
+        let j: Json = Json::obj().with("game", Json::obj().with("Enemy_A", own([-1.0, 0.0, -3.0], [2.0, 5.0, 2.0])).with("Enemy_AB", own([-4.0, -7.0, -1.0], [1.0, 2.0, 1.0])));
+        for (who, name, wide, tall, deep) in [("A", "Enemy_A", 3.0, 5.0, 5.0), ("enemy_ab", "Enemy_AB", 4.0, 2.0, 7.0)] {
+            let z: Size = pick(&j, who).unwrap_or_else(|n| panic!("{}", n.msg));
+            assert_eq!((z.name.as_str(), z.wide, z.tall, z.deep), (name, wide, tall, deep));
+        }
+        let n: No = pick(&j, "enemy_").err().unwrap();
+        assert_eq!(n.choices.len(), 2);
+        assert!(pick(&j, "C").err().unwrap().choices.is_empty());
+    }
+
+    #[test]
+    fn a_tour_starts_by_the_place_given() {
+        let at: [V3; 3] = [0.0, 10.0, 20.0].map(|x| [x, 0.0, 0.0]);
+        assert_eq!(route(None, &at), [0, 1, 2]);
+        assert_eq!(route(Some([25.0, 0.0, 0.0]), &at), [2, 1, 0]);
+    }
+
+    fn plain() -> Solid {
+        let mut s: Solid = Solid::default();
+        floor(&mut s, 30.0, 0.0, YES);
+        s
+    }
+
+    fn bare(s: &Solid) -> Scene<'_> {
+        Scene { solid: s, nav: None, things: &[], play: None }
+    }
+
+    #[test]
+    fn a_chest_is_used_from_its_front_unless_any_side_will_do_and_a_pot_from_any() {
+        let mut s: Solid = plain();
+        cube(&mut s, [-9.0, -1.0, 0.6], [9.0, 5.0, 1.0], 3);
+        let t: Target = Target { hash: 9, actor: "Obj_TBox_A".into(), ..Target::default() };
+        let pot: Target = Target { actor: "Obj_Pot_A".into(), ..t.clone() };
+        let any: Opts = Opts { any_side: true, ..Opts::default() };
+        assert!(stand(&bare(&s), &LINK, &t, &Opts::default(), None).is_err());
+        assert!(stand(&bare(&s), &LINK, &t, &any, None).is_ok());
+        assert!(stand(&bare(&s), &LINK, &pot, &Opts::default(), None).is_ok());
+    }
+
+    #[test]
+    fn a_wall_place_is_on_ground_the_map_uses_and_where_nothing_hangs() {
+        let mesh = |x: f32, half: f32| Mesh { verts: vec![[x - half, 0.0, -half], [x + half, 0.0, -half], [x + half, 0.0, half], [x - half, 0.0, half]], faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] };
+        let mut s: Solid = plain();
+        cube(&mut s, [5.0, -1.0, -9.0], [8.0, 9.0, 9.0], 3);
+        let w: Sort = Sort { radius: 0.8, low: 1.0, high: 6.0, depth: 1.0, moving: false };
+        let chest: Target = Target { hash: 9, actor: "Obj_TBox_A".into(), ..Target::default() };
+        let near: Nav = Nav::build(&[mesh(0.0, 20.0)]);
+        let off: Nav = Nav::build(&[mesh(-20.0, 9.0)]);
+        let (held, none, left): (Play, Play, Play) = (Play::of(Some(&near), std::slice::from_ref(&chest)), Play::of(Some(&near), &[]), Play::of(Some(&off), &[]));
+        let look = |n: &Nav, p: Option<&Play>, things: &[Target]| hung(&Scene { solid: &s, nav: Some(n), things, play: None }, &w, p, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]).map(|w| w.at[0]);
+        assert_eq!(look(&near, Some(&held), &[]), Ok(5.0));
+        assert_eq!(look(&near, Some(&none), &[]), Err(OUTSIDE));
+        assert_eq!(look(&near, None, &[]), Ok(5.0));
+        assert_eq!(look(&off, Some(&left), &[]), Err("off the walk mesh"));
+        assert_eq!(look(&off, None, &[]), Ok(5.0));
+        let there: [Target; 1] = [Target { at: [4.8, 3.0, 0.5], ..chest.clone() }];
+        assert_eq!(look(&near, Some(&held), &there), Err("another actor is there"));
+        assert_eq!(look(&near, Some(&held), &[Target { at: [4.8, 3.0, 3.0], ..chest }]), Ok(5.0));
+    }
+}
