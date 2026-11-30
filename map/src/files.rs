@@ -77,6 +77,11 @@ impl Files {
         Ok(f)
     }
 
+    #[cfg(test)]
+    pub fn bare_folder(root: &P) -> Files {
+        Files { layers: vec![Layer::Dir(Romfs::bare(root))], zs: Zs::new() }
+    }
+
     pub fn folder(root: &P) -> Res<Files> {
         Files::new(vec![Layer::Dir(Romfs::bare(root))])
     }

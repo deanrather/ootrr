@@ -216,6 +216,19 @@ mod tests {
     }
 
     #[test]
+    fn a_seed_file_past_the_size_is_not_read() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-size-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let p: PB = d.join(SEED);
+        fs::write(&p, "x").unwrap();
+        assert_eq!(small(&p).as_deref(), Some("x"));
+        fs::File::options().write(true).open(&p).unwrap().set_len(MAX_SEED + 1).unwrap();
+        assert!(small(&p).is_none());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn a_race_seed_never_gives_its_items() {
         let s: String = Settings::default().encode().unwrap();
         let mut items: Json = Json::obj();

@@ -121,6 +121,14 @@ fn preset_wall(shape: &Node) -> bool {
 }
 
 impl Actors {
+    fn load_shared(&mut self, fs: &mut Files) -> Res<()> {
+        if self.shared.is_none() {
+            let b: Vec<u8> = fs.read_zs(SHARED)?;
+            self.shared = Some(sarc::parse(&b)?);
+        }
+        Ok(())
+    }
+
     fn file(&mut self, fs: &mut Files, pack: &[Entry], path: &str, depth: usize) -> Res<Node> {
         if depth > PARENTS {
             return Err(Error::Msg(format!("{path}: more than {PARENTS} parents")));
@@ -130,10 +138,7 @@ impl Actors {
         let d: Node = match sarc::get(pack, &key) {
             Some(e) => Byml::view(&e.data)?,
             None => {
-                if self.shared.is_none() {
-                    let b: Vec<u8> = fs.read_zs(SHARED)?;
-                    self.shared = Some(sarc::parse(&b)?);
-                }
+                self.load_shared(fs)?;
                 let found: Option<&Entry> = self.shared.as_deref().and_then(|s| sarc::get(s, &key));
                 Byml::view(&found.ok_or_else(|| Error::Msg(format!("no file {key} in the actor's pack or the shared one")))?.data)?
             }
@@ -250,6 +255,7 @@ impl Actors {
         if let Some(w) = self.walls.get(actor) {
             return Ok(*w);
         }
+        self.load_shared(fs)?;
         let w: bool = match fs.read_opt(&pack_of(actor))? {
             Some(b) => self.wall_of(fs, actor, &b).unwrap_or_else(|_| says_air_wall(actor)),
             None => says_air_wall(actor),
@@ -262,6 +268,7 @@ impl Actors {
         if let Some(m) = self.moves.get(actor) {
             return Ok(*m);
         }
+        self.load_shared(fs)?;
         let m: bool = named_mover(actor)
             || match fs.read_opt(&pack_of(actor))? {
                 Some(b) => self.judge(fs, actor, &b).unwrap_or(true),

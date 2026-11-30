@@ -155,7 +155,7 @@ pub fn list(fs: &mut Files) -> Res<Vec<Def>> {
     let mut out: Vec<Def> = Vec::new();
     for d in found.values() {
         out.push(d.clone());
-        let p: Option<Node> = param(fs, &d.base).unwrap();
+        let p: Option<Node> = param(fs, &d.base)?;
         let units: &[Node] = p.as_ref().and_then(|p| p.get("NavMeshSceneAndConditionUnits")).and_then(Node::as_arr).unwrap_or(&[]);
         for u in units {
             let Some(v) = u.get("SceneName").and_then(Node::as_str).filter(|v| !v.is_empty()) else {
@@ -173,6 +173,19 @@ pub fn list(fs: &mut Files) -> Res<Vec<Def>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parameter_file_that_is_not_one_is_an_error() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-param-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let at: std::path::PathBuf = d.join("Banc").join("GameBancParam");
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("A.game__banc__GameBancParam.bgyml"), b"not a table").unwrap();
+        let mut fs: Files = Files::bare_folder(&d);
+        assert!(param(&mut fs, "A").is_err());
+        assert!(param(&mut fs, "B").unwrap().is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn a_body_file_name_gives_the_map_and_the_tile() {
