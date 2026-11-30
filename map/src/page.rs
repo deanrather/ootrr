@@ -15,6 +15,23 @@ pub fn get(path: &str) -> Option<(&'static str, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap as BM;
+
+    #[test]
+    fn no_two_of_the_page_s_scripts_name_a_function_alike() {
+        let mut seen: BM<&str, &str> = BM::new();
+        for (f, _, s) in FILES.iter().skip(1) {
+            for l in s.lines() {
+                let Some(r): Option<&str> = l.strip_prefix("function ").or_else(|| l.strip_prefix("async function ")) else {
+                    continue;
+                };
+                let n: &str = r.split('(').next().unwrap();
+                let first: Option<&str> = seen.insert(n, f);
+                assert_eq!(first, None, "{n} again in {f}");
+            }
+        }
+        assert!(seen.contains_key("poll"));
+    }
 
     #[test]
     fn the_page_holds_every_file_it_names() {

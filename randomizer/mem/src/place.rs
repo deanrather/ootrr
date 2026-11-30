@@ -3,10 +3,8 @@ use ootrr_core::murmur::murmur3_32;
 use crate::gdm::{MIN_PTR, TABLES};
 
 const BOOL_VT: u64 = TABLES[0].vt;
-const FLOAT_VT: u64 = TABLES[2].vt;
 const BOOL: (u64, u64, u64) = (0x170, 0x18, 0x16);
 const TEXT: (u64, u64, u64) = (0x770, 0x108, 0x68);
-const FLOAT: (u64, u64, u64) = (0x2f0, 0x28, 0x1c);
 const VEC: (u64, u64, u64) = (0x530, 0x40, 0x24);
 const MAX_CNT: u32 = 1 << 17;
 const MAX_CAP: u32 = 1 << 18;
@@ -84,16 +82,15 @@ fn flag(rd: Read, main: u64, base: u64, name: &str) -> Option<bool> {
     Some(rd(at, 1)?[0] & 1 != 0)
 }
 
-fn float(rd: Read, main: u64, base: u64, name: &str) -> Option<f32> {
-    let at: u64 = value(rd, base, FLOAT, main.checked_add(FLOAT_VT), name)?;
-    let v: f32 = f32::from_bits(r32(&rd(at, 4)?, 0));
-    if v.abs() < FAR { Some(v) } else { None }
-}
-
 fn vec3(rd: Read, base: u64, name: &str) -> Option<[f32; 3]> {
     let b: Vec<u8> = rd(value(rd, base, VEC, None, name)?, 12)?;
     let v: [f32; 3] = [0, 4, 8].map(|o| f32::from_bits(r32(&b, o)));
     if v.iter().all(|x| x.abs() < FAR) { Some(v) } else { None }
+}
+
+fn heading(dir: [f32; 3]) -> Option<f32> {
+    let [x, _, z]: [f32; 3] = dir;
+    if x == 0.0 && z == 0.0 { None } else { Some(x.atan2(z).to_degrees()) }
 }
 
 pub fn read(rd: Read, main: u64, base: u64) -> Option<Place> {
@@ -101,8 +98,8 @@ pub fn read(rd: Read, main: u64, base: u64) -> Option<Place> {
     Some(Place {
         map,
         child: flag(rd, main, base, "Sequence_IsChildhood"),
-        pos: vec3(rd, base, "Player_Pos_For_Map"),
-        yaw: float(rd, main, base, "Player_Rot_For_Map"),
+        pos: vec3(rd, base, "PlayerStatus.CurrentPos"),
+        yaw: vec3(rd, base, "PlayerStatus.CurrentDir").and_then(heading),
     })
 }
 
@@ -157,40 +154,69 @@ mod tests {
         f.put(0x3000 + 0x68, &(BASE + 0x6000).to_le_bytes());
         f.put(0x6000, b"HyruleField_Child\0");
         f.table(0x2f0, 0x7000, &["Other", "Player_Rot_For_Map"]);
-        f.put(0x7000 + 0x28, &(MAIN + FLOAT_VT).to_le_bytes());
+        f.put(0x7000 + 0x28, &(MAIN + TABLES[2].vt).to_le_bytes());
         f.put(0x7000 + 0x28 + 0x1c, &1.25f32.to_le_bytes());
-        f.table(0x530, 0x4000, &["Other", "Player_Pos_For_Map"]);
-        for (i, v) in [1.5f32, -2.0, 300.0].iter().enumerate() {
-            f.put(0x4000 + 0x40 + 0x24 + 4 * i, &v.to_le_bytes());
-        }
+        f.table(0x530, 0x4000, &["Player_Pos_For_Map", "PlayerStatus.CurrentPos", "PlayerStatus.CurrentDir"]);
+        vector(&mut f, 0, [7.0, 8.0, 9.0]);
+        vector(&mut f, 1, [1.5, -2.0, 300.0]);
+        vector(&mut f, 2, [1.0, 0.0, 0.0]);
         f
+    }
+
+    fn vector(f: &mut Fake, row: usize, v: [f32; 3]) {
+        for (i, x) in v.iter().enumerate() {
+            f.put(0x4000 + row * 0x40 + 0x24 + 4 * i, &x.to_le_bytes());
+        }
     }
 
     #[test]
     fn map_age_and_place_are_read() {
         let f: Fake = game();
         let p: Place = place(&f).unwrap();
-        assert_eq!(p, Place { map: "HyruleField_Child".into(), child: Some(true), pos: Some([1.5, -2.0, 300.0]), yaw: Some(1.25) });
+        assert_eq!(p, Place { map: "HyruleField_Child".into(), child: Some(true), pos: Some([1.5, -2.0, 300.0]), yaw: Some(90.0) });
     }
 
     #[test]
-    fn a_facing_that_is_no_number_is_none() {
+    fn the_names_have_the_game_s_hashes() {
+        assert_eq!(murmur3_32(b"PlayerStatus.CurrentPos", 0), 0x307d7d97);
+        assert_eq!(murmur3_32(b"PlayerStatus.CurrentDir", 0), 0xe052af3c);
+    }
+
+    #[test]
+    fn the_facing_is_where_the_direction_points() {
+        for (dir, want) in [([0.0, 0.0, 1.0], 0.0), ([1.0, 0.0, 0.0], 90.0), ([0.0, 0.0, -1.0], 180.0), ([-1.0, 0.0, 0.0], -90.0), ([0.5, 0.7, 0.5], 45.0f32)] {
+            let mut f: Fake = game();
+            vector(&mut f, 2, dir);
+            let got: f32 = place(&f).unwrap().yaw.unwrap();
+            assert!((got - want).abs() < 1e-3, "{dir:?}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_direction_that_points_no_way_is_no_facing() {
+        for dir in [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.0, 0.0, -0.0], [f32::NAN, 0.0, 1.0], [1.0, 0.0, f32::INFINITY], [0.0, f32::NAN, 1.0]] {
+            let mut f: Fake = game();
+            vector(&mut f, 2, dir);
+            let p: Place = place(&f).unwrap();
+            assert_eq!((p.pos, p.yaw), (Some([1.5, -2.0, 300.0]), None), "{dir:?}");
+        }
+    }
+
+    #[test]
+    fn the_pause_map_s_marker_never_stands_in_for_link() {
         let mut f: Fake = game();
-        f.put(0x7000 + 0x28 + 0x1c, &f32::INFINITY.to_le_bytes());
-        assert_eq!(place(&f).unwrap().yaw, None);
+        f.put(0x4800, &[0; 8 * CAP]);
+        f.table(0x530, 0x4000, &["Player_Pos_For_Map"]);
+        let p: Place = place(&f).unwrap();
+        assert_eq!((p.pos, p.yaw), (None, None));
     }
 
     #[test]
     fn an_entry_of_another_kind_is_not_read() {
-        for kind in [0, MAIN + FLOAT_VT] {
+        for kind in [0, MAIN + TABLES[2].vt] {
             let mut f: Fake = game();
             f.put(0x2000 + 0x18, &kind.to_le_bytes());
             assert_eq!(place(&f).unwrap().child, None);
-        }
-        for kind in [0, MAIN + BOOL_VT] {
-            let mut f: Fake = game();
-            f.put(0x7000 + 0x28, &kind.to_le_bytes());
-            assert_eq!(place(&f).unwrap().yaw, None);
         }
     }
 
@@ -232,11 +258,11 @@ mod tests {
 
     #[test]
     fn an_entry_at_the_end_of_memory_is_none() {
-        for (table, stride) in [(0x170, 0x18), (0x2f0, 0x28), (0x530, 0x40)] {
+        for (table, stride) in [(0x170, 0x18), (0x530, 0x40)] {
             let mut f: Fake = game();
             f.put(table + 0x10, &(u64::MAX - 0x10 - stride).to_le_bytes());
             let p: Place = place(&f).unwrap();
-            assert_eq!([p.child.is_none(), p.yaw.is_none(), p.pos.is_none()], [table == 0x170, table == 0x2f0, table == 0x530]);
+            assert_eq!([p.child.is_none(), p.pos.is_none(), p.yaw.is_none()], [table == 0x170, table == 0x530, table == 0x530]);
         }
         let mut f: Fake = game();
         f.put(0x770 + 0x10, &(u64::MAX - 0x10).to_le_bytes());
@@ -247,14 +273,16 @@ mod tests {
     fn a_place_outside_the_vector_table_is_none() {
         let mut f: Fake = game();
         f.put(0x530, &[0; 0x28]);
-        f.table(0x2f0, 0x7000, &["Player_Rot_For_Map", "Player_Pos_For_Map"]);
-        assert_eq!(place(&f).unwrap().pos, None);
+        f.put(0x7800, &[0; 8 * CAP]);
+        f.table(0x2f0, 0x7000, &["PlayerStatus.CurrentPos", "PlayerStatus.CurrentDir"]);
+        let p: Place = place(&f).unwrap();
+        assert_eq!((p.pos, p.yaw), (None, None));
     }
 
     #[test]
     fn a_place_that_is_no_number_is_none() {
         let mut f: Fake = game();
-        f.put(0x4000 + 0x40 + 0x24, &f32::NAN.to_le_bytes());
+        vector(&mut f, 1, [f32::NAN, -2.0, 300.0]);
         assert_eq!(place(&f).unwrap().pos, None);
     }
 
