@@ -1,8 +1,15 @@
 "use strict";
 const LOCAL = "http://127.0.0.1:47822";
-const L = { on: false, off: false, drawn: "", follow: true, now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null };
+const L = { on: false, off: false, drawn: "", follow: true, now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, turn: null };
 const FLOOR = 4;
 const heading = n => n.yaw === null ? null : (((n.yaw + 180) % 360) + 360) % 360;
+
+function turned(n) {
+  const k = n && n.yaw !== null ? n.pid + " " + n.map : null;
+  if (k === null) L.turn = null;
+  else if (!L.turn || L.turn.k !== k) L.turn = { k, yaw: n.yaw, ok: false };
+  else if (n.yaw !== L.turn.yaw) L.turn.ok = true;
+}
 
 async function liveGet(path) {
   const r = await fetch(LIVE_BASE + path, HOSTED ? { targetAddressSpace: "loopback" } : {});
@@ -21,7 +28,7 @@ function showLive() {
   } else {
     out.push(para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft"));
     out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; }));
-    if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
+    if (L.now && L.now.moving && L.turn && L.turn.ok) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
     if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
     if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
@@ -63,6 +70,7 @@ async function poll(first = false) {
   try {
     const j = await liveGet("/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
+    turned(L.now);
     if (j.live) {
       const before = S.foundChecks ? S.foundChecks.size : -1;
       if (j.found) S.foundChecks = new Set(j.found);
@@ -73,6 +81,7 @@ async function poll(first = false) {
     follow();
   } catch (e) {
     L.now = null; L.why = e.message;
+    turned(null);
     follow();
     if (HOSTED && (first || e instanceof TypeError)) { L.on = false; L.refused = true; }
   } finally { L.busy = false; }
@@ -85,7 +94,7 @@ function drawLink(F) {
   if (!p) return;
   l2.strokeStyle = l2.fillStyle = "#39ff88"; l2.lineWidth = 2 * k;
   l2.beginPath(); l2.arc(p[0], p[1], 7 * k, 0, 7); l2.fill();
-  if (n.yaw !== null) {
+  if (L.turn && L.turn.ok) {
     const a = heading(n) * Math.PI / 180, q = project(F, [n.pos[0] + Math.sin(a) * 2, n.pos[1], n.pos[2] + Math.cos(a) * 2]);
     const d = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0;
     if (d > 1) { l2.beginPath(); l2.moveTo(p[0], p[1]); l2.lineTo(p[0] + (q[0] - p[0]) / d * 22 * k, p[1] + (q[1] - p[1]) / d * 22 * k); l2.stroke(); }
