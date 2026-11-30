@@ -34,7 +34,7 @@ fn flagged(sc: &Scene, t: &Target) -> Option<usize> {
     if is("floor", facts::NOT_READ) {
         return None;
     }
-    if is("buried", YES) || is("walled_in", YES) || is("outside", YES) || is("floor", NO) {
+    if is("buried", YES) || is("walled_in", YES) || is("outside", YES) || is("floor", NO) || is("floor_above", YES) {
         return Some(0);
     }
     Some(if is("buried", facts::NOT_READ) { 1 } else { 2 })

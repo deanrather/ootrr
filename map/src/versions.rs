@@ -52,7 +52,7 @@ struct Row {
     name: String,
 }
 
-pub type Groups =BM<(String, &'static str), Vec<String>>;
+pub type Groups = BM<(String, &'static str), Vec<String>>;
 
 pub fn groups(defs: &[Def]) -> Groups {
     let mut out: Groups = BM::new();

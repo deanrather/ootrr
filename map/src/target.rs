@@ -212,20 +212,6 @@ pub fn checks(names: &Names, text: &str) -> Vec<(String, Vec<usize>)> {
     Vec::new()
 }
 
-pub fn maps_of(lib: &Library, names: &Names, rows: &[usize]) -> Vec<String> {
-    let held: Vec<String> = lib
-        .defs
-        .iter()
-        .filter(|d| !d.variant)
-        .filter(|d| {
-            let s: Scope = Scope::new(KINDS.map(|k| d.banc_rel(k)), [d.base.clone(), d.body.clone()]);
-            rows.iter().any(|k| s.holds(&names.entries[*k]))
-        })
-        .map(|d| d.base.clone())
-        .collect();
-    held
-}
-
 pub fn one(all: &[Target], f: &Found) -> Option<usize> {
     let first: usize = *f.rows.first()?;
     f.rows.iter().all(|i| unit(sub(all[*i].at, all[first].at)) == [0.0; 3]).then_some(first)

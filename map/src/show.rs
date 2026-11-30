@@ -11,7 +11,7 @@ use crate::opts::Opts;
 use crate::seek::Stand;
 use crate::solid::Solid;
 use crate::spots;
-use crate::target::{self, Target, checks, maps_of, vec};
+use crate::target::{self, Target, checks, vec};
 
 const FACE: f64 = 2.0;
 const CAMERA: &str = "orbit";
@@ -90,7 +90,7 @@ fn mesh_of(l: &Land) -> Option<Vec<Vec<V3>>> {
     Some(n.faces.iter().map(|f| f.pts.iter().map(|p| p.map(f64::from)).collect()).collect())
 }
 
-fn sheet(l: &Land, t: &Target, r: &Json, map: &str, check: &str, got: &Result<Stand, String>) -> Sheet {
+fn sheet(l: &Land, t: &Target, r: &Json, map: &str, check: &str, got: &Result<Stand, String>, why: Option<&str>) -> Sheet {
     let mut notes: Vec<String> = l.notes.clone();
     notes.dedup();
     Sheet {
@@ -102,13 +102,17 @@ fn sheet(l: &Land, t: &Target, r: &Json, map: &str, check: &str, got: &Result<St
         nearest: nearest_of(r),
         pieces: pieces_of(&l.solid),
         mesh: mesh_of(l),
-        not_read: facts::unread(&l.solid, t.at).map(str::to_string),
+        not_read: facts::unread(&l.solid, t.at).or(why).map(str::to_string),
         notes,
     }
 }
 
 fn text(r: &Json, k: &str) -> String {
     r.get(k).and_then(Json::as_str).unwrap_or("").to_string()
+}
+
+fn no_actor(label: &str) -> Json {
+    Json::obj().with("check", label.into()).with("walked", false.into()).with("entries", Json::Arr(Vec::new())).with("notes", Json::strs(["no map file holds an actor of this check: a build may make it"]))
 }
 
 pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -120,15 +124,22 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let want: String = o.tail(0);
     let named: Vec<(String, Vec<usize>)> = checks(&s.names, &want);
-    let (label, found): (String, Vec<usize>) = match &named[..] {
-        [] => return Err(No::from(format!("nothing is a check called {want}: see the command find"))),
+    let (label, _): (String, Vec<usize>) = match &named[..] {
+        [] => {
+            let low: String = want.trim().to_lowercase();
+            return match s.names.logic.names().find(|n| n.to_lowercase() == low) {
+                Some(n) => said(no_actor(n), false),
+                None => Err(No::from(format!("nothing is a check called {want}: see the command find"))),
+            };
+        }
         [one] => one.clone(),
         _ => {
             let msg: String = format!("{want} could be {} checks: name one", named.len());
             return Err(No { msg, choices: named.iter().take(CHOICES).map(|n| Json::obj().with("check", n.0.as_str().into())).collect() });
         }
     };
-    let mut maps: Vec<String> = maps_of(&s.lib, &s.names, &found);
+    let loaded: audit::Loaded = audit::load(&mut s.lib, &s.names, &[], &mut Vec::new());
+    let mut maps: Vec<String> = audit::maps_with(&loaded.book, &label);
     if let Some(m) = &o.map {
         let m: String = s.map(m)?;
         if !maps.contains(&m) {
@@ -138,12 +149,11 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         maps = vec![m];
     }
     if maps.is_empty() {
-        let j: Json = Json::obj().with("check", label.as_str().into()).with("walked", false.into()).with("entries", Json::Arr(Vec::new())).with("notes", Json::strs(["no map file holds an actor of this check: a build may make it"]));
-        return said(j, false);
+        return said(no_actor(&label), false);
     }
     let Shelf { lib, names } = s;
     let names: &Names = names;
-    let Collected { rows, maps: read, .. } = audit::collect(lib, names, Some(maps.clone()), &None, Some(&label), &mut Vec::new())?;
+    let Collected { c, rows, maps: read, .. } = audit::collect_from(lib, names, loaded, maps.clone(), &None, Some(&label), &mut Vec::new())?;
     let mut entries: Vec<Json> = Vec::new();
     let mut first: Option<Json> = None;
     let mut drawn: usize = 0;
@@ -152,18 +162,30 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         let here: Vec<&Json> = rows.iter().filter(|r| text(r, "map") == *map).collect();
         let all: Vec<Target> = target::targets(lib, names, map)?;
         let mut actors: Vec<Json> = Vec::new();
+        let read_it: Result<(Land, Option<String>), String> = match c.book.get(map) {
+            Some(m) => audit::land_of(lib, map, m),
+            None => Err("the actors of the map were not read".to_string()),
+        };
         for r in &here {
             let hash: String = text(r, "hash");
             let Some(t) = all.iter().find(|t| t.hash.to_string() == hash) else {
                 continue;
             };
-            let (got, land): (Result<Stand, String>, Land) = spots::stand_of(lib, o, map, &all, t)?;
+            let got: Result<Stand, String> = match &read_it {
+                Ok((land, None)) => spots::stand_in(land, o, &all, t),
+                Ok((_, Some(why))) | Err(why) => Err(why.clone()),
+            };
+            let (land, why): (Option<&Land>, Option<&str>) = match &read_it {
+                Ok((l, w)) => (Some(l), w.as_deref()),
+                Err(e) => (None, Some(e.as_str())),
+            };
             actors.push(Json::obj().with("hash", hash.as_str().into()).with("actor", t.actor.as_str().into()).with("at", vec(t.at)).with("link", link(map, &label, t.at).into()).with("warp", warp(&got)));
             drawn += 1;
             if let Some(p) = &o.cut
                 && first.is_none()
+                && let Some(land) = land
             {
-                let d: cut::Drawn = cut::draw(&sheet(&land, t, r, map, &label, &got));
+                let d: cut::Drawn = cut::draw(&sheet(land, t, r, map, &label, &got, why));
                 cut::write(p, &d.svg).map_err(No::from)?;
                 cut_json = Json::obj()
                     .with("file", p.display().to_string().as_str().into())
@@ -172,7 +194,7 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
                     .with("triangles_in_window", Json::Int(d.found as i64))
                     .with("triangles_drawn", Json::Int(d.drawn as i64))
                     .with("bytes", Json::Int(d.svg.len() as i64))
-                    .with("collision_read", land_read(&land, t).into());
+                    .with("collision_read", (why.is_none() && land_read(land, t)).into());
                 first = Some(cut_json.clone());
             }
         }
@@ -380,6 +402,54 @@ mod tests {
             assert!(!rows.is_empty() && rows.iter().all(|r| text(r, "check") == "Kakariko Village Adult Remake Pot 1" && text(r, "map") == text(e, "map")));
             assert_eq!(rows.len(), e.get("actors").and_then(Json::as_arr).unwrap().len());
         }
+    }
+
+    #[test]
+    fn a_pot_that_is_on_three_maps_is_shown_on_all_three_and_each_map_can_be_asked_for() {
+        let Some((s, _)) = said_for("show Kak Near Impas House Pot 1") else {
+            return;
+        };
+        let got: Vec<String> = entries(&s).iter().map(|e| text(e, "map")).collect();
+        assert!(got.len() >= 3, "{got:?}");
+        assert!(got.iter().any(|m| m == "KakarikoVillage_Child") && got.iter().any(|m| m.ends_with("Adult")) && got.iter().any(|m| m.ends_with("Adult_Alternative")), "{got:?}");
+        let Some((one, _)) = said_for("show Kak Near Impas House Pot 1 --map KakarikoVillage_Adult") else {
+            return;
+        };
+        assert_eq!(entries(&one).len(), 1);
+    }
+
+    #[test]
+    fn a_logic_name_with_no_actor_is_answered_with_exit_1_and_not_refused() {
+        let Some((s, _)) = said_for("show KF Shop Left Side Top Left") else {
+            return;
+        };
+        assert!(!s.found);
+        assert!(entries(&s).is_empty());
+        assert_eq!(text(&s.json, "check"), "KF Shop Left Side Top Left");
+    }
+
+    #[test]
+    fn on_a_map_with_no_grid_show_reads_the_collision_where_the_audit_row_says_floor_yes() {
+        let Some(d) = cut::scratch("show-gridless") else {
+            return;
+        };
+        let o: Opts = opts("audit WaterTemple");
+        let mut sh: Shelf = Shelf::open(&o).ok().unwrap();
+        let a: Said = audit::run(&mut sh, &o).ok().unwrap();
+        let rows: &[Json] = a.json.get("rows").and_then(Json::as_arr).unwrap();
+        let r: &Json = rows.iter().find(|r| answer(r, "floor") == Some(true) && rows.iter().filter(|x| text(x, "check") == text(r, "check")).count() == 1).unwrap();
+        let f: std::path::PathBuf = d.join("thief.svg");
+        let Some((s, _)) = said_for(&format!("show {} --map WaterTemple --cut {}", text(r, "check"), f.display())) else {
+            return;
+        };
+        assert_eq!(s.json.get("cut").and_then(|c| c.get("collision_read")).and_then(Json::as_bool), Some(true), "{}", s.json);
+        let svg: String = std::fs::read_to_string(&f).unwrap();
+        assert!(!svg.contains("collision not read"));
+        for w in entries(&s)[0].get("actors").and_then(Json::as_arr).unwrap().iter().filter_map(|a| a.get("warp")) {
+            let why: String = w.get("reasons").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<&str>>().join(" ")).unwrap_or_default();
+            assert!(!why.contains("origin is a guess") && !why.contains("can't be opened"), "{why}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

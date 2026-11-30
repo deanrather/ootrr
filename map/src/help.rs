@@ -42,14 +42,14 @@ pub const CMDS: [Cmd; 15] = [
         name: "audit",
         words: (0, 1),
         shape: "<map> | --all",
-        what: "one row per check and actor: floor, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot",
+        what: "one row per check and actor: floor, floor above, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot. --all also lists the checks no actor is known for",
         opts: &["--all", "--seed-file"],
     },
     Cmd {
         name: "show",
         words: (1, ANY),
         shape: "<check>",
-        what: "one check: its audit rows, its page link, and where to warp Link to see it; --cut draws the collision round it",
+        what: "one check: its audit rows, its page link, and where to warp Link to see it. --cut draws the collision round it",
         opts: &["--map", "--cut"],
     },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
@@ -61,7 +61,7 @@ pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"
 
 const OPTS: [(&str, &str); 27] = [
     ("--all", "every map, in one answer"),
-    ("--cut", "<file.svg>: write the collision round the check as a drawing; refused if the file exists, its folder doesn't, or it is inside a git work tree"),
+    ("--cut", "<file.svg>: write the collision round the check as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
     ("--seed-file", "<file>: a .ootrr seed; each row gets the item it places there (a race seed places none)"),
     ("--open", "doors, boulders and whatever else moves or is switched are left out"),
     ("--game", "<folder or package>: the game; without it the folder that OOTRR_ROMFS names"),
@@ -97,7 +97,7 @@ Places are computed from the game's files, walked by nobody. Water, and whether
 a way leads there, aren't checked. A refusal names the actor or wall in the way.
 Exit code: 0 answered, 1 nothing fits or is found (the reasons are in the JSON),
 2 not understood or more than one thing it could be (the choices are in the JSON),
-3 audit only: answered, but something of the files could not be read.
+3 audit and show only: answered, but something of the files could not be read.
 ";
 
 pub fn cmd(name: &str) -> Option<&'static Cmd> {

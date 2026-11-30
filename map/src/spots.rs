@@ -4,6 +4,7 @@ use ootrr_core::json::Json;
 use ootrr_core::rng::Rng;
 
 use crate::ask::{every, round};
+use crate::audit::{Mapped, load, maps_with};
 use crate::boxes;
 use crate::cli::{Ask, No, Said, Shelf, choice, said};
 use crate::land::Land;
@@ -13,7 +14,7 @@ use crate::opts::Opts;
 use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK, Place, Span, judge, open_way};
 use crate::seek::{self, Areas, Blocker, Disc, Ease, FRONT, OFF, OUTSIDE, Play, Scene, Sort, Stand};
 use crate::solid::unit;
-use crate::target::{self, Target, checks, hang, maps_of, vec, yaw};
+use crate::target::{self, Target, checks, hang, vec, yaw};
 
 const SPIDER: &str = "Enemy_Skullwalltula";
 const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
@@ -135,8 +136,9 @@ fn land(s: &mut Shelf, o: &Opts, map: &str) -> Ask<Land> {
 fn map_for(s: &mut Shelf, text: &str) -> Ask<(String, String)> {
     let named: Vec<(String, Vec<usize>)> = checks(&s.names, text);
     let mut on: Vec<(String, String)> = Vec::new();
-    for (name, rows) in &named {
-        on.extend(maps_of(&s.lib, &s.names, rows).into_iter().map(|m| (m, name.clone())));
+    let book: BM<String, Mapped> = if named.is_empty() { BM::new() } else { load(&mut s.lib, &s.names, &[], &mut Vec::new()).book };
+    for (name, _) in &named {
+        on.extend(maps_with(&book, name).into_iter().map(|m| (m, name.clone())));
     }
     if on.is_empty() {
         let (hit, _): (Vec<(String, Target)>, Vec<String>) = every(s, &|all| target::find(all, text).rows);
@@ -153,6 +155,11 @@ fn map_for(s: &mut Shelf, text: &str) -> Ask<(String, String)> {
             Err(No { msg, choices: on.iter().take(40).map(|(m, n)| Json::obj().with("map", m.as_str().into()).with("check", n.as_str().into())).collect() })
         }
     }
+}
+
+pub fn stand_in(land: &Land, o: &Opts, all: &[Target], t: &Target) -> Result<Stand, String> {
+    let play: Play = Play::of(land.nav.as_ref(), all);
+    stand(&within(land, all, &play), &o.link(), t, o, None)
 }
 
 pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Target) -> Ask<(Result<Stand, String>, Land)> {
@@ -432,6 +439,19 @@ mod tests {
     use crate::rules::made::{cube, floor, quad};
     use crate::solid::Solid;
     use ootrr_core::difficulty::ground::{Ground as Nav, Mesh};
+
+    #[test]
+    fn a_pot_on_three_maps_gives_all_three_to_the_map_choice() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: crate::opts::Opts = crate::opts::Opts::parse(&["find".to_string(), "x".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let n: No = map_for(&mut s, "Kak Near Impas House Pot 1").err().unwrap();
+        let got: Vec<String> = n.choices.iter().map(|c| c.get("map").and_then(Json::as_str).unwrap_or("").to_string()).collect();
+        println!("{got:?}");
+        assert!(got.iter().any(|m| m == "KakarikoVillage_Child") && got.iter().any(|m| m.ends_with("Adult")) && got.iter().any(|m| m.ends_with("Adult_Alternative")), "{got:?}");
+    }
 
     #[test]
     fn an_enemy_s_size_is_the_farthest_its_box_reaches() {

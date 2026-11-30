@@ -16,7 +16,7 @@ pub struct Land {
     pub nav: Option<Nav>,
     pub notes: Vec<String>,
     pub guess: bool,
-    have:BS<Option<Cell>>,
+    have: BS<Option<Cell>>,
 }
 
 fn meets(g: &Grid, c: Cell, x: f64, z: f64, reach: f64) -> bool {

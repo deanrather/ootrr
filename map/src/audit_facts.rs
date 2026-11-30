@@ -2,19 +2,23 @@ use ootrr_core::difficulty::ground::{Ground as Nav, height, inside};
 use ootrr_core::json::Json;
 
 use crate::ask::{made_of, round};
-use crate::body::{HIDDEN, VOID};
+use crate::body::{HIDDEN, MOVES, VOID, YES as STOPS};
 use crate::mat::{V3, add, dot, len, mul, sub};
 use crate::rules::{Body, Burial, LINK, buried_by};
 use crate::seek::{STANDS, Scene, Stand, stands};
-use crate::solid::{Hit, Solid};
+use crate::solid::{Hit, Solid, stops};
 use crate::target::{Target, vec};
 
 pub const YES: &str = "yes";
 pub const NO: &str = "no";
 pub const NOT_READ: &str = "not_read";
-pub const FACTS: [&str; 6] = ["floor", "buried", "outside", "walled_in", "on_mesh", "nearest"];
-const COLLISION: [&str; 5] = ["floor", "buried", "outside", "walled_in", "nearest"];
+pub const FACTS: [&str; 7] = ["floor", "floor_above", "buried", "outside", "walled_in", "on_mesh", "nearest"];
+const COLLISION: [&str; 6] = ["floor", "floor_above", "buried", "outside", "walled_in", "nearest"];
 const LEVEL: f64 = 0.5;
+const DEEPEST: f64 = 2.0;
+const WALKABLE: f64 = 0.85;
+const ABOVE_LEAST: f64 = 0.5;
+const ABOVE_MOST: f64 = 4.0;
 const ON_MESH: f32 = 1.5;
 const NEAR_FLOOR: f64 = 0.3;
 const OWN: f64 = 0.55;
@@ -50,15 +54,38 @@ pub fn unread(s: &Solid, p: V3) -> Option<&'static str> {
 
 fn floor(s: &Solid, t: &Target) -> Json {
     let p: V3 = t.at;
-    let all: Vec<Hit> = s.floors(p[0], p[2]).into_iter().filter(|h| h.of != t.hash && h.flags & (HIDDEN | VOID) == 0).collect();
+    let all: Vec<Hit> = s.floors(p[0], p[2]).into_iter().filter(|h| h.of != t.hash && h.flags & VOID == 0).collect();
     if let Some(h) = all.iter().filter(|h| h.at[1] <= p[1] + LEVEL).max_by(|a, b| a.at[1].total_cmp(&b.at[1])) {
-        return fact(YES, "a floor lies at or below it").with("gap", num(p[1] - h.at[1])).with("y", num(h.at[1])).with("of", owner(h.of)).with("is", Json::strs(made_of(h)));
+        let gap: f64 = p[1] - h.at[1];
+        let with = |f: Json| f.with("gap", num(gap)).with("y", num(h.at[1])).with("of", owner(h.of)).with("is", Json::strs(made_of(h)));
+        if gap > DEEPEST {
+            return with(fact(NO, &format!("the first floor under it is {} below: too far down to have been stood on", round(gap))));
+        }
+        if h.flags & HIDDEN != 0 {
+            return with(fact(NOT_READ, "the first floor under it is invisible"));
+        }
+        if h.flags & MOVES != 0 {
+            return with(fact(NOT_READ, "the first floor under it moves or is switched"));
+        }
+        if h.flags & STOPS == 0 {
+            return with(fact(NOT_READ, "the first floor under it isn't known to stop Link"));
+        }
+        return with(fact(YES, "a floor lies at or below it"));
     }
     let why: String = match all.iter().min_by(|a, b| a.at[1].total_cmp(&b.at[1])) {
         Some(h) => format!("no floor at or below it, the next one is {} above", round(h.at[1] - p[1])),
         None => "no floor above or below it".to_string(),
     };
     fact(NO, &why).with("gap", Json::Null)
+}
+
+fn floor_above(s: &Solid, t: &Target) -> Json {
+    let p: V3 = t.at;
+    let hit: Option<Hit> = s.line(p[0], p[2]).into_iter().find(|h| h.of != t.hash && stops(h.flags) && h.flags & (HIDDEN | VOID) == 0 && h.normal[1] > WALKABLE && h.at[1] >= p[1] + ABOVE_LEAST && h.at[1] <= p[1] + ABOVE_MOST);
+    match hit {
+        Some(h) => fact(YES, "a walkable face lies 0.5 to 4 above it: look at it, it may be the floor of a storey above, or a roof it is under").with("height", num(h.at[1] - p[1])).with("y", num(h.at[1])).with("of", owner(h.of)),
+        None => fact(NO, "no walkable face lies 0.5 to 4 above it").with("height", Json::Null),
+    }
 }
 
 pub fn grounded(s: &Solid, t: &Target) -> bool {
@@ -101,7 +128,7 @@ fn place(s: &Stand, t: &Target) -> Json {
         None => Json::Null,
     };
     let on: Json = s.place.nav.map(Json::from).unwrap_or(Json::Null);
-    fact(YES, "the nearest place Link can stand, with no walk-mesh rule").with("at", vec(s.place.at)).with("distance", num(len(sub(s.place.at, t.at)))).with("clear", s.clear.into()).with("on_mesh", on).with("between", by)
+    fact(YES, "the nearest place Link can stand, with no walk-mesh rule").with("at", vec(s.place.at)).with("distance", num(len(sub(s.place.at, t.at)))).with("height_difference", num(s.place.at[1] - t.at[1])).with("clear", s.clear.into()).with("on_mesh", on).with("between", by)
 }
 
 fn stood(sc: &Scene, t: &Target) -> [(&'static str, Json); 2] {
@@ -125,7 +152,7 @@ pub fn collision(sc: &Scene, t: &Target) -> Vec<(&'static str, Json)> {
         return lost(why);
     }
     let [walled, near]: [(&'static str, Json); 2] = stood(sc, t);
-    vec![("floor", floor(sc.solid, t)), ("buried", buried(sc.solid, t, &twins(sc.things, t), &at_spot(sc.things, t))), ("outside", outside(sc.solid, t)), walled, near]
+    vec![("floor", floor(sc.solid, t)), ("floor_above", floor_above(sc.solid, t)), ("buried", buried(sc.solid, t, &twins(sc.things, t), &at_spot(sc.things, t))), ("outside", outside(sc.solid, t)), walled, near]
 }
 
 fn to_segment(p: V3, a: V3, b: V3) -> f64 {
@@ -214,7 +241,7 @@ mod tests {
         assert!(j.get("why").and_then(Json::as_str).unwrap().contains("3 above"));
         let mut s: Solid = Solid::default();
         flat(&mut s, 60.0, 0.0, SOLID | HIDDEN);
-        assert_eq!(answer(&floor(&s, &at(0.0, 0.0, 0.0))), "no");
+        assert_eq!(answer(&floor(&s, &at(0.0, 0.0, 0.0))), "not_read");
         let mut s: Solid = Solid::default();
         cube(&mut s, [-2.0, -1.0, -2.0], [2.0, 0.0, 2.0], ME);
         assert_eq!(answer(&floor(&s, &at(0.0, 0.0, 0.0))), "no");
@@ -224,13 +251,61 @@ mod tests {
     }
 
     #[test]
-    fn a_floor_that_moves_is_a_floor_and_says_so() {
+    fn a_floor_that_moves_is_hidden_or_unknown_is_not_read_and_says_why() {
+        for (flags, word) in [(SOLID | MOVES, "moves"), (SOLID | HIDDEN, "invisible"), (UNKNOWN, "isn't known")] {
+            let mut s: Solid = Solid::default();
+            flat(&mut s, 60.0, 0.0, flags);
+            let j: Json = floor(&s, &at(0.0, 0.0, 0.0));
+            assert_eq!(answer(&j), "not_read", "{flags}");
+            assert!(j.get("why").and_then(Json::as_str).unwrap().contains(word), "{flags}");
+            assert_eq!(j.get("gap").and_then(Json::as_f64), Some(0.0));
+        }
         let mut s: Solid = Solid::default();
+        flat(&mut s, 60.0, -9.0, SOLID | MOVES);
+        assert_eq!(answer(&floor(&s, &at(0.0, 0.0, 0.0))), "no");
+        let mut s: Solid = Solid::default();
+        flat(&mut s, 60.0, -9.0, SOLID);
         flat(&mut s, 60.0, 0.0, SOLID | MOVES);
-        let j: Json = floor(&s, &at(0.0, 0.0, 0.0));
-        assert_eq!(answer(&j), "yes");
-        assert!(j.get("is").and_then(Json::as_arr).unwrap().iter().any(|x| x.as_str().is_some_and(|x| x.contains("moves"))));
+        assert_eq!(answer(&floor(&s, &at(0.0, 0.0, 0.0))), "not_read");
     }
+
+    #[test]
+    fn a_floor_deeper_than_two_is_no_with_its_gap_and_one_at_two_is_yes() {
+        for (y, want) in [(-1.9, "yes"), (-2.0, "yes"), (-2.1, "no"), (-22.7, "no")] {
+            let mut s: Solid = Solid::default();
+            flat(&mut s, 60.0, y as f32, SOLID);
+            let j: Json = floor(&s, &at(0.0, 0.0, 0.0));
+            assert_eq!(answer(&j), want, "{y}");
+            assert_eq!(j.get("gap").and_then(Json::as_f64), Some(-y), "{y}");
+        }
+    }
+
+    #[test]
+    fn a_walkable_face_half_to_four_above_is_floor_above_and_only_that_one() {
+        let case = |y: f32, flags: u16| {
+            let mut s: Solid = ground();
+            flat(&mut s, 60.0, y, flags);
+            answer(&floor_above(&s, &at(0.0, 0.0, 0.0)))
+        };
+        assert_eq!(case(3.0, SOLID), "yes");
+        assert_eq!(case(1.0, SOLID), "yes");
+        assert_eq!(case(0.4, SOLID), "no");
+        assert_eq!(case(4.5, SOLID), "no");
+        assert_eq!(case(3.0, SOLID | HIDDEN), "no");
+        let mut s: Solid = ground();
+        roof(&mut s, 60.0, 3.0);
+        assert_eq!(answer(&floor_above(&s, &at(0.0, 0.0, 0.0))), "no");
+        let mut s: Solid = ground();
+        cube(&mut s, [-2.0, 1.0, -2.0], [2.0, 3.0, 2.0], ME);
+        assert_eq!(answer(&floor_above(&s, &at(0.0, 0.0, 0.0))), "no");
+        let j: Json = {
+            let mut s: Solid = ground();
+            flat(&mut s, 60.0, 3.0, SOLID);
+            floor_above(&s, &at(0.0, 0.0, 0.0))
+        };
+        assert_eq!(j.get("height").and_then(Json::as_f64), Some(3.0));
+    }
+
 
     #[test]
     fn buried_in_what_is_solid_moving_hidden_or_unknown_and_not_in_its_own() {
@@ -300,9 +375,15 @@ mod tests {
     fn a_place_to_stand_with_a_line_gives_both_answers_and_its_distance() {
         let s: Solid = ground();
         let v: Vec<Json> = collision(&scene(&s), &at(0.0, 0.0, 0.0)).into_iter().map(|x| x.1).collect();
-        assert_eq!((answer(&v[3]), answer(&v[4])), ("no".to_string(), "yes".to_string()));
-        assert_eq!(v[3].get("radius").and_then(Json::as_f64), Some(6.0));
-        assert_eq!((v[4].get("distance").and_then(Json::as_f64), v[4].get("clear").and_then(Json::as_bool)), (Some(1.0), Some(true)));
+        assert_eq!((answer(&v[4]), answer(&v[5])), ("no".to_string(), "yes".to_string()));
+        assert_eq!(v[4].get("radius").and_then(Json::as_f64), Some(6.0));
+        assert_eq!((v[5].get("distance").and_then(Json::as_f64), v[5].get("clear").and_then(Json::as_bool)), (Some(1.0), Some(true)));
+        assert_eq!(v[5].get("height_difference").and_then(Json::as_f64), Some(0.0));
+        let mut up: Solid = Solid::default();
+        flat(&mut up, 60.0, 0.0, SOLID);
+        let high: Vec<Json> = collision(&scene(&up), &at(0.0, 2.5, 0.0)).into_iter().map(|x| x.1).collect();
+        assert_eq!(answer(&high[0]), "no");
+        assert_eq!(high[5].get("height_difference").and_then(Json::as_f64), Some(-2.5));
     }
 
     #[test]
@@ -312,20 +393,20 @@ mod tests {
             cube(&mut s, lo, hi, 9);
         }
         let v: Vec<Json> = collision(&scene(&s), &at(0.0, 0.0, 0.0)).into_iter().map(|x| x.1).collect();
-        assert_eq!(answer(&v[3]), "yes", "{}", v[3]);
-        assert!(v[3].get("why").and_then(Json::as_str).unwrap().contains("between"));
-        assert_eq!((answer(&v[4]), v[4].get("clear").and_then(Json::as_bool)), ("yes".to_string(), Some(false)));
+        assert_eq!(answer(&v[4]), "yes", "{}", v[4]);
+        assert!(v[4].get("why").and_then(Json::as_str).unwrap().contains("between"));
+        assert_eq!((answer(&v[5]), v[5].get("clear").and_then(Json::as_bool)), ("yes".to_string(), Some(false)));
         let mut s: Solid = Solid::default();
         flat(&mut s, 0.3, 0.0, SOLID);
         let v: Vec<Json> = collision(&scene(&s), &at(0.0, 0.0, 0.0)).into_iter().map(|x| x.1).collect();
-        assert_eq!((answer(&v[3]), answer(&v[4])), ("yes".to_string(), "no".to_string()));
+        assert_eq!((answer(&v[4]), answer(&v[5])), ("yes".to_string(), "no".to_string()));
     }
 
     #[test]
     fn a_map_whose_collision_was_not_read_is_not_read_and_never_no_floor() {
         let s: Solid = Solid::default();
         let v: Vec<(&'static str, String)> = read(&s, &at(0.0, 0.0, 0.0));
-        assert_eq!(v.len(), 5);
+        assert_eq!(v.len(), 6);
         assert!(v.iter().all(|x| x.1 == "not_read"), "{v:?}");
         let mut lostone: Solid = ground();
         lostone.lost.push(Some([-10.0, -10.0, 10.0, 10.0]));

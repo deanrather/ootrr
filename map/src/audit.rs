@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use ootrr_core::difficulty::ground::Ground as Nav;
 use ootrr_core::error::Res;
 use ootrr_core::flow_sim::db::Db;
 use ootrr_core::json::{Json, parse};
@@ -27,6 +28,7 @@ const ENTRANCES: &str = include_str!("../../data/entrances.json");
 pub const ONE_VERSION: &str = "only_in_one_version";
 pub const NO_FLAG_IN_RULE: &str = "rule_names_no_version_flag";
 pub const PAIR_OF: &str = "pair_of ";
+pub const NOT_READ_VERSION: &str = "version_not_read:";
 const SAME: f64 = 0.15;
 const SUPPORTED: f64 = 0.8;
 const TRACKER: &str = "tracker_targets.json";
@@ -34,10 +36,11 @@ pub const TWO_NAMES: &str = "two names of one actor";
 pub const SAME_ACTOR: &str = "the same actor";
 pub const CLOSE: &str = "within 0.15 on the same map";
 pub const ACROSS: &str = "the same actor name within 0.5 in another version";
+const GIVING: [&str; 2] = ["HeartPieceAnchor", "DestinationAnchor"];
 const STANDING: [&str; 4] = ["chest", "pot", "crate", "freestanding"];
 const NEVER: [&str; 5] = [
     "water: a floor under a map's water counts as a floor",
-    "moving or switched things: they are named, never followed",
+    "moving or switched things: a floor that moves is not_read, the rest are named and never followed",
     "maps of several floors: only the floor under the place is read",
     "walls the files lack",
     "reach by swimming, climbing, the hookshot or riding",
@@ -213,6 +216,7 @@ pub fn risk(c: &Ctx, map: &str, label: &str, rule: &Json, pairs: &[Json]) -> Vec
     let here: Vec<&Seen> = all.iter().filter_map(|g| c.book.get(g.as_str())).map(|m| &m.seen).collect();
     let one: bool = all.len() > 1 && here.len() == all.len() && c.checks.get(label).is_some_and(|k| only_some(k, &here));
     let mut out: BS<String> = BS::new();
+    out.extend(all.iter().filter(|g| !c.book.contains_key(g.as_str())).map(|g| format!("{NOT_READ_VERSION}{g}")));
     if one {
         out.insert(ONE_VERSION.to_string());
         let flag: Option<&str> = c.versions.get(map).and_then(|v| v.get("name")).and_then(Json::as_str);
@@ -221,8 +225,24 @@ pub fn risk(c: &Ctx, map: &str, label: &str, rule: &Json, pairs: &[Json]) -> Vec
             out.insert(NO_FLAG_IN_RULE.to_string());
         }
     }
-    out.extend(pairs.iter().filter_map(|p| p.get("with").and_then(Json::as_str)).map(|w| format!("{PAIR_OF}{w}")));
+    let how = |p: &Json| p.get("how").and_then(Json::as_str).unwrap_or("").to_string();
+    out.extend(pairs.iter().filter(|p| how(p) != TWO_NAMES).filter_map(|p| Some(format!("{PAIR_OF}{} ({})", p.get("with").and_then(Json::as_str)?, how(p)))));
     out.into_iter().collect()
+}
+
+fn entrances_on(ents: &[Ent], id: Option<u32>) -> Json {
+    let on: Vec<Json> = ents.iter().filter(|e| e.patch.is_some() && e.patch == id).map(|e| Json::obj().with("name", e.name.as_str().into()).with("hash", e.hash.as_str().into())).collect();
+    let off: usize = ents.iter().filter(|e| e.patch.is_none()).count();
+    let (answer, why): (&str, &str) = if !on.is_empty() {
+        (YES, "an entrance actor of this map lies on the same walk-mesh patch")
+    } else if id.is_none() {
+        (NOT_READ, "this place has no walk-mesh patch")
+    } else if off > 0 {
+        (NOT_READ, "some entrance actors of this map have no walk-mesh face within 1.5 of them, so their patch is not known")
+    } else {
+        (NO, "every entrance actor of this map lies on another patch")
+    };
+    facts::fact(answer, why).with("found", Json::Arr(on)).with("not_on_mesh", Json::Int(off as i64))
 }
 
 pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<String>, g: &Geo, ents: &[Ent]) -> Json {
@@ -245,7 +265,7 @@ pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<S
     for (k, f) in &g.facts {
         j.put(k, f.clone());
     }
-    let on: Vec<Json> = ents.iter().filter(|e| e.patch.is_some() && e.patch == g.id).map(|e| Json::obj().with("name", e.name.as_str().into()).with("hash", e.hash.as_str().into())).collect();
+    let entrances: Json = entrances_on(ents, g.id);
     let moves: bool = g.facts.iter().any(|(k, f)| *k == "floor" && f.get("is").and_then(Json::as_arr).is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|x| x.contains("moves")))));
     let notes: Vec<&str> = if moves { vec!["its floor moves or is switched"] } else { Vec::new() };
     let there: Json = exists(c, map, t, label);
@@ -255,7 +275,7 @@ pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<S
         j.put("version_flag", v.clone());
     }
     j.with("patch", g.patch.clone())
-        .with("entrances_on_patch", Json::Arr(on))
+        .with("entrances_on_patch", entrances)
         .with("risk", Json::strs(risks.iter().map(String::as_str)))
         .with("same_spot", Json::Arr(pairs))
         .with("maps", there.get("maps").cloned().unwrap_or(Json::Null))
@@ -297,6 +317,10 @@ fn unplaced(c: &Ctx, seen: &BS<String>) -> Vec<Json> {
     out
 }
 
+fn no_actor(c: &Ctx, seen: &BS<String>) -> Vec<Json> {
+    c.checks.iter().filter(|(l, k)| !seen.contains(*l) && k.hashes.is_empty() && k.keepers.is_empty()).map(|(l, k)| Json::obj().with("check", l.as_str().into()).with("kind", kind_of(&k.kinds)).with("rule", rules(c, l)).with("why", "no actor is known for this check: the catalog gives no hash and the files name no keeper".into())).collect()
+}
+
 fn answer(j: &Json, k: &str) -> String {
     j.get(k).and_then(|f| f.get("answer")).and_then(Json::as_str).unwrap_or("").to_string()
 }
@@ -311,8 +335,8 @@ pub fn unstood(actor: &str, kinds: &BS<String>) -> Option<&'static str> {
         Some("a shop keeper stands where the shop puts him: the check is his shelf, not a spot on a floor")
     } else if kind("cow") || actor.starts_with("Animal_Cow") {
         Some("a cow walks about: its placed spot is not where she is met")
-    } else if actor.ends_with("Anchor") || actor.starts_with("EventRequestActor") {
-        Some("a marker that gives a gift: it has no body to stand on a floor")
+    } else if (actor.ends_with("Anchor") && !GIVING.contains(&actor)) || actor.starts_with("EventRequestActor") {
+        Some("a marker with no body to stand on a floor")
     } else {
         None
     }
@@ -345,8 +369,13 @@ pub fn sums(rows: &[Json], c: &Ctx, all: bool, lost: usize, read: usize) -> Json
     out
 }
 
+fn version_unread(r: &Json) -> bool {
+    let risk: bool = r.get("risk").and_then(Json::as_arr).is_some_and(|a| a.iter().filter_map(Json::as_str).any(|x| x.starts_with(NOT_READ_VERSION)));
+    risk || r.get("version_flag").and_then(|f| f.get("formula")).and_then(Json::as_str) == Some(NOT_READ)
+}
+
 pub fn unread_rows(rows: &[Json]) -> bool {
-    rows.iter().filter(|r| stands(r)).any(|r| FACTS.iter().any(|k| answer(r, k) == NOT_READ))
+    rows.iter().filter(|r| stands(r)).any(|r| FACTS.iter().any(|k| answer(r, k) == NOT_READ) || version_unread(r))
 }
 
 fn order(a: &Json, b: &Json) -> std::cmp::Ordering {
@@ -401,6 +430,14 @@ pub fn guessed(lib: &mut Library, land: &Land, m: &Mapped) -> Option<String> {
     (list.is_empty() || share < SUPPORTED).then(|| format!("the map has a terrain mesh and no tile grid, so its origin is a guess, and the guess is not supported here: {on} of {} floor-standing checks and enemies have a floor within 0.3 below, under {}%", list.len(), SUPPORTED * 100.0))
 }
 
+pub fn land_of(lib: &mut Library, map: &str, m: &Mapped) -> Result<(Land, Option<String>), String> {
+    let mut l: Land = Land::of(lib, map).map_err(|e| e.to_string())?;
+    l.guess = true;
+    l.all(lib);
+    let why: Option<String> = guessed(lib, &l, m);
+    Ok((l, why))
+}
+
 pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     timed(s, o, &mut Vec::new())
 }
@@ -420,9 +457,11 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
     let Shelf { lib, names } = s;
     let names: &Names = names;
     let Collected { c, rows: mut all, maps, flags, list } = collect(lib, names, one.map(|m| vec![m]), &chosen, None, times)?;
+    let mut gone: Vec<Json> = Vec::new();
     if o.all {
         let seen: BS<String> = all.iter().filter_map(|r| r.get("check").and_then(Json::as_str)).map(str::to_string).collect();
         all.extend(unplaced(&c, &seen));
+        gone = no_actor(&c, &seen);
     }
     all.sort_by(order);
     let read: usize = maps.iter().filter(|m| m.get("read").and_then(Json::as_bool) == Some(true)).count();
@@ -432,7 +471,7 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
         Some(x) => Json::obj().with("seed", x.seed.as_deref().map(Json::from).unwrap_or(Json::Null)).with("race", x.race.into()).with("items", Json::Int(x.items.len() as i64)),
         None => Json::Null,
     };
-    let out: Json = Json::obj()
+    let mut out: Json = Json::obj()
         .with("from", (if o.mods.is_empty() { "game" } else { "game, with the actor files of the mods given" }).into())
         .with("seed", seed_json)
         .with("never_judged", Json::strs(NEVER))
@@ -441,6 +480,9 @@ pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Sai
         .with("sums", sums(&all, &c, o.all, bad, read))
         .with("maps", Json::Arr(maps))
         .with("rows", Json::Arr(all));
+    if o.all {
+        out.put("no_actor", Json::Arr(gone));
+    }
     said_code(out, code)
 }
 
@@ -452,17 +494,18 @@ pub struct Collected<'a> {
     pub list: Json,
 }
 
-pub fn collect<'a>(lib: &mut Library, names: &'a Names, one: Option<Vec<String>>, chosen: &Option<Chosen>, only: Option<&str>, times: &mut Vec<(String, f64)>) -> Ask<Collected<'a>> {
-    let ents: BM<String, String> = entrances()?;
+pub struct Loaded {
+    pub defs: Vec<Def>,
+    pub book: BM<String, Mapped>,
+    pub lost: BM<String, String>,
+}
+
+pub fn load(lib: &mut Library, names: &Names, extra: &[String], times: &mut Vec<(String, f64)>) -> Loaded {
     let defs: Vec<Def> = lib.defs.iter().filter(|d| !d.variant).cloned().collect();
-    let want: Vec<String> = match one {
-        Some(m) => m,
-        None => defs.iter().map(|d| d.base.clone()).collect(),
-    };
-    let loaded: std::time::Instant = std::time::Instant::now();
+    let began: std::time::Instant = std::time::Instant::now();
     let mut book: BM<String, Mapped> = BM::new();
     let mut lost: BM<String, String> = BM::new();
-    for m in defs.iter().map(|d| &d.base).chain(&want) {
+    for m in defs.iter().map(|d| &d.base).chain(extra) {
         if !book.contains_key(m) && !lost.contains_key(m) {
             match mapped(lib, names, m) {
                 Ok(x) => {
@@ -474,7 +517,24 @@ pub fn collect<'a>(lib: &mut Library, names: &'a Names, one: Option<Vec<String>>
             }
         }
     }
-    times.push(("(actors of every map)".to_string(), loaded.elapsed().as_secs_f64()));
+    times.push(("(actors of every map)".to_string(), began.elapsed().as_secs_f64()));
+    Loaded { defs, book, lost }
+}
+
+pub fn maps_with(book: &BM<String, Mapped>, label: &str) -> Vec<String> {
+    book.iter().filter(|(_, m)| m.labels.values().any(|l| l.contains(label))).map(|(k, _)| k.clone()).collect()
+}
+
+pub fn collect<'a>(lib: &mut Library, names: &'a Names, one: Option<Vec<String>>, chosen: &Option<Chosen>, only: Option<&str>, times: &mut Vec<(String, f64)>) -> Ask<Collected<'a>> {
+    let all: Vec<String> = lib.defs.iter().filter(|d| !d.variant).map(|d| d.base.clone()).collect();
+    let want: Vec<String> = one.unwrap_or(all);
+    let loaded: Loaded = load(lib, names, &want, times);
+    collect_from(lib, names, loaded, want, chosen, only, times)
+}
+
+pub fn collect_from<'a>(lib: &mut Library, names: &'a Names, loaded: Loaded, want: Vec<String>, chosen: &Option<Chosen>, only: Option<&str>, times: &mut Vec<(String, f64)>) -> Ask<Collected<'a>> {
+    let ents: BM<String, String> = entrances()?;
+    let Loaded { defs, book, lost } = loaded;
     let grouped: Groups = groups(&defs);
     let (got, list_info): (Res<Db>, Json) = vf::load(&mut lib.fs);
     let list: Option<Db> = got.ok();
@@ -488,19 +548,9 @@ pub fn collect<'a>(lib: &mut Library, names: &'a Names, one: Option<Vec<String>>
             maps.push(Json::obj().with("map", map.as_str().into()).with("read", false.into()).with("why", lost.get(map).map(String::as_str).unwrap_or("").into()));
             continue;
         };
-        let land: Result<Land, String> = match Land::of(lib, map) {
-            Ok(mut l) => {
-                l.guess = true;
-                l.all(lib);
-                match guessed(lib, &l, m) {
-                    Some(why) => Err(why),
-                    None => Ok(l),
-                }
-            }
-            Err(e) => Err(e.to_string()),
-        };
+        let land: Result<Land, String> = land_of(lib, map, m).and_then(|(l, why)| why.map_or(Ok(l), Err));
         let things: Vec<Target> = m.placed.iter().map(|p| p.target.clone()).collect();
-        let nav = land.as_ref().ok().and_then(|l| l.nav.as_ref());
+        let nav: Option<&Nav> = land.as_ref().ok().and_then(|l| l.nav.as_ref());
         let here: Vec<Ent> = ents_of(m, nav, &ents);
         let read = |t: &Target| match &land {
             Ok(l) => geo(&Scene { solid: &l.solid, nav: l.nav.as_ref(), things: &things, play: None }, t),
@@ -646,6 +696,10 @@ mod tests {
         let s: Json = sums(&got, &c, true, 0, 2);
         assert_eq!((s.get("checks").and_then(Json::as_i64), s.get("checks_with_no_actor").and_then(Json::as_i64), s.get("checks_in_no_map").and_then(Json::as_i64)), (Some(3), Some(1), Some(1)));
         assert!(sums(&got, &c, false, 0, 2).get("checks").is_none());
+        let gone: Vec<Json> = no_actor(&c, &seen);
+        assert_eq!(gone.iter().map(|r| g(r, "check")).collect::<Vec<&str>>(), ["Fake Empty"]);
+        assert_eq!(gone.len() as i64, s.get("checks_with_no_actor").and_then(Json::as_i64).unwrap());
+        assert!(g(&gone[0], "why").contains("no actor is known"));
     }
 
     #[test]
@@ -660,10 +714,10 @@ mod tests {
     #[test]
     fn what_hangs_wanders_or_only_marks_a_gift_does_not_stand_and_its_facts_are_summed_apart() {
         let k = |v: &[&str]| -> BS<String> { v.iter().map(|x| x.to_string()).collect() };
-        for (a, kinds) in [("Enemy_Skulltula_Gold", k(&["gs", "skulltula"])), ("Obj_Kokiri_Beehive_A_01", k(&["beehive"])), ("Npc_Goron_011_Shop_Adult", k(&["shop"])), ("Animal_Cow", k(&["cow"])), ("Animal_Cow_LinkHouse", k(&["cow", "gift"])), ("MapIconFacilityAnchor", k(&["gift"])), ("EventRequestActor", k(&["gift"])), ("HeartPieceAnchor", k(&["heart_piece"]))] {
+        for (a, kinds) in [("Enemy_Skulltula_Gold", k(&["gs", "skulltula"])), ("Obj_Kokiri_Beehive_A_01", k(&["beehive"])), ("Npc_Goron_011_Shop_Adult", k(&["shop"])), ("Animal_Cow", k(&["cow"])), ("Animal_Cow_LinkHouse", k(&["cow", "gift"])), ("MapIconFacilityAnchor", k(&["gift"])), ("EventRequestActor", k(&["gift"]))] {
             assert!(unstood(a, &kinds).is_some(), "{a}");
         }
-        for (a, kinds) in [("Obj_Pot_A_01", k(&["pot"])), ("Obj_TBox_A_01", k(&["chest"])), ("Npc_Hylia_001_Adult", k(&["gift"])), ("Enemy_Scrub_Business", k(&["scrub"])), ("Obj_Heart_Piece", k(&["heart_piece"]))] {
+        for (a, kinds) in [("HeartPieceAnchor", k(&["heart_piece"])), ("DestinationAnchor", k(&["gift"])), ("Obj_Pot_A_01", k(&["pot"])), ("Obj_TBox_A_01", k(&["chest"])), ("Npc_Hylia_001_Adult", k(&["gift"])), ("Enemy_Scrub_Business", k(&["scrub"])), ("Obj_Heart_Piece", k(&["heart_piece"]))] {
             assert!(unstood(a, &kinds).is_none(), "{a}");
         }
         let (names, e) = made_up();
@@ -685,6 +739,78 @@ mod tests {
         assert!(unread_rows(&[ok(YES), ok(NOT_READ)]));
         assert!(unread_rows(&[Json::obj().with("on_mesh", facts::fact(NOT_READ, "x"))]));
         assert!(!unread_rows(&[]));
+    }
+
+    #[test]
+    fn the_maps_a_check_is_on_are_the_maps_of_its_rows_for_every_check() {
+        let (names, e) = made_up();
+        let c: Ctx = world(&names, &e, None);
+        let geo = |_: &Target| Geo { facts: Vec::new(), patch: Json::Null, id: None };
+        let mut rows: BM<String, BS<String>> = BM::new();
+        for (map, m) in &c.book {
+            for r in rows_of(&c, map, m, &geo, &[], None) {
+                rows.entry(g(&r, "check").to_string()).or_default().insert(map.clone());
+            }
+        }
+        assert!(rows.len() >= 6);
+        for (label, maps) in &rows {
+            assert_eq!(maps_with(&c.book, label).into_iter().collect::<BS<String>>(), *maps, "{label}");
+        }
+        assert_eq!(maps_with(&c.book, "Fake Pot One"), ["Fake_Adult", "Fake_Adult_Alternative"]);
+        assert!(maps_with(&c.book, "Fake Ghost").is_empty());
+    }
+
+    #[test]
+    fn on_the_game_the_maps_of_every_check_are_the_maps_of_its_rows() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = opts("audit --all");
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let Shelf { lib, names } = &mut s;
+        let names: &Names = names;
+        let l: Loaded = load(lib, names, &[], &mut Vec::new());
+        let c: Ctx = Ctx { names, checks: checks(&names.entries, &names.logic), groups: groups(&l.defs), book: l.book, items: None, versions: BM::new() };
+        let geo = |_: &Target| Geo { facts: Vec::new(), patch: Json::Null, id: None };
+        let mut rows: BM<String, BS<String>> = BM::new();
+        for (map, m) in &c.book {
+            for r in rows_of(&c, map, m, &geo, &[], None) {
+                rows.entry(g(&r, "check").to_string()).or_default().insert(map.clone());
+            }
+        }
+        assert!(rows.len() > 1000, "{}", rows.len());
+        let mut wrong: Vec<String> = Vec::new();
+        for label in c.checks.keys() {
+            let want: BS<String> = rows.get(label).cloned().unwrap_or_default();
+            if maps_with(&c.book, label).into_iter().collect::<BS<String>>() != want {
+                wrong.push(label.clone());
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    #[test]
+    fn the_entrances_on_a_patch_say_yes_no_or_not_read_and_never_an_empty_list_for_what_was_not_placed() {
+        let ent = |p: Option<u32>| Ent { name: "E".to_string(), hash: "1".to_string(), patch: p };
+        let at = |e: &[Ent], id: Option<u32>| entrances_on(e, id);
+        let a = |j: &Json| answer(&Json::obj().with("x", j.clone()), "x");
+        assert_eq!(a(&at(&[ent(Some(1)), ent(None)], Some(1))), YES);
+        assert_eq!(a(&at(&[ent(None)], Some(1))), NOT_READ);
+        assert_eq!(a(&at(&[ent(Some(2))], Some(1))), NO);
+        assert_eq!(a(&at(&[], Some(1))), NO);
+        assert_eq!(a(&at(&[ent(Some(1))], None)), NOT_READ);
+        let j: Json = at(&[ent(Some(1)), ent(None)], Some(1));
+        assert_eq!((j.get("found").and_then(Json::as_arr).map(|f| f.len()), j.get("not_on_mesh").and_then(Json::as_i64)), (Some(1), Some(1)));
+    }
+
+    #[test]
+    fn on_the_game_a_row_never_says_no_entrance_where_an_entrance_actor_has_no_mesh_under_it() {
+        let Some(s) = said_for("audit KakarikoVillage_Adult") else {
+            return;
+        };
+        let got: BS<String> = all_rows(&s).iter().map(|r| answer(r, "entrances_on_patch")).collect();
+        assert!(!got.contains(NO), "{got:?}");
+        assert!(got.contains(NOT_READ), "{got:?}");
     }
 
     fn said_for(t: &str) -> Option<Said> {
@@ -770,16 +896,33 @@ mod tests {
         let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
         c.checks = [("Only".to_string(), some(&["1"])), ("Both".to_string(), some(&["1", "9"]))].into_iter().collect();
         let none: Json = Json::Arr(Vec::new());
-        let pair: Json = Json::obj().with("with", "Other".into());
+        let pair: Json = Json::obj().with("with", "Other".into()).with("how", SAME_ACTOR.into());
+        let names: Json = Json::obj().with("with", "Another".into()).with("how", TWO_NAMES.into());
         assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[]), [ONE_VERSION]);
         assert_eq!(risk(&c, "Fake_Adult", "Both", &none, &[]), Vec::<String>::new());
-        assert_eq!(risk(&c, "Fake_Adult", "Both", &none, &[pair.clone()]), ["pair_of Other"]);
+        assert_eq!(risk(&c, "Fake_Adult", "Both", &none, &[pair.clone(), names]), ["pair_of Other (the same actor)"]);
         assert_eq!(risk(&c, "Nowhere", "Only", &none, &[]), Vec::<String>::new());
         c.versions.insert("Fake_Adult".to_string(), Json::obj().with("name", "Flag_X".into()));
-        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[pair]), [ONE_VERSION, "pair_of Other", NO_FLAG_IN_RULE]);
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[pair]), [ONE_VERSION, "pair_of Other (the same actor)", NO_FLAG_IN_RULE]);
         assert_eq!(risk(&c, "Fake_Adult", "Only", &Json::strs(["is_adult"]), &[]), [ONE_VERSION, NO_FLAG_IN_RULE]);
         assert_eq!(risk(&c, "Fake_Adult", "Only", &Json::strs(["is_adult and Flag_X"]), &[]), [ONE_VERSION]);
         assert_eq!(risk(&c, "Fake_Adult", "Both", &Json::strs(["is_adult"]), &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_version_whose_map_was_not_read_is_named_in_the_risk_and_in_the_exit_code() {
+        let (names, e) = made_up();
+        let mut c: Ctx = world(&names, &e, None);
+        let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
+        c.checks = [("Only".to_string(), some(&["1"]))].into_iter().collect();
+        let none: Json = Json::Arr(Vec::new());
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[]), [ONE_VERSION]);
+        c.book.remove("Fake_Adult_Alternative");
+        assert_eq!(risk(&c, "Fake_Adult", "Only", &none, &[]), ["version_not_read:Fake_Adult_Alternative"]);
+        let row = |risk: &[&str], formula: &str| Json::obj().with("stands", true.into()).with("risk", Json::strs(risk.iter().copied())).with("version_flag", Json::obj().with("formula", formula.into()));
+        assert!(unread_rows(&[row(&["version_not_read:X"], "A")]));
+        assert!(unread_rows(&[row(&[], NOT_READ)]));
+        assert!(!unread_rows(&[row(&["pair_of X"], "A")]));
     }
 
     #[test]
@@ -797,7 +940,7 @@ mod tests {
                 for i in range {
                     let r: &Json = row_of(s, &format!("{n} {i}"));
                     let k: Vec<&str> = risks(r);
-                    assert!(k.contains(&ONE_VERSION) && k.contains(&NO_FLAG_IN_RULE) && k.iter().any(|x| x.starts_with(PAIR_OF)), "{n} {i} {k:?}");
+                    assert!(k.contains(&ONE_VERSION) && k.contains(&NO_FLAG_IN_RULE), "{n} {i} {k:?}");
                     assert_eq!((v(r, "name"), v(r, "when")), ("Sequence_IsAlternative_KakarikoAdult".to_string(), when.to_string()));
                     pots += 1;
                 }
@@ -841,10 +984,13 @@ mod tests {
     #[test]
     fn the_known_answers_are_read_and_the_false_alarms_are_printed_and_a_pair_not_flagged_fails() {
         if std::env::var(crate::opts::ENV).is_err() {
+            println!("SKIPPED: the known answers need the game files in OOTRR_ROMFS");
             return;
         }
         let known: Json = parse(include_str!("../known.json")).unwrap();
         let list: &[Json] = known.get("entries").and_then(Json::as_arr).unwrap();
+        let kind_count = |k: &str| list.iter().filter(|e| g(e, "kind") == k).count();
+        assert_eq!((kind_count("pair"), kind_count("stands"), kind_count("flagged")), (26, 5, 5));
         let mut said: BM<String, Said> = BM::new();
         let (mut good, mut alarms, mut flagged, mut caught): (usize, usize, usize, usize) = (0, 0, 0, 0);
         let mut missed: Vec<String> = Vec::new();
@@ -874,7 +1020,7 @@ mod tests {
                 }
                 _ => {
                     let want: String = format!("{PAIR_OF}{}", g(e, "with"));
-                    let ok: bool = risk.contains(&want.as_str());
+                    let ok: bool = risk.iter().any(|x| x.starts_with(&want));
                     println!("KNOWN pair | {map} | {check} | {} | {}", g(e, "with"), if ok { "flagged" } else { "NOT FLAGGED" });
                     if !ok {
                         missed.push(format!("{map} | {check} | {want}"));
@@ -908,10 +1054,11 @@ mod tests {
         assert!(all_rows(&s).iter().all(|r| ["floor", "buried", "outside", "walled_in", "nearest"].iter().all(|k| answer(r, k) == NOT_READ)));
         let why: &str = s.json.get("maps").and_then(Json::as_arr).and_then(|m| m.first()).map(|m| g(m, "why")).unwrap_or("");
         assert!(why.contains("origin is a guess"), "{why}");
-        let Some(t) = said_for("audit GerudoThiefStage") else {
+        let Some(t) = said_for("audit WaterTemple") else {
             return;
         };
         assert_eq!(t.code, Some(0));
+        assert!(all_rows(&t).len() > 40);
         assert!(all_rows(&t).iter().all(|r| answer(r, "floor") != NOT_READ));
     }
 
@@ -921,7 +1068,9 @@ mod tests {
             return;
         };
         assert_eq!(s.code, Some(3));
-        assert!(all_rows(&s).iter().all(|r| answer(r, "on_mesh") == NOT_READ && answer(r, "floor") != NOT_READ));
+        let why = |r: &Json| r.get("floor").and_then(|f| f.get("why")).and_then(Json::as_str).unwrap_or("").to_string();
+        assert!(all_rows(&s).iter().all(|r| answer(r, "on_mesh") == NOT_READ && (answer(r, "floor") != NOT_READ || why(r).contains("first floor under it"))));
+        assert!(all_rows(&s).iter().any(|r| answer(r, "floor") == YES));
         for t in ["audit", "audit --all KokiriForest_Child", "audit KokiriForest_Child --open"] {
             let o: Opts = opts(t);
             let mut sh: Shelf = Shelf::open(&o).ok().unwrap();
@@ -951,6 +1100,10 @@ mod tests {
         for r in rows.iter().filter(|r| r.get("same_spot").and_then(Json::as_arr).is_some_and(|a| !a.is_empty())) {
             println!("PAIR {} | {} | {}", g(r, "map"), g(r, "check"), r.get("same_spot").map(|x| x.to_string()).unwrap_or_default());
         }
+        let gone: usize = said.json.get("no_actor").and_then(Json::as_arr).map(|a| a.len()).unwrap();
+        let counted: i64 = said.json.get("sums").and_then(|s| s.get("checks_with_no_actor")).and_then(Json::as_i64).unwrap();
+        println!("no_actor {gone}, counted {counted}");
+        assert_eq!(gone as i64, counted);
         println!("SUMS {}", said.json.get("sums").map(|x| x.to_string()).unwrap_or_default());
         println!("MAPS {}", said.json.get("maps").map(|x| x.to_string()).unwrap_or_default());
         if let Ok(p) = std::env::var("OOTRR_AUDIT_OUT") {

@@ -59,7 +59,12 @@ fn told(p: &Pick, why: &str) -> Json {
 }
 
 pub fn load(fs: &mut Files) -> (Res<Db>, Json) {
-    let pick: Pick = newest(&fs.list(DIR).unwrap_or_default());
+    let listed: Res<Vec<String>> = fs.list(DIR);
+    if let Err(e) = &listed {
+        let why: String = format!("the game's GameData folder can't be listed: {e}");
+        return (Err(Error::Msg(why.clone())), told(&newest(&[]), &why));
+    }
+    let pick: Pick = newest(&listed.unwrap_or_default());
     let Some(file) = pick.file.clone() else {
         let why: &str = "the game has no GameData/GameDataList.Product.<number>.byml.zs";
         return (Err(Error::Msg(why.to_string())), told(&pick, why));
@@ -86,14 +91,16 @@ pub fn doors() -> Res<Vec<Door>> {
     Ok(all)
 }
 
-fn pop(s: &mut Vec<T>) -> T {
-    s.pop().unwrap_or(T::Leaf(String::new()))
+const TOO_DEEP: &str = "a formula inside a formula nests deeper than 8";
+
+fn pop(s: &mut Vec<T>) -> Result<T, String> {
+    s.pop().ok_or_else(|| "a formula takes more terms than it has".to_string())
 }
 
-fn tree(db: &Db, h: u32, open: bool, d: u8, seen: &mut BS<String>) -> T {
+fn tree(db: &Db, h: u32, open: bool, d: u8, seen: &mut BS<String>) -> Result<T, String> {
     seen.insert(db.name(h));
     let Some(f) = db.defs.get(&h).filter(|f| f.ty == Ty::Exp) else {
-        return T::Leaf(db.name(h));
+        return Ok(T::Leaf(db.name(h)));
     };
     let mut s: Vec<T> = Vec::new();
     let mut i: usize = 0;
@@ -104,32 +111,34 @@ fn tree(db: &Db, h: u32, open: bool, d: u8, seen: &mut BS<String>) -> T {
                 seen.insert(db.name(k.a));
                 s.push(T::Leaf(db.name(k.a)));
             }
-            10 if open && d < DEPTH => s.push(tree(db, k.a, open, d + 1, seen)),
+            10 if open && d >= DEPTH => return Err(TOO_DEEP.to_string()),
+            10 if open => s.push(tree(db, k.a, open, d + 1, seen)?),
             10 => {
                 seen.insert(db.name(k.a));
                 s.push(T::Leaf(db.name(k.a)));
             }
             3 | 4 => {
-                let b: T = pop(&mut s);
-                let a: T = pop(&mut s);
+                let b: T = pop(&mut s)?;
+                let a: T = pop(&mut s)?;
                 s.push(T::Bin(if k.op == 3 { "AND" } else { "OR" }, Box::new(a), Box::new(b)));
             }
             5 => {
-                let a: T = pop(&mut s);
+                let a: T = pop(&mut s)?;
                 s.push(T::Not(Box::new(a)));
             }
             1 | 11 | 12 | 15 | 18 | 19 => {
                 i += 1;
-                let c: Tok = f.exp.get(i).copied().unwrap_or(Tok { op: 0, a: 0, b: 0 });
+                let c: Tok = *f.exp.get(i).ok_or_else(|| format!("a comparison of {} has no value", db.name(k.a)))?;
                 let rhs: String = if c.op == 2 { db.enum_name(k.a, c.a) } else { (c.a as i32).to_string() };
                 seen.insert(db.name(k.a));
                 s.push(T::Leaf(format!("op {} {} op {} {}", k.op, db.name(k.a), c.op, rhs)));
             }
-            n => s.push(T::Leaf(format!("op {n}"))),
+            n => return Err(format!("a formula of {} has the operator {n}, which is not read", db.name(h))),
         }
         i += 1;
     }
-    pop(&mut s)
+    let out: T = pop(&mut s)?;
+    if s.is_empty() { Ok(out) } else { Err(format!("a formula of {} leaves {} terms unused", db.name(h), s.len())) }
 }
 
 fn show(t: &T, parent: Option<&str>) -> String {
@@ -145,7 +154,9 @@ fn show(t: &T, parent: Option<&str>) -> String {
 
 pub fn formula(db: &Db, flag: &str, open: bool) -> (String, Vec<String>) {
     let mut seen: BS<String> = BS::new();
-    let t: T = tree(db, ootrr_core::flags::hash_name(flag), open, 0, &mut seen);
+    let Ok(t) = tree(db, ootrr_core::flags::hash_name(flag), open, 0, &mut seen) else {
+        return (NOT_READ.to_string(), Vec::new());
+    };
     seen.remove(flag);
     (show(&t, None), seen.into_iter().collect())
 }
@@ -249,12 +260,41 @@ mod tests {
     fn a_formula_is_read_from_its_postfix_terms_and_nested_formulas_open_only_when_asked() {
         let db: Db = made_up();
         assert_eq!(formula(&db, "Late", false).0, "NOT Kid AND Done");
-        assert_eq!(formula(&db, "Odd", false).0, "op 7");
+        assert_eq!(formula(&db, "Odd", false), (NOT_READ.to_string(), Vec::new()));
         let (open, uses): (String, Vec<String>) = formula(&db, "Late", true);
         assert_eq!(open, "NOT Kid AND NOT Temple");
         assert_eq!(uses, ["Done", "Kid", "Temple"]);
         assert_eq!(formula(&db, "Either", false).0, "(Kid OR Temple) AND Temple");
         assert_eq!(formula(&db, "Temple", false).0, "Temple");
+    }
+
+    #[test]
+    fn a_formula_with_an_operator_not_read_terms_left_over_or_missing_or_nested_too_deep_is_not_read() {
+        let chain: Vec<(&str, Def)> = vec![
+            ("Kid", bool_flag()),
+            ("Temple", bool_flag()),
+            ("Left", exp(&[(0, "Kid"), (0, "Temple")])),
+            ("Under", exp(&[(0, "Kid"), (3, "")])),
+            ("Odd", exp(&[(0, "Kid"), (0, "Temple"), (7, "")])),
+            ("F0", exp(&[(0, "Kid")])),
+            ("F1", exp(&[(10, "F0")])),
+            ("F2", exp(&[(10, "F1")])),
+            ("F3", exp(&[(10, "F2")])),
+            ("F4", exp(&[(10, "F3")])),
+            ("F5", exp(&[(10, "F4")])),
+            ("F6", exp(&[(10, "F5")])),
+            ("F7", exp(&[(10, "F6")])),
+            ("F8", exp(&[(10, "F7")])),
+            ("F9", exp(&[(10, "F8")])),
+            ("F10", exp(&[(10, "F9")])),
+        ];
+        let db: Db = Db::from_defs(chain);
+        for n in ["Left", "Under", "Odd"] {
+            assert_eq!(formula(&db, n, false).0, NOT_READ, "{n}");
+        }
+        assert_eq!(formula(&db, "F8", true).0, "Kid");
+        assert_eq!(formula(&db, "F10", true).0, NOT_READ);
+        assert_eq!(formula(&db, "F10", false).0, "F9");
     }
 
     #[test]

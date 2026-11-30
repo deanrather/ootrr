@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::json::Json;
 
+use crate::audit::{Mapped, load, maps_with};
 use crate::body::{CLIMB, HIDDEN, MOVES, UNKNOWN, VOID, YES};
 use crate::cli::{Ask, No, Said, Shelf, choice, said};
 use crate::diff::TAGS;
@@ -10,7 +11,7 @@ use crate::mat::V3;
 use crate::opts::Opts;
 use crate::rules::slope_of;
 use crate::solid::{Hit, stops};
-use crate::target::{self, Target, checks, maps_of, vec};
+use crate::target::{self, Target, checks, vec};
 
 const ROWS: usize = 100;
 const REACH: f64 = 5.0;
@@ -63,10 +64,11 @@ pub fn find(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let most: usize = o.count.unwrap_or(ROWS);
     let named: Vec<(String, Vec<usize>)> = checks(&s.names, &t);
     let mut rows: Vec<Json> = Vec::new();
+    let book: BM<String, Mapped> = if named.is_empty() { BM::new() } else { load(&mut s.lib, &s.names, &[], &mut Vec::new()).book };
     for (name, ids) in named.iter().take(most) {
         let hashes: BS<&str> = ids.iter().flat_map(|i| &s.names.entries[*i].hashes).map(String::as_str).collect();
         let kinds: BS<&str> = ids.iter().map(|i| s.names.entries[*i].kind.as_str()).collect();
-        rows.push(Json::obj().with("check", name.as_str().into()).with("kinds", Json::strs(kinds)).with("hashes", Json::strs(hashes)).with("maps", Json::strs(maps_of(&s.lib, &s.names, ids).iter().map(String::as_str))));
+        rows.push(Json::obj().with("check", name.as_str().into()).with("kinds", Json::strs(kinds)).with("hashes", Json::strs(hashes)).with("maps", Json::strs(maps_with(&book, name).iter().map(String::as_str))));
     }
     let mut out: Json = Json::obj().with("text", t.as_str().into()).with("checks", Json::Arr(rows)).with("of", int(named.len()));
     if !named.is_empty() {
@@ -230,6 +232,20 @@ pub fn datacount(s: &mut Shelf, o: &Opts) -> Ask<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn find_gives_a_pot_on_three_maps_all_three() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = Opts::parse(&["find".to_string(), "Kak Near Impas House Pot 1".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let said: Said = find(&mut s, &o).ok().unwrap();
+        let first: &Json = &list(&said.json, "checks")[0];
+        let got: Vec<&str> = list(first, "maps").iter().filter_map(Json::as_str).collect();
+        println!("{got:?}");
+        assert!(got.contains(&"KakarikoVillage_Child") && got.iter().any(|m| m.ends_with("Adult")) && got.iter().any(|m| m.ends_with("Adult_Alternative")), "{got:?}");
+    }
 
     #[test]
     fn the_sides_of_what_is_above_and_below_are_told() {
