@@ -1,3 +1,4 @@
+use std::io::Write as W;
 use std::process::ExitCode;
 
 use ootrr_core::error::Error;
@@ -70,6 +71,14 @@ impl Shelf {
 
     pub fn things(&mut self, map: &str) -> Ask<Vec<Target>> {
         Ok(target::targets(&mut self.lib, &self.names, map)?)
+    }
+
+    pub fn sized(&mut self, map: &str) -> Ask<Vec<Target>> {
+        let mut all: Vec<Target> = self.things(map)?;
+        if let Ok(j) = self.lib.boxes() {
+            spots::reach(&j, &mut all);
+        }
+        Ok(all)
     }
 
     pub fn rows(&self, all: &[Target], map: &str, text: &str) -> Ask<Found> {
@@ -158,13 +167,17 @@ pub fn plain(j: &Json) -> String {
     out
 }
 
+fn out(t: &str) {
+    let _ = std::io::stdout().write_all(t.as_bytes());
+}
+
 fn show(j: &Json, text: bool) {
-    if text { print!("{}", plain(j)) } else { println!("{j}") }
+    if text { out(&plain(j)) } else { out(&format!("{j}\n")) }
 }
 
 fn refuse(cmd: &str, n: No) -> ExitCode {
     eprintln!("{}", n.msg);
-    println!("{}", Json::obj().with("command", cmd.into()).with("error", n.msg.as_str().into()).with("choices", Json::Arr(n.choices)));
+    out(&format!("{}\n", Json::obj().with("command", cmd.into()).with("error", n.msg.as_str().into()).with("choices", Json::Arr(n.choices))));
     ExitCode::from(2)
 }
 
@@ -172,7 +185,10 @@ pub fn run(v: &[String]) -> ExitCode {
     let name: &str = v.first().map(String::as_str).unwrap_or("");
     if name == "help" || v.iter().any(|x| x == "--help") {
         let c: Option<&help::Cmd> = if name == "help" { v.get(1).and_then(|w| help::cmd(w)) } else { help::cmd(name) };
-        print!("{}", c.map(help::one).unwrap_or_else(help::all));
+        if let (true, Some(w), None) = (name == "help", v.get(1), c) {
+            return refuse("help", No::from(format!("{w} is no command")));
+        }
+        out(&c.map(help::one).unwrap_or_else(help::all));
         return ExitCode::SUCCESS;
     }
     let o: Opts = match Opts::parse(v) {
@@ -204,6 +220,15 @@ mod tests {
     fn the_text_has_a_line_for_each_thing_and_none_for_what_is_empty() {
         let j: Json = Json::obj().with("map", "M".into()).with("notes", Json::Arr(Vec::new())).with("places", Json::Arr(vec![Json::obj().with("at", target::vec([1.5, 2.5, -3.5])).with("yaw", Json::Num(90.5))]));
         assert_eq!(plain(&j), "map: M\nplaces:\n  at 1.5 2.5 -3.5  yaw 90.5\n");
+    }
+
+    #[test]
+    fn help_for_what_is_no_command_is_refused() {
+        let code = |t: &str| format!("{:?}", run(&t.split_whitespace().map(str::to_string).collect::<Vec<String>>()));
+        assert_eq!(code("help nonsense"), format!("{:?}", ExitCode::from(2)));
+        for t in ["help", "help place", "place --help"] {
+            assert_eq!(code(t), format!("{:?}", ExitCode::SUCCESS), "{t}");
+        }
     }
 
     fn game() -> Option<std::path::PathBuf> {
@@ -303,7 +328,7 @@ mod tests {
         let n: No = go("wall ForestTemple --low 5 --high 4").err().unwrap();
         assert!(n.msg.contains("below --low"), "{}", n.msg);
         assert!(rows(&j, "not_checked").iter().any(|x| x.as_str().is_some_and(|x| x.contains("turn about"))));
-        assert_eq!(rows(&j, "not_checked").len(), 4);
+        assert_eq!(rows(&j, "not_checked").len(), 9);
     }
 
     #[test]

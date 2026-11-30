@@ -120,6 +120,20 @@ impl Files {
         Byml::view(&b)
     }
 
+    pub fn has_dir(&self, sub: &str) -> Res<bool> {
+        let start: String = format!("{sub}/");
+        for l in &self.layers {
+            let here: bool = match l {
+                Layer::Dir(g) => g.has_dir(safe(sub)?)?,
+                Layer::Pack(_, files) => files.range(start.clone()..).next().is_some_and(|k| k.0.starts_with(&start)),
+            };
+            if here {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn list(&self, sub: &str) -> Res<Vec<String>> {
         let mut out: BS<String> = BS::new();
         for l in &self.layers {
@@ -160,6 +174,8 @@ pub mod tests {
         assert_eq!(f.list("Banc").unwrap(), ["Banc/A/one", "Banc/three", "Banc/two"]);
         assert!(f.read("Banc/none").is_err());
         assert!(f.list("Nothing").is_err());
+        assert!(f.has_dir("Banc").unwrap() && f.has_dir("Banc/A").unwrap() && !f.has_dir("Nothing").unwrap() && !f.has_dir("Ban").unwrap());
+        assert!(f.has_dir("../x").is_err());
         fs::remove_dir_all(&d).unwrap();
     }
 

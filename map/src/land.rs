@@ -41,8 +41,8 @@ fn nav(lib: &mut Library, map: &str) -> Res<Option<Nav>> {
     let mut meshes: Vec<Mesh> = Vec::new();
     if let Some(b) = lib.fs.read_opt(&one)? {
         meshes.push(ground::parse(&lib.fs.unpack(&b)?, [0.0; 3])?);
-    } else if let Ok(all) = lib.fs.list(&format!("{}/{map}", ground::STITCHED_DIR)) {
-        for f in all {
+    } else if lib.fs.has_dir(&format!("{}/{map}", ground::STITCHED_DIR))? {
+        for f in lib.fs.list(&format!("{}/{map}", ground::STITCHED_DIR))? {
             if let Some(shift) = ground::tile_shift(&f) {
                 let m: Mesh = ground::parse(&lib.fs.read_zs(&f)?, shift)?;
                 if !ground::filler(&m) {

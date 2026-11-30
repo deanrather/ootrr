@@ -158,6 +158,7 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let mut first: Option<Json> = None;
     let mut drawn: usize = 0;
     let mut cut_json: Json = Json::Null;
+    let mut gone: Option<String> = None;
     for map in &maps {
         let here: Vec<&Json> = rows.iter().filter(|r| text(r, "map") == *map).collect();
         let all: Vec<Target> = target::targets(lib, names, map)?;
@@ -179,6 +180,9 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
                 Ok((l, w)) => (Some(l), w.as_deref()),
                 Err(e) => (None, Some(e.as_str())),
             };
+            if land.is_none() && gone.is_none() {
+                gone = why.map(|w| format!("{map}: {w}"));
+            }
             actors.push(Json::obj().with("hash", hash.as_str().into()).with("actor", t.actor.as_str().into()).with("at", vec(t.at)).with("link", link(map, &label, t.at).into()).with("warp", warp(&got)));
             drawn += 1;
             if let Some(p) = &o.cut
@@ -214,13 +218,18 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let any: bool = rows.iter().any(|r| text(r, "check") == label);
     let mut j: Json = Json::obj().with("check", label.as_str().into()).with("walked", false.into()).with("entries", Json::Arr(entries));
     if o.cut.is_some() {
-        j.put("cut", if first.is_some() { cut_json } else { Json::obj().with("file", Json::Null).with("why", "no actor of the check was found to draw".into()) });
+        j.put("cut", if first.is_some() { cut_json } else { none_drawn(gone) });
     }
     if !any {
         return said(j, false);
     }
     let code: u8 = if audit::unread_rows(&rows) { 3 } else { 0 };
     said_code(j, code)
+}
+
+fn none_drawn(gone: Option<String>) -> Json {
+    let why: String = gone.map(|g| format!("the collision could not be read: {g}")).unwrap_or_else(|| "no actor of the check was found to draw".to_string());
+    Json::obj().with("file", Json::Null).with("why", why.as_str().into())
 }
 
 fn land_read(l: &Land, t: &Target) -> bool {
@@ -266,6 +275,14 @@ mod tests {
         assert_eq!((no.get("found").and_then(Json::as_bool), no.get("at")), (Some(false), Some(&Json::Null)));
         assert_eq!(no.get("reasons").and_then(Json::as_arr).map(|a| a.len()), Some(1));
         assert!(no.get("face_point").is_none());
+    }
+
+    #[test]
+    fn a_cut_with_nothing_drawn_gives_the_reason_the_collision_was_not_read() {
+        let why = |g: Option<&str>| none_drawn(g.map(str::to_string)).get("why").and_then(Json::as_str).unwrap_or("").to_string();
+        assert_eq!(why(None), "no actor of the check was found to draw");
+        assert_eq!(why(Some("M: the collision of this map can't be read")), "the collision could not be read: M: the collision of this map can't be read");
+        assert!(none_drawn(None).get("file").is_some_and(|f| matches!(f, Json::Null)));
     }
 
     #[test]

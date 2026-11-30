@@ -222,6 +222,11 @@ mod tests {
     }
 
     #[test]
+    fn the_tiles_loaded_round_a_centre_cover_the_widest_disc() {
+        assert!(WIDEST <= crate::maps::TILE);
+    }
+
+    #[test]
     fn only_a_command_word_takes_the_command_path() {
         for (t, yes) in [("maps", true), ("place M", true), ("near --map M x", true), ("", false), ("some/game --no-browser", false), ("--stdio", false), ("--port 5", false), ("Maps", false)] {
             assert_eq!(is_command(&words(t)), yes, "{t}");

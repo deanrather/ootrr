@@ -36,7 +36,7 @@ fn int(n: usize) -> Json {
 pub fn maps(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let t: String = o.tail(0).to_lowercase();
     let all: Json = s.lib.list(&s.names);
-    let keep = ["name", "area", "age", "tiles", "variant"];
+    let keep: [&str; 5] = ["name", "area", "age", "tiles", "variant"];
     let rows: Vec<Json> = list(&all, "maps")
         .iter()
         .filter(|m| text(m, "name").to_lowercase().contains(&t) || text(m, "area").to_lowercase().contains(&t))

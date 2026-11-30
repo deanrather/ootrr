@@ -7,6 +7,7 @@ use ootrr_core::rng::Rng;
 use crate::body::{HIDDEN, MOVES, VOID, YES};
 use crate::mat::{V3, add, cross, dot, len, mul, sub};
 use crate::rules::{Body, LAYER, LINK, Place, REACH, Span, around, block, ground, judge, slope_of};
+use crate::shape::Tri64;
 use crate::solid::{Hit, Solid, unit};
 use crate::target::Target;
 
@@ -30,6 +31,7 @@ const WALL_STAND: f64 = 1.0;
 const GRAIN: u64 = 1 << 30;
 const PATCH_MIN: f64 = 50.0;
 const PASSES: usize = 20;
+const TWO_OPT_MOST: usize = 1500;
 const CLOSE: f64 = 40.0;
 const ANCHORS: [&str; 8] = ["Obj_TBox", "Npc_", "Enemy_", "Obj_Pot", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Door"];
 const CROWD: &str = "another actor stands there";
@@ -130,7 +132,7 @@ fn crowd<'a>(sc: &Scene<'a>, b: &Body, at: V3, skip: u64) -> Option<&'a Target> 
             && !sc.solid.has(t.hash)
             && !HOLLOW.iter().any(|h| t.actor.contains(h))
             && SOLID_STARTS.iter().any(|s| t.actor.starts_with(s))
-            && side(t) < b.radius + ELBOW
+            && side(t) < b.radius + ELBOW + t.reach
             && t.at[1] > at[1] - 1.0
             && t.at[1] < at[1] + b.height
     };
@@ -239,17 +241,22 @@ pub fn beside(sc: &Scene, b: &Body, t: &Target, from: Option<V3>, ease: Ease) ->
     off.or(dim).ok_or_else(|| why.iter().map(|((w, _), (n, by))| format!("{} ({n} of {} spots tried)", told(w, by), SIDES * AROUND.len())).collect::<Vec<String>>().join(", "))
 }
 
+fn face(flags: u16, moving: bool) -> Result<(), &'static str> {
+    if flags & YES == 0 || flags & (HIDDEN | VOID) != 0 {
+        return Err("the wall is invisible or isn't known to stop Link");
+    }
+    if flags & MOVES != 0 && !moving {
+        return Err("the wall moves or is switched");
+    }
+    Ok(())
+}
+
 pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static str> {
     if let Some(why) = sc.solid.gap(from[0], from[2], 0.0) {
         return Err(why);
     }
     let h: Hit = sc.solid.ray(from, dir, REACH, &[]).ok_or("no wall in that direction")?;
-    if h.flags & YES == 0 || h.flags & (HIDDEN | VOID) != 0 {
-        return Err("the wall is invisible or isn't known to stop Link");
-    }
-    if h.flags & MOVES != 0 && !w.moving {
-        return Err("the wall moves or is switched");
-    }
+    face(h.flags, w.moving)?;
     if dot(h.normal, dir) >= 0.0 {
         return Err("the wall is seen from its back");
     }
@@ -267,6 +274,7 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
         let Some(x) = sc.solid.ray(add(p, mul(n, off)), mul(n, -1.0), off + WALL_BUMP, &[]) else {
             return Err("the wall ends within the radius");
         };
+        face(x.flags, w.moving)?;
         if x.far < off - WALL_BUMP {
             return Err("something stands before the wall or the wall isn't flat");
         }
@@ -319,7 +327,7 @@ impl Play {
         let mut sums: Vec<(f64, usize)> = Vec::new();
         let mut all: f64 = 0.0;
         for (i, f) in n.faces.iter().enumerate() {
-            if held.contains(&f.patch) && n.patch_of(i as u32) as f64 >= PATCH_MIN {
+            if f.pts.len() >= 3 && held.contains(&f.patch) && n.patch_of(i as u32) as f64 >= PATCH_MIN {
                 all += f.area as f64;
                 sums.push((all, i));
             }
@@ -360,7 +368,7 @@ impl Areas {
         let mut sums: Vec<(f64, usize)> = Vec::new();
         let mut all: f64 = 0.0;
         for i in 0..s.len() {
-            let (t, n, f) = s.tri(i);
+            let (t, n, f): (Tri64, V3, u16) = s.tri(i);
             if f & YES != 0 && f & (HIDDEN | VOID) == 0 && n[1] >= least {
                 all += len(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
                 sums.push((all, i));
@@ -372,7 +380,7 @@ impl Areas {
     pub fn draw(&self, s: &Solid, rng: &mut Rng) -> Option<V3> {
         let at: f64 = share(rng) * self.sums.last()?.0;
         let k: usize = self.sums.partition_point(|x| x.0 < at).min(self.sums.len() - 1);
-        let (t, _, _) = s.tri(self.sums[k].1);
+        let (t, _, _): (Tri64, V3, u16) = s.tri(self.sums[k].1);
         let (mut u, mut v): (f64, f64) = (share(rng), share(rng));
         if u + v > 1.0 {
             (u, v) = (1.0 - u, 1.0 - v);
@@ -409,7 +417,8 @@ pub fn order(p: &[V3]) -> Vec<usize> {
     while let Some(k) = (0..left.len()).min_by(|a, b| far(p[out[out.len() - 1]], p[left[*a]]).total_cmp(&far(p[out[out.len() - 1]], p[left[*b]]))) {
         out.push(left.remove(k));
     }
-    for _ in 0..PASSES {
+    let passes: usize = if out.len() <= TWO_OPT_MOST { PASSES } else { 0 };
+    for _ in 0..passes {
         let mut better: bool = false;
         for i in 1..out.len() {
             for j in i + 1..out.len() {
@@ -430,16 +439,15 @@ pub fn order(p: &[V3]) -> Vec<usize> {
 }
 
 #[cfg(test)]
-fn walk(p: &[V3], order: &[usize]) -> f64 {
-    order.windows(2).map(|w| far(p[w[0]], p[w[1]])).sum()
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::body::UNKNOWN;
     use crate::rules::made::{block as body, cube, floor, quad};
     use ootrr_core::difficulty::ground::Mesh;
+
+    fn walk(p: &[V3], order: &[usize]) -> f64 {
+        order.windows(2).map(|w| far(p[w[0]], p[w[1]])).sum()
+    }
 
     fn chest(x: f64, z: f64, turn: f64) -> Target {
         Target { hash: 9, actor: "Obj_TBox_A".into(), at: [x, 0.0, z], turn: [0.0, turn, 0.0], ..Target::default() }
@@ -585,6 +593,16 @@ mod tests {
             let t: [Target; 1] = [Target { hash, actor: n.into(), at: [1.5, 0.0, 0.0], ..Target::default() }];
             let scene: Scene = Scene { solid: &s, nav: None, things: &t, play: None };
             assert_eq!(fits(&scene, &LINK, [1.5, 0.0, 0.0], false).is_ok(), ok, "{n}");
+        }
+    }
+
+    #[test]
+    fn a_big_enemy_with_no_body_crowds_by_its_size() {
+        let s: Solid = plain();
+        for (reach, ok) in [(0.0, true), (0.3, true), (2.0, false)] {
+            let t: [Target; 1] = [Target { hash: 5, actor: "Enemy_Big".into(), at: [1.5, 0.0, 0.0], reach, ..Target::default() }];
+            let scene: Scene = Scene { solid: &s, nav: None, things: &t, play: None };
+            assert_eq!(fits(&scene, &LINK, [0.0; 3], false).is_ok(), ok, "{reach}");
         }
     }
 
@@ -747,6 +765,16 @@ mod tests {
         let m: u16 = YES | crate::body::MOVES;
         for (s, moving, ok) in [(made(YES | VOID, YES), false, false), (made(m, m), false, false), (made(YES, m), false, false), (made(m, m), true, true)] {
             assert_eq!(wall(&sc(&s), &Sort { moving, ..SPIDER }, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]).is_ok(), ok);
+        }
+    }
+
+    #[test]
+    fn a_hidden_or_moving_face_flush_in_the_ring_of_a_wall_refuses_it() {
+        for (flags, moving, ok) in [(YES, false, true), (YES | HIDDEN, false, false), (YES | MOVES, false, false), (YES | MOVES, true, true), (YES | VOID, false, false), (2, false, false)] {
+            let mut s: Solid = plain();
+            cube(&mut s, [5.0, -1.0, -5.0], [8.0, 9.0, 5.0], 3);
+            quad(&mut s, [[4.99, 2.5, 0.7], [4.99, 2.5, 0.9], [4.99, 3.5, 0.9], [4.99, 3.5, 0.7]], flags, 4);
+            assert_eq!(wall(&sc(&s), &Sort { moving, ..SPIDER }, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]).is_ok(), ok, "{flags} {moving}");
         }
     }
 
@@ -939,6 +967,20 @@ mod tests {
     }
 
     #[test]
+    fn a_face_with_fewer_than_three_corners_is_never_drawn() {
+        let mut m: Mesh = mesh(0.0, 20.0);
+        m.verts.extend([[1.0, 0.0, 1.0], [2.0, 0.0, 1.0]]);
+        m.faces.push(vec![4, 5]);
+        m.open.push(vec![true; 2]);
+        m.next.push(vec![-1; 2]);
+        let n: Nav = Nav::build(&[m]);
+        let p: Play = Play::of(Some(&n), &[chest(0.0, 0.0, 0.0)]);
+        let mut r: Rng = Rng::from_text("x");
+        assert!(n.faces.iter().any(|f| f.pts.len() < 3));
+        assert!((0..300).all(|_| p.draw(&n, &mut r).is_some()));
+    }
+
+    #[test]
     fn a_tiny_piece_of_walk_mesh_is_never_drawn() {
         let n: Nav = Nav::build(&[mesh(0.0, 1.0)]);
         let mut r: Rng = Rng::from_text("x");
@@ -992,5 +1034,14 @@ mod tests {
         assert!(walk(&q, &order(&q)) < 22.4);
         let q: Vec<V3> = [[7.0, 8.0], [3.0, 4.0], [0.0, 0.0], [6.0, 8.0], [8.0, 9.0], [4.0, 8.0]].map(|x| [x[0], 0.0, x[1]]).to_vec();
         assert!(walk(&q, &order(&q)) < 14.8);
+    }
+
+    #[test]
+    fn a_tour_of_thousands_is_nearest_first_and_visits_each_once() {
+        let p: Vec<V3> = (0..2000).map(|i| [((i * 7919) % 2003) as f64, 0.0, 0.0]).collect();
+        let mut o: Vec<usize> = order(&p);
+        assert!(walk(&p, &o) <= 2003.0 * 2.0);
+        o.sort();
+        assert_eq!(o, (0..2000).collect::<Vec<usize>>());
     }
 }

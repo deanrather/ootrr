@@ -18,7 +18,16 @@ use crate::target::{self, Target, checks, hang, vec, yaw};
 
 const SPIDER: &str = "Enemy_Skullwalltula";
 const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
-const NOT_CHECKED: [&str; 3] = ["walked in the game", "water: a floor below a map's water passes", "what the game makes while it runs"];
+const NOT_CHECKED: [&str; 8] = [
+    "walked in the game",
+    "water: a floor below a map's water passes",
+    "what the game makes while it runs",
+    "lava, quicksand and other ground that hurts or drags",
+    "void: only placed collision marked as void is read, not an area's void or the terrain's own tag",
+    "parts of a map's collision that were not read (the notes name them)",
+    "the size of other actors: only an enemy has one, from the game's table",
+    "whether Link can walk there from where he arrives",
+];
 const NO_TURN: &str = "the turn about the wall's normal, which way its head points";
 const WITHIN: f64 = 20.0;
 const LOW: f64 = 2.0;
@@ -38,7 +47,7 @@ fn size(s: &mut Shelf, who: &str) -> Ask<Size> {
     pick(&s.lib.boxes()?, who)
 }
 
-fn pick(j: &Json, who: &str) -> Ask<Size> {
+fn table(j: &Json) -> BM<String, Vec<f64>> {
     let sets: Vec<&Json> = j.get("game").into_iter().chain(j.get("mods").and_then(Json::as_arr).unwrap_or(&[])).collect();
     let mut all: BM<String, Vec<f64>> = BM::new();
     for (n, c) in sets.iter().filter_map(|j| j.as_obj()).flatten() {
@@ -47,6 +56,20 @@ fn pick(j: &Json, who: &str) -> Ask<Size> {
             all.insert(n.clone(), v);
         }
     }
+    all
+}
+
+pub fn reach(j: &Json, all: &mut [Target]) {
+    let sizes: BM<String, Vec<f64>> = table(j);
+    for t in all.iter_mut() {
+        if let Some(v) = sizes.get(&t.actor) {
+            t.reach = [v[0], v[2], v[3], v[5]].iter().fold(0.0, |m: f64, x| m.max(x.abs()));
+        }
+    }
+}
+
+fn pick(j: &Json, who: &str) -> Ask<Size> {
+    let all: BM<String, Vec<f64>> = table(j);
     let t: String = who.to_lowercase();
     let full: String = format!("{}{t}", boxes::ENEMY.to_lowercase());
     let Some((name, v)) = all.iter().find(|(n, _)| n.to_lowercase() == t || n.to_lowercase() == full) else {
@@ -231,7 +254,7 @@ pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let ok: bool = !yes.is_empty();
     let sums: Json = Json::obj().with("targets", Json::Int(order.len() as i64)).with("stops", Json::Int(yes.len() as i64)).with("refused", Json::Int(lost as i64)).with("length", Json::Num(round(far)));
-    said(head(&map).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
+    said(head(&map).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("short", (yes.len() < order.len()).into()).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
 }
 
 fn seed(o: &Opts) -> String {
@@ -280,6 +303,7 @@ struct Bag {
     at: Vec<V3>,
     why: BM<&'static str, usize>,
     tries: usize,
+    want: usize,
 }
 
 struct Fit {
@@ -289,7 +313,7 @@ struct Fit {
 
 fn gather(s: &mut Shelf, o: &Opts, land: &mut Land, f: &From, apart: f64, rng: &mut Rng, one: &dyn Fn(&Land, V3, &mut Rng) -> Result<Fit, &'static str>) -> Bag {
     let want: usize = o.count.unwrap_or(1);
-    let mut b: Bag = Bag { places: Vec::new(), at: Vec::new(), why: BM::new(), tries: 0 };
+    let mut b: Bag = Bag { places: Vec::new(), at: Vec::new(), why: BM::new(), tries: 0, want };
     while b.places.len() < want && b.tries < TRIES + PER * want {
         b.tries += 1;
         let got: Result<Fit, &'static str> = match draw(f, land, rng) {
@@ -321,13 +345,14 @@ fn bag_json(j: Json, b: Bag, seed: &str) -> (Json, bool) {
     why.sort_by_key(|w| std::cmp::Reverse(w.1));
     let rejected: Json = why.into_iter().fold(Json::obj(), |j, (k, n)| j.with(k, Json::Int(n as i64)));
     let found: bool = !b.places.is_empty();
-    (j.with("seed", seed.into()).with("tries", Json::Int(b.tries as i64)).with("places", Json::Arr(b.places)).with("rejected", rejected), found)
+    let short: bool = b.places.len() < b.want;
+    (j.with("seed", seed.into()).with("tries", Json::Int(b.tries as i64)).with("short", short.into()).with("places", Json::Arr(b.places)).with("rejected", rejected), found)
 }
 
 pub fn place(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let (b, who): (Body, String) = body(s, o)?;
-    let all: Vec<Target> = s.things(&map)?;
+    let all: Vec<Target> = s.sized(&map)?;
     let mut land: Land = land(s, o, &map)?;
     let from: From = source(s, o, &map, &all, &mut land, b.slope)?;
     let key: String = seed(o);
@@ -364,7 +389,7 @@ pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     if w.high < w.low {
         return Err(No::from(format!("--high ({}) is below --low ({})", w.high, w.low)));
     }
-    let all: Vec<Target> = s.things(&map)?;
+    let all: Vec<Target> = s.sized(&map)?;
     let mut land: Land = land(s, o, &map)?;
     let from: From = source(s, o, &map, &all, &mut land, LINK.slope)?;
     let key: String = seed(o);
@@ -396,7 +421,7 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let p: V3 = o.at()?;
     let (b, who): (Body, String) = body(s, o)?;
-    let all: Vec<Target> = s.things(&map)?;
+    let all: Vec<Target> = s.sized(&map)?;
     let mut land: Land = land(s, o, &map)?;
     land.near(&mut s.lib, p[0], p[2]);
     let play: Play = Play::of(land.nav.as_ref(), &all);
@@ -464,6 +489,24 @@ mod tests {
         let n: No = pick(&j, "enemy_").err().unwrap();
         assert_eq!(n.choices.len(), 2);
         assert!(pick(&j, "C").err().unwrap().choices.is_empty());
+    }
+
+    #[test]
+    fn an_enemy_s_reach_is_the_farthest_its_box_goes_sideways() {
+        let own = |a: [f64; 3], b: [f64; 3]| Json::Arr([a, b].map(|v| Json::Arr(v.map(Json::Num).to_vec())).to_vec());
+        let j: Json = Json::obj().with("game", Json::obj().with("Enemy_A", own([-1.0, -9.0, -3.0], [2.0, 5.0, 2.0])));
+        let mut all: Vec<Target> = ["Enemy_A", "Enemy_B", "Obj_Pot"].map(|a| Target { actor: a.into(), ..Target::default() }).to_vec();
+        reach(&j, &mut all);
+        assert_eq!(all.iter().map(|t| t.reach).collect::<Vec<f64>>(), [3.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn fewer_places_than_asked_say_short() {
+        for (want, short) in [(1, false), (2, true)] {
+            let b: Bag = Bag { places: vec![Json::Null], at: Vec::new(), why: BM::new(), tries: 3, want };
+            let (j, found): (Json, bool) = bag_json(Json::obj(), b, "1");
+            assert!(found && j.get("short").and_then(Json::as_bool) == Some(short), "{want}");
+        }
     }
 
     fn at_a_wall(b: &Body) -> Option<&'static str> {

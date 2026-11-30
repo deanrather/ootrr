@@ -22,6 +22,7 @@ pub struct Target {
     pub file: &'static str,
     pub checks: Vec<String>,
     pub kinds: Vec<String>,
+    pub reach: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -129,7 +130,7 @@ pub fn placed(lib: &mut Library, names: &Names, map: &str) -> Res<Vec<Placed>> {
                 kinds.insert(e.kind.clone());
             }
             kinds.remove("");
-            let target: Target = Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect() };
+            let target: Target = Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect(), reach: 0.0 };
             out.push(Placed { target, rows: m.rows, from: from.clone() });
         }
     }
@@ -214,7 +215,13 @@ pub fn checks(names: &Names, text: &str) -> Vec<(String, Vec<usize>)> {
 
 pub fn one(all: &[Target], f: &Found) -> Option<usize> {
     let first: usize = *f.rows.first()?;
-    f.rows.iter().all(|i| unit(sub(all[*i].at, all[first].at)) == [0.0; 3]).then_some(first)
+    if !f.rows.iter().all(|i| unit(sub(all[*i].at, all[first].at)) == [0.0; 3]) {
+        return None;
+    }
+    let faced: Vec<usize> = f.rows.iter().copied().filter(|i| all[*i].faced()).collect();
+    let pool: &[usize] = if faced.is_empty() { &f.rows } else { &faced };
+    let top: usize = pool[0];
+    pool.iter().all(|i| sub(all[*i].forward(), all[top].forward()).iter().all(|d| d.abs() < 1e-6)).then_some(top)
 }
 
 #[cfg(test)]
@@ -260,6 +267,14 @@ mod tests {
         assert_eq!(pick(&a, "nothing"), None);
         a[1].at = a[0].at;
         assert_eq!(pick(&a, "Obj_TBox_A"), Some(0));
+        a[1].turn = [0.0, 1.0, 0.0];
+        assert_eq!(pick(&a, "Obj_TBox_A"), None);
+        let mut b: Vec<Target> = vec![t(1000001, "Obj_Pot_A", "Pot", "pot", 0.0), t(1000002, "Obj_TBox_A", "Pot", "pot", 0.0)];
+        b[0].turn = [0.0, 2.0, 0.0];
+        assert_eq!(pick(&b, "Pot"), Some(1));
+        b.push(t(1000003, "Obj_TBox_A", "Pot", "pot", 0.0));
+        b[2].turn = [0.0, 1.0, 0.0];
+        assert_eq!(pick(&b, "Pot"), None);
     }
 
     #[test]
