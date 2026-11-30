@@ -18,6 +18,19 @@ use crate::target::{self, Target, checks, hang, vec, yaw};
 
 const SPIDER: &str = "Enemy_Skullwalltula";
 const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
+const WALL_PASSED: [&str; 11] = [
+    "wall: stops Link, is seen and doesn't move",
+    "wall: upright and flat over the radius",
+    "wall: other actors",
+    "wall: its height above Link's floor",
+    "link: ground",
+    "link: slope",
+    "link: head room",
+    "link: clearance",
+    "link: edge",
+    "link: inside",
+    "link: other actors",
+];
 const NOT_CHECKED: [&str; 8] = [
     "walked in the game",
     "water: a floor below a map's water passes",
@@ -25,10 +38,22 @@ const NOT_CHECKED: [&str; 8] = [
     "lava, quicksand and other ground that hurts or drags",
     "void: only placed collision marked as void is read, not an area's void or the terrain's own tag",
     "parts of a map's collision that were not read (the notes name them)",
-    "the size of other actors: only an enemy has one, from the game's table",
+    "an actor with collision of its own crowds nobody, even when none of it stops Link or it lies on another tile",
     "whether Link can walk there from where he arrives",
 ];
+const SIZED: &str = "the size of other actors: only an enemy has one, from the farthest corner of its box in the game's table and its placement's scale";
+const POINTED: &str = "the size of other actors: every actor, an enemy too, counts by its point only";
+const RING: &str = "a hole between the eight points of the ring at the radius, or inside that ring: the radius is over 1";
 const NO_TURN: &str = "the turn about the wall's normal, which way its head points";
+
+fn not_checked(sized: bool, radius: f64) -> Vec<&'static str> {
+    let mut all: Vec<&'static str> = NOT_CHECKED.to_vec();
+    all.push(if sized { SIZED } else { POINTED });
+    if radius > 1.0 {
+        all.push(RING);
+    }
+    all
+}
 const WITHIN: f64 = 20.0;
 const LOW: f64 = 2.0;
 const HIGH: f64 = 6.0;
@@ -63,7 +88,7 @@ pub fn reach(j: &Json, all: &mut [Target]) {
     let sizes: BM<String, Vec<f64>> = table(j);
     for t in all.iter_mut() {
         if let Some(v) = sizes.get(&t.actor) {
-            t.reach = [v[0], v[2], v[3], v[5]].iter().fold(0.0, |m: f64, x| m.max(x.abs()));
+            t.reach = v[0].abs().max(v[3].abs()).hypot(v[2].abs().max(v[5].abs())) * t.grow.max(1.0);
         }
     }
 }
@@ -125,8 +150,8 @@ fn told(j: Json, sc: &Scene, b: &Body, p: V3, span: Span, why: &str) -> Json {
     j
 }
 
-fn head(map: &str) -> Json {
-    Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(PASSED)).with("not_checked", Json::strs(NOT_CHECKED))
+fn head(map: &str, passed: &[&str], not: Vec<&str>) -> Json {
+    Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(passed.iter().copied())).with("not_checked", Json::strs(not))
 }
 
 fn notes(s: &Shelf, land: &Land) -> Json {
@@ -218,7 +243,7 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(p) => (vec![stand_json(&p, t)], Vec::new()),
         Err(e) => (Vec::new(), vec![refused(t, &e)]),
     };
-    said(head(&map).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+    said(head(&map, &PASSED, not_checked(false, o.link().radius)).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
 fn route(from: Option<V3>, at: &[V3]) -> Vec<usize> {
@@ -254,7 +279,7 @@ pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let ok: bool = !yes.is_empty();
     let sums: Json = Json::obj().with("targets", Json::Int(order.len() as i64)).with("stops", Json::Int(yes.len() as i64)).with("refused", Json::Int(lost as i64)).with("length", Json::Num(round(far)));
-    said(head(&map).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("short", (yes.len() < order.len()).into()).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
+    said(head(&map, &PASSED, not_checked(false, o.link().radius)).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("short", (yes.len() < order.len()).into()).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
 }
 
 fn seed(o: &Opts) -> String {
@@ -364,7 +389,7 @@ pub fn place(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(Fit { at: got.at, json: place_json(&got, f) })
     };
     let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * b.radius + 1.0), &mut rng, &one);
-    let (j, found): (Json, bool) = bag_json(head(&map).with("body", body_json(&b, &who)), bag, &key);
+    let (j, found): (Json, bool) = bag_json(head(&map, &PASSED, not_checked(true, b.radius)).with("body", body_json(&b, &who)), bag, &key);
     said(j.with("notes", notes(s, &land)), found)
 }
 
@@ -378,6 +403,9 @@ fn hung(sc: &Scene, w: &Sort, play: Option<&Play>, from: V3, dir: V3) -> Result<
     }
     if seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, got.at, 0) {
         return Err("another actor is there");
+    }
+    if seek::crowded(sc, &LINK, got.stand.at, 0) {
+        return Err("another actor stands where Link would");
     }
     Ok(got)
 }
@@ -413,8 +441,10 @@ pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     };
     let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * w.radius + 1.0), &mut rng, &one);
     let size: Json = Json::obj().with("who", z.name.as_str().into()).with("radius", Json::Num(round(w.radius))).with("low", Json::Num(w.low)).with("high", Json::Num(w.high));
-    let (j, found): (Json, bool) = bag_json(head(&map).with("body", size), bag, &key);
-    said(j.with("not_checked", Json::strs(NOT_CHECKED.into_iter().chain([NO_TURN]))).with("notes", notes(s, &land)), found)
+    let mut not: Vec<&str> = not_checked(true, w.radius);
+    not.push(NO_TURN);
+    let (j, found): (Json, bool) = bag_json(head(&map, &WALL_PASSED, not).with("body", size), bag, &key);
+    said(j.with("notes", notes(s, &land)), found)
 }
 
 pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -431,7 +461,7 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(g) => (vec![place_json(&g, open_way(&land.solid, g.at))], Vec::new()),
         Err(e) => (Vec::new(), vec![told(Json::obj().with("at", vec(p)), &scene(&land, &all), &b, p, SOON, e)]),
     };
-    said(head(&map).with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+    said(head(&map, &PASSED, not_checked(true, b.radius)).with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
 pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -460,7 +490,7 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::body::YES;
+    use crate::body::{HIDDEN, MOVES, VOID, YES};
     use crate::rules::made::{cube, floor, quad};
     use crate::solid::Solid;
     use ootrr_core::difficulty::ground::{Ground as Nav, Mesh};
@@ -492,12 +522,13 @@ mod tests {
     }
 
     #[test]
-    fn an_enemy_s_reach_is_the_farthest_its_box_goes_sideways() {
+    fn an_enemy_s_reach_is_the_farthest_corner_of_its_box_sideways_by_its_scale() {
         let own = |a: [f64; 3], b: [f64; 3]| Json::Arr([a, b].map(|v| Json::Arr(v.map(Json::Num).to_vec())).to_vec());
         let j: Json = Json::obj().with("game", Json::obj().with("Enemy_A", own([-1.0, -9.0, -3.0], [2.0, 5.0, 2.0])));
-        let mut all: Vec<Target> = ["Enemy_A", "Enemy_B", "Obj_Pot"].map(|a| Target { actor: a.into(), ..Target::default() }).to_vec();
+        let mut all: Vec<Target> = [("Enemy_A", 1.0), ("Enemy_B", 1.0), ("Obj_Pot", 1.0), ("Enemy_A", 2.0), ("Enemy_A", 0.5)].map(|(a, g)| Target { actor: a.into(), grow: g, ..Target::default() }).to_vec();
         reach(&j, &mut all);
-        assert_eq!(all.iter().map(|t| t.reach).collect::<Vec<f64>>(), [3.0, 0.0, 0.0]);
+        let c: f64 = 2.0f64.hypot(3.0);
+        assert_eq!(all.iter().map(|t| t.reach).collect::<Vec<f64>>(), [c, 0.0, 0.0, 2.0 * c, c]);
     }
 
     #[test]
@@ -589,6 +620,186 @@ mod tests {
         assert_eq!(look(&off, None, &[]), Ok(5.0));
         let there: [Target; 1] = [Target { at: [4.8, 3.0, 0.5], ..chest.clone() }];
         assert_eq!(look(&near, Some(&held), &there), Err("another actor is there"));
-        assert_eq!(look(&near, Some(&held), &[Target { at: [4.8, 3.0, 3.0], ..chest }]), Ok(5.0));
+        assert_eq!(look(&near, Some(&held), &[Target { at: [4.8, 3.0, 3.0], ..chest.clone() }]), Ok(5.0));
+        let pot: [Target; 1] = [Target { hash: 7, actor: "Obj_Pot_A".into(), at: [4.0, 0.0, 0.3], ..Target::default() }];
+        assert_eq!(look(&near, Some(&held), &pot), Err("another actor stands where Link would"));
+    }
+
+    fn holds(sc: &Scene, b: &Body, at: V3, skip: u64, rule: &str) -> bool {
+        match rule {
+            "ground" | "slope" | "head room" | "clearance" | "edge" | "inside" => judge(sc.solid, sc.nav, b, at, SOON).is_ok(),
+            "other actors" => !seek::crowded(sc, b, at, skip),
+            _ => panic!("no check of {rule}"),
+        }
+    }
+
+    struct Hung {
+        radius: f64,
+        low: f64,
+        high: f64,
+        at: V3,
+        normal: V3,
+        stand: V3,
+    }
+
+    fn holds_on_wall(sc: &Scene, w: &Hung, rule: &str) -> bool {
+        let wall = || sc.solid.ray(crate::mat::add(w.at, crate::mat::mul(w.normal, 0.5)), crate::mat::mul(w.normal, -1.0), 1.0, &[]);
+        match rule.split_once(": ") {
+            Some(("link", r)) => holds(sc, &LINK, w.stand, 0, r),
+            Some(("wall", "other actors")) => !seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, w.at, 0),
+            Some(("wall", "its height above Link's floor")) => (w.low - 1e-6..=w.high + 1e-6).contains(&(w.at[1] - w.stand[1])),
+            Some(("wall", "stops Link, is seen and doesn't move")) => wall().is_some_and(|h| h.flags & YES != 0 && h.flags & (HIDDEN | VOID | MOVES) == 0),
+            Some(("wall", "upright and flat over the radius")) => wall().is_some_and(|h| (crate::rules::slope_of(h.normal) - 90.0).abs() <= 15.0),
+            _ => panic!("no check of {rule}"),
+        }
+    }
+
+    #[test]
+    fn every_point_a_made_up_answer_prints_passes_every_rule_it_says_it_passed() {
+        let mut s: Solid = plain();
+        cube(&mut s, [5.0, -1.0, -9.0], [8.0, 9.0, 9.0], 3);
+        let mut things: Vec<Target> = Vec::new();
+        for (i, x) in [-6.0, -3.0, 0.0, 2.0, 4.0].iter().enumerate() {
+            for (k, z) in [-6.0, -2.0, 1.0, 4.0].iter().enumerate() {
+                let enemy: bool = (i + k) % 3 == 0;
+                let actor: &str = if enemy { "Enemy_Wolfos" } else { "Obj_Pot_A" };
+                things.push(Target { hash: 100 + (i * 10 + k) as u64, actor: actor.into(), at: [*x + 0.3 * k as f64, 0.0, *z], reach: if enemy { 1.2 } else { 0.0 }, ..Target::default() });
+            }
+        }
+        let sc: Scene = Scene { solid: &s, nav: None, things: &things, play: None };
+        let w: Sort = Sort { radius: 0.8, low: 1.0, high: 6.0, depth: 1.0, moving: false };
+        let (mut places, mut walls, mut stands): (usize, usize, usize) = (0, 0, 0);
+        for i in 0..40 {
+            for k in 0..40 {
+                let p: V3 = [-9.0 + 0.35 * i as f64, 0.0, -9.0 + 0.45 * k as f64];
+                if let Ok(g) = seek::fits(&sc, &LINK, p, false) {
+                    places += 1;
+                    assert!(PASSED.iter().all(|r| holds(&sc, &LINK, g.at, 0, r)), "{p:?}");
+                }
+                if let Ok(g) = hung(&sc, &w, None, [p[0], 3.0, p[2]], [1.0, 0.0, 0.0]) {
+                    walls += 1;
+                    let h: Hung = Hung { radius: w.radius, low: w.low, high: w.high, at: g.at, normal: g.normal, stand: g.stand.at };
+                    assert!(WALL_PASSED.iter().all(|r| holds_on_wall(&sc, &h, r)), "{p:?}");
+                }
+            }
+        }
+        let flat: Vec<Target> = things.iter().map(|t| Target { reach: 0.0, ..t.clone() }).collect();
+        let pointed: Scene = Scene { things: &flat, ..bare(&s) };
+        for t in &flat {
+            if let Ok(st) = stand(&pointed, &LINK, t, &Opts::default(), None) {
+                stands += 1;
+                assert!(PASSED.iter().all(|r| holds(&pointed, &LINK, st.place.at, t.hash, r)), "{}", t.hash);
+            }
+        }
+        println!("places {places}, walls {walls}, stands {stands}");
+        assert!(places > 100 && walls > 5 && stands > 5);
+    }
+
+    fn xyz(j: &Json, k: &str) -> V3 {
+        let v: Vec<f64> = j.get(k).and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_f64).collect();
+        v.try_into().unwrap()
+    }
+
+    fn num(j: &Json, k: &str) -> f64 {
+        j.get("body").and_then(|b| b.get(k)).and_then(Json::as_f64).unwrap()
+    }
+
+    fn ask(line: &str) -> (Shelf, Opts, Json) {
+        let v: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+        let o: Opts = Opts::parse(&v).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let run: fn(&mut Shelf, &Opts) -> Ask<Said> = match o.cmd {
+            "place" => place,
+            "wall" => wall,
+            "spot" => spot,
+            "near" => near,
+            _ => tour,
+        };
+        let j: Json = run(&mut s, &o).unwrap_or_else(|n| panic!("{line}: {}", n.msg)).json;
+        (s, o, j)
+    }
+
+    fn rechecked(line: &str) -> (usize, Json) {
+        let (mut s, o, j): (Shelf, Opts, Json) = ask(line);
+        let map: String = j.get("map").and_then(Json::as_str).unwrap().to_string();
+        let pointed: bool = matches!(o.cmd, "near" | "tour");
+        let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(not.contains(&if pointed { POINTED } else { SIZED }), "{line}");
+        let things: Vec<Target> = if pointed { s.things(&map) } else { s.sized(&map) }.unwrap_or_else(|n| panic!("{}", n.msg));
+        let mut l: Land = land(&mut s, &o, &map).unwrap_or_else(|n| panic!("{}", n.msg));
+        let passed: Vec<String> = j.get("passed").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect();
+        let places: &[Json] = j.get("places").and_then(Json::as_arr).unwrap();
+        for p in places {
+            let at: V3 = xyz(p, "at");
+            l.near(&mut s.lib, at[0], at[2]);
+            let sc: Scene = scene(&l, &things);
+            for r in &passed {
+                let ok: bool = match p.get("link") {
+                    Some(k) => holds_on_wall(&sc, &Hung { radius: num(&j, "radius"), low: num(&j, "low"), high: num(&j, "high"), at, normal: xyz(p, "facing"), stand: xyz(k, "at") }, r),
+                    None => {
+                        let skip: u64 = p.get("target").and_then(|t| t.get("hash")).and_then(Json::as_str).and_then(|h| h.parse().ok()).unwrap_or(0);
+                        holds(&sc, &Body { radius: num(&j, "radius"), height: num(&j, "height"), slope: num(&j, "slope"), ..LINK }, at, skip, r)
+                    }
+                };
+                assert!(ok, "{line}: {r} fails at {p}");
+            }
+        }
+        println!("{line}: {} places rechecked against {} rules", places.len(), passed.len());
+        (places.len(), j)
+    }
+
+    #[test]
+    fn every_point_an_answer_prints_on_the_game_s_maps_passes_every_rule_it_says_it_passed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = Opts::parse(&["find".to_string(), "x".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let mut wide: Vec<Target> = s.sized("ForestTemple").unwrap_or_else(|n| panic!("{}", n.msg)).into_iter().filter(|t| t.actor.starts_with(boxes::ENEMY) && (1.0..2.5).contains(&t.reach)).collect();
+        wide.sort_by(|a, b| b.reach.total_cmp(&a.reach));
+        let mut n: usize = 0;
+        let mut by: usize = 0;
+        for t in wide.iter().take(6) {
+            let (k, _): (usize, Json) = rechecked(&format!("place ForestTemple --near {} --within 4 --count 10 --apart 0 --seed 3", t.hash));
+            println!("round {} {} reach {}: {k}", t.actor, t.hash, t.reach);
+            by += k;
+        }
+        assert!(by >= 10, "{by}");
+        n += by;
+        let flat: Vec<Target> = s.things("ForestTemple").unwrap_or_else(|n| panic!("{}", n.msg));
+        let mut l: Land = land(&mut s, &o, "ForestTemple").unwrap_or_else(|n| panic!("{}", n.msg));
+        let mut spotted: usize = 0;
+        for t in wide.iter().take(6) {
+            l.near(&mut s.lib, t.at[0], t.at[2]);
+            let play: Play = Play::of(l.nav.as_ref(), &flat);
+            let d: f64 = LINK.radius + 0.6 + t.reach / 2.0;
+            let by_point: Option<V3> = (0..16).map(|k| k as f64 * std::f64::consts::TAU / 16.0).map(|a| [t.at[0] + d * a.sin(), t.at[1], t.at[2] + d * a.cos()]).find(|p| seek::fits(&within(&l, &flat, &play), &LINK, *p, true).is_ok());
+            if let Some([x, y, z]) = by_point {
+                let (_, _, j): (Shelf, Opts, Json) = ask(&format!("spot ForestTemple {x} {y} {z}"));
+                let why: &str = j.get("refused").and_then(Json::as_arr).and_then(|r| r.first()).and_then(|r| r.get("why")).and_then(Json::as_str).unwrap_or("");
+                println!("spot {x} {y} {z} by {} {}: {why}", t.actor, t.hash);
+                assert!(why.starts_with("another actor stands there"), "{why}");
+                spotted += 1;
+            }
+        }
+        assert!(spotted > 0);
+        for line in [
+            "wall KakarikoVillage_Child --seed 2 --count 25".to_string(),
+            "wall ForestTemple --seed 2 --count 25".to_string(),
+            "place ForestTemple --seed 5 --count 30".to_string(),
+            "place DeathMountainCrater_Adult --for Enemy_Keese --seed 5 --count 30".to_string(),
+            "near KF Midos Top Left Chest --map KokiriForest_Child".to_string(),
+            "tour KokiriForest_Child chests".to_string(),
+        ] {
+            let (k, j): (usize, Json) = rechecked(&line);
+            n += k;
+            if line.starts_with("place ForestTemple --seed") {
+                for p in j.get("places").and_then(Json::as_arr).unwrap().iter().take(5) {
+                    let [x, y, z]: V3 = xyz(p, "at");
+                    n += rechecked(&format!("spot ForestTemple {x} {y} {z}")).0;
+                }
+            }
+        }
+        assert!(n > 100, "{n}");
     }
 }

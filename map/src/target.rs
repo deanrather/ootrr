@@ -23,6 +23,7 @@ pub struct Target {
     pub checks: Vec<String>,
     pub kinds: Vec<String>,
     pub reach: f64,
+    pub grow: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +72,17 @@ impl Target {
 pub fn label(e: &Entry, n: &Names) -> String {
     let l: &str = e.label(&n.logic);
     if l.is_empty() { e.name.clone() } else { l.to_string() }
+}
+
+fn grow(a: &Node) -> f64 {
+    match a.get("Scale") {
+        Some(Node::Arr(v)) => {
+            let s: Vec<f64> = v.iter().filter_map(num).collect();
+            if s.len() == 3 { s[0].abs().max(s[2].abs()) } else { 1.0 }
+        }
+        Some(n) => num(n).map(f64::abs).unwrap_or(1.0),
+        None => 1.0,
+    }
 }
 
 fn turn(a: &Node) -> V3 {
@@ -130,7 +142,7 @@ pub fn placed(lib: &mut Library, names: &Names, map: &str) -> Res<Vec<Placed>> {
                 kinds.insert(e.kind.clone());
             }
             kinds.remove("");
-            let target: Target = Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect(), reach: 0.0 };
+            let target: Target = Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect(), reach: 0.0, grow: grow(a) };
             out.push(Placed { target, rows: m.rows, from: from.clone() });
         }
     }
@@ -213,6 +225,11 @@ pub fn checks(names: &Names, text: &str) -> Vec<(String, Vec<usize>)> {
     Vec::new()
 }
 
+pub fn shared(all: &[Target], f: &Found) -> Option<V3> {
+    let at: V3 = all[*f.rows.first()?].at;
+    f.rows.iter().all(|i| all[*i].at == at).then_some(at)
+}
+
 pub fn one(all: &[Target], f: &Found) -> Option<usize> {
     let first: usize = *f.rows.first()?;
     if !f.rows.iter().all(|i| unit(sub(all[*i].at, all[first].at)) == [0.0; 3]) {
@@ -256,6 +273,25 @@ mod tests {
         ] {
             assert_eq!(find(&a, text), Found { rows, how }, "{text}");
         }
+    }
+
+    #[test]
+    fn a_centre_is_the_point_two_things_share_whichever_way_they_face() {
+        let pots: Vec<Target> = vec![Target { turn: [0.0, 1.0, 0.0], ..t(1, "Obj_Pot_A", "", "", 3.0) }, t(2, "Obj_Pot_A", "", "", 3.0), t(3, "Obj_Pot_A", "", "", 4.0)];
+        let f = |rows: Vec<usize>| Found { rows, how: "actor" };
+        assert_eq!(shared(&pots, &f(vec![0, 1])), Some([3.0, 0.0, 0.0]));
+        assert_eq!(one(&pots, &f(vec![0, 1])), None);
+        assert_eq!(shared(&pots, &f(vec![0, 2])), None);
+        assert_eq!(shared(&pots, &f(Vec::new())), None);
+    }
+
+    #[test]
+    fn a_placement_s_scale_is_its_widest_sideways() {
+        let n = |v: Vec<Node>| Node::Map(vec![("Scale".to_string(), Node::Arr(v))]);
+        assert_eq!(grow(&n(vec![Node::F32(2.0), Node::F32(5.0), Node::F32(-3.0)])), 3.0);
+        assert_eq!(grow(&n(vec![Node::F32(2.0)])), 1.0);
+        assert_eq!(grow(&Node::Map(vec![("Scale".to_string(), Node::F32(1.5))])), 1.5);
+        assert_eq!(grow(&Node::Map(Vec::new())), 1.0);
     }
 
     #[test]

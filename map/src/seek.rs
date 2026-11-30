@@ -411,14 +411,17 @@ fn far(a: V3, b: V3) -> f64 {
     len(sub(a, b))
 }
 
+fn passes(n: usize) -> usize {
+    if n <= TWO_OPT_MOST { PASSES } else { 0 }
+}
+
 pub fn order(p: &[V3]) -> Vec<usize> {
     let mut left: Vec<usize> = (1..p.len()).collect();
     let mut out: Vec<usize> = if p.is_empty() { Vec::new() } else { vec![0] };
     while let Some(k) = (0..left.len()).min_by(|a, b| far(p[out[out.len() - 1]], p[left[*a]]).total_cmp(&far(p[out[out.len() - 1]], p[left[*b]]))) {
         out.push(left.remove(k));
     }
-    let passes: usize = if out.len() <= TWO_OPT_MOST { PASSES } else { 0 };
-    for _ in 0..passes {
+    for _ in 0..passes(out.len()) {
         let mut better: bool = false;
         for i in 1..out.len() {
             for j in i + 1..out.len() {
@@ -972,11 +975,13 @@ mod tests {
         m.verts.extend([[1.0, 0.0, 1.0], [2.0, 0.0, 1.0]]);
         m.faces.push(vec![4, 5]);
         m.open.push(vec![true; 2]);
-        m.next.push(vec![-1; 2]);
+        m.next.push(vec![0, -1]);
         let n: Nav = Nav::build(&[m]);
         let p: Play = Play::of(Some(&n), &[chest(0.0, 0.0, 0.0)]);
         let mut r: Rng = Rng::from_text("x");
         assert!(n.faces.iter().any(|f| f.pts.len() < 3));
+        assert!(n.faces[1].patch == n.faces[0].patch && p.held.contains(&n.faces[1].patch));
+        assert_eq!(p.sums.len(), 1);
         assert!((0..300).all(|_| p.draw(&n, &mut r).is_some()));
     }
 
@@ -1034,6 +1039,12 @@ mod tests {
         assert!(walk(&q, &order(&q)) < 22.4);
         let q: Vec<V3> = [[7.0, 8.0], [3.0, 4.0], [0.0, 0.0], [6.0, 8.0], [8.0, 9.0], [4.0, 8.0]].map(|x| [x[0], 0.0, x[1]]).to_vec();
         assert!(walk(&q, &order(&q)) < 14.8);
+    }
+
+    #[test]
+    fn a_tour_of_more_than_1500_is_not_improved() {
+        assert_eq!((passes(2), passes(TWO_OPT_MOST), passes(TWO_OPT_MOST + 1), passes(5000)), (PASSES, PASSES, 0, 0));
+        assert_eq!(TWO_OPT_MOST, 1500);
     }
 
     #[test]

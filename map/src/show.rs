@@ -180,8 +180,8 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
                 Ok((l, w)) => (Some(l), w.as_deref()),
                 Err(e) => (None, Some(e.as_str())),
             };
-            if land.is_none() && gone.is_none() {
-                gone = why.map(|w| format!("{map}: {w}"));
+            if gone.is_none() {
+                gone = lost(map, c.book.contains_key(map), land.is_some(), why);
             }
             actors.push(Json::obj().with("hash", hash.as_str().into()).with("actor", t.actor.as_str().into()).with("at", vec(t.at)).with("link", link(map, &label, t.at).into()).with("warp", warp(&got)));
             drawn += 1;
@@ -227,8 +227,16 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     said_code(j, code)
 }
 
+fn lost(map: &str, actors: bool, land: bool, why: Option<&str>) -> Option<String> {
+    match (actors, land) {
+        (false, _) => Some(format!("the actors of {map} were not read")),
+        (true, false) => why.map(|w| format!("the collision could not be read: {map}: {w}")),
+        (true, true) => None,
+    }
+}
+
 fn none_drawn(gone: Option<String>) -> Json {
-    let why: String = gone.map(|g| format!("the collision could not be read: {g}")).unwrap_or_else(|| "no actor of the check was found to draw".to_string());
+    let why: String = gone.unwrap_or_else(|| "no actor of the check was found to draw".to_string());
     Json::obj().with("file", Json::Null).with("why", why.as_str().into())
 }
 
@@ -281,7 +289,9 @@ mod tests {
     fn a_cut_with_nothing_drawn_gives_the_reason_the_collision_was_not_read() {
         let why = |g: Option<&str>| none_drawn(g.map(str::to_string)).get("why").and_then(Json::as_str).unwrap_or("").to_string();
         assert_eq!(why(None), "no actor of the check was found to draw");
-        assert_eq!(why(Some("M: the collision of this map can't be read")), "the collision could not be read: M: the collision of this map can't be read");
+        assert_eq!(why(lost("M", true, false, Some("the collision of this map can't be read")).as_deref()), "the collision could not be read: M: the collision of this map can't be read");
+        assert_eq!(why(lost("M", false, false, Some("the actors of the map were not read")).as_deref()), "the actors of M were not read");
+        assert_eq!(lost("M", true, true, Some("a tile")), None);
         assert!(none_drawn(None).get("file").is_some_and(|f| matches!(f, Json::Null)));
     }
 
