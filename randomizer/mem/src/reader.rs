@@ -56,7 +56,7 @@ impl Reader {
             self.g = None;
             return Err(E::Msg("game not running".to_string()));
         }
-        place::read(&|at, n| g.read(at, n), base?).ok_or_else(|| E::Msg("no map loaded yet".to_string()))
+        place::read(&|at, n| g.read(at, n), g.main, base?).ok_or_else(|| E::Msg("no map loaded yet".to_string()))
     }
 
     pub fn poll(&mut self, now: Instant) -> Res<Snap> {
