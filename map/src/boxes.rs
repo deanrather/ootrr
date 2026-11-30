@@ -52,15 +52,23 @@ fn table(fs: &Files) -> Res<String> {
     newest.map(|n| n.1).ok_or_else(|| Error::Msg(format!("the game has no {DIR}/{START}*{END}, so the enemies' sizes are not known")))
 }
 
+fn of_mod(fs: &mut Files, m: &Mod, rel: &str) -> Res<Json> {
+    match m.read(rel)? {
+        Some(b) => boxes(&Byml::view(&fs.unpack(&b)?)?),
+        None => Ok(Json::Null),
+    }
+}
+
+fn failed(rel: &str, whose: &str, e: Error) -> Error {
+    Error::Msg(format!("{rel} of {whose} can't be read: {e}"))
+}
+
 pub fn all(fs: &mut Files, mods: &[Mod]) -> Res<Json> {
     let rel: String = table(fs)?;
-    let game: Json = boxes(&fs.view(&rel)?)?;
+    let game: Json = fs.view(&rel).and_then(|n| boxes(&n)).map_err(|e| failed(&rel, "the game", e))?;
     let mut own: Vec<Json> = Vec::new();
     for m in mods {
-        own.push(match m.read(&rel)? {
-            Some(b) => boxes(&Byml::view(&fs.unpack(&b)?)?)?,
-            None => Json::Null,
-        });
+        own.push(of_mod(fs, m, &rel).map_err(|e| failed(&rel, &format!("the mod {}", m.name), e))?);
     }
     Ok(Json::obj().with("game", game).with("mods", Json::Arr(own)))
 }
@@ -68,6 +76,8 @@ pub fn all(fs: &mut Files, mods: &[Mod]) -> Res<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ootrr_core::zs::compress_raw;
+    use std::path::PathBuf as PB;
 
     fn xyz(v: [f32; 3]) -> Node {
         Node::Map(["X", "Y", "Z"].iter().zip(v).map(|(k, v)| (k.to_string(), Node::F32(v))).collect())
@@ -97,6 +107,28 @@ mod tests {
         for n in ["RSDB/GameActorInfo.Product.111.rstbl.byml.zs", "RSDB/ActorInfo.Product.x.rstbl.byml.zs", "RSDB/ActorInfo.Product.111.rstbl.byml"] {
             assert_eq!(version(n), None, "{n}");
         }
+    }
+
+    #[test]
+    fn a_table_that_can_t_be_read_is_named_with_whose_it_is() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-boxes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let rel: &str = "RSDB/ActorInfo.Product.111.rstbl.byml.zs";
+        let put = |side: &str, b: &[u8]| {
+            std::fs::create_dir_all(d.join(side).join(DIR)).unwrap();
+            std::fs::write(d.join(side).join(rel), b).unwrap();
+        };
+        let mods: [Mod; 1] = [Mod { name: "Bad".into(), root: d.join("mod") }];
+        put("game", b"garbage, no frame");
+        let mut fs: Files = crate::files::tests::folder(&d.join("game"));
+        let why: String = all(&mut fs, &[]).unwrap_err().to_string();
+        assert!(why.starts_with(&format!("{rel} of the game can't be read: zstd: ")), "{why}");
+        let sound: Byml = Byml { root: Node::Arr(Vec::new()), version: 7, big: false };
+        put("game", &compress_raw(&sound.write().unwrap(), None).unwrap());
+        put("mod", b"garbage, no frame");
+        let why: String = all(&mut fs, &mods).unwrap_err().to_string();
+        assert!(why.starts_with(&format!("{rel} of the mod Bad can't be read: zstd: ")), "{why}");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

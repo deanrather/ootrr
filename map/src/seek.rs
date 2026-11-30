@@ -61,6 +61,7 @@ pub struct Wall {
     pub normal: V3,
     pub up: f64,
     pub of: u64,
+    pub moves: bool,
     pub stand: Place,
 }
 
@@ -267,6 +268,7 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
     let side: V3 = unit(cross([0.0, 1.0, 0.0], n));
     let up: V3 = cross(n, side);
     let off: f64 = w.depth.max(WALL_STAND);
+    let mut moves: bool = h.flags & MOVES != 0;
     for k in 0..=8 {
         let a: f64 = k as f64 * FRAC_PI_2 / 2.0;
         let r: f64 = if k == 8 { 0.0 } else { w.radius };
@@ -281,6 +283,7 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
         if dot(x.normal, n) < WALL_TURN.to_radians().cos() {
             return Err("the wall isn't flat within the radius");
         }
+        moves |= x.flags & MOVES != 0;
     }
     let foot: V3 = add(h.at, mul(level(n), WALL_STAND));
     let stand: Place = judge(sc.solid, sc.nav, &Body { moving: w.moving, ..LINK }, foot, Span { up: -w.low.max(0.0), down: w.high })?;
@@ -297,7 +300,7 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
     if sc.solid.ray(eye, unit(to), (len(to) - SHORT).max(0.0), &[]).is_some() {
         return Err("Link doesn't see it from the place before it");
     }
-    Ok(Wall { at: h.at, normal: n, up: high, of: h.of, stand })
+    Ok(Wall { at: h.at, normal: n, up: high, of: h.of, moves, stand })
 }
 
 pub fn wall_by(s: &Solid, at: V3, skip: u64) -> Option<Hit> {

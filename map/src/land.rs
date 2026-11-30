@@ -115,6 +115,8 @@ impl Land {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actors::Actors;
+    use std::path::PathBuf as PB;
 
     #[test]
     fn a_tile_and_the_ones_beside_it_are_needed() {
@@ -202,6 +204,18 @@ mod tests {
         let guess: Vec<u8> = crate::tile::pack(&open.ground(cell, &mut lib.fs, &mut lib.actors, true).unwrap());
         assert!(!plain.is_empty());
         assert_eq!(plain, guess);
+    }
+
+    #[test]
+    fn a_walk_mesh_folder_that_can_t_be_listed_is_an_error_and_none_at_all_is_no_mesh() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-land-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(ground::STITCHED_DIR).join("Empty")).unwrap();
+        let mut lib: Library = Library { fs: crate::files::tests::folder(&d), defs: Vec::new(), mods: Vec::new(), actors: Actors::default() };
+        let why: String = nav(&mut lib, "Empty").err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(why.ends_with(&format!("the game has no {}/Empty", ground::STITCHED_DIR)), "{why}");
+        assert!(nav(&mut lib, "NoSuchMap").unwrap().is_none());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -31,6 +31,8 @@ const WALL_PASSED: [&str; 11] = [
     "link: inside",
     "link: other actors",
 ];
+const MOVING_WALL: &str = "wall: stops Link and is seen";
+const LEFT_OUT: &str = "doors, boulders and moving or switched collision were left out (--open), so nothing was checked against them";
 const NOT_CHECKED: [&str; 8] = [
     "walked in the game",
     "water: a floor below a map's water passes",
@@ -41,7 +43,7 @@ const NOT_CHECKED: [&str; 8] = [
     "an actor with collision of its own crowds nobody, even when none of it stops Link or it lies on another tile",
     "whether Link can walk there from where he arrives",
 ];
-const SIZED: &str = "the size of other actors: only an enemy has one, from the farthest corner of its box in the game's table and its placement's scale";
+const SIZED: &str = "the size of other actors: only an enemy has one, from the farthest corner of its box in the game's table and its placement's scale, and a box turned out of level is not covered";
 const POINTED: &str = "the size of other actors: every actor, an enemy too, counts by its point only";
 const RING: &str = "a hole between the eight points of the ring at the radius, or inside that ring: the radius is over 1";
 const NO_TURN: &str = "the turn about the wall's normal, which way its head points";
@@ -54,6 +56,15 @@ fn not_checked(sized: bool, radius: f64) -> Vec<&'static str> {
     }
     all
 }
+
+fn wall_passed(moving: bool) -> [&'static str; 11] {
+    let mut all: [&'static str; 11] = WALL_PASSED;
+    if moving {
+        all[0] = MOVING_WALL;
+    }
+    all
+}
+
 const WITHIN: f64 = 20.0;
 const LOW: f64 = 2.0;
 const HIGH: f64 = 6.0;
@@ -158,6 +169,9 @@ fn notes(s: &Shelf, land: &Land) -> Json {
     let mut all: Vec<String> = land.notes.clone();
     if !s.lib.mods.is_empty() {
         all.push("the collision is the game's own: the mods change only the actors".to_string());
+    }
+    if land.solid.open {
+        all.push(LEFT_OUT.to_string());
     }
     all.dedup();
     Json::strs(all.iter().map(String::as_str))
@@ -410,6 +424,21 @@ fn hung(sc: &Scene, w: &Sort, play: Option<&Play>, from: V3, dir: V3) -> Result<
     Ok(got)
 }
 
+fn wall_json(w: &seek::Wall) -> Json {
+    let back: V3 = unit([-w.normal[0], 0.0, -w.normal[2]]);
+    let mut j: Json = Json::obj()
+        .with("at", vec(w.at))
+        .with("facing", vec(w.normal))
+        .with("yaw", Json::Num(yaw(w.normal)))
+        .with("rotate", vec(hang(w.normal)))
+        .with("above_floor", Json::Num(round(w.up)))
+        .with("on", w.of.to_string().into());
+    if w.moves {
+        j.put("moves", true.into());
+    }
+    j.with("link", place_json(&w.stand, back))
+}
+
 pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let z: Size = size(s, o.who.as_deref().unwrap_or(SPIDER))?;
@@ -428,22 +457,13 @@ pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         let dir: V3 = seek::away(rng.below(16) as usize);
         let sc: Scene = scene(land, &all);
         let got: seek::Wall = hung(&sc, &w, (!o.any_floor).then_some(&play), [p[0], p[1] + up, p[2]], dir)?;
-        let back: V3 = unit([-got.normal[0], 0.0, -got.normal[2]]);
-        let j: Json = Json::obj()
-            .with("at", vec(got.at))
-            .with("facing", vec(got.normal))
-            .with("yaw", Json::Num(yaw(got.normal)))
-            .with("rotate", vec(hang(got.normal)))
-            .with("above_floor", Json::Num(round(got.up)))
-            .with("on", got.of.to_string().into())
-            .with("link", place_json(&got.stand, back));
-        Ok(Fit { at: got.at, json: j })
+        Ok(Fit { at: got.at, json: wall_json(&got) })
     };
     let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * w.radius + 1.0), &mut rng, &one);
     let size: Json = Json::obj().with("who", z.name.as_str().into()).with("radius", Json::Num(round(w.radius))).with("low", Json::Num(w.low)).with("high", Json::Num(w.high));
     let mut not: Vec<&str> = not_checked(true, w.radius);
     not.push(NO_TURN);
-    let (j, found): (Json, bool) = bag_json(head(&map, &WALL_PASSED, not).with("body", size), bag, &key);
+    let (j, found): (Json, bool) = bag_json(head(&map, &wall_passed(w.moving), not).with("body", size), bag, &key);
     said(j.with("notes", notes(s, &land)), found)
 }
 
@@ -491,8 +511,9 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
 mod tests {
     use super::*;
     use crate::body::{HIDDEN, MOVES, VOID, YES};
-    use crate::rules::made::{cube, floor, quad};
-    use crate::solid::Solid;
+    use crate::mat::{add, cross, dot, mul};
+    use crate::rules::made::{block, cube, floor, quad};
+    use crate::solid::{Hit, Solid};
     use ootrr_core::difficulty::ground::{Ground as Nav, Mesh};
 
     #[test]
@@ -637,21 +658,65 @@ mod tests {
         radius: f64,
         low: f64,
         high: f64,
+        moving: bool,
         at: V3,
         normal: V3,
         stand: V3,
     }
 
+    fn ring(sc: &Scene, w: &Hung) -> Vec<Option<Hit>> {
+        let n: V3 = unit(w.normal);
+        let side: V3 = unit(cross([0.0, 1.0, 0.0], n));
+        let up: V3 = cross(n, side);
+        (0..=8)
+            .map(|k| {
+                let a: f64 = k as f64 * std::f64::consts::FRAC_PI_4;
+                let r: f64 = if k == 8 { 0.0 } else { w.radius };
+                let p: V3 = add(w.at, add(mul(side, r * a.cos()), mul(up, r * a.sin())));
+                sc.solid.ray(add(p, n), mul(n, -1.0), 1.35, &[])
+            })
+            .collect()
+    }
+
     fn holds_on_wall(sc: &Scene, w: &Hung, rule: &str) -> bool {
-        let wall = || sc.solid.ray(crate::mat::add(w.at, crate::mat::mul(w.normal, 0.5)), crate::mat::mul(w.normal, -1.0), 1.0, &[]);
+        let every = |ok: &dyn Fn(&Hit) -> bool| ring(sc, w).iter().all(|h| h.as_ref().is_some_and(ok));
+        let seen = |h: &Hit, never: u16| h.flags & YES != 0 && h.flags & never == 0;
+        let flat = |h: &Hit| h.far >= 0.65 - 1e-3 && dot(h.normal, unit(w.normal)) >= 25.0f64.to_radians().cos() - 1e-3;
         match rule.split_once(": ") {
-            Some(("link", r)) => holds(sc, &LINK, w.stand, 0, r),
+            Some(("link", r)) => holds(sc, &Body { moving: w.moving, ..LINK }, w.stand, 0, r),
             Some(("wall", "other actors")) => !seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, w.at, 0),
             Some(("wall", "its height above Link's floor")) => (w.low - 1e-6..=w.high + 1e-6).contains(&(w.at[1] - w.stand[1])),
-            Some(("wall", "stops Link, is seen and doesn't move")) => wall().is_some_and(|h| h.flags & YES != 0 && h.flags & (HIDDEN | VOID | MOVES) == 0),
-            Some(("wall", "upright and flat over the radius")) => wall().is_some_and(|h| (crate::rules::slope_of(h.normal) - 90.0).abs() <= 15.0),
+            Some(("wall", "stops Link, is seen and doesn't move")) => every(&|h| seen(h, HIDDEN | VOID | MOVES)),
+            Some(("wall", "stops Link and is seen")) => every(&|h| seen(h, HIDDEN | VOID)),
+            Some(("wall", "upright and flat over the radius")) => every(&flat) && ring(sc, w)[8].as_ref().is_some_and(|h| (crate::rules::slope_of(h.normal) - 90.0).abs() <= 15.1),
             _ => panic!("no check of {rule}"),
         }
+    }
+
+    #[test]
+    fn a_moving_wall_is_refused_or_with_moving_marked_and_claimed_as_moving() {
+        let still: Sort = Sort { radius: 0.8, low: 1.0, high: 6.0, depth: 1.0, moving: false };
+        let any: Sort = Sort { moving: true, ..still };
+        let mut whole: Solid = plain();
+        block(&mut whole, [5.0, -1.0, -9.0], [8.0, 9.0, 9.0], YES | MOVES, 3);
+        let mut edge: Solid = plain();
+        cube(&mut edge, [5.0, -1.0, -9.0], [8.0, 9.0, 9.0], 3);
+        quad(&mut edge, [[4.99, 2.5, 0.7], [4.99, 2.5, 0.9], [4.99, 3.5, 0.9], [4.99, 3.5, 0.7]], YES | MOVES, 4);
+        for s in [&whole, &edge] {
+            let look = |w: &Sort| hung(&bare(s), w, None, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]);
+            assert_eq!(look(&still).err(), Some("the wall moves or is switched"));
+            let got: seek::Wall = look(&any).unwrap();
+            assert_eq!(wall_json(&got).get("moves").and_then(Json::as_bool), Some(true));
+            let h: Hung = Hung { radius: any.radius, low: any.low, high: any.high, moving: true, at: got.at, normal: got.normal, stand: got.stand.at };
+            assert!(wall_passed(true).iter().all(|r| holds_on_wall(&bare(s), &h, r)));
+            assert!(!holds_on_wall(&bare(s), &h, wall_passed(false)[0]));
+        }
+        let mut fixed: Solid = plain();
+        cube(&mut fixed, [5.0, -1.0, -9.0], [8.0, 9.0, 9.0], 3);
+        let got: seek::Wall = hung(&bare(&fixed), &any, None, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
+        assert!(wall_json(&got).get("moves").is_none());
+        assert_ne!(wall_passed(false)[0], wall_passed(true)[0]);
+        assert!(wall_passed(false)[0].ends_with("doesn't move") && !wall_passed(true)[0].contains("move"));
     }
 
     #[test]
@@ -678,7 +743,7 @@ mod tests {
                 }
                 if let Ok(g) = hung(&sc, &w, None, [p[0], 3.0, p[2]], [1.0, 0.0, 0.0]) {
                     walls += 1;
-                    let h: Hung = Hung { radius: w.radius, low: w.low, high: w.high, at: g.at, normal: g.normal, stand: g.stand.at };
+                    let h: Hung = Hung { radius: w.radius, low: w.low, high: w.high, moving: w.moving, at: g.at, normal: g.normal, stand: g.stand.at };
                     assert!(WALL_PASSED.iter().all(|r| holds_on_wall(&sc, &h, r)), "{p:?}");
                 }
             }
@@ -713,6 +778,7 @@ mod tests {
             "wall" => wall,
             "spot" => spot,
             "near" => near,
+            "judge" => all,
             _ => tour,
         };
         let j: Json = run(&mut s, &o).unwrap_or_else(|n| panic!("{line}: {}", n.msg)).json;
@@ -735,7 +801,7 @@ mod tests {
             let sc: Scene = scene(&l, &things);
             for r in &passed {
                 let ok: bool = match p.get("link") {
-                    Some(k) => holds_on_wall(&sc, &Hung { radius: num(&j, "radius"), low: num(&j, "low"), high: num(&j, "high"), at, normal: xyz(p, "facing"), stand: xyz(k, "at") }, r),
+                    Some(k) => holds_on_wall(&sc, &Hung { radius: num(&j, "radius"), low: num(&j, "low"), high: num(&j, "high"), moving: o.moving, at, normal: xyz(p, "facing"), stand: xyz(k, "at") }, r),
                     None => {
                         let skip: u64 = p.get("target").and_then(|t| t.get("hash")).and_then(Json::as_str).and_then(|h| h.parse().ok()).unwrap_or(0);
                         holds(&sc, &Body { radius: num(&j, "radius"), height: num(&j, "height"), slope: num(&j, "slope"), ..LINK }, at, skip, r)
@@ -790,9 +856,17 @@ mod tests {
             "place DeathMountainCrater_Adult --for Enemy_Keese --seed 5 --count 30".to_string(),
             "near KF Midos Top Left Chest --map KokiriForest_Child".to_string(),
             "tour KokiriForest_Child chests".to_string(),
+            "wall SpiritTemple --near 6264353839168097479 --within 6 --count 10 --apart 0.5 --moving --seed 1".to_string(),
         ] {
             let (k, j): (usize, Json) = rechecked(&line);
             n += k;
+            if line.starts_with("wall ") {
+                let moving: bool = line.contains("--moving");
+                let first: Option<&str> = j.get("passed").and_then(Json::as_arr).and_then(|p| p.first()).and_then(Json::as_str);
+                assert_eq!(first, Some(wall_passed(moving)[0]), "{line}");
+                let marked: usize = j.get("places").and_then(Json::as_arr).unwrap().iter().filter(|p| p.get("moves").is_some()).count();
+                assert_eq!(marked > 0, moving, "{line}: {marked}");
+            }
             if line.starts_with("place ForestTemple --seed") {
                 for p in j.get("places").and_then(Json::as_arr).unwrap().iter().take(5) {
                     let [x, y, z]: V3 = xyz(p, "at");
@@ -801,5 +875,43 @@ mod tests {
             }
         }
         assert!(n > 100, "{n}");
+    }
+
+    #[test]
+    fn a_tour_says_short_when_it_leaves_a_stop_out() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let mut seen: [bool; 2] = [false; 2];
+        for line in ["tour KokiriForest_Child chests", "tour ForestTemple enemies"] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(line);
+            let left: bool = !j.get("refused").and_then(Json::as_arr).unwrap().is_empty();
+            println!("{line}: left a stop out {left}");
+            assert_eq!(j.get("short").and_then(Json::as_bool), Some(left), "{line}");
+            seen[usize::from(left)] = true;
+        }
+        assert_eq!(seen, [true; 2]);
+    }
+
+    #[test]
+    fn open_says_in_every_answer_that_what_it_left_out_was_not_checked() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        for line in [
+            "near KF Midos Top Left Chest --map KokiriForest_Child",
+            "tour KokiriForest_Child chests",
+            "place KokiriForest_Child --count 1 --seed 1",
+            "wall KokiriForest_Child --count 1 --seed 1",
+            "spot KokiriForest_Child 0 0 0",
+            "judge KokiriForest_Child",
+        ] {
+            for open in [false, true] {
+                let asked: String = format!("{line}{}", if open { " --open" } else { "" });
+                let (_, _, j): (Shelf, Opts, Json) = ask(&asked);
+                let said: bool = j.get("notes").and_then(Json::as_arr).unwrap().iter().any(|n| n.as_str() == Some(LEFT_OUT));
+                assert_eq!(said, open, "{asked}");
+            }
+        }
     }
 }
