@@ -22,7 +22,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - The place is read while the game may be writing it, so a half-written one can count as one of the two changes.
 - The page cuts the height at Link's floor while it follows him and his place is trusted. That cut isn't kept in the page's link, and ends when his place can't be read or trusted or he is on another map than the one shown. Turning Follow Link off leaves the cut as it is.
 - A table, text or entry below the game's memory isn't read. An entry of the true/false and number tables must be of its table's kind, as `gdm.rs` checks. The kinds of the text and place tables aren't in the repository, so those entries aren't checked for it.
-- `Player_Rot_For_Map` is one number. `randomizer/game/src/save/pos.rs` writes it into a save as the heading in degrees minus 180, beside `PlayerStatus.SavePosRadY` in radians. That the running game uses the same convention isn't checked, so the page shows the number and draws no arrow.
+- `Player_Rot_For_Map` is one number. `randomizer/game/src/save/pos.rs` writes it into a save as the heading in degrees minus 180, beside `PlayerStatus.SavePosRadY` in radians. The running game uses the same convention: at e7e4d23c four facings read as a child in Kokiri Forest were within 0.1 degrees of it. The page shows the number and draws no arrow yet.
 - It only reads. It writes no game file, mod, save or memory.
 - "Checks in one version of a map" (`versions.rs`, `/api/versions`, with `?mod=<number>` for a compared mod): maps of one folder and one age are versions of each other. A check is listed when an actor of it is in the placement files of some versions and not of all. A compared mod's file replaces the game's. The answer gives the maps that have it and that don't, the maps elsewhere that have it, the rules as on the card, and where the data rows and the placement files disagree. A group with a map that can't be read isn't judged. A map without an age in its name is in no group, so boss rooms aren't compared with each other.
 - What loads each version, and what hides or removes an actor as the story goes on, isn't read. Being listed isn't proof that a check can be missed, and not being listed isn't proof that it can't. A check without an actor isn't judged, and the page counts those.
@@ -38,19 +38,19 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 ## How it was tested
 
-- Tiles against the Python viewer it is ported from, without the climbing and invisible wall marks, at a5ab7fb1: 2064 the same, 28 read by neither, 0 different. Not repeated since. `map/src/shape.rs` and `actors.rs` have changed.
-- The web build against the local one, byte for byte, at 30eb456c: 395 of 395 answers the same. Not repeated since. `/api/boxes` isn't in it.
-- The default output against nightly 4c7defbe, at 1b7eb9bc: 293 of 293 files the same. Not repeated since.
-- In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
+- Tiles against the Python viewer it is ported from, without the climbing and invisible wall marks, at e7e4d23c: 2064 the same, 28 read by neither, 0 different. The collision and tile code hasn't changed since.
+- The web build against the local one, byte for byte, at 5eda2c9e: 397 of 397 answers the same over 82 maps, `/api/boxes` and `/api/versions` included.
+- The default output against nightly 4c7defbe, at e7e4d23c: the seed file and 296 of 296 files the same, one default seed. Nothing outside `map`, its doc and `site/test` has changed since.
+- In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod. At 5eda2c9e: the list of checks in one version, and a click on one of them that opened its map and card, with no error and no request to `/api/live` under `--no-live`.
 - Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rules for the marker, the cut, its link and the number of enemies without a box were run in node with made-up answers, not in a browser: 16 of 16 right, 8 of them wrong on 06bbdd12's page. A further 17 checks, on when the page asks and redraws, with `start.js` run as well: 17 of 17 right, 10 of them wrong on the page before them.
 - The first map the page opens holds an actor of the check, for every check that has one on any of its maps, against the game's files. The Kokiri Sword's chest is in both of Kokiri Forest's placement files.
-- The checks in one version, against the game's files: 32 of 2285 listed in two groups, adult Kakariko (26) and adult Zora's Domain (6), and 621 have no actor on any map. The placement files were read by another program for the six people: each stands in both versions of their map under another hash. A test on the real files asserts the ten pot pairs, the unnamed twin of the grass, that only the six people have a namesake and that the 21 Kakariko checks come first. The page's list was run in node with made-up answers, 26 of 26 right, not in a browser. 33 rules of the first code were taken out one at a time, and a test run failed each time. The five rules added after the review (namesake for gifts only, the same spot, the order, a string in a list, a pot's dungeon) were each taken out, and a test failed each time.
+- The checks in one version, against the game's files: 32 of 2285 listed in two groups, adult Kakariko (26) and adult Zora's Domain (6), and 621 have no actor on any map. The placement files were read by another program for the six people: each stands in both versions of their map under another hash. A test on the real files asserts the ten pot pairs, the unnamed twin of the grass, that only the six people have a namesake and that the 21 Kakariko checks come first. The page's list was run in node with made-up answers, 26 of 26 right. 33 rules of the first code were taken out one at a time, and a test run failed each time. The five rules added after the review (namesake for gifts only, the same spot, the order, a string in a list, a pot's dungeon) were each taken out, and a test failed each time.
 - The tests of the age order and the `live` field each fail with their own part of the code taken out.
 - The full tests were not run, by the user's decision: the branch doesn't change the game.
 
 ## Not tested
 
-- With a running game, seen once by the code's author and not by a tester: the map, the age, the process id and the save's name, in three dungeons as adult. Not seen: Link's place changing, the facing as it is read now and whether it is the heading in degrees minus 180, the seed, a check being collected. The height cut for his floor is his height plus 4 and has not been checked against a floor.
+- With a running game, by a live driver at e7e4d23c (`playtest` plan: map viewer live check): Link's place and facing follow him as a child outdoors, `moving` turns true at the second change, warps alone don't turn it, and a closed game is noticed. A chest opened without a seed was not told as collected 15 seconds later: not explained. Not settled: the place in a dungeon and as adult (the walks were blocked), a map change (the game closed), a seed, a race seed, a save. Seen once by the code's author: the map, the age, the process id and the save's name, in three dungeons as adult. The height cut for his floor is his height plus 4 and has not been checked against a floor.
 - The hosted page has not been used with a picked folder, and Connect has not been pressed in any browser.
 - No `.nup` or `.nx` package has been opened.
 
@@ -69,18 +69,18 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 
 - New workspace member `map`, with no outside crate. It reads the game, mods, saves and the running game's memory, and writes none of them.
 - `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before. Only `map` calls `view`, so no build's output can change by it.
-- `randomizer/mem`: `Reader::place` reads Link's map, age, position and facing. `Reader::poll` and `gdm::snap` read as before. In `gdm.rs` the tables and the lowest address are visible to the crate, with no other change. Callers checked: `place::read` is called by `Reader::place` only, which only `map` calls. The position and facing have not been seen to change in a running game. A facing in degrees, the heading minus 180, is what `save/pos.rs` writes into a save, and isn't checked against the game.
+- `randomizer/mem`: `Reader::place` reads Link's map, age, position and facing. `Reader::poll` and `gdm::snap` read as before. In `gdm.rs` the tables and the lowest address are visible to the crate, with no other change. Callers checked: `place::read` is called by `Reader::place` only, which only `map` calls. The position and facing were seen to change in a running game, as a child outdoors. The facing is the heading in degrees minus 180, as `save/pos.rs` writes it into a save.
 - `web/src/lib.rs`: seven modules are public, and `Side` is added to the public `game_source` names. No other change.
 - `site`: `host.js` and `worker.js` take the program to run, with `ootrr` as before when none is named. `make.mjs` adds `/map/` only when `ootrr-map.wasm` is there.
 
 ## Checked
 
 - `cargo test -p ootrr-map -p ootrr-mem`: 119 passed, 0 failed, 2 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
-- Default output against nightly: <RERUN, WITH COMMIT>
-- Web against local: <RERUN, WITH COMMIT>
-- Tiles against the Python viewer it is ported from: <RERUN, WITH COMMIT>
+- Default output against nightly 4c7defbe, at e7e4d23c: the seed file and 296 of 296 files the same, one default seed.
+- Web against local, at 5eda2c9e: 397 of 397 answers the same over 82 maps.
+- Tiles against the Python viewer it is ported from, at e7e4d23c: 2064 the same, 28 read by neither, 0 different.
 - The page's rules for the marker, the height cut, when it asks and redraws, and the list of checks in one version of a map (26 checks) were run in node with made-up answers.
-- Not played. With a running game only its author has seen the map, the age, the process id and the save's name, in three dungeons.
+- Scripted in a running game, as a child outdoors: Link's place and facing. A chest opened there without a seed was not told as collected, not explained. Not played.
 - The game's packages are read through `Archive`, and an actor whose pack is missing is judged by its name.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
