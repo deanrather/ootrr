@@ -22,6 +22,8 @@ mod serve;
 mod shape;
 mod tag;
 mod tile;
+mod told;
+mod versions;
 mod words;
 
 use std::net::TcpListener;

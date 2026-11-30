@@ -8,15 +8,20 @@ use ootrr_core::slice::data::VANILLA_JSON;
 use crate::diff::KINDS;
 use crate::library::{Library, age};
 use crate::names::{Entry, Names, TREE};
+use crate::need::Logic;
 
 const KEPT: usize = 400;
 
-fn label(e: &Entry, n: &Names) -> String {
-    let l: &str = e.label(&n.logic);
+pub fn label_of(e: &Entry, logic: &Logic) -> String {
+    let l: &str = e.label(logic);
     if l.is_empty() { e.name.clone() } else { l.to_string() }
 }
 
-fn map_of(rel: &str) -> &str {
+fn label(e: &Entry, n: &Names) -> String {
+    label_of(e, &n.logic)
+}
+
+pub fn map_of(rel: &str) -> &str {
     let f: &str = rel.rsplit('/').next().unwrap_or(rel).split('.').next().unwrap_or("");
     f.strip_suffix("_Static").or_else(|| f.strip_suffix("_Dynamic")).unwrap_or(f)
 }

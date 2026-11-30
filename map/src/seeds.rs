@@ -5,6 +5,7 @@ use std::path::{Path as P, PathBuf as PB};
 use ootrr_core::ap::build::PATCH_FILE;
 use ootrr_core::ap::container;
 use ootrr_core::ap::patch::Patch;
+use ootrr_core::chest_size::{Ctx, at, major};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::logic_items::ItemId;
@@ -147,8 +148,12 @@ impl Chosen {
             *pool.entry(shown(&p.w.items.names[i])).or_default() += 1;
         }
         let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
+        let ctx: Ctx = Ctx { chus: p.p.chus, owned: p.p.start.owned.clone() };
+        let big = |k: &str, v: &str| d.item(unshown(v)).or_else(|| d.item(v)).is_some_and(|i| major(i, &d.cat.by_name(plain(k)).map(at).unwrap_or_else(|| plain(k).to_string()), &ctx));
+        let majors: BS<&str> = self.items.iter().filter(|(k, v)| big(k, v)).map(|(k, _)| plain(k)).collect();
         Ok(Json::obj()
             .with("settings_string", self.settings.encode()?.into())
+            .with("major", Json::strs(majors))
             .with("seed", self.seed.as_deref().map(Json::from).unwrap_or(Json::Null))
             .with("race", self.race.into())
             .with("checks", Json::strs(free))
@@ -317,7 +322,11 @@ mod tests {
         let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, BM::from([("KF Midos Top Left Chest".to_string(), "Progressive Bow".to_string())])).unwrap();
         let c: Chosen = of_text(&sf.to_text()).unwrap();
         assert_eq!(c.json(&d).unwrap().get("items").unwrap().get("KF Midos Top Left Chest").and_then(Json::as_str), Some(shown("Progressive Bow")));
+        assert_eq!(names(&c.json(&d).unwrap(), "major"), ["KF Midos Top Left Chest"]);
+        sf.placements.insert("KF Midos Top Right Chest".to_string(), "Bombs (5)".to_string());
+        assert_eq!(names(&of_text(&sf.to_text()).unwrap().json(&d).unwrap(), "major"), ["KF Midos Top Left Chest"]);
         sf.seed = race::rolled("s");
+        assert!(names(&of_text(&sf.to_text()).unwrap().json(&d).unwrap(), "major").is_empty());
         let c: Chosen = of_text(&sf.to_text()).unwrap();
         assert!(c.race && c.items.is_empty());
         assert!(c.reach(&d, &[], &["KF Midos Top Left Chest"]).is_err());

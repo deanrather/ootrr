@@ -24,6 +24,11 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - A table, text or entry below the game's memory isn't read. An entry of the true/false and number tables must be of its table's kind, as `gdm.rs` checks. The kinds of the text and place tables aren't in the repository, so those entries aren't checked for it.
 - `Player_Rot_For_Map` is one number. `randomizer/game/src/save/pos.rs` writes it into a save as the heading in degrees minus 180, beside `PlayerStatus.SavePosRadY` in radians. That the running game uses the same convention isn't checked, so the page shows the number and draws no arrow.
 - It only reads. It writes no game file, mod, save or memory.
+- "Checks in one version of a map" (`versions.rs`, `/api/versions`, with `?mod=<number>` for a compared mod): maps of one folder and one age are versions of each other. A check is listed when an actor of it is in the placement files of some versions and not of all. A compared mod's file replaces the game's. The answer gives the maps that have it and that don't, the maps elsewhere that have it, the rules as on the card, and where the data rows and the placement files disagree. A group with a map that can't be read isn't judged. A map without an age in its name is in no group, so boss rooms aren't compared with each other.
+- What loads each version, and what hides or removes an actor as the story goes on, isn't read. Being listed isn't proof that a check can be missed, and not being listed isn't proof that it can't. A check without an actor isn't judged, and the page counts those.
+- The list is sorted with the checks that no other map has first, then those whose rule, through its helpers, names no event and no medallion (`told.rs`), then those without a namesake in the version that lacks them. A name in the rule needn't be what brings the version, and what the area needs isn't looked at.
+- A namesake is an actor of the same name in the version without the check, where the check's own actor is the only one of its name on its map. A tracker row gives a gift one actor on one map, so a person who stands in both versions is listed with a namesake.
+- With a seed that shows its items, the list says what it put there and can be kept to major items. `/api/settings` gives `major` by `chest_size::major`, the rule of "Chest size matches contents". Another player's item in an `.apootrr` seed isn't told to be major. A race seed shows no items and no filter.
 - Choosing a check in the search opens the first of its maps the game has, unless the map shown holds it. Where every rule of the check can be met at one age only, the maps of the other age come last (`age.rs`, through helpers and `can_use`). A rule that can't be read, an unknown helper, an event and `here` or `at` bar no age, and the order by name stays. Whether the check's area can be reached at that age isn't judged.
 - A race seed's file shows no items. A mod built from one is compared like any other, so its placed items can be seen: this is a developer tool. "Seed of" looks beside the mod's `romfs`: `Seed.ootrr`, otherwise the first `.ootrr` file by name. `ootrr build` writes no seed file. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
 - A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read, its own or the shared one, refuses the tile. A wall the collision files lack is not drawn.
@@ -37,6 +42,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
 - Three reader tests fail on the reader before, given the new field's name and the middle number of its old vector so that it compiles. The page's rules for the marker, the cut, its link and the number of enemies without a box were run in node with made-up answers, not in a browser: 16 of 16 right, 8 of them wrong on 06bbdd12's page. A further 17 checks, on when the page asks and redraws, with `start.js` run as well: 17 of 17 right, 10 of them wrong on the page before them.
 - The first map the page opens holds an actor of the check, for every check that has one on any of its maps, against the game's files. The Kokiri Sword's chest is in both of Kokiri Forest's placement files.
+- The checks in one version, against the game's files: 32 of 2285 listed in two groups, adult Kakariko (26) and adult Zora's Domain (6), and 621 have no actor on any map. The placement files were read by another program for the six people: each stands in both versions of their map under another hash. The page's list was run in node with made-up answers, 24 of 24 right, not in a browser. 33 rules of the new code were taken out one at a time, and a test run failed each time.
 - The tests of the age order and the `live` field each fail with their own part of the code taken out.
 - The full tests were not run, by the user's decision: the branch doesn't change the game.
 
@@ -55,7 +61,7 @@ Start Longshot on a known map, start `ootrr-map <game romfs>`, and compare the R
 ```
 Added a map viewer for developers, ootrr-map, as its own program and as a web page
 
-A developer opens the game's maps in a browser and sees collision, actors, the checks, what each check needs and, with Longshot running, where Link is and what has been collected. It isn't in the players' packages.
+A developer opens the game's maps in a browser and sees collision, actors, the checks, what each check needs, which checks only one version of a map has and, with Longshot running, where Link is and what has been collected. It isn't in the players' packages.
 
 ## Change
 
@@ -67,11 +73,11 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 
 ## Checked
 
-- `cargo test -p ootrr-map -p ootrr-mem`: 103 passed, 0 failed, 1 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
+- `cargo test -p ootrr-map -p ootrr-mem`: 116 passed, 0 failed, 2 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
 - Default output against nightly: <RERUN, WITH COMMIT>
 - Web against local: <RERUN, WITH COMMIT>
 - Tiles against the Python viewer it is ported from: <RERUN, WITH COMMIT>
-- The page's rules for the marker, the height cut, and when it asks and redraws were run in node with made-up answers.
+- The page's rules for the marker, the height cut, when it asks and redraws, and the list of checks in one version of a map were run in node with made-up answers.
 - Not played. With a running game only its author has seen the map, the age, the process id and the save's name, in three dungeons.
 - The game's packages are read through `Archive`, and an actor whose pack is missing is judged by its name.
 

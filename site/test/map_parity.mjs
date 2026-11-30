@@ -51,7 +51,7 @@ async function both(p) {
 
 try {
   const [, list] = await both("/api/maps");
-  for (const p of ["/api/boxes", "/api/search", "/api/mismatch", "/api/check?name=Song%20from%20Ocarina%20of%20Time"]) await both(p);
+  for (const p of ["/api/boxes", "/api/search", "/api/mismatch", "/api/versions", "/api/check?name=Song%20from%20Ocarina%20of%20Time"]) await both(p);
   const maps = JSON.parse(Buffer.from(list).toString()).maps.map((m) => m.name).filter((n) => !only.length || only.includes(n));
   for (const [k, n] of maps.entries()) {
     const [s, b] = await both(`/api/map?name=${encodeURIComponent(n)}`);

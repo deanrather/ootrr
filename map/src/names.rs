@@ -12,6 +12,7 @@ use crate::need::Logic;
 
 const SALE_CAT: &str = "scrub_sale";
 pub const TREE: &str = "Obj_Tree";
+pub const RETIRED: &str = "retired";
 const CATALOGS: [(&str, &str); 5] = [
     ("locations.json", include_str!("../../data/locations.json")),
     ("pots_catalog.json", include_str!("../../data/pots_catalog.json")),
@@ -128,7 +129,7 @@ fn catalog(file: &'static str, d: &Json) -> Vec<Entry> {
     for r in rows(d, "locations") {
         let (hashes, files): (Vec<String>, Vec<String>) = places(rows(r, "refs"));
         let name: String = text(r, "name");
-        let note: String = if retired.contains(&name) { "retired".to_string() } else { String::new() };
+        let note: String = if retired.contains(&name) { RETIRED.to_string() } else { String::new() };
         out.push(entry(Entry { file, name, vanilla: text(r, "vanilla"), kind: text(r, "kind"), hashes, files, note, ..Entry::default() }));
     }
     for r in rows(d, "unmatched_remake") {
