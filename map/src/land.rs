@@ -1,12 +1,13 @@
 use std::collections::BTreeSet as BS;
 
 use ootrr_core::difficulty::ground::{self, Ground as Nav, Mesh};
-use ootrr_core::error::Res;
+use ootrr_core::error::{Error, Res};
 
 use crate::body::Ground;
 use crate::library::{Library, Open};
 use crate::maps::{Cell, Grid, TILE};
 use crate::mat::V3;
+use crate::shape::FAR;
 use crate::solid::Solid;
 
 pub struct Land {
@@ -25,6 +26,13 @@ fn meets(g: &Grid, c: Cell, x: f64, z: f64, reach: f64) -> bool {
 fn area(g: Option<&Grid>, c: Option<Cell>) -> Option<[f64; 4]> {
     let o: V3 = g?.origin(c?);
     Some([o[0], o[2], o[0] + TILE, o[2] + TILE])
+}
+
+fn sound(g: Ground) -> Res<Ground> {
+    if g.tris.iter().flatten().flatten().any(|v| !v.is_finite() || v.abs() >= FAR) {
+        return Err(Error::Format("a vertex of it is no number or too far out to be one"));
+    }
+    Ok(g)
 }
 
 fn nav(lib: &mut Library, map: &str) -> Res<Option<Nav>> {
@@ -68,7 +76,7 @@ impl Land {
             return;
         }
         let id: String = self.open.def.id(c);
-        match self.open.ground(c, &mut lib.fs, &mut lib.actors) {
+        match self.open.ground(c, &mut lib.fs, &mut lib.actors).and_then(sound) {
             Ok(g) => self.add(&id, &g),
             Err(e) => {
                 self.solid.lost.push(area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c));
@@ -115,6 +123,17 @@ mod tests {
         assert!(meets(&g, (1, 0), -1.0, 5.0, TILE));
         assert!(!meets(&g, (2, 0), -1.0, 5.0, TILE));
         assert!(!meets(&g, (0, 2), -1.0, 5.0, TILE));
+    }
+
+    #[test]
+    fn a_tile_with_a_vertex_that_is_no_number_or_too_far_is_not_read() {
+        for (v, ok) in [(5.0f32, true), (-99_999.0, true), (1e5, false), (-1e30, false), (f32::NAN, false), (f32::INFINITY, false)] {
+            for k in 0..3 {
+                let mut g: Ground = Ground { tris: vec![[[0.0; 3]; 3]], flags: vec![1], ..Ground::default() };
+                g.tris[0][1][k] = v;
+                assert_eq!(sound(g).is_ok(), ok, "{v}");
+            }
+        }
     }
 
     #[test]

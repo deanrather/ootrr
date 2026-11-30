@@ -13,7 +13,7 @@ pub const CMDS: [Cmd; 13] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
-    Cmd { name: "near", words: (1, ANY), shape: "<target>", what: "where Link stands to use one thing, and where he looks", opts: &["--map", "--any-side", "--radius", "--height", "--slope", "--moving"] },
+    Cmd { name: "near", words: (1, ANY), shape: "<target>", what: "where Link stands to use one thing, and where he looks", opts: &["--map", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"] },
     Cmd {
         name: "place",
         words: (1, 1),
@@ -33,7 +33,7 @@ pub const CMDS: [Cmd; 13] = [
         words: (2, ANY),
         shape: "<map> <target>",
         what: "a stop for Link at every actor the target names, in a short order",
-        opts: &["--from", "--any-side", "--radius", "--height", "--slope", "--moving"],
+        opts: &["--from", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"],
     },
     Cmd { name: "spot", words: (4, 4), shape: "<map> <x> <y> <z>", what: "whether Link, or an enemy, fits at a place you give, and why not", opts: &BODY },
     Cmd { name: "floor", words: (4, 4), shape: "<map> <x> <y> <z>", what: "every floor and ceiling above and below a place", opts: &["--reach"] },
@@ -45,7 +45,7 @@ pub const CMDS: [Cmd; 13] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 23] = [
+const OPTS: [(&str, &str); 24] = [
     ("--open", "doors, boulders and whatever else moves or is switched are left out"),
     ("--game", "<folder or package>: the game; without it the folder that OOTRR_ROMFS names"),
     ("--update", "<folder or package>: the game's update"),
@@ -55,11 +55,12 @@ const OPTS: [(&str, &str); 23] = [
     ("--map", "<map>: the map to look on"),
     ("--any-side", "any side of the thing, not only its front"),
     ("--for", "<enemy>: the size of that enemy instead of Link's"),
-    ("--radius", "<units>: room needed on every side"),
-    ("--height", "<units>: room needed overhead"),
+    ("--radius", "<units>: room needed on every side (0.3 to 50)"),
+    ("--height", "<units>: room needed overhead (1 to 50)"),
     ("--slope", "<degrees>: the steepest ground"),
     ("--moving", "ground and walls that move or are switched can be stood on and hung on"),
     ("--any-floor", "floors off the walk mesh, or that nothing of the map stands on, count too"),
+    ("--blind", "a place from which something is between Link and the thing counts too"),
     ("--seed", "<text>: the same seed gives the same places"),
     ("--near", "<x,y,z>, or a thing on the map: only places round it"),
     ("--within", "<units>: how far from --near (20)"),

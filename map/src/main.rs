@@ -20,6 +20,8 @@ mod moving;
 mod names;
 mod need;
 mod opts;
+#[cfg(test)]
+mod oracle;
 mod page;
 mod rules;
 mod search;

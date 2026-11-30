@@ -7,6 +7,8 @@ use crate::shape::{Tri, Tri64};
 const CELL: f64 = 8.0;
 const ON_EDGE: f64 = 1e-6;
 const FLAT: f64 = 0.05;
+const SEAM: f64 = 1e-4;
+const MOST_CELLS: f64 = 4096.0;
 const LOST_MAP: &str = "the collision of this map can't be read";
 const LOST_TILE: &str = "the collision of this tile can't be read";
 
@@ -28,6 +30,7 @@ pub struct Solid {
     pub open: bool,
     pub lost: Vec<Option<[f64; 4]>>,
     cells: Map<(i32, i32), Vec<u32>>,
+    wide: Vec<u32>,
 }
 
 pub struct Tube {
@@ -123,9 +126,14 @@ impl Solid {
         let k: u32 = self.tris.len() as u32;
         let axis = |a: usize| (t.iter().map(|p| p[a] as f64).fold(f64::MAX, f64::min), t.iter().map(|p| p[a] as f64).fold(f64::MIN, f64::max));
         let ((x0, x1), (z0, z1)): ((f64, f64), (f64, f64)) = (axis(0), axis(2));
-        for x in cell(x0)..=cell(x1) {
-            for z in cell(z0)..=cell(z1) {
-                self.cells.entry((x, z)).or_default().push(k);
+        let wide: bool = ((x1 - x0) / CELL + 1.0) * ((z1 - z0) / CELL + 1.0) > MOST_CELLS;
+        if wide {
+            self.wide.push(k);
+        } else {
+            for x in cell(x0)..=cell(x1) {
+                for z in cell(z0)..=cell(z1) {
+                    self.cells.entry((x, z)).or_default().push(k);
+                }
             }
         }
         self.tris.push(t);
@@ -158,8 +166,13 @@ impl Solid {
         (t, normal(&t), self.flags[i])
     }
 
+    #[cfg(test)]
+    pub fn owner(&self, i: usize) -> u64 {
+        self.of[i]
+    }
+
     fn within(&self, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<u32> {
-        let mut out: Vec<u32> = Vec::new();
+        let mut out: Vec<u32> = self.wide.clone();
         for x in cell(x0)..=cell(x1) {
             for z in cell(z0)..=cell(z1) {
                 out.extend(self.cells.get(&(x, z)).into_iter().flatten());
@@ -172,7 +185,7 @@ impl Solid {
 
     pub fn line(&self, x: f64, z: f64) -> Vec<Hit> {
         let mut out: Vec<Hit> = Vec::new();
-        for i in self.cells.get(&(cell(x), cell(z))).into_iter().flatten() {
+        for i in self.cells.get(&(cell(x), cell(z))).into_iter().flatten().chain(&self.wide) {
             let k: usize = *i as usize;
             let t: Tri64 = wide(&self.tris[k]);
             let [a, b, c]: Tri64 = t;
@@ -195,32 +208,50 @@ impl Solid {
         self.line(x, z).into_iter().filter(|h| stops(h.flags) && h.normal[1] > FLAT).collect()
     }
 
-    pub fn ray(&self, from: V3, dir: V3, max: f64, skip: &[u64]) -> Option<Hit> {
+    fn cross_at(&self, k: usize, from: V3, dir: V3, max: f64) -> Option<Hit> {
+        let t: Tri64 = wide(&self.tris[k]);
+        let (e, f): (V3, V3) = (sub(t[1], t[0]), sub(t[2], t[0]));
+        let p: V3 = cross(dir, f);
+        let d: f64 = dot(e, p);
+        if d.abs() < 1e-12 {
+            return None;
+        }
+        let s: V3 = sub(from, t[0]);
+        let u: f64 = dot(s, p) / d;
+        let q: V3 = cross(s, e);
+        let v: f64 = dot(dir, q) / d;
+        let far: f64 = dot(f, q) / d;
+        if u < -ON_EDGE || v < -ON_EDGE || u + v > 1.0 + ON_EDGE || far < 0.0 || far > max {
+            return None;
+        }
+        Some(Hit { far, at: add(from, mul(dir, far)), normal: normal(&t), flags: self.flags[k], of: self.of[k] })
+    }
+
+    fn along(&self, from: V3, dir: V3, max: f64) -> impl Iterator<Item = usize> {
         let to: V3 = add(from, mul(dir, max));
+        self.within(from[0].min(to[0]), from[2].min(to[2]), from[0].max(to[0]), from[2].max(to[2])).into_iter().map(|i| i as usize)
+    }
+
+    pub fn ray(&self, from: V3, dir: V3, max: f64, skip: &[u64]) -> Option<Hit> {
         let mut best: Option<Hit> = None;
-        for i in self.within(from[0].min(to[0]), from[2].min(to[2]), from[0].max(to[0]), from[2].max(to[2])) {
-            let k: usize = i as usize;
+        for k in self.along(from, dir, max) {
             if !stops(self.flags[k]) || skip.contains(&self.of[k]) {
                 continue;
             }
-            let t: Tri64 = wide(&self.tris[k]);
-            let (e, f): (V3, V3) = (sub(t[1], t[0]), sub(t[2], t[0]));
-            let p: V3 = cross(dir, f);
-            let d: f64 = dot(e, p);
-            if d.abs() < 1e-12 {
-                continue;
+            if let Some(h) = self.cross_at(k, from, dir, max).filter(|h| best.is_none_or(|b| h.far < b.far)) {
+                best = Some(h);
             }
-            let s: V3 = sub(from, t[0]);
-            let u: f64 = dot(s, p) / d;
-            let q: V3 = cross(s, e);
-            let v: f64 = dot(dir, q) / d;
-            let far: f64 = dot(f, q) / d;
-            if u < -ON_EDGE || v < -ON_EDGE || u + v > 1.0 + ON_EDGE || far < 0.0 || far > max || best.is_some_and(|b| b.far <= far) {
-                continue;
-            }
-            best = Some(Hit { far, at: add(from, mul(dir, far)), normal: normal(&t), flags: self.flags[k], of: self.of[k] });
         }
         best
+    }
+
+    pub fn out_of(&self, of: u64, from: V3, dir: V3, max: f64) -> bool {
+        let mut all: Vec<Hit> = self.along(from, dir, max).filter(|k| self.of[*k] == of && stops(self.flags[*k])).filter_map(|k| self.cross_at(k, from, dir, max)).collect();
+        all.sort_by(|a, b| a.far.total_cmp(&b.far));
+        all.dedup_by(|b, a| b.far - a.far < SEAM && (dot(a.normal, dir) > 0.0) == (dot(b.normal, dir) > 0.0));
+        let back = |h: &Hit| dot(h.normal, dir) > 0.0;
+        let depth: i32 = all.iter().map(|h| if back(h) { 1 } else { -1 }).sum();
+        all.first().is_some_and(back) || depth > 0
     }
 
     fn touch(&self, k: usize, t: &Tube) -> Option<Touch> {
@@ -280,6 +311,24 @@ mod tests {
         assert!(s.ray([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 4.0, &[]).is_none());
         assert!(s.ray([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], 24.0, &[]).is_none());
         assert!(s.ray([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 24.0, &[4, 1]).is_none());
+    }
+
+    #[test]
+    fn a_triangle_of_any_width_is_found_by_every_search_and_fills_no_cells() {
+        for half in [300.0f32, 40000.0, 1e30] {
+            let mut s: Solid = quad([[-half, 1.0, -half], [-half, 1.0, half], [half, 1.0, half], [half, 1.0, -half]], YES);
+            assert!(s.cells.is_empty(), "{half}");
+            s.put([[5.0, -half, -half], [5.0, -half, half], [5.0, half, 0.0]], YES, 2);
+            if half > 1e6 {
+                continue;
+            }
+            assert_eq!((s.floors(1.5, 0.5).len(), s.line(1.5, 0.5).len()), (1, 1));
+            assert_eq!(s.ray([0.0, 9.0, 0.0], [1.0, 0.0, 0.0], 24.0, &[]).map(|h| h.of), Some(2));
+            assert!(s.blocked(&tube([4.8, 9.0, 0.0], 0.5)) && s.touches(&tube([4.8, 9.0, 0.0], 0.5)).len() == 1);
+            assert!(!s.blocked(&tube([4.0, 9.0, 0.0], 0.5)));
+        }
+        let s: Solid = quad([[-9.0, 1.0, -9.0], [-9.0, 1.0, 9.0], [9.0, 1.0, 9.0], [9.0, 1.0, -9.0]], YES);
+        assert!(s.wide.is_empty() && !s.cells.is_empty());
     }
 
     #[test]

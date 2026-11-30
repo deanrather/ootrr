@@ -4,15 +4,19 @@ use ootrr_core::difficulty::ground::Ground as Nav;
 
 use crate::body::{HIDDEN, MOVES, UNKNOWN, VOID, YES};
 use crate::mat::{V3, add, dot};
-use crate::solid::{Hit, Solid, Touch, Tube};
+use crate::solid::{Hit, Solid, Touch, Tube, stops};
 
 pub const STEP: f64 = 0.35;
 pub const REACH: f64 = 24.0;
-const LAYER: f64 = 0.3;
+pub const LEAST_WIDE: f64 = 0.3;
+pub const LEAST_TALL: f64 = 1.0;
+pub const LAYER: f64 = 0.3;
 const RING: usize = 8;
 const RAYS: usize = 16;
 const NAV_OFF: f32 = 1.5;
 const BACK_SHARE: usize = 2;
+const SKY: f64 = 1e5;
+const FAR_WALL: f64 = 200.0;
 const CHEST_HIGH: f64 = 1.0;
 const SWITCHED: &str = "the ground moves or is switched";
 const HEAD: &str = "no head room";
@@ -104,12 +108,16 @@ fn edge(s: &Solid, p: V3, b: &Body) -> bool {
     })
 }
 
+fn chest(p: V3, b: &Body) -> V3 {
+    add(p, [0.0, b.height.clamp(STEP, CHEST_HIGH), 0.0])
+}
+
 fn buried(s: &Solid, p: V3, b: &Body) -> bool {
     let over: Option<Hit> = s.line(p[0], p[2]).into_iter().find(|h| (b.skip == 0 || h.of != b.skip) && h.at[1] > p[1] + STEP && h.flags & YES != 0 && h.flags & HIDDEN == 0 && h.normal[1].abs() > 0.05);
     if over.is_some_and(|h| h.normal[1] > 0.0 && h.flags & MOVES == 0) {
         return true;
     }
-    let from: V3 = add(p, [0.0, b.height.min(CHEST_HIGH), 0.0]);
+    let from: V3 = chest(p, b);
     let own: [u64; 1] = [b.skip];
     let skip: &[u64] = if b.skip == 0 { &[] } else { &own };
     let back: usize = (0..RAYS)
@@ -118,7 +126,15 @@ fn buried(s: &Solid, p: V3, b: &Body) -> bool {
             s.ray(from, d, REACH, skip).is_some_and(|h| h.flags & (HIDDEN | MOVES) == 0 && dot(h.normal, d) > 0.0)
         })
         .count();
-    back * BACK_SHARE > RAYS
+    back * BACK_SHARE > RAYS || shut_in(s, p, b)
+}
+
+fn shut_in(s: &Solid, p: V3, b: &Body) -> bool {
+    let mut all: Vec<u64> = s.line(p[0], p[2]).iter().filter(|h| h.at[1] > p[1] + STEP && stops(h.flags) && h.flags & (MOVES | HIDDEN | UNKNOWN) != 0 && (b.skip == 0 || h.of != b.skip)).map(|h| h.of).collect();
+    all.sort_unstable();
+    all.dedup();
+    let from: V3 = chest(p, b);
+    all.into_iter().any(|of| s.out_of(of, add(p, [0.0, STEP, 0.0]), [0.0, 1.0, 0.0], SKY) && (0..RAYS).filter(|k| s.out_of(of, from, around(*k, RAYS), FAR_WALL)).count() * BACK_SHARE > RAYS)
 }
 
 fn tube(b: &Body, at: V3) -> Tube {
@@ -200,20 +216,24 @@ pub mod made {
     }
 
     pub fn cube(s: &mut Solid, lo: [f32; 3], hi: [f32; 3], of: u64) {
+        block(s, lo, hi, YES, of);
+    }
+
+    pub fn block(s: &mut Solid, lo: [f32; 3], hi: [f32; 3], flags: u16, of: u64) {
         let [a, b, c]: [f32; 3] = lo;
         let [x, y, z]: [f32; 3] = hi;
-        quad(s, [[a, y, c], [a, y, z], [x, y, z], [x, y, c]], YES, of);
-        quad(s, [[a, b, c], [x, b, c], [x, b, z], [a, b, z]], YES, of);
-        quad(s, [[a, b, z], [x, b, z], [x, y, z], [a, y, z]], YES, of);
-        quad(s, [[a, b, c], [a, y, c], [x, y, c], [x, b, c]], YES, of);
-        quad(s, [[a, b, c], [a, b, z], [a, y, z], [a, y, c]], YES, of);
-        quad(s, [[x, b, c], [x, y, c], [x, y, z], [x, b, z]], YES, of);
+        quad(s, [[a, y, c], [a, y, z], [x, y, z], [x, y, c]], flags, of);
+        quad(s, [[a, b, c], [x, b, c], [x, b, z], [a, b, z]], flags, of);
+        quad(s, [[a, b, z], [x, b, z], [x, y, z], [a, y, z]], flags, of);
+        quad(s, [[a, b, c], [a, y, c], [x, y, c], [x, b, c]], flags, of);
+        quad(s, [[a, b, c], [a, b, z], [a, y, z], [a, y, c]], flags, of);
+        quad(s, [[x, b, c], [x, y, c], [x, y, z], [x, b, z]], flags, of);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::made::{cube, floor, quad, roof};
+    use super::made::{block as body, cube, floor, quad, roof};
     use super::*;
     use crate::body::CLIMB;
     use ootrr_core::difficulty::ground::Mesh;
@@ -383,6 +403,53 @@ mod tests {
         let up: f64 = s.tri(2).1[1];
         assert!(up > 0.0 && up < 0.05, "{up}");
         assert!(look(&s, [0.0; 3]).is_ok());
+    }
+
+    #[test]
+    fn the_inside_of_a_closed_body_is_refused_whatever_it_is_made_of() {
+        for f in [YES, YES | MOVES, YES | HIDDEN, YES | MOVES | HIDDEN, UNKNOWN, YES | UNKNOWN | CLIMB] {
+            for half in [2.0f32, 30.0, 70.0] {
+                let mut s: Solid = Solid::default();
+                floor(&mut s, 100.0, 0.0, YES);
+                body(&mut s, [-half, -1.0, -half], [half, 4.0, half], f, 7);
+                for p in [[0.0; 3], [0.3, 0.0, 0.7]] {
+                    assert_eq!(look(&s, p), Err("inside or under something solid"), "{f} {half}");
+                }
+                assert!(look(&s, [half as f64 + 1.0, 0.0, 0.0]).is_ok());
+                let own: Body = Body { skip: 7, ..LINK };
+                assert!(judge(&s, None, &own, [0.0; 3], NEAR).is_ok());
+                for height in [-2.0, 0.0] {
+                    assert_eq!(judge(&s, None, &Body { height, ..LINK }, [0.0; 3], NEAR), Err("inside or under something solid"));
+                }
+            }
+        }
+        let mut s: Solid = plain();
+        body(&mut s, [-2.0, -1.0, -2.0], [2.0, 4.0, 2.0], YES | MOVES, 7);
+        body(&mut s, [-4.0, 2.5, -4.0], [4.0, 6.0, 4.0], YES | MOVES, 7);
+        assert_eq!(look(&s, [0.0; 3]), Err("inside or under something solid"));
+    }
+
+    #[test]
+    fn a_room_that_moves_and_a_ledge_that_moves_overhead_are_not_bodies_link_is_in() {
+        for f in [YES | MOVES, YES | HIDDEN] {
+            let mut s: Solid = plain();
+            for (lo, hi) in [([-4.0f32, -1.0, -4.0], [4.0f32, 5.0, -3.0]), ([-4.0, -1.0, 3.0], [4.0, 5.0, 4.0]), ([-4.0, -1.0, -3.0], [-3.0, 5.0, 3.0]), ([3.0, -1.0, -3.0], [4.0, 5.0, 3.0]), ([-4.0, 4.0, -4.0], [4.0, 5.0, 4.0])] {
+                body(&mut s, lo, hi, f, 7);
+            }
+            assert!(look(&s, [0.0; 3]).is_ok(), "{f}");
+            let mut s: Solid = plain();
+            for x in [-9.0f32, 3.0] {
+                body(&mut s, [x, -1.0, -9.0], [x + 6.0, 5.0, 9.0], f, 7);
+            }
+            floor(&mut s, 20.0, 8.0, f);
+            assert!(look(&s, [0.0; 3]).is_ok(), "{f}");
+            let mut s: Solid = plain();
+            for (a, b) in [([-8.0f32, -8.0f32], [-8.0f32, 8.0f32]), ([-8.0, 8.0], [8.0, 8.0]), ([8.0, 8.0], [8.0, -8.0]), ([8.0, -8.0], [-8.0, -8.0])] {
+                quad(&mut s, [[b[0], 0.0, b[1]], [b[0], 4.0, b[1]], [a[0], 4.0, a[1]], [a[0], 0.0, a[1]]], f, 7);
+            }
+            body(&mut s, [-2.0, 6.0, -2.0], [2.0, 8.0, 2.0], f, 7);
+            assert!(look(&s, [0.0; 3]).is_ok(), "{f}");
+        }
     }
 
     #[test]

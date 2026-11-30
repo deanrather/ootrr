@@ -9,8 +9,8 @@ use crate::cli::{Ask, No, Said, Shelf, choice, said};
 use crate::land::Land;
 use crate::mat::{V3, len, sub};
 use crate::opts::Opts;
-use crate::rules::{Body, LINK, Place, Span, judge, open_way};
-use crate::seek::{self, Areas, Blocker, Disc, FRONT, OUTSIDE, Play, Scene, Sort, Stand};
+use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK, Place, Span, judge, open_way};
+use crate::seek::{self, Areas, Blocker, Disc, Ease, FRONT, OFF, OUTSIDE, Play, Scene, Sort, Stand};
 use crate::solid::unit;
 use crate::target::{self, Target, checks, hang, maps_of, vec, yaw};
 
@@ -52,7 +52,7 @@ fn pick(j: &Json, who: &str) -> Ask<Size> {
         return Err(No { msg: format!("{who} is no enemy whose size the game's table holds"), choices: some });
     };
     let top = |i: usize| v[i].abs().max(v[i + 3].abs());
-    Ok(Size { name: name.clone(), wide: top(0).max(top(2)), tall: v[4], deep: top(0).max(top(1)).max(top(2)) })
+    Ok(Size { name: name.clone(), wide: top(0).max(top(2)).max(LEAST_WIDE), tall: v[4].max(v[4] - v[1]).max(LEAST_TALL), deep: top(0).max(top(1)).max(top(2)).max(LEAST_WIDE) })
 }
 
 fn body(s: &mut Shelf, o: &Opts) -> Ask<(Body, String)> {
@@ -114,7 +114,7 @@ fn notes(s: &Shelf, land: &Land) -> Json {
 }
 
 fn stand(sc: &Scene, b: &Body, t: &Target, o: &Opts, from: Option<V3>) -> Result<Stand, String> {
-    if t.faced() && !o.any_side { seek::front(sc, b, t, &FRONT) } else { seek::beside(sc, b, t, from) }
+    if t.faced() && !o.any_side { seek::front(sc, b, t, &FRONT) } else { seek::beside(sc, b, t, from, Ease { blind: o.blind, any_floor: o.any_floor }) }
 }
 
 fn scene<'a>(land: &'a Land, things: &'a [Target]) -> Scene<'a> {
@@ -164,14 +164,15 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let t: &Target = &all[s.one(&all, &map, &name)?];
     let mut land: Land = land(s, o, &map)?;
     land.near(&mut s.lib, t.at[0], t.at[2]);
-    let mut got: Result<Stand, String> = stand(&scene(&land, &all), &o.link(), t, o, None);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    let mut got: Result<Stand, String> = stand(&within(&land, &all, &play), &o.link(), t, o, None);
     if let Err(e) = &got
         && !o.open
     {
         let mut free: Land = Land::of(&mut s.lib, &map)?;
         free.solid.open = true;
         free.near(&mut s.lib, t.at[0], t.at[2]);
-        if stand(&scene(&free, &all), &o.link(), t, o, None).is_ok() {
+        if stand(&within(&free, &all, &play), &o.link(), t, o, None).is_ok() {
             got = Err(format!("{e}; it fits once what moves or is switched is out of the way (--open)"));
         }
     }
@@ -196,12 +197,13 @@ pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let found: target::Found = s.rows(&all, &map, &text)?;
     let order: Vec<usize> = route(o.from, &found.rows.iter().map(|i| all[*i].at).collect::<Vec<V3>>()).into_iter().map(|k| found.rows[k]).collect();
     let mut land: Land = land(s, o, &map)?;
+    let play: Play = Play::of(land.nav.as_ref(), &all);
     let mut last: Option<V3> = o.from;
     let (mut yes, mut no): (Vec<Json>, Vec<Json>) = (Vec::new(), Vec::new());
     let (mut far, mut lost): (f64, usize) = (0.0, 0);
     for t in order.iter().map(|i| &all[*i]) {
         land.near(&mut s.lib, t.at[0], t.at[2]);
-        match stand(&scene(&land, &all), &o.link(), t, o, last) {
+        match stand(&within(&land, &all, &play), &o.link(), t, o, last) {
             Ok(p) => {
                 far += last.map(|l| len(sub(l, p.place.at))).unwrap_or(0.0);
                 last = Some(p.place.at);
@@ -330,7 +332,7 @@ pub fn place(s: &mut Shelf, o: &Opts) -> Ask<Said> {
 fn hung(sc: &Scene, w: &Sort, play: Option<&Play>, from: V3, dir: V3) -> Result<seek::Wall, &'static str> {
     let got: seek::Wall = seek::wall(sc, w, from, dir)?;
     if play.is_some() && got.stand.nav == Some(false) {
-        return Err("off the walk mesh");
+        return Err(OFF);
     }
     if play.is_some_and(|p| !p.holds(&got.stand)) {
         return Err(OUTSIDE);
@@ -420,7 +422,7 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
 mod tests {
     use super::*;
     use crate::body::YES;
-    use crate::rules::made::{cube, floor};
+    use crate::rules::made::{cube, floor, quad};
     use crate::solid::Solid;
     use ootrr_core::difficulty::ground::{Ground as Nav, Mesh};
 
@@ -428,13 +430,46 @@ mod tests {
     fn an_enemy_s_size_is_the_farthest_its_box_reaches() {
         let own = |a: [f64; 3], b: [f64; 3]| Json::Arr([a, b].map(|v| Json::Arr(v.map(Json::Num).to_vec())).to_vec());
         let j: Json = Json::obj().with("game", Json::obj().with("Enemy_A", own([-1.0, 0.0, -3.0], [2.0, 5.0, 2.0])).with("Enemy_AB", own([-4.0, -7.0, -1.0], [1.0, 2.0, 1.0])));
-        for (who, name, wide, tall, deep) in [("A", "Enemy_A", 3.0, 5.0, 5.0), ("enemy_ab", "Enemy_AB", 4.0, 2.0, 7.0)] {
+        for (who, name, wide, tall, deep) in [("A", "Enemy_A", 3.0, 5.0, 5.0), ("enemy_ab", "Enemy_AB", 4.0, 9.0, 7.0)] {
             let z: Size = pick(&j, who).unwrap_or_else(|n| panic!("{}", n.msg));
             assert_eq!((z.name.as_str(), z.wide, z.tall, z.deep), (name, wide, tall, deep));
         }
         let n: No = pick(&j, "enemy_").err().unwrap();
         assert_eq!(n.choices.len(), 2);
         assert!(pick(&j, "C").err().unwrap().choices.is_empty());
+    }
+
+    fn at_a_wall(b: &Body) -> Option<&'static str> {
+        let mut s: Solid = Solid::default();
+        floor(&mut s, 90.0, 0.0, YES);
+        quad(&mut s, [[1.0, -1.0, -9.0], [1.0, -1.0, 9.0], [1.0, 99.0, 9.0], [1.0, 99.0, -9.0]], YES, 0);
+        judge(&s, None, b, [0.9, 0.0, 0.0], SOON).err()
+    }
+
+    #[test]
+    fn a_low_a_flat_and_a_hanging_enemy_s_body_is_stopped_by_a_wall() {
+        let own = |a: [f64; 3], b: [f64; 3]| Json::obj().with("game", Json::obj().with("Enemy_A", Json::Arr([a, b].map(|v| Json::Arr(v.map(Json::Num).to_vec())).to_vec())));
+        for (lo, hi) in [([-0.5, 0.0, -0.5], [0.5, 0.2, 0.5]), ([-0.5, 0.0, -0.5], [0.5, 0.35, 0.5]), ([-0.5, 0.0, -0.5], [0.5, 0.0, 0.5]), ([-0.7, -2.7, -0.7], [0.7, -0.96, 0.7]), ([-0.05, 0.0, -0.05], [0.05, 2.0, 0.05])] {
+            let z: Size = pick(&own(lo, hi), "A").unwrap_or_else(|n| panic!("{}", n.msg));
+            assert_eq!(at_a_wall(&Body { radius: z.wide, height: z.tall, ..LINK }), Some("a wall or ceiling is within the radius"), "{hi:?}");
+            assert!(z.deep >= LEAST_WIDE);
+        }
+    }
+
+    #[test]
+    fn every_enemy_of_the_game_s_table_is_refused_beside_a_wall() {
+        let Ok(root) = std::env::var(crate::opts::ENV) else {
+            return;
+        };
+        let mut s: Shelf = Shelf::open(&Opts { game: Some(root.into()), ..Opts::default() }).unwrap_or_else(|n| panic!("{}", n.msg));
+        let j: Json = s.lib.boxes().unwrap();
+        let all: Vec<String> = j.get("game").and_then(Json::as_obj).unwrap().iter().map(|e| e.0.clone()).collect();
+        for who in &all {
+            let z: Size = pick(&j, who).unwrap_or_else(|n| panic!("{}", n.msg));
+            assert_eq!(at_a_wall(&Body { radius: z.wide, height: z.tall, ..LINK }), Some("a wall or ceiling is within the radius"), "{who}");
+        }
+        println!("{} enemies", all.len());
+        assert!(all.len() > 200);
     }
 
     #[test]

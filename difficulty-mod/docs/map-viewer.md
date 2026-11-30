@@ -96,13 +96,17 @@ Lengths are in the game's units, `yaw` is in degrees (0 looks along +z, 90 along
 2. Slope at most 30 degrees (`--slope`).
 3. Head room and no wall or ceiling within the radius. A kerb up to 0.35 counts as ground.
 4. No edge, void or moving ground on eight points round the radius.
-5. Not under the back of a floor, and not where more than half of 16 rays at chest height meet the back of a wall.
+5. Not under the back of a floor that neither moves nor is invisible, not where more than half of 16 rays at chest height meet the back of such a wall, and not inside a body that moves, is invisible or isn't known to stop Link.
 6. No pot, person, enemy or other `Obj_` without collision of its own standing there, by the placement's point and not its size.
-7. `place`, `wall` and `spot`, unless `--any-floor`: on the walk mesh, on a patch of it that holds a chest, pot, person, enemy, sign, gossip stone, liftable rock or door. On a map without one, within 40 of such a thing. That is the ground the map uses, and no proof that Link can reach it. `place` without `--near` also draws only from patches of 50 square units or more.
+7. `place`, `wall` and `spot`, and `near` and `tour` for what is used from any side, unless `--any-floor`: on the walk mesh, on a patch of it that holds a chest, pot, person, enemy, sign, gossip stone, liftable rock or door. On a map without one, within 40 of such a thing. That is the ground the map uses, and no proof that Link can reach it. `place` without `--near` also draws only from patches of 50 square units or more.
 
-Chests, people, signs and switches are used from their front, 1.0 to 2.0 away, with nothing between. `--any-side` lifts that, and for everything else any side within 6.0 will do: a clear place on the walk mesh first, then a clear one off it (`navmesh: false`), then one with something between (`sees_it: false`).
+Chests, people, signs and switches are used from their front, 1.0 to 2.0 away, with nothing between. `--any-side` lifts that, and for everything else any side within 6.0 will do: a clear place on ground the map uses. A clear one off it (`navmesh: false`) is given only with `--any-floor`, and one with something between (`sees_it: false`) only with `--blind`. A place from the front may be off the walk mesh: a chest in the Bottom of the Well was opened from one.
 
-A wall place is a point whose wall is within 15 degrees of upright and flat over the radius, 2 to 6 above the floor (`--low`, `--high`), with a place for Link 1.0 before it. `rotate` is `[acos(n.y), atan2(n.x, n.z), 0]` for the wall's normal `n`. It puts the placement's own +y on the normal, as the game's 32 wall Skulltulas on its maps are placed. That count was made by a script on an earlier version and not repeated. The turn about the normal, which way the head points, isn't settled.
+Something is between when it is hit farther than 0.45 from the thing. What lies at the thing's own point counts from 0.7, and the thing itself never. Mido's chests stand in their house's own collision, 0.35 away, so a wall that near isn't seen.
+
+An enemy's body is its box's radius, at least 0.3, and as high as its box's top or its box's height, at least 1. `--radius` takes 0.3 to 50, `--height` 1 to 50, and the other lengths up to 50 (`--within` 200).
+
+A wall place is a point whose wall is within 15 degrees of upright and flat over the radius, 2 to 6 above the floor (`--low`, `--high`), with a place for Link 1.0 before it. No other floor is nearer below it, and Link's eye, 1.0 up, sees it from that place. `rotate` is `[acos(n.y), atan2(n.x, n.z), 0]` for the wall's normal `n`. It puts the placement's own +y on the normal, as the game's 32 wall Skulltulas on its maps are placed. That count was made by a script on an earlier version and not repeated. The turn about the normal, which way the head points, isn't settled.
 
 ### What isn't checked
 

@@ -325,6 +325,61 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_is_never_blind_or_off_the_walk_mesh_unless_asked() {
+        if game().is_none() {
+            return;
+        }
+        let map: &str = "KakarikoVillage_Adult";
+        let tour = |t: &str| got(&format!("tour {map} pots --any-side{t}"));
+        let off = |j: &Json| rows(j, "places").iter().filter(|p| p.get("navmesh").and_then(Json::as_bool) == Some(false)).count();
+        let blind = |j: &Json| rows(j, "places").iter().filter(|p| p.get("sees_it").and_then(Json::as_bool) == Some(false)).count();
+        let (own, any): (Json, Json) = (tour(""), tour(" --any-floor"));
+        assert_eq!((off(&own), blind(&own), blind(&any)), (0, 0, 0));
+        assert!(off(&any) > 0 && rows(&own, "refused").len() > rows(&any, "refused").len(), "{own}");
+        let t: &str = "near 5306318520835485827 --map ForestTemple --any-side";
+        assert!(go(t).is_ok_and(|s| !s.found));
+        assert!(go(&format!("{t} --blind")).is_ok_and(|s| s.found && blind(&s.json) == 1));
+    }
+
+    #[test]
+    fn the_chests_measured_in_the_game_still_have_a_place() {
+        if game().is_none() {
+            return;
+        }
+        let s: Said = go("near 4372363658229299619 --map GerudoTrainingGround").unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(!s.found && s.json.to_string().contains("something is between it and Link (Obj_FireWall_A_01"), "{}", s.json);
+        for (map, hash, dist) in [("GerudoTrainingGround", "1883068192328530224", 1.5), ("KokiriForest_Child", "10831981390482426294", 1.5), ("BottomOfTheWell", "8975637636514249074", 1.5), ("IceCavern", "6859289214373847284", 1.25)] {
+            let j: Json = got(&format!("near {hash} --map {map}"));
+            assert_eq!(rows(&j, "places").first().and_then(|p| p.get("from_target")).and_then(Json::as_f64), Some(dist), "{j}");
+        }
+    }
+
+    #[test]
+    fn inside_what_moves_or_is_invisible_nothing_fits() {
+        if game().is_none() {
+            return;
+        }
+        for t in [
+            "spot ForestTemple -19.016 100.019 -19.078",
+            "spot DeathMountainCrater_Adult -13.5 122.395 26.95",
+            "spot DeathMountainCrater_Adult 8.5 128.276 38.51",
+            "spot DeathMountainCrater_Adult 9.489 128.254 38.806 --for Enemy_Keese",
+            "spot ForestTemple 1.093 59.5 -18.576",
+            "spot IceCavern -45.235 109.554 24.327",
+        ] {
+            let s: Said = go(t).unwrap_or_else(|n| panic!("{t}: {}", n.msg));
+            assert!(!s.found, "{t}: {}", s.json);
+            assert!(s.json.to_string().contains("inside or under something solid"), "{t}: {}", s.json);
+        }
+        for t in ["spot KokiriForest_Child 0 100 0 --radius 2 --height 0.2", "spot KokiriForest_Child 0 100 0 --radius 1000000"] {
+            assert!(go(t).err().is_some_and(|n| n.msg.contains("takes a number")), "{t}");
+        }
+        for t in ["spot KokiriForest_Child -81.552 115.57 -37.591 --for Enemy_Leever", "spot SpiritTemple 39.867 102.859 -53.563 --for Enemy_Leever", "spot GerudoTrainingGround -55.314 103.999 -90.183 --for Enemy_Keese"] {
+            assert!(!go(t).unwrap_or_else(|n| panic!("{t}: {}", n.msg)).found, "{t}");
+        }
+    }
+
+    #[test]
     fn a_wall_outside_what_the_map_uses_is_given_only_when_asked() {
         if game().is_none() {
             return;

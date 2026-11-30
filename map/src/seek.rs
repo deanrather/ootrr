@@ -6,7 +6,7 @@ use ootrr_core::rng::Rng;
 
 use crate::body::{HIDDEN, MOVES, VOID, YES};
 use crate::mat::{V3, add, cross, dot, len, mul, sub};
-use crate::rules::{Body, LINK, Place, REACH, Span, around, block, ground, judge, slope_of};
+use crate::rules::{Body, LAYER, LINK, Place, REACH, Span, around, block, ground, judge, slope_of};
 use crate::solid::{Hit, Solid, unit};
 use crate::target::Target;
 
@@ -16,9 +16,11 @@ const SIDES: usize = 16;
 const SOLID_STARTS: [&str; 3] = ["Obj_", "Npc_", "Enemy_"];
 const HOLLOW: [&str; 9] = ["Fragment", "Area", "Counter", "Detect", "Forbid", "WaterPlane", "Invisible", "AirWall", "Gimmick"];
 const DEPTH: f64 = 0.7;
+const NIGH: f64 = 0.45;
 const TOUCH: f64 = 0.5;
 const ELBOW: f64 = 0.6;
 const EYES: f64 = 1.0;
+const SHORT: f64 = 0.1;
 const LEVEL: Span = Span { up: 1.0, down: 1.0 };
 const UNDER: Span = Span { up: 1.5, down: 8.0 };
 const WALL_LEAN: f64 = 15.0;
@@ -31,6 +33,8 @@ const PASSES: usize = 20;
 const CLOSE: f64 = 40.0;
 const ANCHORS: [&str; 8] = ["Obj_TBox", "Npc_", "Enemy_", "Obj_Pot", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Door"];
 const CROWD: &str = "another actor stands there";
+const BETWEEN: &str = "something is between it and Link";
+pub const OFF: &str = "off the walk mesh";
 pub const OUTSIDE: &str = "no chest, pot, person or enemy of the map stands on that ground";
 
 pub struct Scene<'a> {
@@ -56,6 +60,12 @@ pub struct Wall {
     pub up: f64,
     pub of: u64,
     pub stand: Place,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ease {
+    pub blind: bool,
+    pub any_floor: bool,
 }
 
 pub struct Sort {
@@ -131,10 +141,12 @@ fn level(v: V3) -> V3 {
     unit([v[0], 0.0, v[2]])
 }
 
-fn between(s: &Solid, at: V3, t: &Target, skip: &[u64]) -> Option<Hit> {
+fn between(s: &Solid, at: V3, t: &Target, part: &[u64]) -> Option<Hit> {
     let eye: V3 = add(at, [0.0, EYES, 0.0]);
     let to: V3 = sub(add(t.at, [0.0, 0.5, 0.0]), eye);
-    s.ray(eye, unit(to), (len(to) - DEPTH).max(0.0), skip)
+    let own: &[u64] = if t.hash == 0 { &[] } else { std::slice::from_ref(&t.hash) };
+    let look = |short: f64, skip: &[u64]| s.ray(eye, unit(to), (len(to) - short).max(0.0), skip);
+    look(DEPTH, own).or_else(|| look(NIGH, part))
 }
 
 fn part_of(things: &[Target], t: &Target) -> Vec<u64> {
@@ -160,14 +172,21 @@ pub fn front(sc: &Scene, b: &Body, t: &Target, dists: &[f64]) -> Result<Stand, S
     for d in dists {
         match stand_at(sc, b, t, dir, *d, LEVEL) {
             Ok(s) if s.clear => return Ok(s),
-            Ok(s) => why.push(format!("{d} in front: {}", told("something is between it and Link", &s.between))),
+            Ok(s) => why.push(format!("{d} in front: {}", told(BETWEEN, &s.between))),
             Err(e) => why.push(format!("{d} in front: {}", told(e, &blocker(sc, b, add(t.at, mul(dir, *d)), LEVEL, e, t.hash)))),
         }
     }
     Err(why.join(", "))
 }
 
-pub fn beside(sc: &Scene, b: &Body, t: &Target, from: Option<V3>) -> Result<Stand, String> {
+fn unused(sc: &Scene, p: &Place) -> Option<&'static str> {
+    if p.nav == Some(false) {
+        return Some(OFF);
+    }
+    sc.play.filter(|x| !x.holds(p)).map(|_| OUTSIDE)
+}
+
+pub fn beside(sc: &Scene, b: &Body, t: &Target, from: Option<V3>, ease: Ease) -> Result<Stand, String> {
     let start: V3 = level(from.map(|f| sub(f, t.at)).unwrap_or_else(|| t.forward()));
     let turn: f64 = start[0].atan2(start[2]);
     let mut why: BM<(&'static str, u64), (usize, Option<Blocker>)> = BM::new();
@@ -178,18 +197,25 @@ pub fn beside(sc: &Scene, b: &Body, t: &Target, from: Option<V3>) -> Result<Stan
             let half: f64 = k.div_ceil(2) as f64 * if k % 2 == 0 { 1.0 } else { -1.0 };
             let a: f64 = turn + half * TAU / SIDES as f64;
             let dir: V3 = [a.sin(), 0.0, a.cos()];
-            match stand_at(sc, b, t, dir, d, UNDER) {
-                Ok(s) if s.clear && s.place.nav != Some(false) => return Ok(s),
-                Ok(s) if s.clear => off = off.or(Some(s)),
-                Ok(s) => dim = dim.or(Some(s)),
-                Err(e) => {
-                    let by: Option<Blocker> = blocker(sc, b, add(t.at, mul(dir, d)), UNDER, e, t.hash);
-                    let row: &mut (usize, Option<Blocker>) = why.entry((e, by.as_ref().map(|b| b.of).unwrap_or(0))).or_default();
-                    row.0 += 1;
-                    if row.1.as_ref().is_none_or(|o| by.as_ref().is_some_and(|b| b.far < o.far)) {
-                        row.1 = by;
+            let (e, by): (&'static str, Option<Blocker>) = match stand_at(sc, b, t, dir, d, UNDER) {
+                Ok(s) => match (unused(sc, &s.place), s.clear) {
+                    (None, true) => return Ok(s),
+                    (Some(e), true) => {
+                        off = off.or(Some(s).filter(|_| ease.any_floor));
+                        (e, None)
                     }
-                }
+                    (e, false) => {
+                        let by: Option<Blocker> = s.between.clone();
+                        dim = dim.or(Some(s).filter(|_| ease.blind && (ease.any_floor || e.is_none())));
+                        (BETWEEN, by)
+                    }
+                },
+                Err(e) => (e, blocker(sc, b, add(t.at, mul(dir, d)), UNDER, e, t.hash)),
+            };
+            let row: &mut (usize, Option<Blocker>) = why.entry((e, by.as_ref().map(|b| b.of).unwrap_or(0))).or_default();
+            row.0 += 1;
+            if row.1.as_ref().is_none_or(|o| by.as_ref().is_some_and(|b| b.far < o.far)) {
+                row.1 = by;
             }
         }
     }
@@ -236,6 +262,15 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
     let high: f64 = h.at[1] - stand.at[1];
     if high < w.low {
         return Err("not at the height asked for");
+    }
+    let under: Option<f64> = sc.solid.floors(foot[0], foot[2]).iter().map(|f| f.at[1]).filter(|y| *y <= h.at[1]).max_by(f64::total_cmp);
+    if under.is_none_or(|y| (y - stand.at[1]).abs() > LAYER) {
+        return Err("another floor is nearer below it");
+    }
+    let eye: V3 = add(stand.at, [0.0, EYES, 0.0]);
+    let to: V3 = sub(h.at, eye);
+    if sc.solid.ray(eye, unit(to), (len(to) - SHORT).max(0.0), &[]).is_some() {
+        return Err("Link doesn't see it from the place before it");
     }
     Ok(Wall { at: h.at, normal: n, up: high, of: h.of, stand })
 }
@@ -332,7 +367,7 @@ impl Areas {
 pub fn fits(sc: &Scene, b: &Body, p: V3, must_nav: bool) -> Result<Place, &'static str> {
     let got: Place = judge(sc.solid, sc.nav, b, p, Span { up: 1.5, down: 1.5 })?;
     if must_nav && got.nav == Some(false) {
-        return Err("off the walk mesh");
+        return Err(OFF);
     }
     if must_nav && sc.play.is_some_and(|p| !p.holds(&got)) {
         return Err(OUTSIDE);
@@ -386,7 +421,7 @@ fn walk(p: &[V3], order: &[usize]) -> f64 {
 mod tests {
     use super::*;
     use crate::body::UNKNOWN;
-    use crate::rules::made::{cube, floor, quad};
+    use crate::rules::made::{block as body, cube, floor, quad};
     use ootrr_core::difficulty::ground::Mesh;
 
     fn chest(x: f64, z: f64, turn: f64) -> Target {
@@ -433,16 +468,18 @@ mod tests {
 
     #[test]
     fn the_thing_the_target_lies_on_or_in_is_not_between() {
-        for (at, ok) in [(0.3, true), (0.9, false)] {
+        for (at, x, ok) in [(0.3, 0.55, true), (0.9, 0.55, false), (0.3, 0.75, false)] {
             let mut s: Solid = plain();
-            cube(&mut s, [0.75, -1.0, -5.0], [0.8, 5.0, 5.0], 3);
+            cube(&mut s, [x, -1.0, -5.0], [x + 0.05, 5.0, 5.0], 3);
             let other: [Target; 1] = [Target { hash: 3, actor: "Obj_TBoxPedestal_A".into(), at: [at, 0.0, 0.0], ..Target::default() }];
             let scene: Scene = Scene { solid: &s, nav: None, things: &other, play: None };
-            assert_eq!(front(&scene, &LINK, &chest(0.0, 0.0, FRAC_PI_2), &[1.5]).is_ok(), ok, "{at}");
+            assert_eq!(front(&scene, &LINK, &chest(0.0, 0.0, FRAC_PI_2), &[1.5]).is_ok(), ok, "{at} {x}");
         }
-        let mut s: Solid = plain();
-        cube(&mut s, [-0.6, -1.0, -0.6], [0.6, 0.6, 0.6], 3);
-        assert!(front(&sc(&s), &LINK, &chest(0.0, 0.0, FRAC_PI_2), &[1.5]).is_ok());
+        for (x, ok) in [(0.35f32, true), (0.48, false), (0.55, false), (0.6, false)] {
+            let mut s: Solid = plain();
+            cube(&mut s, [x, -1.0, -5.0], [x + 0.05, 5.0, 5.0], 3);
+            assert_eq!(front(&sc(&s), &LINK, &chest(0.0, 0.0, FRAC_PI_2), &FRONT).is_ok(), ok, "{x}");
+        }
     }
 
     #[test]
@@ -504,7 +541,7 @@ mod tests {
         let mut s: Solid = plain();
         cube(&mut s, [-9.0, 1.5, -9.0], [9.0, 1.9, 9.0], 3);
         let scene: Scene = Scene { solid: &s, nav: None, things: &t, play: None };
-        assert_eq!(beside(&scene, &LINK, &chest(0.0, 0.0, 0.0), None).unwrap_err(), "no head room (Obj_Gate 3, 1.50 away) (112 of 112 spots tried)");
+        assert_eq!(beside(&scene, &LINK, &chest(0.0, 0.0, 0.0), None, Ease::default()).unwrap_err(), "no head room (Obj_Gate 3, 1.50 away) (112 of 112 spots tried)");
         let mut s: Solid = plain();
         cube(&mut s, [0.75, -1.0, -5.0], [0.8, 5.0, 5.0], 3);
         let scene: Scene = Scene { solid: &s, nav: None, things: &t, play: None };
@@ -520,7 +557,7 @@ mod tests {
         assert_eq!(fits(&sc(&s), &LINK, [0.0; 3], false), Err(why));
         assert_eq!(wall(&sc(&s), &SPIDER, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]), Err(why));
         assert!(front(&sc(&s), &LINK, &chest(0.0, 0.0, 0.0), &[1.5]).unwrap_err().contains(why));
-        assert_eq!(beside(&sc(&s), &LINK, &chest(0.0, 0.0, 0.0), None).unwrap_err(), format!("{why} (112 of 112 spots tried)"));
+        assert_eq!(beside(&sc(&s), &LINK, &chest(0.0, 0.0, 0.0), None, Ease::default()).unwrap_err(), format!("{why} (112 of 112 spots tried)"));
     }
 
     #[test]
@@ -535,27 +572,38 @@ mod tests {
     }
 
     #[test]
+    fn a_place_inside_a_body_that_moves_or_is_invisible_is_refused_though_its_owner_crowds_nobody() {
+        for f in [YES | MOVES, YES | HIDDEN] {
+            let mut s: Solid = plain();
+            body(&mut s, [-2.0, -1.0, -2.0], [2.0, 4.0, 2.0], f, 7);
+            let t: [Target; 1] = [Target { hash: 7, actor: "Obj_Block".into(), ..Target::default() }];
+            let scene: Scene = Scene { solid: &s, nav: None, things: &t, play: None };
+            assert_eq!(fits(&scene, &LINK, [0.0; 3], false), Err("inside or under something solid"));
+        }
+    }
+
+    #[test]
     fn beside_a_thing_up_a_wall_is_the_ground_under_it() {
         let mut s: Solid = plain();
         cube(&mut s, [-5.0, -1.0, -5.0], [0.0, 9.0, 5.0], 3);
         let t: Target = Target { at: [0.0, 4.0, 0.0], ..chest(0.0, 0.0, 0.0) };
-        let got: Stand = beside(&sc(&s), &LINK, &t, None).unwrap();
+        let got: Stand = beside(&sc(&s), &LINK, &t, None, Ease::default()).unwrap();
         assert!(got.place.at[1] == 0.0 && got.place.at[0] > 0.4 && got.clear, "{got:?}");
-        let high: Stand = beside(&sc(&s), &LINK, &Target { at: [0.0, 12.0, 0.0], ..t.clone() }, None).unwrap();
+        let high: Stand = beside(&sc(&s), &LINK, &Target { at: [0.0, 12.0, 0.0], ..t.clone() }, None, Ease::default()).unwrap();
         assert!(high.place.at[1] == 9.0 && high.place.at[0] < -0.4, "{high:?}");
-        assert!(beside(&sc(&s), &LINK, &Target { at: [0.0, 18.0, 0.0], ..t }, None).unwrap_err().contains("no ground there (112 of 112"));
+        assert!(beside(&sc(&s), &LINK, &Target { at: [0.0, 18.0, 0.0], ..t }, None, Ease::default()).unwrap_err().contains("no ground there (112 of 112"));
     }
 
     #[test]
     fn beside_a_thing_starts_on_the_side_asked_for() {
         let s: Solid = plain();
-        let got: Stand = beside(&sc(&s), &LINK, &chest(0.0, 0.0, 0.0), Some([0.0, 0.0, -9.0])).unwrap();
+        let got: Stand = beside(&sc(&s), &LINK, &chest(0.0, 0.0, 0.0), Some([0.0, 0.0, -9.0]), Ease::default()).unwrap();
         assert!(got.place.at[2] < -1.4, "{got:?}");
     }
 
     #[test]
     fn a_thing_with_no_floor_near_is_refused_with_why() {
-        let why: String = beside(&sc(&plain()), &LINK, &Target { at: [0.0, 40.0, 0.0], ..chest(0.0, 0.0, 0.0) }, None).unwrap_err();
+        let why: String = beside(&sc(&plain()), &LINK, &Target { at: [0.0, 40.0, 0.0], ..chest(0.0, 0.0, 0.0) }, None, Ease::default()).unwrap_err();
         assert!(why.contains("no ground there (112 of 112"), "{why}");
     }
 
@@ -570,12 +618,12 @@ mod tests {
     fn before_a_thing_is_at_its_own_height() {
         let t: Target = Target { at: [0.0, 4.0, 0.0], ..chest(0.0, 0.0, 0.0) };
         assert!(front(&sc(&plain()), &LINK, &t, &[1.5]).unwrap_err().contains("no ground there"));
-        assert!(beside(&sc(&plain()), &LINK, &t, None).is_ok());
+        assert!(beside(&sc(&plain()), &LINK, &t, None, Ease::default()).is_ok());
     }
 
     #[test]
     fn beside_a_thing_is_before_it_and_at_the_usual_distance() {
-        let got: Stand = beside(&sc(&plain()), &LINK, &chest(0.0, 0.0, FRAC_PI_2), None).unwrap();
+        let got: Stand = beside(&sc(&plain()), &LINK, &chest(0.0, 0.0, FRAC_PI_2), None, Ease::default()).unwrap();
         assert!(far(got.place.at, [1.5, 0.0, 0.0]) < 1e-9 && got.dist == 1.5, "{got:?}");
     }
 
@@ -596,22 +644,60 @@ mod tests {
         let left: Nav = Nav::build(&[mesh(-20.0, 19.0)]);
         let look = |sides: &[usize], n: &Nav| {
             let s: Solid = fenced(sides);
-            beside(&Scene { solid: &s, nav: Some(n), things: &[], play: None }, &LINK, &t, None).map(|g| (g.clear, g.place.nav, g.place.at))
+            let get = |blind: bool, any_floor: bool| beside(&Scene { solid: &s, nav: Some(n), things: &[], play: None }, &LINK, &t, None, Ease { blind, any_floor }).map(|g| (g.clear, g.place.nav, g.place.at));
+            [get(false, false), get(true, false), get(false, true), get(true, true)]
         };
-        let (clear, nav, at): (bool, Option<bool>, V3) = look(&[0], &near).unwrap();
-        assert!(clear && nav == Some(true) && at[2] < 1.0, "{at:?}");
-        assert!(look(&[0, 1, 2, 3], &near).is_ok_and(|g| !g.0));
-        assert!(look(&[], &off).is_ok_and(|g| g.0 && g.1 == Some(false)));
-        assert!(look(&[0], &off).is_ok_and(|g| g.0 && g.1 == Some(false)));
-        let (clear, nav, at): (bool, Option<bool>, V3) = look(&[], &left).unwrap();
-        assert!(clear && nav == Some(true) && at[0] < -0.9, "{at:?}");
+        for g in look(&[0], &near) {
+            let (clear, nav, at): (bool, Option<bool>, V3) = g.unwrap();
+            assert!(clear && nav == Some(true) && at[2] < 1.0, "{at:?}");
+        }
+        let [shut, blind, any, both]: [Result<(bool, Option<bool>, V3), String>; 4] = look(&[0, 1, 2, 3], &near);
+        for g in [shut, any] {
+            assert!(g.unwrap_err().contains("something is between it and Link (the actor 3"));
+        }
+        assert!([blind, both].iter().all(|g| g.as_ref().is_ok_and(|g| !g.0)));
+        for sides in [&[][..], &[0]] {
+            let [shut, blind, any, both]: [Result<(bool, Option<bool>, V3), String>; 4] = look(sides, &off);
+            assert!([shut, blind].iter().all(|g| g.as_ref().is_err_and(|e| e.contains(OFF))));
+            assert!([any, both].iter().all(|g| g.as_ref().is_ok_and(|g| g.0 && g.1 == Some(false))));
+        }
+        let [shut, blind, any, both]: [Result<(bool, Option<bool>, V3), String>; 4] = look(&[0, 1, 2, 3], &off);
+        assert!([shut, blind, any].iter().all(Result::is_err) && both.is_ok_and(|g| !g.0));
+        for g in look(&[], &left) {
+            let (clear, nav, at): (bool, Option<bool>, V3) = g.unwrap();
+            assert!(clear && nav == Some(true) && at[0] < -0.9, "{at:?}");
+        }
+    }
+
+    #[test]
+    fn a_pot_in_a_shut_cell_has_no_place_beside_it() {
+        let mut s: Solid = plain();
+        for (lo, hi) in [([-1.0f32, -1.0, -1.0], [1.0f32, 9.0, -0.9]), ([-1.0, -1.0, 0.9], [1.0, 9.0, 1.0]), ([-1.0, -1.0, -1.0], [-0.9, 9.0, 1.0]), ([0.9, -1.0, -1.0], [1.0, 9.0, 1.0])] {
+            cube(&mut s, lo, hi, 3);
+        }
+        let t: Target = Target { hash: 9, actor: "Obj_Pot_A".into(), ..Target::default() };
+        assert!(beside(&sc(&s), &LINK, &t, None, Ease::default()).is_err());
+        assert!(beside(&sc(&s), &LINK, &t, None, Ease { blind: true, any_floor: false }).is_ok_and(|g| !g.clear));
+    }
+
+    #[test]
+    fn beside_a_thing_is_ground_that_something_of_the_map_stands_on() {
+        let n: Nav = Nav::build(&[mesh(-12.0, 8.0), mesh(12.0, 8.0)]);
+        let s: Solid = plain();
+        let p: Play = Play::of(Some(&n), &[chest(12.0, 0.0, 0.0)]);
+        let scene: Scene = Scene { solid: &s, nav: Some(&n), things: &[], play: Some(&p) };
+        let tree = |x: f64| Target { actor: "Obj_Tree_A".into(), ..chest(x, 0.0, 0.0) };
+        let any: Ease = Ease { blind: false, any_floor: true };
+        assert!(beside(&scene, &LINK, &tree(12.0), None, Ease::default()).is_ok());
+        assert!(beside(&scene, &LINK, &tree(-12.0), None, Ease::default()).unwrap_err().contains(OUTSIDE));
+        assert!(beside(&scene, &LINK, &tree(-12.0), None, any).is_ok());
     }
 
     #[test]
     fn of_several_distances_the_smallest_is_told() {
         let mut s: Solid = Solid::default();
         quad(&mut s, [[-30.0, -1.5, -30.0], [-30.0, -1.5, 30.0], [30.0, 1.5, 30.0], [30.0, 1.5, -30.0]], YES | crate::body::MOVES, 3);
-        let why: String = beside(&sc(&s), &LINK, &chest(0.0, 0.0, FRAC_PI_2), None).unwrap_err();
+        let why: String = beside(&sc(&s), &LINK, &chest(0.0, 0.0, FRAC_PI_2), None, Ease::default()).unwrap_err();
         assert_eq!(why, "the ground moves or is switched (the actor 3, 0.00 away) (112 of 112 spots tried)");
     }
 
@@ -656,8 +742,46 @@ mod tests {
         let mut s: Solid = plain();
         cube(&mut s, [5.0, -1.0, -5.0], [8.0, 9.0, 5.0], 3);
         cube(&mut s, [3.5, 2.3, -1.0], [4.05, 2.5, 1.0], 4);
-        let w: Wall = wall(&sc(&s), &Sort { radius: 0.4, low: 2.0, ..SPIDER }, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
-        assert_eq!(w.stand.at[1], 0.0);
+        assert_eq!(wall(&sc(&s), &Sort { radius: 0.4, low: 2.0, ..SPIDER }, [0.0, 3.0, 0.0], [1.0, 0.0, 0.0]), Err("another floor is nearer below it"));
+    }
+
+    #[test]
+    fn a_wall_place_above_another_floor_than_link_s_is_refused() {
+        let mut s: Solid = plain();
+        cube(&mut s, [5.0, -1.0, -20.0], [8.0, 20.0, 20.0], 3);
+        let w: Sort = Sort { low: 2.0, ..SPIDER };
+        assert!(wall(&sc(&s), &w, [0.0, 5.2, 0.0], [1.0, 0.0, 0.0]).is_ok());
+        floor(&mut s, 20.0, 4.0, YES);
+        crate::rules::made::roof(&mut s, 20.0, 3.7);
+        assert_eq!(wall(&sc(&s), &w, [0.0, 5.2, 0.0], [1.0, 0.0, 0.0]), Err("another floor is nearer below it"));
+    }
+
+    #[test]
+    fn a_wall_place_that_link_can_t_see_is_refused() {
+        let mut s: Solid = plain();
+        cube(&mut s, [5.0, -1.0, -20.0], [8.0, 20.0, 20.0], 3);
+        crate::rules::made::roof(&mut s, 20.0, 3.7);
+        assert_eq!(wall(&sc(&s), &Sort { low: 2.0, ..SPIDER }, [0.0, 5.2, 0.0], [1.0, 0.0, 0.0]), Err("Link doesn't see it from the place before it"));
+        let mut s: Solid = plain();
+        cube(&mut s, [5.0, -1.0, -20.0], [8.0, 20.0, 20.0], 3);
+        cube(&mut s, [4.8, 2.4, -0.1], [5.0, 2.6, 0.1], 4);
+        assert!(wall(&sc(&s), &SPIDER, [0.0, 3.5, 0.0], [1.0, 0.0, 0.0]).is_ok());
+    }
+
+    #[test]
+    fn a_wall_above_another_floor_or_out_of_link_s_sight_on_the_game_s_maps_is_refused() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: crate::library::Library = crate::library::Library::open(fs, Vec::new()).unwrap();
+        let mut l: crate::land::Land = crate::land::Land::of(&mut lib, "KakarikoVillage_Adult").unwrap();
+        let (at, link): (V3, V3) = ([-46.038, 102.669, 26.019], [-46.107, 97.958, 27.016]);
+        l.near(&mut lib, at[0], at[2]);
+        let n: V3 = level(sub(link, at));
+        let scene: Scene = Scene { solid: &l.solid, nav: l.nav.as_ref(), things: &[], play: None };
+        let got: Result<Wall, &str> = wall(&scene, &Sort { radius: 0.841, low: 2.0, high: 6.0, depth: 0.841, moving: false }, add(at, mul(n, 0.9)), mul(n, -1.0));
+        assert_eq!(got, Err("another floor is nearer below it"));
     }
 
     #[test]

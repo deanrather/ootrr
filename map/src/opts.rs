@@ -3,12 +3,13 @@ use std::path::{Path as P, PathBuf as PB};
 use crate::args::Args;
 use crate::help::{self, ALWAYS, Cmd};
 use crate::mat::V3;
-use crate::rules::{Body, LINK};
+use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK};
 
 pub const ENV: &str = "OOTRR_ROMFS";
 pub const MOST: usize = 500;
 const WIDEST: f64 = 200.0;
 const STEEPEST: f64 = 80.0;
+const FARTHEST: f64 = 50.0;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opts {
@@ -36,6 +37,7 @@ pub struct Opts {
     pub moving: bool,
     pub any_floor: bool,
     pub any_side: bool,
+    pub blind: bool,
     pub open: bool,
 }
 
@@ -58,6 +60,10 @@ fn number(o: &str, t: &str) -> Result<f64, String> {
 
 fn most(o: &str, t: &str, top: f64) -> Result<f64, String> {
     number(o, t).and_then(|x| if x <= top { Ok(x) } else { Err(format!("{o} takes a number up to {top}, not {t}")) })
+}
+
+fn between(o: &str, t: &str, low: f64, top: f64) -> Result<f64, String> {
+    most(o, t, top).and_then(|x| if x >= low { Ok(x) } else { Err(format!("{o} takes a number of {low} or more, not {t}")) })
 }
 
 fn some(o: &str, t: &str) -> Result<usize, String> {
@@ -83,6 +89,7 @@ impl Opts {
                 "--moving" => o.moving = true,
                 "--any-floor" => o.any_floor = true,
                 "--any-side" => o.any_side = true,
+                "--blind" => o.blind = true,
                 "--open" => o.open = true,
                 _ => {
                     let t: &String = rest.next_if(|n| !n.starts_with("--")).ok_or_else(|| format!("{x} takes a value"))?;
@@ -108,14 +115,14 @@ impl Opts {
             "--for" => self.who = Some(t.to_string()),
             "--near" => self.near = Some(t.to_string()),
             "--from" => self.from = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),
-            "--radius" => self.radius = Some(number(x, t)?),
-            "--height" => self.height = Some(number(x, t)?),
+            "--radius" => self.radius = Some(between(x, t, LEAST_WIDE, FARTHEST)?),
+            "--height" => self.height = Some(between(x, t, LEAST_TALL, FARTHEST)?),
             "--slope" => self.slope = Some(most(x, t, STEEPEST)?),
             "--within" => self.within = Some(most(x, t, WIDEST)?),
-            "--apart" => self.apart = Some(number(x, t)?),
-            "--low" => self.low = Some(number(x, t)?),
-            "--high" => self.high = Some(number(x, t)?),
-            "--reach" => self.reach = Some(number(x, t)?),
+            "--apart" => self.apart = Some(most(x, t, FARTHEST)?),
+            "--low" => self.low = Some(most(x, t, FARTHEST)?),
+            "--high" => self.high = Some(most(x, t, FARTHEST)?),
+            "--reach" => self.reach = Some(most(x, t, FARTHEST)?),
             _ => return Err(format!("{x} is no option")),
         }
         Ok(())
@@ -186,6 +193,26 @@ mod tests {
             assert!(parse(t).unwrap_err().contains(why), "{t}");
         }
         assert!(parse("floor M 1 x 3").unwrap().at().is_err());
+    }
+
+    #[test]
+    fn every_number_option_has_a_top_and_a_body_s_have_a_least() {
+        for c in &help::CMDS {
+            let words: String = vec!["1"; c.words.0].join(" ");
+            for (o, top, least) in [("--radius", 50.0, 0.3), ("--height", 50.0, 1.0), ("--apart", 50.0, 0.0), ("--low", 50.0, 0.0), ("--high", 50.0, 0.0), ("--reach", 50.0, 0.0), ("--slope", 80.0, 0.0), ("--within", 200.0, 0.0)] {
+                let of = |n: f64| parse(&format!("{} {words} {o} {n}", c.name));
+                if !c.opts.contains(&o) {
+                    continue;
+                }
+                assert!(of(top).is_ok() && of(least).is_ok(), "{} {o}", c.name);
+                for n in [top + 0.1, 1e6, 1e300] {
+                    assert!(of(n).unwrap_err().contains(&format!("up to {top}")), "{} {o} {n}", c.name);
+                }
+                if least > 0.0 {
+                    assert!([0.0, 0.2].iter().all(|n| of(*n).unwrap_err().contains(&format!("{least} or more"))), "{} {o}", c.name);
+                }
+            }
+        }
     }
 
     #[test]
