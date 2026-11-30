@@ -2,6 +2,9 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
+use ootrr_core::ap::build::PATCH_FILE;
+use ootrr_core::ap::container;
+use ootrr_core::ap::patch::Patch;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::logic_items::ItemId;
@@ -30,7 +33,21 @@ fn plain(n: &str) -> &str {
     n.split(SEP).next().unwrap_or(n)
 }
 
+pub fn text_of(raw: &[u8]) -> Res<String> {
+    let b: Vec<u8> = if raw.starts_with(b"PK") { container::entry(raw, PATCH_FILE)? } else { raw.to_vec() };
+    String::from_utf8(b).map_err(|_| Error::Format("the seed file is not text"))
+}
+
+fn of_patch(p: Patch) -> Res<Chosen> {
+    let l: Loaded = Settings::decode(&p.settings)?;
+    let items: BM<String, String> = p.placements.into_iter().map(|(k, v)| (k, p.foreign.get(&v).map(|f| format!("{}'s {}", f.player, f.item)).unwrap_or(v))).collect();
+    Ok(Chosen { settings: l.settings, seed: Some(p.seed), items, race: false, warnings: l.warnings })
+}
+
 pub fn of_text(text: &str) -> Res<Chosen> {
+    if let Ok(p) = Patch::parse(text) {
+        return of_patch(p);
+    }
     if race::is_race_text(text) {
         let rf: RaceFile = RaceFile::parse(text)?;
         let l: Loaded = Settings::decode(&rf.settings_string)?;

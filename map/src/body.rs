@@ -15,7 +15,8 @@ const MOVING: u32 = 2;
 const LINK_LAYERS: [u32; 3] = [MOVING, 6, 7];
 const PLAYER_BIT: u32 = 1 << 3;
 const BODY_BIT: u32 = 1;
-const CLIMB_ONLY: u32 = 0x21;
+const CLIMB_BIT: u32 = 0x20;
+const CLIMB_ONLY: u32 = BODY_BIT | CLIMB_BIT;
 const PLACE_ERROR: f64 = 0.05;
 const TABLE0: usize = 0xcab0;
 const FRAME_COUNTS: usize = 0xc000;
@@ -29,6 +30,8 @@ pub const YES: u16 = 1;
 pub const UNKNOWN: u16 = 2;
 pub const MOVES: u16 = 4;
 pub const TERRAIN: u16 = 8;
+pub const CLIMB: u16 = 16;
+pub const HIDDEN: u16 = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -124,7 +127,7 @@ fn link_solid(f: [u32; 4]) -> u16 {
     } else if f[0] & PLAYER_BIT == 0 || f[2] & BODY_BIT == 0 {
         NO
     } else if f[2] & !CLIMB_ONLY == 0 {
-        UNKNOWN
+        if f[2] & CLIMB_BIT != 0 { UNKNOWN | CLIMB } else { UNKNOWN }
     } else {
         YES
     }
@@ -149,7 +152,7 @@ struct Put<'a> {
     b: &'a [u8],
     kinds: &'a Map<usize, &'a str>,
     solid: &'a [u16],
-    moves: u16,
+    marks: u16,
 }
 
 impl Put<'_> {
@@ -177,13 +180,13 @@ impl Put<'_> {
             for (t, k) in d.tris.iter().zip(&d.mats) {
                 let s: u16 = *self.solid.get(*k as usize).ok_or_else(|| Error::Msg(format!("a mesh uses material {k} of {}", self.solid.len())))?;
                 out.tris.push(self.place(t.map(|v| v.map(|x| x as f64)), m, at, flip));
-                out.flags.push(s | self.moves);
+                out.flags.push(s | self.marks);
             }
         } else if CONVEX.contains(&kind) {
             let s: u16 = self.solid.iter().copied().max().unwrap_or(NO);
             for t in shape::convex(self.b, o, kind, stretch(m))? {
                 out.tris.push(self.place(t, m, at, flip));
-                out.flags.push(s | self.moves);
+                out.flags.push(s | self.marks);
             }
         } else {
             out.undecoded.push(format!("shape kind {kind}"));
@@ -230,7 +233,9 @@ impl World<'_> {
         let moves: bool = excused || act.is_some_and(|a| self.actors.may_move(self.fs, &a.actor));
         let solid: Vec<u16> = t.solid(&rec)?;
         let before: usize = out.tris.len();
-        let put: Put = Put { b: t.b, kinds, solid: &solid, moves: if moves { MOVES } else { 0 } };
+        let hidden: bool = act.is_some_and(|a| self.actors.air_wall(self.fs, &a.actor));
+        let marks: u16 = if moves { MOVES } else { 0 } | if hidden { HIDDEN } else { 0 };
+        let put: Put = Put { b: t.b, kinds, solid: &solid, marks };
         put.shape(shape_at(t.b, e)?, &m, at, 0, out)?;
         if moved && out.tris.len() == before {
             return Err(Error::Msg(format!("{hash:#018x}: it is not where the map file puts it and no shape of it was read")));
@@ -287,7 +292,7 @@ mod tests {
     fn what_stops_link_is_told_by_the_filter() {
         assert_eq!(link_solid([0, 0, 0, 0]), YES);
         assert_eq!(link_solid([8, 0, 1, 0]), UNKNOWN);
-        assert_eq!(link_solid([8, 0, 0x21, 0]), UNKNOWN);
+        assert_eq!(link_solid([8, 0, 0x21, 0]), UNKNOWN | CLIMB);
         assert_eq!(link_solid([8, 0, 3, 0]), YES);
         assert_eq!(link_solid([8, 0, 2, 0]), NO);
         assert_eq!(link_solid([4, 0, 3, 0]), NO);

@@ -2,7 +2,8 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::byml::Node;
 use ootrr_core::error::Res;
-use ootrr_core::json::Json;
+use ootrr_core::json::{Json, parse};
+use ootrr_core::slice::data::VANILLA_JSON;
 
 use crate::diff::KINDS;
 use crate::library::Library;
@@ -20,6 +21,14 @@ fn map_of(rel: &str) -> &str {
     f.strip_suffix("_Static").or_else(|| f.strip_suffix("_Dynamic")).unwrap_or(f)
 }
 
+fn given() -> BM<String, String> {
+    let j: Json = parse(VANILLA_JSON).unwrap_or(Json::Null);
+    let Some(Json::Obj(o)) = j.get("locations") else {
+        return BM::new();
+    };
+    o.iter().filter_map(|(k, v)| Some((k.to_string(), v.as_str()?.to_string()))).collect()
+}
+
 pub fn all(n: &Names) -> Json {
     let mut found: BM<String, (BS<String>, BS<String>, BS<String>, BS<String>)> = BM::new();
     for e in n.entries.iter().filter(|e| !e.unmatched) {
@@ -31,6 +40,11 @@ pub fn all(n: &Names) -> Json {
     }
     for l in n.logic.names() {
         found.entry(l.clone()).or_default();
+    }
+    for (k, v) in given() {
+        if let Some(f) = found.get_mut(&k) {
+            f.2.insert(v);
+        }
     }
     let rows: Vec<Json> = found
         .iter()
@@ -119,6 +133,15 @@ mod tests {
         assert!(!chest.get("h").and_then(Json::as_arr).unwrap().is_empty());
         assert!(chest.get("maps").and_then(Json::as_arr).unwrap().iter().any(|m| m.as_str() == Some("KokiriForest_Child")));
         assert!(n.logic.names().all(|l| rows.iter().any(|r| r.get("n").and_then(Json::as_str) == Some(l))));
+    }
+
+    #[test]
+    fn a_song_and_a_gift_are_found_by_their_item() {
+        let j: Json = all(&Names::load().unwrap());
+        let rows: &[Json] = j.get("checks").and_then(Json::as_arr).unwrap();
+        for item in ["Song of Storms", "Zeldas Letter"] {
+            assert!(rows.iter().any(|r| r.get("more").and_then(Json::as_arr).unwrap().iter().any(|m| m.as_str() == Some(item))), "{item}");
+        }
     }
 
     #[test]

@@ -96,7 +96,7 @@ void main() {
   vec3 n = normalize(cross(dFdx(v), dFdy(v))); if (dot(n, v) > 0.0) n = -n;
   float lit = 0.45 + 0.55 * abs(dot(n, normalize(vec3(0.35, 0.8, 0.5))));
   float up = gl_FrontFacing ? n.y : -n.y;
-  int kind = s == 0 ? ${WALL_BIT.soft} : s == 2 ? ${WALL_BIT.unknown} : (fl & 32) != 0 ? ${WALL_BIT.hidden} : (fl & 16) != 0 ? ${WALL_BIT.climb} : (fl & 4) != 0 ? ${WALL_BIT.moves}
+  int kind = s == 0 ? ${WALL_BIT.soft} : (fl & 32) != 0 ? ${WALL_BIT.hidden} : (fl & 16) != 0 ? ${WALL_BIT.climb} : s == 2 ? ${WALL_BIT.unknown} : (fl & 4) != 0 ? ${WALL_BIT.moves}
     : up > 0.766 ? ${WALL_BIT.floor} : up > 0.3 ? ${WALL_BIT.steep} : up < -0.3 ? ${WALL_BIT.ceiling} : ${WALL_BIT.wall};
   if ((walls & kind) == 0 || (up < -0.3 && (walls & ${WALL_BIT.ceiling}) == 0)) discard;
   vec3 c = up > 0.766 ? ${vec(WALLS.floor[1])} : up > 0.3 ? ${vec(WALLS.steep[1])} : up < -0.3 ? ${vec(WALLS.ceiling[1])} : ${vec(WALLS.wall[1])};
@@ -367,7 +367,6 @@ function rebuild() {
     if (tags.some(t => isData(t) && S.on[t])) { rpos.push(...r.p); rcol.push(rc[0] * 255, rc[1] * 255, rc[2] * 255, 255); }
   });
   fillSet(pts, pos, col); fillSet(ring, rpos, rcol);
-  S.counts = n;
   for (const k of allKeys()) { const e = $("n_" + k); if (e) e.textContent = S.map ? n[k] + (absentOf(k) ? ` (+${absentOf(k)} not placed)` : "") : ""; }
   $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") : "";
   touch();
@@ -568,7 +567,7 @@ function click(x, y) {
 let drag = null;
 const C = $("gl"), at = e => { const b = C.getBoundingClientRect(); return [(e.clientX - b.left) * C.width / b.width, (e.clientY - b.top) * C.height / b.height]; };
 C.addEventListener("contextmenu", e => e.preventDefault());
-C.addEventListener("pointerdown", e => { C.focus(); try { C.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button !== 0 || e.shiftKey, b: e.button }; });
+C.addEventListener("pointerdown", e => { C.focus(); try { C.setPointerCapture(e.pointerId); } catch {} drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button !== 0 || e.shiftKey, b: e.button }; });
 C.addEventListener("pointermove", e => {
   if (!drag) { const i = pickActor(...at(e)); if (i !== S.hover) { S.hover = i; touch(); } return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.far += Math.abs(dx) + Math.abs(dy);

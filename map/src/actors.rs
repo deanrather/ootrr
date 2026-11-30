@@ -30,10 +30,50 @@ const PARTS: [&str; 18] = [
 ];
 const STARTS: [&str; 4] = ["Obj_Ice_", "Obj_LakeHrl_Ice_", "Obj_LonLon_Gate_", "Obj_Kokiri_Door_"];
 
+const NO_STOP_LAYERS: [&str; 4] = ["NoHit", "Water", "CharacterSight", "CustomReceiver"];
+const NO_STOP_HIT: [&str; 14] = [
+    "NoHit",
+    "FilterPlayer",
+    "HitOnlyCameraBody",
+    "HitOnlyCameraBodyAndSight",
+    "HitOnlyCameraAlphaCtrlCheck",
+    "HitOnlyCharacterSight",
+    "HitOnlySmallObject",
+    "HitOnlyObject",
+    "ObjectAndSmallObject",
+    "HitToWater",
+    "HitOnlyGround",
+    "HitOnlyGroundAndObject",
+    "HitOnlyGroundAndObjectAndWater",
+    "HitOnlyGroundAndObjectWithoutSmallObject",
+];
+const NO_STOP_SUB: [&str; 19] = [
+    "NoHit",
+    "HitOnlyAnimal",
+    "HitOnlyBeam",
+    "HitOnlyBomb",
+    "HitOnlyCucco",
+    "HitOnlyDodongo",
+    "HitOnlyDungeonBossGohma",
+    "HitOnlyElasticBody",
+    "HitOnlyEnemy",
+    "HitOnlyEnemyWithDedicatedAirWall",
+    "HitOnlyHookshot",
+    "HitOnlyHorse",
+    "HitOnlyHorseAndPoe",
+    "HitOnlyNavi",
+    "HitOnlyNpc",
+    "HitOnlyPlayerItem",
+    "HitOnlyPlayerRagdollBody",
+    "HitOnlyPoe",
+    "HitOnlyRollingRock",
+];
+
 #[derive(Clone, Default)]
 pub struct Actors {
     shared: Option<Vec<Entry>>,
     moves: Map<String, bool>,
+    walls: Map<String, bool>,
 }
 
 fn text<'a>(n: &'a Node, k: &str) -> Option<&'a str> {
@@ -47,6 +87,28 @@ fn named_mover(a: &str) -> bool {
 fn door_logic(r: &str) -> bool {
     let n: &str = r.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("");
     n.strip_prefix("ActorLogic").is_some_and(|x| x.contains("Door") || x.contains("Shutter") || x == "GanonCastleGate")
+}
+
+fn says_air_wall(s: &str) -> bool {
+    s.to_lowercase().replace("air_wall", "airwall").contains("airwall")
+}
+
+fn stops_link(body: &Node) -> bool {
+    let layer: bool = text(body, "LayerEntity").is_some_and(|l| !NO_STOP_LAYERS.contains(&l));
+    let hit: bool = text(body, "EnableLayerHitMask").is_none_or(|m| !NO_STOP_HIT.contains(&m));
+    layer && hit && text(body, "EnableSubLayerHitMask").is_none_or(|m| !NO_STOP_SUB.contains(&m))
+}
+
+fn preset_wall(shape: &Node) -> bool {
+    let Node::Map(m) = shape else {
+        return false;
+    };
+    m.iter()
+        .filter_map(|(_, v)| v.as_arr())
+        .flatten()
+        .filter_map(|s| s.get("MaterialPresets").and_then(Node::as_arr))
+        .flatten()
+        .any(|p| p.as_str().is_some_and(|p| p.contains("AirWall")))
 }
 
 impl Actors {
@@ -128,6 +190,53 @@ impl Actors {
         Ok(self.states_motion(fs, &pack, comp)? || self.door(fs, &pack, comp)?)
     }
 
+    fn wall_of(&mut self, fs: &mut Files, actor: &str) -> Res<bool> {
+        let pack: Vec<Entry> = sarc::parse(&fs.read_zs(&format!("Pack/Actor/{actor}.pack.zs"))?)?;
+        let top: Node = self.file(fs, &pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), 0)?;
+        let Some(comp) = top.get("Components") else {
+            return Ok(false);
+        };
+        let logic: &str = text(comp, "ActorLogicNodeRef").and_then(|l| l.rsplit('/').next()).unwrap_or("");
+        let named: bool = says_air_wall(actor) || says_air_wall(logic);
+        let Some(physics) = text(comp, "PhysicsRef") else {
+            return Ok(false);
+        };
+        let physics: Node = self.file(fs, &pack, physics, 0)?;
+        let Some(set) = text(&physics, "ControllerSetPath") else {
+            return Ok(false);
+        };
+        let set: Node = self.file(fs, &pack, set, 0)?;
+        let of = |k: &str| set.get(k).and_then(Node::as_arr).unwrap_or(&[]);
+        let mut any: bool = false;
+        for e in of("RigidBodyEntityNamePathAry") {
+            let body: Node = self.file(fs, &pack, text(e, "FilePath").ok_or(Error::Format("a body has no file"))?, 0)?;
+            if !stops_link(&body) {
+                continue;
+            }
+            let mut wall: bool = named || text(&body, "SubLayerEntity") == Some("AirWall");
+            for s in of("ShapeNamePathAry") {
+                let mine: bool = text(s, "Name").is_some_and(|n| text(&body, "ShapeName") == Some(n) || text(e, "Name") == Some(n));
+                if let Some(p) = text(s, "FilePath").filter(|_| mine && !wall) {
+                    wall = preset_wall(&self.file(fs, &pack, p, 0)?);
+                }
+            }
+            if !wall {
+                return Ok(false);
+            }
+            any = true;
+        }
+        Ok(any)
+    }
+
+    pub fn air_wall(&mut self, fs: &mut Files, actor: &str) -> bool {
+        if let Some(w) = self.walls.get(actor) {
+            return *w;
+        }
+        let w: bool = self.wall_of(fs, actor).unwrap_or_else(|_| says_air_wall(actor));
+        self.walls.insert(actor.to_string(), w);
+        w
+    }
+
     pub fn may_move(&mut self, fs: &mut Files, actor: &str) -> bool {
         if let Some(m) = self.moves.get(actor) {
             return *m;
@@ -152,6 +261,18 @@ mod tests {
         for n in ["Land_DeathMtTrail_Base_A_13", "Land_Deku_Ground_A_06", "Land_IvyClimbableAirWall_A_01"] {
             assert!(!a.judge(&mut fs, n).unwrap(), "{n}");
         }
+    }
+
+    #[test]
+    fn an_invisible_wall_is_told_from_scenery() {
+        assert!(says_air_wall("FldObj_AirWall_A") && says_air_wall("X_Air_Wall") && !says_air_wall("Obj_Wall_A"));
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut fs: Files = Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut a: Actors = Actors::default();
+        assert!(a.wall_of(&mut fs, "Land_IvyClimbableAirWall_A_01").unwrap());
+        assert!(!a.wall_of(&mut fs, "Land_Deku_Ground_A_06").unwrap());
     }
 
     #[test]

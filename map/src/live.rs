@@ -17,8 +17,10 @@ use ootrr_web::tracker::state::{S, Track};
 use ootrr_web::tracker::targets::{self, Target};
 use ootrr_web::watch::{self, Out, Watcher};
 
-use crate::seeds::{Chosen, of_text};
+use crate::seeds::{Chosen, of_text, text_of};
 
+const UP: usize = 4;
+const SAVES: [&str; 3] = ["user", "save", "LongshotLauncher-data"];
 const LOOK: Duration = Duration::from_secs(5);
 const DEPTH: usize = 5;
 const MAX_DIRS: usize = 4000;
@@ -54,6 +56,31 @@ fn nums(v: Option<[f32; 3]>) -> Json {
 
 fn secs(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn mods_dirs(exe: &P) -> Vec<PB> {
+    exe.ancestors().skip(1).take(UP).map(|d| d.join("mods")).filter(|d| d.is_dir()).collect()
+}
+
+fn save_dirs(exe: &P, data: Option<&P>, home: Option<&P>) -> Vec<PB> {
+    let mut out: Vec<PB> = exe.ancestors().skip(1).take(UP).flat_map(|d| SAVES.map(|s| d.join(s))).collect();
+    out.extend(data.map(|d| d.join("Longshot").join("save")));
+    out.extend(home.map(|h| h.join("Games").join("Longshot").join("user").join("save")));
+    out
+}
+
+fn saves_of(exe: &P) -> Option<PB> {
+    let at = |k: &str| std::env::var_os(k).map(PB::from);
+    let (data, home): (Option<PB>, Option<PB>) = (at("APPDATA"), at("USERPROFILE"));
+    save_dirs(exe, data.as_deref(), home.as_deref()).iter().find_map(|d| watch::resolve(d).ok())
+}
+
+fn newest_of(mods: &[PB]) -> Option<Found> {
+    mods.iter().filter_map(|m| newest_seed(m)).max_by(|a, b| (a.time, &a.at).cmp(&(b.time, &b.at)))
+}
+
+fn seed_text(f: &Found) -> Option<String> {
+    text_of(&fs::read(&f.at).ok()?).ok()
 }
 
 fn newest_seed(mods: &P) -> Option<Found> {
@@ -100,15 +127,17 @@ impl Live {
             return;
         }
         self.looked = Some(now);
-        let home: Option<PB> = exe.as_deref().and_then(P::parent).map(P::to_path_buf);
         if moved {
             self.exe = exe;
-            self.watch = home.as_deref().and_then(|h| watch::resolve(h).ok()).map(|r| Watcher::new(r, None));
+            self.watch = None;
             self.save = None;
         }
-        let found: Option<Found> = home.and_then(|h| newest_seed(&h.join("mods")));
+        if self.watch.is_none() {
+            self.watch = self.exe.as_deref().and_then(saves_of).map(|r| Watcher::new(r, None));
+        }
+        let found: Option<Found> = self.exe.as_deref().and_then(|e| newest_of(&mods_dirs(e)));
         if found != self.seed {
-            self.chosen = found.as_ref().and_then(|f| fs::read_to_string(&f.at).ok()).and_then(|t| of_text(&t).ok());
+            self.chosen = found.as_ref().and_then(seed_text).and_then(|t| of_text(&t).ok());
             self.seed = found;
             let ts: &[Target] = targets::all().unwrap_or(&[]);
             let over: Vec<Option<Rule>> = self.chosen.as_ref().map(|c| seed::rules(ts, &c.items, &self.table)).unwrap_or_default();
@@ -166,7 +195,7 @@ impl Live {
     }
 
     pub fn seed(&self) -> Json {
-        let text: Option<String> = self.seed.as_ref().and_then(|f| fs::read_to_string(&f.at).ok());
+        let text: Option<String> = self.seed.as_ref().and_then(seed_text);
         match (&self.chosen, text) {
             (Some(c), Some(t)) if !c.race => Json::obj().with("sig", self.seed_sig()).with("seed_text", t.into()),
             (Some(c), _) => Json::obj().with("sig", self.seed_sig()).with("settings_string", c.settings.encode().map(Json::from).unwrap_or(Json::Null)).with("race", true.into()),
@@ -198,6 +227,20 @@ mod tests {
         }
         assert_eq!(newest_seed(&d).unwrap().at, d.join("B").join("Seed.apootrr"));
         assert_eq!(newest_seed(&d.join("none")), None);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn saves_and_mods_are_looked_for_beside_the_game_first() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-near-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("game").join("mods")).unwrap();
+        fs::create_dir_all(d.join("game").join("bin")).unwrap();
+        let exe: PB = d.join("game").join("bin").join("longshot.exe");
+        assert!(mods_dirs(&exe).contains(&d.join("game").join("mods")));
+        let s: Vec<PB> = save_dirs(&exe, Some(&d.join("data")), None);
+        assert_eq!(s[0], d.join("game").join("bin").join("user"));
+        assert_eq!(s.last(), Some(&d.join("data").join("Longshot").join("save")));
         fs::remove_dir_all(&d).unwrap();
     }
 
