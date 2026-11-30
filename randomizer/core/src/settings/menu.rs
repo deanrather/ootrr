@@ -467,12 +467,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
                     Entry::View(&GERUDO_KEYS),
-                    gray_pick(
-                        "Shuffle Boss Souls",
-                        &["Off", "On"],
-                        0,
-                        "Shuffles 8 boss souls (one for each blue warp dungeon). A boss will not appear until you collect its respective soul.",
-                    ),
+                    Entry::Plain(crate::boss_souls::SETTING),
                 ],
             ),
             port(
