@@ -11,6 +11,7 @@ use crate::mat::V3;
 use crate::opts::Opts;
 use crate::rules::slope_of;
 use crate::solid::{Hit, stops};
+use crate::spots::LEFT_OUT;
 use crate::target::{self, Target, checks, vec};
 
 const ROWS: usize = 100;
@@ -114,6 +115,7 @@ pub fn floor(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let p: V3 = o.at()?;
     let reach: f64 = o.reach.unwrap_or(REACH);
     let mut land: Land = Land::of(&mut s.lib, &map)?;
+    land.solid.open = o.open;
     land.near(&mut s.lib, p[0], p[2]);
     let rows: Vec<Json> = land
         .solid
@@ -142,7 +144,8 @@ pub fn floor(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     if let Some(why) = land.solid.gap(p[0], p[2], 0.0) {
         out.put("why", why.into());
     }
-    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str))), found)
+    let left: Option<&str> = o.open.then_some(LEFT_OUT);
+    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str).chain(left))), found)
 }
 
 pub fn round(x: f64) -> f64 {

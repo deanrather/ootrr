@@ -32,7 +32,7 @@ const WALL_PASSED: [&str; 11] = [
     "link: other actors",
 ];
 const MOVING_WALL: &str = "wall: stops Link and is seen";
-const LEFT_OUT: &str = "doors, boulders and moving or switched collision were left out (--open), so nothing was checked against them";
+pub const LEFT_OUT: &str = "doors, boulders and moving or switched collision were left out (--open), so nothing was checked against them";
 const NOT_CHECKED: [&str; 8] = [
     "walked in the game",
     "water: a floor below a map's water passes",
@@ -779,6 +779,7 @@ mod tests {
             "spot" => spot,
             "near" => near,
             "judge" => all,
+            "floor" => crate::ask::floor,
             _ => tour,
         };
         let j: Json = run(&mut s, &o).unwrap_or_else(|n| panic!("{line}: {}", n.msg)).json;
@@ -894,6 +895,25 @@ mod tests {
     }
 
     #[test]
+    fn floor_with_open_leaves_out_what_moves_or_is_switched() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let rows = |j: &Json| {
+            let all: &[Json] = j.get("floors").and_then(Json::as_arr).unwrap();
+            let moving = |f: &&Json| f.get("is").and_then(Json::as_arr).unwrap().iter().any(|x| x.as_str() == Some("moves or is switched"));
+            (all.iter().filter(moving).count(), all.len())
+        };
+        let line: &str = "floor SpiritTemple 7.344 159.418 -46.295 --reach 20";
+        let (_, _, whole): (Shelf, Opts, Json) = ask(line);
+        let (_, _, open): (Shelf, Opts, Json) = ask(&format!("{line} --open"));
+        let ((moving, all), (left, kept)): ((usize, usize), (usize, usize)) = (rows(&whole), rows(&open));
+        println!("{line}: {all} rows, {moving} of them moving, {kept} with --open");
+        assert!(moving > 0);
+        assert_eq!((left, kept), (0, all - moving));
+    }
+
+    #[test]
     fn open_says_in_every_answer_that_what_it_left_out_was_not_checked() {
         if std::env::var(crate::opts::ENV).is_err() {
             return;
@@ -905,6 +925,7 @@ mod tests {
             "wall KokiriForest_Child --count 1 --seed 1",
             "spot KokiriForest_Child 0 0 0",
             "judge KokiriForest_Child",
+            "floor KokiriForest_Child 0 0 0",
         ] {
             for open in [false, true] {
                 let asked: String = format!("{line}{}", if open { " --open" } else { "" });
