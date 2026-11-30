@@ -1,0 +1,200 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+use std::fs;
+use std::path::{Path as P, PathBuf as PB};
+
+use ootrr_core::error::{Error, Res};
+use ootrr_core::json::Json;
+use ootrr_core::logic_items::ItemId;
+use ootrr_core::race::{self, RaceFile};
+use ootrr_core::search::{Search, explore};
+use ootrr_core::settings::presets::{self, Preset};
+use ootrr_core::settings::seed::SeedFile;
+use ootrr_core::settings::{Loaded, Settings};
+use ootrr_core::slice::data::{Data, SEP};
+use ootrr_core::slice::generate::{Prep, prepare};
+use ootrr_core::spoiler::{shown, unshown};
+use ootrr_core::world::{LocId, Placement};
+
+pub const SEED: &str = "Seed.ootrr";
+const ANY: &str = "map viewer";
+
+pub struct Chosen {
+    pub settings: Settings,
+    pub seed: Option<String>,
+    pub items: BM<String, String>,
+    pub race: bool,
+    pub warnings: Vec<String>,
+}
+
+fn plain(n: &str) -> &str {
+    n.split(SEP).next().unwrap_or(n)
+}
+
+pub fn of_text(text: &str) -> Res<Chosen> {
+    if race::is_race_text(text) {
+        let rf: RaceFile = RaceFile::parse(text)?;
+        let l: Loaded = Settings::decode(&rf.settings_string)?;
+        return Ok(Chosen { settings: l.settings, seed: Some(rf.seed), items: BM::new(), race: true, warnings: l.warnings });
+    }
+    let sf: SeedFile = SeedFile::parse(text)?;
+    let l: Loaded = sf.settings()?;
+    let hidden: bool = race::is_race(&sf);
+    let items: BM<String, String> = if hidden { BM::new() } else { sf.placements };
+    Ok(Chosen { settings: l.settings, seed: Some(sf.seed), items, race: hidden, warnings: l.warnings })
+}
+
+pub fn chosen(j: &Json) -> Res<Chosen> {
+    let text = |k: &str| j.get(k).and_then(Json::as_str).filter(|s| !s.trim().is_empty());
+    if let Some(t) = text("seed_text") {
+        return of_text(t);
+    }
+    if let Some(t) = text("settings_string") {
+        let l: Loaded = Settings::decode(t.trim())?;
+        return Ok(Chosen { settings: l.settings, seed: None, items: BM::new(), race: false, warnings: l.warnings });
+    }
+    let base: Settings = Settings::default();
+    let settings: Settings = match text("preset") {
+        Some(id) => {
+            let all: Vec<Preset> = presets::builtin()?;
+            all.iter().find(|p| p.id == id).ok_or_else(|| Error::Msg(format!("no preset {id}")))?.apply(&base)?
+        }
+        None => base,
+    };
+    Ok(Chosen { settings, seed: None, items: BM::new(), race: false, warnings: Vec::new() })
+}
+
+pub fn presets_json() -> Res<Json> {
+    Ok(Json::Arr(presets::builtin()?.iter().map(|p| Json::obj().with("id", p.id.as_str().into()).with("name", p.name.as_str().into()).with("tip", p.tip.as_str().into())).collect()))
+}
+
+pub fn of_folder(romfs: &P) -> Option<String> {
+    let top: &P = romfs.parent()?;
+    let at: PB = top.join(SEED);
+    if let Ok(t) = fs::read_to_string(&at) {
+        return Some(t);
+    }
+    let mut found: Vec<PB> = fs::read_dir(top).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ootrr"))).collect();
+    found.sort();
+    fs::read_to_string(found.first()?).ok()
+}
+
+impl Chosen {
+    fn prep(&self, d: &Data) -> Res<Prep> {
+        prepare(d, &self.settings, self.seed.as_deref().unwrap_or(ANY), &[])
+    }
+
+    pub fn json(&self, d: &Data) -> Res<Json> {
+        let p: Prep = self.prep(d)?;
+        let free: BS<&str> = p.pk.free.iter().map(|l| plain(&p.w.locs[*l].name)).collect();
+        let mut items: Json = Json::obj();
+        for (k, v) in &self.items {
+            items.put(plain(k), shown(v).into());
+        }
+        let mut pool: BM<&str, u32> = BM::new();
+        for i in p.pk.free.iter().filter_map(|l| p.base.get(*l)) {
+            *pool.entry(shown(&p.w.items.names[i])).or_default() += 1;
+        }
+        let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
+        Ok(Json::obj()
+            .with("settings_string", self.settings.encode()?.into())
+            .with("seed", self.seed.as_deref().map(Json::from).unwrap_or(Json::Null))
+            .with("race", self.race.into())
+            .with("checks", Json::strs(free))
+            .with("items", items)
+            .with("pool", Json::Arr(pool))
+            .with("warnings", Json::strs(self.warnings.iter().map(String::as_str))))
+    }
+
+    pub fn reach(&self, d: &Data, names: &[&str], found: &[&str]) -> Res<Json> {
+        let p: Prep = self.prep(d)?;
+        let mut place: Placement = Placement { item: p.base.item.clone() };
+        let mut have: Vec<ItemId> = Vec::new();
+        for n in names {
+            let i: ItemId = p.w.item(unshown(n)).or_else(|| p.w.item(n)).ok_or_else(|| Error::Msg(format!("no item {n}")))?;
+            have.push(i);
+        }
+        if self.race && !found.is_empty() {
+            return Err(Error::Msg("a race seed's items are not shown, so what was found can't be counted: choose the items instead".to_string()));
+        }
+        let found: BS<&str> = found.iter().copied().collect();
+        for l in &p.pk.free {
+            let n: &str = plain(&p.w.locs[*l].name);
+            if found.contains(n) {
+                let placed: Option<ItemId> = self.items.get(n).and_then(|i| p.w.item(i));
+                have.extend(placed.or_else(|| p.base.get(*l).filter(|_| self.items.is_empty())));
+            }
+            place.item[*l] = None;
+        }
+        let s: Search = explore(&p.w, &place, &have);
+        let mut can: BS<&str> = BS::new();
+        let mut not: BS<&str> = BS::new();
+        for l in 0..p.w.locs.len() {
+            let l: LocId = l;
+            if p.w.locs[l].event.is_some() {
+                continue;
+            }
+            let n: &str = plain(&p.w.locs[l].name);
+            if s.loc_access(l) {
+                can.insert(n);
+            } else {
+                not.insert(n);
+            }
+        }
+        not.retain(|n| !can.contains(n));
+        Ok(Json::obj().with("reached", Json::strs(can)).with("not", Json::Int(not.len() as i64)).with("items", Json::Int(have.len() as i64)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ootrr_core::json::parse;
+
+    fn pick(t: &str) -> Chosen {
+        chosen(&parse(t).unwrap()).unwrap()
+    }
+
+    fn names(j: &Json, k: &str) -> Vec<String> {
+        j.get(k).and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn settings_decide_what_is_a_check() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_skulltulas", ootrr_core::settings::Value::s("matched")).unwrap();
+        let on: Chosen = pick(&format!("{{\"settings_string\":\"{}\"}}", s.finish().unwrap().encode().unwrap()));
+        let off: Vec<String> = names(&pick("{}").json(&d).unwrap(), "checks");
+        let on: Vec<String> = names(&on.json(&d).unwrap(), "checks");
+        let gold = |v: &[String]| v.iter().filter(|n| n.contains(" GS ")).count();
+        assert_eq!(gold(&off), 0);
+        assert!(gold(&on) > 50, "{}", gold(&on));
+    }
+
+    #[test]
+    fn items_open_checks() {
+        let d: Data = Data::load().unwrap();
+        let c: Chosen = pick("{}");
+        let none: Vec<String> = names(&c.reach(&d, &[], &[]).unwrap(), "reached");
+        let pool: Json = c.json(&d).unwrap();
+        let all: Vec<String> = pool.get("pool").and_then(Json::as_arr).unwrap().iter().flat_map(|p| vec![p.as_arr().unwrap()[0].as_str().unwrap().to_string(); p.as_arr().unwrap()[1].as_i64().unwrap() as usize]).collect();
+        let all: Vec<&str> = all.iter().map(String::as_str).collect();
+        let every: Vec<String> = names(&c.reach(&d, &all, &[]).unwrap(), "reached");
+        assert!(!none.is_empty());
+        assert!(none.len() + 100 < every.len());
+        assert!(none.iter().all(|n| every.contains(n)));
+        assert!(c.reach(&d, &["no such item"], &[]).is_err());
+    }
+
+    #[test]
+    fn a_seed_s_items_are_told_and_a_race_s_are_not() {
+        let d: Data = Data::load().unwrap();
+        let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, BM::from([("KF Midos Top Left Chest".to_string(), "Progressive Bow".to_string())])).unwrap();
+        let c: Chosen = of_text(&sf.to_text()).unwrap();
+        assert_eq!(c.json(&d).unwrap().get("items").unwrap().get("KF Midos Top Left Chest").and_then(Json::as_str), Some(shown("Progressive Bow")));
+        sf.seed = race::rolled("s");
+        let c: Chosen = of_text(&sf.to_text()).unwrap();
+        assert!(c.race && c.items.is_empty());
+        assert!(c.reach(&d, &[], &["KF Midos Top Left Chest"]).is_err());
+    }
+}

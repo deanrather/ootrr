@@ -1,0 +1,137 @@
+"use strict";
+const P = { checks: [], byName: new Map(), seed: null, body: { preset: "" }, reached: null, held: new Map() };
+const button = (text, run) => { const b = el("button", { textContent: text }); b.addEventListener("click", () => { b.blur(); run(b); }); return b; };
+const para = (text, className = "") => el("div", { textContent: text, className });
+
+function showGame(info) {
+  const box = $("game");
+  if (HOSTED) { hostedGame(box, info); return; }
+  const path = el("input", { type: "text", placeholder: "game folder, .nup or .nx", value: localStorage.getItem("game") || "" });
+  const update = el("input", { type: "text", placeholder: "v1.1.1 update, if it's apart", value: localStorage.getItem("update") || "" });
+  const mods = el("input", { type: "text", placeholder: "mod folders, with ; between them", value: localStorage.getItem("mods") || "" });
+  const why = para(info.why || "", "warn");
+  const go = async () => {
+    why.textContent = "opening...";
+    try {
+      await openGame(path.value.trim(), update.value.trim(), mods.value.split(";").map(m => m.trim()).filter(Boolean));
+      localStorage.setItem("game", path.value.trim()); localStorage.setItem("update", update.value.trim()); localStorage.setItem("mods", mods.value.trim());
+      why.textContent = ""; await begin();
+    } catch (e) { why.textContent = e.message; }
+  };
+  const pick = (input, title, file, more) => button(file ? "File..." : "Folder...", async () => {
+    try { const p = await pickPath("", title, file); if (p) input.value = more && input.value ? `${input.value};${p}` : p; } catch (e) { why.textContent = e.message; }
+  });
+  box.replaceChildren(para(info.open ? `Open: ${info.game}` : "Choose the extracted game, or a .nup or .nx package.", "soft"), path,
+    el("div", { className: "row" }, pick(path, "Choose the game folder", false), pick(path, "Choose the game package", true)), update, mods,
+    el("div", { className: "row" }, pick(mods, "Choose a mod folder", false, true), button("Open", go)), why);
+}
+
+const mapsOf = c => c.maps.filter(m => S.maps.some(x => x.name === m));
+function showFound() {
+  const q = $("checkq").value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) { $("found").replaceChildren(); return; }
+  const hit = P.checks.filter(c => c.h.includes(q) || words.every(w => (c.n + " " + c.area + " " + c.more.join(" ") + " " + placedItem(c.n)).toLowerCase().includes(w)));
+  $("found").replaceChildren(...hit.slice(0, 60).map(c => {
+    const d = el("div", {}, el("span", { textContent: c.n }), para([c.area, placedItem(c.n)].filter(Boolean).join(", "), "soft"));
+    d.addEventListener("click", () => openCheck(c.n)); return d;
+  }), para(hit.length > 60 ? `and ${hit.length - 60} more` : hit.length ? "" : "no check has that name, hash or item", "soft"));
+}
+async function openCheck(name) {
+  const c = P.byName.get(name);
+  if (!c) { fail(`No check is called ${name}.`); return; }
+  S.check = name;
+  const maps = mapsOf(c), now = S.map && S.map.name;
+  if (maps.length && !maps.includes(now)) await openMap(maps[0]);
+  if (S.check !== name) return;
+  const i = S.rows.findIndex(r => c.h.includes(r.h) && r.h);
+  if (i >= 0) { setMode("orbit"); S.t = S.rows[i].p.slice(); S.d = Math.min(S.d, 25); select(i); changed(); return; }
+  let j;
+  try { j = await get("/api/check?name=" + encodeURIComponent(name)); } catch (e) { fail(e.message); return; }
+  const needs = el("div", { id: "needs" }, ...(j.l.length ? j.l.map((p, k) => pathBox(p, k, j.l.length)) : [para("No logic for this location.", "odd")]));
+  const gone = button("Close", () => { $("card").style.display = "none"; S.check = ""; changed(); });
+  $("card").replaceChildren(el("b", { textContent: name }), el("div", { className: "row" }, ...copies(name, c.h[0]), gone),
+    para(`No actor of it is on ${maps.length ? "this map" : "any map"}, so it has no pin.`, "soft"), ...stateLines([name]), needs);
+  $("card").style.display = "block"; changed();
+}
+function copies(name, hash, place) {
+  const out = [];
+  if (name) { const b = el("button", { textContent: "Copy name" }); b.addEventListener("click", () => copy(name, b)); out.push(b); }
+  if (hash) {
+    const b = el("button", { textContent: "Copy hash" }); b.addEventListener("click", () => copy(hash, b)); out.push(b);
+  }
+  if (hash && place && S.map) {
+    const m = S.map.body || S.map.name, hex = "0x" + BigInt(hash).toString(16).padStart(16, "0");
+    const url = `https://objmap-oot.zeldamods.org/#/map/${S.map.area}/${m}/z7,${place[0].toFixed(1)},${place[2].toFixed(1)}?id=${S.map.area},${m},${hex}`;
+    const o = el("button", { textContent: "Copy objmap link" }); o.addEventListener("click", () => copy(url, o)); out.push(o);
+  }
+  return out;
+}
+const placedItem = n => P.seed && P.seed.items[n] || "";
+function stateLines(names) {
+  const out = [];
+  for (const n of names) {
+    if (P.seed) out.push(para(P.seedChecks.has(n) ? `A check with these settings${placedItem(n) ? `. It holds ${placedItem(n)}` : ""}` : "Not a check with these settings"));
+    if (P.seed && P.seed.race) out.push(para("A race seed: its items aren't shown", "soft"));
+    if (P.reached) out.push(para(P.reached.has(n) ? "Can be reached with the chosen items" : "Can't be reached with the chosen items"));
+    if (S.foundChecks && S.foundChecks.has(n)) out.push(para("Collected in the running game"));
+  }
+  return out;
+}
+
+async function useSeed(body) {
+  const j = await post("/api/settings", body);
+  P.body = body; P.seed = j; P.seedChecks = new Set(j.checks); P.reached = null;
+  for (const n of [...P.held.keys()]) if (!j.pool.some(p => p[0] === n)) P.held.delete(n);
+  showSeed(); showFound(); rebuild(); if (S.sel >= 0) select(S.sel);
+}
+async function reach(body) {
+  const j = await post("/api/reach", { ...P.body, ...body });
+  P.reached = new Set(j.reached); P.reachItems = j.items;
+  showSeed(); rebuild(); if (S.sel >= 0) select(S.sel);
+}
+async function showSeed() {
+  if (!P.presets) { try { P.presets = await get("/api/presets"); } catch (e) { P.presets = []; fail(e.message); } }
+  const why = para("", "warn"), guard = f => async () => { why.textContent = ""; try { await f(); } catch (e) { why.textContent = e.message; } };
+  const sel = el("select", {}, el("option", { value: "", textContent: "Default settings" }), ...P.presets.map(p => el("option", { value: p.id, textContent: p.name, title: p.tip })));
+  sel.value = P.body.preset || "";
+  sel.addEventListener("change", guard(() => useSeed({ preset: sel.value })));
+  const text = el("textarea", { rows: 2, placeholder: "settings string" });
+  if (P.seed) text.value = P.seed.settings_string;
+  const file = el("input", { type: "file", accept: ".ootrr,.json" }); file.style.display = "none";
+  file.addEventListener("change", guard(async () => { if (file.files[0]) await useSeed({ seed_text: await file.files[0].text() }); }));
+  const s = P.seed, out = [para("The map shows what is a check with these settings.", "soft"), sel, text,
+    el("div", { className: "row" }, button("Use this string", guard(() => useSeed({ settings_string: text.value }))), button("Seed file...", () => file.click()),
+      ...S.mods.map((m, i) => button(`Seed of ${m.name}`, guard(async () => { const t = await readModSeed(i); if (!t) throw new Error(`${m.name} holds no seed file`); await useSeed({ seed_text: t }); })))), file];
+  if (s) out.push(para(`${s.checks.length} checks${s.seed ? `, seed ${s.seed}` : ""}${s.race ? ", a race seed: its items aren't shown" : ""}`), ...s.warnings.map(w => para(w, "warn")));
+  if (s) {
+    const list = el("div", { id: "reachlist" }, ...s.pool.map(([n, most]) => {
+      const i = el("input", { type: "number", min: 0, max: most, value: P.held.get(n) || 0 }); i.style.width = "48px";
+      i.addEventListener("change", () => { const v = Math.max(0, Math.min(most, +i.value || 0)); if (v) P.held.set(n, v); else P.held.delete(n); });
+      return el("label", {}, i, el("span", { textContent: `${n} (of ${most})` }));
+    }));
+    const items = () => [...P.held].flatMap(([n, k]) => Array(k).fill(n));
+    out.push(el("details", { open: P.reachOpen || false, ontoggle: e => { P.reachOpen = e.target.open; } }, el("summary", { textContent: "What can be reached" }), list, el("div", { className: "row" },
+      button("With these items", guard(() => reach({ items: items() }))), button("All items", () => { for (const [n, k] of s.pool) P.held.set(n, k); showSeed(); }), button("None", () => { P.held.clear(); P.reached = null; showSeed(); rebuild(); }),
+      ...(S.foundChecks ? [button("With the running game's", guard(() => reach({ found: [...S.foundChecks] })))] : [])),
+      para(P.reached ? `${[...P.reached].filter(n => P.seedChecks.has(n)).length} of ${s.checks.length} checks can be reached with ${P.reachItems} items` : "Choose items, then press a button.", "soft")));
+  }
+  out.push(why);
+  $("seed").replaceChildren(...out);
+}
+
+async function showMismatch() {
+  const box = $("sheet"); box.style.display = "block"; box.replaceChildren(para("reading every map..."));
+  const close = button("Close", () => { box.style.display = "none"; });
+  let j;
+  try { j = await get("/api/mismatch"); } catch (e) { box.replaceChildren(close, para(e.message, "warn")); return; }
+  const go = (text, run) => { const a = el("a", { textContent: text }); a.addEventListener("click", () => { box.style.display = "none"; run(); }); return el("div", {}, a); };
+  const part = (title, p, row) => el("details", {}, el("summary", { textContent: `${title} (${p.total})` }), ...p.rows.map(row), ...(p.total > p.rows.length ? [para(`and ${p.total - p.rows.length} more`, "soft")] : []));
+  const at = r => async () => { await openMap(r.map); const i = S.rows.findIndex(x => x.h === r.h); if (i >= 0) { S.t = S.rows[i].p.slice(); select(i); changed(); } };
+  box.replaceChildren(close, part("Checks with no logic", j.no_logic, r => go(`${r.n} [${r.k}, ${r.f}]`, () => openCheck(r.n))),
+    part("Data rows with no actor on any map", j.no_actor, r => go(`${r.n} [${r.k}, ${r.f}] ${r.h.join(", ")}`, () => openCheck(r.n))),
+    part("Actors of a kind that checks use, which no check uses", j.no_check, r => go(`${r.a} ${r.h} on ${r.map}`, at(r))),
+    part("Actors that two data rows name differently", j.two_names, r => go(`${r.names.join(" / ")}: ${r.a} ${r.h} on ${r.map}`, at(r))),
+    ...j.unread.map(t => para(`Not read: ${t}`, "warn")));
+}
+$("checkq").addEventListener("input", showFound);
+$("mismatch").addEventListener("click", showMismatch);

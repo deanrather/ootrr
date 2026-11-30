@@ -1,0 +1,210 @@
+use std::fs;
+use std::path::{Path as P, PathBuf as PB};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use ootrr_core::error::Res;
+use ootrr_core::items::load;
+use ootrr_core::items::model::Table;
+use ootrr_core::json::Json;
+use ootrr_mem::place::Place;
+use ootrr_mem::reader::Reader;
+use ootrr_web::live::peek_of;
+use ootrr_web::tracker::grid;
+use ootrr_web::tracker::peek::Peek;
+use ootrr_web::tracker::rules::Rule;
+use ootrr_web::tracker::seed;
+use ootrr_web::tracker::state::{S, Track};
+use ootrr_web::tracker::targets::{self, Target};
+use ootrr_web::watch::{self, Out, Watcher};
+
+use crate::seeds::{Chosen, of_text};
+
+const LOOK: Duration = Duration::from_secs(5);
+const DEPTH: usize = 5;
+const MAX_DIRS: usize = 4000;
+const SKIP: [&str; 2] = ["romfs", "exefs"];
+const ENDS: [&str; 2] = ["ootrr", "apootrr"];
+
+#[derive(Clone, Debug, PartialEq)]
+struct Found {
+    at: PB,
+    time: u64,
+    size: u64,
+}
+
+pub struct Live {
+    reader: Reader,
+    looked: Option<Instant>,
+    exe: Option<PB>,
+    seed: Option<Found>,
+    chosen: Option<Chosen>,
+    watch: Option<Watcher>,
+    save: Option<(String, u64, Peek)>,
+    track: Track,
+    table: Table,
+    polls: u64,
+}
+
+fn nums(v: Option<[f32; 3]>) -> Json {
+    match v {
+        Some(v) => Json::Arr(v.iter().map(|x| Json::Num(*x as f64)).collect()),
+        None => Json::Null,
+    }
+}
+
+fn secs(t: SystemTime) -> u64 {
+    t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn newest_seed(mods: &P) -> Option<Found> {
+    let mut todo: Vec<(PB, usize)> = vec![(mods.to_path_buf(), 0)];
+    let mut best: Option<Found> = None;
+    let mut seen: usize = 0;
+    while let Some((d, depth)) = todo.pop() {
+        seen += 1;
+        if seen > MAX_DIRS {
+            break;
+        }
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p: PB = e.path();
+            if p.is_dir() {
+                let name: String = e.file_name().to_string_lossy().to_lowercase();
+                if depth < DEPTH && !SKIP.contains(&name.as_str()) {
+                    todo.push((p, depth + 1));
+                }
+                continue;
+            }
+            let Ok(m) = e.metadata() else {
+                continue;
+            };
+            if p.extension().and_then(|x| x.to_str()).is_some_and(|x| ENDS.iter().any(|n| x.eq_ignore_ascii_case(n))) {
+                let f: Found = Found { at: p, time: m.modified().map(secs).unwrap_or(0), size: m.len() };
+                if best.as_ref().is_none_or(|b| (f.time, &f.at) > (b.time, &b.at)) {
+                    best = Some(f);
+                }
+            }
+        }
+    }
+    best
+}
+
+impl Live {
+    pub fn new() -> Res<Live> {
+        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0 })
+    }
+
+    fn look(&mut self, now: Instant) {
+        let exe: Option<PB> = self.reader.exe();
+        let moved: bool = exe != self.exe;
+        if !moved && self.looked.is_some_and(|t| now.saturating_duration_since(t) < LOOK) {
+            return;
+        }
+        self.looked = Some(now);
+        let home: Option<PB> = exe.as_deref().and_then(P::parent).map(P::to_path_buf);
+        if moved {
+            self.exe = exe;
+            self.watch = home.as_deref().and_then(|h| watch::resolve(h).ok()).map(|r| Watcher::new(r, None));
+            self.save = None;
+        }
+        let found: Option<Found> = home.and_then(|h| newest_seed(&h.join("mods")));
+        if found != self.seed {
+            self.chosen = found.as_ref().and_then(|f| fs::read_to_string(&f.at).ok()).and_then(|t| of_text(&t).ok());
+            self.seed = found;
+            let ts: &[Target] = targets::all().unwrap_or(&[]);
+            let over: Vec<Option<Rule>> = self.chosen.as_ref().map(|c| seed::rules(ts, &c.items, &self.table)).unwrap_or_default();
+            self.track = Track::new(ts);
+            self.track.rewire(ts, &over);
+        }
+    }
+
+    fn saves(&mut self, now: Instant) {
+        if let Some(Out::Read { slot, peek, at }) = self.watch.as_mut().and_then(|w| w.tick(now)) {
+            self.save = Some((slot, at.map(secs).unwrap_or(0), *peek));
+        }
+    }
+
+    fn found(&mut self, p: &Peek) -> Vec<&'static str> {
+        self.polls += 1;
+        self.track.apply(p, self.polls);
+        let ts: &'static [Target] = targets::all().unwrap_or(&[]);
+        ts.iter().zip(&self.track.marks).filter(|x| x.1.s == S::Found).map(|x| x.0.ootr.as_deref().unwrap_or(&x.0.id)).collect()
+    }
+
+    fn seed_sig(&self) -> Json {
+        match &self.seed {
+            Some(f) => format!("{}:{}:{}", f.at.file_name().unwrap_or_default().to_string_lossy(), f.time, f.size).into(),
+            None => Json::Null,
+        }
+    }
+
+    pub fn state(&mut self) -> Json {
+        let now: Instant = Instant::now();
+        let place: Place = match self.reader.place(now) {
+            Ok(p) => p,
+            Err(e) => return Json::obj().with("live", false.into()).with("why", e.to_string().into()),
+        };
+        self.look(now);
+        self.saves(now);
+        let Place { map, child, pos, rot } = place;
+        let out: Json = Json::obj()
+            .with("live", true.into())
+            .with("map", map.into())
+            .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
+            .with("pos", nums(pos))
+            .with("rot", nums(rot))
+            .with("seed", self.seed_sig())
+            .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null));
+        match self.reader.poll(now) {
+            Ok(s) => {
+                let p: Peek = peek_of(&s);
+                let items: Json = grid::state_json(&grid::read(&p));
+                let found: Json = Json::strs(self.found(&p));
+                out.with("items", items).with("found", found)
+            }
+            Err(e) => out.with("why", e.to_string().into()),
+        }
+    }
+
+    pub fn seed(&self) -> Json {
+        let text: Option<String> = self.seed.as_ref().and_then(|f| fs::read_to_string(&f.at).ok());
+        match (&self.chosen, text) {
+            (Some(c), Some(t)) if !c.race => Json::obj().with("sig", self.seed_sig()).with("seed_text", t.into()),
+            (Some(c), _) => Json::obj().with("sig", self.seed_sig()).with("settings_string", c.settings.encode().map(Json::from).unwrap_or(Json::Null)).with("race", true.into()),
+            (None, _) => Json::obj().with("sig", self.seed_sig()).with("why", "the running game's mods hold no seed file this version can read".into()),
+        }
+    }
+
+    pub fn save(&self) -> Json {
+        match &self.save {
+            Some((slot, at, p)) => Json::obj().with("slot", slot.as_str().into()).with("at", Json::Int(*at as i64)).with("items", grid::state_json(&grid::read(p))),
+            None => Json::obj().with("why", "no save of the running game was found".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_seed_outside_the_mod_s_files_is_found() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-live-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        for (f, ago) in [("A/Seed.ootrr", 100), ("B/Seed.apootrr", 50), ("C/romfs/Seed.ootrr", 1), ("D/notes.txt", 2)] {
+            let p: PB = d.join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, "x").unwrap();
+            fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::now() - Duration::from_secs(ago)).unwrap();
+        }
+        assert_eq!(newest_seed(&d).unwrap().at, d.join("B").join("Seed.apootrr"));
+        assert_eq!(newest_seed(&d.join("none")), None);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn without_a_game_there_is_no_seed_and_no_save() {
+        let l: Live = Live::new().unwrap();
+        assert!(l.seed().get("why").is_some());
+        assert!(l.save().get("why").is_some());
+    }
+}

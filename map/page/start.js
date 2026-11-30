@@ -1,0 +1,18 @@
+"use strict";
+async function begin() {
+  const info = await get("/api/info");
+  showGame(info);
+  showLive();
+  if (!info.open) { $("maps").textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
+  if (!await loadMaps()) return;
+  const j = await get("/api/search");
+  P.checks = j.checks; P.byName = new Map(j.checks.map(c => [c.n, c]));
+  await useSeed(P.body);
+  const h = readHash(), name = S.check;
+  if (h.map) await openMap(h.map, h.view);
+  if (name) { S.check = name; await openCheck(name); }
+}
+(async () => {
+  readHash(); showFilters(); modeShow(); requestAnimationFrame(loop);
+  try { await begin(); } catch (e) { fail(e.message); }
+})();

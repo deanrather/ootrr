@@ -1,0 +1,65 @@
+mod actors;
+mod api;
+mod args;
+mod bin;
+mod body;
+mod diff;
+mod files;
+mod library;
+mod live;
+mod maps;
+mod mat;
+mod mods;
+mod names;
+mod need;
+mod page;
+mod search;
+mod seeds;
+mod serve;
+mod shape;
+mod tag;
+mod tile;
+mod words;
+
+use std::net::TcpListener;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use ootrr_core::error::Res;
+
+use crate::api::Api;
+use crate::args::Args;
+
+fn run(a: &Args) -> Res<()> {
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live);
+    if let Some(g) = &a.game
+        && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
+    {
+        if !a.stdio {
+            return Err(e);
+        }
+        api.note(&e.to_string());
+    }
+    if a.stdio {
+        let token: String = std::env::var(serve::TOKEN_ENV).unwrap_or_default();
+        return serve::stdio(std::io::stdin().lock(), &mut std::io::stdout().lock(), &api, &token);
+    }
+    let l: TcpListener = serve::listen(a.port)?;
+    let url: String = format!("http://127.0.0.1:{}/", l.local_addr()?.port());
+    println!("{url}");
+    if !a.quiet {
+        ootrr_web::opener::browser(&url);
+    }
+    serve::run(l, Arc::new(api))
+}
+
+fn main() -> ExitCode {
+    let done: Res<()> = Args::parse(std::env::args().skip(1)).and_then(|a| run(&a));
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
