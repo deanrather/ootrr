@@ -156,6 +156,25 @@ mod tests {
     }
 
     #[test]
+    fn a_table_with_no_end_is_left_after_so_many_looks() {
+        let reads: std::cell::Cell<u32> = std::cell::Cell::new(0);
+        let rd = |at: u64, n: usize| {
+            let mut b: Vec<u8> = vec![0; n];
+            if at == 0 {
+                b[0x08..0x0c].copy_from_slice(&1u32.to_le_bytes());
+                b[0x18..0x20].copy_from_slice(&0x1000u64.to_le_bytes());
+                b[0x24..0x28].copy_from_slice(&MAX_CAP.to_le_bytes());
+            } else {
+                reads.set(reads.get() + 1);
+                b[0] = 9;
+            }
+            Some(b)
+        };
+        assert_eq!(entry(&rd, 0, 1, 5), None);
+        assert_eq!(reads.get(), MAX_PROBES);
+    }
+
+    #[test]
     fn no_map_name_is_no_place() {
         let mut f: Fake = game();
         f.put(0x6000, b"Not a name!\0");

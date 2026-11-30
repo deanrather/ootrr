@@ -143,6 +143,7 @@ impl Api {
             "/api/search" => Answer::json(&crate::search::all(self.names()?)),
             "/api/mismatch" => Answer::json(&self.with(|s| crate::search::mismatch(&mut s.lib, self.names()?))?),
             "/api/check" => Answer::json(&crate::search::card(self.names()?, p("name")?)),
+            "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
             p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
             "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live()?.state()) },
@@ -150,12 +151,10 @@ impl Api {
             "/api/live/save" if self.desktop => Answer { open: true, ..Answer::json(&self.live()?.save()) },
             "/api/mod-seed" => {
                 let i: usize = p("mod")?.parse().map_err(|_| Fail::bad("mod is not a number"))?;
-                let t: Option<String> = self.with(|s| Ok(s.lib.mods.get(i).and_then(|m| seeds::of_folder(&m.root))))?;
-                let j: Json = match t {
-                    Some(t) => seeds::plainly(&seeds::of_text(&t)?)?,
-                    None => Json::Null,
-                };
-                Answer::json(&Json::obj().with("seed", j))
+                Answer::json(&self.with(|s| match s.lib.mods.get(i) {
+                    Some(m) => seeds::of_mod(&m.root),
+                    None => Ok(Json::obj().with("seed", Json::Null)),
+                })?)
             }
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {

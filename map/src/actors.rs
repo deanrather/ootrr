@@ -206,7 +206,11 @@ impl Actors {
 
     fn wall_of(&mut self, fs: &mut Files, actor: &str, raw: &[u8]) -> Res<bool> {
         let pack: Vec<Entry> = sarc::parse(&fs.unpack(raw)?)?;
-        let top: Node = self.file(fs, &pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), 0)?;
+        self.wall_in(fs, actor, &pack)
+    }
+
+    fn wall_in(&mut self, fs: &mut Files, actor: &str, pack: &[Entry]) -> Res<bool> {
+        let top: Node = self.file(fs, pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), 0)?;
         let Some(comp) = top.get("Components") else {
             return Ok(false);
         };
@@ -215,15 +219,15 @@ impl Actors {
         let Some(physics) = text(comp, "PhysicsRef") else {
             return Ok(false);
         };
-        let physics: Node = self.file(fs, &pack, physics, 0)?;
+        let physics: Node = self.file(fs, pack, physics, 0)?;
         let Some(set) = text(&physics, "ControllerSetPath") else {
             return Ok(false);
         };
-        let set: Node = self.file(fs, &pack, set, 0)?;
+        let set: Node = self.file(fs, pack, set, 0)?;
         let of = |k: &str| set.get(k).and_then(Node::as_arr).unwrap_or(&[]);
         let mut units: Vec<(String, String)> = Vec::new();
         for e in of("ControllerEntityNamePathAry") {
-            let c: Node = self.file(fs, &pack, text(e, "FilePath").ok_or(Error::Format("a controller has no file"))?, 0)?;
+            let c: Node = self.file(fs, pack, text(e, "FilePath").ok_or(Error::Format("a controller has no file"))?, 0)?;
             for u in c.get("RigidBodyControllerUnitAry").and_then(Node::as_arr).unwrap_or(&[]) {
                 if let (Some(n), Some(s)) = (text(u, "Name"), text(u, "ShapeName")) {
                     units.push((n.to_string(), s.to_string()));
@@ -232,7 +236,7 @@ impl Actors {
         }
         let mut any: bool = false;
         for e in of("RigidBodyEntityNamePathAry") {
-            let body: Node = self.file(fs, &pack, text(e, "FilePath").ok_or(Error::Format("a body has no file"))?, 0)?;
+            let body: Node = self.file(fs, pack, text(e, "FilePath").ok_or(Error::Format("a body has no file"))?, 0)?;
             if !stops_link(&body) {
                 continue;
             }
@@ -240,7 +244,7 @@ impl Actors {
             for s in of("ShapeNamePathAry") {
                 let mine: bool = text(s, "Name").is_some_and(|n| uses_shape(&body, e, &units, n));
                 if let Some(p) = text(s, "FilePath").filter(|_| mine && !wall) {
-                    wall = preset_wall(&self.file(fs, &pack, p, 0)?);
+                    wall = preset_wall(&self.file(fs, pack, p, 0)?);
                 }
             }
             if !wall {
@@ -310,6 +314,62 @@ mod tests {
         assert!(!uses_shape(&body, &entity, &[], "Wall"));
         assert!(!uses_shape(&body, &of(&[("Name", "Other")]), &units, "Wall"));
         assert!(uses_shape(&of(&[("ShapeName", "Wall")]), &entity, &[], "Wall"));
+    }
+
+    fn file(path: &str, root: Node) -> Entry {
+        Entry { name: path.into(), data: Byml { root, version: 7, big: false }.write().unwrap() }
+    }
+
+    fn map(v: Vec<(&str, Node)>) -> Node {
+        let mut v: Vec<(String, Node)> = v.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        Node::Map(v)
+    }
+
+    fn s(t: &str) -> Node {
+        Node::Str(t.into())
+    }
+
+    fn one(v: Vec<(&str, Node)>) -> Node {
+        Node::Arr(vec![map(v)])
+    }
+
+    fn wall_pack(unit: &str) -> Vec<Entry> {
+        vec![
+            file("Actor/Obj_A.engine__actor__ActorParam.bgyml", map(vec![("Components", map(vec![("PhysicsRef", s("P.gyml"))]))])),
+            file("P.bgyml", map(vec![("ControllerSetPath", s("Set.gyml"))])),
+            file(
+                "Set.bgyml",
+                map(vec![
+                    ("ControllerEntityNamePathAry", one(vec![("FilePath", s("C.gyml"))])),
+                    ("RigidBodyEntityNamePathAry", one(vec![("FilePath", s("B.gyml")), ("Name", s("Body"))])),
+                    ("ShapeNamePathAry", one(vec![("FilePath", s("S.gyml")), ("Name", s("Wall"))])),
+                ]),
+            ),
+            file("C.bgyml", map(vec![("RigidBodyControllerUnitAry", one(vec![("Name", s(unit)), ("ShapeName", s("Wall"))]))])),
+            file("B.bgyml", map(vec![("LayerEntity", s("Ground"))])),
+            file("S.bgyml", map(vec![("Box", one(vec![("MaterialPresets", Node::Arr(vec![s("AirWall")]))]))])),
+        ]
+    }
+
+    #[test]
+    fn a_controller_s_unit_gives_a_body_its_shape() {
+        let mut fs: Files = Files::bare_folder(std::path::Path::new("."));
+        let mut a: Actors = Actors::default();
+        assert!(a.wall_in(&mut fs, "Obj_A", &wall_pack("Body")).unwrap());
+        assert!(!a.wall_in(&mut fs, "Obj_A", &wall_pack("Other")).unwrap());
+    }
+
+    #[test]
+    fn a_shared_pack_that_can_t_be_read_is_an_error() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Pack")).unwrap();
+        std::fs::write(d.join(SHARED), b"not a pack").unwrap();
+        let mut fs: Files = Files::bare_folder(&d);
+        assert!(Actors::default().air_wall(&mut fs, "Obj_A").is_err());
+        assert!(Actors::default().may_move(&mut fs, "Obj_A").is_err());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

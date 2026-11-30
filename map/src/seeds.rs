@@ -115,6 +115,14 @@ pub fn of_folder(romfs: &P) -> Option<String> {
     small(found.first()?)
 }
 
+pub fn of_mod(romfs: &P) -> Res<Json> {
+    let j: Json = match of_folder(romfs) {
+        Some(t) => plainly(&of_text(&t)?)?,
+        None => Json::Null,
+    };
+    Ok(Json::obj().with("seed", j))
+}
+
 fn small(p: &P) -> Option<String> {
     if fs::metadata(p).ok()?.len() > MAX_SEED {
         return None;
@@ -278,6 +286,29 @@ mod tests {
         assert!(none.len() + 100 < every.len());
         assert!(none.iter().all(|n| every.contains(n)));
         assert!(c.reach(&d, &["no such item"], &[]).is_err());
+    }
+
+    #[test]
+    fn a_mod_folder_s_race_seed_is_told_without_its_items() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-mod-seed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("romfs")).unwrap();
+        let data: Data = Data::load().unwrap();
+        let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &data.scan.game, BM::from([("KF Midos Top Left Chest".to_string(), "Progressive Bow".to_string())])).unwrap();
+        let of = |t: &str| {
+            fs::write(d.join(SEED), t).unwrap();
+            of_mod(&d.join("romfs"))
+        };
+        assert!(of(&sf.to_text()).unwrap().get("seed").and_then(|s| s.get("items")).is_some());
+        sf.seed = race::rolled("s");
+        let j: Json = of(&sf.to_text()).unwrap();
+        let s: &Json = j.get("seed").unwrap();
+        assert_eq!(s.get("race").and_then(Json::as_bool), Some(true));
+        assert!(s.get("items").is_none() && s.get("seed").is_none());
+        assert!(of("not a seed").is_err());
+        fs::remove_file(d.join(SEED)).unwrap();
+        assert!(matches!(of_mod(&d.join("romfs")).unwrap().get("seed"), Some(Json::Null)));
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

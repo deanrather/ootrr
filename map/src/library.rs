@@ -4,6 +4,7 @@ use ootrr_core::json::Json;
 
 use crate::actors::Actors;
 use crate::body::{Ground, Places, World, add_places};
+use crate::boxes;
 use crate::diff::{self, Docs, KINDS};
 use crate::files::Files;
 use crate::maps::{self, Cell, Def, Grid};
@@ -150,6 +151,10 @@ impl Library {
             }
         }
         Ok(out)
+    }
+
+    pub fn boxes(&mut self) -> Res<Json> {
+        boxes::all(&mut self.fs, &self.mods)
     }
 
     pub fn tiles(&mut self, base: &str, ids: &[&str]) -> Res<Vec<u8>> {

@@ -37,7 +37,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #bar > * { pointer-events: auto; }
 #status { position: absolute; left: 8px; bottom: 8px; background: #14171bd0; padding: 3px 8px; pointer-events: none; }
 #none { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: #4a1f1ff0; border: 1px solid #ff7b72; padding: 10px 16px; max-width: 70%; display: none; overflow-wrap: anywhere; font-size: 15px; }
-#card { position: absolute; right: 8px; top: 44px; width: 400px; max-width: calc(100% - 16px); max-height: calc(100% - 90px); overflow-y: auto; background: #1d2127f2; border: 1px solid var(--line); padding: 8px 10px; display: none; }
+#cutbox { position: absolute; right: 8px; bottom: 8px; width: 64px; height: min(360px, calc(50% - 60px)); min-height: 130px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #14171bd0; border: 1px solid var(--line); padding: 5px 2px; font-variant-numeric: tabular-nums; }
+#cut { flex: 1; min-height: 0; width: 22px; writing-mode: vertical-lr; direction: rtl; cursor: pointer; }
+#card { position: absolute; right: 80px; top: 44px; width: 400px; max-width: calc(100% - 96px); max-height: calc(100% - 90px); overflow-y: auto; background: #1d2127f2; border: 1px solid var(--line); padding: 8px 10px; display: none; }
 #needs { margin: 6px 0; user-select: text; overflow-wrap: anywhere; }
 #needs h4 { margin: 8px 0 2px; font-size: 13px; }
 #needs .path { border-left: 3px solid var(--hot); padding-left: 7px; margin: 4px 0 8px; }
@@ -85,8 +87,6 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
     <section id="modbox"><h3>Mods</h3><div id="mods">connecting...</div></section>
     <section><h3>Collision</h3>
       <div id="look"></div>
-      <label>height cut <input type="checkbox" id="cuton"> <span class="n" id="cutv"></span></label>
-      <input type="range" id="cut" min="0" max="1000" value="1000" style="width:100%">
       <div id="legend"></div>
     </section>
     <section class="soft">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R goes back to the start view. Click an actor or the ground.</section>
@@ -95,6 +95,7 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
     <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
     <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos">Copy camera position</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select></div>
     <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div>
+    <div id="cutbox" title="Hides everything above this height"><span id="cutv"></span><input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut"><label><input type="checkbox" id="cuton"> cut</label></div>
   </div>
 </div>
 <script src="api.js"></script>

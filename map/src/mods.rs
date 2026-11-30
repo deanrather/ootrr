@@ -62,15 +62,19 @@ impl Mod {
         KINDS.iter().any(|k| join(&self.root, &d.banc_rel(k)).is_file())
     }
 
+    pub fn read(&self, rel: &str) -> Res<Option<Vec<u8>>> {
+        let p: PB = join(&self.root, rel);
+        Ok(if p.is_file() { Some(fs::read(&p)?) } else { None })
+    }
+
     pub fn docs(&self, d: &Def, game: &mut Files) -> Res<Docs> {
         let mut out: Docs = [None, None];
         for (o, k) in out.iter_mut().zip(KINDS) {
             let rel: String = d.banc_rel(k);
-            let p: PB = join(&self.root, &rel);
-            if !p.is_file() {
+            let Some(b) = self.read(&rel)? else {
                 continue;
-            }
-            let n: Node = Byml::view(&game.unpack(&fs::read(&p)?)?)?;
+            };
+            let n: Node = Byml::view(&game.unpack(&b)?)?;
             if n.get("Actors").and_then(Node::as_arr).is_none() {
                 return Err(Error::Msg(format!("{rel} of the mod has no list of actors")));
             }

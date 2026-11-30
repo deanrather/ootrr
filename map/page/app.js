@@ -5,15 +5,16 @@ const TAGS = {
   base: ["The game's own actors", "#8d99a8"],
   ootrr: ["Everything OOTRR adds or changes", "#ffffff"],
   enemy: ["Custom placed enemies", "#ff4d4d"],
+  vanilla: ["Vanilla enemies", "#ff9db0"],
   gate: ["Gates", "#ff9f1a"],
   gold: ["Gold Skulltulas", "#ffd800"],
   skull: ["Other Skulltulas", "#d17bff"],
   other: ["OOTRR, other", "#3fd0ff"],
 };
-const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "base"];
+const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -40,7 +41,7 @@ function labelOf(r, kind = S.label) {
 
 const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
-  data: [], unmappable: [], dataOn: null };
+  data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0 };
 for (const k in TAGS) S.on[k] = true;
 const allKeys = () => [...Object.keys(TAGS), ...S.data.map(d => d.id)];
 const dataLabel = id => { const d = S.data.find(x => x.id === id); return d ? d.label : id; };
@@ -112,6 +113,8 @@ const PP = program(`in vec3 a; in vec4 c; uniform mat4 m; uniform vec3 e; unifor
 void main() { gl_Position = m * vec4(a - e, 1.0); gl_PointSize = px * (c.a > 0.75 ? 1.0 : c.a > 0.25 ? 0.6 : 1.7); col = c.rgb; }`,
 `in vec3 col; uniform float alpha; out vec4 o; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; o = vec4(d > 0.36 ? col * 0.2 : col, alpha); }`);
 const PL = program(`in vec3 a; uniform mat4 m; uniform vec3 e; void main() { gl_Position = m * vec4(a - e, 1.0); }`, `out vec4 o; void main() { o = vec4(1.0, 1.0, 0.3, 1.0); }`);
+const PB = program(`in vec3 a; in vec4 c; uniform mat4 m; uniform vec3 e; out vec3 col; void main() { gl_Position = m * vec4(a - e, 1.0); col = c.rgb; }`,
+`in vec3 col; uniform float alpha; out vec4 o; void main() { o = vec4(col, alpha); }`);
 const pointSet = () => {
   const p = { vao: gl.createVertexArray(), pos: gl.createBuffer(), col: gl.createBuffer(), n: 0 };
   gl.bindVertexArray(p.vao);
@@ -119,7 +122,7 @@ const pointSet = () => {
   gl.bindBuffer(gl.ARRAY_BUFFER, p.col); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 0, 0);
   return p;
 };
-const pts = pointSet(), ring = pointSet();
+const pts = pointSet(), ring = pointSet(), wire = pointSet();
 const line = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
 gl.bindVertexArray(line.vao); gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
 gl.bindVertexArray(null);
@@ -158,15 +161,16 @@ function draw() {
     gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...s.was.p, ...s.p]), gl.DYNAMIC_DRAW);
     gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.LINES, 0, 2); gl.enable(gl.DEPTH_TEST);
   }
-  for (const [set, px] of [[ring, 20], [pts, 11]]) {
+  for (const [set, px] of [[wire, 0], [ring, 20], [pts, 11]]) {
     if (!set.n) continue;
-    gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.m, false, F.m); gl.uniform3fv(PP.e, F.e); gl.uniform1f(PP.px, px * devicePixelRatio); gl.bindVertexArray(set.vao);
+    const G = px ? PP : PB, shape = px ? gl.POINTS : gl.LINES;
+    gl.useProgram(G.p); gl.uniformMatrix4fv(G.m, false, F.m); gl.uniform3fv(G.e, F.e); if (px) gl.uniform1f(G.px, px * devicePixelRatio); gl.bindVertexArray(set.vao);
     if (S.look.xray) {
       gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(PP.alpha, 0.38); gl.drawArrays(gl.POINTS, 0, set.n);
+      gl.uniform1f(G.alpha, 0.38); gl.drawArrays(shape, 0, set.n);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     }
-    gl.uniform1f(PP.alpha, 1); gl.drawArrays(gl.POINTS, 0, set.n);
+    gl.uniform1f(G.alpha, 1); gl.drawArrays(shape, 0, set.n);
   }
   gl.bindVertexArray(null);
   labels(F);
@@ -211,7 +215,7 @@ function labels(F) {
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
 function compass(F) {
-  const k = devicePixelRatio, x = F.w - 60 * k, y = F.h - 60 * k;
+  const k = devicePixelRatio, x = F.w - 140 * k, y = F.h - 60 * k;
   l2.fillStyle = "#0009"; l2.beginPath(); l2.arc(x, y, 52 * k, 0, 7); l2.fill();
   l2.font = `bold ${12 * k}px system-ui, sans-serif`; l2.textAlign = "center"; l2.textBaseline = "middle"; l2.lineWidth = 2 * k;
   for (const [a, name, colour] of AXES) {
@@ -333,6 +337,7 @@ function notes() {
   const out = [...(S.notes || []), ...(S.map ? S.map.notes : [])];
   if (S.failed.length) out.unshift(`No collision for ${S.failed.length} of ${S.map.tiles.length} ${S.map.tiles.length > 1 ? "tiles" : "files"}: ${[...new Set(S.failed)].slice(0, 3).join(" | ")}`);
   if (S.empty) out.unshift(`${S.empty} of ${S.map.tiles.length} tiles hold no triangle`);
+  if (S.boxesWhy) out.unshift(S.boxesWhy);
   const seen = S.rows.filter(r => r.m !== undefined).length, said = S.map ? S.map.totals.reduce((n, t) => n + t.rows, 0) : 0;
   if (seen !== said) out.unshift(`The comparison found ${said} OOTRR rows and ${seen} arrived: some are missing from the page`);
   $("notes").replaceChildren(...out.map(t => el("div", { textContent: t })));
@@ -353,9 +358,33 @@ function fillSet(set, pos, col) {
   gl.bindBuffer(gl.ARRAY_BUFFER, set.col); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(col), gl.DYNAMIC_DRAW);
   set.n = pos.length / 3;
 }
+const isEnemy = n => n.startsWith("Enemy_");
+function enemyBox(r) {
+  const b = S.boxes; if (!b || !isEnemy(r.n)) return null;
+  const own = r.m !== undefined && b.mods[r.m]; return (own && own[r.n]) || b.game[r.n] || null;
+}
+function turned(v, r) {
+  const [cx, cy, cz] = r.map(cos), [sx, sy, sz] = r.map(sin);
+  const y1 = cx * v[1] - sx * v[2], z1 = sx * v[1] + cx * v[2], x2 = cy * v[0] + sy * z1, z2 = cy * z1 - sy * v[0];
+  return [cz * x2 - sz * y1, sz * x2 + cz * y1, z2];
+}
+const EDGES = [0, 1, 2, 3].flatMap(i => [[i, i | 4]]).concat([0, 1, 4, 5].map(i => [i, i | 2]), [0, 2, 4, 6].map(i => [i, i | 1]));
+function boxLines(r, b) {
+  const at = [0, 1, 2, 3, 4, 5, 6, 7].map(i => add(r.p, turned([b[i & 1][0], b[i >> 1 & 1][1], b[i >> 2][2]], r.r && r.r.length === 3 ? r.r : [0, 0, 0]), 1));
+  return EDGES.flatMap(([i, j]) => [...at[i], ...at[j]]);
+}
+async function needBoxes() {
+  if (S.boxes || S.boxesBusy || !S.dataReady) return;
+  const seq = S.gameSeq; S.boxesBusy = true; S.boxesWhy = "";
+  try { const b = await get("/api/boxes"); if (seq === S.gameSeq) S.boxes = b; } catch (e) { if (seq === S.gameSeq) { S.boxes = { game: {}, mods: [] }; S.boxesWhy = `The enemies' sizes can't be read, so no box is drawn: ${e.message}`; } }
+  S.boxesBusy = false;
+  if (seq !== S.gameSeq) return needBoxes();
+  notes(); rebuild();
+}
 function rebuild() {
-  const n = Object.fromEntries(allKeys().map(k => [k, 0])), q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR);
-  S.shown = []; let found = 0, unnamed = 0, above = 0;
+  if (S.look.boxes) needBoxes();
+  const n = Object.fromEntries(allKeys().map(k => [k, 0])), q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR), wpos = [], wcol = [];
+  S.shown = []; let found = 0, unnamed = 0, above = 0, noBox = 0;
   S.rows.forEach((r, i) => {
     const tags = rowTags(r); for (const t of tags) n[t]++;
     if (!tags.some(t => S.on[t])) return;
@@ -364,11 +393,15 @@ function rebuild() {
     found++; r.col = COLOUR_ORDER.find(t => tags.includes(t)) || "base"; S.shown.push(i);
     pos.push(...r.p); const c = hex(TAGS[r.col][1]); if (tags.includes("got")) { c[0] *= 0.45; c[1] *= 0.45; c[2] *= 0.45; }
     col.push(c[0] * 255, c[1] * 255, c[2] * 255, r.col === "base" ? 128 : 255);
+    if (S.look.boxes && S.boxes && !S.boxesWhy && isEnemy(r.n)) {
+      const b = enemyBox(r);
+      if (!b) noBox++; else { const l = boxLines(r, b); wpos.push(...l); for (let k = 0; k < l.length; k += 3) wcol.push(c[0] * 255, c[1] * 255, c[2] * 255, 255); }
+    }
     if (tags.some(t => isData(t) && S.on[t])) { rpos.push(...r.p); rcol.push(rc[0] * 255, rc[1] * 255, rc[2] * 255, 255); }
   });
-  fillSet(pts, pos, col); fillSet(ring, rpos, rcol);
+  fillSet(pts, pos, col); fillSet(ring, rpos, rcol); fillSet(wire, wpos, wcol);
   for (const k of allKeys()) { const e = $("n_" + k); if (e) e.textContent = S.map ? n[k] + (absentOf(k) ? ` (+${absentOf(k)} not placed)` : "") : ""; }
-  $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") : "";
+  $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: the game's table has no size for them` : "") : "";
   touch();
 }
 function check(id, text, on, set, extra) {
@@ -382,7 +415,7 @@ function showFilters() {
   $("filters").replaceChildren(...Object.keys(TAGS).map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
-  }), (() => { const d = el("div", { className: "row" }); for (const [t, v] of [["All", () => true], ["Only OOTRR", k => k === "ootrr"], ["None", () => false]]) {
+  }), (() => { const d = el("div", { className: "row" }); for (const [t, v] of [["All", () => true], ["Only OOTRR", k => k === "ootrr"], ["Only vanilla enemies", k => k === "vanilla"], ["None", () => false]]) {
     const b = el("button", { textContent: t }); b.addEventListener("click", () => setAll(v)); d.append(b); } return d; })());
   $("dfilters").replaceChildren(...(S.data.length ? [
     el("div", { className: "soft", textContent: "Named by OOTRR's data (a green ring; shown with any of the switches above that are on). One actor can be in several." }),
@@ -392,7 +425,7 @@ function showFilters() {
     }),
     (() => { const b = el("button", { textContent: "Only what the data names" }); b.title = "Everything above off, every data filter on";
       b.addEventListener("click", () => setAll(k => isData(k))); return el("div", { className: "row" }, b); })()] : [el("div", { className: "soft", textContent: S.dataReady ? "The filters of the data files are NOT available: see the notes above." : "connecting..." })]));
-  $("look").replaceChildren(...Object.keys(LOOK).map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; touch(); })));
+  $("look").replaceChildren(...Object.keys(LOOK).map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; rebuild(); })));
   $("legend").replaceChildren(...Object.keys(WALLS).map(k => {
     const l = check("w_" + k, WALLS[k][0], S.walls[k], v => { S.walls[k] = v; touch(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = WALLS[k][1]; return l;
@@ -406,7 +439,7 @@ function showMods() {
     const x = t[i]; l.append(el("span", { className: "n", textContent: x ? `+${x.added} moved ${x.moved} renamed ${x.changed} edited ${x.edited} -${x.removed}` : "" })); return l;
   }));
 }
-function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? "below " + S.cut.toFixed(1) : "off"; }
+function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? S.cut.toFixed(1) : "off"; }
 $("cut").addEventListener("input", () => { S.cutOn = true; S.cut = S.lo + (S.hi - S.lo) * $("cut").value / 1000; cutShow(); rebuild(); changed(); });
 $("cuton").addEventListener("change", () => { S.cutOn = $("cuton").checked; cutShow(); rebuild(); changed(); });
 $("q").addEventListener("input", () => { S.q = $("q").value; rebuild(); changed(); });
@@ -551,7 +584,7 @@ function select(i) {
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],
     ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? r.was.n : ""], ["changed", (r.keys || []).join(", ")],
-    ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""]], r.p, needsOf(r));
+    ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
   changed();
@@ -609,7 +642,7 @@ window.addEventListener("blur", () => keys.clear());
 C.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("The graphics card dropped this page. Reload it."); });
 
 async function loadMaps() {
-  S.dataReady = false; S.map = null;
+  S.dataReady = false; S.map = null; S.gameSeq++; S.boxes = null; S.boxesWhy = "";
   let r;
   try { r = await get("/api/maps"); } catch (e) { fail(`The list of maps can't be read: ${e.message}`); $("maps").textContent = "none"; return false; }
   S.maps = r.maps; S.mods = r.mods; S.notes = r.notes; S.data = [{ id: "check", setting: "", label: "Checks with these settings", why: "What the chosen settings or seed make a check" }, { id: "reach", setting: "", label: "Can be reached", why: "What the logic says can be reached with the chosen items" },

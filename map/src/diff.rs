@@ -5,10 +5,11 @@ use ootrr_core::difficulty::ambush::fresh;
 use ootrr_core::difficulty::gates::{GATES, PREFIX, SEED};
 use ootrr_core::json::Json;
 
+use crate::boxes::ENEMY;
 use crate::maps::{num, vec3};
 use crate::names::{Marks, Names, Scope};
 
-pub const TAGS: [&str; 7] = ["base", "ootrr", "enemy", "gate", "gold", "skull", "other"];
+pub const TAGS: [&str; 8] = ["base", "ootrr", "enemy", "vanilla", "gate", "gold", "skull", "other"];
 pub const KINDS: [&str; 2] = ["Static", "Dynamic"];
 const SAME_PLACE: f64 = 1e-4;
 const LOOSE: usize = 32;
@@ -194,8 +195,12 @@ fn skull(n: &str, gold: bool) -> Option<&'static str> {
 fn tags(n: &str, gold: bool, gate: bool, status: &[&str]) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = vec![if status.is_empty() { "base" } else { "ootrr" }];
     let k: Option<&'static str> = skull(n, gold);
-    if n.starts_with("Enemy_") && k != Some("gold") && status.iter().any(|s| ["added", "moved", "changed"].contains(s)) {
-        out.push("enemy");
+    if n.starts_with(ENEMY) && k != Some("gold") {
+        if status.is_empty() {
+            out.push("vanilla");
+        } else if status.iter().any(|s| ["added", "moved", "changed"].contains(s)) {
+            out.push("enemy");
+        }
     }
     if gate && status != ["removed"] {
         out.push("gate");
@@ -436,6 +441,11 @@ mod tests {
     fn tags_follow_the_name_the_hash_and_what_the_mod_did() {
         assert_eq!(tags("Enemy_Keese", false, false, &["added"]), ["ootrr", "enemy"]);
         assert_eq!(tags("Enemy_Keese", false, true, &["edited"]), ["ootrr", "gate"]);
+        assert_eq!(tags("Enemy_Keese", false, false, &[]), ["base", "vanilla"]);
+        assert_eq!(tags("Enemy_Skulltula", false, false, &[]), ["base", "vanilla", "skull"]);
+        assert_eq!(tags("Enemy_Skulltula_Gold", false, false, &[]), ["base", "gold"]);
+        assert_eq!(tags("Obj_A", false, false, &[]), ["base"]);
+        assert_eq!(tags("Enemy_Keese", false, false, &["removed"]), ["ootrr", "other"]);
         assert_eq!(tags("Enemy_Skulltula_Gold", false, false, &["moved"]), ["ootrr", "gold"]);
         assert_eq!(tags("Obj_A", true, false, &[]), ["base", "gold"]);
         assert_eq!(tags("Obj_A", false, true, &["removed"]), ["ootrr", "other"]);

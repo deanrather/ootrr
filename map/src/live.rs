@@ -124,8 +124,7 @@ impl Live {
         Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0 })
     }
 
-    fn look(&mut self, now: Instant) {
-        let exe: Option<PB> = self.reader.exe();
+    fn look(&mut self, now: Instant, exe: Option<PB>, saves: &dyn Fn(&P) -> Option<PB>) {
         let moved: bool = exe != self.exe;
         if !moved && self.looked.is_some_and(|t| now.saturating_duration_since(t) < LOOK) {
             return;
@@ -137,7 +136,7 @@ impl Live {
             self.root = None;
             self.save = None;
         }
-        let root: Option<PB> = self.exe.as_deref().and_then(saves_of);
+        let root: Option<PB> = self.exe.as_deref().and_then(saves);
         if root != self.root {
             self.watch = root.clone().map(|r| Watcher::new(r, None));
             self.root = root;
@@ -174,24 +173,29 @@ impl Live {
         }
     }
 
+    fn told(&self, place: Place, pid: Option<u32>) -> Json {
+        let Place { map, child, pos, rot } = place;
+        Json::obj()
+            .with("live", true.into())
+            .with("pid", pid.map(|p| Json::Int(p as i64)).unwrap_or(Json::Null))
+            .with("map", map.into())
+            .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
+            .with("pos", nums(pos))
+            .with("rot", nums(rot))
+            .with("seed", self.seed_sig())
+            .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null))
+    }
+
     pub fn state(&mut self) -> Json {
         let now: Instant = Instant::now();
         let place: Place = match self.reader.place(now) {
             Ok(p) => p,
             Err(e) => return Json::obj().with("live", false.into()).with("why", e.to_string().into()),
         };
-        self.look(now);
+        let exe: Option<PB> = self.reader.exe();
+        self.look(now, exe, &saves_of);
         self.saves(now);
-        let Place { map, child, pos, rot } = place;
-        let out: Json = Json::obj()
-            .with("live", true.into())
-            .with("pid", self.reader.attached().map(|p| Json::Int(p as i64)).unwrap_or(Json::Null))
-            .with("map", map.into())
-            .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
-            .with("pos", nums(pos))
-            .with("rot", nums(rot))
-            .with("seed", self.seed_sig())
-            .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null));
+        let out: Json = self.told(place, self.reader.attached());
         match self.reader.poll(now) {
             Ok(s) => {
                 let p: Peek = peek_of(&s);
@@ -249,6 +253,67 @@ mod tests {
         assert_eq!(s[0], d.join("game").join("bin").join("user"));
         assert_eq!(s.last(), Some(&d.join("data").join("Longshot").join("save")));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    fn dir(n: &str) -> PB {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-{n}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_save_folder_that_appears_later_is_found_after_a_while() {
+        let d: PB = dir("later");
+        let (exe, saves): (PB, PB) = (d.join("longshot.exe"), d.join("save"));
+        let find = |_: &P| saves.is_dir().then(|| saves.clone());
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        l.look(t, Some(exe.clone()), &find);
+        assert!(l.watch.is_none());
+        fs::create_dir_all(&saves).unwrap();
+        l.look(t + LOOK / 2, Some(exe.clone()), &find);
+        assert!(l.watch.is_none());
+        l.look(t + LOOK, Some(exe), &find);
+        assert!(l.watch.is_some());
+        assert_eq!(l.root.as_ref(), Some(&saves));
+        l.look(t + LOOK, None, &find);
+        assert!(l.watch.is_none() && l.root.is_none());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_running_game_s_race_seed_is_told_without_its_items() {
+        use ootrr_core::settings::Settings;
+        use ootrr_core::settings::seed::SeedFile;
+        use ootrr_core::slice::data::Data;
+        use std::collections::BTreeMap as BM;
+        let d: PB = dir("race");
+        let exe: PB = d.join("longshot.exe");
+        let data: Data = Data::load().unwrap();
+        let mut sf: SeedFile = SeedFile::new("s", &Settings::default(), &data.scan.game, BM::from([("KF Midos Top Left Chest".to_string(), "Progressive Bow".to_string())])).unwrap();
+        let of = |sf: &SeedFile| {
+            fs::create_dir_all(d.join("mods").join("A")).unwrap();
+            fs::write(d.join("mods").join("A").join("Seed.ootrr"), sf.to_text()).unwrap();
+            let mut l: Live = Live::new().unwrap();
+            l.look(Instant::now(), Some(exe.clone()), &|_| None);
+            l.seed()
+        };
+        let j: Json = of(&sf);
+        assert!(j.get("items").and_then(|i| i.get("KF Midos Top Left Chest")).is_some());
+        sf.seed = ootrr_core::race::rolled("s");
+        let j: Json = of(&sf);
+        assert_eq!(j.get("race").and_then(Json::as_bool), Some(true));
+        assert!(j.get("items").is_none() && j.get("seed").is_none());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_answer_names_the_game_it_read() {
+        let p = || Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), rot: None };
+        let l: Live = Live::new().unwrap();
+        assert_eq!(l.told(p(), Some(77)).get("pid").and_then(Json::as_i64), Some(77));
+        assert!(matches!(l.told(p(), None).get("pid"), Some(Json::Null)));
     }
 
     #[test]

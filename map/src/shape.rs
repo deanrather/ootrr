@@ -193,7 +193,7 @@ pub fn convex(b: &[u8], o: usize, kind: &str, scale: f64) -> Res<Vec<Tri64>> {
     for j in 0..nf {
         let first: usize = u16_at(b, fo + 4 * j)? as usize;
         let n: usize = slice(b, fo + 4 * j + 2, 1)?[0] as usize;
-        let fc: &[u8] = idx.get(first..(first + n).min(ni)).unwrap_or(&[]);
+        let fc: &[u8] = idx.get(first..first + n).ok_or(Error::Format("a convex hull's face points past its list of corners"))?;
         if fc.iter().any(|i| *i as usize >= vn) {
             return Err(Error::Format("a convex hull's face points past its corners"));
         }

@@ -3,6 +3,7 @@ mod api;
 mod args;
 mod bin;
 mod body;
+mod boxes;
 mod diff;
 mod files;
 mod library;
