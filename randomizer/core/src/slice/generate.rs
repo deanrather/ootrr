@@ -268,7 +268,19 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let mut w: World = match &lay {
+    let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), seed)?;
+    let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &vanilla, &pk.free)?;
+    if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
+        p.notes.retain(|n| !pu::is_note(n));
+    }
+    let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free)?;
+    crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
+    p.notes.extend(p.places.note());
+    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, base })
+}
+
+pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
+    let mut w: World = match lay {
         Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
         None => world_with(d, &p.logic())?,
     };
@@ -285,32 +297,33 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
             p.notes.push(format!("Songs stay on song spots with these settings, so these are not excluded: {}.", songs.join(", ")));
         }
     }
-    if settle_keys(d, &mut p, &w) {
-        w = match &lay {
+    if settle_keys(d, p, &w) {
+        w = match lay {
             Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
             None => world_with(d, &p.logic())?,
         };
     }
-    crate::slice::starts::add(d, &p, &mut w, seed)?;
+    crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
-    let mut pk: Pick = pick(d, &w, &p);
-    if let Some(l) = &lay {
+    let mut pk: Pick = pick(d, &w, p);
+    if let Some(l) = lay {
         l.add_free(&w, &mut pk.free)?;
     }
-    let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &vanilla, &pk.free)?;
-    if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
-        p.notes.retain(|n| !pu::is_note(n));
-    }
-    let pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
-    let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, &w, &p, &pooled, &pk.free)?;
+    p.places.settle(d, &w, &pk.free, &p.excluded)?;
+    Ok((w, vanilla, pk))
+}
+
+pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId]) -> Res<Placement> {
+    let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
+    let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
     if p.rewards.trade {
-        let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, &w, &pk.free, &mut base)?;
+        let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
     }
-    let ex: Vec<String> = check_excluded(d, &w, &p, &pk.free, &base)?;
+    let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
-    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, base })
+    Ok(base)
 }
 
 pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Generated> {
@@ -346,6 +359,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for l in &pk.free {
         if let Some(i) = vanilla.get(*l)
             && !p.excluded.contains(&w.locs[*l].name)
+            && !crate::progression_places::refuses(d, &p, &w.locs[*l].name, &w.items.names[i])
             && !ok(i, *l)
             && !d.item(&w.items.names[i]).is_some_and(|x| crate::slice::dungeon_items::exempt(&p, &x.kind))
             && !(lay.is_some() && crate::shops::is_loc(&w.locs[*l].name))
@@ -365,6 +379,12 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             return Err(E::Msg(format!(
                 "plando: {} is not shuffled with these settings, so it cannot hold {}",
                 w.locs[*l].name, w.items.names[*i]
+            )));
+        }
+        if crate::progression_places::refuses(d, &p, &w.locs[*l].name, &w.items.names[*i]) {
+            return Err(E::Msg(format!(
+                "plando: {} is a Key Item, and {} is not ticked in Key Item Locations",
+                w.items.names[*i], w.locs[*l].name
             )));
         }
         if !ok(*i, *l) {
@@ -388,7 +408,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         let mut sr: Rng = Rng::from_text(&format!("{seed} songs first{}{}", if careful { " careful" } else { "" }, if reach { " reach" } else { "" }));
         let mut fixed: Vec<(LocId, ItemId)> = plan.clone();
         if p.songs == Songs::Anywhere {
-            fixed.extend(crate::slice::song_spots::first_with(d, &w, &base, &pk.free, &plan, ok, &mut sr, careful)?);
+            fixed.extend(crate::slice::song_spots::first_with(d, &w, &base, &pk.free, &plan, ok, &mut sr, careful).map_err(|e| crate::slice::advice::explain(&p, e))?);
         }
         let mut keep: Vec<LocId> = fixed.iter().map(|x| x.0).collect();
         let mut n: u32 = 0;
@@ -402,7 +422,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                 Err(_) if quick && watch.check().is_ok() => {
                     redo += 1;
                     fixed = plan.clone();
-                    fixed.extend(crate::slice::song_spots::first_with(d, &w, &base, &pk.free, &plan, ok, &mut sr, careful)?);
+                    fixed.extend(crate::slice::song_spots::first_with(d, &w, &base, &pk.free, &plan, ok, &mut sr, careful).map_err(|e| crate::slice::advice::explain(&p, e))?);
                     keep = fixed.iter().map(|x| x.0).collect();
                     continue;
                 }
@@ -455,6 +475,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
         crate::slice::place_rules::swap_low_junk(&w, &mut got, *l, &open, &ok, &mut jr);
     }
+    crate::progression_places::verify(d, &w, &p, &pk.free, &got)?;
     if p.skulls != crate::slice::skulls::Mode::Off {
         crate::slice::skulls::check_tokens(&w, &vanilla, &got)?;
     }

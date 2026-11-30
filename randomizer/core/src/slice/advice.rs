@@ -17,6 +17,9 @@ pub fn changes(p: &Plan) -> Vec<&'static str> {
     if !p.excluded.is_empty() {
         out.push("exclude fewer locations");
     }
+    if !p.places.all() {
+        out.push("tick more places in Key Item Locations");
+    }
     if p.drops.any() || p.drops.remake != crate::slice::support::Mode::Off {
         out.push("shuffle fewer pots and crates");
     }
@@ -52,8 +55,9 @@ pub fn explain(p: &Plan, e: E) -> E {
         return e;
     }
     if m.starts_with(SHORT) {
+        let more: &str = if p.places.all() { "" } else { " Tick more places in Key Item Locations." };
         return E::Msg(format!(
-            "No seed can be made with these settings, {m}. Change the settings that decide where these items may go, or shuffle more locations."
+            "No seed can be made with these settings, {m}. Change the settings that decide where these items may go, or shuffle more locations.{more}"
         ));
     }
     let o: String = options(p);

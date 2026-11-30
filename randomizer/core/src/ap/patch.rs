@@ -252,7 +252,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
-    let Prep { w, vanilla, pk, gates, lay, .. } = prepare(d, &s, &p.seed, &[])?;
+    let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -280,6 +280,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         place.put(l, i);
         own.insert(loc.clone(), item.clone());
     }
+    crate::progression_places::verify(d, &w, &plan, &pk.free, &place)?;
     let mut arriving: Vec<&str> = p.remote.iter().map(|r| r.item.as_str()).collect();
     arriving.extend(p.start.iter().map(|(_, i)| i.as_str()));
     let extra: Vec<ItemId> = held(&w, &arriving)?;
@@ -371,6 +372,29 @@ mod tests {
             let o = crate::slice::support::plan(&s).unwrap().shops;
             crate::shops::seed::check(&o, &c.seed).unwrap();
         }
+    }
+
+    #[test]
+    fn a_placement_that_breaks_places_progression_items_can_appear_is_refused() {
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
+        let ticked: Vec<String> = crate::progression_places::BOXES.iter().map(|b| b.0.to_string()).filter(|b| b != "songs").collect();
+        s.set(crate::progression_places::SETTING, crate::settings::model::Value::Set(ticked)).unwrap();
+        let g: crate::slice::generate::Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        let good: Patch = solo(&s, &g);
+        check(&d, &good).unwrap();
+        let spot: &str = "Song from Royal Familys Tomb";
+        let item: &str = "Bomb Bag";
+        let from: String = good.placements.iter().find(|(_, i)| i.as_str() == item).map(|(l, _)| l.clone()).unwrap();
+        assert_ne!(from, spot);
+        let mut bad: Patch = good.clone();
+        let old: String = bad.placements[spot].clone();
+        bad.placements.insert(spot.to_string(), item.to_string());
+        bad.placements.insert(from, old);
+        let e: String = check(&d, &bad).err().unwrap().to_string();
+        assert!(e.contains("is not ticked in Key Item Locations"), "{e}");
     }
 
     /// A settings string holds the name of every excluded location. One with 681 characters was

@@ -70,6 +70,7 @@ pub mod pots;
 pub mod pregrant;
 pub mod qol;
 pub mod race;
+pub mod progression_places;
 pub mod progressive;
 pub mod no_bag_view;
 pub mod required;
