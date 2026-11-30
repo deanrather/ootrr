@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::error::{Error, Res};
 use ootrr_core::flow_extra::potion;
@@ -14,6 +14,7 @@ use ootrr_core::slice::world_files;
 use ootrr_core::spots::overrides;
 
 use crate::age;
+use crate::told;
 use crate::words::{Helper, Words, one_line};
 
 const SHIMS: &str = include_str!("../../data/logic/shims.json");
@@ -214,6 +215,10 @@ impl Logic {
             (false, true) => Some("adult"),
             _ => None,
         }
+    }
+
+    pub fn told(&self, n: &str) -> BS<String> {
+        self.by_name.get(n).map(Vec::as_slice).unwrap_or(&[]).iter().flat_map(|p| told::events(&self.words, &p.rule)).collect()
     }
 
     pub fn known<'a>(&self, names: &[&'a str]) -> Option<&'a str> {

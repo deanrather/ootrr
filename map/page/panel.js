@@ -1,5 +1,5 @@
 "use strict";
-const P = { checks: [], byName: new Map(), seed: null, body: { preset: "" }, reached: null, held: new Map() };
+const P = { checks: [], byName: new Map(), seed: null, body: { preset: "" }, reached: null, held: new Map(), major: new Set() };
 const button = (text, run) => { const b = el("button", { textContent: text }); b.addEventListener("click", () => { b.blur(); run(b); }); return b; };
 const para = (text, className = "") => el("div", { textContent: text, className });
 
@@ -36,11 +36,11 @@ function showFound() {
     d.addEventListener("click", () => openCheck(c.n)); return d;
   }), para(hit.length > 60 ? `and ${hit.length - 60} more` : hit.length ? "" : "no check has that name, hash or item", "soft"));
 }
-async function openCheck(name) {
+async function openCheck(name, on) {
   const c = P.byName.get(name);
   if (!c) { fail(`No check is called ${name}.`); return; }
   S.check = name;
-  const maps = mapsOf(c), now = S.map && S.map.name;
+  const maps = on ? [on] : mapsOf(c), now = S.map && S.map.name;
   if (maps.length && !maps.includes(now)) await openMap(maps[0]);
   if (S.check !== name) return;
   const i = S.rows.findIndex(r => c.h.includes(r.h) && r.h);
@@ -80,7 +80,7 @@ function stateLines(names) {
 
 async function useSeed(body) {
   const j = await post("/api/settings", body);
-  P.body = body; P.seed = j; P.seedChecks = new Set(j.checks); P.reached = null;
+  P.body = body; P.seed = j; P.seedChecks = new Set(j.checks); P.major = new Set(j.major); P.reached = null;
   for (const n of [...P.held.keys()]) if (!j.pool.some(p => p[0] === n)) P.held.delete(n);
   showSeed(); showFound(); rebuild(); if (S.sel >= 0) select(S.sel);
 }
@@ -133,5 +133,49 @@ async function showMismatch() {
     part("Actors that two data rows name differently", j.two_names, r => go(`${r.names.join(" / ")}: ${r.a} ${r.h} on ${r.map}`, at(r))),
     ...j.unread.map(t => para(`Not read: ${t}`, "warn")));
 }
+const V = { mod: null, major: false };
+function versionRow(r, go) {
+  const item = placedItem(r.n), box = el("div", { className: "version" }, go);
+  box.append(para(`On ${r.has.join(", ")}. Not on ${r.not.join(", ")}.`));
+  box.append(para(r.other.length ? `Also on ${r.other.join(", ")}. That only helps if that map can be reached at the same point.` : "On no other map", "soft"));
+  if (item) box.append(para(`This seed put ${item} there${P.major.has(r.n) ? ", a major item" : ""}`, "warn"));
+  else if (P.seed && !P.seedChecks.has(r.n)) box.append(para("Not a check with these settings", "soft"));
+  if (r.twin.length) box.append(para(`An actor of the same name is on ${r.twin.join(", ")}. No data row gives it this check, so whether it is the same one isn't known.`, "soft"));
+  for (const s of r.same) box.append(para(s.n ? `On ${s.map}, an actor of the same name stands at the same spot (within 0.5), and it is the check ${s.n}.` : `On ${s.map}, an unnamed actor of the same name stands at the same spot: no check names it.`, "soft"));
+  if (r.told.length) box.append(para(`Its rule names ${r.told.join(", ")}`, "soft"));
+  box.append(r.l.length ? el("details", {}, el("summary", { textContent: `Rule: ${r.l.map(p => p.rule).join(" / ")}` }), ...r.l.map((p, k) => pathBox(p, k, r.l.length))) : para("No logic for this location.", "odd"));
+  return box;
+}
+async function showVersions() {
+  const box = $("sheet"), seq = V.seq = (V.seq || 0) + 1; box.style.display = "block"; box.replaceChildren(para("reading every map..."));
+  const hide = () => { box.style.display = "none"; }, close = button("Close", hide);
+  if (V.mod === null || V.mod >= S.mods.length) V.mod = S.mods.findIndex((m, i) => modOn(i));
+  const pick = el("select", {}, el("option", { value: -1, textContent: "The game's own files" }), ...S.mods.map((m, i) => el("option", { value: i, textContent: `With ${m.name}` })));
+  pick.value = V.mod;
+  pick.addEventListener("change", () => { V.mod = +pick.value; showVersions(); });
+  let j;
+  try { j = await get("/api/versions" + (V.mod >= 0 ? `?mod=${V.mod}` : "")); } catch (e) { if (seq === V.seq) box.replaceChildren(close, pick, para(e.message, "warn")); return; }
+  if (seq !== V.seq) return;
+  const placed = !!(P.seed && Object.keys(P.seed.items).length), out = el("div");
+  const list = () => {
+    const rows = j.rows.filter(r => !(placed && V.major) || P.major.has(r.n));
+    out.replaceChildren(para(`${rows.length} of ${j.rows.length} checks`), ...rows.map(r => {
+      const a = el("a", { textContent: `${r.n} [${r.k.join(", ")}] ${r.area}` });
+      a.addEventListener("click", () => { hide(); openCheck(r.n, r.has[0]); });
+      return versionRow(r, a);
+    }));
+  };
+  list();
+  const only = check("vmajor", "only checks this seed put a major item on", placed && V.major, v => { V.major = v; list(); });
+  box.replaceChildren(close, pick,
+    para("Maps of one folder and one age are versions of each other. A check is listed when the placement files put it in some of them and not in all. What loads each version and what hides or removes an actor as the story goes on isn't read, so being listed isn't proof that a check can be missed, and not being listed isn't proof that it can't."),
+    para("First come the checks whose rule, with its helpers, names no event and no medallion. Of those, first the ones with no person or gift of the same name in the version that lacks them, then the ones that another map has too. Another map having a check is safe only if that map can be reached at the same point, which isn't looked at. A name in the rule needn't be what brings the version. What the area needs isn't looked at.", "soft"),
+    ...(placed ? [only] : [para(P.seed && P.seed.race ? "A race seed: its items aren't shown" : "No seed with placed items is loaded.", "soft")]),
+    out, para(`${j.none} of ${j.checks} checks have no actor on any map that was read, and aren't judged.`, "soft"),
+    ...j.groups.map(g => para(`${g.read ? "Judged" : "Not judged, a map of it can't be read"}: ${g.maps.join(", ")}`, g.read ? "soft" : "warn")),
+    el("details", {}, el("summary", { textContent: `Where the data and the placement files disagree (${j.odd.length})` }), ...j.odd.map(o => para(`${o.n}: ${o.named ? `the data names ${o.map}, but no actor of it is there` : `an actor of it is on ${o.map}, which the data doesn't name`}`))),
+    ...j.unread.map(t => para(`Not read: ${t}`, "warn")));
+}
+$("versions").addEventListener("click", showVersions);
 $("checkq").addEventListener("input", showFound);
 $("mismatch").addEventListener("click", showMismatch);

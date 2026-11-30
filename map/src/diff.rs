@@ -30,7 +30,7 @@ struct Change<'a> {
     keys: Vec<String>,
 }
 
-fn hash_of(a: &Node) -> Option<u64> {
+pub fn hash_of(a: &Node) -> Option<u64> {
     match a.get("Hash") {
         Some(Node::U64(h)) => Some(*h),
         Some(Node::I64(h)) => Some(*h as u64),

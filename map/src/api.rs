@@ -143,6 +143,16 @@ impl Api {
             }
             "/api/search" => Answer::json(&crate::search::all(self.names()?)),
             "/api/mismatch" => Answer::json(&self.with(|s| crate::search::mismatch(&mut s.lib, self.names()?))?),
+            "/api/versions" => {
+                let pick: Option<usize> = match r.param("mod") {
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => None,
+                };
+                Answer::json(&self.with(|s| {
+                    let n: &Names = self.names()?;
+                    crate::versions::all(&mut s.lib, pick, &n.entries, &n.logic)
+                })?)
+            }
             "/api/check" => Answer::json(&crate::search::card(self.names()?, p("name")?)),
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),

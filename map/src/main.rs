@@ -34,6 +34,8 @@ mod spots;
 mod tag;
 mod target;
 mod tile;
+mod told;
+mod versions;
 mod words;
 
 use std::net::TcpListener;
