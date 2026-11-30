@@ -163,6 +163,23 @@ fn stand_at(sc: &Scene, b: &Body, t: &Target, dir: V3, dist: f64, span: Span) ->
     Ok(Stand { facing: mul(dir, -1.0), dist, between: hit.map(|h| named(sc.things, h.of, h.far)), clear: hit.is_none(), place })
 }
 
+pub const STANDS: [f64; 7] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0];
+
+pub fn stands(sc: &Scene, b: &Body, t: &Target) -> (Option<Stand>, Option<Stand>) {
+    let mut first: Option<Stand> = None;
+    for d in STANDS {
+        for k in 0..SIDES {
+            if let Ok(s) = stand_at(sc, b, t, around(k, SIDES), d, UNDER) {
+                first = first.or(Some(s.clone()));
+                if s.clear {
+                    return (first, Some(s));
+                }
+            }
+        }
+    }
+    (first, None)
+}
+
 pub fn front(sc: &Scene, b: &Body, t: &Target, dists: &[f64]) -> Result<Stand, String> {
     let dir: V3 = level(t.forward());
     if len(dir) < 0.5 {

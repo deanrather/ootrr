@@ -177,17 +177,18 @@ impl Library {
 }
 
 impl Open {
-    pub fn ground(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Ground> {
+    pub fn ground(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors, guess: bool) -> Res<Ground> {
         let b: Vec<u8> = fs.read_zs(&self.def.body_rel(cell))?;
         let origin: Option<[f64; 3]> = match (&self.grid, cell) {
             (Ok(Some(g)), Some(c)) => Some(g.origin(c)),
             (Err(e), Some(_)) => return Err(Error::Msg(e.to_string())),
+            (Ok(None), None) if guess => Some([0.0; 3]),
             _ => None,
         };
         World { places: &self.places, origin, fs, actors }.read(&b)
     }
 
     pub fn tile(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Vec<u8>> {
-        Ok(tile::pack(&self.ground(cell, fs, actors)?))
+        Ok(tile::pack(&self.ground(cell, fs, actors, false)?))
     }
 }

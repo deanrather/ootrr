@@ -103,7 +103,7 @@ pub fn actors(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     said(out, !rows.is_empty())
 }
 
-fn made_of(h: &Hit) -> Vec<&'static str> {
+pub fn made_of(h: &Hit) -> Vec<&'static str> {
     [(YES, "stops Link"), (UNKNOWN, "not known to stop Link"), (MOVES, "moves or is switched"), (HIDDEN, "invisible"), (CLIMB, "climbed"), (VOID, "void")].iter().filter(|f| h.flags & f.0 != 0).map(|f| f.1).collect()
 }
 

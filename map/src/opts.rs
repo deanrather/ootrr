@@ -23,6 +23,8 @@ pub struct Opts {
     pub limit: Option<usize>,
     pub map: Option<String>,
     pub seed: Option<String>,
+    pub seed_file: Option<PB>,
+    pub all: bool,
     pub who: Option<String>,
     pub near: Option<String>,
     pub from: Option<V3>,
@@ -91,6 +93,7 @@ impl Opts {
                 "--any-side" => o.any_side = true,
                 "--blind" => o.blind = true,
                 "--open" => o.open = true,
+                "--all" => o.all = true,
                 _ => {
                     let t: &String = rest.next_if(|n| !n.starts_with("--")).ok_or_else(|| format!("{x} takes a value"))?;
                     o.value(x, t)?;
@@ -112,6 +115,7 @@ impl Opts {
             "--limit" => self.limit = Some(some(x, t)?),
             "--map" => self.map = Some(t.to_string()),
             "--seed" => self.seed = Some(t.to_string()),
+            "--seed-file" => self.seed_file = Some(PB::from(t)),
             "--for" => self.who = Some(t.to_string()),
             "--near" => self.near = Some(t.to_string()),
             "--from" => self.from = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),

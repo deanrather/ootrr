@@ -19,6 +19,9 @@ const SKY: f64 = 1e5;
 const FAR_WALL: f64 = 200.0;
 const CHEST_HIGH: f64 = 1.0;
 const SWITCHED: &str = "the ground moves or is switched";
+const UNDER_FLOOR: &str = "a solid floor lies over it with nothing between";
+const IN_SOLID: &str = "more than half of the rays out of it meet the back of a solid face";
+const IN_BODY: &str = "it is inside a moving, invisible or not-known-to-stop-Link body";
 const HEAD: &str = "no head room";
 const WALL: &str = "a wall or ceiling is within the radius";
 
@@ -113,24 +116,58 @@ fn chest(p: V3, b: &Body) -> V3 {
 }
 
 fn buried(s: &Solid, p: V3, b: &Body) -> bool {
-    let over: Option<Hit> = s.line(p[0], p[2]).into_iter().find(|h| (b.skip == 0 || h.of != b.skip) && h.at[1] > p[1] + STEP && h.flags & YES != 0 && h.flags & HIDDEN == 0 && h.normal[1].abs() > 0.05);
+    buried_why(s, p, b).is_some()
+}
+
+pub fn buried_why(s: &Solid, p: V3, b: &Body) -> Option<&'static str> {
+    buried_beyond(s, p, b, 0.0, &[])
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Burial {
+    In(&'static str),
+    Free,
+    Unsure(&'static str),
+}
+
+pub const SET_IN: &str = "it may be set into what holds it: a wall face lies less than 0.55 behind its centre, or another actor stands at its spot, and a check set into that and one buried in it look alike";
+
+pub fn buried_by(s: &Solid, p: V3, b: &Body, near: f64, twins: &[u64], at_spot: &[u64]) -> Burial {
+    if buried_beyond(s, p, b, 0.0, &[]).is_none() || buried_beyond(s, p, b, 0.0, twins).is_none() {
+        return Burial::Free;
+    }
+    let all: Vec<u64> = twins.iter().chain(at_spot).copied().collect();
+    match buried_beyond(s, p, b, near, &all) {
+        Some(why) => Burial::In(why),
+        None => Burial::Unsure(SET_IN),
+    }
+}
+
+pub fn buried_beyond(s: &Solid, p: V3, b: &Body, near: f64, twins: &[u64]) -> Option<&'static str> {
+    let mut mine: Vec<u64> = twins.to_vec();
+    if b.skip != 0 {
+        mine.push(b.skip);
+    }
+    let skip: &[u64] = &mine;
+    let over: Option<Hit> = s.line(p[0], p[2]).into_iter().find(|h| !skip.contains(&h.of) && h.at[1] > p[1] + STEP && h.flags & YES != 0 && h.flags & HIDDEN == 0 && h.normal[1].abs() > 0.05);
     if over.is_some_and(|h| h.normal[1] > 0.0 && h.flags & MOVES == 0) {
-        return true;
+        return Some(UNDER_FLOOR);
     }
     let from: V3 = chest(p, b);
-    let own: [u64; 1] = [b.skip];
-    let skip: &[u64] = if b.skip == 0 { &[] } else { &own };
     let back: usize = (0..RAYS)
         .filter(|k| {
             let d: V3 = around(*k, RAYS);
-            s.ray(from, d, REACH, skip).is_some_and(|h| h.flags & (HIDDEN | MOVES) == 0 && dot(h.normal, d) > 0.0)
+            s.ray(from, d, REACH, skip).is_some_and(|h| h.far >= near && h.flags & (HIDDEN | MOVES) == 0 && dot(h.normal, d) > 0.0)
         })
         .count();
-    back * BACK_SHARE > RAYS || shut_in(s, p, b)
+    if back * BACK_SHARE > RAYS {
+        return Some(IN_SOLID);
+    }
+    shut_in(s, p, b, skip).then_some(IN_BODY)
 }
 
-fn shut_in(s: &Solid, p: V3, b: &Body) -> bool {
-    let mut all: Vec<u64> = s.line(p[0], p[2]).iter().filter(|h| h.at[1] > p[1] + STEP && stops(h.flags) && h.flags & (MOVES | HIDDEN | UNKNOWN) != 0 && (b.skip == 0 || h.of != b.skip)).map(|h| h.of).collect();
+fn shut_in(s: &Solid, p: V3, b: &Body, skip: &[u64]) -> bool {
+    let mut all: Vec<u64> = s.line(p[0], p[2]).iter().filter(|h| h.at[1] > p[1] + STEP && stops(h.flags) && h.flags & (MOVES | HIDDEN | UNKNOWN) != 0 && !skip.contains(&h.of)).map(|h| h.of).collect();
     all.sort_unstable();
     all.dedup();
     let from: V3 = chest(p, b);

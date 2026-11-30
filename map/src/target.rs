@@ -77,27 +77,42 @@ fn turn(a: &Node) -> V3 {
     r[..].try_into().unwrap_or([0.0; 3])
 }
 
-fn docs(lib: &mut Library, d: &Def) -> Res<Docs> {
+pub const GAME: &str = "game";
+
+pub struct Placed {
+    pub target: Target,
+    pub rows: Vec<usize>,
+    pub from: String,
+}
+
+fn docs(lib: &mut Library, d: &Def) -> Res<(Docs, [String; 2])> {
     let mut out: Docs = [None, None];
+    let mut from: [String; 2] = [GAME.to_string(), GAME.to_string()];
     for (o, k) in out.iter_mut().zip(KINDS) {
         *o = Some(lib.fs.view(&d.banc_rel(k))?);
     }
     for m in lib.mods.clone() {
-        for (o, new) in out.iter_mut().zip(m.docs(d, &mut lib.fs)?) {
+        for ((o, f), new) in out.iter_mut().zip(from.iter_mut()).zip(m.docs(d, &mut lib.fs)?) {
             if new.is_some() {
                 *o = new;
+                *f = format!("mod {}", m.name);
             }
         }
     }
-    Ok(out)
+    Ok((out, from))
 }
 
 pub fn targets(lib: &mut Library, names: &Names, map: &str) -> Res<Vec<Target>> {
+    Ok(placed(lib, names, map)?.into_iter().map(|p| p.target).collect())
+}
+
+pub fn placed(lib: &mut Library, names: &Names, map: &str) -> Res<Vec<Placed>> {
     let d: Def = lib.def(map)?;
     let scope: Scope = Scope::new(KINDS.map(|k| d.banc_rel(k)), [d.base.clone(), d.body.clone()]);
     let here: Vec<usize> = names.here(&scope);
-    let mut out: Vec<Target> = Vec::new();
-    for (doc, file) in docs(lib, &d)?.iter().zip(KINDS) {
+    let mut out: Vec<Placed> = Vec::new();
+    let (all, from): (Docs, [String; 2]) = docs(lib, &d)?;
+    for ((doc, file), from) in all.iter().zip(KINDS).zip(from) {
         for a in doc.as_ref().and_then(|n| n.get("Actors")).and_then(Node::as_arr).unwrap_or(&[]) {
             let (Some(Node::U64(hash)), Some(at)) = (a.get("Hash"), vec3(a.get("Translate"))) else {
                 continue;
@@ -114,7 +129,8 @@ pub fn targets(lib: &mut Library, names: &Names, map: &str) -> Res<Vec<Target>> 
                 kinds.insert(e.kind.clone());
             }
             kinds.remove("");
-            out.push(Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect() });
+            let target: Target = Target { hash: *hash, actor, at, turn: turn(a), file, checks, kinds: kinds.into_iter().collect() };
+            out.push(Placed { target, rows: m.rows, from: from.clone() });
         }
     }
     Ok(out)

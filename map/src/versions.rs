@@ -13,21 +13,33 @@ use crate::need::Logic;
 use crate::search::{label_of, map_of};
 
 const PEOPLE: [&str; 1] = ["gift"];
-const SPOT: f64 = 0.5;
+pub const SPOT: f64 = 0.5;
 
 #[derive(Default)]
-struct Check {
-    hashes: BS<String>,
-    keepers: BS<String>,
-    files: BS<String>,
-    kinds: BS<String>,
+pub struct Check {
+    pub hashes: BS<String>,
+    pub keepers: BS<String>,
+    pub files: BS<String>,
+    pub kinds: BS<String>,
 }
 
-struct Seen {
-    map: String,
-    hashes: BM<String, String>,
-    names: BM<String, usize>,
-    at: Vec<(String, String, [f64; 3])>,
+pub struct Seen {
+    pub map: String,
+    pub hashes: BM<String, String>,
+    pub names: BM<String, usize>,
+    pub at: Vec<(String, String, [f64; 3])>,
+}
+
+impl Seen {
+    pub fn of(map: &str, all: &[(u64, &str, [f64; 3])]) -> Seen {
+        let mut s: Seen = Seen { map: map.to_string(), hashes: BM::new(), names: BM::new(), at: Vec::new() };
+        for (h, n, p) in all {
+            s.hashes.insert(h.to_string(), n.to_string());
+            *s.names.entry(n.to_string()).or_default() += 1;
+            s.at.push((h.to_string(), n.to_string(), *p));
+        }
+        s
+    }
 }
 
 struct Row {
@@ -40,9 +52,9 @@ struct Row {
     name: String,
 }
 
-type Groups = BM<(String, &'static str), Vec<String>>;
+pub type Groups =BM<(String, &'static str), Vec<String>>;
 
-fn groups(defs: &[Def]) -> Groups {
+pub fn groups(defs: &[Def]) -> Groups {
     let mut out: Groups = BM::new();
     for d in defs.iter().filter(|d| !age(&d.base).is_empty()) {
         out.entry((d.area.clone(), age(&d.base))).or_default().push(d.base.clone());
@@ -51,7 +63,7 @@ fn groups(defs: &[Def]) -> Groups {
     out
 }
 
-fn checks(entries: &[Entry], logic: &Logic) -> BM<String, Check> {
+pub fn checks(entries: &[Entry], logic: &Logic) -> BM<String, Check> {
     let mut out: BM<String, Check> = BM::new();
     for e in entries.iter().filter(|e| !e.unmatched && e.note != RETIRED) {
         let c: &mut Check = out.entry(label_of(e, logic)).or_default();
@@ -67,7 +79,7 @@ fn checks(entries: &[Entry], logic: &Logic) -> BM<String, Check> {
 }
 
 impl Check {
-    fn on(&self, s: &Seen) -> bool {
+    pub fn on(&self, s: &Seen) -> bool {
         self.hashes.iter().any(|h| s.hashes.contains_key(h)) || (self.files.contains(&s.map) && self.keepers.iter().any(|k| s.names.contains_key(k)))
     }
 
@@ -76,7 +88,7 @@ impl Check {
     }
 }
 
-fn near(a: &[f64; 3], b: &[f64; 3]) -> bool {
+pub fn near(a: &[f64; 3], b: &[f64; 3]) -> bool {
     a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt() <= SPOT
 }
 

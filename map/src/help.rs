@@ -9,7 +9,7 @@ pub struct Cmd {
 const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 
-pub const CMDS: [Cmd; 13] = [
+pub const CMDS: [Cmd; 14] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -38,6 +38,13 @@ pub const CMDS: [Cmd; 13] = [
     Cmd { name: "spot", words: (4, 4), shape: "<map> <x> <y> <z>", what: "whether Link, or an enemy, fits at a place you give, and why not", opts: &BODY },
     Cmd { name: "floor", words: (4, 4), shape: "<map> <x> <y> <z>", what: "every floor and ceiling above and below a place", opts: &["--reach"] },
     Cmd { name: "judge", words: (1, ANY), shape: "<map> [target]", what: "the rules run on every actor's own place: what they refuse and why", opts: &BODY },
+    Cmd {
+        name: "audit",
+        words: (0, 1),
+        shape: "<map> | --all",
+        what: "one row per check and actor: floor, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot",
+        opts: &["--all", "--seed-file"],
+    },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
     Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
@@ -45,7 +52,9 @@ pub const CMDS: [Cmd; 13] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 24] = [
+const OPTS: [(&str, &str); 26] = [
+    ("--all", "every map, in one answer"),
+    ("--seed-file", "<file>: a .ootrr seed; each row gets the item it places there (a race seed places none)"),
     ("--open", "doors, boulders and whatever else moves or is switched are left out"),
     ("--game", "<folder or package>: the game; without it the folder that OOTRR_ROMFS names"),
     ("--update", "<folder or package>: the game's update"),
@@ -78,7 +87,8 @@ yaw is in degrees: 0 looks along +z, 90 along +x, 180 along -z, -90 along -x.
 Places are computed from the game's files, walked by nobody. Water, and whether
 a way leads there, aren't checked. A refusal names the actor or wall in the way.
 Exit code: 0 answered, 1 nothing fits or is found (the reasons are in the JSON),
-2 not understood or more than one thing it could be (the choices are in the JSON).
+2 not understood or more than one thing it could be (the choices are in the JSON),
+3 audit only: answered, but something of the files could not be read.
 ";
 
 pub fn cmd(name: &str) -> Option<&'static Cmd> {

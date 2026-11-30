@@ -1,0 +1,768 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+
+use ootrr_core::error::Res;
+use ootrr_core::json::{Json, parse};
+use ootrr_core::spoiler::shown;
+
+use crate::ask::round;
+use crate::audit_facts::{self as facts, FACTS, Mesh, NO, NOT_READ, YES};
+use crate::body::World;
+use crate::boxes;
+use crate::cli::{Ask, No, Said, Shelf, said_code};
+use crate::land::Land;
+use crate::library::{Library, Open, age};
+use crate::maps::Def;
+use crate::mat::{V3, len, sub};
+use crate::names::{Entry, Names, RETIRED};
+use crate::opts::Opts;
+use crate::search::label_of;
+use crate::seeds::{self, Chosen};
+use crate::seek::Scene;
+use crate::target::{self, Placed, Target, vec};
+use crate::versions::{Check, Groups, Seen, checks, groups, near};
+
+const ENTRANCES: &str = include_str!("../../data/entrances.json");
+const SAME: f64 = 0.15;
+const SUPPORTED: f64 = 0.8;
+const TRACKER: &str = "tracker_targets.json";
+pub const TWO_NAMES: &str = "two names of one actor";
+pub const SAME_ACTOR: &str = "the same actor";
+pub const CLOSE: &str = "within 0.15 on the same map";
+pub const ACROSS: &str = "the same actor name within 0.5 in another version";
+const STANDING: [&str; 4] = ["chest", "pot", "crate", "freestanding"];
+const NEVER: [&str; 5] = [
+    "water: a floor under a map's water counts as a floor",
+    "moving or switched things: they are named, never followed",
+    "maps of several floors: only the floor under the place is read",
+    "walls the files lack",
+    "reach by swimming, climbing, the hookshot or riding",
+];
+
+pub struct Mapped {
+    pub placed: Vec<Placed>,
+    pub seen: Seen,
+    pub labels: BM<u64, BS<String>>,
+    pub labeled: Vec<usize>,
+    pub sources: BM<(u64, String), (bool, bool)>,
+}
+
+pub struct Ctx<'a> {
+    pub names: &'a Names,
+    pub checks: BM<String, Check>,
+    pub groups: Groups,
+    pub book: BM<String, Mapped>,
+    pub items: Option<BM<String, String>>,
+}
+
+pub struct Geo {
+    pub facts: Vec<(&'static str, Json)>,
+    pub patch: Json,
+    pub id: Option<u32>,
+}
+
+pub struct Ent {
+    name: String,
+    hash: String,
+    patch: Option<u32>,
+}
+
+fn real(e: &Entry) -> bool {
+    !e.unmatched && e.note != RETIRED
+}
+
+fn labelled(names: &Names, p: &Placed) -> BM<String, BS<String>> {
+    let mut out: BM<String, BS<String>> = BM::new();
+    for e in p.rows.iter().map(|k| &names.entries[*k]).filter(|e| real(e)) {
+        let l: String = label_of(e, &names.logic);
+        if l.is_empty() {
+            continue;
+        }
+        let k: &mut BS<String> = out.entry(l).or_default();
+        if !e.kind.is_empty() {
+            k.insert(e.kind.clone());
+        }
+    }
+    out
+}
+
+pub fn mapped(lib: &mut Library, names: &Names, map: &str) -> Res<Mapped> {
+    Ok(index(names, map, target::placed(lib, names, map)?))
+}
+
+pub fn index(names: &Names, map: &str, placed: Vec<Placed>) -> Mapped {
+    let flat: Vec<(u64, &str, V3)> = placed.iter().map(|p| (p.target.hash, p.target.actor.as_str(), p.target.at)).collect();
+    let seen: Seen = Seen::of(map, &flat);
+    let mut labels: BM<u64, BS<String>> = BM::new();
+    let mut labeled: Vec<usize> = Vec::new();
+    let mut sources: BM<(u64, String), (bool, bool)> = BM::new();
+    for (i, p) in placed.iter().enumerate() {
+        let l: BM<String, BS<String>> = labelled(names, p);
+        if !l.is_empty() {
+            labeled.push(i);
+            labels.entry(p.target.hash).or_default().extend(l.into_keys());
+        }
+        for e in p.rows.iter().map(|k| &names.entries[*k]).filter(|e| real(e)) {
+            let k: &mut (bool, bool) = sources.entry((p.target.hash, label_of(e, &names.logic))).or_default();
+            if e.file == TRACKER {
+                k.0 = true;
+            } else {
+                k.1 = true;
+            }
+        }
+    }
+    Mapped { placed, seen, labels, labeled, sources }
+}
+
+fn two_names(m: &Mapped, hash: u64, a: &str, b: &str) -> bool {
+    let src = |l: &str| m.sources.get(&(hash, l.to_string())).copied().unwrap_or_default();
+    let (x, y): ((bool, bool), (bool, bool)) = (src(a), src(b));
+    (x.0 && !x.1 && y.1 && !y.0) || (y.0 && !y.1 && x.1 && !x.0)
+}
+
+fn entrances() -> Res<BM<String, String>> {
+    let j: Json = parse(ENTRANCES)?;
+    let text = |e: &Json, k: &str| e.get(k).and_then(Json::as_str).unwrap_or("").to_string();
+    Ok(j.get("entrances").and_then(Json::as_arr).unwrap_or(&[]).iter().map(|e| (text(e, "hash"), text(e, "name"))).collect())
+}
+
+fn dist(a: V3, b: V3) -> f64 {
+    len(sub(a, b))
+}
+
+fn pair(with: Option<&str>, how: &str, map: &str, hash: &str, actor: &str, d: f64) -> Json {
+    Json::obj().with("with", with.map(Json::from).unwrap_or(Json::Null)).with("how", how.into()).with("map", map.into()).with("hash", hash.into()).with("actor", actor.into()).with("distance", Json::Num(round(d)))
+}
+
+fn mates<'a>(c: &'a Ctx, map: &str) -> Vec<&'a String> {
+    c.groups.values().find(|v| v.iter().any(|x| x == map)).map(|v| v.iter().collect()).unwrap_or_default()
+}
+
+pub fn same_spot(c: &Ctx, map: &str, m: &Mapped, t: &Target, label: &str) -> Vec<Json> {
+    let hash: String = t.hash.to_string();
+    let mut out: Vec<Json> = Vec::new();
+    for l in m.labels.get(&t.hash).into_iter().flatten().filter(|l| l.as_str() != label) {
+        out.push(pair(Some(l), if two_names(m, t.hash, label, l) { TWO_NAMES } else { SAME_ACTOR }, map, &hash, &t.actor, 0.0));
+    }
+    for q in m.labeled.iter().map(|i| &m.placed[*i].target).filter(|q| q.hash != t.hash && dist(t.at, q.at) <= SAME) {
+        for l in m.labels.get(&q.hash).into_iter().flatten().filter(|l| l.as_str() != label) {
+            out.push(pair(Some(l), CLOSE, map, &q.hash.to_string(), &q.actor, dist(t.at, q.at)));
+        }
+    }
+    for g in mates(c, map).into_iter().filter(|g| g.as_str() != map) {
+        let Some(o) = c.book.get(g.as_str()) else {
+            continue;
+        };
+        for (h, n, p) in o.seen.at.iter().filter(|a| *a.0 != hash && a.1 == t.actor && near(&t.at, &a.2)) {
+            let l: Vec<&String> = h.parse::<u64>().ok().and_then(|k| o.labels.get(&k)).into_iter().flatten().filter(|l| l.as_str() != label).collect();
+            let d: f64 = dist(t.at, *p);
+            out.extend(l.into_iter().map(|l| pair(Some(l), ACROSS, g, h, n, d)));
+        }
+    }
+    out
+}
+
+pub fn exists(c: &Ctx, map: &str, t: &Target, label: &str) -> Json {
+    let hash: String = t.hash.to_string();
+    let held = |k: &String| c.book.get(k).is_some_and(|m| m.seen.hashes.contains_key(&hash));
+    let check: Option<&Check> = c.checks.get(label);
+    let has = |k: &String| c.book.get(k).is_some_and(|m| check.is_some_and(|x| x.on(&m.seen)));
+    let group: Vec<&String> = mates(c, map);
+    let by = |f: &dyn Fn(&String) -> bool, want: bool| Json::strs(c.book.keys().filter(|k| f(k) == want).map(String::as_str));
+    let missing = |f: &dyn Fn(&String) -> bool| Json::strs(group.iter().filter(|g| c.book.contains_key(g.as_str()) && !f(g)).map(|g| g.as_str()));
+    Json::obj()
+        .with("maps", by(&held, true))
+        .with("versions", Json::strs(group.iter().map(|g| g.as_str())))
+        .with("versions_without_the_actor", missing(&held))
+        .with("check_maps", by(&has, true))
+        .with("versions_without_the_check", missing(&has))
+        .with("age", age(map).into())
+        .with("check_age", c.names.logic.only(label).unwrap_or("").into())
+}
+
+fn item(c: &Ctx, p: &Placed, label: &str) -> Option<Json> {
+    let items: &BM<String, String> = c.items.as_ref()?;
+    let own = p.rows.iter().map(|k| &c.names.entries[*k]).filter(|e| real(e) && label_of(e, &c.names.logic) == label).flat_map(|e| [e.name.as_str(), e.ootr.as_str()]);
+    let got: Option<&String> = [label].into_iter().chain(own).find_map(|n| items.get(n));
+    Some(got.map(|s| Json::from(s.as_str())).unwrap_or(Json::Null))
+}
+
+fn rules(c: &Ctx, label: &str) -> Json {
+    let all: BS<String> = c.names.logic.paths(label).iter().filter_map(|p| p.get("rule").and_then(Json::as_str)).filter(|r| !r.is_empty()).map(str::to_string).collect();
+    Json::strs(all.iter().map(String::as_str))
+}
+
+fn kind_of(k: &BS<String>) -> Json {
+    k.iter().map(String::as_str).collect::<Vec<&str>>().join("/").into()
+}
+
+pub fn geo(sc: &Scene, t: &Target) -> Geo {
+    let mut list: Vec<(&'static str, Json)> = facts::collision(sc, t);
+    let Mesh { fact, patch, id } = facts::mesh(sc.nav, t.at);
+    list.push(("on_mesh", fact));
+    Geo { facts: list, patch, id }
+}
+
+pub fn row(c: &Ctx, map: &str, m: &Mapped, p: &Placed, label: &str, kinds: &BS<String>, g: &Geo, ents: &[Ent]) -> Json {
+    let t: &Target = &p.target;
+    let mut j: Json = Json::obj()
+        .with("check", label.into())
+        .with("kind", kind_of(kinds))
+        .with("map", map.into())
+        .with("hash", t.hash.to_string().into())
+        .with("actor", t.actor.as_str().into())
+        .with("at", vec(t.at))
+        .with("from", p.from.as_str().into())
+        .with("rule", rules(c, label))
+        .with("stands", unstood(&t.actor, kinds).is_none().into())
+        .with("stands_why", unstood(&t.actor, kinds).map(Json::from).unwrap_or(Json::Null));
+    if let Some(i) = item(c, p, label) {
+        j.put("item", i);
+    }
+    for (k, f) in &g.facts {
+        j.put(k, f.clone());
+    }
+    let on: Vec<Json> = ents.iter().filter(|e| e.patch.is_some() && e.patch == g.id).map(|e| Json::obj().with("name", e.name.as_str().into()).with("hash", e.hash.as_str().into())).collect();
+    let moves: bool = g.facts.iter().any(|(k, f)| *k == "floor" && f.get("is").and_then(Json::as_arr).is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|x| x.contains("moves")))));
+    let notes: Vec<&str> = if moves { vec!["its floor moves or is switched"] } else { Vec::new() };
+    let there: Json = exists(c, map, t, label);
+    j.with("patch", g.patch.clone())
+        .with("entrances_on_patch", Json::Arr(on))
+        .with("same_spot", Json::Arr(same_spot(c, map, m, t, label)))
+        .with("maps", there.get("maps").cloned().unwrap_or(Json::Null))
+        .with("exists", there)
+        .with("notes", Json::strs(notes))
+}
+
+pub fn rows(c: &Ctx, map: &str, m: &Mapped, geo: &dyn Fn(&Target) -> Geo, ents: &[Ent]) -> Vec<Json> {
+    let mut out: Vec<Json> = Vec::new();
+    for p in m.labeled.iter().map(|i| &m.placed[*i]) {
+        let g: Geo = geo(&p.target);
+        for (label, kinds) in labelled(c.names, p) {
+            out.push(row(c, map, m, p, &label, &kinds, &g, ents));
+        }
+    }
+    out
+}
+
+fn unplaced(c: &Ctx, seen: &BS<String>) -> Vec<Json> {
+    let mut out: Vec<Json> = Vec::new();
+    for (label, k) in c.checks.iter().filter(|(l, k)| !seen.contains(*l) && (!k.hashes.is_empty() || !k.keepers.is_empty())) {
+        let hash: Json = k.hashes.iter().next().map(|h| Json::from(h.as_str())).unwrap_or(Json::Null);
+        out.push(
+            Json::obj()
+                .with("check", label.as_str().into())
+                .with("kind", kind_of(&k.kinds))
+                .with("map", Json::Null)
+                .with("hash", hash)
+                .with("hashes", Json::strs(k.hashes.iter().map(String::as_str)))
+                .with("maps", Json::Arr(Vec::new()))
+                .with("rule", rules(c, label))
+                .with("notes", Json::strs(["no map file holds the actor: a build may make it, give --mod to see its own"])),
+        );
+    }
+    out
+}
+
+fn answer(j: &Json, k: &str) -> String {
+    j.get(k).and_then(|f| f.get("answer")).and_then(Json::as_str).unwrap_or("").to_string()
+}
+
+pub fn unstood(actor: &str, kinds: &BS<String>) -> Option<&'static str> {
+    let kind = |k: &str| kinds.contains(k);
+    if kind("skulltula") || kind("gs") || actor.starts_with("Enemy_Skulltula") {
+        Some("a Skulltula hangs on a wall or a ceiling, not on a floor")
+    } else if kind("beehive") || actor.contains("Beehive") {
+        Some("a beehive hangs in a tree, not on a floor")
+    } else if kind("shop") {
+        Some("a shop keeper stands where the shop puts him: the check is his shelf, not a spot on a floor")
+    } else if kind("cow") || actor.starts_with("Animal_Cow") {
+        Some("a cow walks about: its placed spot is not where she is met")
+    } else if actor.ends_with("Anchor") || actor.starts_with("EventRequestActor") {
+        Some("a marker that gives a gift: it has no body to stand on a floor")
+    } else {
+        None
+    }
+}
+
+fn stands(r: &Json) -> bool {
+    r.get("stands").and_then(Json::as_bool) != Some(false)
+}
+
+fn tally(rows: &[&Json]) -> Json {
+    let mut f: Json = Json::obj();
+    for k in FACTS {
+        let n = |a: &str| Json::Int(rows.iter().filter(|r| answer(r, k) == a).count() as i64);
+        f.put(k, Json::obj().with(YES, n(YES)).with(NO, n(NO)).with(NOT_READ, n(NOT_READ)));
+    }
+    f
+}
+
+pub fn sums(rows: &[Json], c: &Ctx, all: bool, lost: usize, read: usize) -> Json {
+    let (on, off): (Vec<&Json>, Vec<&Json>) = rows.iter().partition(|r| stands(r));
+    let f: Json = Json::obj().with("stands", tally(&on)).with("does_not_stand", tally(&off));
+    let no_map: usize = rows.iter().filter(|r| r.get("maps").and_then(Json::as_arr).is_some_and(|m| m.is_empty())).count();
+    let no_actor: usize = c.checks.values().filter(|k| k.hashes.is_empty() && k.keepers.is_empty()).count();
+    let mut out: Json = Json::obj().with("rows", Json::Int(rows.len() as i64)).with("rows_that_stand", Json::Int(on.len() as i64)).with("rows_that_do_not_stand", Json::Int(off.len() as i64)).with("facts", f).with("maps_read", Json::Int(read as i64)).with("maps_not_read", Json::Int(lost as i64));
+    if all {
+        out.put("checks", Json::Int(c.checks.len() as i64));
+        out.put("checks_with_no_actor", Json::Int(no_actor as i64));
+        out.put("checks_in_no_map", Json::Int(no_map as i64));
+    }
+    out
+}
+
+pub fn unread_rows(rows: &[Json]) -> bool {
+    rows.iter().filter(|r| stands(r)).any(|r| FACTS.iter().any(|k| answer(r, k) == NOT_READ))
+}
+
+fn order(a: &Json, b: &Json) -> std::cmp::Ordering {
+    let key = |j: &Json| (j.get("map").and_then(Json::as_str).is_none(), j.get("map").and_then(Json::as_str).unwrap_or("").to_string(), j.get("check").and_then(Json::as_str).unwrap_or("").to_string(), j.get("hash").and_then(Json::as_str).and_then(|h| h.parse::<u64>().ok()).unwrap_or(0));
+    key(a).cmp(&key(b))
+}
+
+fn seed(o: &Opts) -> Ask<Option<Chosen>> {
+    let Some(p) = &o.seed_file else {
+        return Ok(None);
+    };
+    let big: bool = std::fs::metadata(p).map(|m| m.len() > seeds::MAX_SEED).unwrap_or(false);
+    if big {
+        return Err(No::from("the seed file is too big".to_string()));
+    }
+    let raw: Vec<u8> = std::fs::read(p).map_err(|e| No::from(format!("the seed file can't be read: {e}")))?;
+    Ok(Some(seeds::of_text(&seeds::text_of(&raw)?)?))
+}
+
+fn items(c: &Option<Chosen>) -> Option<BM<String, String>> {
+    Some(c.as_ref()?.items.iter().map(|(k, v)| (seeds::plain(k).to_string(), shown(v).to_string())).collect())
+}
+
+fn ents_of(m: &Mapped, nav: Option<&ootrr_core::difficulty::ground::Ground>, all: &BM<String, String>) -> Vec<Ent> {
+    m.placed
+        .iter()
+        .filter_map(|p| {
+            let name: &String = all.get(&p.target.hash.to_string())?;
+            let at: [f32; 3] = p.target.at.map(|v| v as f32);
+            let patch: Option<u32> = nav.and_then(|n| n.floor_near(at[0], at[1], at[2], 1.5, 1.5).map(|f| n.faces[f.1 as usize].patch));
+            Some(Ent { name: name.clone(), hash: p.target.hash.to_string(), patch })
+        })
+        .collect()
+}
+
+fn floor_standing(t: &Target) -> bool {
+    t.kinds.iter().any(|k| !k.contains("flying") && STANDING.iter().any(|w| k.contains(w))) || t.actor.starts_with(boxes::ENEMY)
+}
+
+pub fn guessed(lib: &mut Library, land: &Land, m: &Mapped) -> Option<String> {
+    let open: &Open = &land.open;
+    if !matches!(open.grid, Ok(None)) {
+        return None;
+    }
+    let body: Vec<u8> = lib.fs.read_zs(&open.def.body_rel(None)).ok()?;
+    if (World { places: &open.places, origin: None, fs: &mut lib.fs, actors: &mut lib.actors }).read(&body).is_ok() {
+        return None;
+    }
+    let list: Vec<&Target> = m.placed.iter().map(|p| &p.target).filter(|t| floor_standing(t)).collect();
+    let on: usize = list.iter().filter(|t| facts::grounded(&land.solid, t)).count();
+    let share: f64 = on as f64 / list.len().max(1) as f64;
+    (list.is_empty() || share < SUPPORTED).then(|| format!("the map has a terrain mesh and no tile grid, so its origin is a guess, and the guess is not supported here: {on} of {} floor-standing checks and enemies have a floor within 0.3 below, under {}%", list.len(), SUPPORTED * 100.0))
+}
+
+pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    timed(s, o, &mut Vec::new())
+}
+
+pub fn timed(s: &mut Shelf, o: &Opts, times: &mut Vec<(String, f64)>) -> Ask<Said> {
+    if o.open {
+        return Err(No::from("audit takes no --open: what moves or is switched is a fact it tells".to_string()));
+    }
+    if o.all == !o.words.is_empty() {
+        return Err(No::from("usage: audit <map>, or audit --all".to_string()));
+    }
+    let one: Option<String> = match o.words.first() {
+        Some(w) => Some(s.map(w)?),
+        None => None,
+    };
+    let chosen: Option<Chosen> = seed(o)?;
+    let ents: BM<String, String> = entrances()?;
+    let Shelf { lib, names } = s;
+    let names: &Names = names;
+    let defs: Vec<Def> = lib.defs.iter().filter(|d| !d.variant).cloned().collect();
+    let want: Vec<String> = match one {
+        Some(m) => vec![m],
+        None => defs.iter().map(|d| d.base.clone()).collect(),
+    };
+    let loaded: std::time::Instant = std::time::Instant::now();
+    let mut book: BM<String, Mapped> = BM::new();
+    let mut lost: BM<String, String> = BM::new();
+    for m in defs.iter().map(|d| &d.base).chain(&want) {
+        if !book.contains_key(m) && !lost.contains_key(m) {
+            match mapped(lib, names, m) {
+                Ok(x) => {
+                    book.insert(m.clone(), x);
+                }
+                Err(e) => {
+                    lost.insert(m.clone(), e.to_string());
+                }
+            }
+        }
+    }
+    times.push(("(actors of every map)".to_string(), loaded.elapsed().as_secs_f64()));
+    let c: Ctx = Ctx { names, checks: checks(&names.entries, &names.logic), groups: groups(&defs), book, items: items(&chosen) };
+    let mut all: Vec<Json> = Vec::new();
+    let mut maps: Vec<Json> = Vec::new();
+    for map in &want {
+        let began: std::time::Instant = std::time::Instant::now();
+        let Some(m) = c.book.get(map) else {
+            maps.push(Json::obj().with("map", map.as_str().into()).with("read", false.into()).with("why", lost.get(map).map(String::as_str).unwrap_or("").into()));
+            continue;
+        };
+        let land: Result<Land, String> = match Land::of(lib, map) {
+            Ok(mut l) => {
+                l.guess = true;
+                l.all(lib);
+                match guessed(lib, &l, m) {
+                    Some(why) => Err(why),
+                    None => Ok(l),
+                }
+            }
+            Err(e) => Err(e.to_string()),
+        };
+        let things: Vec<Target> = m.placed.iter().map(|p| p.target.clone()).collect();
+        let nav = land.as_ref().ok().and_then(|l| l.nav.as_ref());
+        let here: Vec<Ent> = ents_of(m, nav, &ents);
+        let read = |t: &Target| match &land {
+            Ok(l) => geo(&Scene { solid: &l.solid, nav: l.nav.as_ref(), things: &things, play: None }, t),
+            Err(why) => Geo { facts: facts::lost(&format!("the map's collision can't be opened: {why}")).into_iter().chain([("on_mesh", facts::fact(NOT_READ, why))]).collect(), patch: Json::Null, id: None },
+        };
+        let got: Vec<Json> = rows(&c, map, m, &read, &here);
+        let mut notes: Vec<String> = land.as_ref().map(|l| l.notes.clone()).unwrap_or_default();
+        notes.dedup();
+        let more: usize = notes.len().saturating_sub(10);
+        notes.truncate(10);
+        maps.push(Json::obj().with("map", map.as_str().into()).with("read", land.is_ok().into()).with("why", land.as_ref().err().map(String::as_str).unwrap_or("").into()).with("rows", Json::Int(got.len() as i64)).with("notes", Json::strs(notes.iter().map(String::as_str))).with("more_notes", Json::Int(more as i64)));
+        all.extend(got);
+        times.push((map.clone(), began.elapsed().as_secs_f64()));
+    }
+    if o.all {
+        let seen: BS<String> = all.iter().filter_map(|r| r.get("check").and_then(Json::as_str)).map(str::to_string).collect();
+        all.extend(unplaced(&c, &seen));
+    }
+    all.sort_by(order);
+    let read: usize = maps.iter().filter(|m| m.get("read").and_then(Json::as_bool) == Some(true)).count();
+    let bad: usize = maps.len() - read;
+    let code: u8 = if bad > 0 || unread_rows(&all) { 3 } else { 0 };
+    let seed_json: Json = match &chosen {
+        Some(x) => Json::obj().with("seed", x.seed.as_deref().map(Json::from).unwrap_or(Json::Null)).with("race", x.race.into()).with("items", Json::Int(x.items.len() as i64)),
+        None => Json::Null,
+    };
+    let out: Json = Json::obj()
+        .with("from", (if o.mods.is_empty() { "game" } else { "game, with the actor files of the mods given" }).into())
+        .with("seed", seed_json)
+        .with("never_judged", Json::strs(NEVER))
+        .with("sums", sums(&all, &c, o.all, bad, read))
+        .with("maps", Json::Arr(maps))
+        .with("rows", Json::Arr(all));
+    said_code(out, code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(t: &str) -> Opts {
+        Opts::parse(&t.split_whitespace().map(str::to_string).collect::<Vec<String>>()).unwrap()
+    }
+
+    fn bad_row(r: &Json) -> bool {
+        [("buried", YES), ("walled_in", YES), ("outside", YES), ("floor", NO)].iter().any(|(k, a)| answer(r, k) == *a)
+    }
+
+    fn g<'a>(r: &'a Json, k: &str) -> &'a str {
+        r.get(k).and_then(Json::as_str).unwrap_or("")
+    }
+
+    fn named(names: &mut Names, who: &[&str]) -> Vec<usize> {
+        who.iter()
+            .map(|w| {
+                names.entries.push(Entry { name: w.to_string(), ..Entry::default() });
+                names.entries.len() - 1
+            })
+            .collect()
+    }
+
+    fn book(names: &Names, map: &str, list: &[(u64, &str, V3, &[usize])]) -> Mapped {
+        let placed: Vec<Placed> = list.iter().map(|(h, a, p, r)| Placed { target: Target { hash: *h, actor: a.to_string(), at: *p, ..Target::default() }, rows: r.to_vec(), from: "game".to_string() }).collect();
+        index(names, map, placed)
+    }
+
+    fn pairs(c: &Ctx, map: &str, label: &str) -> Vec<(String, String)> {
+        let m: &Mapped = &c.book[map];
+        let t: &Target = &m.placed.iter().find(|p| p.rows.iter().any(|k| label_of(&c.names.entries[*k], &c.names.logic) == label)).unwrap().target;
+        let mut out: Vec<(String, String)> = same_spot(c, map, m, t, label).iter().map(|j| (g(j, "with").to_string(), g(j, "how").to_string())).collect();
+        out.sort();
+        out
+    }
+
+    fn made_up() -> (Names, Vec<usize>) {
+        let mut names: Names = Names::load().ok().unwrap();
+        let mut e: Vec<usize> = named(&mut names, &["Fake Pot One", "Fake Pot Two", "Fake Pot Three", "Fake Pot Four", "Fake Pot Far", "Fake Ghost", "Fake Data Pot"]);
+        names.entries.push(Entry { file: TRACKER, name: "tracker".to_string(), ootr: "Fake Tracker Name".to_string(), ..Entry::default() });
+        e.push(names.entries.len() - 1);
+        (names, e)
+    }
+
+    fn world<'a>(names: &'a Names, e: &[usize], items: Option<BM<String, String>>) -> Ctx<'a> {
+        let adult: Mapped = book(names, "Fake_Adult", &[(1, "Obj_Pot", [0.0; 3], &[e[0], e[2]]), (2, "Obj_Pot", [0.1, 0.0, 0.0], &[e[1]]), (3, "Obj_Pot", [0.4, 0.0, 0.0], &[e[4]]), (7, "Obj_Jar", [0.0; 3], &[]), (11, "Obj_Pot", [10.0, 0.0, 0.0], &[e[6], e[7]])]);
+        let other: Mapped = book(names, "Fake_Adult_Alternative", &[(9, "Obj_Pot", [0.2, 0.0, 0.0], &[e[3]]), (8, "Obj_Pot", [30.0, 0.0, 0.0], &[]), (10, "Obj_Pot", [0.0, 0.0, -0.45], &[e[0]])]);
+        let mut book: BM<String, Mapped> = BM::new();
+        book.insert("Fake_Adult".to_string(), adult);
+        book.insert("Fake_Adult_Alternative".to_string(), other);
+        let mut groups: Groups = Groups::new();
+        groups.insert(("Fake".to_string(), "adult"), vec!["Fake_Adult".to_string(), "Fake_Adult_Alternative".to_string()]);
+        Ctx { names, checks: checks(&names.entries, &names.logic), groups, book, items }
+    }
+
+    #[test]
+    fn a_pair_is_the_same_actor_with_two_checks_one_within_a_hair_or_the_same_in_another_version() {
+        let (names, e) = made_up();
+        let c: Ctx = world(&names, &e, None);
+        let how = |h: &str| h.to_string();
+        assert_eq!(
+            pairs(&c, "Fake_Adult", "Fake Pot One"),
+            vec![
+                ("Fake Pot Four".to_string(), how("the same actor name within 0.5 in another version")),
+                ("Fake Pot Three".to_string(), how("the same actor")),
+                ("Fake Pot Two".to_string(), how("within 0.15 on the same map")),
+            ]
+        );
+        assert_eq!(pairs(&c, "Fake_Adult", "Fake Pot Three").len(), 4);
+        assert_eq!(pairs(&c, "Fake_Adult", "Fake Pot Far").iter().map(|p| p.0.as_str()).collect::<Vec<&str>>(), vec!["Fake Pot Four"]);
+        assert_eq!(pairs(&c, "Fake_Adult_Alternative", "Fake Pot Four").iter().map(|p| p.0.as_str()).collect::<Vec<&str>>(), vec!["Fake Pot Far", "Fake Pot One", "Fake Pot Three", "Fake Pot Two"]);
+    }
+
+    #[test]
+    fn a_tracker_row_and_a_data_row_on_one_actor_are_two_names_not_a_pair_and_a_check_never_pairs_with_itself() {
+        let (names, e) = made_up();
+        let c: Ctx = world(&names, &e, None);
+        assert_eq!(pairs(&c, "Fake_Adult", "Fake Data Pot"), vec![("Fake Tracker Name".to_string(), TWO_NAMES.to_string())]);
+        assert_eq!(pairs(&c, "Fake_Adult", "Fake Tracker Name"), vec![("Fake Data Pot".to_string(), TWO_NAMES.to_string())]);
+        assert!(pairs(&c, "Fake_Adult", "Fake Pot One").iter().all(|p| p.0 != "Fake Pot One"));
+        assert!(pairs(&c, "Fake_Adult_Alternative", "Fake Pot One").iter().all(|p| p.0 != "Fake Pot One"));
+        assert!(pairs(&c, "Fake_Adult", "Fake Pot One").iter().any(|p| p.1 == SAME_ACTOR));
+    }
+
+    #[test]
+    fn a_row_is_one_check_of_one_actor_and_says_where_else_it_is() {
+        let (names, e) = made_up();
+        let c: Ctx = world(&names, &e, None);
+        let m: &Mapped = &c.book["Fake_Adult"];
+        let geo = |_: &Target| Geo { facts: vec![("floor", facts::fact(YES, "x"))], patch: Json::Null, id: None };
+        let got: Vec<Json> = rows(&c, "Fake_Adult", m, &geo, &[]);
+        let who: Vec<(&str, &str)> = got.iter().map(|r| (g(r, "check"), g(r, "hash"))).collect();
+        assert_eq!(who, vec![("Fake Pot One", "1"), ("Fake Pot Three", "1"), ("Fake Pot Two", "2"), ("Fake Pot Far", "3"), ("Fake Data Pot", "11"), ("Fake Tracker Name", "11")]);
+        let one: &Json = &got[0];
+        assert_eq!(one.get("maps").and_then(Json::as_arr).map(|a| a.len()), Some(1));
+        assert!(one.get("item").is_none());
+    }
+
+    #[test]
+    fn the_seed_gives_the_item_of_a_check_and_null_when_it_has_none() {
+        let (names, e) = made_up();
+        let items: BM<String, String> = [("Fake Pot One".to_string(), "Bombs".to_string())].into_iter().collect();
+        let c: Ctx = world(&names, &e, Some(items));
+        let m: &Mapped = &c.book["Fake_Adult"];
+        let geo = |_: &Target| Geo { facts: Vec::new(), patch: Json::Null, id: None };
+        let got: Vec<Json> = rows(&c, "Fake_Adult", m, &geo, &[]);
+        let item = |k: &str| got.iter().find(|r| g(r, "check") == k).and_then(|r| r.get("item").cloned());
+        assert_eq!(item("Fake Pot One"), Some(Json::from("Bombs")));
+        assert_eq!(item("Fake Pot Two"), Some(Json::Null));
+        let none: Ctx = world(&names, &e, None);
+        assert!(rows(&none, "Fake_Adult", &none.book["Fake_Adult"], &geo, &[]).iter().all(|r| r.get("item").is_none()));
+    }
+
+    #[test]
+    fn a_check_no_map_holds_gets_a_row_with_no_map_and_is_counted() {
+        let (names, e) = made_up();
+        let mut c: Ctx = world(&names, &e, None);
+        let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
+        c.checks = [("Fake Pot One".to_string(), some(&["1"])), ("Fake Ghost".to_string(), some(&["500", "501"])), ("Fake Empty".to_string(), some(&[]))].into_iter().collect();
+        let seen: BS<String> = ["Fake Pot One".to_string()].into_iter().collect();
+        let got: Vec<Json> = unplaced(&c, &seen);
+        assert_eq!(got.len(), 1);
+        assert_eq!((g(&got[0], "check"), got[0].get("map"), got[0].get("maps").and_then(Json::as_arr).map(|a| a.len())), ("Fake Ghost", Some(&Json::Null), Some(0)));
+        let s: Json = sums(&got, &c, true, 0, 2);
+        assert_eq!((s.get("checks").and_then(Json::as_i64), s.get("checks_with_no_actor").and_then(Json::as_i64), s.get("checks_in_no_map").and_then(Json::as_i64)), (Some(3), Some(1), Some(1)));
+        assert!(sums(&got, &c, false, 0, 2).get("checks").is_none());
+    }
+
+    #[test]
+    fn rows_sort_by_map_then_check_then_hash_as_a_number_and_rows_with_no_map_come_last() {
+        let row = |m: Option<&str>, c: &str, h: &str| Json::obj().with("map", m.map(Json::from).unwrap_or(Json::Null)).with("check", c.into()).with("hash", h.into());
+        let mut v: Vec<Json> = vec![row(None, "a", "1"), row(Some("B"), "a", "10"), row(Some("A"), "z", "10"), row(Some("A"), "z", "2"), row(Some("A"), "b", "99")];
+        v.sort_by(order);
+        let got: Vec<String> = v.iter().map(|r| format!("{}{}{}", r.get("map").and_then(Json::as_str).unwrap_or("-"), g(r, "check"), g(r, "hash"))).collect();
+        assert_eq!(got, vec!["Ab99", "Az2", "Az10", "Ba10", "-a1"]);
+    }
+
+    #[test]
+    fn what_hangs_wanders_or_only_marks_a_gift_does_not_stand_and_its_facts_are_summed_apart() {
+        let k = |v: &[&str]| -> BS<String> { v.iter().map(|x| x.to_string()).collect() };
+        for (a, kinds) in [("Enemy_Skulltula_Gold", k(&["gs", "skulltula"])), ("Obj_Kokiri_Beehive_A_01", k(&["beehive"])), ("Npc_Goron_011_Shop_Adult", k(&["shop"])), ("Animal_Cow", k(&["cow"])), ("Animal_Cow_LinkHouse", k(&["cow", "gift"])), ("MapIconFacilityAnchor", k(&["gift"])), ("EventRequestActor", k(&["gift"])), ("HeartPieceAnchor", k(&["heart_piece"]))] {
+            assert!(unstood(a, &kinds).is_some(), "{a}");
+        }
+        for (a, kinds) in [("Obj_Pot_A_01", k(&["pot"])), ("Obj_TBox_A_01", k(&["chest"])), ("Npc_Hylia_001_Adult", k(&["gift"])), ("Enemy_Scrub_Business", k(&["scrub"])), ("Obj_Heart_Piece", k(&["heart_piece"]))] {
+            assert!(unstood(a, &kinds).is_none(), "{a}");
+        }
+        let (names, e) = made_up();
+        let c: Ctx = world(&names, &e, None);
+        let row = |on: bool, a: &str| Json::obj().with("stands", on.into()).with("floor", facts::fact(a, "x"));
+        let rows: Vec<Json> = vec![row(true, YES), row(true, NO), row(false, NO), row(false, NOT_READ)];
+        let s: Json = sums(&rows, &c, false, 0, 1);
+        let at = |g: &str, a: &str| s.get("facts").and_then(|f| f.get(g)).and_then(|f| f.get("floor")).and_then(|f| f.get(a)).and_then(Json::as_i64);
+        assert_eq!((at("stands", YES), at("stands", NO), at("does_not_stand", NO), at("does_not_stand", NOT_READ)), (Some(1), Some(1), Some(1), Some(1)));
+        assert_eq!((s.get("rows_that_stand").and_then(Json::as_i64), s.get("rows_that_do_not_stand").and_then(Json::as_i64)), (Some(2), Some(2)));
+        assert!(!unread_rows(&rows[..3]) && !unread_rows(&rows));
+        assert!(unread_rows(&[row(true, NOT_READ)]));
+    }
+
+    #[test]
+    fn an_unread_fact_in_any_row_is_what_makes_the_exit_3() {
+        let ok = |a: &str| Json::obj().with("floor", facts::fact(a, "x")).with("on_mesh", facts::fact(YES, "x"));
+        assert!(!unread_rows(&[ok(YES), ok(NO)]));
+        assert!(unread_rows(&[ok(YES), ok(NOT_READ)]));
+        assert!(unread_rows(&[Json::obj().with("on_mesh", facts::fact(NOT_READ, "x"))]));
+        assert!(!unread_rows(&[]));
+    }
+
+    fn said_for(t: &str) -> Option<Said> {
+        std::env::var(crate::opts::ENV).ok()?;
+        let o: Opts = opts(t);
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        Some(run(&mut s, &o).ok().unwrap())
+    }
+
+    fn row_of<'a>(s: &'a Said, check: &str) -> &'a Json {
+        s.json.get("rows").and_then(Json::as_arr).unwrap().iter().find(|r| g(r, "check") == check).unwrap()
+    }
+
+    fn all_rows(s: &Said) -> &[Json] {
+        s.json.get("rows").and_then(Json::as_arr).unwrap()
+    }
+
+    #[test]
+    fn a_chest_set_into_a_house_wall_is_not_read_as_buried_and_has_a_floor_and_a_clear_line() {
+        let Some(s) = said_for("audit KokiriForest_Child") else {
+            return;
+        };
+        assert_eq!(s.code, Some(3));
+        for c in ["KF Midos Top Left Chest", "KF Midos Bottom Right Chest"] {
+            let r: &Json = row_of(&s, c);
+            let near: &Json = r.get("nearest").unwrap();
+            assert_eq!((answer(r, "floor"), answer(r, "buried"), answer(r, "outside")), (YES.to_string(), NOT_READ.to_string(), NO.to_string()), "{c}");
+            assert!(near.get("distance").and_then(Json::as_f64).is_some_and(|d| d <= 6.0), "{c}");
+        }
+        let top: &Json = row_of(&s, "KF Midos Top Left Chest");
+        assert_eq!((answer(top, "walled_in"), top.get("nearest").and_then(|n| n.get("clear")).and_then(Json::as_bool)), (NO.to_string(), Some(true)));
+    }
+
+    #[test]
+    fn kakariko_adult_gives_its_ten_pot_pairs_and_the_remake_pots_of_the_other_version() {
+        let Some(s) = said_for("audit KakarikoVillage_Adult") else {
+            return;
+        };
+        let mut two: BS<(String, String)> = BS::new();
+        let mut other: BS<String> = BS::new();
+        for r in all_rows(&s) {
+            for p in r.get("same_spot").and_then(Json::as_arr).unwrap() {
+                let with: &str = g(p, "with");
+                if g(p, "how") == TWO_NAMES && with.contains("Pot") && g(r, "check").contains("Pot") {
+                    let mut k: [&str; 2] = [g(r, "check"), with];
+                    k.sort();
+                    two.insert((k[0].to_string(), k[1].to_string()));
+                }
+                if g(p, "map") == "KakarikoVillage_Adult_Alternative" && g(r, "check").contains("Remake Pot") {
+                    other.insert(g(r, "check").to_string());
+                }
+            }
+        }
+        assert_eq!(two.len(), 10, "{two:?}");
+        assert!(other.len() >= 10, "{other:?}");
+    }
+
+    #[test]
+    fn the_spirit_temple_lobby_remake_pots_come_out_as_three_pairs() {
+        let Some(s) = said_for("audit SpiritTemple") else {
+            return;
+        };
+        let mut got: BS<(String, String)> = BS::new();
+        for r in all_rows(&s).iter().filter(|r| g(r, "check").contains("Lobby Remake Pot")) {
+            for p in r.get("same_spot").and_then(Json::as_arr).unwrap().iter().filter(|p| g(p, "how") == "within 0.15 on the same map" && g(p, "with").contains("Lobby Remake Pot")) {
+                let mut k: [&str; 2] = [g(r, "check"), g(p, "with")];
+                k.sort();
+                got.insert((k[0].to_string(), k[1].to_string()));
+            }
+        }
+        let want: BS<(String, String)> = [(1, 3), (2, 4), (5, 6)].iter().map(|(a, b)| (format!("Spirit Temple Lobby Remake Pot {a}"), format!("Spirit Temple Lobby Remake Pot {b}"))).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_map_with_a_terrain_mesh_and_no_grid_is_read_only_where_the_origin_guess_is_supported() {
+        let Some(s) = said_for("audit FireTemple") else {
+            return;
+        };
+        assert_eq!(s.code, Some(3));
+        assert!(all_rows(&s).len() > 50);
+        assert!(all_rows(&s).iter().all(|r| ["floor", "buried", "outside", "walled_in", "nearest"].iter().all(|k| answer(r, k) == NOT_READ)));
+        let why: &str = s.json.get("maps").and_then(Json::as_arr).and_then(|m| m.first()).map(|m| g(m, "why")).unwrap_or("");
+        assert!(why.contains("origin is a guess"), "{why}");
+        let Some(t) = said_for("audit GerudoThiefStage") else {
+            return;
+        };
+        assert_eq!(t.code, Some(0));
+        assert!(all_rows(&t).iter().all(|r| answer(r, "floor") != NOT_READ));
+    }
+
+    #[test]
+    fn a_map_with_no_walk_mesh_is_not_read_and_the_exit_is_3_and_a_wrong_command_is_refused() {
+        let Some(s) = said_for("audit BossRushIntervalRoom") else {
+            return;
+        };
+        assert_eq!(s.code, Some(3));
+        assert!(all_rows(&s).iter().all(|r| answer(r, "on_mesh") == NOT_READ && answer(r, "floor") != NOT_READ));
+        for t in ["audit", "audit --all KokiriForest_Child", "audit KokiriForest_Child --open"] {
+            let o: Opts = opts(t);
+            let mut sh: Shelf = Shelf::open(&o).ok().unwrap();
+            assert!(run(&mut sh, &o).is_err(), "{t}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn every_map_is_audited_and_the_numbers_are_printed() {
+        let o: Opts = opts(&std::env::var("OOTRR_AUDIT_CMD").unwrap_or("audit --all".to_string()));
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let mut times: Vec<(String, f64)> = Vec::new();
+        let began: std::time::Instant = std::time::Instant::now();
+        let said: Said = timed(&mut s, &o, &mut times).ok().unwrap();
+        println!("total {:.1} s, exit {:?}", began.elapsed().as_secs_f64(), said.code);
+        for (m, t) in &times {
+            println!("TIME {t:.2} {m}");
+        }
+        let rows: &[Json] = said.json.get("rows").and_then(Json::as_arr).unwrap();
+        let chests: Vec<&Json> = rows.iter().filter(|r| g(r, "kind").contains("hest") && answer(r, "floor") != NOT_READ).collect();
+        let odd: usize = chests.iter().filter(|r| bad_row(r)).count();
+        println!("chests on readable maps {}, bad {}", chests.len(), odd);
+        for r in rows.iter().filter(|r| bad_row(r)) {
+            println!("BAD {} | {} | {} | {} | buried {} walled_in {} outside {} floor {}", g(r, "map"), g(r, "check"), g(r, "actor"), g(r, "kind"), answer(r, "buried"), answer(r, "walled_in"), answer(r, "outside"), answer(r, "floor"));
+        }
+        for r in rows.iter().filter(|r| r.get("same_spot").and_then(Json::as_arr).is_some_and(|a| !a.is_empty())) {
+            println!("PAIR {} | {} | {}", g(r, "map"), g(r, "check"), r.get("same_spot").map(|x| x.to_string()).unwrap_or_default());
+        }
+        println!("SUMS {}", said.json.get("sums").map(|x| x.to_string()).unwrap_or_default());
+        println!("MAPS {}", said.json.get("maps").map(|x| x.to_string()).unwrap_or_default());
+        if let Ok(p) = std::env::var("OOTRR_AUDIT_OUT") {
+            std::fs::write(p, said.json.to_string()).unwrap();
+        }
+    }
+}

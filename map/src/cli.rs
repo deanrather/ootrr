@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use ootrr_core::error::Error;
 use ootrr_core::json::Json;
 
+use crate::audit;
 use crate::files::Files;
 use crate::help;
 use crate::library::Library;
@@ -30,6 +31,7 @@ pub struct Shelf {
 pub struct Said {
     pub json: Json,
     pub found: bool,
+    pub code: Option<u8>,
 }
 
 impl From<Error> for No {
@@ -45,7 +47,11 @@ impl From<String> for No {
 }
 
 pub fn said(json: Json, found: bool) -> Ask<Said> {
-    Ok(Said { json, found })
+    Ok(Said { json, found, code: None })
+}
+
+pub fn said_code(json: Json, code: u8) -> Ask<Said> {
+    Ok(Said { json, found: code == 0, code: Some(code) })
 }
 
 pub fn choice(map: &str, t: &Target) -> Json {
@@ -111,6 +117,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "tour" => spots::tour(&mut s, o),
         "spot" => spots::spot(&mut s, o),
         "judge" => spots::all(&mut s, o),
+        "audit" => audit::run(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }
@@ -178,7 +185,11 @@ pub fn run(v: &[String]) -> ExitCode {
                 j.put(k, v.clone());
             }
             show(&j, o.text);
-            if s.found { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            match s.code {
+                Some(c) => ExitCode::from(c),
+                None if s.found => ExitCode::SUCCESS,
+                None => ExitCode::FAILURE,
+            }
         }
         Err(n) => refuse(o.cmd, n),
     }

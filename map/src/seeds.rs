@@ -31,7 +31,7 @@ pub struct Chosen {
     pub warnings: Vec<String>,
 }
 
-fn plain(n: &str) -> &str {
+pub fn plain(n: &str) -> &str {
     n.split(SEP).next().unwrap_or(n)
 }
 

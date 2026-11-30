@@ -15,7 +15,8 @@ pub struct Land {
     pub solid: Solid,
     pub nav: Option<Nav>,
     pub notes: Vec<String>,
-    have: BS<Option<Cell>>,
+    pub guess: bool,
+    have:BS<Option<Cell>>,
 }
 
 fn meets(g: &Grid, c: Cell, x: f64, z: f64, reach: f64) -> bool {
@@ -68,7 +69,7 @@ impl Land {
         if nav.is_none() {
             notes.push("no walk mesh of this map was read: no place was checked against one".to_string());
         }
-        Ok(Land { open, solid: Solid::default(), nav, notes, have: BS::new() })
+        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, have: BS::new() })
     }
 
     fn take(&mut self, lib: &mut Library, c: Option<Cell>) {
@@ -76,7 +77,7 @@ impl Land {
             return;
         }
         let id: String = self.open.def.id(c);
-        match self.open.ground(c, &mut lib.fs, &mut lib.actors).and_then(sound) {
+        match self.open.ground(c, &mut lib.fs, &mut lib.actors, self.guess).and_then(sound) {
             Ok(g) => self.add(&id, &g),
             Err(e) => {
                 self.solid.lost.push(area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c));
@@ -158,6 +159,49 @@ mod tests {
             println!("{m}: {} triangles, {:?}", l.solid.len(), l.solid.gap(0.0, 0.0, 0.0));
             assert_eq!(l.solid.len() == 0, l.solid.gap(0.0, 0.0, 0.0) == Some("the collision of this map can't be read"), "{m}");
         }
+    }
+
+    #[test]
+    fn the_origin_guess_of_a_gridless_map_is_for_audit_only() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let open: Open = lib.map("FireTemple").unwrap();
+        assert!(matches!(open.grid, Ok(None)));
+        assert!(open.tile(None, &mut lib.fs, &mut lib.actors).is_err());
+        assert!(open.ground(None, &mut lib.fs, &mut lib.actors, false).is_err());
+        assert!(open.ground(None, &mut lib.fs, &mut lib.actors, true).is_ok());
+        let mut plain: Land = Land::of(&mut lib, "FireTemple").unwrap();
+        plain.all(&mut lib);
+        assert_eq!(plain.solid.len(), 0);
+        assert!(plain.solid.gap(0.0, 0.0, 0.0).is_some());
+        let mut guessing: Land = Land::of(&mut lib, "FireTemple").unwrap();
+        guessing.guess = true;
+        guessing.all(&mut lib);
+        assert!(guessing.solid.len() > 0);
+        let o: crate::opts::Opts = crate::opts::Opts::parse(&["place".to_string(), "FireTemple".to_string()]).unwrap();
+        let mut s: crate::cli::Shelf = crate::cli::Shelf::open(&o).ok().unwrap();
+        let said: crate::cli::Ask<crate::cli::Said> = crate::spots::place(&mut s, &o);
+        let found: bool = said.ok().is_some_and(|x| x.json.get("places").and_then(|p| p.as_arr()).is_some_and(|p| !p.is_empty()));
+        assert!(!found);
+    }
+
+    #[test]
+    fn a_map_with_a_grid_has_the_same_tile_bytes_with_or_without_the_guess() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let open: Open = lib.map("KokiriForest_Child").unwrap();
+        assert!(matches!(open.grid, Ok(Some(_))));
+        let cell: Option<Cell> = open.def.cells()[0];
+        let plain: Vec<u8> = open.tile(cell, &mut lib.fs, &mut lib.actors).unwrap();
+        let guess: Vec<u8> = crate::tile::pack(&open.ground(cell, &mut lib.fs, &mut lib.actors, true).unwrap());
+        assert!(!plain.is_empty());
+        assert_eq!(plain, guess);
     }
 
     #[test]

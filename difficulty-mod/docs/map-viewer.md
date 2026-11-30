@@ -54,6 +54,7 @@ The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `oo
 | `spot <map> <x> <y> <z>` | Whether Link, or an enemy, fits at a place, and why not |
 | `floor <map> <x> <y> <z>` | Every floor and ceiling within `--reach` (5) above and below a place |
 | `judge <map> [target]` | The rules run on every actor's own place: how many fit, and why the others don't |
+| `audit <map>` or `audit --all` | One row per check and actor: six facts about its place, whether it stands on a floor, and the other checks at its spot |
 | `count <map>` | How many actors of each kind a map has |
 | `datacount` | What each filter marks over every map |
 | `help [command]` | The commands, or the options of one |
@@ -71,6 +72,7 @@ A command is recognised by the first word alone. When a file or folder of that n
 | 0 | Answered |
 | 1 | Nothing fits or nothing is found. The reasons are in the JSON |
 | 2 | Not understood, can't be read, or more than one thing it could be: `{command, error, choices}`. The error is also on stderr |
+| 3 | `audit` only: answered, but a map was not read, or a row that stands has a fact that is `not_read` |
 
 ### JSON
 
@@ -124,7 +126,28 @@ A wall place is a point whose wall is within 15 degrees of upright and flat over
 - A mod's collision. The actors are the mod's and the collision is the game's.
 - The parts of a map's collision that aren't decoded. `notes` names each tile that has some.
 
-A map or tile whose collision can't be read gives "the collision of this map can't be read", or "of this tile", as the reason in `near`, `tour`, `place`, `wall`, `spot`, `judge` and `floor`. `notes` has the cause. Of eight maps read by a test, `FireTemple`, `FlareDancerStage`, `GerudoThiefStage`, `LizalfosStage` and `VolvagiaStage` can't be read, and `DarkLinkStage`, `MorphaStage` and `WaterTemple` can. The other maps were not read for this.
+A map or tile whose collision can't be read gives "the collision of this map can't be read", or "of this tile", as the reason in `near`, `tour`, `place`, `wall`, `spot`, `judge` and `floor`. `notes` has the cause. Of eight maps read by a test, `FireTemple`, `FlareDancerStage`, `GerudoThiefStage`, `LizalfosStage` and `VolvagiaStage` can't be read, and `DarkLinkStage`, `MorphaStage` and `WaterTemple` can. The other maps were not read for this. This holds for the viewer, its tiles and every command except `audit`, which reads some of the five by a guess (below).
+
+## Audit
+
+`audit <map>` or `audit --all` answers one row per check and per actor with no check, for a developer who wants to know which checks sit in a place that looks wrong. It takes `--seed-file <file>`, a `.ootrr` seed, and then each row says which item the seed places there (a race seed places none). It takes no `--open`. It is a list of facts to look at, and no verdict that a place is wrong: some of what it flags are real gates, such as a bombable wall, ice or truth glass.
+
+- A row has `check`, `kind`, `map`, `hash`, `actor`, `at`, `from`, `rule`, `stands`, `stands_why`, the six facts, `patch`, `entrances_on_patch`, `same_spot`, `maps`, `exists` and `notes`, and `item` with a seed. A check no map file holds has a row with `map` null.
+- The six facts are `floor`, `buried`, `outside`, `walled_in`, `on_mesh` and `nearest`. Each is `{answer, why, ...}`, and the answer is `yes`, `no` or `not_read`.
+  - `floor`: a floor lies at or below the place and at most 0.5 above it (`LEVEL`).
+  - `buried`: the place is inside a solid, moving, invisible or not-known body. A face less than 0.55 behind it (`OWN`) is a doubtful case, below.
+  - `outside`: no triangle of the map's collision lies above or below the place.
+  - `walled_in`: Link can't stand anywhere within 6 with a clear line to it (the radii tried are in `STANDS`, 1.0 to 6.0).
+  - `on_mesh`: the walk mesh is within 1.5 of the place.
+  - `nearest`: the nearest place Link can stand, with its distance, whether the line to it is clear, and what is between.
+- `not_read` means the files don't say, not that the place is fine. A fact is `not_read` when the map's collision or walk mesh can't be read, and `buried` is `not_read` in two more cases:
+  - A face less than 0.55 behind the place is the only thing that makes it buried. A chest set into its own house's wall looks the same as a check buried in one: the four chests of Mido's house in each `KokiriForest` map are `not_read` for this.
+  - Another actor within 0.3 (`TWIN`) of the place is the only thing that makes it buried. A twin is a `DropKeepAwayArea*` actor, or for a chest another chest (`Obj_TBox*`), and a twin never counts against the place.
+- `stands` is false for what has no floor spot of its own: a Skulltula, a beehive, a shop shelf, a cow, and a marker (`*Anchor`, `EventRequestActor`). `stands_why` says which. The facts are still given. The exit code and `unread_rows` look at rows that stand only, and `sums` counts the two groups apart: `rows_that_stand`, `rows_that_do_not_stand`, and `facts.stands` and `facts.does_not_stand`.
+- `never_judged` lists what no fact reads: water (a floor under a map's water counts as a floor), what moves or is switched (it is named, never followed), maps with floors stacked above each other (only the floor under the place is read), walls the files lack, and reach by swimming, climbing, the hookshot or riding.
+- A map with a terrain mesh and no tile grid, whose collision can't be read without a place to start from, is read by `audit` with the guess [0, 0, 0] for its origin, only where the guess holds up: at least 80% of its floor-standing checks and enemies have a floor within 0.3 below them. Under that, every fact of the map is `not_read` and `why` says so. The other gridless maps are read as for every other command. The guess is `audit`'s alone: the viewer, its tiles and the other commands still refuse these maps, and a test asserts that for `FireTemple` and that a map with a grid gives the same tile bytes.
+- `same_spot` lists the other checks that hold the same place, each as `{with, how, map, hash, actor, distance}`. `how` is one of `two names of one actor` (a tracker row and a data row on one actor), `the same actor` (two checks of one actor), `within 0.15 on the same map` and `the same actor name within 0.5 in another version`. A check is never paired with itself in another version, and an entry with no check is left out.
+- `OOTRR_AUDIT_OUT` (a file the full run writes its answer to) and `OOTRR_AUDIT_CMD` (the command that run takes, `audit --all` by default) are read by the ignored test `every_map_is_audited_and_the_numbers_are_printed` only. The program reads neither.
 
 ## How it was tested
 
@@ -145,6 +168,7 @@ A map or tile whose collision can't be read gives "the collision of this map can
 - The hosted page has not been used with a picked folder, and Connect has not been pressed in any browser.
 - No `.nup` or `.nx` package has been opened.
 - The command line: no place has been walked to, no enemy spawned on one, and no command has been run with `--mod` or `--update`. `count` and `datacount` have not been compared with the Python viewer.
+- `audit`: a check set into a wall by 0.3 or 1.0 was found in 21 of 33 and 16 of 17 tries on six maps, by the author's own wall rule, and one below the floor by 3.0 was missed 19 times in 179 for a cause not found. The origin guess of `FlareDancerStage`, `GerudoThiefStage` and `LizalfosStage` rests on one to three samples each, and `FireTemple` (74%) stays unread. The facts of the five gridless maps were not compared with the Python viewer.
 
 ## How to test it in the game
 
@@ -168,20 +192,23 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 
 ## Checked
 
-- `cargo test -p ootrr-map -p ootrr-mem`: 201 passed, 0 failed, 1 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
-- Default output against nightly: <RERUN, WITH COMMIT>
-- Web against local: <RERUN, WITH COMMIT>
-- Tiles against the Python viewer it is ported from: <RERUN, WITH COMMIT>
-- The page's rules for the marker, the height cut, and when it asks and redraws were run in node with made-up answers.
-- The command line's rules were taken out in 164 parts, one at a time, and a test failed each time. No place was walked to in the game.
-- Not played. With a running game only its author has seen the map, the age, the process id and the save's name, in three dungeons.
-- `cargo test -p ootrr-map -p ootrr-mem`: 119 passed, 0 failed, 2 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
+The viewer:
+
+- `cargo test -p ootrr-map -p ootrr-mem` at e7e4d23c: 119 passed, 0 failed, 2 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
 - Default output against nightly 4c7defbe, at e7e4d23c: the seed file and 296 of 296 files the same, one default seed.
 - Web against local, at 5eda2c9e: 397 of 397 answers the same over 82 maps.
 - Tiles against the Python viewer it is ported from, at e7e4d23c: 2064 the same, 28 read by neither, 0 different.
 - The page's rules for the marker, the height cut, when it asks and redraws, and the list of checks in one version of a map (26 checks) were run in node with made-up answers.
 - Scripted in a running game, as a child outdoors: Link's place and facing. A chest opened there without a seed was not told as collected, not explained. Not played.
 - The game's packages are read through `Archive`, and an actor whose pack is missing is judged by its name.
+
+The command line, with `audit`:
+
+- `cargo test -p ootrr-map -p ootrr-mem`: 260 passed, 0 failed, 7 ignored, with the game files set. The full tests were not run, by the user's decision: the branch doesn't change the game.
+- The command line's rules were taken out in 164 parts, one at a time, and a test failed each time. No place was walked to in the game.
+- The origin guess for gridless maps was taken out of its limit (the guess given to every command), and the test on `FireTemple` failed.
+- `audit --all`, in a debug build, took 129 s and exited 3. 1949 rows: 1712 stand, 237 don't. 80 maps: 78 read, 2 not (`FireTemple`, `VolvagiaStage`). 2285 checks, 621 with no actor, none in no map. Of the rows that stand: `floor` yes 1656, no 3, not_read 53; `buried` yes 27, no 1596, not_read 89; `walled_in` yes 39, no 1620, not_read 53; `outside` no 1659, not_read 53. Pairs, distinct checks: 255 two names of one actor, 198 within 0.15, 33 the same actor, 30 the same name in another version. Most of the 27 `buried` and 39 `walled_in` rows that stand look like real gates, and were not checked one by one.
+- Not played, and the server was not started.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```

@@ -3,6 +3,10 @@ mod age;
 mod api;
 mod args;
 mod ask;
+mod audit;
+mod audit_facts;
+#[cfg(test)]
+mod audit_probe;
 mod bin;
 mod body;
 mod boxes;
