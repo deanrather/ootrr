@@ -452,6 +452,7 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
                 .with("vanilla", vanilla.get(*l).map(|i| Json::Str(w.items.names[i].clone())).unwrap_or(Json::Null))
                 .with("foreign", Json::Bool(foreign_ok(d, name) && (crate::shops::is_loc(name) || plain.is_none_or(|i| allowed(d, &w, &p, i, *l)))))
                 .with("excluded", Json::Bool(p.excluded.iter().any(|e| e == name)))
+                .with("noprog", Json::Bool(!p.places.all() && p.places.is_off(d, name)))
                 .with("deny", ids(&deny))
                 .with("flags", Json::strs(flags.iter().map(|x| x.as_str())))
                 .with("keys", Json::strs(keys.iter().map(|x| x.as_str()))),
@@ -804,6 +805,30 @@ mod tests {
         let chest: Vec<&str> = arr(row(&b, "KF Midos Top Left Chest"), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap()).collect();
         assert!(!chest.contains(&"Bomb Bag"));
     }
+
+    #[test]
+    fn unticked_places_deny_the_items_you_need_and_mark_the_row_for_other_players_items() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = preset("default");
+        s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
+        let plain: Json = export(&d, &s.clone().finish().unwrap(), "custom").unwrap();
+        let ticked: Vec<String> = crate::progression_places::BOXES.iter().map(|b| b.0.to_string()).filter(|b| b != "songs").collect();
+        s.set(crate::progression_places::SETTING, crate::settings::model::Value::Set(ticked)).unwrap();
+        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+        let spot: &str = "Song from Royal Familys Tomb";
+        let deny = |b: &Json| -> Vec<String> {
+            let items: &[Json] = arr(b.get("world").unwrap(), "items");
+            arr(row(b, spot), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap().to_string()).collect()
+        };
+        let flag = |b: &Json| matches!(row(b, spot).get("noprog"), Some(Json::Bool(true)));
+        assert!(flag(&b));
+        assert!(!flag(&plain));
+        assert!(deny(&b).iter().any(|i| i == "Rutos Letter"));
+        assert!(!deny(&plain).iter().any(|i| i == "Rutos Letter"));
+        assert!(!deny(&b).iter().any(|i| i == "Rupees (5)"));
+        assert!(arr(&plain, "free").iter().all(|r| matches!(r.get("noprog"), Some(Json::Bool(false)))));
+    }
+
     /// A Silver Rupee is counted by the flow of the chest it is found in, which the mailbox
     /// cannot run, so a Silver Rupee placed in another world left this slot unbuildable.
     #[test]

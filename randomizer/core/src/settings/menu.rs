@@ -697,16 +697,19 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
 ];
 
-const EXPERIMENTAL_TAB: &[PortSection] = &[port(
-    "Sanities",
-    &[
-        Entry::Plain("shuffle_pots"),
-        Entry::Plain("shuffle_crates"),
-        Entry::Plain("shuffle_rocks"),
-        Entry::Plain("shuffle_grass"),
-        Entry::Plain("shuffle_beehives"),
-    ],
-)];
+const EXPERIMENTAL_TAB: &[PortSection] = &[
+    port(
+        "Sanities",
+        &[
+            Entry::Plain("shuffle_pots"),
+            Entry::Plain("shuffle_crates"),
+            Entry::Plain("shuffle_rocks"),
+            Entry::Plain("shuffle_grass"),
+            Entry::Plain("shuffle_beehives"),
+        ],
+    ),
+    port("Key Item Locations", &[Entry::Plain("progression_places")]),
+];
 
 pub const RANDOMIZER: &str = "Randomizer";
 pub const GAMEPLAY: &str = "Gameplay";
@@ -837,6 +840,22 @@ pub fn problems(sch: &Schema) -> Vec<String> {
     out
 }
 
+pub struct Control {
+    pub page: &'static Page,
+    pub view: Option<&'static View>,
+}
+
+pub fn control(id: &str) -> Option<Control> {
+    MENU.iter().find_map(|page| {
+        let moved: Option<Control> = MOVED.iter().filter(|(p, _)| *p == page.id).flat_map(|(_, tab)| tab.iter()).flat_map(|s| s.entries.iter()).find_map(|e| match e {
+            Entry::View(v) if v.id == id => Some(Control { page, view: Some(v) }),
+            Entry::Plain(x) if *x == id => Some(Control { page, view: None }),
+            _ => None,
+        });
+        moved.or_else(|| page.sections.iter().flat_map(|s| s.ids.iter()).find(|x| **x == id && !HIDDEN.contains(x)).map(|_| Control { page, view: None }))
+    })
+}
+
 pub fn menu_json(sch: &Schema) -> Json {
     let have: Set<&str> = sch.settings.iter().map(|s| s.id.as_str()).collect();
     let mut placed: Set<&str> = Set::new();
@@ -965,12 +984,15 @@ mod tests {
     }
 
     #[test]
-    fn the_sanities_sit_on_the_experimental_page_under_its_warning() {
+    fn the_sanities_and_key_items_sit_on_the_experimental_page_under_its_warning() {
         let j: Json = menu_json(schema());
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "progression_places"]);
+        let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]

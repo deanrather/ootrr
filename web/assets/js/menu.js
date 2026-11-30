@@ -9,7 +9,7 @@ import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "
 import { panel as plando_panel } from "./plando.js";
 import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
-import { tip_button } from "./tooltip.js";
+import { tip_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
 
 let pages = [];
@@ -24,7 +24,45 @@ const ctx = {
     touch();
     sync_rows();
   },
+  spot,
+  goto(id) {
+    const to = spot(id);
+    if (!to) return;
+    hide_tip();
+    if (!query.trim() && current_page() === to.page) focus_row(reveal(id));
+    else jump(to.page, id, focus_row);
+  },
 };
+
+const USABLE = "select:not(:disabled), input:not(:disabled), textarea:not(:disabled)";
+
+function spot(id) {
+  const p = pages.find((x) => x.sections.some((sec) => sec.ids.includes(id)));
+  const s = state.schema.settings.find((x) => x.id === id);
+  if (!p || !s) return null;
+  const it = p.sections.flatMap((sec) => sec.items || []).find((x) => x.id === id && x.view);
+  return { id, page: p.id, name: it ? it.view.label : s.label };
+}
+
+function reveal(id) {
+  const all = [...document.querySelectorAll(`#main [data-id="${CSS.escape(id)}"]`)];
+  const el = all.find((x) => x.querySelector(USABLE)) || all[0];
+  if (!el) return null;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 900);
+  return el;
+}
+
+function focus_row(el) {
+  if (!el) return;
+  let f = el.querySelector(USABLE);
+  if (!f) {
+    el.tabIndex = -1;
+    f = el;
+  }
+  f.focus({ preventScroll: true });
+}
 
 function sync_rows() {
   const eff = effective(state.schema, state.vals);
@@ -255,16 +293,16 @@ function results() {
   return [head(`${hits.length} result${hits.length === 1 ? "" : "s"}`, `for “${query}” across ${groups.length} page${groups.length === 1 ? "" : "s"}`), h("div", { class: "mgrid" }, secs)];
 }
 
-function jump(page, id) {
+function jump(page, id, then) {
+  const land = () => {
+    const el = reveal(id);
+    if (then) then(el);
+  };
+  const same_page = current_page() === page;
   set_query("");
+  if (!same_page) window.addEventListener("hashchange", land, { once: true });
   go(page);
-  requestAnimationFrame(() => {
-    const el = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-    if (!el) return;
-    el.scrollIntoView({ block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 900);
-  });
+  if (same_page) land();
 }
 
 function screen(fn) {

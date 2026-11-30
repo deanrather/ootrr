@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::sync::OnceLock as Once;
 
 use ootrr_core::json::Json;
+use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
 use ootrr_core::settings::Loaded;
 use ootrr_core::slice::data::Data;
 use ootrr_core::slice::plando::Entry;
@@ -108,6 +110,28 @@ pub fn options(b: &Json) -> Hr<Json> {
     Ok(Json::obj().with("locations", Json::strs(locs.iter().map(|x| x.as_str()))).with("items", Json::strs(items.iter().map(|x| ootrr_core::spoiler::shown(x)))))
 }
 
+static PLACES_DATA: Once<Data> = Once::new();
+
+fn places_data() -> Hr<&'static Data> {
+    if let Some(d) = PLACES_DATA.get() {
+        return Ok(d);
+    }
+    let d: Data = Data::load()?;
+    Ok(PLACES_DATA.get_or_init(|| d))
+}
+
+pub fn places(b: &Json) -> Hr<Json> {
+    let l: Loaded = api_settings::from_body(b)?;
+    let plando: Vec<Entry> = plando_of(b)?;
+    let got: PP = pg::places(places_data()?, &l.settings, &plando);
+    let boxes: Vec<Json> = got
+        .boxes
+        .iter()
+        .map(|x| Json::obj().with("id", x.id.into()).with("count", x.count.map_or(Json::Null, |n| (n as i64).into())).with("tip", x.tip.as_str().into()).with("goto", x.goto.map_or(Json::Null, |g| g.into())))
+        .collect();
+    Ok(Json::obj().with("boxes", Json::Arr(boxes)).with("warning", got.warning.as_str().into()))
+}
+
 fn pair(l: &str, i: &str) -> Json {
     Json::Arr(vec![l.into(), i.into()])
 }
@@ -180,6 +204,44 @@ mod tests {
         let locs: &[Json] = o.get("locations").and_then(|x| x.as_arr()).unwrap();
         assert!(locs.iter().any(|x| x.as_str() == Some("KF Midos Top Left Chest")));
         assert!(o.get("items").and_then(|x| x.as_arr()).unwrap().iter().any(|x| x.as_str() == Some("Boomerang")));
+    }
+
+    #[test]
+    fn the_places_endpoint_lists_every_box_with_its_count_tip_and_target() {
+        let r: Json = places(&j(r#"{"settings":{}}"#)).unwrap();
+        assert_eq!(r.get("warning").and_then(|x| x.as_str()), Some(""));
+        let boxes: &[Json] = r.get("boxes").and_then(|x| x.as_arr()).unwrap();
+        let ids: Vec<&str> = boxes.iter().map(|b| b.get("id").and_then(|x| x.as_str()).unwrap()).collect();
+        let want: Vec<&str> = ootrr_core::progression_places::BOXES.iter().map(|b| b.0).collect();
+        assert_eq!(ids, want);
+        assert_eq!(boxes[0].get("count").and_then(|x| x.as_i64()), Some(173));
+        assert_eq!(boxes[0].get("goto"), Some(&Json::Null));
+        assert_eq!(boxes[13].get("count").and_then(|x| x.as_i64()), Some(0));
+        assert_eq!(boxes[13].get("goto").and_then(|x| x.as_str()), Some("shuffle_pots"));
+        assert!(boxes.iter().all(|b| b.get("tip").and_then(|x| x.as_str()).is_some_and(|t| !t.is_empty())));
+        let none: Json = places(&j(r#"{"settings":{"progression_places":[]}}"#)).unwrap();
+        assert_eq!(none.get("warning").and_then(|x| x.as_str()), Some("No place ticked"));
+        assert!(places(&j(r#"{"settings":{},"plando":"x"}"#)).is_err());
+    }
+
+    #[test]
+    #[ignore]
+    fn the_places_endpoint_timing() {
+        let everything: &str = r#"{"settings":{"open_forest":"open","shuffle_smallkeys":"keysanity","shuffle_bosskeys":"keysanity","shuffle_mapcompass":"keysanity","shuffle_ganon_bosskey":"keysanity","shuffle_songs":"anywhere","shuffle_pots":"all","shuffle_crates":"all","shuffle_rocks":"all","shuffle_grass":"all","shuffle_freestanding_items":"all","shuffle_dungeon_rewards":"anywhere","shuffle_merchants":"all","shuffle_shops":"random","shuffle_skulltulas":"matched","shuffle_scrubs_a":true,"shuffle_cows":true,"shuffle_beehives":true,"shuffle_silver_rupees":true,"progression_places":["chests"]}}"#;
+        let entrances: &str = r#"{"settings":{"shuffle_entrances":"dungeons","progression_places":["chests","givers"]}}"#;
+        for (name, body) in [("default", r#"{"settings":{}}"#), ("everything", everything), ("entrances", entrances)] {
+            for run in 0..3 {
+                let at: std::time::Instant = std::time::Instant::now();
+                let r: Json = places(&j(body)).unwrap();
+                let ms: u128 = at.elapsed().as_millis();
+                let at: std::time::Instant = std::time::Instant::now();
+                Data::load().unwrap();
+                let load: u128 = at.elapsed().as_millis();
+                let shuffled: i64 = r.get("boxes").and_then(|x| x.as_arr()).unwrap().iter().filter_map(|b| b.get("count").and_then(|x| x.as_i64())).sum();
+                println!("{name} run {run}: {ms} ms with the data kept (one load is about {load} ms), {shuffled} places, warning {:?}", r.get("warning").and_then(|x| x.as_str()));
+            }
+        }
+        println!("{}", places(&j(r#"{"settings":{}}"#)).unwrap());
     }
 
     #[test]

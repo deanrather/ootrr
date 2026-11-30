@@ -227,7 +227,8 @@ class OOTRRWorld(World):
                 self.own_only.add(name)
             if self.b.row[name].get("excluded"):
                 loc.progress_type = LocationProgressType.EXCLUDED
-            loc.item_rule = lambda item, deny=deny, foreign=foreign: (item.name not in deny) if item.player == player else foreign
+            noprog: bool = bool(self.b.row[name].get("noprog"))
+            loc.item_rule = lambda item, deny=deny, foreign=foreign, noprog=noprog: (item.name not in deny) if item.player == player else (foreign and not (noprog and item.advancement))
             menu.locations.append(loc)
         self.multiworld.completion_condition[player] = lambda state: self.sweep(state).won
 
@@ -305,7 +306,8 @@ class OOTRRWorld(World):
                     out: List[str] = sorted({it.name for it in mine + pool if it.player == self.player and it.location is None and (it in mine or it.name in self.b.bound)})
                     names: str = ", ".join(out[:5]) + (f" and {len(out) - 5} more" if len(out) > 5 else "")
                     why: str = f"have no spot for some of their own items ({names})" if out else "leave some of their own spots empty"
-                    raise ValueError(f"OOTRR: {self.player_name}'s settings {why}. {self.player_name} can exclude fewer locations, or change where those items may go") from e
+                    more: str = ", or tick more places in Key Item Locations" if any(r.get("noprog") for r in self.b.row.values()) else ""
+                    raise ValueError(f"OOTRR: {self.player_name}'s settings {why}. {self.player_name} can exclude fewer locations, or change where those items may go{more}") from e
             for loc in spots:
                 if loc.item is not None:
                     loc.item.location = None

@@ -91,6 +91,9 @@ pub struct Choice {
     pub id: String,
     pub label: String,
     pub tip: String,
+    pub needs: Vec<Vec<Dep>>,
+    pub why: String,
+    pub group: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,6 +154,7 @@ pub struct Setting {
     pub disabled: Option<Value>,
     pub wire: Option<Value>,
     pub legacy: bool,
+    pub ticked: bool,
 }
 
 impl Setting {
@@ -175,6 +179,7 @@ impl Setting {
             disabled: None,
             wire: None,
             legacy: false,
+            ticked: false,
         }
     }
 
@@ -197,6 +202,12 @@ impl Setting {
         Setting::base(num, id, group, label, Kind::Multi, Value::Set(Vec::new()))
     }
 
+    pub fn all_ticked(mut self) -> Setting {
+        self.default = Value::Set(self.choices.iter().map(|c| c.id.clone()).collect());
+        self.ticked = true;
+        self
+    }
+
     pub fn list(num: u16, id: &str, group: &str, label: &str, max_items: usize) -> Setting {
         let mut s: Setting = Setting::base(num, id, group, label, Kind::List, Value::Set(Vec::new()));
         s.max_items = max_items;
@@ -214,13 +225,28 @@ impl Setting {
     }
 
     pub fn opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string() });
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), needs: Vec::new(), why: String::new(), group: String::new() });
+        self
+    }
+
+    pub fn grouped(mut self, id: &str, group: &str) -> Setting {
+        if let Some(c) = self.choices.iter_mut().find(|c| c.id == id) {
+            c.group = group.to_string();
+        }
+        self
+    }
+
+    pub fn open_when(mut self, id: &str, needs: Vec<Vec<Dep>>, why: &str) -> Setting {
+        if let Some(c) = self.choices.iter_mut().find(|c| c.id == id) {
+            c.needs = needs;
+            c.why = why.to_string();
+        }
         self
     }
 
     pub fn opts(mut self, items: &[(&str, &str)]) -> Setting {
         for (id, label) in items {
-            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new() });
+            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), needs: Vec::new(), why: String::new(), group: String::new() });
         }
         self
     }
