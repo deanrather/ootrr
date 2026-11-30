@@ -14,6 +14,8 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - Saves and mods are looked for beside the game and up to three folders above it, saves then in Longshot's own save folder, so a game without a save of its own shows that one.
 - Boxes round enemies, off by default: `/api/boxes` reads `ModelAabbMin` and `ModelAabbMax` of each `Enemy_` row from `RSDB/ActorInfo` of the game at run time, and from a compared mod's own copy of that file. The box is turned by the placement's `Rotate` and not scaled. An enemy without a size in the table has no box, and the page says how many.
 - The filter "Vanilla enemies" is every `Enemy_` actor of the game that the compared mod leaves alone, without Gold Skulltulas, which have their own.
+- Link's place is trusted only after it has changed twice within 3 seconds, at two or more polls, on the same map of the same game. Until then `/api/live` says `moving: false` and the page doesn't mark Link or cut the height at his floor, and says so. `Player_Pos_For_Map` has been seen not to change in three dungeons. Two writes at a map's load would be taken for walking.
+- `Player_Rot_For_Map` is one number. Its unit isn't known, so the page shows it and draws no arrow.
 - It only reads. It writes no game file, mod, save or memory.
 - A race seed never shows its items. An `.apootrr` seed shows each item under its own name, with the player's name on another player's item.
 - A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read, its own or the shared one, refuses the tile. A wall the collision files lack is not drawn.
@@ -23,11 +25,12 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 - Every map and tile against the Python viewer it is ported from, without the climbing and invisible wall marks, and the web build against the local one, byte for byte.
 - In a browser: the local page, and the hosted page with no game open. The enemy boxes, the height slider and the filter "Vanilla enemies" on the local page, on the child's Hyrule Field, without a mod.
-- `cargo test -p ootrr-map -p ootrr-mem`: 83 passed, 0 failed, 1 ignored. The whole suite has not been run since the boxes and the filter were added.
+- `cargo test -p ootrr-map -p ootrr-mem`: 88 passed, 0 failed, 1 ignored. The whole suite has not been run since the boxes and the filter were added.
+- The facing's tests fail on the reader before (two of two). The page's rule for the marker and the cut was run in node with made-up answers, not in a browser.
 
 ## Not tested
 
-- Nothing has been seen with a running game: Link's place, the map following him, the seed, the save, collected checks. The height cut for his floor is his height plus 4 and has not been checked against a floor.
+- With a running game, seen once by the code's author and not by a tester: the map, the age, the process id and the save's name, in three dungeons as adult. Not seen: Link's place changing, the facing as it is read now, the seed, a check being collected. The height cut for his floor is his height plus 4 and has not been checked against a floor.
 - The hosted page has not been used with a picked folder, and Connect has not been pressed in any browser.
 - No `.nup` or `.nx` package has been opened.
 
@@ -46,7 +49,7 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 
 - New workspace member `map`, with no outside crate. It reads the game, mods, saves and the running game's memory, and writes none of them.
 - `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before.
-- `randomizer/mem`: reads Link's map, age, position and facing.
+- `randomizer/mem`: reads Link's map, age, position and facing. The position and facing have not been seen to change in a running game.
 - `web/src/lib.rs`: seven modules are public, with no other change.
 - `site`: `host.js` and `worker.js` take the program to run, with `ootrr` as before when none is named. `make.mjs` adds `/map/` only when `ootrr-map.wasm` is there.
 

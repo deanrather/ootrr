@@ -11,6 +11,7 @@ mod live;
 mod maps;
 mod mat;
 mod mods;
+mod moving;
 mod names;
 mod need;
 mod page;

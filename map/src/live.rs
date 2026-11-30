@@ -17,6 +17,7 @@ use ootrr_web::tracker::state::{S, Track};
 use ootrr_web::tracker::targets::{self, Target};
 use ootrr_web::watch::{self, Out, Watcher};
 
+use crate::moving::Moving;
 use crate::seeds::{Chosen, MAX_SEED, of_text, plainly, text_of};
 
 const UP: usize = 4;
@@ -46,6 +47,7 @@ pub struct Live {
     track: Track,
     table: Table,
     polls: u64,
+    moving: Moving,
 }
 
 fn nums(v: Option<[f32; 3]>) -> Json {
@@ -121,7 +123,7 @@ fn newest_seed(mods: &P) -> Option<Found> {
 
 impl Live {
     pub fn new() -> Res<Live> {
-        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0 })
+        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0, moving: Moving::default() })
     }
 
     fn look(&mut self, now: Instant, exe: Option<PB>, saves: &dyn Fn(&P) -> Option<PB>) {
@@ -173,15 +175,16 @@ impl Live {
         }
     }
 
-    fn told(&self, place: Place, pid: Option<u32>) -> Json {
-        let Place { map, child, pos, rot } = place;
+    fn told(&self, place: Place, pid: Option<u32>, moving: bool) -> Json {
+        let Place { map, child, pos, yaw } = place;
         Json::obj()
             .with("live", true.into())
             .with("pid", pid.map(|p| Json::Int(p as i64)).unwrap_or(Json::Null))
             .with("map", map.into())
             .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
             .with("pos", nums(pos))
-            .with("rot", nums(rot))
+            .with("yaw", yaw.map(|y| Json::Num(y as f64)).unwrap_or(Json::Null))
+            .with("moving", moving.into())
             .with("seed", self.seed_sig())
             .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null))
     }
@@ -195,7 +198,9 @@ impl Live {
         let exe: Option<PB> = self.reader.exe();
         self.look(now, exe, &saves_of);
         self.saves(now);
-        let out: Json = self.told(place, self.reader.attached());
+        let pid: Option<u32> = self.reader.attached();
+        let moving: bool = self.moving.see(now, pid, &place);
+        let out: Json = self.told(place, pid, moving);
         match self.reader.poll(now) {
             Ok(s) => {
                 let p: Peek = peek_of(&s);
@@ -310,10 +315,15 @@ mod tests {
 
     #[test]
     fn the_answer_names_the_game_it_read() {
-        let p = || Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), rot: None };
+        let p = || Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), yaw: Some(0.5) };
         let l: Live = Live::new().unwrap();
-        assert_eq!(l.told(p(), Some(77)).get("pid").and_then(Json::as_i64), Some(77));
-        assert!(matches!(l.told(p(), None).get("pid"), Some(Json::Null)));
+        let j: Json = l.told(p(), Some(77), true);
+        assert_eq!(j.get("pid").and_then(Json::as_i64), Some(77));
+        assert!(matches!(j.get("yaw"), Some(Json::Num(y)) if *y == 0.5));
+        assert_eq!(j.get("moving").and_then(Json::as_bool), Some(true));
+        let j: Json = l.told(p(), None, false);
+        assert!(matches!(j.get("pid"), Some(Json::Null)));
+        assert_eq!(j.get("moving").and_then(Json::as_bool), Some(false));
     }
 
     #[test]

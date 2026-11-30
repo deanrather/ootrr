@@ -1,11 +1,9 @@
 use ootrr_core::murmur::murmur3_32;
 
-const FIRST: u64 = 0x170;
-const STEP: u64 = 0xc0;
-const BOXES: u64 = 14;
 const BOOL: (u64, u64, u64) = (0x170, 0x18, 0x16);
 const TEXT: (u64, u64, u64) = (0x770, 0x108, 0x68);
-const VEC: (u64, u64) = (0x40, 0x24);
+const FLOAT: (u64, u64, u64) = (0x2f0, 0x28, 0x1c);
+const VEC: (u64, u64, u64) = (0x530, 0x40, 0x24);
 const MAX_CNT: u32 = 1 << 17;
 const MAX_CAP: u32 = 1 << 18;
 const MAX_PROBES: u32 = 4096;
@@ -17,7 +15,7 @@ pub struct Place {
     pub map: String,
     pub child: Option<bool>,
     pub pos: Option<[f32; 3]>,
-    pub rot: Option<[f32; 3]>,
+    pub yaw: Option<f32>,
 }
 
 type Read<'a> = &'a dyn Fn(u64, usize) -> Option<Vec<u8>>;
@@ -66,20 +64,17 @@ fn flag(rd: Read, base: u64, name: &str) -> Option<bool> {
     Some(rd(e + BOOL.2, 1)?[0] & 1 != 0)
 }
 
+fn float(rd: Read, base: u64, name: &str) -> Option<f32> {
+    let e: u64 = entry(rd, base + FLOAT.0, FLOAT.1, murmur3_32(name.as_bytes(), 0))?;
+    let v: f32 = f32::from_bits(r32(&rd(e + FLOAT.2, 4)?, 0));
+    if v.abs() < FAR { Some(v) } else { None }
+}
+
 fn vec3(rd: Read, base: u64, name: &str) -> Option<[f32; 3]> {
-    let hash: u32 = murmur3_32(name.as_bytes(), 0);
-    for i in 0..BOXES {
-        let at: u64 = FIRST + STEP * i;
-        if at == BOOL.0 || at == TEXT.0 {
-            continue;
-        }
-        if let Some(e) = entry(rd, base + at, VEC.0, hash) {
-            let b: Vec<u8> = rd(e + VEC.1, 12)?;
-            let v: [f32; 3] = [0, 4, 8].map(|o| f32::from_bits(r32(&b, o)));
-            return if v.iter().all(|x| x.abs() < FAR) { Some(v) } else { None };
-        }
-    }
-    None
+    let e: u64 = entry(rd, base + VEC.0, VEC.1, murmur3_32(name.as_bytes(), 0))?;
+    let b: Vec<u8> = rd(e + VEC.2, 12)?;
+    let v: [f32; 3] = [0, 4, 8].map(|o| f32::from_bits(r32(&b, o)));
+    if v.iter().all(|x| x.abs() < FAR) { Some(v) } else { None }
 }
 
 pub fn read(rd: Read, base: u64) -> Option<Place> {
@@ -88,7 +83,7 @@ pub fn read(rd: Read, base: u64) -> Option<Place> {
         map,
         child: flag(rd, base, "Sequence_IsChildhood"),
         pos: vec3(rd, base, "Player_Pos_For_Map"),
-        rot: vec3(rd, base, "Player_Rot_For_Map"),
+        yaw: float(rd, base, "Player_Rot_For_Map"),
     })
 }
 
@@ -134,7 +129,9 @@ mod tests {
         f.table(0x770, 0x3000, &["Sequence_CurrentBanc"]);
         f.put(0x3000 + 0x68, &0x6000u64.to_le_bytes());
         f.put(0x6000, b"HyruleField_Child\0");
-        f.table(0x230 + 0xc0 * 4, 0x4000, &["Player_Rot_For_Map", "Player_Pos_For_Map"]);
+        f.table(0x2f0, 0x7000, &["Other", "Player_Rot_For_Map"]);
+        f.put(0x7000 + 0x28 + 0x1c, &1.25f32.to_le_bytes());
+        f.table(0x530, 0x4000, &["Other", "Player_Pos_For_Map"]);
         for (i, v) in [1.5f32, -2.0, 300.0].iter().enumerate() {
             f.put(0x4000 + 0x40 + 0x24 + 4 * i, &v.to_le_bytes());
         }
@@ -145,7 +142,18 @@ mod tests {
     fn map_age_and_place_are_read() {
         let f: Fake = game();
         let p: Place = read(&|a, n| f.read(a, n), 0).unwrap();
-        assert_eq!(p, Place { map: "HyruleField_Child".into(), child: Some(true), pos: Some([1.5, -2.0, 300.0]), rot: Some([0.0; 3]) });
+        assert_eq!(p, Place { map: "HyruleField_Child".into(), child: Some(true), pos: Some([1.5, -2.0, 300.0]), yaw: Some(1.25) });
+    }
+
+    #[test]
+    fn the_facing_is_one_number_and_the_place_three() {
+        let mut f: Fake = game();
+        f.put(0x7000 + 0x28 + 0x1c, &f32::INFINITY.to_le_bytes());
+        assert_eq!(read(&|a, n| f.read(a, n), 0).unwrap().yaw, None);
+        let mut f: Fake = game();
+        f.put(0x530, &[0; 0x28]);
+        f.table(0x2f0, 0x7000, &["Player_Rot_For_Map", "Player_Pos_For_Map"]);
+        assert_eq!(read(&|a, n| f.read(a, n), 0).unwrap().pos, None);
     }
 
     #[test]
