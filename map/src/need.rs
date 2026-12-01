@@ -64,7 +64,7 @@ pub fn world_names() -> Vec<&'static str> {
     FILES.lines().filter_map(|l| l.trim().strip_prefix("include_str!(\"")?.split("/data/").nth(1)?.strip_suffix("\"),")).collect()
 }
 
-fn words() -> Res<Words> {
+pub fn words() -> Res<Words> {
     let shims: Lj = parse(SHIMS)?;
     let own: Lj = parse(HELPERS)?;
     let mut w: Words = Words { settings: Settings::from_json(&parse(SETTINGS)?)?.vars, ..Words::default() };

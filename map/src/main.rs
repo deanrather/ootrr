@@ -12,6 +12,7 @@ mod body;
 mod boxes;
 mod cli;
 mod cut;
+mod deps;
 mod diff;
 mod files;
 mod help;
