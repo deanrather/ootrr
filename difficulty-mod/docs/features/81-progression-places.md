@@ -165,17 +165,19 @@ All through the build gate with the game files set. `cargo test -p ootrr-core --
 17. Counts and notes: with the defaults (244 places), everything shuffled (silver on and off), chests off, silver rupees and Random shops, each count equals the census of a prepared seed. A plando item on a shop shelf adds that place. Settings that cannot be planned give 18 boxes.
 18. Warning: six starting settings (defaults, everything, chests off with vanilla keys, Random shops with the defaults and with everything, entrances shuffled) times seven sets of unticked boxes. Wherever there was a warning, generation failed for 3 seeds with an error that starts with it (under Random shops, with its first words).
 19. Settings that put their own item in a box: for songs on song spots, rewards at the end of dungeons, the Light Arrows key and silver rupees, the box says so ticked and unticked, and no box says it with the setting off. Without a chest that can hold one, the silver rupee paragraph is left out.
-20. Workspace: `cargo test --workspace` on the final code, with the game files: 2768 passed, 0 failed, 14 ignored.
+20. Workspace: `cargo test --workspace --no-fail-fast` after merging nightly 98eda77, with the game files: 2852 passed, 1 failed, 14 ignored. The failure is `open_world::tests::each_setting_becomes_its_logic_value_its_new_game_defaults_and_a_note`, which fails the same way on plain nightly 98eda77: nightly's tooltip change reworded the note about beds and the test still looks for "Beds offer". The filtered counts above are from before the merge.
 
 ## Default output
 
 At an earlier version of this branch a review compared the release build with the release build of nightly 7de5a22: the seed file, the spoiler and the printed output were identical for 6 presets and 5 modes, 3 seeds each. After that commit only the page, its endpoint, the setting's tooltip, tests and docs changed.
 
-On the final code, the release build against the release build of nightly 7de5a22, built mod files compared byte for byte:
+After merging nightly 98eda77, the release build against the release build of that nightly, built mod files compared byte for byte:
 
-1. The default settings: identical to the reference list, 301 of 301 files.
-2. Pots set to All: seed file, spoiler and all 351 built files identical.
-3. Shops set to 4 Items with Skulltulas set to Confident and pooled: seed file, spoiler and all 378 built files identical.
+1. The default settings: identical to the reference list, 306 of 306 files.
+2. Pots set to All: seed file, spoiler and all 356 built files identical.
+3. Shops set to 4 Items with Skulltulas set to Confident and pooled: seed file, spoiler and all 383 built files identical.
+
+The merge had one conflict, in `settings/list.rs`, where nightly's new Full Wallets tooltip was kept. It also needed one change: the count of script files in `web/src/assets.rs` is now 41, since nightly and this branch each add one.
 
 Hunks outside the feature's own file, and why default seeds are unchanged: `settings/model.rs` (`ticked` flag, false for every other setting), `settings/string.rs` (the new arm only runs for a ticked multi), `slice/support.rs` (reads the setting into `Plan::places`, all ticked by default), `slice/generate.rs` (`prepare` split into `shuffled` and `pooled` with the steps in the same order, `settle`, `check`, `verify`, the plando and vanilla-item tests all return at once when every box is ticked, and two songs-first errors now pass through `advice::explain`, which changes only error text), `slice/place_rules.rs` (a rule that answers nothing when every box is ticked), `slice/advice.rs` (advice only when a box is unticked), `ap/export.rs` and `ap/patch.rs` (`noprog` is false by default and `verify` returns at once when every box is ticked), and the Archipelago world (only the error text, and only when a place is unticked).
 
@@ -213,13 +215,11 @@ Every Key Item may go to every shuffled place, so a seed can hide one in a tuft 
 
 ## Checked
 
-- `cargo test -p ootrr-core -- progression_places settings:: ap::patch advice`: 202 passed, 0 failed, with the game files.
-- `cargo test -p ootrr-web`: 251 passed, 0 failed, 1 ignored.
 - The release build has no warnings.
-- `cargo test --workspace`: 2768 passed, 0 failed, 14 ignored, with the game files.
+- `cargo test --workspace`: 2852 passed, 1 failed, 14 ignored, with the game files. The failing test, `open_world::tests::each_setting_becomes_its_logic_value_its_new_game_defaults_and_a_note`, fails the same way on `nightly` without this change.
 - The table of open boxes agrees with the seed: for the default settings, for nothing shuffled and for everything shuffled, each of 15 settings flipped to every value, a box is open exactly when a shuffled place of it takes a Key Item.
 - Each of the 18 boxes unticked alone with everything shuffled, 3 seeds each: no Key Item sits in an unticked place unless another setting puts it there. The default settings with each box unticked in turn build, except Chests, which is refused with its message.
 - At an earlier commit of this branch, before the last page changes, the seed file, spoiler and printed output matched nightly 7de5a22 for 6 presets and 5 modes, 3 seeds each.
-- Built mod files compared byte for byte with nightly 7de5a22: identical for the default settings (301 files), for Pots set to All (351 files) and for Shops set to 4 Items with Skulltulas set to Confident and pooled (378 files).
+- Built mod files compared byte for byte with nightly 98eda77: identical for the default settings (306 files), for Pots set to All (356 files) and for Shops set to 4 Items with Skulltulas set to Confident and pooled (383 files).
 - Played: nothing. The page was looked at in a browser, with touch only simulated. The Archipelago Python was not run because Archipelago's modules were not installed. The file was only syntax-checked.
 ```
