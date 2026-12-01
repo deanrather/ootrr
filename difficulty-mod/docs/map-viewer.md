@@ -39,7 +39,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 ## Command line
 
-`ootrr-map <command>` prints places on the game's maps as one line of JSON: where Link or an enemy fits, where Link stands to use a chest, and which way he looks. Every place is computed from the game's files, walked by nobody. A command judges places. It doesn't find items that are out of bounds, and doesn't say whether the randomizer's logic, or Link, can reach a place.
+`ootrr-map <command>` prints places on the game's maps as one line of JSON, or as lines to read with `--text`: where Link or an enemy fits, where Link stands to use a chest, and which way he looks. Every place is computed from the game's files, walked by nobody. A command judges places. It doesn't find items that are out of bounds, and doesn't say whether the randomizer's logic, or Link, can reach a place.
 
 The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `ootrr-map help <command>` lists a command's options. No command starts a server, and none writes a file except `show --cut`.
 
