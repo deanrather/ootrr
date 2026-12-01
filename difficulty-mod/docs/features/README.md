@@ -2,7 +2,7 @@
 
 One file per feature, each with your request, my interpretation, the investigation, the implementation, how it was tested, how to test it in the game, and notes. Start with [00-making-new-features.md](00-making-new-features.md).
 
-This index lists every feature file in this folder. Which build carries a feature is in `../CHANGELOG.md`. Numbers 37, 39, 41 to 43, 45, 46, 50, 51, 53 and 56 are either features on other branches that are not in this folder yet or were never used.
+This index lists every feature file in this folder. Which build carries a feature is in `../CHANGELOG.md`. Numbers 37, 39, 41 to 43, 46, 50, 51, 53 and 56 are either features on other branches that are not in this folder yet or were never used.
 
 | # | Feature | Setting | Played in the game? |
 |---|---|---|---|
@@ -45,6 +45,7 @@ This index lists every feature file in this folder. Which build carries a featur
 | 38 | [More owl rides](38-owl-warps.md) | `owl_warps` | See the file |
 | 40 | [Harder cucco game](40-harder-cuccos.md) | `harder_talon_cuccos` | Yes, by hand (22 Nov) |
 | 44 | [More boulders and Fire Keese](44-more-boulders.md) | `more_boulders` | Yes, by script (22 Nov) |
+| 45 | [Honest minigame prizes](45-prize-honesty.md) | `prize_text` | Partly, by script on older versions: three prize pitches and Dampé's race pick |
 | 47 | [Skip first pickup text: every pickup](47-first-pickup-all.md) | `skip_first_pickup_text` (extended to every pickup) | Yes, by hand and by script (22 Nov) |
 | 48 | [Enemy aggressiveness](48-enemy-aggressiveness.md) | `enemy_aggression` | Yes, by hand (hands-on 15); the Mad Scrub fix was not replayed |
 | 49 | [Fall in pit penalty](49-fall-pit-penalty.md) | `fall_pit_penalty` | Partly (old on/off version, by hand) |

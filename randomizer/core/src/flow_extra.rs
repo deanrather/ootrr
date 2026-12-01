@@ -76,6 +76,7 @@ pub struct Rewards {
     pub bean_sale: bool,
     pub scrub_prices: crate::scrub_prices::Mode,
     pub scrub_hint: bool,
+    pub prize_text: bool,
     pub merchant_prices: crate::scrub_prices::Mode,
     pub fairy_prices: crate::scrub_prices::Mode,
 }
@@ -135,6 +136,7 @@ impl Rewards {
             bean_sale: false,
             scrub_prices: crate::scrub_prices::Mode::Vanilla,
             scrub_hint: false,
+            prize_text: false,
             merchant_prices: crate::scrub_prices::Mode::Vanilla,
             fairy_prices: crate::scrub_prices::Mode::Vanilla,
         }
@@ -146,6 +148,7 @@ impl Rewards {
         self.bean_sale = beans && bean_merchant;
         self.scrub_prices = crate::scrub_prices::read(s, bad);
         self.scrub_hint = crate::scrub_prices::read_hint(s, bad);
+        self.prize_text = crate::prize_text::read(s, bad);
         self.merchant_prices = crate::merchant_prices::read(s, bad);
         self.fairy_prices = crate::fairy_prices::read(s, bad);
     }

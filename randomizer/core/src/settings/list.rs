@@ -652,6 +652,10 @@ pub fn build() -> Schema {
             .when(crate::fairy_prices::SETTING, "fixed"),
     );
     s.push(
+        Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest Minigame Prizes", false)
+            .tip("Minigame hosts and a few others name the real prizes. Open Dampé's first chest for a second race."),
+    );
+    s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
             .tip("Shuffled scrubs say what they really sell, not Mystery Item."),
     );
