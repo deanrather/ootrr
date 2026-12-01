@@ -55,7 +55,7 @@ async function openCheck(name, on) {
 }
 function copies(name, hash, place) {
   const out = [];
-  if (name) { const b = el("button", { textContent: "Copy name" }); b.addEventListener("click", () => copy(name, b)); out.push(b); }
+  if (name) { const b = el("button", { textContent: "Copy name" }); b.addEventListener("click", () => copy(name, b)); out.push(b, button("What it depends on", () => depShow("check:" + name))); }
   if (hash) {
     const b = el("button", { textContent: "Copy hash" }); b.addEventListener("click", () => copy(hash, b)); out.push(b);
   }
@@ -83,7 +83,7 @@ async function useSeed(body) {
   const j = await post("/api/settings", body);
   P.body = body; P.seed = j; P.seedChecks = new Set(j.checks); P.major = new Set(j.major); P.reached = null;
   for (const n of [...P.held.keys()]) if (!j.pool.some(p => p[0] === n)) P.held.delete(n);
-  showSeed(); showFound(); rebuild(); if (S.sel >= 0) select(S.sel);
+  showSeed(); showFound(); rebuild(); if (S.sel >= 0) select(S.sel); depSeed();
 }
 async function reach(body) {
   const j = await post("/api/reach", { ...P.body, ...body });

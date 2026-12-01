@@ -183,6 +183,25 @@ A map or tile whose collision can't be read gives "the collision of this map can
 - The drawing has two panels with a scale bar: from above (8 either side of the actor, 3 below to 4 above) and a cut along the facing. Floors and walls are drawn apart, moving faces dashed, hidden faces dotted, both dash-dot, the walk mesh green. It marks the actor, the floor under it, the warp place (Link, 2 tall) and the nearest place Link can stand. Collision that can't be read is said in both panels and in the text, and the file is still written. The text is escaped and control characters are dropped. It holds no script and no reference outside itself.
 - A drawing over 1 MB draws the nearest triangles and says "the nearest N drawn to keep the file under 1 MB". The cut has `triangles_in_window`, `triangles_drawn`, `bytes` and `collision_read`.
 
+## Dependencies
+
+The page has a strip "Map | Dependencies". The Dependencies tab shows, for one check, what it needs and what provides each of those needs, one level at a time. A check's card has a button "What it depends on" that opens the tab on that check, and the tab has its own search box over the same checks. The map keeps its state: switching only hides the map and shows the pane, so the camera, the loaded map and the running game's follow are untouched. The page link carries `tab=deps&dep=<ref>` (the root check only, not which nodes are open).
+
+- Each node is a closed `<details>`. Opening it asks `POST /api/deps` for that node and draws its needs one level down. Answers are kept per node in the page until the settings or the seed change.
+- The needs read: "Needs all of", "Needs one of" (members are never marked as required), "Needs 2 of these (any holder)" for an item that needs more than one copy, a labelled branch (an entrance, a region's way in, a provider), a plain line, or a child node. A node already above it on the same path says "already above" and does not open, so a cycle is shown and never followed. A check node has "Open on the map", which goes back to the Map tab and selects the check.
+- Nodes are a check (its region and its rule, one branch for each region the name stands in), a region (its entrances), an event (its providers) and an item times a number (every holder: the vanilla holders with no seed, the checks the seed put the copies on with one).
+- A race seed shows the refusal line and nothing else. The server refuses it too, before it prepares anything.
+
+`POST /api/deps` takes what `/api/reach` takes for the settings and the seed (`preset`, or `settings_string` with `seed`, `items`, `race`) and `ref`, the node reference: segments `<kind>:<name>` joined by ` > `, kinds `check`, `region`, `event`, `item` (`item:<name>#<copies>`). The path in `ref` is what marks a node "already above". It answers `{r, kind, label, also, note, need}`. `also` is an alias that names the item exactly (Longshot for 2 Progressive Hookshot). `need` is one of `{t:"all"|"one", items}`, `{t:"of", k, items}`, `{t:"via", label, need}`, `{t:"said", text}` or `{t:"go", r, kind, label, also, above}`; a `go` is a link whose `r` goes back as the next `ref`. A bad `ref` answers 422 with the reason, a missing `ref` 400, a race seed 422 with the refusal text.
+
+What it leaves out:
+- Age and time of day are labels on a branch ("as child", "as adult", "daytime"), only when the setting that tracks time of day is on. Nothing filters by age or combines ages.
+- An event made for a subrule shows its providers, not the source text of the rule.
+- A rule the viewer can't explain stays as raw text with the same "unexplained" note as the card.
+- It doesn't say which of two copies a seed really needs, nor whether a cycle is dead: the reach count is for that.
+- Entrance shuffle and shop layouts are untested. Names in a shuffled world may differ from the data names.
+- Caps: one request answers one node and its direct needs, so no request walks the whole graph. The search list shows 40 matches. A holder list is not cut: the Longshot's is two checks, a seed's small keys can be many.
+
 ## How it was tested
 
 - Tiles against the Python viewer it is ported from, without the climbing and invisible wall marks, at e7e4d23c: 2064 the same, 28 read by neither, 0 different. The collision and tile code hasn't changed since.

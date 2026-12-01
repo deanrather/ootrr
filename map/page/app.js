@@ -476,6 +476,7 @@ function hashText() {
   if (S.cutOn && S.cut !== L.cut) p.set("cut", n(S.cut));
   if (S.q) p.set("q", S.q);
   p.set("label", S.label);
+  if (D.on) { p.set("tab", "deps"); if (D.root) p.set("dep", D.root); }
   return "#" + p;
 }
 let linkTimer = 0;
@@ -488,6 +489,7 @@ function readHash() {
   if (p.has("look")) { const l = p.get("look").split(","); for (const k in LOOK) S.look[k] = l.includes(k); }
   if (p.has("walls")) { const l = p.get("walls").split(","); for (const k in WALLS) S.walls[k] = l.includes(k); }
   S.check = p.get("check") || "";
+  D.want = p.get("tab") === "deps" ? p.get("dep") || "" : null;
   if (p.has("mods")) S.modon = [...p.get("mods")].map(v => v === "1");
   S.q = p.get("q") || ""; $("q").value = S.q;
   S.label = Object.hasOwn(LABELS, p.get("label")) ? p.get("label") : "ootrr"; $("label").value = S.label;

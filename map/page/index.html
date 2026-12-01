@@ -29,7 +29,21 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 #notes { max-height: 150px; overflow-y: auto; flex: none; } #notes:empty { display: none; }
 #notes div { color: var(--warn); margin: 3px 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) { #app { grid-template-columns: 210px 1fr; } }
-#view { position: relative; min-width: 0; }
+#main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+#tabs { display: flex; gap: 2px; padding: 4px 8px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+#tabs button { border-bottom: 0; }
+#view { position: relative; min-width: 0; flex: 1; min-height: 0; }
+#deps { display: none; position: absolute; left: 0; right: 0; top: 30px; bottom: 0; z-index: 4; overflow: auto; background: var(--bg); }
+#depin { padding: 10px 14px; max-width: 900px; }
+#depfound { max-height: 220px; overflow-y: auto; }
+#depfound div { padding: 2px 4px; cursor: pointer; border-bottom: 1px solid var(--line); }
+#depfound div:hover { background: #2a303a; }
+#deptree { margin-top: 10px; user-select: text; overflow-wrap: anywhere; }
+.dnode { margin: 2px 0; }
+.dnode > summary { cursor: pointer; }
+.dk { display: inline-block; min-width: 46px; font-size: 10px; text-transform: uppercase; color: var(--hot); }
+.dbody, .dkids { margin: 2px 0 4px 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+.dhead { color: var(--warn); margin-top: 3px; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
@@ -98,17 +112,27 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
     </section>
     <section class="soft">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R goes back to the start view. Click an actor or the ground.</section>
   </div>
+  <div id="main">
+  <div id="tabs"><button id="tab-map" class="on">Map</button><button id="tab-deps">Dependencies</button></div>
+  <div id="deps"><div id="depin">
+    <h3>What a check depends on</h3>
+    <input type="text" id="depq" placeholder="search a check: name, game name or item" autocomplete="off">
+    <div id="depfound"></div>
+    <div id="deptree" class="soft">Search for a check, or press "What it depends on" on a check's card.</div>
+  </div></div>
   <div id="view">
     <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
     <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select></div>
     <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div>
     <div id="cutbox" title="Hides everything above this height"><span id="cutv"></span><input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut"><label><input type="checkbox" id="cuton"> cut</label></div>
   </div>
+  </div>
 </div>
 <script src="api.js"></script>
 <script src="app.js"></script>
 <script src="panel.js"></script>
 <script src="live.js"></script>
+<script src="deps.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

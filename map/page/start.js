@@ -12,6 +12,7 @@ async function begin() {
   const h = readHash(), name = S.check;
   if (h.map) await openMap(h.map, h.view);
   if (name) { S.check = name; await openCheck(name); }
+  if (D.want !== null) { depTab(true); if (D.want) depRoot(D.want); D.want = null; }
 }
 (async () => {
   readHash(); showFilters(); modeShow(); requestAnimationFrame(loop);
