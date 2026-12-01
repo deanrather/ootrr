@@ -789,6 +789,13 @@ pub fn build() -> Schema {
     s.push(starting_songs());
     s.extend(difficulty());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
+    s.push(
+        Setting::choice(crate::frost::trick_names::NUM, crate::frost::trick_names::SETTING, "shuffle", "Ice Trap Trick Names", crate::frost::trick_names::SIMILAR)
+            .tip("How hints name an Ice Trap in disguise. Shop and pickup names stay the same. Untested in the game.")
+            .opt(crate::frost::trick_names::IDENTICAL, "Identical", "Hints speak of it as the real item.")
+            .opt(crate::frost::trick_names::SIMILAR, "Similar", "Hints spell its name wrong, and no one points you to it for the real item.")
+            .when_on(crate::frost::SETTING),
+    );
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,

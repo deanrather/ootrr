@@ -3,6 +3,7 @@ pub mod fake;
 pub mod ground;
 pub mod keys;
 pub mod sensor;
+pub mod trick_names;
 pub mod trigger;
 pub mod typo;
 
@@ -876,6 +877,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
+    use crate::{hints, npc_hints as npc};
 
     /// A song has no animation, so a song-look trap at a gift that holds the item up (the shooting
     /// gallery prize) left Link reaching up for nothing until the game crashed.
@@ -1126,6 +1128,59 @@ mod tests {
                 assert!(held != t.look || d.family(held).is_none(), "{} holds the upgrade {held}", t.loc);
             }
         }
+    }
+
+    #[test]
+    fn no_hint_tells_the_real_name_of_any_look() {
+        let d: Data = Data::load().unwrap();
+        let mut w: Settings = wide();
+        w.set("shuffle_smallkeys", Value::s("keysanity")).unwrap();
+        let mut s: SeedFile = generate_data(&d, &w, "cold names", &on()).unwrap().seed_file;
+        let o: npc::Opts = npc::Opts { on: [npc::Kind::Fairies, npc::Kind::Skulltulas, npc::Kind::Frogs].into_iter().collect() };
+        let mut locs: Vec<&str> = npc::FAIRIES.iter().map(|x| x.0).collect();
+        locs.extend(npc::SKULL_REWARDS.iter().map(|x| x.1));
+        locs.extend([npc::FROG_GAME, npc::FROG_RAIN, "KF Midos Top Left Chest"]);
+        let told = |s: &SeedFile| -> Vec<String> {
+            let mut out: Vec<String> = hints::candidates(&d, s).iter().map(hints::sentence).collect();
+            assert!(out.iter().all(|t| !hints::markup(t).unwrap().contains(hints::PAGE)), "{out:?}");
+            for e in npc::edits(&d, s, &o) {
+                let t: &String = match &e.op {
+                    npc::Op::Set(t) | npc::Op::Append(t) => t,
+                };
+                assert!(t.split('|').all(|p| !npc::layout(p, "").contains(npc::PAGE)), "{t}");
+                out.push(t.clone());
+            }
+            out
+        };
+        let mut n: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        for i in pool(&d, &s) {
+            if keys::is_key(&d, &i) {
+                assert!(!fits(&d, Place::Flow, npc::FAIRIES[0].0, &i, "", false), "{i}");
+                assert!(hints::SKIP.contains(&d.item(&i).unwrap().kind.as_str()), "{i}");
+                continue;
+            }
+            s.placements = locs.iter().map(|l| (l.to_string(), i.clone())).collect();
+            s.cold.clear();
+            let real: Vec<String> = told(&s);
+            let x: &str = crate::spoiler::hinted(&i);
+            let named = |t: &str| t.contains(x) || t.contains(&npc::pretty(x));
+            for k in 0..20 {
+                s.seed = format!("cold names {k}");
+                s.cold = locs.iter().map(|l| l.to_string()).collect();
+                let v: Vec<String> = told(&s);
+                assert_eq!(v.len(), real.len(), "{i}");
+                for (a, b) in real.iter().zip(&v) {
+                    assert!(named(a), "{i}: {a}");
+                    n += 1;
+                    if named(b) {
+                        bad.push(b.clone());
+                    }
+                }
+            }
+        }
+        println!("hints about a trap: {n}, of them by the real name: {}", bad.len());
+        assert!(n > 0 && bad.is_empty(), "{:?}", bad.first());
     }
 
     #[test]

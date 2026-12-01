@@ -8,6 +8,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::error::{Error, Res};
+use crate::frost::typo;
 use crate::hints::area_of;
 use crate::msbt::{self, Msbt};
 use crate::sarc;
@@ -304,7 +305,7 @@ pub fn item_at(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
 /// Where an item lies: the first placement holding it, else an unshuffled
 /// location that holds it in the vanilla game.
 pub fn where_is(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
-    if let Some((l, _)) = seed.placements.iter().find(|(_, i)| i.as_str() == item) {
+    if let Some((l, _)) = seed.placements.iter().find(|(l, i)| i.as_str() == item && !seed.cold.contains(*l)) {
         return Some(l.clone());
     }
     let mut v: Vec<&String> = d.vanilla.iter().filter(|(l, i)| i.as_str() == item && !seed.placements.contains_key(*l)).map(|(l, _)| l).collect();
@@ -416,7 +417,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 label,
                 Op::Set(format!(
                     "If you collect a total of {HI}{n}{LO} tokens, {whom}|And in my gratitude, I would bestow upon you {}.",
-                    hi(&item_phrase(&item))
+                    hi(&typo::hint(d, seed, loc, &item, item_phrase(&item)))
                 )),
                 "",
             );
@@ -431,7 +432,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 Op::Set(format!(
                     "Play your ocarina, and we'll hop to the tune!|{HI}Make us jump at the right time{LO} so we can catch insects to fill our bellies.|\
                      Once we're full, we'll give you {}! Ribbit!",
-                    hi(&item_phrase(&item))
+                    hi(&typo::hint(d, seed, FROG_GAME, &item, item_phrase(&item)))
                 )),
                 "",
             );
@@ -439,7 +440,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
         if let Some(item) = item_at(d, seed, FROG_RAIN) {
             let t: String = format!(
                 "Ribbit! Nothing gets us froggier than a good {HI}rainstorm{LO}...|Play us a stormy tune, and we'll give you {}!",
-                hi(&item_phrase(&item))
+                hi(&typo::hint(d, seed, FROG_RAIN, &item, item_phrase(&item)))
             );
             for l in FROG_INVITES {
                 push(Kind::Frogs, FROG_FILE, l, Op::Append(t.clone()), "");
@@ -451,7 +452,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
             let Some(item) = item_at(d, seed, loc) else {
                 continue;
             };
-            let it: String = hi(&item_phrase(&item));
+            let it: String = hi(&typo::hint(d, seed, loc, &item, item_phrase(&item)));
             let rupees: String = format!("{HI}$0 rupees{LO}");
             for (suffix, text) in [
                 ("_01", format!("Will you offer me {rupees}? In return, I shall grant you {it}.")),
@@ -780,6 +781,23 @@ mod tests {
         assert_eq!(read(&s, true, &mut bad).on, [Kind::Mido].into_iter().collect());
         assert_eq!(read(&s, false, &mut bad).on, [Kind::Malon, Kind::Mido].into_iter().collect());
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn a_character_never_sends_the_player_to_a_trap() {
+        let d: Data = Data::load().unwrap();
+        let l: &str = "Graveyard Dampe Race Hookshot Chest";
+        for i in ["Kokiri Sword", "Light Arrows", "Light Medallion"] {
+            let mut s: SeedFile = seed(&[(l, i), ("LH Sun", i)]);
+            s.cold.insert(l.to_string());
+            assert_eq!(where_is(&d, &s, i).as_deref(), Some("LH Sun"), "{i}");
+        }
+        for (i, v, k) in [("Kokiri Sword", "KF Kokiri Sword Chest", Kind::Mido), ("Light Arrows", "ToT Light Arrows Cutscene", Kind::Sheik)] {
+            let mut s: SeedFile = seed(&[(l, i), (v, "Bombs (5)")]);
+            assert!(edits(&d, &s, &all()).iter().any(|e| e.kind == k), "{i}");
+            s.cold.insert(l.to_string());
+            assert!(edits(&d, &s, &all()).iter().all(|e| e.kind != k), "{i}");
+        }
     }
 
     #[test]

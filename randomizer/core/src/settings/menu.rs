@@ -770,6 +770,7 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
+    Page { id: "ice_trap_names", label: "Ice Trap Trick Names", heading: IN_DEV, sections: &[sec("Ice Traps", &["ice_trap_trick_names"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 

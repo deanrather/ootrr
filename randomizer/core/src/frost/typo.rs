@@ -1,5 +1,7 @@
 use crate::msbt::Tok;
 use crate::rng::Rng;
+use crate::settings::seed::SeedFile;
+use crate::slice::data::Data;
 
 pub const OLD_NAMES: [(&str, &str); 1] = [("Item_GlassTruth", "Lens of Truth")];
 
@@ -27,6 +29,16 @@ pub fn word(s: &str, r: &mut Rng) -> String {
         _ => out.insert(i, c[i]),
     }
     out.into_iter().collect()
+}
+
+pub fn hint(d: &Data, s: &SeedFile, loc: &str, item: &str, t: String) -> String {
+    if !s.cold.contains(loc) {
+        return t;
+    }
+    let a: &str = d.item(item).and_then(|i| i.actor.as_deref()).unwrap_or(item);
+    let mut r: Rng = Rng::from_text(&format!("{}/{}/typo", s.seed, super::fake_name(a)));
+    let n: usize = ["the ", "a "].iter().find(|x| t.starts_with(**x)).map_or(0, |x| x.len());
+    format!("{}{}", &t[..n], word(&t[n..], &mut r))
 }
 
 pub fn name(t: &[Tok], r: &mut Rng) -> Vec<Tok> {

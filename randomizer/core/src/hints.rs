@@ -1,7 +1,9 @@
-use std::collections::BTreeSet as BS;
+use std::borrow::Cow;
+use std::collections::BTreeMap as BM;
 
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
+use crate::frost::{trick_names, typo};
 use crate::msbt;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
@@ -108,7 +110,7 @@ pub fn item_text(name: &str) -> String {
 }
 
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
-    let mut seen: BS<(String, String)> = BS::new();
+    let mut seen: BM<(String, String), usize> = BM::new();
     let mut out: Vec<Hint> = Vec::new();
     let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
@@ -118,13 +120,17 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_of(d, loc) else {
             continue;
         };
-        if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
+        let j: usize = *seen.entry((item.clone(), place.clone())).or_insert(out.len());
+        let t: String = typo::hint(d, seed, loc, item, item_text(item));
+        if j == out.len() {
+            out.push(Hint { item: t, place });
+        } else if !seed.cold.contains(loc) {
+            out[j].item = t;
         }
     }
     // Archipelago: this slot's items in the other worlds.
     for (item, place) in crate::slice::data::away().items {
-        if told(&item) && seen.insert((item.clone(), place.clone())) {
+        if told(&item) && seen.insert((item.clone(), place.clone()), out.len()).is_none() {
             out.push(Hint { item: item_text(&item), place });
         }
     }
@@ -259,6 +265,8 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 }
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
+    let s: Cow<SeedFile> = trick_names::seen(seed)?;
+    let seed: &SeedFile = &s;
     let hints: Vec<Hint> = if on { pick(d, seed, 40) } else { Vec::new() };
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits(d, seed, npc);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
@@ -291,6 +299,66 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::presets::Preset as Pr;
+    use crate::settings::Settings as S;
+    use crate::slice::generate::{generate_data, GenOpts as Go, Generated as G};
+
+    fn races(d: &Data, name: &str) -> SeedFile {
+        let x: Pr = crate::settings::presets::builtin().unwrap().into_iter().find(|p| p.id == "races").unwrap();
+        let s: S = x.apply(&S::default()).unwrap();
+        let g: G = generate_data(d, &s, name, &Go { extras: true, ..Go::default() }).unwrap();
+        crate::frost::prepare(&g.seed_file).unwrap().0
+    }
+
+    #[test]
+    fn an_item_a_stone_names_lies_where_the_stone_says() {
+        let d: Data = Data::load().unwrap();
+        let mut n: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        let mut odd: Vec<String> = Vec::new();
+        for k in ["play-de63ea123b", "hint count 0", "hint count 1", "hint count 2"] {
+            let s: SeedFile = races(&d, k);
+            let v: Vec<Hint> = candidates(&d, &s);
+            let lies = |l: &str, i: &str, h: &Hint| item_text(i) == h.item && area_of(&d, l).as_ref() == Some(&h.place);
+            let real = |h: &Hint| s.placements.iter().any(|(l, i)| !s.cold.contains(l) && lies(l, i, h));
+            for h in v.iter().filter(|h| d.items.iter().any(|i| item_text(&i.name) == h.item)) {
+                n += 1;
+                if !real(h) {
+                    bad.push(format!("{k}: {}", sentence(h)));
+                }
+            }
+            let mut c: SeedFile = s.clone();
+            c.cold.clear();
+            let old: Vec<Hint> = candidates(&d, &c);
+            assert_eq!(old.len(), v.len());
+            for (a, b) in old.iter().zip(&v) {
+                if a.place != b.place || (a.item == b.item) != real(a) {
+                    odd.push(format!("{k}: {} {}", sentence(a), sentence(b)));
+                }
+            }
+        }
+        println!("gossip hints that name an item: {n}, of them false: {} {bad:?}", bad.len());
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(odd.is_empty(), "{odd:?}");
+    }
+
+    #[test]
+    fn a_stone_misspells_a_trap_unless_the_real_item_is_in_the_same_area() {
+        let d: Data = Data::load().unwrap();
+        let mut s: SeedFile = races(&d, "two swords");
+        let a: &str = "KF Midos Bottom Left Chest";
+        let b: &str = "KF Midos Top Left Chest";
+        for (l, o) in [(a, b), (b, a)] {
+            s.cold = [l.to_string()].into_iter().collect();
+            s.placements = [(l.to_string(), "Biggoron Sword".to_string())].into_iter().collect();
+            let v: Vec<Hint> = candidates(&d, &s);
+            assert_eq!(v.len(), 1);
+            assert_ne!(v[0].item, "the Biggoron Sword");
+            s.placements.insert(o.to_string(), "Biggoron Sword".to_string());
+            let h: Hint = Hint { item: "the Biggoron Sword".to_string(), place: "Kokiri Forest".to_string() };
+            assert_eq!(candidates(&d, &s), vec![h]);
+        }
+    }
 
     #[test]
     fn a_short_hint_is_one_page_with_the_game_prefix() {
