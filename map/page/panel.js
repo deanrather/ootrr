@@ -41,7 +41,7 @@ async function openCheck(name, on) {
   if (!c) { fail(`No check is called ${name}.`); return; }
   S.check = name;
   const maps = on ? [on] : mapsOf(c), now = S.map && S.map.name;
-  if (maps.length && !maps.includes(now)) await openMap(maps[0]);
+  if (maps.length && !maps.includes(now)) await openMap(maps[0], undefined, true);
   if (S.check !== name) return;
   const i = S.rows.findIndex(r => c.h.includes(r.h) && r.h);
   if (i >= 0) { setMode("orbit"); S.t = S.rows[i].p.slice(); S.d = Math.min(S.d, 25); select(i); changed(); return; }

@@ -273,8 +273,9 @@ function addTile(id, buf) {
   return t;
 }
 function drop() { for (const t of S.tiles) { gl.deleteVertexArray(t.vao); gl.deleteBuffer(t.vb); gl.deleteBuffer(t.ib); } S.tiles = []; }
-async function openMap(name, view) {
+async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
+  if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   drop(); S.map = null; S.rows = []; S.shown = []; S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name;
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
   let m;
