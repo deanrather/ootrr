@@ -16,10 +16,11 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 7] = [
+pub const SETTING_RULES: [(&str, Rule); 8] = [
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
     ("excluded locations", excluded),
+    ("places key items can appear", unticked),
     ("silver rupees", silver),
     ("adult trade items", adult_trade),
     ("skipped locations", skipped),
@@ -30,10 +31,10 @@ pub fn setting_verdict(s: &Spot) -> Option<bool> {
     SETTING_RULES.iter().find_map(|(_, r)| r(s))
 }
 
-/// The adult trade chain keeps its items at home: the sequence is not shuffled, unless adult trade
-/// shuffle makes each trade item its own item (crate::open_world::trade_shuffle).
+/// The adult trade chain keeps its items at home, unless the adult trade quest checks make each
+/// trade item its own item (crate::open_world::trade_shuffle).
 fn adult_trade(s: &Spot) -> Option<bool> {
-    if s.p.rewards.trade_items {
+    if s.p.rewards.trade {
         return None;
     }
     let child: [&str; 2] = ["Item_WeirdEgg", "Item_ZeldaLetter"];
@@ -66,6 +67,10 @@ fn end_of_dungeons(s: &Spot) -> Option<bool> {
 
 fn excluded(s: &Spot) -> Option<bool> {
     (!s.p.excluded.is_empty() && s.p.excluded.iter().any(|e| *e == s.name) && !junk(s.d, s.item)).then_some(false)
+}
+
+fn unticked(s: &Spot) -> Option<bool> {
+    crate::progression_places::refuses(s.d, s.p, s.name, s.item).then_some(false)
 }
 
 pub const JUNK: [&str; 17] = [
@@ -165,19 +170,23 @@ mod tests {
     fn with(v: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
         for (k, x) in v {
-            s.set(k, Value::s(x)).unwrap();
+            // The new game checks come from skipping the Zelda meeting, a toggle.
+            match *x {
+                "true" | "false" => s.set(k, Value::Bool(*x == "true")).unwrap(),
+                _ => s.set(k, Value::s(x)).unwrap(),
+            }
         }
         s.finish().unwrap()
     }
 
     fn open_keys() -> Settings {
-        with(&[("open_forest", "open"), ("open_kakariko", "open"), ("shuffle_smallkeys", "keysanity")])
+        with(&[("open_forest", "open"), ("skip_child_zelda", "true"), ("shuffle_smallkeys", "keysanity")])
     }
 
     fn every_kind() -> Settings {
         with(&[
             ("open_forest", "open"),
-            ("open_kakariko", "open"),
+            ("skip_child_zelda", "true"),
             ("shuffle_smallkeys", "keysanity"),
             ("shuffle_bosskeys", "keysanity"),
             ("shuffle_mapcompass", "keysanity"),
@@ -242,7 +251,7 @@ mod tests {
     #[test]
     fn keys_in_their_own_dungeon_never_reach_the_new_game_checks() {
         let d: Data = Data::load().unwrap();
-        let s: Settings = with(&[("open_forest", "open"), ("open_kakariko", "open")]);
+        let s: Settings = with(&[("open_forest", "open"), ("skip_child_zelda", "true")]);
         assert_eq!(dungeon_items_at_new_game(&d, &s, 0..20), 0);
     }
 

@@ -55,6 +55,9 @@ This index lists every feature file in this folder. Which build carries a featur
 | 70 | [Kokiri Forest rock 11](70-kf-rock-11.md) (upstream issue 70; superseded by upstream retiring the rock, 24 Nov) | none | No (removed) |
 | 72 | [Hyrule Field sun fix](72-field-sun-palette-fix.md) (the sunrise bug) | none, always on | Partly, by script |
 | 75 | [Return with Navi: saving after a locked room](75-navi-warp-keeps-saving.md) | `navi_return` (fix for #71, #72) | Reproduced in the game; fix not yet |
+| 77 | [Archipelago: a slot with Shopsanity builds](77-ap-shopsanity-build.md) | none (fix in `ap::patch::check`) | No, scripted command line only |
+| 78 | [Lake Hylia tree Gold Skulltula: the hookshot wall](78-lake-hylia-tree-wall.md) | none (fix in `lake_tree_wall`) | No, unit tests and a build only; test plan written, not run |
+| 81 | [Key Item Locations](81-progression-places.md) | `progression_places` | No, unit tests and generated seeds only |
 | 60 | [Kakariko Gate open: no dungeon item handed out at new game](60-new-game-dungeon-item-fix.md) | `open_kakariko` (fix) | No, from the generator and built data only |
 
 Features 01 to 08 I built directly. Features 09 to 19 were built by sub-agents; what those files say about investigation and testing comes from the agents' reports, which I did not re-run except where noted.

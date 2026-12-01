@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(theirs.get(RECREATE), Some(&Node::Bool(true)));
         theirs.set(RECREATE, Node::Bool(false));
         assert_eq!(held.get(RUPEE_KEY), Some(&theirs));
-        assert!(r.root.join(format!("Pack/Actor/{RUPEE}.pack.zs")).is_file());
+        assert!(r.has(&format!("Pack/Actor/{RUPEE}.pack.zs")).unwrap());
         assert!(holder(&made.write().unwrap()).is_err());
     }
 

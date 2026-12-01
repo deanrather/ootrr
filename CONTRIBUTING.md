@@ -65,8 +65,31 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 - Every new setting defaults to the old behaviour. With it off, seed files and spoilers must stay byte identical to `nightly`. Show that in your pull request with a few seeds per mode (default, chests, pots and crates and so on).
 - Old settings strings must keep their meaning. The settings model has an optional baseline for this, see the commit that made story and NPC rewards on by default.
 - Number your settings in a range the maintainer gives you, so two branches never collide.
-- Write a plain tip for each setting and say when it is experimental or untested in the game.
+- Write a short, plain tip for each setting, option and page field. See "Writing tooltips" below.
 - Every new setting goes under the **In Dev** heading of the settings menu first, never straight onto the Randomizer or Gameplay pages. Add it to an In Dev page in `randomizer/core/src/settings/menu.rs` (an existing one, or a new page named after the feature with `heading: IN_DEV`). A maintainer moves it to its proper page once it is reviewed. This keeps the main pages to settings that are known to work. A setting with no place in the menu also lands under In Dev, on the Unsorted page, but the menu test still asks you to place it.
+
+## Writing tooltips
+
+Tooltips are for players, not for us. Keep them as short as the setting allows.
+
+- Say what changes for the player, in a line or two. Talk to the player ("you").
+- Leave out how it is built: flags, event flows, packs, AI graphs, "like the OoTR option" and so on. That goes in the pull request.
+- For a choice, one short line per option: `Option - What it does.` with a blank line between options.
+- Keep what the player must know: an item that can be lost ("save first"), a needed setting ("Needs Chests shuffled."), something that is not built yet.
+- End with "Untested in game." when nobody has played it yet.
+- No semicolons or em-dashes.
+
+Too long: "Calling Navi with the D-pad asks whether to head back, like the original game restarting a saved file at the dungeon entrance, in Kokiri Forest or in the Temple of Time. Needs no item..."
+
+Right: "Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult."
+
+## Reading the game's files
+
+The game can be a folder or a `.nup` or `.nx` package. A package is not unpacked first, so its path does not exist on disk and there is no list of files to keep up to date.
+
+- Read the game only through `Romfs`: `read`, `read_opt`, `head`, `size`, `has`, `has_dir` and `list`. Never join a name to the game path. `Romfs` keeps its path private, and a test in `randomizer/game/src/files.rs` fails on build code that goes around it.
+- `has` and `read_opt` say no only when the game really lacks the file. Pass every other error on with `?`. Never use `.ok()`, `.is_err()` or a fallback on a game read: it turns a failed read into a different mod with no error.
+- When you change how the game is read, build the same seeds from a package and from a folder, each into its own empty mods folder, and check that the mods are identical. Give both the same `--cosmetic-seed`.
 
 ## Editing the game's files
 

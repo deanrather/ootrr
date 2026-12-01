@@ -348,7 +348,7 @@ pub fn parent_of(p: &str) -> String {
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, test: bool, keep_ai: bool) -> Res<Made> {
     let mut m: Made = Made::default();
-    if rf.root.join(pack_of(CLASS)).is_file() {
+    if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("gerudo fighter: the game already ships {CLASS}")));
     }
     let bz: Vec<u8> = match have(&pack_of(BASE)) {
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn the_death_table_drops_and_never_waits_in_every_enabled_cell_and_changes_nothing_else() {
         let Some(r) = root() else { return };
-        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let rf: Romfs = Romfs::open(&r).unwrap();
         let tp: String = death_table_of(BASE);
         let game_raw: Vec<u8> = rf.read(&tp).unwrap();
         let made: Vec<u8> = procedures(&game_raw).unwrap();

@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::sync::OnceLock as Once;
 
 use ootrr_core::json::Json;
+use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
 use ootrr_core::settings::Loaded;
 use ootrr_core::slice::data::Data;
 use ootrr_core::slice::plando::Entry;
@@ -31,10 +33,28 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
         Some(s) if !s.trim().is_empty() => s.to_string(),
         _ => token::seed_text(12),
     };
-    let want_spoiler: bool = b.get("spoiler").and_then(|x| x.as_bool()).unwrap_or(true);
+    let race: bool = b.get("race").and_then(|x| x.as_bool()).unwrap_or(false);
+    let want_spoiler: bool = b.get("spoiler").and_then(|x| x.as_bool()).unwrap_or(true) && !race;
     let plando: Vec<Entry> = plando_of(b)?;
+    if race && !plando.is_empty() {
+        return Err(Fail::new(422, ootrr_core::race::NO_PLANDO));
+    }
     let slot: Slot = gens.begin(body::opt_text(b, "ticket")?)?;
     let opts: GenOpts = GenOpts { spoiler: want_spoiler, plando, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
+    if race {
+        let r = ootrr_core::race::generate(&l.settings, &seed, &opts);
+        drop(slot);
+        let (g, rf) = r?;
+        let mut out: Json = api_seed::describe_race(&rf)?;
+        out.put("warnings", Json::strs(l.warnings.iter().map(|x| x.as_str())));
+        out.put("ok", true.into());
+        out.put("report", g.report.replace(&g.seed_file.seed, &rf.seed).into());
+        out.put("notes", Json::strs(notes(&l).iter().map(|x| x.as_str())));
+        out.put("file_name", format!("ootrr-race-{}.ootrr", slug(&seed)).into());
+        out.put("seed_text", rf.to_text().into());
+        out.put("spoiler", spoiler(&g, false));
+        return Ok(out);
+    }
     let g: Generated = slice::generate_with(&l.settings, &seed, &opts)?;
     drop(slot);
     let mut out: Json = api_seed::describe(&g.seed_file)?;
@@ -90,6 +110,28 @@ pub fn options(b: &Json) -> Hr<Json> {
     Ok(Json::obj().with("locations", Json::strs(locs.iter().map(|x| x.as_str()))).with("items", Json::strs(items.iter().map(|x| ootrr_core::spoiler::shown(x)))))
 }
 
+static PLACES_DATA: Once<Data> = Once::new();
+
+fn places_data() -> Hr<&'static Data> {
+    if let Some(d) = PLACES_DATA.get() {
+        return Ok(d);
+    }
+    let d: Data = Data::load()?;
+    Ok(PLACES_DATA.get_or_init(|| d))
+}
+
+pub fn places(b: &Json) -> Hr<Json> {
+    let l: Loaded = api_settings::from_body(b)?;
+    let plando: Vec<Entry> = plando_of(b)?;
+    let got: PP = pg::places(places_data()?, &l.settings, &plando);
+    let boxes: Vec<Json> = got
+        .boxes
+        .iter()
+        .map(|x| Json::obj().with("id", x.id.into()).with("count", x.count.map_or(Json::Null, |n| (n as i64).into())).with("tip", x.tip.as_str().into()).with("goto", x.goto.map_or(Json::Null, |g| g.into())))
+        .collect();
+    Ok(Json::obj().with("boxes", Json::Arr(boxes)).with("warning", got.warning.as_str().into()))
+}
+
 fn pair(l: &str, i: &str) -> Json {
     Json::Arr(vec![l.into(), i.into()])
 }
@@ -98,7 +140,7 @@ fn spoiler(g: &Generated, wanted: bool) -> Json {
     if !wanted {
         return Json::obj()
             .with("available", false.into())
-            .with("reason", "The spoiler was not requested for this seed.".into())
+            .with("reason", if ootrr_core::race::is_race(&g.seed_file) { ootrr_core::race::NO_SPOILER } else { "The spoiler was not requested for this seed." }.into())
             .with("locations", Json::Arr(Vec::new()))
             .with("playthrough", Json::Arr(Vec::new()));
     }
@@ -162,6 +204,70 @@ mod tests {
         let locs: &[Json] = o.get("locations").and_then(|x| x.as_arr()).unwrap();
         assert!(locs.iter().any(|x| x.as_str() == Some("KF Midos Top Left Chest")));
         assert!(o.get("items").and_then(|x| x.as_arr()).unwrap().iter().any(|x| x.as_str() == Some("Boomerang")));
+    }
+
+    #[test]
+    fn the_places_endpoint_lists_every_box_with_its_count_tip_and_target() {
+        let r: Json = places(&j(r#"{"settings":{}}"#)).unwrap();
+        assert_eq!(r.get("warning").and_then(|x| x.as_str()), Some(""));
+        let boxes: &[Json] = r.get("boxes").and_then(|x| x.as_arr()).unwrap();
+        let ids: Vec<&str> = boxes.iter().map(|b| b.get("id").and_then(|x| x.as_str()).unwrap()).collect();
+        let want: Vec<&str> = ootrr_core::progression_places::BOXES.iter().map(|b| b.0).collect();
+        assert_eq!(ids, want);
+        assert_eq!(boxes[0].get("count").and_then(|x| x.as_i64()), Some(173));
+        assert_eq!(boxes[0].get("goto"), Some(&Json::Null));
+        assert_eq!(boxes[13].get("count").and_then(|x| x.as_i64()), Some(0));
+        assert_eq!(boxes[13].get("goto").and_then(|x| x.as_str()), Some("shuffle_pots"));
+        assert!(boxes.iter().all(|b| b.get("tip").and_then(|x| x.as_str()).is_some_and(|t| !t.is_empty())));
+        let none: Json = places(&j(r#"{"settings":{"progression_places":[]}}"#)).unwrap();
+        assert_eq!(none.get("warning").and_then(|x| x.as_str()), Some("No place ticked"));
+        assert!(places(&j(r#"{"settings":{},"plando":"x"}"#)).is_err());
+    }
+
+    #[test]
+    #[ignore]
+    fn the_places_endpoint_timing() {
+        let everything: &str = r#"{"settings":{"open_forest":"open","shuffle_smallkeys":"keysanity","shuffle_bosskeys":"keysanity","shuffle_mapcompass":"keysanity","shuffle_ganon_bosskey":"keysanity","shuffle_songs":"anywhere","shuffle_pots":"all","shuffle_crates":"all","shuffle_rocks":"all","shuffle_grass":"all","shuffle_freestanding_items":"all","shuffle_dungeon_rewards":"anywhere","shuffle_merchants":"all","shuffle_shops":"random","shuffle_skulltulas":"matched","shuffle_scrubs_a":true,"shuffle_cows":true,"shuffle_beehives":true,"shuffle_silver_rupees":true,"progression_places":["chests"]}}"#;
+        let entrances: &str = r#"{"settings":{"shuffle_entrances":"dungeons","progression_places":["chests","givers"]}}"#;
+        for (name, body) in [("default", r#"{"settings":{}}"#), ("everything", everything), ("entrances", entrances)] {
+            for run in 0..3 {
+                let at: std::time::Instant = std::time::Instant::now();
+                let r: Json = places(&j(body)).unwrap();
+                let ms: u128 = at.elapsed().as_millis();
+                let at: std::time::Instant = std::time::Instant::now();
+                Data::load().unwrap();
+                let load: u128 = at.elapsed().as_millis();
+                let shuffled: i64 = r.get("boxes").and_then(|x| x.as_arr()).unwrap().iter().filter_map(|b| b.get("count").and_then(|x| x.as_i64())).sum();
+                println!("{name} run {run}: {ms} ms with the data kept (one load is about {load} ms), {shuffled} places, warning {:?}", r.get("warning").and_then(|x| x.as_str()));
+            }
+        }
+        println!("{}", places(&j(r#"{"settings":{}}"#)).unwrap());
+    }
+
+    #[test]
+    fn a_race_seed_hands_out_no_items() {
+        let r: Json = run(&j(r#"{"seed":"race day","settings":{"shuffle_mapcompass":"vanilla"},"race":true,"spoiler":true}"#)).unwrap();
+        assert_eq!(r.get("race").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(r.get("placement_count").and_then(|x| x.as_i64()), Some(0));
+        assert_eq!(r.get("placements").and_then(|x| x.as_arr()).map(|x| x.len()), Some(0));
+        let sp: &Json = r.get("spoiler").unwrap();
+        assert_eq!(sp.get("available").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(sp.get("locations").and_then(|x| x.as_arr()).map(|x| x.len()), Some(0));
+        assert_eq!(r.get("hash").and_then(|x| x.as_arr()).map(|x| x.len()), Some(ootrr_core::hash_art::SLOTS));
+        let t: &str = r.get("seed_text").and_then(|x| x.as_str()).unwrap();
+        assert!(ootrr_core::race::is_race_text(t) && SeedFile::parse(t).is_err());
+        assert!(!t.contains("Kokiri Sword\"") && !t.contains("placements"), "{t}");
+        let report: &str = r.get("report").and_then(|x| x.as_str()).unwrap();
+        assert!(!report.contains("Changed chests") && !report.contains(&ootrr_core::race::rolled("race day")), "{report}");
+        assert!(!report.contains("KF Midos Top Left Chest: "), "{report}");
+        let back: Json = api_seed::read(&Json::obj().with("seed_text", t.into())).unwrap();
+        assert_eq!(back.get("hash"), r.get("hash"));
+        assert_eq!(back.get("checksum"), r.get("checksum"));
+        let plando: &str = r#"{"seed":"p","settings":{"shuffle_chests":"all"},"race":true,"plando":[{"location":"KF Midos Top Left Chest","item":"Boomerang"}]}"#;
+        assert_eq!(run(&j(plando)).unwrap_err().status, 422);
+        let plain: Json = run(&j(r#"{"seed":"race day","settings":{"shuffle_mapcompass":"vanilla"}}"#)).unwrap();
+        assert_ne!(plain.get("checksum"), r.get("checksum"));
+        assert_eq!(run(&j(r#"{"seed":"race:0123","settings":{}}"#)).unwrap_err().status, 422);
     }
 
     #[test]

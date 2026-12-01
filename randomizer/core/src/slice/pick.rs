@@ -80,11 +80,17 @@ fn reason(d: &Data, w: &World, p: &Plan, name: &str) -> Option<String> {
     let Some(l) = w.loc(name) else {
         return Some("location is not in the logic world".to_string());
     };
+    if crate::qol::dampe_race::RUPEE_CHESTS.contains(&name) {
+        return Some(crate::qol::dampe_race::RUPEE_WHY.to_string());
+    }
     if !p.remake && crate::slice::remake_chests::gated(name) {
         return Some(crate::slice::remake_chests::OFF.to_string());
     }
     if !p.remake && crate::slice::held_chests::gated(name) {
         return Some(crate::slice::remake_chests::OFF.to_string());
+    }
+    if !p.trap_chests && crate::slice::trap_chests::gated(name) {
+        return Some(crate::slice::trap_chests::OFF.to_string());
     }
     if d.keeps_event(name) && !d.special(name) && d.vanilla_of(name).is_some_and(|v| d.family(v).is_some()) {
         return Some("it holds an upgrade item behind a story event".to_string());
@@ -155,8 +161,12 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
             *left.entry("Ocarina shuffle is off".to_string()).or_insert(0) += 1;
             continue;
         }
-        if p.gates.kakariko && crate::start_state::KAKARIKO_EXCLUDED.contains(&l.name.as_str()) {
+        if p.gates.zelda && crate::start_state::KAKARIKO_EXCLUDED.contains(&l.name.as_str()) {
             *left.entry("the castle visit is skipped, so the check cannot be reached".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        if l.name == crate::open_world::zelda::EGG_LOC && !p.gates.egg && !ex {
+            *left.entry("Weird Egg shuffle is off".to_string()).or_insert(0) += 1;
             continue;
         }
         if l.name == crate::flow_extra::GERUDO_CARD_LOC && !p.rewards.gerudo_card && !ex {

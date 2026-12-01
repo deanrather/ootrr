@@ -126,6 +126,20 @@ html[data-theme="hyrule"] body {
 .app mark { background: rgba(242, 193, 78, 0.3); color: inherit; border-radius: 2px; }
 .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 14px; background: var(--m-panel); border: 1px solid var(--m-line); border-radius: var(--m-r); padding: 10px 12px; }
 .cgrid .chk { font-size: 12.5px; }
+.cgrid .chk.shut { opacity: 0.45; cursor: not-allowed; }
+.cgrid .chk.shut input { cursor: not-allowed; }
+.cgrid.places { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cgroup { display: grid; gap: 5px; }
+.cghead { font-size: 11.5px; font-weight: 600; color: var(--m-muted); }
+.cgboxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 4px 14px; }
+.cgrid.places .chk span { min-width: 0; }
+.cgrid.places .chk.shut { opacity: 1; }
+.cgrid.places .chk.shut span, .cgrid.places .chk.shut input:not(:focus-visible) { opacity: 0.45; }
+.cgrid.places .chk.goto, .cgrid.places .chk.goto input { cursor: pointer; }
+.wl:has(> .vh) { position: relative; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cbar > span:has(> .pwarn) { flex-wrap: wrap; justify-content: flex-end; }
+.pwarn:empty { margin-right: -8px; }
 .ced { display: grid; gap: 10px; min-width: 0; }
 .cedbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .csp { flex: 1; }
@@ -217,6 +231,10 @@ html[data-theme="hyrule"] body {
   padding: 10px 12px; font: 0.93em/1.5 var(--m-sans); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); pointer-events: none; }
 .tip[hidden] { display: none; }
 .tiptext { white-space: pre-line; }
+.tip .paras p { margin: 0 0 8px; }
+.tip .paras p:last-child { margin: 0; }
+.tip.held { pointer-events: auto; }
+.tip.held .btn { margin-top: 10px; }
 .tip dl { margin: 8px 0 0; display: grid; gap: 3px; }
 .tip dt { font-weight: 600; }
 .tip dd { margin: 0 0 4px; color: var(--m-muted); }
@@ -250,3 +268,7 @@ html[data-theme="hyrule"] .tip { border-color: #d4a83a; box-shadow: 0 0 18px rgb
 @media (prefers-reduced-motion: reduce) { .w { transition: none; } }
 .mmain .notice.mwarn { font-size: 14px; font-weight: 600; border-color: var(--warn); }
 .mmain .notice.mwarn::before { content: "\26A0  "; }
+/* The seed hash of a race seed: the game's item icons (when the tracker has the game folder) and their names. */
+.hashrow { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; }
+.hashitem { display: inline-flex; align-items: center; gap: 6px; }
+.hashicon { width: 28px; height: 28px; }

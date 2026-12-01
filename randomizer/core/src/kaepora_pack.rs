@@ -169,7 +169,7 @@ fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) -> R
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, links: &[Link]) -> Res<Made> {
     let mut m: Made = Made::default();
-    if rf.root.join(pack_of(OWL)).is_file() {
+    if rf.has(&pack_of(OWL))? {
         return Err(E::Msg(format!("kaepora: the game already ships {OWL}")));
     }
     let bz: Vec<u8> = rf.read(&pack_of(BASE))?;

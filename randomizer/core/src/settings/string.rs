@@ -45,6 +45,13 @@ impl Schema {
                 put_varint(&mut p, i as u64);
             }
             (Kind::Number, Value::Int(n)) => put_varint(&mut p, zig(*n)),
+            (Kind::Multi, Value::Set(xs)) if s.ticked => {
+                let off: Vec<usize> = (0..s.choices.len()).filter(|i| !xs.contains(&s.choices[*i].id)).collect();
+                put_varint(&mut p, off.len() as u64);
+                for i in off {
+                    put_varint(&mut p, i as u64);
+                }
+            }
             (Kind::Multi, Value::Set(xs)) => {
                 put_varint(&mut p, xs.len() as u64);
                 for c in xs {
@@ -73,7 +80,8 @@ impl Schema {
         let mut body: Vec<u8> = Vec::new();
         for s in order {
             let x: &Value = n.get(&s.id).ok_or(Error::Format("setting vanished during encoding"))?;
-            if x == s.wire_value() || !self.enabled(s, &n) {
+            // A legacy setting always reads as its default (normalize), so it is never written.
+            if s.legacy || x == s.wire_value() || !self.enabled(s, &n) {
                 continue;
             }
             let p: Vec<u8> = self.enc(s, x)?;
@@ -126,6 +134,10 @@ impl Schema {
                         None => w.push(format!("setting {} has an unknown choice {i}, skipped", s.id)),
                     }
                 }
+                if s.ticked {
+                    let all: Vec<String> = s.choices.iter().map(|c| c.id.clone()).collect();
+                    xs = all.into_iter().filter(|c| !xs.contains(c)).collect();
+                }
                 Some(Value::Set(xs))
             }
             Kind::List => {
@@ -156,6 +168,24 @@ impl Schema {
         Ok(out)
     }
 
+    /// Whether `text` writes the setting numbers `nums`, in that order: which settings an older
+    /// build wrote, before decode moves them to today's. None for text that is no settings string.
+    pub fn writes(text: &str, nums: [u16; 2]) -> Option<[bool; 2]> {
+        let (_, rest) = split_prefix(text.trim()).ok()?;
+        let all: Vec<u8> = b32_decode(rest).ok()?;
+        let mut r: Rd = Rd::new(&all[..all.len().checked_sub(2)?]);
+        let mut out: [bool; 2] = [false; 2];
+        while !r.done() {
+            let num: u64 = r.varint().ok()?;
+            let len: u64 = r.varint().ok()?;
+            let p: &[u8] = r.take(usize::try_from(len).ok().filter(|l| *l <= r.left())?).ok()?;
+            for (o, n) in out.iter_mut().zip(nums) {
+                *o |= num == u64::from(n) && p == [1];
+            }
+        }
+        Some(out)
+    }
+
     pub fn decode(&self, text: &str) -> Res<(Vals, Vec<String>)> {
         let (ver, rest) = split_prefix(text.trim())?;
         if ver != STRING_VERSION {
@@ -176,6 +206,7 @@ impl Schema {
         let mut r: Rd = Rd::new(body);
         let mut last: Option<u64> = None;
         let mut chosen: bool = false;
+        let mut trade: Option<bool> = None;
         while !r.done() {
             let num: u64 = r.varint()?;
             let len: u64 = r.varint()?;
@@ -188,6 +219,7 @@ impl Schema {
             }
             last = Some(num);
             match self.by_num(num as u16) {
+                None if num as u16 == crate::open_world::trade_shuffle::OLD.0 => trade = Some(p == [1]),
                 None => match super::list::retired_num(num as u16) {
                     Some(id) => w.push(format!("setting number {num} ({id}) was removed, its value is ignored")),
                     None => w.push(format!("unknown setting number {num} ignored")),
@@ -201,6 +233,7 @@ impl Schema {
             }
         }
         crate::door_gate::legacy(&mut v, chosen);
+        crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut w);
         self.normalize(&mut v);
         self.validate(&v)?;
         Ok((v, w))
@@ -479,6 +512,57 @@ mod tests {
         assert_eq!(l.warnings, vec!["setting shop_deal_gear was removed, its value is ignored".to_string()]);
     }
 
+    /// Setting 53 gave each trade hand in one extra item and left the trade items in their chain.
+    /// A string or file that turned it on now shuffles the trade items, as 171 always did.
+    #[test]
+    fn the_old_trade_checks_turn_the_trade_shuffle_on_and_old_seeds_are_refused() {
+        use crate::open_world::trade_shuffle::{refuse_old, MERGED, NUM, OLD, SETTING};
+        let real: &Schema = crate::settings::schema();
+        assert!(real.by_num(OLD.0).is_none() && real.get(OLD.1).is_none());
+        assert_eq!(real.by_num(NUM).map(|s| s.id.as_str()), Some(SETTING));
+        // A string with the NPC rewards on, which both settings need, plus `nums`.
+        let mut v: Vals = real.wire_defaults();
+        v.insert("shuffle_rewards".to_string(), Value::s("supported"));
+        let base: String = real.encode(&v).unwrap();
+        let string = |nums: &[u16]| -> String {
+            let (_, rest) = split_prefix(&base).unwrap();
+            let all: Vec<u8> = b32_decode(rest).unwrap();
+            let mut r: Rd = Rd::new(&all[..all.len() - 2]);
+            let mut es: Vec<(u64, Vec<u8>)> = nums.iter().map(|n| (u64::from(*n), vec![1])).collect();
+            while !r.done() {
+                let num: u64 = r.varint().unwrap();
+                let len: u64 = r.varint().unwrap();
+                es.push((num, r.take(len as usize).unwrap().to_vec()));
+            }
+            es.sort();
+            let mut body: Vec<u8> = Vec::new();
+            for (num, p) in &es {
+                entry(&mut body, *num, p);
+            }
+            wrap(body)
+        };
+        // The old checks alone, the old shuffle, today's setting, neither: the value and whether
+        // the import says it changed, then whether a seed made with the string still builds.
+        for (nums, on, said, builds) in [(&[OLD.0][..], true, true, false), (&[OLD.0, NUM], true, false, true), (&[NUM], true, false, true), (&[], false, false, true)] {
+            let t: String = string(nums);
+            let (v, w) = real.decode(&t).unwrap();
+            assert_eq!(v.get(SETTING), Some(&Value::Bool(on)), "{nums:?}");
+            assert_eq!(w.iter().any(|x| x == MERGED), said, "{nums:?}: {w:?}");
+            assert_eq!(w.len(), usize::from(said), "{nums:?}: {w:?}");
+            assert_eq!(refuse_old(&t).is_ok(), builds, "{nums:?}");
+            // Written again, the string only carries today's setting.
+            let again: String = real.encode(&v).unwrap();
+            assert_eq!(Schema::writes(&again, [OLD.0, NUM]), Some([false, on]), "{nums:?}");
+        }
+        assert!(refuse_old("pinned").is_ok(), "text that is no settings string is judged elsewhere");
+        for (old, new, on) in [("true", "false", true), ("true", "true", true), ("false", "true", false), ("false", "false", false)] {
+            let j: crate::json::Json = crate::json::parse(&format!("{{\"shuffle_rewards\": \"supported\", \"{}\": {old}, \"{SETTING}\": {new}}}", OLD.1)).unwrap();
+            let l: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
+            assert_eq!(l.settings.get(SETTING), Some(&Value::Bool(on)), "{old} {new}");
+            assert_eq!(l.warnings, if old == "true" && new == "false" { vec![MERGED.to_string()] } else { vec![] }, "{old} {new}");
+        }
+    }
+
     #[test]
     fn an_old_string_with_the_zora_ambush_or_the_bean_pitch_still_imports() {
         use crate::difficulty::{BEAN_PITCH, BEAN_PITCH_NUM, ZORA_AMBUSH, ZORA_AMBUSH_NUM};
@@ -511,5 +595,48 @@ mod tests {
         assert_eq!(l.settings.encode().unwrap(), crate::settings::Settings::default().encode().unwrap());
         assert_eq!(l.warnings.len(), 2);
         assert!(l.warnings.iter().all(|x| x.ends_with("was removed, its value is ignored")));
+    }
+
+    fn boxes(ids: &[&str]) -> Schema {
+        let mut s: Schema = sch();
+        let all: Vec<(&str, &str)> = ids.iter().map(|i| (*i, *i)).collect();
+        s.settings.push(Setting::multi(7, "places", "g", "Places").tip("t").opts(&all).all_ticked());
+        s
+    }
+
+    #[test]
+    fn a_ticked_multi_with_every_box_ticked_writes_nothing() {
+        let s: Schema = boxes(&["a", "b", "c"]);
+        assert_eq!(s.defaults().get("places"), Some(&Value::set(&["a", "b", "c"])));
+        assert_eq!(s.encode(&s.defaults()).unwrap(), sch().encode(&sch().defaults()).unwrap());
+        let t: String = s.encode(&s.defaults()).unwrap();
+        assert_eq!(s.decode(&t).unwrap().0, s.defaults());
+    }
+
+    #[test]
+    fn unticked_boxes_round_trip_and_a_missing_entry_reads_all_ticked() {
+        let s: Schema = boxes(&["a", "b", "c"]);
+        for on in [&["a", "c"][..], &["b"], &[]] {
+            let v: Vals = vals(&s, &[("places", Value::set(on))]);
+            let t: String = s.encode(&v).unwrap();
+            let (back, w): (Vals, Vec<String>) = s.decode(&t).unwrap();
+            assert_eq!(back, v, "{on:?}");
+            assert!(w.is_empty());
+            assert_eq!(s.encode(&back).unwrap(), t);
+        }
+        let none: String = s.encode(&vals(&s, &[("places", Value::set(&[]))])).unwrap();
+        assert_ne!(none, s.encode(&s.defaults()).unwrap());
+        assert_eq!(s.decode(&none).unwrap().0.get("places"), Some(&Value::set(&[])));
+        assert_eq!(s.decode(&sch().encode(&sch().defaults()).unwrap()).unwrap().0.get("places"), Some(&Value::set(&["a", "b", "c"])));
+    }
+
+    #[test]
+    fn a_box_added_later_reads_ticked_in_an_old_string() {
+        let old: Schema = boxes(&["a", "b", "c"]);
+        let new: Schema = boxes(&["a", "b", "c", "d"]);
+        let t: String = old.encode(&vals(&old, &[("places", Value::set(&["a"]))])).unwrap();
+        assert_eq!(new.decode(&t).unwrap().0.get("places"), Some(&Value::set(&["a", "d"])));
+        let none: String = old.encode(&vals(&old, &[("places", Value::set(&[]))])).unwrap();
+        assert_eq!(new.decode(&none).unwrap().0.get("places"), Some(&Value::set(&["d"])));
     }
 }

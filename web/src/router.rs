@@ -29,6 +29,14 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
         need(r, "GET")?;
         return api_items::icon(sh, r);
     }
+    if r.path == "/api/hash-icon" {
+        need(r, "POST")?;
+        return api_items::hash_icon(sh, &body::json(r)?);
+    }
+    if r.path == "/api/build/zip" {
+        need(r, "GET")?;
+        return crate::api_build::last_zip();
+    }
     if r.path == "/api/ap/world" {
         need(r, "GET")?;
         return api_ap::world_file();
@@ -69,6 +77,10 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
         "/api/generate/cancel" => {
             need(r, "POST")?;
             api_generate::cancel(&sh.gens, &body::json(r)?)?
+        }
+        "/api/settings/places" => {
+            need(r, "POST")?;
+            api_generate::places(&body::json(r)?)?
         }
         "/api/plando/options" => {
             need(r, "POST")?;

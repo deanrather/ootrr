@@ -41,6 +41,13 @@ fn setting_json(s: &Setting) -> Json {
                 if !c.tip.is_empty() {
                     x.put("tip", c.tip.as_str().into());
                 }
+                if !c.needs.is_empty() {
+                    x.put("needs", Json::Arr(c.needs.iter().map(|alt| Json::Arr(alt.iter().map(dep_json).collect())).collect()));
+                    x.put("why", c.why.as_str().into());
+                }
+                if !c.group.is_empty() {
+                    x.put("group", c.group.as_str().into());
+                }
                 x
             })
             .collect();
@@ -97,7 +104,7 @@ mod tests {
         let n: usize = back.get("settings").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
         assert_eq!(n, schema().settings.len());
         let p: usize = back.get("presets").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
-        assert_eq!(p, 5);
+        assert_eq!(p, 6);
         assert_eq!(back.get("string_prefix").and_then(|x| x.as_str()), Some("OOTRR1-"));
     }
 
