@@ -183,6 +183,12 @@ fn thin(b: &Body, at: V3) -> Tube {
     Tube { radius: 0.05, rise: 0.0, ..tube(b, at) }
 }
 
+pub const SHAFT: &str = "something is in the way of the drop";
+
+pub fn shaft(s: &Solid, b: &Body, at: V3, dropped: f64) -> bool {
+    s.blocked(&Tube { height: b.height + dropped, ..tube(b, at) })
+}
+
 pub fn block(s: &Solid, b: &Body, p: V3, span: Span, why: &str) -> Option<Block> {
     let h: Hit = ground(s, p, span, b.skip)?;
     let least = |all: Vec<Touch>, far: &dyn Fn(&Touch) -> f64| all.iter().map(|t| Block { of: t.of, far: far(t) }).min_by(|a, b| a.far.total_cmp(&b.far));

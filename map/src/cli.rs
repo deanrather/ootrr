@@ -294,6 +294,31 @@ mod tests {
     }
 
     #[test]
+    fn a_spot_above_the_ground_fits_only_with_a_drop_and_the_answer_says_how_far_he_fell() {
+        if game().is_none() {
+            return;
+        }
+        let map: &str = "KokiriForest_Child";
+        let [x, y, z]: V3 = xyz(&rows(&got(&format!("place {map} --seed 1 --count 1")), "places")[0], "at");
+        let line: String = format!("spot {map} {x} {} {z}", y + 2.0);
+        let bare: Said = go(&line).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(!bare.found && bare.json.get("drop").is_none(), "{}", bare.json);
+        let rules = |j: &Json| rows(j, "passed").iter().filter_map(Json::as_str).filter(|r| r.starts_with("drop:")).count();
+        assert_eq!(rules(&bare.json), 0);
+        let short: Said = go(&format!("{line} --drop 1")).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(!short.found && rules(&short.json) == 1 && short.json.get("drop").and_then(Json::as_f64) == Some(1.0), "{}", short.json);
+        assert!(rows(&short.json, "refused")[0].get("dropped_to").is_none());
+        let fell: Said = go(&format!("{line} --drop 3")).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(fell.found && rules(&fell.json) == 1, "{}", fell.json);
+        let d: f64 = rows(&fell.json, "places")[0].get("dropped").and_then(Json::as_f64).unwrap();
+        assert!((d - 2.0).abs() < 0.3, "{}", fell.json);
+        let none: Said = go(&format!("{line} --drop 0")).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(!none.found && rules(&none.json) == 0 && none.json.get("drop").and_then(Json::as_f64) == Some(0.0), "{}", none.json);
+        assert!(go(&format!("{line} --drop 51")).err().is_some_and(|n| n.msg.contains("takes a number")));
+        assert!(go(&format!("place {map} --drop 1")).err().is_some_and(|n| n.msg.contains("no option")));
+    }
+
+    #[test]
     fn places_round_a_thing_are_round_it() {
         if game().is_none() {
             return;

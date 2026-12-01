@@ -8,6 +8,7 @@ pub struct Cmd {
 
 const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
+const SPOT: [&str; 7] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop"];
 
 pub const CMDS: [Cmd; 16] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
@@ -35,7 +36,7 @@ pub const CMDS: [Cmd; 16] = [
         what: "a stop for Link at every actor the target names, in a short order",
         opts: &["--from", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"],
     },
-    Cmd { name: "spot", words: (4, 4), shape: "<map> <x> <y> <z>", what: "whether Link, or an enemy, fits at a place you give, and why not", opts: &BODY },
+    Cmd { name: "spot", words: (4, 4), shape: "<map> <x> <y> <z>", what: "whether Link, or an enemy, fits at a place you give, and why not", opts: &SPOT },
     Cmd { name: "floor", words: (4, 4), shape: "<map> <x> <y> <z>", what: "every floor and ceiling above and below a place", opts: &["--reach"] },
     Cmd { name: "judge", words: (1, ANY), shape: "<map> [target]", what: "the rules run on every actor's own place: what they refuse and why", opts: &BODY },
     Cmd {
@@ -60,7 +61,8 @@ pub const CMDS: [Cmd; 16] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 27] = [
+const OPTS: [(&str, &str); 28] = [
+    ("--drop", "<units>: judge where Link lands after falling at most this far from the place, and say how far he fell (0)"),
     ("--all", "every map, in one answer"),
     ("--cut", "<file.svg>: write the collision round the check, or round the place of cut, as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
     ("--seed-file", "<file>: a .ootrr seed; each row gets the item it places there (a race seed places none)"),
@@ -147,5 +149,12 @@ mod tests {
         let c: &Cmd = cmd("cut").unwrap();
         assert!(c.opts.contains(&"--cut") && one(c).contains("--cut <file.svg>"));
         assert!(cmd("show").is_some_and(|s| s.opts.contains(&"--cut")));
+    }
+
+    #[test]
+    fn the_help_of_spot_lists_drop_and_no_other_command_takes_it() {
+        let c: &Cmd = cmd("spot").unwrap();
+        assert!(c.opts.contains(&"--drop") && one(c).contains("--drop <units>"));
+        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--drop")).count() == 1);
     }
 }

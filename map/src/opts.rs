@@ -37,6 +37,7 @@ pub struct Opts {
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub reach: Option<f64>,
+    pub drop: Option<f64>,
     pub moving: bool,
     pub any_floor: bool,
     pub any_side: bool,
@@ -129,6 +130,7 @@ impl Opts {
             "--low" => self.low = Some(most(x, t, FARTHEST)?),
             "--high" => self.high = Some(most(x, t, FARTHEST)?),
             "--reach" => self.reach = Some(most(x, t, FARTHEST)?),
+            "--drop" => self.drop = Some(most(x, t, FARTHEST)?),
             _ => return Err(format!("{x} is no option")),
         }
         Ok(())
@@ -205,7 +207,7 @@ mod tests {
     fn every_number_option_has_a_top_and_a_body_s_have_a_least() {
         for c in &help::CMDS {
             let words: String = vec!["1"; c.words.0].join(" ");
-            for (o, top, least) in [("--radius", 50.0, 0.3), ("--height", 50.0, 1.0), ("--apart", 50.0, 0.0), ("--low", 50.0, 0.0), ("--high", 50.0, 0.0), ("--reach", 50.0, 0.0), ("--slope", 80.0, 0.0), ("--within", 200.0, 0.0)] {
+            for (o, top, least) in [("--radius", 50.0, 0.3), ("--height", 50.0, 1.0), ("--apart", 50.0, 0.0), ("--low", 50.0, 0.0), ("--high", 50.0, 0.0), ("--reach", 50.0, 0.0), ("--drop", 50.0, 0.0), ("--slope", 80.0, 0.0), ("--within", 200.0, 0.0)] {
                 let of = |n: f64| parse(&format!("{} {words} {o} {n}", c.name));
                 if !c.opts.contains(&o) {
                     continue;

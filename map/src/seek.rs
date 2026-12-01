@@ -6,7 +6,7 @@ use ootrr_core::rng::Rng;
 
 use crate::body::{HIDDEN, MOVES, VOID, YES};
 use crate::mat::{V3, add, cross, dot, len, mul, sub};
-use crate::rules::{Body, LAYER, LINK, Place, REACH, Span, around, block, ground, judge, slope_of};
+use crate::rules::{Body, LAYER, LINK, Place, REACH, SHAFT, STEP, Span, around, block, ground, judge, shaft, slope_of};
 use crate::shape::Tri64;
 use crate::solid::{Hit, Solid, unit};
 use crate::target::Target;
@@ -404,6 +404,22 @@ pub fn fits(sc: &Scene, b: &Body, p: V3, must_nav: bool) -> Result<Place, &'stat
         return Err(CROWD);
     }
     Ok(got)
+}
+
+pub struct Landing {
+    pub place: Place,
+    pub dropped: f64,
+}
+
+pub fn lands(sc: &Scene, b: &Body, p: V3, must_nav: bool, drop: f64) -> Result<Landing, (&'static str, V3)> {
+    let first: Option<Hit> = if drop > 0.0 { sc.solid.floors(p[0], p[2]).into_iter().filter(|h| (b.skip == 0 || h.of != b.skip) && h.at[1] <= p[1] + STEP && h.at[1] >= p[1] - drop).max_by(|a, c| a.at[1].total_cmp(&c.at[1])) } else { None };
+    let at: V3 = first.map(|h| [p[0], h.at[1], p[2]]).unwrap_or(p);
+    let place: Place = fits(sc, b, at, must_nav).map_err(|e| (e, at))?;
+    let dropped: f64 = if first.is_some() { (p[1] - place.at[1]).max(0.0) } else { 0.0 };
+    if dropped > 0.0 && shaft(sc.solid, b, place.at, dropped) {
+        return Err((SHAFT, at));
+    }
+    Ok(Landing { place, dropped })
 }
 
 pub fn away(dir: usize) -> V3 {

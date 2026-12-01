@@ -12,12 +12,13 @@ use crate::library::Library;
 use crate::mat::{V3, len, sub};
 use crate::opts::Opts;
 use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK, Place, Span, judge, open_way};
-use crate::seek::{self, Areas, Blocker, Disc, Ease, FRONT, OFF, OUTSIDE, Play, Scene, Sort, Stand};
+use crate::seek::{self, Areas, Blocker, Disc, Ease, FRONT, Landing, OFF, OUTSIDE, Play, Scene, Sort, Stand};
 use crate::solid::unit;
 use crate::target::{self, Target, checks, hang, vec, yaw};
 
 const SPIDER: &str = "Enemy_Skullwalltula";
 const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
+const DROP_PASSED: &str = "drop: the first floor within the drop is the one Link lands on, and nothing is in the way down";
 const WALL_PASSED: [&str; 11] = [
     "wall: stops Link, is seen and doesn't move",
     "wall: upright and flat over the radius",
@@ -475,13 +476,33 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let mut land: Land = land(s, o, &map)?;
     land.near(&mut s.lib, p[0], p[2]);
     let play: Play = Play::of(land.nav.as_ref(), &all);
-    let got: Result<Place, &'static str> = seek::fits(&within(&land, &all, &play), &b, p, !o.any_floor);
+    let got: Result<Landing, (&'static str, V3)> = seek::lands(&within(&land, &all, &play), &b, p, !o.any_floor, o.drop.unwrap_or(0.0));
     let found: bool = got.is_ok();
     let (yes, no): (Vec<Json>, Vec<Json>) = match got {
-        Ok(g) => (vec![place_json(&g, open_way(&land.solid, g.at))], Vec::new()),
-        Err(e) => (Vec::new(), vec![told(Json::obj().with("at", vec(p)), &scene(&land, &all), &b, p, SOON, e)]),
+        Ok(g) => {
+            let mut j: Json = place_json(&g.place, open_way(&land.solid, g.place.at));
+            if o.drop.is_some() {
+                j.put("dropped", Json::Num(round(g.dropped)));
+            }
+            (vec![j], Vec::new())
+        }
+        Err((e, q)) => {
+            let mut j: Json = Json::obj().with("at", vec(p));
+            if o.drop.is_some() && q != p {
+                j.put("dropped_to", vec(q));
+            }
+            (Vec::new(), vec![told(j, &scene(&land, &all), &b, q, SOON, e)])
+        }
     };
-    said(head(&map, &PASSED, not_checked(true, b.radius)).with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+    let mut passed: Vec<&str> = PASSED.to_vec();
+    if o.drop.is_some_and(|d| d > 0.0) {
+        passed.push(DROP_PASSED);
+    }
+    let mut j: Json = head(&map, &passed, not_checked(true, b.radius));
+    if let Some(d) = o.drop {
+        j.put("drop", Json::Num(d));
+    }
+    said(j.with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
 pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -611,6 +632,41 @@ mod tests {
         Scene { solid: s, nav: None, things: &[], play: None }
     }
 
+    fn lands(s: &Solid, p: V3, drop: f64) -> Result<(V3, f64), (&'static str, V3)> {
+        seek::lands(&bare(s), &LINK, p, true, drop).map(|l| (l.place.at, l.dropped))
+    }
+
+    #[test]
+    fn a_drop_lands_on_the_first_floor_below_within_the_drop_and_says_how_far_he_fell() {
+        let mut s: Solid = plain();
+        floor(&mut s, 4.0, 1.0, YES);
+        let (hi, out): (V3, V3) = ([0.0, 2.75, 0.0], [10.0, 2.0, 10.0]);
+        assert_eq!(lands(&s, out, 0.0), Err(("no ground there", out)));
+        assert_eq!(lands(&s, out, 1.9), Err(("no ground there", out)));
+        assert_eq!(lands(&s, out, 2.0), Ok(([10.0, 0.0, 10.0], 2.0)));
+        assert_eq!(lands(&s, hi, 0.0), Err(("no ground there", hi)));
+        assert_eq!(lands(&s, hi, 3.0), Ok(([0.0, 1.0, 0.0], 1.75)));
+        assert_eq!(lands(&s, [0.0, 1.0, 0.0], 3.0), Ok(([0.0, 1.0, 0.0], 0.0)));
+        assert_eq!(lands(&s, [0.0, 1.0, 0.0], 0.0), Ok(([0.0, 1.0, 0.0], 0.0)));
+    }
+
+    #[test]
+    fn a_drop_is_refused_when_what_it_lands_on_is_refused_or_something_is_in_the_way_down() {
+        let mut s: Solid = plain();
+        floor(&mut s, 3.0, 1.0, MOVES | YES);
+        let moves: Result<(V3, f64), (&str, V3)> = lands(&s, [0.0, 2.5, 0.0], 3.0);
+        assert_eq!(moves, Err(("the ground moves or is switched", [0.0, 1.0, 0.0])));
+        assert_eq!(lands(&s, [10.0, 2.5, 0.0], 3.0), Ok(([10.0, 0.0, 0.0], 2.5)));
+        let mut roofed: Solid = plain();
+        crate::rules::made::roof(&mut roofed, 3.0, 2.5);
+        assert_eq!(lands(&roofed, [0.0, 3.5, 0.0], 4.0), Err((crate::rules::SHAFT, [0.0, 0.0, 0.0])));
+        assert_eq!(lands(&roofed, [10.0, 3.5, 0.0], 4.0), Ok(([10.0, 0.0, 0.0], 3.5)));
+        let mut void: Solid = plain();
+        floor(&mut void, 3.0, 1.0, YES | VOID);
+        assert_eq!(lands(&void, [0.0, 2.5, 0.0], 3.0), Err(("the ground is marked as a void", [0.0, 1.0, 0.0])));
+        assert!(lands(&roofed, [0.0, 3.5, 0.0], 0.0).is_err());
+    }
+
     #[test]
     fn a_chest_is_used_from_its_front_unless_any_side_will_do_and_a_pot_from_any() {
         let mut s: Solid = plain();
@@ -652,6 +708,12 @@ mod tests {
             "other actors" => !seek::crowded(sc, b, at, skip),
             _ => panic!("no check of {rule}"),
         }
+    }
+
+    fn holds_drop(sc: &Scene, b: &Body, from: V3, at: V3, dropped: f64, drop: f64) -> bool {
+        let floors: Vec<Hit> = sc.solid.floors(at[0], at[2]);
+        let none_between: bool = floors.iter().all(|h| (b.skip != 0 && h.of == b.skip) || h.at[1] <= at[1] + 0.01 || h.at[1] > from[1] + crate::rules::STEP);        let far: bool = dropped == 0.0 || (at[1] >= from[1] - drop - 1e-6 && (from[1] - at[1] - dropped).abs() < 0.02);
+        none_between && far && (dropped == 0.0 || !crate::rules::shaft(sc.solid, b, at, dropped))
     }
 
     struct Hung {
@@ -801,6 +863,13 @@ mod tests {
             l.near(&mut s.lib, at[0], at[2]);
             let sc: Scene = scene(&l, &things);
             for r in &passed {
+                if r.starts_with("drop:") {
+                    let b: Body = Body { radius: num(&j, "radius"), height: num(&j, "height"), slope: num(&j, "slope"), ..LINK };
+                    let from: V3 = o.at().unwrap_or_else(|e| panic!("{e}"));
+                    let dropped: f64 = p.get("dropped").and_then(Json::as_f64).unwrap_or_else(|| panic!("{line}: no dropped in {p}"));
+                    assert!(holds_drop(&sc, &b, from, at, dropped, j.get("drop").and_then(Json::as_f64).unwrap_or(0.0)), "{line}: {r} fails at {p}");
+                    continue;
+                }
                 let ok: bool = match p.get("link") {
                     Some(k) => holds_on_wall(&sc, &Hung { radius: num(&j, "radius"), low: num(&j, "low"), high: num(&j, "high"), moving: o.moving, at, normal: xyz(p, "facing"), stand: xyz(k, "at") }, r),
                     None => {
@@ -876,6 +945,27 @@ mod tests {
             }
         }
         assert!(n > 100, "{n}");
+    }
+
+    #[test]
+    fn every_place_a_drop_prints_on_the_game_s_maps_passes_the_drop_rule_it_says_it_passed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let mut n: usize = 0;
+        for map in ["KokiriForest_Child", "KakarikoVillage_Child", "ForestTemple"] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(&format!("place {map} --seed 4 --count 6"));
+            for p in j.get("places").and_then(Json::as_arr).unwrap() {
+                let [x, y, z]: V3 = xyz(p, "at");
+                for up in [0.5, 2.0, 6.0] {
+                    let (k, a): (usize, Json) = rechecked(&format!("spot {map} {x} {} {z} --drop 8", y + up));
+                    let dropped: Option<f64> = a.get("places").and_then(Json::as_arr).and_then(|r| r.first()).and_then(|r| r.get("dropped")).and_then(Json::as_f64);
+                    println!("{map} up {up}: {k} {dropped:?}");
+                    n += k;
+                }
+            }
+        }
+        assert!(n > 10, "{n}");
     }
 
     #[test]

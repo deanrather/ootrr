@@ -53,7 +53,7 @@ The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `oo
 | `place <map>` | Random places on the ground where Link, or the enemy named with `--for`, fits |
 | `wall <map>` | Random places on a wall for a Skulltula, and where Link stands to see each |
 | `tour <map> <target>` | A stop for Link at every actor the target names, in a short order |
-| `spot <map> <x> <y> <z>` | Whether Link, or an enemy, fits at a place, and why not |
+| `spot <map> <x> <y> <z> [--drop <units>]` | Whether Link, or an enemy, fits at a place, and why not. With `--drop`, where he lands after falling at most that far |
 | `floor <map> <x> <y> <z>` | Every floor and ceiling within `--reach` (5) above and below a place |
 | `judge <map> [target]` | The rules run on every actor's own place: how many fit, and why the others don't |
 | `audit <map>` or `audit --all` | One row per check and actor, and per `StartPos`: six facts about its place, whether it stands on a floor, and the other checks at its spot |
@@ -87,7 +87,7 @@ Lengths are in the game's units, `yaw` is in degrees (0 looks along +z, 90 along
 | `near`, `tour`, `spot`, `place`, `wall` | `{command, map, walked: false, passed, not_checked, body, places, notes}` |
 | `place`, `wall` | also `seed`, `tries`, `short` and `rejected: {reason: count}` |
 | `near`, `tour` | also `refused: [{target's fields, why}]` |
-| `spot` | also `refused: [{at, why, blocker?}]` |
+| `spot` | also `refused: [{at, why, blocker?}]`. With `--drop`: `drop` (the units asked), `dropped` in a place (how far he fell, 0 when he didn't) and `dropped_to` in a refusal (the point he would have landed on, given when it isn't the place asked) |
 | `tour` | also `by`, `short` and `sums: {targets, stops, refused, length}` |
 | a place | `{at, facing, yaw, slope, navmesh: true, false or null, patch, on?, moves?}` |
 | a place of `near` and `tour` | also `from_target`, `sees_it` and `target: {hash, actor, checks, kinds, at, facing, yaw, rotate, file}`, and in a tour `stop` |
@@ -120,6 +120,8 @@ Each answer's `passed` lists the rules it ran on every place it prints, and its 
 Chests, people, signs and switches are used from their front, 1.0 to 2.0 away, with nothing between. `--any-side` lifts that, and for everything else any side within 6.0 will do: a clear place on ground the map uses. A clear one off it (`navmesh: false`) is given only with `--any-floor`, and one with something between (`sees_it: false`) only with `--blind`. A place from the front may be off the walk mesh: a chest in the Bottom of the Well was opened from one.
 
 Something is between when it is hit farther than 0.45 from the thing. What lies at the thing's own point counts from 0.7, and the thing itself never. Mido's chests stand in their house's own collision, 0.35 away, so a wall that near isn't seen.
+
+`spot --drop <units>` (0 to 50) judges where a fall from the place ends, for a point given in the air. Link lands on the highest floor under the point that is at most the drop below it (or up to a kerb's 0.35 above it), and rules 1 to 7 are run there. `places[].at` is the landing and `dropped` the units fallen. When the ground at the landing is refused, the refusal names why and `dropped_to`. It is also refused with "something is in the way of the drop" when ceiling or wall collision crosses the column from the point down to the landing, counted over Link's height plus the fall. With `--drop` above 0, `passed` also lists the drop rule (`drop: ...`), and the tests check it on every place printed. With no floor within the drop, the point is judged as it was given, so the answer is the same as without `--drop`, and `--drop 0` changes nothing but adding `drop` and `dropped: 0`. The fall is a straight line: the game's own fall, its damage and its edge-sliding aren't modelled.
 
 An enemy's body is its box's radius, at least 0.3, and as high as its box's top or its box's height, at least 1. `--radius` takes 0.3 to 50, `--height` 1 to 50, and the other lengths up to 50 (`--within` 200).
 
