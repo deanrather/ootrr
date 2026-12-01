@@ -130,6 +130,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "judge" => spots::all(&mut s, o),
         "audit" => audit::run(&mut s, o),
         "show" => show::run(&mut s, o),
+        "cut" => show::round(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

@@ -42,7 +42,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 
 `ootrr-map <command>` prints places on the game's maps as one line of JSON, or as lines to read with `--text`: where Link or an enemy fits, where Link stands to use a chest, and which way he looks. Every place is computed from the game's files, walked by nobody. A command judges places. It doesn't find items that are out of bounds, and doesn't say whether the randomizer's logic, or Link, can reach a place.
 
-The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `ootrr-map help <command>` lists a command's options. No command starts a server, and none writes a file except `show --cut`.
+The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `ootrr-map help <command>` lists a command's options. No command starts a server, and none writes a file except `show --cut` and `cut`.
 
 | Command | Answer |
 |---|---|
@@ -58,6 +58,7 @@ The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `oo
 | `judge <map> [target]` | The rules run on every actor's own place: how many fit, and why the others don't |
 | `audit <map>` or `audit --all` | One row per check and actor: six facts about its place, whether it stands on a floor, and the other checks at its spot |
 | `show <check> [--map <map>] [--cut <file.svg>]` | One check: its audit rows, its link into the page, where Link could be warped to see it, and with `--cut` a drawing of the collision round it |
+| `cut <map> <x> <y> <z> --cut <file.svg>` | The drawing `show --cut` makes, round any place instead of a check |
 | `count <map>` | How many actors of each kind a map has |
 | `datacount` | What each filter marks over every map |
 | `help [command]` | The commands, or the options of one |
@@ -92,6 +93,7 @@ Lengths are in the game's units, `yaw` is in degrees (0 looks along +z, 90 along
 | a place of `near` and `tour` | also `from_target`, `sees_it` and `target: {hash, actor, checks, kinds, at, facing, yaw, rotate, file}`, and in a tour `stop` |
 | a place of `wall` | `{at, facing, yaw, rotate, above_floor, on, moves?, link: place}`, where `facing` is the wall's normal and `moves` is there, with `--moving`, when the wall under the point or under a point of its ring moves or is switched |
 | `floor` | `{command, map, at, reach, floors: [{y, above, side, slope, is, of}], why?, notes}` |
+| `cut` | `{command, map, at, cut: {file, map, triangles_in_window, triangles_drawn, bytes, collision_read}, notes}` |
 | `judge` | `{command, map, body, sums: {actors, fit, reasons}, refused: [{target's fields, why, blocker?, wall}], notes}` |
 | `find` | `{command, text, checks: [{check, kinds, hashes, maps}], of}`. Without a check of that name also `maps`, `actors` and `notes` |
 | `actors` | `{command, map, by, of, actors}` |
@@ -180,6 +182,7 @@ A map or tile whose collision can't be read gives "the collision of this map can
 - `warp` is the place `near` gives for that actor: `{found: true, at, facing, yaw, face_point, sees_it, from_target, navmesh, walked: false, ...}`, or `{found: false, at: null, reasons, walked: false}`. `face_point` is `at` plus `facing` times 2: the point a tester points Link at. A warp is a place the rules pass, not one anybody stood on.
 - Exit 3 follows `audit`: a row that stands has a `not_read` fact, or a version it needs was not read.
 - `--cut <file.svg>` writes a drawing of the collision round the first actor of the first map. With more actors the `cut` object says `other_actors_not_drawn`. The file is refused, before any work, when its name doesn't end in `.svg`, when it exists, when its folder doesn't exist, and when the folder is inside a git work tree (the drawing holds the game's collision outlines). It is created with `create_new`, so it never overwrites. It is the only file any command writes.
+- `cut <map> <x> <y> <z> --cut <file.svg>` draws the same two panels round a place you give, with the same refusals and the same file rule. `--cut` is required. It takes no `--open`. There is no actor, so the side cut is taken along +z, and the drawing marks the place as the warp place (Link, 2 tall) and, when Link fits there by the rules of `spot` (`--radius`, `--height`, `--slope`, `--moving` and `--any-floor` apply), the place he lands as the nearest place. The floor is the one `spot` would take within 1.5 above or below. `show` and `cut` write the file by one function. The `cut` object has no `hash`. A place with no collision read near it is still drawn, with `collision_read: false` and the reason in the drawing.
 - The drawing has two panels with a scale bar: from above (8 either side of the actor, 3 below to 4 above) and a cut along the facing. Floors and walls are drawn apart, moving faces dashed, hidden faces dotted, both dash-dot, the walk mesh green. It marks the actor, the floor under it, the warp place (Link, 2 tall) and the nearest place Link can stand. Collision that can't be read is said in both panels and in the text, and the file is still written. The text is escaped and control characters are dropped. It holds no script and no reference outside itself.
 - A drawing over 1 MB draws the nearest triangles and says "the nearest N drawn to keep the file under 1 MB". The cut has `triangles_in_window`, `triangles_drawn`, `bytes` and `collision_read`.
 
@@ -248,7 +251,7 @@ A developer opens the game's maps in a browser and sees collision, actors, the c
 ## Change
 
 - New workspace member `map`, with no outside crate. It reads the game, mods, saves and the running game's memory, and writes none of them.
-- Its command line answers `near`, `place`, `wall`, `tour`, `spot`, `floor` and others in JSON: places for Link or an enemy, computed from the game's files, walked by nobody. It judges places and doesn't say whether one can be reached. `show` gives one check's rows, its link into the page and a warp place, and writes one drawing of the collision round it when asked (`--cut`, never over a file, never inside a git work tree). Nothing outside `map` changed for it.
+- Its command line answers `near`, `place`, `wall`, `tour`, `spot`, `floor` and others in JSON: places for Link or an enemy, computed from the game's files, walked by nobody. It judges places and doesn't say whether one can be reached. `show` gives one check's rows, its link into the page and a warp place, and writes one drawing of the collision round it when asked (`--cut`, never over a file, never inside a git work tree). `cut` writes the same drawing round any place. Nothing outside `map` changed for it.
 - `randomizer/game/src/byml.rs`: `Byml::view`, which passes over node 0x20. `parse` refuses it as before. Only `map` calls `view`, so no build's output can change by it.
 - `randomizer/mem`: `Reader::place` reads Link's map, age, position and facing. `Reader::poll` and `gdm::snap` read as before. In `gdm.rs` the tables and the lowest address are visible to the crate, with no other change. Callers checked: `place::read` is called by `Reader::place` only, which only `map` calls. The position and facing were seen to change in a running game, as a child outdoors. The facing is the heading in degrees minus 180, as `save/pos.rs` writes it into a save.
 - `web/src/lib.rs`: seven modules are public, and `Side` is added to the public `game_source` names. No other change.

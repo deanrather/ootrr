@@ -9,7 +9,7 @@ pub struct Cmd {
 const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 
-pub const CMDS: [Cmd; 15] = [
+pub const CMDS: [Cmd; 16] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -52,6 +52,7 @@ pub const CMDS: [Cmd; 15] = [
         what: "one check: its audit rows, its page link, and where to warp Link to see it. --cut draws the collision round it",
         opts: &["--map", "--cut"],
     },
+    Cmd { name: "cut", words: (4, 4), shape: "<map> <x> <y> <z>", what: "a drawing of the collision round any place, from above and cut along +z. --cut names the file", opts: &["--cut", "--radius", "--height", "--slope", "--moving", "--any-floor"] },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
     Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
@@ -61,7 +62,7 @@ pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"
 
 const OPTS: [(&str, &str); 27] = [
     ("--all", "every map, in one answer"),
-    ("--cut", "<file.svg>: write the collision round the check as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
+    ("--cut", "<file.svg>: write the collision round the check, or round the place of cut, as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
     ("--seed-file", "<file>: a .ootrr seed; each row gets the item it places there (a race seed places none)"),
     ("--open", "doors, boulders and whatever else moves or is switched are left out"),
     ("--game", "<folder or package>: the game; without it the folder that OOTRR_ROMFS names"),
@@ -91,7 +92,7 @@ const OPTS: [(&str, &str); 27] = [
 
 const TAIL: &str = "\
 The answer is one line of JSON on stdout. Nothing is moved or served, and the
-only file any command writes is the drawing of show --cut.
+only file any command writes is the drawing of show --cut and cut.
 yaw is in degrees: 0 looks along +z, 90 along +x, 180 along -z, -90 along -x.
 Places are computed from the game's files, walked by nobody. Water, and whether
 a way leads there, aren't checked. A refusal names the actor or wall in the way.
@@ -138,5 +139,13 @@ mod tests {
             }
             assert!(all().contains(c.what));
         }
+    }
+
+    #[test]
+    fn the_help_lists_cut_and_its_file_option() {
+        assert!(all().contains("cut <map> <x> <y> <z>"));
+        let c: &Cmd = cmd("cut").unwrap();
+        assert!(c.opts.contains(&"--cut") && one(c).contains("--cut <file.svg>"));
+        assert!(cmd("show").is_some_and(|s| s.opts.contains(&"--cut")));
     }
 }

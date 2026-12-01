@@ -1,3 +1,5 @@
+use std::path::Path as P;
+
 use ootrr_core::json::Json;
 
 use crate::audit::{self, Collected};
@@ -8,7 +10,8 @@ use crate::land::Land;
 use crate::mat::{V3, add, mul};
 use crate::names::Names;
 use crate::opts::Opts;
-use crate::seek::Stand;
+use crate::rules::{Place, Span};
+use crate::seek::{self, Play, Scene, Stand};
 use crate::solid::Solid;
 use crate::spots;
 use crate::target::{self, Target, checks, vec};
@@ -115,6 +118,57 @@ fn no_actor(label: &str) -> Json {
     Json::obj().with("check", label.into()).with("walked", false.into()).with("entries", Json::Arr(Vec::new())).with("notes", Json::strs(["no map file holds an actor of this check: a build may make it"]))
 }
 
+fn written(p: &P, sh: &Sheet, map: &str, hash: Option<&str>, read: bool) -> Ask<Json> {
+    let d: cut::Drawn = cut::draw(sh);
+    cut::write(p, &d.svg).map_err(No::from)?;
+    let mut j: Json = Json::obj().with("file", p.display().to_string().as_str().into()).with("map", map.into());
+    if let Some(h) = hash {
+        j.put("hash", h.into());
+    }
+    j.put("triangles_in_window", Json::Int(d.found as i64));
+    j.put("triangles_drawn", Json::Int(d.drawn as i64));
+    j.put("bytes", Json::Int(d.svg.len() as i64));
+    j.put("collision_read", read.into());
+    Ok(j)
+}
+
+const SIDE_FACING: V3 = [0.0, 0.0, 1.0];
+
+pub fn round(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    if o.open {
+        return Err(No::from("cut takes no --open: it draws all of the collision".to_string()));
+    }
+    let Some(file) = &o.cut else {
+        return Err(No::from("cut needs --cut <file.svg>".to_string()));
+    };
+    cut::refuse(file).map_err(No::from)?;
+    let map: String = s.map(&o.words[0])?;
+    let p: V3 = o.at()?;
+    let all: Vec<Target> = s.things(&map)?;
+    let mut land: Land = Land::of(&mut s.lib, &map)?;
+    land.near(&mut s.lib, p[0], p[2]);
+    let why: Option<&str> = facts::unread(&land.solid, p);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    let scene: Scene = Scene { solid: &land.solid, nav: land.nav.as_ref(), things: &all, play: Some(&play) };
+    let here: Option<Place> = seek::fits(&scene, &o.link(), p, !o.any_floor).ok();
+    let mut notes: Vec<String> = land.notes.clone();
+    notes.dedup();
+    let sh: Sheet = Sheet {
+        title: format!("{} {} {} on {map}", short(p[0]), short(p[1]), short(p[2])),
+        actor: p,
+        facing: SIDE_FACING,
+        floor: crate::rules::ground(&land.solid, p, Span { up: 1.5, down: 1.5 }, 0).map(|h| h.at[1]),
+        warp: Some((p, face_point(p, SIDE_FACING))),
+        nearest: here.map(|h| h.at),
+        pieces: pieces_of(&land.solid),
+        mesh: mesh_of(&land),
+        not_read: why.map(str::to_string),
+        notes: notes.clone(),
+    };
+    let j: Json = written(file, &sh, &map, None, why.is_none())?;
+    said(Json::obj().with("map", map.as_str().into()).with("at", vec(p)).with("cut", j).with("notes", Json::strs(notes.iter().map(String::as_str))), true)
+}
+
 pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     if o.open {
         return Err(No::from("show takes no --open: it gives the rows audit gives, and the warp place near gives".to_string()));
@@ -189,16 +243,7 @@ pub fn run(s: &mut Shelf, o: &Opts) -> Ask<Said> {
                 && first.is_none()
                 && let Some(land) = land
             {
-                let d: cut::Drawn = cut::draw(&sheet(land, t, r, map, &label, &got, why));
-                cut::write(p, &d.svg).map_err(No::from)?;
-                cut_json = Json::obj()
-                    .with("file", p.display().to_string().as_str().into())
-                    .with("map", map.as_str().into())
-                    .with("hash", hash.as_str().into())
-                    .with("triangles_in_window", Json::Int(d.found as i64))
-                    .with("triangles_drawn", Json::Int(d.drawn as i64))
-                    .with("bytes", Json::Int(d.svg.len() as i64))
-                    .with("collision_read", (why.is_none() && land_read(land, t)).into());
+                cut_json = written(p, &sheet(land, t, r, map, &label, &got, why), map, Some(&hash), why.is_none() && land_read(land, t))?;
                 first = Some(cut_json.clone());
             }
         }
@@ -363,6 +408,56 @@ mod tests {
         for (i, _) in svg.match_indices('&') {
             assert!(["&amp;", "&lt;", "&gt;", "&quot;", "&#39;"].iter().any(|k| svg[i..].starts_with(k)), "{}", &svg[i..i + 12]);
         }
+    }
+
+    fn round_for(t: &str) -> Option<Ask<Said>> {
+        std::env::var(crate::opts::ENV).ok()?;
+        let o: Opts = opts(t);
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        Some(round(&mut s, &o))
+    }
+
+    #[test]
+    fn a_cut_round_a_place_draws_the_collision_there_and_says_what_it_read() {
+        let Some(d) = cut::scratch("cut-place") else {
+            return;
+        };
+        let f: std::path::PathBuf = d.join("at.svg");
+        let po: Opts = opts("place KokiriForest_Child --seed 3 --count 1");
+        let Ok(mut s) = Shelf::open(&po) else {
+            return;
+        };
+        let at: V3 = point(spots::place(&mut s, &po).ok().unwrap().json.get("places").and_then(Json::as_arr).unwrap()[0].get("at").unwrap()).unwrap();
+        let t: String = format!("cut KokiriForest_Child {} {} {} --cut {}", at[0], at[1], at[2], f.display());
+        let j: Json = round(&mut s, &opts(&t)).ok().unwrap().json;
+        let c: &Json = j.get("cut").unwrap();
+        assert_eq!(c.get("file").and_then(Json::as_str), Some(f.display().to_string().as_str()));
+        assert!(c.get("hash").is_none() && c.get("triangles_in_window").and_then(Json::as_i64).is_some_and(|n| n > 0), "{c}");
+        assert_eq!(c.get("collision_read").and_then(Json::as_bool), Some(true));
+        let svg: String = std::fs::read_to_string(&f).unwrap();
+        well_formed(&svg);
+        assert!(svg.contains(">actor<") && svg.contains(">nearest<"));
+        assert_eq!(c.get("bytes").and_then(Json::as_i64), Some(svg.len() as i64));
+        let again: No = round(&mut s, &opts(&t)).err().unwrap();
+        assert!(again.msg.contains("exists"), "{}", again.msg);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cut_needs_its_file_takes_no_open_and_a_place_off_the_map_is_drawn_unread_or_empty() {
+        let Some(d) = cut::scratch("cut-bad") else {
+            return;
+        };
+        let want = |t: &str| round_for(t).unwrap().err().unwrap().msg;
+        assert!(want("cut KokiriForest_Child 0 0 0").contains("--cut <file.svg>"));
+        assert!(want(&format!("cut KokiriForest_Child 0 0 0 --open --cut {}", d.join("o.svg").display())).contains("--open"));
+        assert!(want(&format!("cut KokiriForest_Child 0 0 0 --cut {}", d.join("nofolder").join("a.svg").display())).contains("doesn't exist"));
+        assert!(want(&format!("cut KokiriForest_Child 0 zero 0 --cut {}", d.join("n.svg").display())).contains("no number"));
+        let f: std::path::PathBuf = d.join("far.svg");
+        let j: Json = round_for(&format!("cut KokiriForest_Child 9000 0 9000 --cut {}", f.display())).unwrap().ok().unwrap().json;
+        assert_eq!(j.get("cut").and_then(|c| c.get("triangles_in_window")).and_then(Json::as_i64), Some(0));
+        assert!(f.exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
