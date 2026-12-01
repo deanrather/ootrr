@@ -246,6 +246,22 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
+    if p.difficulty.randomizer != crate::difficulty::swap::Mode::Logic {
+        let w: World = match lay {
+            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
+            None => world_with(d, &p.logic())?,
+        };
+        return Ok((w, Vec::new()));
+    }
+    let mut s: crate::world::Spec = crate::slice::logic::spec(d, &p.logic())?;
+    if let Some(l) = lay {
+        crate::shops::logic::patch(&mut s, l)?;
+    }
+    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch(&mut s, seed)?;
+    Ok((crate::slice::logic::world_from(s)?, changes))
+}
+
 pub struct Prep {
     pub p: Plan,
     pub lay: Option<crate::shops::Layout>,
@@ -281,10 +297,10 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
-    let mut w: World = match lay {
-        Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-        None => world_with(d, &p.logic())?,
-    };
+    let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, p, lay, seed)?;
+    if p.difficulty.randomizer == crate::difficulty::swap::Mode::Logic {
+        p.notes.push(crate::difficulty::gate_plan::summary(&gate_changes));
+    }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
@@ -299,10 +315,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
         }
     }
     if settle_keys(d, p, &w) {
-        w = match lay {
-            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-            None => world_with(d, &p.logic())?,
-        };
+        w = world_for(d, p, lay, seed)?.0;
     }
     crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;

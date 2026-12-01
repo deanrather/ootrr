@@ -119,6 +119,17 @@ pub fn patch_entries(es: &mut [Entry]) -> Res<()> {
     Ok(())
 }
 
+pub fn done(rf: &mut Romfs, have: crate::qol::Have) -> Res<bool> {
+    let z: Vec<u8> = match have(PACK) {
+        Some(b) => b,
+        None => return Ok(false),
+    };
+    let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+    let t: &Entry = es.iter().find(|e| e.name == TABLE).ok_or(Error::Format("knight wake: the knight pack is missing its blackboard"))?;
+    let y: Byml = Byml::parse(&t.data)?;
+    Ok(y.root.get(BOOLS).and_then(Node::as_arr).is_some_and(|l| l.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(KEY))))
+}
+
 pub fn stage(rf: &mut Romfs, have: crate::qol::Have) -> Res<Out> {
     let z: Vec<u8> = match have(PACK) {
         Some(b) => b,

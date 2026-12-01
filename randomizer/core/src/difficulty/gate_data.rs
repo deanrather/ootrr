@@ -1,0 +1,162 @@
+use crate::error::{Error, Res};
+use crate::json::{self, Json};
+
+pub const CATALOG: &str = include_str!("../../../../data/enemy_gates.json");
+pub const RULES: &str = include_str!("../../../../data/enemy_gate_rules.json");
+pub const FORMAT: i64 = 1;
+pub const NOTE: &str = "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh).";
+pub const COUNTER: &str = "counter";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Foe {
+    pub hash: u64,
+    pub kind: String,
+    pub counted: bool,
+    pub node: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gate {
+    pub id: String,
+    pub map: String,
+    pub room: Option<i32>,
+    pub mech: String,
+    pub boss: bool,
+    pub locking: bool,
+    pub drives: Vec<String>,
+    pub chests: Vec<String>,
+    pub foes: Vec<Foe>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    pub id: String,
+    pub swap: bool,
+    pub locations: Vec<String>,
+    pub exits: Vec<(String, String)>,
+    pub entries: Vec<(String, String)>,
+    pub evidence: String,
+}
+
+fn bad(what: &str) -> Error {
+    Error::Msg(format!("enemy gates: {what}"))
+}
+
+fn text(j: &Json, k: &str) -> Res<String> {
+    j.get(k).and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or_else(|| bad(&format!("{k} is missing")))
+}
+
+fn flag(j: &Json, k: &str) -> Res<bool> {
+    j.get(k).and_then(|x| x.as_bool()).ok_or_else(|| bad(&format!("{k} is missing")))
+}
+
+fn texts(j: &Json, k: &str) -> Res<Vec<String>> {
+    let a: &[Json] = j.get(k).and_then(|x| x.as_arr()).ok_or_else(|| bad(&format!("{k} is missing")))?;
+    a.iter().map(|x| x.as_str().map(|s| s.to_string()).ok_or_else(|| bad(&format!("{k} holds something that is not text")))).collect()
+}
+
+fn pairs(j: &Json, k: &str) -> Res<Vec<(String, String)>> {
+    let a: &[Json] = j.get(k).and_then(|x| x.as_arr()).ok_or_else(|| bad(&format!("{k} is missing")))?;
+    let mut out: Vec<(String, String)> = Vec::new();
+    for x in a {
+        match x.as_arr() {
+            Some([f, t]) => out.push((f.as_str().ok_or_else(|| bad("an exit name is not text"))?.to_string(), t.as_str().ok_or_else(|| bad("an exit name is not text"))?.to_string())),
+            _ => return Err(bad(&format!("{k} needs [from, to] pairs"))),
+        }
+    }
+    Ok(out)
+}
+
+pub fn to_json(gates: &[Gate]) -> Json {
+    let rows: Vec<Json> = gates
+        .iter()
+        .map(|g| {
+            let foes: Vec<Json> = g
+                .foes
+                .iter()
+                .map(|f| Json::obj().with("hash", Json::from(format!("{:016x}", f.hash).as_str())).with("kind", Json::from(f.kind.as_str())).with("counted", Json::Bool(f.counted)).with("node", Json::from(f.node.as_str())).with("options", Json::strs(f.options.iter().map(|s| s.as_str()))))
+                .collect();
+            Json::obj()
+                .with("id", Json::from(g.id.as_str()))
+                .with("map", Json::from(g.map.as_str()))
+                .with("room", g.room.map(|r| Json::Int(r as i64)).unwrap_or(Json::Null))
+                .with("mech", Json::from(g.mech.as_str()))
+                .with("boss", Json::Bool(g.boss))
+                .with("locking", Json::Bool(g.locking))
+                .with("drives", Json::strs(g.drives.iter().map(|s| s.as_str())))
+                .with("chests", Json::strs(g.chests.iter().map(|s| s.as_str())))
+                .with("foes", Json::Arr(foes))
+        })
+        .collect();
+    Json::obj().with("format", Json::Int(FORMAT)).with("note", Json::from(NOTE)).with("gates", Json::Arr(rows))
+}
+
+pub fn from_json(j: &Json) -> Res<Vec<Gate>> {
+    if j.get("format").and_then(|x| x.as_i64()) != Some(FORMAT) {
+        return Err(bad("the catalog has another format"));
+    }
+    let mut out: Vec<Gate> = Vec::new();
+    for g in j.get("gates").and_then(|x| x.as_arr()).ok_or_else(|| bad("gates is missing"))? {
+        let mut foes: Vec<Foe> = Vec::new();
+        for f in g.get("foes").and_then(|x| x.as_arr()).ok_or_else(|| bad("foes is missing"))? {
+            let hash: u64 = u64::from_str_radix(&text(f, "hash")?, 16).map_err(|_| bad("a hash is not hex"))?;
+            foes.push(Foe { hash, kind: text(f, "kind")?, counted: flag(f, "counted")?, node: text(f, "node")?, options: texts(f, "options")? });
+        }
+        let room: Option<i32> = g.get("room").and_then(|x| x.as_i64()).map(|r| r as i32);
+        out.push(Gate { id: text(g, "id")?, map: text(g, "map")?, room, mech: text(g, "mech")?, boss: flag(g, "boss")?, locking: flag(g, "locking")?, drives: texts(g, "drives")?, chests: texts(g, "chests")?, foes });
+    }
+    Ok(out)
+}
+
+pub fn catalog() -> Res<Vec<Gate>> {
+    from_json(&json::parse(CATALOG)?)
+}
+
+pub fn rules_from(j: &Json) -> Res<Vec<Rule>> {
+    let mut out: Vec<Rule> = Vec::new();
+    for r in j.get("rules").and_then(|x| x.as_arr()).ok_or_else(|| bad("rules is missing"))? {
+        out.push(Rule { id: text(r, "id")?, swap: flag(r, "swap")?, locations: texts(r, "locations")?, exits: pairs(r, "exits")?, entries: pairs(r, "entries")?, evidence: text(r, "evidence")? });
+    }
+    Ok(out)
+}
+
+pub fn rules() -> Res<Vec<Rule>> {
+    rules_from(&json::parse(RULES)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_catalog_survives_the_round_trip() {
+        let g: Gate = Gate {
+            id: "Map/Module".to_string(),
+            map: "Map".to_string(),
+            room: Some(4),
+            mech: COUNTER.to_string(),
+            boss: false,
+            locking: true,
+            drives: vec!["Obj_TBox".to_string()],
+            chests: vec!["A Chest".to_string()],
+            foes: vec![Foe { hash: 0xd43b_6499_9c27_2d7c, kind: "Enemy_Floormaster".to_string(), counted: true, node: "ActorLogicSimpleActor".to_string(), options: vec!["Enemy_Wolfos".to_string()] }],
+        };
+        let open: Gate = Gate { room: None, ..g.clone() };
+        let j: Json = to_json(&[g.clone(), open.clone()]);
+        let back: Vec<Gate> = from_json(&json::parse(&j.pretty()).unwrap()).unwrap();
+        assert_eq!(back, vec![g, open]);
+    }
+
+    #[test]
+    fn the_shipped_files_parse_and_every_rule_names_a_catalog_gate() {
+        let gates: Vec<Gate> = catalog().unwrap();
+        let rs: Vec<Rule> = rules().unwrap();
+        assert!(gates.len() > 100, "{}", gates.len());
+        for r in &rs {
+            assert_eq!(gates.iter().filter(|g| g.id == r.id).count(), 1, "{}", r.id);
+            assert_eq!(rs.iter().filter(|x| x.id == r.id).count(), 1, "{}", r.id);
+            assert!(!r.evidence.is_empty(), "{}", r.id);
+        }
+    }
+}

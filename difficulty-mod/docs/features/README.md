@@ -31,7 +31,7 @@ This index lists every feature file in this folder. Which build carries a featur
 | 23 | [Grass and pot surprises](23-grass-and-pot-surprises.md) | part of `more_enemies` | Yes, by hand |
 | 24 | [Short-Tempered Cuccos](24-cucco-revenge.md) | `cucco_revenge` | Yes |
 | 25 | [Spawn enemies](25-spawn-enemies-combo.md) | `enemy_spawn_combo` | Yes, by hand |
-| 26 | [Enemy randomizer](26-enemy-randomizer.md) | `enemy_randomizer` | Partly (see the file) |
+| 26 | [Enemy randomizer](26-enemy-randomizer.md) | `enemy_randomizer` (Off, Same ground, Any kind, Any kind with logic) | Same ground: new kinds seen loading in 16 maps (22 Nov); Any kind: no; Any kind with logic: scripted (two changed kill rooms open, Navi out of a locked one), not played by hand; stage 3 (more rooms, minibosses, Beamos): offline only |
 | 27 | [Unbreakable Bombchu Bowling grass](27-unbreakable-bowling-grass.md) (idea by Sabriel) | `unbreakable_bowling_grass` | Yes, by hand |
 | 28 | [Unequip sword and shield](28-unequip-gear.md) | none | Not possible with data edits |
 | 29 | [Fireball storms](29-fireball-storms.md) | `fireball_storms` | Yes, by hand (two of four spots) |

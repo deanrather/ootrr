@@ -3,13 +3,17 @@ use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
 use crate::byml::{Byml, Node};
+use crate::difficulty::ambush::{vec3, yaw_of};
+use crate::difficulty::ground::{self, Ground};
+use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
-use crate::error::Res;
+use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
+use crate::settings::Value;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -25,11 +29,15 @@ pub const KEEP: &[(&str, &str)] = &[
     ("ShadowTemple", "Enemy_Stalfos"),
     ("WaterTemple", "Enemy_ShellBlade"),
     ("WaterTemple", "Enemy_Spike"),
-    ("SpiritTemple", "Enemy_IronKnuckle"),
+    ("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle"),
     ("LostWood", "Enemy_SkullKid"),
+    ("IceCavern", "Enemy_Dodongo"),
 ];
 pub const FIXED: &[&str] = &["Enemy_Skullwalltula", "Enemy_Tektite_Blue", "Enemy_Amos"];
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
+pub const MOUNT_FLAT: f32 = 0.5;
+pub const CEILING_DROP: f32 = 1.5;
+pub const WALL_OUT: f32 = 1.5;
 pub const COUNTER: &str = "Obj_EnemyCounter";
 pub const COUNTED_REACH: f32 = 30.0;
 pub const BOSS: &str = "Enemy_DungeonBoss";
@@ -42,8 +50,44 @@ pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
-pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit"];
-pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
+pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
+pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Off,
+    Ground,
+    Any,
+    Logic,
+}
+
+impl Mode {
+    pub fn from_setting(v: &str) -> Mode {
+        match v {
+            "ground" => Mode::Ground,
+            "any" => Mode::Any,
+            "logic" => Mode::Logic,
+            _ => Mode::Off,
+        }
+    }
+
+    pub fn any_kind(self) -> bool {
+        matches!(self, Mode::Any | Mode::Logic)
+    }
+
+    pub fn on(self) -> bool {
+        self != Mode::Off
+    }
+}
+
+pub fn legacy(k: &str, x: Value) -> Value {
+    match x {
+        Value::Bool(b) if k == super::RANDOMIZER => Value::s(if b { "ground" } else { "off" }),
+        x => x,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Beat {
@@ -134,17 +178,21 @@ pub fn shape(a: &Node) -> Option<Vec<(String, Node)>> {
 }
 
 pub fn donors(acts: &[Node], seen: &Map<u64, u32>) -> BTreeMap<&'static str, Vec<(String, Node)>> {
+    donors_with(acts, seen, &|g: &str| class(g).map(|k| k.gyaml))
+}
+
+pub fn donors_with(acts: &[Node], seen: &Map<u64, u32>, pick: &dyn Fn(&str) -> Option<&'static str>) -> BTreeMap<&'static str, Vec<(String, Node)>> {
     let mut best: BTreeMap<&'static str, ((u8, usize), Vec<(String, Node)>)> = BTreeMap::new();
     for a in acts {
-        let Some(k) = class(gyaml(a)) else {
+        let Some(k) = pick(gyaml(a)) else {
             continue;
         };
         let Some(s) = shape(a) else {
             continue;
         };
         let rank: (u8, usize) = (if free(a, seen) { 0 } else { 1 }, s.len());
-        if best.get(k.gyaml).is_none_or(|b| rank < b.0) {
-            best.insert(k.gyaml, (rank, s));
+        if best.get(k).is_none_or(|b| rank < b.0) {
+            best.insert(k, (rank, s));
         }
     }
     best.into_iter().map(|(k, v)| (k, v.1)).collect()
@@ -162,7 +210,7 @@ pub fn loose(pool: BTreeMap<&'static str, Vec<(String, Node)>>) -> BTreeMap<&'st
 }
 
 pub fn options(map: &str, k: &Kind, pool: &Pool, g: &Guard, blade: bool) -> Vec<&'static Kind> {
-    pool.kinds().into_iter().filter_map(class).filter(|o| o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || beat(o.gyaml) == Beat::Blade)).collect()
+    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || beat(o.gyaml) == Beat::Blade)).collect()
 }
 
 pub fn spot(a: &Node, dungeon: bool) -> i64 {
@@ -193,6 +241,39 @@ pub fn spread(opts: &[&'static Kind], here: Option<&Map<String, u32>>, rng: &mut
     opts[opts.len() - 1]
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mount {
+    Wall,
+    Ceiling,
+    Open,
+}
+
+pub fn up_of(r: [f32; 3]) -> [f32; 3] {
+    let (sx, cx): (f32, f32) = r[0].sin_cos();
+    let (sy, cy): (f32, f32) = r[1].sin_cos();
+    let (sz, cz): (f32, f32) = r[2].sin_cos();
+    [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy]
+}
+
+pub fn perch(a: &Node, from: &Kind, to: &Kind) -> Option<(Mount, f32)> {
+    if !horde::percher(from.gyaml) || horde::percher(to.gyaml) {
+        return None;
+    }
+    let r: [f32; 3] = vec3(a, "Rotate")?;
+    let u: [f32; 3] = up_of(r);
+    let yaw: f32 = yaw_of(r).unwrap_or(0.0);
+    Some(if u[1] < -MOUNT_FLAT {
+        let (sx, cx): (f32, f32) = r[0].sin_cos();
+        let (sy, cy): (f32, f32) = r[1].sin_cos();
+        let (sz, cz): (f32, f32) = r[2].sin_cos();
+        (Mount::Ceiling, (cx * sy * cz + sx * sz).atan2(cx * cy))
+    } else if u[1] > MOUNT_FLAT {
+        (Mount::Open, yaw)
+    } else {
+        (Mount::Wall, u[0].atan2(u[2]))
+    })
+}
+
 pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeon: bool) -> Node {
     let mut n: Node = a.clone();
     n.set("Gyaml", Node::Str(to.gyaml.to_string()));
@@ -206,13 +287,40 @@ pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dunge
     } else {
         n.set("Dynamic", Node::Map(d));
     }
-    let up: f32 = lift_of(to, dungeon) - lift_of(from, dungeon);
+    let mount: Option<(Mount, f32)> = perch(a, from, to);
+    if let Some((_, yaw)) = mount {
+        n.set("Rotate", Node::Arr(vec![Node::F32(0.0), Node::F32(yaw), Node::F32(0.0)]));
+    }
+    let up: f32 = match mount {
+        Some((Mount::Ceiling, _)) => -lift_of(to, dungeon).max(CEILING_DROP),
+        Some(_) => 0.0,
+        None => lift_of(to, dungeon) - lift_of(from, dungeon),
+    };
+    let out: [f32; 2] = match mount {
+        Some((Mount::Wall, yaw)) => wall_out(yaw),
+        _ => [0.0, 0.0],
+    };
     if let Some(p) = pos(a)
-        && up != 0.0
+        && (up != 0.0 || out != [0.0, 0.0])
     {
-        n.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(p[1] + up), Node::F32(p[2])]));
+        n.set("Translate", Node::Arr(vec![Node::F32(p[0] + out[0]), Node::F32(p[1] + up), Node::F32(p[2] + out[1])]));
     }
     n
+}
+
+pub fn wall_out(yaw: f32) -> [f32; 2] {
+    [yaw.sin() * WALL_OUT, yaw.cos() * WALL_OUT]
+}
+
+pub fn place(a: &Node, n: &mut Node, y: Option<f32>, pushed: bool) {
+    let (Some(p), Some(q)) = (pos(a), pos(n)) else {
+        return;
+    };
+    let (x, z): (f32, f32) = if pushed { (q[0], q[2]) } else { (p[0], p[2]) };
+    let h: f32 = y.unwrap_or(q[1]);
+    if [x, h, z] != q {
+        n.set("Translate", Node::Arr(vec![Node::F32(x), Node::F32(h), Node::F32(z)]));
+    }
 }
 
 fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -280,7 +388,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let Some(k) = class(&n) else {
             continue;
         };
-        if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || (g.child && SOURCES.contains(&n.as_str())) {
+        if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || SOURCES.contains(&n.as_str()) {
             continue;
         }
         let opts: Vec<&'static Kind> = options(map, k, pool, g, g.blade(a));
@@ -297,7 +405,9 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        *a = swapped(a, k, to, s, g.dungeon);
+        let mut new: Node = swapped(a, k, to, s, g.dungeon);
+        place(a, &mut new, None, false);
+        *a = new;
         out.push((h, n, to.gyaml.to_string()));
     }
     out
@@ -308,6 +418,18 @@ pub fn made(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<(Out, Vec<Swap>)>
 }
 
 pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<(Out, Vec<Swap>)>> {
+    made_as(rf, have, seed, share, Mode::Ground)
+}
+
+pub fn need_floor(rf: &Romfs, mode: Mode) -> Res<()> {
+    if mode.any_kind() && !ground::DIRS.iter().map(|d| rf.has_dir(d)).collect::<Res<Vec<bool>>>()?.iter().all(|b| *b) {
+        return Err(Error::Msg(format!("the enemy randomizer's Any kind needs the navmesh files: {} is missing from the game files", ground::DIRS.join(" or "))));
+    }
+    Ok(())
+}
+
+pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
+    need_floor(rf, mode)?;
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
@@ -327,22 +449,30 @@ pub fn made_with(rf: &mut Romfs, have: Have, seed: &str, share: u64) -> Res<Vec<
         }
     }
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
-    let all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors(&every, &seen));
+    let wide: bool = mode == Mode::Logic;
+    let pick = |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) };
+    let all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick));
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     for (map, fs) in &by {
         let van: &[Node] = vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
         let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
-        let pool: Pool = Pool { here: donors(van, &seen), all: all.clone() };
+        let pool: Pool = Pool { here: donors_with(van, &seen, &pick), all: all.clone() };
         let g: Guard = guard(map, van, &seen);
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
+        let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
+        let site: Site = swap_any::site(van, floor.as_ref());
+        let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: Byml = Byml::parse(&b)?;
             let Some(list) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) else {
                 continue;
             };
-            let sw: Vec<(u64, String, String)> = swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng);
+            let sw: Vec<(u64, String, String)> = match mode {
+                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed, wide),
+                _ => swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng),
+            };
             if sw.is_empty() {
                 continue;
             }
@@ -369,8 +499,8 @@ pub fn summary(all: &[(Out, Vec<Swap>)]) -> String {
     format!("Enemy randomizer swapped {total} enemies in {} maps: {}.", m.len(), list.join(", "))
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let all: Vec<(Out, Vec<Swap>)> = made(rf, have, seed)?;
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, SHARE, mode)?;
     notes.push(summary(&all));
     Ok(all.into_iter().map(|x| x.0).collect())
 }
@@ -378,6 +508,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::{FRAC_PI_2, PI};
 
     fn foe(g: &str, h: u64, p: [f32; 3], room: Option<i32>, dynamic: Vec<(&str, Node)>) -> Node {
         let mut d: Vec<(String, Node)> = dynamic.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
@@ -415,6 +546,21 @@ mod tests {
         let mut mixed: Map<i64, Map<String, u32>> = mix(list, g.dungeon);
         let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &mut mixed, share, &mut Rng::from_text(seed));
         (out, sw)
+    }
+
+    #[test]
+    fn any_kind_refuses_game_files_without_the_navmesh() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_need_floor_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(ground::NAV_DIR)).unwrap();
+        let rf: Romfs = Romfs::bare(&d);
+        let half: Res<()> = need_floor(&rf, Mode::Any);
+        let ground_ok: Res<()> = need_floor(&rf, Mode::Ground);
+        std::fs::create_dir_all(d.join(ground::STITCHED_DIR)).unwrap();
+        let full: Res<()> = need_floor(&rf, Mode::Any);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(half.unwrap_err().to_string().contains("navmesh"));
+        assert!(ground_ok.is_ok() && full.is_ok());
     }
 
     fn run(map: &str, list: &[Node], seed: &str) -> (Vec<Node>, Vec<(u64, String, String)>) {
@@ -475,9 +621,31 @@ mod tests {
         let mut p: BTreeMap<&'static str, Vec<(String, Node)>> = BTreeMap::new();
         p.insert("Enemy_ReDead", vec![("Enemy_Redead_IsBottomOfTheWell".to_string(), Node::Bool(true)), ("Fierce".to_string(), Node::Bool(true))]);
         p.insert("Enemy_Bubble_Red", vec![("ApperMinHeightLimit".to_string(), Node::F32(2.0)), ("BubbleBase_UseCustomPerceptionRangeName".to_string(), Node::Str("x".to_string()))]);
+        p.insert("Enemy_Tektite_Red", vec![("Tektite_CustomTerritoryName".to_string(), Node::Str("HyruleField_NearKakariko".to_string())), ("Fierce".to_string(), Node::Bool(true))]);
+        p.insert("Enemy_Dodongo", vec![("Dodongo_CustomTerritoryName".to_string(), Node::Str("HyruleField_NearKakariko".to_string()))]);
         let l: BTreeMap<&'static str, Vec<(String, Node)>> = loose(p);
         assert_eq!(l["Enemy_ReDead"], vec![("Fierce".to_string(), Node::Bool(true))]);
         assert!(l["Enemy_Bubble_Red"].is_empty());
+        assert_eq!(l["Enemy_Tektite_Red"], vec![("Fierce".to_string(), Node::Bool(true))]);
+        assert!(l.values().all(|s| s.iter().all(|e| !e.0.contains("Territory"))));
+    }
+
+    #[test]
+    fn no_enemy_becomes_a_red_bubble_but_a_red_bubble_can_still_change() {
+        let mut elsewhere: Vec<Node> = others();
+        elsewhere.push(foe("Enemy_Bubble_Red", 0x8_0000_0100, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]));
+        let mut offered: usize = 0;
+        let mut left: usize = 0;
+        for seed in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &many(12, "Enemy_Keese", Some(3), 3.5), &elsewhere, 100, seed);
+            offered += sw.len();
+            assert!(sw.iter().all(|s| s.2 != "Enemy_Bubble_Red"), "{sw:?}");
+            let own: Vec<Node> = many(12, "Enemy_Bubble_Red", Some(3), 3.5);
+            let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &own, &elsewhere, 100, seed);
+            left += sw.len();
+            assert!(sw.iter().all(|s| s.2 != "Enemy_Bubble_Red"), "{sw:?}");
+        }
+        assert!(offered > 0 && left > 0, "{offered} {left}");
     }
 
     #[test]
@@ -489,6 +657,119 @@ mod tests {
         assert!(none.is_empty() && out == list);
     }
 
+    fn tilted(g: &str, h: u64, p: [f32; 3], r: [f32; 3], room: Option<i32>) -> Node {
+        let mut n: Node = foe(g, h, p, room, Vec::new());
+        n.set("Rotate", Node::Arr(r.iter().map(|v| Node::F32(*v)).collect()));
+        n
+    }
+
+    fn turn(n: &Node) -> [f32; 3] {
+        vec3(n, "Rotate").unwrap()
+    }
+
+    fn kind_of(g: &str) -> &'static Kind {
+        horde::kind(g).unwrap()
+    }
+
+    #[test]
+    fn a_wall_keese_becomes_an_upright_bubble_facing_away_from_the_wall() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0001, [10.0, 20.0, 30.0], [-FRAC_PI_2, 0.0, PI], Some(3));
+        let n: Node = swapped(&a, kind_of("Enemy_Keese"), kind_of("Enemy_Bubble_Red"), &[], true);
+        let r: [f32; 3] = turn(&n);
+        assert!(r[0] == 0.0 && r[2] == 0.0, "{r:?}");
+        assert!(r[1].sin().abs() < 1e-3 && (r[1].cos() + 1.0).abs() < 1e-3, "{r:?}");
+        let (pa, pn): ([f32; 3], [f32; 3]) = (pos(&a).unwrap(), pos(&n).unwrap());
+        assert!((pn[0] - pa[0]).abs() < 1e-3 && (pn[1] - pa[1]).abs() < 1e-3 && ((pa[2] - pn[2]) - WALL_OUT).abs() < 1e-3, "{pa:?} {pn:?}");
+        let e: Node = tilted("Enemy_Keese", 0x7_0000_0002, [10.0, 20.0, 30.0], [FRAC_PI_2, 0.0, 0.0], None);
+        let m: Node = swapped(&e, kind_of("Enemy_Keese"), kind_of("Enemy_Poe"), &[], false);
+        let q: [f32; 3] = turn(&m);
+        assert!(q[0] == 0.0 && q[2] == 0.0 && q[1].sin().abs() < 1e-3 && (q[1].cos() - 1.0).abs() < 1e-3, "{q:?}");
+        let s: Node = tilted("Enemy_Keese", 0x7_0000_0003, [10.0, 20.0, 30.0], [0.0, 0.0, FRAC_PI_2], None);
+        let o: [f32; 3] = turn(&swapped(&s, kind_of("Enemy_Keese"), kind_of("Enemy_Biri"), &[], false));
+        assert!(o[0] == 0.0 && o[2] == 0.0 && o[1].abs() > FRAC_PI_2 - 1e-3 && o[1].abs() < FRAC_PI_2 + 1e-3, "{o:?}");
+    }
+
+    #[test]
+    fn a_ceiling_keese_keeps_its_yaw_and_hangs_the_new_kinds_lift_below_the_ceiling() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0004, [10.0, 20.0, 30.0], [PI, 0.4, 0.0], Some(1));
+        let to: &Kind = kind_of("Enemy_Bubble_Red");
+        let n: Node = swapped(&a, kind_of("Enemy_Keese"), to, &[], true);
+        let r: [f32; 3] = turn(&n);
+        assert!(r[0] == 0.0 && r[2] == 0.0, "{r:?}");
+        assert!((r[1] - (0.4 - PI)).abs() < 1e-3, "{r:?}");
+        assert!(pos(&n).unwrap()[1] < 20.0 && (pos(&n).unwrap()[1] - (20.0 - lift_of(to, true).max(CEILING_DROP))).abs() < 1e-4);
+        let u: Node = tilted("Enemy_Keese", 0x7_0000_0009, [10.0, 20.0, 30.0], [PI, 0.4, PI], Some(1));
+        let q: [f32; 3] = turn(&swapped(&u, kind_of("Enemy_Keese"), to, &[], true));
+        assert!(q[0] == 0.0 && q[2] == 0.0 && (q[1] - (PI - 0.4)).abs() < 1e-3, "{q:?}");
+    }
+
+    #[test]
+    fn a_ceiling_keese_that_becomes_a_poe_does_not_sit_on_the_ceiling() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_000a, [10.0, 20.0, 30.0], [PI, 0.0, 0.0], Some(1));
+        let to: &Kind = kind_of("Enemy_Poe");
+        assert!(lift_of(to, true) < CEILING_DROP);
+        let y: f32 = pos(&swapped(&a, kind_of("Enemy_Keese"), to, &[], true)).unwrap()[1];
+        assert!((y - (20.0 - CEILING_DROP)).abs() < 1e-4, "{y}");
+    }
+
+    #[test]
+    fn same_ground_has_no_floor_data_so_a_wall_keese_stays_on_its_wall_spot() {
+        let list: Vec<Node> = (0..40u64).map(|i| tilted("Enemy_Keese", 0x6_1000_0000 + (i << 8), [i as f32 * 3.0, 3.5, 30.0], [-FRAC_PI_2, 0.0, PI], Some(2))).collect();
+        let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), 100, "wall-ground");
+        let mut away: usize = 0;
+        for (a, b) in list.iter().zip(out.iter()) {
+            if sw.iter().any(|s| Some(s.0) == hash_of(a) && !horde::percher(&s.2)) {
+                away += 1;
+            }
+            assert_eq!(pos(a).map(|p| [p[0], p[2]]), pos(b).map(|p| [p[0], p[2]]));
+        }
+        assert!(away >= 10, "{away}");
+    }
+
+    #[test]
+    fn a_wall_keese_is_not_lowered_by_the_hover_difference() {
+        let a: Node = tilted("Enemy_Keese", 0x7_0000_0005, [10.0, 20.0, 30.0], [-FRAC_PI_2, 0.0, PI], Some(3));
+        let from: &Kind = kind_of("Enemy_Keese");
+        let to: &Kind = kind_of("Enemy_Bubble_Red");
+        assert!(lift_of(to, true) < lift_of(from, true));
+        assert_eq!(pos(&swapped(&a, from, to, &[], true)).unwrap()[1], 20.0);
+        assert_eq!(pos(&swapped(&a, from, to, &[], true)).unwrap()[0], 10.0);
+    }
+
+    #[test]
+    fn rotation_stays_for_a_non_percher_and_for_a_percher_to_a_percher() {
+        let r: [f32; 3] = [-FRAC_PI_2, 0.0, PI];
+        let p: Node = tilted("Enemy_Poe", 0x7_0000_0006, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&p, kind_of("Enemy_Poe"), kind_of("Enemy_Bubble_Red"), &[], false)), r);
+        let k: Node = tilted("Enemy_Keese", 0x7_0000_0007, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&k, kind_of("Enemy_Keese"), kind_of("Enemy_Keese_Ice"), &[], false)), r);
+        let f: Node = tilted("Enemy_Keese_Fire", 0x7_0000_0008, [1.0, 2.0, 3.0], r, None);
+        assert_eq!(turn(&swapped(&f, kind_of("Enemy_Keese_Fire"), kind_of("Enemy_Keese"), &[], false)), r);
+    }
+
+    #[test]
+    fn no_kind_swapped_from_a_keese_is_tilted_on_any_seed() {
+        let rots: [[f32; 3]; 5] = [[-FRAC_PI_2, 0.0, PI], [FRAC_PI_2, 0.0, 0.0], [0.0, 0.7, FRAC_PI_2], [PI, 1.1, 0.0], [0.0, 0.3, 0.0]];
+        let list: Vec<Node> = (0..60u64).map(|i| tilted("Enemy_Keese", 0x6_0000_0000 + (i << 8), [i as f32 * 3.0, 3.5, 0.0], rots[(i % 5) as usize], Some(2))).collect();
+        let mut away: usize = 0;
+        for i in 0..30 {
+            let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run_with("ForestTemple", &list, &others(), 100, &format!("perch-{i}"));
+            for (a, b) in list.iter().zip(out.iter()) {
+                let Some(s) = sw.iter().find(|s| Some(s.0) == hash_of(a)) else {
+                    continue;
+                };
+                if horde::percher(&s.2) {
+                    assert_eq!(turn(a), turn(b));
+                    continue;
+                }
+                away += 1;
+                let r: [f32; 3] = turn(b);
+                assert!(r[0] == 0.0 && r[2] == 0.0, "{} from {:?}: {r:?}", s.2, turn(a));
+            }
+        }
+        assert!(away >= 200, "{away}");
+    }
+
     const P: [f32; 3] = [100.0, 10.0, 100.0];
 
     fn field() -> Vec<Node> {
@@ -497,7 +778,7 @@ mod tests {
             foe("Enemy_Dodongo", 0x1_0000_0002, [120.0, 10.0, 100.0], None, Vec::new()),
             foe("Enemy_Floormaster", 0x1_0000_0003, [140.0, 10.0, 100.0], None, vec![("Wake", Node::I32(2))]),
             foe("Enemy_Keese", 0x1_0000_0004, [100.0, 13.5, 120.0], None, Vec::new()),
-            foe("Enemy_Bubble_Red", 0x1_0000_0005, [100.0, 11.5, 140.0], None, Vec::new()),
+            foe("Enemy_Bubble_Green", 0x1_0000_0005, [100.0, 11.5, 140.0], None, Vec::new()),
             foe("Enemy_Octorok", 0x1_0000_0006, [100.0, 0.0, 160.0], None, Vec::new()),
             foe("Enemy_Skulltula_Gold", 0x1_0000_0007, [100.0, 10.0, 180.0], None, Vec::new()),
         ]
@@ -519,7 +800,7 @@ mod tests {
         assert_eq!(gyaml(&out[6]), "Enemy_Skulltula_Gold");
         assert_eq!(out[6], field()[6]);
         let flier: &Node = &out[3];
-        assert_eq!(gyaml(flier), "Enemy_Bubble_Red");
+        assert_eq!(gyaml(flier), "Enemy_Bubble_Green");
         assert!((pos(flier).unwrap()[1] - (13.5 - 3.5 + 1.5)).abs() < 0.001);
         for a in &out[..3] {
             match gyaml(a) {
@@ -552,7 +833,7 @@ mod tests {
         let (out, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("DodongoCavern", &dodongos, "a");
         assert_eq!(out, dodongos);
         assert!(sw.is_empty());
-        assert!(kept("SacredForestMeadow_Child", "Enemy_Wolfos") && kept("WaterTemple", "Enemy_ShellBlade") && kept("SpiritTemple", "Enemy_IronKnuckle_Black"));
+        assert!(kept("SacredForestMeadow_Child", "Enemy_Wolfos") && kept("WaterTemple", "Enemy_ShellBlade") && kept("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle_Nabooru") && !kept("SpiritTemple", "Enemy_IronKnuckle_Silver"));
         assert!(!kept("HyruleField", "Enemy_Wolfos"));
     }
 
@@ -586,7 +867,9 @@ mod tests {
         let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("InsideTheDekuTree", &babas, "a");
         assert_eq!(sw, vec![(0x6_0000_0012, "Enemy_ReDead".to_string(), "Enemy_Dekubaba".to_string())]);
         let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &babas, "a");
-        assert_eq!(sw.len(), 2);
+        assert_eq!(sw, vec![(0x6_0000_0012, "Enemy_ReDead".to_string(), "Enemy_Dekubaba".to_string())]);
+        let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("KokiriForest_Adult", &babas, "a");
+        assert!(sw.iter().all(|s| s.1 != "Enemy_Dekubaba"), "{sw:?}");
         let mut room: Vec<Node> = vec![foe("Enemy_Skulltula", 0x6_0000_0001, P, Some(4), Vec::new()), foe("Enemy_Wallmaster", 0x6_0000_0002, P, Some(4), Vec::new())];
         let (_, open): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &room, "a");
         assert_eq!(open.len(), 2);
@@ -659,7 +942,7 @@ mod tests {
         assert!(to.len() >= 12, "{to:?}");
         let mut keys: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
         assert!(crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "game").unwrap().is_empty());
-        let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, ..crate::difficulty::Opts::default() };
+        let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         assert_eq!(staged.len(), all.len());
@@ -706,13 +989,18 @@ mod tests {
                     keys.entry(kq.gyaml.to_string()).or_default().extend(d.iter().map(|e| e.0.clone()));
                     assert!(here.contains(kq.gyaml) || d.iter().all(|e| !PLACE_KEYS.iter().any(|x| e.0.contains(x))), "{map} {} carries a place key", kq.gyaml);
                 }
+                assert!(!SOURCES.contains(&kp.gyaml), "{map} lost a {}", kp.gyaml);
                 if child(&map) {
                     assert_eq!(beat(kq.gyaml), Beat::Blade, "{map} got {}", kq.gyaml);
-                    assert!(!SOURCES.contains(&kp.gyaml), "{map} lost a {}", kp.gyaml);
                 }
                 assert!(!horde::percher(kq.gyaml) || horde::percher(kp.gyaml), "{map}: a {} became a {}", kp.gyaml, kq.gyaml);
                 assert_eq!(room(p), room(q));
-                assert_eq!(p.get("Rotate"), q.get("Rotate"));
+                if horde::percher(kp.gyaml) && !horde::percher(kq.gyaml) {
+                    let r: [f32; 3] = vec3(q, "Rotate").unwrap_or([0.0; 3]);
+                    assert!(r[0] == 0.0 && r[2] == 0.0, "{map}: {} became a tilted {}: {r:?}", kp.gyaml, kq.gyaml);
+                } else {
+                    assert_eq!(p.get("Rotate"), q.get("Rotate"));
+                }
                 let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
                 assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0);
                 if let Some(Node::Map(d)) = q.get("Dynamic") {
@@ -775,5 +1063,203 @@ mod tests {
             eprintln!("{map}: {groups} AI groups, counters {counters:?}, enemies kept because something needs them {held:?}");
         }
         assert!(held_total > 0);
+    }
+
+    const LOGIC_FOES: &[(&str, &str)] = &[
+        ("Deku Baba", "Enemy_Dekubaba"),
+        ("Keese", "Enemy_Keese"),
+        ("Skulltula", "Enemy_Skulltula"),
+        ("Stalfos", "Enemy_Stalfos"),
+        ("Stalchild", "Enemy_Stalchild"),
+        ("Wolfos", "Enemy_Wolfos"),
+        ("Lizalfos", "Enemy_Lizalfos"),
+        ("Dinolfos", "Enemy_Dinolfos"),
+        ("Dodongo", "Enemy_Dodongo"),
+        ("Baby Dodongo", "Enemy_BabyDodongo"),
+        ("Octorok", "Enemy_Octorok"),
+        ("Tektite", "Enemy_Tektite"),
+        ("Leever", "Enemy_Leever"),
+        ("ReDead", "Enemy_ReDead"),
+        ("Redead", "Enemy_ReDead"),
+        ("Gibdo", "Enemy_Gibdo"),
+        ("Like Like", "Enemy_LikeLike"),
+        ("Floormaster", "Enemy_Floormaster"),
+        ("Wallmaster", "Enemy_Wallmaster"),
+        ("Poe", "Enemy_Poe"),
+        ("Big Poe", "Enemy_Poe_Big"),
+        ("Moblin", "Enemy_Moblin"),
+        ("Iron Knuckle", "Enemy_IronKnuckle"),
+        ("Armos", "Enemy_Amos"),
+        ("Beamos", "Enemy_Beamos"),
+        ("Biri", "Enemy_Biri"),
+        ("Bari", "Enemy_Bari"),
+        ("Shell Blade", "Enemy_ShellBlade"),
+        ("Spike", "Enemy_Spike"),
+        ("Freezard", "Enemy_Freezard"),
+        ("Anubis", "Enemy_Anubis"),
+        ("Bubble", "Enemy_Bubble"),
+        ("Guay", "Enemy_Guay"),
+        ("Torch Slug", "Enemy_TorchSlug"),
+        ("Shabom", "Enemy_Shabom"),
+        ("Mad Scrub", "Enemy_Scrub"),
+        ("Peahat", "Enemy_Peahat"),
+    ];
+
+    fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        es.sort();
+        for p in es {
+            if p.is_dir() {
+                logic_keys(&p, out);
+                continue;
+            }
+            let t: String = std::fs::read_to_string(&p).unwrap();
+            let f: String = p.file_name().unwrap().to_string_lossy().to_string();
+            let mut block: bool = false;
+            for l in t.lines() {
+                let s: &str = l.trim();
+                if s.starts_with("\"locations\"") || s.starts_with("\"events\"") {
+                    block = true;
+                    continue;
+                }
+                if s.starts_with('}') {
+                    block = false;
+                    continue;
+                }
+                if !block || !s.starts_with('"') {
+                    continue;
+                }
+                let k: &str = s[1..].split('"').next().unwrap_or("");
+                out.push((k.to_string(), f.clone()));
+            }
+        }
+    }
+
+    fn foe_events() -> Vec<(String, String, &'static str)> {
+        let dir: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/logic/World");
+        let mut keys: Vec<(String, String)> = Vec::new();
+        logic_keys(&dir, &mut keys);
+        let mut out: Vec<(String, String, &'static str)> = Vec::new();
+        for (k, f) in keys {
+            let mut best: Option<(&str, &'static str)> = None;
+            for (n, g) in LOGIC_FOES {
+                if k.starts_with(&format!("{n} ")) && best.is_none_or(|b| b.0.len() < n.len()) {
+                    best = Some((n, g));
+                }
+            }
+            if let Some((_, g)) = best {
+                out.push((k, f, g));
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    #[test]
+    fn the_logic_names_only_known_enemy_sources() {
+        let found: Vec<(String, String, &'static str)> = foe_events();
+        let names: Vec<String> = found.iter().map(|x| format!("{}|{}", x.0, x.1)).collect();
+        assert_eq!(names, vec!["Big Poe Kill|Hyrule Field.json", "Deku Baba Nuts|Deku Tree.json", "Deku Baba Nuts|Forest Temple.json", "Deku Baba Nuts|Kokiri Forest.json", "Deku Baba Sticks|Deku Tree.json", "Deku Baba Sticks|Forest Temple.json", "Deku Baba Sticks|Kokiri Forest.json"]);
+        for (_, _, g) in &found {
+            assert!(SOURCES.contains(g) || horde::KINDS.iter().all(|k| !k.gyaml.starts_with(g) || class(k.gyaml).is_none()), "{g} is a logic source the randomizer may swap");
+        }
+    }
+
+    #[test]
+    fn no_enemy_the_logic_counts_on_changes_in_twenty_seeds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let kinds: Vec<&'static str> = foe_events().into_iter().map(|x| x.2).collect();
+        let mut babas: usize = 0;
+        for f in files(&rf).unwrap() {
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                babas += l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).count();
+            }
+        }
+        assert!(babas > 0);
+        let mut total: usize = 0;
+        for i in 0..20 {
+            let seed: String = format!("logic-{i}");
+            let all: Vec<(Out, Vec<Swap>)> = made(&mut rf, &none, &seed).unwrap();
+            total += all.iter().map(|x| x.1.len()).sum::<usize>();
+            for s in all.iter().flat_map(|x| x.1.iter()) {
+                assert!(!kinds.iter().any(|g| s.from.starts_with(g)), "seed {seed}: {} {} {:x} became {}", s.map, s.from, s.hash, s.to);
+            }
+        }
+        assert!(total > 0);
+        eprintln!("{babas} Deku Babas placed, {total} swaps over 20 seeds, none of {kinds:?}");
+    }
+    #[test]
+    fn the_staged_forest_temple_keeps_every_deku_baba() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut was: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for f in files(&rf).unwrap() {
+            if !f.contains("ForestTemple") {
+                continue;
+            }
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                let hs: Vec<u64> = l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).filter_map(hash_of).collect();
+                was.insert(f, hs);
+            }
+        }
+        let placed: usize = was.values().map(|v| v.len()).sum();
+        assert!(placed >= 2, "{placed}");
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, extra: 100, ..crate::difficulty::Opts::default() };
+        let (mut read, mut left): (usize, usize) = (0, 0);
+        for i in 0..20 {
+            let seed: String = format!("logic-{i}");
+            let mut notes: Vec<String> = Vec::new();
+            let on: &crate::difficulty::Opts = if i < 15 { &alone } else { &more };
+            let outs: Vec<Out> = crate::difficulty::stage_noted(&mut rf, on, &none, &seed, &mut notes).unwrap();
+            assert!(!outs.is_empty());
+            for (f, hs) in &was {
+                let Some(o) = outs.iter().find(|o| &o.path == f) else {
+                    left += hs.len();
+                    continue;
+                };
+                let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let l: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
+                for h in hs {
+                    let a: &Node = l.iter().find(|a| hash_of(a) == Some(*h)).unwrap();
+                    assert!(gyaml(a).starts_with(SOURCES[0]), "seed {seed}: {f} {h:x} is now a {}", gyaml(a));
+                    read += 1;
+                }
+            }
+        }
+        eprintln!("{placed} Deku Babas placed in the Forest Temple; over 20 seeds (15 with the randomizer alone, 5 with More enemies 2x as well) {read} were read back as Deku Babas from a staged map file and {left} were in a file the mod leaves as the game's");
+        assert_eq!(read + left, placed * 20);
+        assert!(read >= placed, "{read}");
+    }
+
+    #[test]
+    fn the_same_ground_option_writes_what_it_wrote_before_on_twenty_seeds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut got: BTreeMap<String, String> = BTreeMap::new();
+        for i in 0..20 {
+            let seed: String = format!("pin-{i}");
+            let all: Vec<(Out, Vec<Swap>)> = made(&mut rf, &none, &seed).unwrap();
+            let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+            for (o, _) in &all {
+                for b in o.path.as_bytes().iter().chain(o.z.iter()) {
+                    h ^= *b as u64;
+                    h = h.wrapping_mul(0x0000_0100_0000_01B3);
+                }
+            }
+            got.insert(seed, format!("{} {} {h:016x}", all.len(), all.iter().map(|x| x.1.len()).sum::<usize>()));
+        }
+        crate::slice::pins::verify("enemy_randomizer_same_ground", &got);
     }
 }

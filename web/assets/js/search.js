@@ -18,6 +18,7 @@ const ALIASES = {
   faster_blocks: "push pull slide block puzzle",
   owl_warps: "owl kaepora fly ride warp travel kakariko kokiri lake hylia death mountain",
   kaepora_hint: "owl kaepora gaebora next item progression",
+  enemy_randomizer: "enemy rando shuffle swap mixed kinds",
 };
 
 function hay(label, tip, choices, extra) {
