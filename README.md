@@ -63,6 +63,11 @@ ootrr help                        # every command-line tool
 
 Read `CONTRIBUTING.md` before you change settings. Releases are built by `.github/workflows/release.yml` when a version tag is pushed, and the web builds by `.github/workflows/pages.yml`.
 
+## Map viewer for developers
+
+`cargo run --release -p ootrr-map -- <your game folder>` opens a map of the game in the browser: collision, actors, the checks and what each one needs. It only reads, and is not part of the packages. See `difficulty-mod/docs/map-viewer.md`.
+
+
 ## License
 
 GNU General Public License, version 3 or later (`LICENSE`). Releases up to 0.4.0 were under the MIT License (`LICENSE-MIT`). Credits for the ported OoT Randomizer logic and the fonts are in `NOTICE`.

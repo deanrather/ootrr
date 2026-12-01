@@ -1,0 +1,142 @@
+pub struct Cmd {
+    pub name: &'static str,
+    pub words: (usize, usize),
+    pub shape: &'static str,
+    pub what: &'static str,
+    pub opts: &'static [&'static str],
+}
+
+const ANY: usize = 99;
+const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
+
+pub const CMDS: [Cmd; 15] = [
+    Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
+    Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
+    Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
+    Cmd { name: "near", words: (1, ANY), shape: "<target>", what: "where Link stands to use one thing, and where he looks", opts: &["--map", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"] },
+    Cmd {
+        name: "place",
+        words: (1, 1),
+        shape: "<map>",
+        what: "random places on the ground where Link, or an enemy named with --for, fits",
+        opts: &["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--count", "--seed", "--near", "--within", "--apart"],
+    },
+    Cmd {
+        name: "wall",
+        words: (1, 1),
+        shape: "<map>",
+        what: "random places on a wall for a Skulltula, and where Link stands to see each",
+        opts: &["--for", "--radius", "--low", "--high", "--moving", "--any-floor", "--count", "--seed", "--near", "--within", "--apart"],
+    },
+    Cmd {
+        name: "tour",
+        words: (2, ANY),
+        shape: "<map> <target>",
+        what: "a stop for Link at every actor the target names, in a short order",
+        opts: &["--from", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"],
+    },
+    Cmd { name: "spot", words: (4, 4), shape: "<map> <x> <y> <z>", what: "whether Link, or an enemy, fits at a place you give, and why not", opts: &BODY },
+    Cmd { name: "floor", words: (4, 4), shape: "<map> <x> <y> <z>", what: "every floor and ceiling above and below a place", opts: &["--reach"] },
+    Cmd { name: "judge", words: (1, ANY), shape: "<map> [target]", what: "the rules run on every actor's own place: what they refuse and why", opts: &BODY },
+    Cmd {
+        name: "audit",
+        words: (0, 1),
+        shape: "<map> | --all",
+        what: "one row per check and actor: floor, floor above, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot. --all also lists the checks no actor is known for",
+        opts: &["--all", "--seed-file"],
+    },
+    Cmd {
+        name: "show",
+        words: (1, ANY),
+        shape: "<check>",
+        what: "one check: its audit rows, its page link, and where to warp Link to see it. --cut draws the collision round it",
+        opts: &["--map", "--cut"],
+    },
+    Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
+    Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
+    Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
+];
+
+pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
+
+const OPTS: [(&str, &str); 27] = [
+    ("--all", "every map, in one answer"),
+    ("--cut", "<file.svg>: write the collision round the check as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
+    ("--seed-file", "<file>: a .ootrr seed; each row gets the item it places there (a race seed places none)"),
+    ("--open", "doors, boulders and whatever else moves or is switched are left out"),
+    ("--game", "<folder or package>: the game; without it the folder that OOTRR_ROMFS names"),
+    ("--update", "<folder or package>: the game's update"),
+    ("--mod", "<folder>: a built mod, whose actors replace the game's; may be given again"),
+    ("--text", "lines to read instead of JSON"),
+    ("--count", "<number>: how many to print"),
+    ("--map", "<map>: the map to look on"),
+    ("--any-side", "any side of the thing, not only its front"),
+    ("--for", "<enemy>: the size of that enemy instead of Link's"),
+    ("--radius", "<units>: room needed on every side (0.3 to 50)"),
+    ("--height", "<units>: room needed overhead (1 to 50)"),
+    ("--slope", "<degrees>: the steepest ground"),
+    ("--moving", "ground and walls that move or are switched can be stood on and hung on"),
+    ("--any-floor", "floors off the walk mesh, or that nothing of the map stands on, count too"),
+    ("--blind", "a place from which something is between Link and the thing counts too"),
+    ("--seed", "<text>: the same seed gives the same places"),
+    ("--near", "<x,y,z>, or a thing on the map: only places round it"),
+    ("--within", "<units>: how far from --near (20)"),
+    ("--apart", "<units>: how far the places are from each other"),
+    ("--low", "<units>: lowest on the wall, from the floor (2)"),
+    ("--high", "<units>: highest on the wall, from the floor (6)"),
+    ("--from", "<x,y,z>: where the tour starts"),
+    ("--reach", "<units>: how far above and below (5)"),
+    ("--limit", "<number>: at most this many maps"),
+];
+
+const TAIL: &str = "\
+The answer is one line of JSON on stdout. Nothing is moved or served, and the
+only file any command writes is the drawing of show --cut.
+yaw is in degrees: 0 looks along +z, 90 along +x, 180 along -z, -90 along -x.
+Places are computed from the game's files, walked by nobody. Water, and whether
+a way leads there, aren't checked. A refusal names the actor or wall in the way.
+Exit code: 0 answered, 1 nothing fits or is found (the reasons are in the JSON),
+2 not understood or more than one thing it could be (the choices are in the JSON),
+3 audit and show only: answered, but something of the files could not be read.
+";
+
+pub fn cmd(name: &str) -> Option<&'static Cmd> {
+    CMDS.iter().find(|c| c.name == name)
+}
+
+fn opt(name: &str) -> String {
+    let what: &str = OPTS.iter().find(|o| o.0 == name).map(|o| o.1).unwrap_or("");
+    let gap: &str = if what.starts_with('<') { " " } else { ": " };
+    format!("  {name}{gap}{what}\n")
+}
+
+pub fn all() -> String {
+    let mut out: String = String::from("ootrr-map <command>: places on the game's maps, from its files\n\n");
+    for c in &CMDS {
+        out += &format!("  {:<38}{}\n", format!("{} {}", c.name, c.shape), c.what);
+    }
+    out += "\nEvery command takes:\n";
+    out += &ALWAYS.map(opt).concat();
+    out + "ootrr-map help <command> has a command's own options.\n\n" + TAIL
+}
+
+pub fn one(c: &Cmd) -> String {
+    let own: String = c.opts.iter().copied().map(opt).collect::<Vec<String>>().concat();
+    format!("ootrr-map {} {}\n{}\n\n{own}{}\n{TAIL}", c.name, c.shape, c.what, ALWAYS.map(opt).concat())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_option_of_every_command_is_told() {
+        for c in &CMDS {
+            for o in c.opts.iter().chain(&ALWAYS) {
+                assert!(OPTS.iter().any(|x| x.0 == *o && !x.1.is_empty()), "{} {o}", c.name);
+                assert!(one(c).contains(&opt(o)));
+            }
+            assert!(all().contains(c.what));
+        }
+    }
+}

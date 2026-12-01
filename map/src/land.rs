@@ -1,0 +1,233 @@
+use std::collections::BTreeSet as BS;
+
+use ootrr_core::difficulty::ground::{self, Ground as Nav, Mesh};
+use ootrr_core::error::{Error, Res};
+
+use crate::body::Ground;
+use crate::library::{Library, Open};
+use crate::maps::{Cell, Grid, TILE};
+use crate::mat::V3;
+use crate::shape::FAR;
+use crate::solid::Solid;
+
+pub struct Land {
+    pub open: Open,
+    pub solid: Solid,
+    pub nav: Option<Nav>,
+    pub notes: Vec<String>,
+    pub guess: bool,
+    have: BS<Option<Cell>>,
+}
+
+fn meets(g: &Grid, c: Cell, x: f64, z: f64, reach: f64) -> bool {
+    let o: V3 = g.origin(c);
+    x >= o[0] - reach && x <= o[0] + TILE + reach && z >= o[2] - reach && z <= o[2] + TILE + reach
+}
+
+fn area(g: Option<&Grid>, c: Option<Cell>) -> Option<[f64; 4]> {
+    let o: V3 = g?.origin(c?);
+    Some([o[0], o[2], o[0] + TILE, o[2] + TILE])
+}
+
+fn sound(g: Ground) -> Res<Ground> {
+    if g.tris.iter().flatten().flatten().any(|v| !v.is_finite() || v.abs() >= FAR) {
+        return Err(Error::Format("a vertex of it is no number or too far out to be one"));
+    }
+    Ok(g)
+}
+
+fn nav(lib: &mut Library, map: &str) -> Res<Option<Nav>> {
+    let one: String = format!("{}/{map}{}", ground::NAV_DIR, ground::NAV_EXT);
+    let mut meshes: Vec<Mesh> = Vec::new();
+    if let Some(b) = lib.fs.read_opt(&one)? {
+        meshes.push(ground::parse(&lib.fs.unpack(&b)?, [0.0; 3])?);
+    } else if lib.fs.has_dir(&format!("{}/{map}", ground::STITCHED_DIR))? {
+        for f in lib.fs.list(&format!("{}/{map}", ground::STITCHED_DIR))? {
+            if let Some(shift) = ground::tile_shift(&f) {
+                let m: Mesh = ground::parse(&lib.fs.read_zs(&f)?, shift)?;
+                if !ground::filler(&m) {
+                    meshes.push(m);
+                }
+            }
+        }
+    }
+    Ok(if meshes.is_empty() { None } else { Some(Nav::build(&meshes)) })
+}
+
+impl Land {
+    pub fn of(lib: &mut Library, map: &str) -> Res<Land> {
+        let open: Open = lib.map(map)?;
+        let mut notes: Vec<String> = Vec::new();
+        let mut got: Res<Option<Nav>> = nav(lib, map);
+        if matches!(got, Ok(None)) && open.def.body != map {
+            got = nav(lib, &open.def.body.clone());
+        }
+        let nav: Option<Nav> = got.unwrap_or_else(|e| {
+            notes.push(format!("the walk mesh can't be read: {e}"));
+            None
+        });
+        if nav.is_none() {
+            notes.push("no walk mesh of this map was read: no place was checked against one".to_string());
+        }
+        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, have: BS::new() })
+    }
+
+    fn take(&mut self, lib: &mut Library, c: Option<Cell>) {
+        if !self.have.insert(c) {
+            return;
+        }
+        let id: String = self.open.def.id(c);
+        match self.open.ground(c, &mut lib.fs, &mut lib.actors, self.guess).and_then(sound) {
+            Ok(g) => self.add(&id, &g),
+            Err(e) => {
+                self.solid.lost.push(area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c));
+                self.notes.push(format!("the collision of {id} can't be read, so nothing of it was checked: {e}"));
+            }
+        }
+    }
+
+    fn add(&mut self, id: &str, g: &Ground) {
+        self.solid.add(g);
+        if !g.undecoded.is_empty() {
+            self.notes.push(format!("{id}: {} parts of its collision were not read, the first: {}", g.undecoded.len(), g.undecoded[0]));
+        }
+    }
+
+    pub fn all(&mut self, lib: &mut Library) {
+        for c in self.open.def.cells() {
+            self.take(lib, c);
+        }
+    }
+
+    pub fn near(&mut self, lib: &mut Library, x: f64, z: f64) {
+        for c in self.open.def.cells() {
+            let wanted: bool = match (&self.open.grid, c) {
+                (Ok(Some(g)), Some(t)) => meets(g, t, x, z, TILE),
+                _ => true,
+            };
+            if wanted {
+                self.take(lib, c);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::actors::Actors;
+    use std::path::PathBuf as PB;
+
+    #[test]
+    fn a_tile_and_the_ones_beside_it_are_needed() {
+        let g: Grid = Grid { lo: [-250.0, 0.0], at: [0.0; 3] };
+        assert!(meets(&g, (0, 0), -1.0, 5.0, 0.0));
+        assert!(!meets(&g, (1, 0), -1.0, 5.0, 0.0));
+        assert!(meets(&g, (1, 0), -1.0, 5.0, TILE));
+        assert!(!meets(&g, (2, 0), -1.0, 5.0, TILE));
+        assert!(!meets(&g, (0, 2), -1.0, 5.0, TILE));
+    }
+
+    #[test]
+    fn a_tile_with_a_vertex_that_is_no_number_or_too_far_is_not_read() {
+        for (v, ok) in [(5.0f32, true), (-99_999.0, true), (1e5, false), (-1e30, false), (f32::NAN, false), (f32::INFINITY, false)] {
+            for k in 0..3 {
+                let mut g: Ground = Ground { tris: vec![[[0.0; 3]; 3]], flags: vec![1], ..Ground::default() };
+                g.tris[0][1][k] = v;
+                assert_eq!(sound(g).is_ok(), ok, "{v}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_lost_tile_is_its_own_square_and_a_lost_map_everywhere() {
+        let g: Grid = Grid { lo: [-250.0, 0.0], at: [0.0; 3] };
+        let [x, z, x1, z1]: [f64; 4] = area(Some(&g), Some((1, 2))).unwrap();
+        assert_eq!([x, z], [g.origin((1, 2))[0], g.origin((1, 2))[2]]);
+        assert_eq!([x1 - x, z1 - z], [TILE; 2]);
+        assert!(area(Some(&g), None).is_none() && area(None, Some((1, 2))).is_none());
+    }
+
+    #[test]
+    fn a_map_whose_collision_is_not_read_has_no_ground_and_a_gap() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        for m in ["DarkLinkStage", "FireTemple", "FlareDancerStage", "GerudoThiefStage", "LizalfosStage", "MorphaStage", "VolvagiaStage", "WaterTemple"] {
+            let mut l: Land = Land::of(&mut lib, m).unwrap();
+            l.near(&mut lib, 0.0, 0.0);
+            println!("{m}: {} triangles, {:?}", l.solid.len(), l.solid.gap(0.0, 0.0, 0.0));
+            assert_eq!(l.solid.len() == 0, l.solid.gap(0.0, 0.0, 0.0) == Some("the collision of this map can't be read"), "{m}");
+        }
+    }
+
+    #[test]
+    fn the_origin_guess_of_a_gridless_map_is_for_audit_only() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let open: Open = lib.map("FireTemple").unwrap();
+        assert!(matches!(open.grid, Ok(None)));
+        assert!(open.tile(None, &mut lib.fs, &mut lib.actors).is_err());
+        assert!(open.ground(None, &mut lib.fs, &mut lib.actors, false).is_err());
+        assert!(open.ground(None, &mut lib.fs, &mut lib.actors, true).is_ok());
+        let mut plain: Land = Land::of(&mut lib, "FireTemple").unwrap();
+        plain.all(&mut lib);
+        assert_eq!(plain.solid.len(), 0);
+        assert!(plain.solid.gap(0.0, 0.0, 0.0).is_some());
+        let mut guessing: Land = Land::of(&mut lib, "FireTemple").unwrap();
+        guessing.guess = true;
+        guessing.all(&mut lib);
+        assert!(guessing.solid.len() > 0);
+        let o: crate::opts::Opts = crate::opts::Opts::parse(&["place".to_string(), "FireTemple".to_string()]).unwrap();
+        let mut s: crate::cli::Shelf = crate::cli::Shelf::open(&o).ok().unwrap();
+        let said: crate::cli::Ask<crate::cli::Said> = crate::spots::place(&mut s, &o);
+        let found: bool = said.ok().is_some_and(|x| x.json.get("places").and_then(|p| p.as_arr()).is_some_and(|p| !p.is_empty()));
+        assert!(!found);
+    }
+
+    #[test]
+    fn a_map_with_a_grid_has_the_same_tile_bytes_with_or_without_the_guess() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let open: Open = lib.map("KokiriForest_Child").unwrap();
+        assert!(matches!(open.grid, Ok(Some(_))));
+        let cell: Option<Cell> = open.def.cells()[0];
+        let plain: Vec<u8> = open.tile(cell, &mut lib.fs, &mut lib.actors).unwrap();
+        let guess: Vec<u8> = crate::tile::pack(&open.ground(cell, &mut lib.fs, &mut lib.actors, true).unwrap());
+        assert!(!plain.is_empty());
+        assert_eq!(plain, guess);
+    }
+
+    #[test]
+    fn a_walk_mesh_folder_that_can_t_be_listed_is_an_error_and_none_at_all_is_no_mesh() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-land-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(ground::STITCHED_DIR).join("Empty")).unwrap();
+        let mut lib: Library = Library { fs: crate::files::tests::folder(&d), defs: Vec::new(), mods: Vec::new(), actors: Actors::default() };
+        let why: String = nav(&mut lib, "Empty").err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(why.ends_with(&format!("the game has no {}/Empty", ground::STITCHED_DIR)), "{why}");
+        assert!(nav(&mut lib, "NoSuchMap").unwrap().is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_game_s_fields_and_rooms_have_walk_meshes() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        for m in ["HyruleField_Child", "HyruleField_Adult_WithLakeHyliaDrained", "ForestTemple"] {
+            assert!(nav(&mut lib, m).unwrap().is_some_and(|n| n.faces.len() > 100), "{m}");
+        }
+        assert!(nav(&mut lib, "NoSuchMap").unwrap().is_none());
+    }
+}
