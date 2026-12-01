@@ -1,0 +1,49 @@
+name: early access
+
+# Adds a build to the early access previews, or removes some. This file only holds the
+# form: GitHub shows a Run workflow button for files on the default branch alone. The
+# work is on the early-access-preview branch. The list: <site>/early-access/
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        options:
+          - add
+          - remove
+        default: add
+      build:
+        description: "add: a branch or full commit. remove: <branch>/<commit>, a branch, or a preview's link (several: separate with spaces)"
+        type: string
+        required: true
+      replace:
+        description: "add only: build again what is already published"
+        type: boolean
+        default: false
+
+run-name: "early access: ${{ inputs.action }} ${{ inputs.build }}"
+
+permissions:
+  contents: read
+
+jobs:
+  add:
+    if: inputs.action == 'add'
+    permissions:
+      contents: write
+    uses: deanrather/ootrr/.github/workflows/preview.yml@early-access-preview
+    with:
+      ref: ${{ inputs.build }}
+      replace: ${{ inputs.replace }}
+      tool_ref: early-access-preview
+
+  remove:
+    if: inputs.action == 'remove'
+    permissions:
+      contents: write
+    uses: deanrather/ootrr/.github/workflows/unpublish.yml@early-access-preview
+    with:
+      builds: ${{ inputs.build }}
+      tool_ref: early-access-preview
