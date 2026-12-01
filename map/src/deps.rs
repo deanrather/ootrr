@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 use std::collections::BTreeSet as BS;
 
 use ootrr_core::error::{Error, Res};
+use ootrr_core::json::Json;
 use ootrr_core::logic_items::ItemId;
 use ootrr_core::rule_ast::{Ast, Bop, Cmp};
 use ootrr_core::rules::{DAMPE, DAY, Node as Rn, Rule};
@@ -308,6 +309,22 @@ pub fn expand(p: &Prep, words: &Words, c: &Chosen, node_ref: &str) -> Res<Node> 
         _ => return Err(Error::Msg(format!("not a node kind: {kind}"))),
     };
     Ok(Node { r: node_ref.to_string(), kind, label, also, note, need })
+}
+
+fn need_json(n: &Need) -> Json {
+    let list = |v: &[Need]| Json::Arr(v.iter().map(need_json).collect());
+    match n {
+        Need::All(v) => Json::obj().with("t", "all".into()).with("items", list(v)),
+        Need::One(v) => Json::obj().with("t", "one".into()).with("items", list(v)),
+        Need::Of(k, v) => Json::obj().with("t", "of".into()).with("k", Json::Int(i64::from(*k))).with("items", list(v)),
+        Need::Via(l, b) => Json::obj().with("t", "via".into()).with("label", l.as_str().into()).with("need", need_json(b)),
+        Need::Said(t) => Json::obj().with("t", "said".into()).with("text", t.as_str().into()),
+        Need::Go(l) => Json::obj().with("t", "go".into()).with("r", l.r.as_str().into()).with("kind", l.kind.into()).with("label", l.label.as_str().into()).with("also", l.also.as_str().into()).with("above", l.above.into()),
+    }
+}
+
+pub fn json(n: &Node) -> Json {
+    Json::obj().with("r", n.r.as_str().into()).with("kind", n.kind.into()).with("label", n.label.as_str().into()).with("also", n.also.as_str().into()).with("note", n.note.as_str().into()).with("need", need_json(&n.need))
 }
 
 #[cfg(test)]

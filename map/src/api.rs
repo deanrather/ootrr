@@ -15,6 +15,7 @@ use crate::mods;
 use crate::names::Names;
 use crate::page;
 use crate::seeds;
+use crate::words::Words;
 
 pub const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 const MAX_TILES: usize = 64;
@@ -34,6 +35,7 @@ struct Shown {
 pub struct Api {
     names: OnceLock<Names>,
     data: OnceLock<Data>,
+    words: OnceLock<Words>,
     shown: Mutex<Option<Shown>>,
     live: OnceLock<Mutex<Live>>,
     why: Mutex<String>,
@@ -77,7 +79,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look }
     }
 
     fn names(&self) -> Res<&Names> {
@@ -86,6 +88,10 @@ impl Api {
 
     fn data(&self) -> Res<&Data> {
         once(&self.data, Data::load)
+    }
+
+    fn words(&self) -> Res<&Words> {
+        once(&self.words, crate::need::words)
     }
 
     fn live(&self) -> Res<MutexGuard<'_, Live>> {
@@ -194,6 +200,10 @@ impl Api {
                 let (items, found): (Vec<String>, Vec<String>) = (texts(&j, "items"), texts(&j, "found"));
                 Answer::json(&seeds::chosen(&j)?.reach(self.data()?, &refs(&items), &refs(&found))?)
             }
+            "/api/deps" => {
+                let node: &str = body::text(&j, "ref")?;
+                Answer::json(&seeds::chosen(&j)?.deps(self.data()?, self.words()?, node)?)
+            }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
     }
@@ -255,6 +265,54 @@ mod tests {
         for (desktop, look, want) in [(true, true, true), (true, false, false), (false, true, false), (false, false, false)] {
             assert_eq!(Api::new(desktop, look).info().get("live"), Some(&Json::Bool(want)), "{desktop} {look}");
         }
+    }
+
+    fn deps(a: &Api, node: &str, race: bool) -> (u16, Json) {
+        let s: String = ootrr_core::settings::Settings::default().encode().unwrap();
+        let b: String = format!("{{\"ref\":\"{node}\",\"settings_string\":\"{s}\",\"race\":{race}}}");
+        let out: Answer = a.answer(&rq("POST", "/api/deps", &[("content-type", "application/json")], &b));
+        let j: Json = body::json(&rq("POST", "/", &[("content-type", "application/json")], &String::from_utf8(out.body).unwrap())).unwrap();
+        (out.status, j)
+    }
+
+    fn labels(j: &Json, out: &mut Vec<String>) {
+        if let Some(l) = j.get("label").and_then(Json::as_str).filter(|_| j.get("t").and_then(Json::as_str) == Some("go")) {
+            out.push(l.to_string());
+        }
+        for k in ["items"] {
+            for x in j.get(k).and_then(Json::as_arr).unwrap_or(&[]) {
+                labels(x, out);
+            }
+        }
+        if let Some(n) = j.get("need") {
+            labels(n, out);
+        }
+    }
+
+    #[test]
+    fn the_deps_endpoint_answers_a_check_a_bad_ref_a_race_and_the_two_longshot_holders() {
+        let a: Api = Api::new(false, false);
+        let (st, j): (u16, Json) = deps(&a, "check:ZD Shop Left Side Bottom Right", false);
+        assert_eq!(st, 200);
+        for k in ["r", "kind", "label", "also", "note", "need"] {
+            assert!(j.get(k).is_some(), "{k}");
+        }
+        assert_eq!(j.get("kind").and_then(Json::as_str), Some("check"));
+        assert_eq!(j.get("need").and_then(|n| n.get("t")).and_then(Json::as_str), Some("go"));
+        let (st, j): (u16, Json) = deps(&a, "check:No Such Check", false);
+        assert_eq!(st, 422);
+        assert!(j.get("error").and_then(Json::as_str).is_some_and(|e| e.contains("No Such Check")), "{j:?}");
+        let (st, j): (u16, Json) = deps(&a, "check:ZD Shop Left Side Bottom Right", true);
+        assert_eq!(st, 422);
+        assert_eq!(j.get("error").and_then(Json::as_str), Some(crate::deps::RACE));
+        let (st, j): (u16, Json) = deps(&a, "item:Progressive Hookshot#2", false);
+        assert_eq!(st, 200);
+        assert_eq!(j.get("need").and_then(|n| n.get("t")).and_then(Json::as_str), Some("of"));
+        let mut l: Vec<String> = Vec::new();
+        labels(&j, &mut l);
+        assert_eq!(l, ["Graveyard Dampe Race Hookshot Chest", "Water Temple Longshot Chest"]);
+        let none: Answer = a.answer(&rq("POST", "/api/deps", &[("content-type", "application/json")], "{}"));
+        assert_eq!(none.status, 400);
     }
 
     #[test]

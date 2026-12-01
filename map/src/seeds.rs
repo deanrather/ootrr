@@ -171,6 +171,14 @@ impl Chosen {
             .with("warnings", Json::strs(self.warnings.iter().map(String::as_str))))
     }
 
+    pub fn deps(&self, d: &Data, w: &crate::words::Words, node_ref: &str) -> Res<Json> {
+        if self.race {
+            return Err(Error::Msg(crate::deps::RACE.to_string()));
+        }
+        let p: Prep = self.prep(d)?;
+        Ok(crate::deps::json(&crate::deps::expand(&p, w, self, node_ref)?))
+    }
+
     pub fn reach(&self, d: &Data, names: &[&str], found: &[&str]) -> Res<Json> {
         let p: Prep = self.prep(d)?;
         let mut place: Placement = Placement { item: p.base.item.clone() };
