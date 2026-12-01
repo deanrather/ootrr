@@ -41,6 +41,7 @@ mod tag;
 mod target;
 mod tile;
 mod told;
+mod tree;
 mod version_flag;
 mod versions;
 mod words;

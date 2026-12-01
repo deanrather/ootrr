@@ -541,19 +541,35 @@ function pickGround(x, y) {
   return best < 1e9 ? add(O, D, best) : null;
 }
 const two = p => p.map(v => v.toFixed(2)).join(", ");
+const BIG = 160;
+function rawBox(t) { return el("details", { className: "small" }, el("summary", { textContent: "logic text" }), el("code", { textContent: t })); }
+function nodeEl(n) {
+  if (n.loop) return el("div", { className: "leaf", textContent: `${n.n} (this word is part of its own meaning, so it is not opened again)` });
+  const body = [];
+  if (n.plain && n.plain !== n.n) body.push(n.plain.length > BIG
+    ? el("details", { className: "small" }, el("summary", { textContent: "what it means (long)" }), el("div", { className: "mean", textContent: n.plain }))
+    : el("div", { className: "mean", textContent: n.plain }));
+  body.push(...n.kids.map(nodeEl));
+  if (n.cut) body.push(el("div", { className: "leaf", textContent: "The words inside this one are not listed here." }));
+  if (n.raw) body.push(rawBox(n.raw));
+  if (!body.length) return el("div", { className: "leaf", textContent: n.n });
+  return el("details", { className: "node" }, el("summary", { textContent: n.n }), el("div", { className: "body" }, ...body));
+}
 function pathBox(p, i, n) {
   const line = (t, className = "") => el("div", { textContent: t, className });
   const box = el("div", { className: "path" });
   if (n > 1) box.append(line(`Path ${i + 1} of ${n}`, "soft"));
   box.append(line(`Area: ${p.area}${p.scene && p.scene !== p.area ? ", in " + p.scene : ""}`));
-  if (p.parts && p.parts.length) box.append(line(p.all ? "Needs all of:" : "Needs one of:"), el("ol", {}, ...p.parts.map(t => el("li", { textContent: t }))));
-  else box.append(line(p.plain === "nothing is needed" ? "Needs: nothing else" : p.plain ? `Needs: ${p.plain}` : "Needs: not explained, see the logic text"));
+  const tree = p.tree || [];
+  if (p.parts && p.parts.length) box.append(line(p.all ? "Needs all of:" : "Needs one of:"), el("ol", {}, ...p.parts.map((t, k) => el("li", {}, tree[k] ? nodeEl({ ...tree[k], n: t }) : el("span", { textContent: t })))));
+  else {
+    box.append(line(p.plain === "nothing is needed" ? "Needs: nothing else" : p.plain ? `Needs: ${p.plain}` : "Needs: not explained, see the logic text"));
+    if (tree[0] && tree[0].kids.length) box.append(...tree[0].kids.map(nodeEl));
+  }
   if (p.when) box.append(line(`${p.when}`, "when"));
   if (p.note) box.append(line(p.note, "when"));
   if (p.unexplained.length) box.append(line(`Not explained: ${p.unexplained.join(", ")}`, "odd"));
-  box.append(el("code", { textContent: `logic text: ${p.rule}` }));
-  if (p.defs.length) box.append(el("details", {}, el("summary", { textContent: `what its words mean (${p.defs.length})` }),
-    ...p.defs.map(d => line(`${d.n} means: ${d.plain || "not explained"}${d.raw ? ` (logic text: ${d.raw})` : ""}`))));
+  box.append(rawBox(p.rule));
   return box;
 }
 function needsOf(r) {

@@ -47,6 +47,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #needs code, #needs details { display: block; color: var(--soft); font-size: 11px; margin-top: 2px; }
 #needs summary { cursor: pointer; }
 #needs ol { margin: 2px 0; padding-left: 22px; }
+#needs details.node { font-size: 13px; color: inherit; margin-top: 1px; }
+#needs .node .body { margin: 2px 0 2px 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+#needs .mean, #needs .leaf { color: var(--soft); }
+#needs .leaf { margin: 1px 0 1px 14px; }
+#needs details.small, #needs details.small .mean { font-size: 11px; color: var(--soft); }
+#needs details.node details.small { margin-top: 2px; }
 #card dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; margin: 6px 0; }
 #card dt { color: var(--soft); } #card dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-line; }
 #absent { margin-top: 6px; } #absent summary { cursor: pointer; } #absent div { margin: 2px 0; overflow-wrap: anywhere; }

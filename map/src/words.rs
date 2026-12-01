@@ -4,6 +4,8 @@ use ootrr_core::json::Json;
 use ootrr_core::logic_val::Val;
 use ootrr_core::rule_ast::{Ast, Bop, Cmp, parse_rule};
 
+use crate::tree::{self, Node};
+
 const DEFS_MAX: usize = 14;
 
 pub struct Helper {
@@ -35,6 +37,7 @@ pub struct Said {
     pub parts: Vec<String>,
     pub defs: Vec<Def>,
     pub unexplained: Vec<String>,
+    pub tree: Vec<Node>,
 }
 
 struct Teller<'a> {
@@ -99,6 +102,11 @@ impl Words {
         }
     }
 
+    pub fn say_with(&self, a: &Ast, params: &[String]) -> String {
+        let mut t: Teller = Teller { w: self, defs: Vec::new(), unexplained: Vec::new(), seen: BS::new(), more: false, params, depth: 0 };
+        t.say(a, 0)
+    }
+
     pub fn explain(&self, text: &str) -> Said {
         let a: Ast = match parse_rule(text) {
             Ok(a) => a,
@@ -114,7 +122,7 @@ impl Words {
             }
             _ => (Vec::new(), t.say(&a, 0)),
         };
-        Said { plain, all: matches!(a, Ast::And(_)), parts, defs: t.defs, unexplained: t.unexplained }
+        Said { plain, all: matches!(a, Ast::And(_)), parts, defs: t.defs, unexplained: t.unexplained, tree: tree::build(self, &a) }
     }
 }
 
@@ -125,6 +133,7 @@ impl Said {
             .with("all", self.all.into())
             .with("parts", Json::strs(self.parts.iter().map(String::as_str)))
             .with("defs", Json::Arr(defs))
+            .with("tree", Json::Arr(self.tree.iter().map(Node::to_json).collect()))
             .with("unexplained", Json::strs(self.unexplained.iter().map(String::as_str)))
     }
 }
