@@ -20,14 +20,7 @@ const fn sec(label: &'static str, ids: &'static [&'static str]) -> Section {
     Section { label, ids }
 }
 
-pub enum Widget {
-    Check,
-    Pick(&'static [&'static str], usize),
-    Slider(i64, i64, i64),
-}
-
 pub enum Entry {
-    Stub(&'static str, Widget, &'static str),
     View(&'static View),
     Plain(&'static str),
     Hidden(&'static str),
@@ -63,56 +56,18 @@ const fn needs(label: &'static str, ours: &'static str, on: &'static str) -> Opt
     Opt { label, ours, live: true, needs: on }
 }
 
-const fn broken(label: &'static str, ours: &'static str) -> Opt {
-    Opt { label, ours, live: false, needs: "" }
-}
-
-const fn missing(label: &'static str) -> Opt {
-    Opt { label, ours: "", live: false, needs: "" }
-}
-
-const fn gray_check(label: &'static str, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Check, tip)
-}
-
-const fn gray_pick(label: &'static str, opts: &'static [&'static str], at: usize, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Pick(opts, at), tip)
-}
-
-const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Slider(min, max, at), tip)
-}
-
-
-
-const NO_LOGIC: View = View {
-    id: "logic_rules",
-    label: "No Logic",
-    tip: "Items are placed with no logic check. The seed may be impossible to beat.",
-    kind: Kind::Check,
-    opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
-};
-
-const STARTING_AGE: View = View {
-    id: "starting_age",
-    label: "Starting Age",
-    tip: "Start as child or adult. Adult starts with the Master Sword.\n\nSome settings force child.",
-    kind: Kind::Pick,
-    opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
-};
-
 const BIG_POE: View = View {
     id: "big_poe_one",
     label: "Big Poe Target Count",
-    tip: "How many Big Poes the Poe collector wants.",
+    tip: "How many Big Poes the Poe Collector demands before parting with his treasure.",
     kind: Kind::Steps(1, 5),
     opts: &[yes("1", "true"), yes("5", "false")],
 };
 
 const PLANT_BEANS: View = View {
     id: "plant_beans",
-    label: "Skip Planting Beans",
-    tip: "Every bean patch starts planted, so the adult bean platforms are there from the start. The Magic Bean is taken out of the item pool.",
+    label: "Pre-Planted Magic Beans",
+    tip: "Every soft soil patch across Hyrule already blooms with grown bean platforms for Adult Link. Magic Beans are removed from the item pool.",
     kind: Kind::Check,
     opts: &[yes("Off", "false"), yes("On", "true")],
 };
@@ -120,7 +75,7 @@ const PLANT_BEANS: View = View {
 const EPONA: View = View {
     id: "skip_epona_race",
     label: "Skip Epona Race",
-    tip: "Epona's Song is enough to call Epona. No race against Ingo.",
+    tip: "Playing Epona's Song is enough to summon your faithful steed — no need to race Ingo at Lon Lon Ranch.",
     kind: Kind::Check,
     opts: &[yes("Don't Skip", "false"), yes("Skip", "true")],
 };
@@ -132,21 +87,15 @@ const RAINBOW_BRIDGE: View = View {
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
-        broken("Always open", "open"),
-        broken("Stones", "stones"),
         yes("Medallions", "medallions"),
-        yes("Dungeon rewards", "dungeons"),
-        missing("Dungeons"),
-        broken("Tokens", "tokens"),
-        missing("Triforce Pieces"),
-        missing("Greg"),
+        yes("Dungeon Rewards", "dungeons"),
     ],
 };
 
 const GANON_BK: View = View {
     id: "shuffle_ganon_bosskey",
     label: "Ganon's Boss Key",
-    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions. Untested in game.\n\nLACS - Medallions - The same, counting only Medallions. Untested in game.\n\nSame Region - In Ganon's Castle or an area near it.",
+    tip: "Where the Boss Key to Ganon's Tower hides.\n\nVanilla - Its usual sanctuary.\n\nOwn Dungeon - Inside Ganon's Castle.\n\nStart With - Already in your pouch.\n\nAny Dungeon - Sealed inside any dungeon.\n\nOverworld - Hidden outside dungeons.\n\nAnywhere - Anywhere in Hyrule.\n\nLACS - Dungeon Rewards - Princess Zelda bestows it in the Light Arrows Cutscene once you hold enough Stones and Medallions.\n\nLACS - Medallions - Bestowed by Zelda once you hold enough Medallions.\n\nSame Region - Within Ganon's Castle or a neighboring land.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -157,12 +106,6 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
-        broken("Trigger-Stones", "stones"),
-        broken("Trigger-Medallions", "medallions"),
-        broken("Trigger-Rewards", "dungeons"),
-        missing("Trigger-Dungeons"),
-        broken("Trigger-Tokens", "tokens"),
-        missing("Trigger-Triforce Pieces"),
         yes("Same Region", "regional"),
     ],
 };
@@ -170,16 +113,15 @@ const GANON_BK: View = View {
 const FOREST: View = View {
     id: "open_forest",
     label: "Kokiri Forest",
-    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.",
+    tip: "Open - Mido stands aside and both the forest exit and Great Deku Tree are open.\n\nClosed - The forest opens through the tale.\n\nSkip Zelda Meeting requires Kokiri Forest to be Open.",
     kind: Kind::Pick,
-    // Skip Zelda Meeting needs the forest open (settings/list.rs), so the closed choice locks out.
     opts: &[yes("Open", "open"), needs("Closed", "closed", "!skip_child_zelda")],
 };
 
 const GV_BRIDGE: View = View {
     id: "gerudo_bridge_open",
     label: "Gerudo Valley Bridge",
-    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start. Untested in game.",
+    tip: "Vanilla - The valley bridge lies broken until the carpenters are freed.\n\nRepaired - The bridge stands whole from the very start.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "false"), yes("Repaired", "true")],
 };
@@ -187,7 +129,7 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.",
+    tip: "What opens the sacred Door of Time.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Gather all three Spiritual Stones.\n\nClosed - Song Only - Play the Song of Time at the altar.\n\nOpen - The door stands open from the dawn of your quest.",
     kind: Kind::Pick,
     opts: &[
         yes("Closed - Vanilla", "vanilla"),
@@ -200,15 +142,15 @@ const DOOR_OF_TIME: View = View {
 const ZORAS_FOUNTAIN: View = View {
     id: "zora_fountain",
     label: "Zora's Fountain",
-    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is taken out of the item pool.",
+    tip: "Closed - Present Ruto's Letter to King Zora as a child so he shifts aside.\n\nOpen - King Zora has already moved aside, granting passage to the Fountain.",
     kind: Kind::Pick,
-    opts: &[yes("Closed", "closed"), broken("Closed as child", "adult"), yes("Open", "open")],
+    opts: &[yes("Closed", "closed"), yes("Open", "open")],
 };
 
 const JABU: View = View {
     id: "jabu_open",
-    label: "Jabu-Jabu",
-    tip: "Closed - Jabu-Jabu needs a fish.\n\nOpen - Jabu-Jabu's mouth is already open.",
+    label: "Jabu-Jabu's Belly",
+    tip: "Closed - Offer Lord Jabu-Jabu a fish to enter.\n\nOpen - Lord Jabu-Jabu's jaws already yawn wide.",
     kind: Kind::Pick,
     opts: &[yes("Closed", "false"), yes("Open", "true")],
 };
@@ -216,7 +158,7 @@ const JABU: View = View {
 const CARPENTERS: View = View {
     id: "gerudo_fortress",
     label: "Fortress Carpenters",
-    tip: "How many carpenters you rescue in Gerudo Fortress.\n\nNormal - All four.\n\nFast - Just one. The last rescue gives the Membership Card check.\n\nOpen - None. You start with the Membership Card, and its check is at the first jail cell.\n\nGerudo Fortress Keyrings need Normal.",
+    tip: "How many carpenters await rescue in Gerudo Fortress.\n\nNormal - Rescue all four.\n\nFast - Rescue just one; freeing him yields the Membership Card check.\n\nOpen - Start with the Membership Card; its check waits at the first jail cell.",
     kind: Kind::Pick,
     opts: &[
         yes("Normal", "normal"),
@@ -225,18 +167,10 @@ const CARPENTERS: View = View {
     ],
 };
 
-const TRIALS: View = View {
-    id: "skip_ganon_trials",
-    label: "Ganon's Trials",
-    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.",
-    kind: Kind::Pick,
-    opts: &[yes("Skip", "true"), yes("Set Number", "false")],
-};
-
 const TRIAL_COUNT: View = View {
     id: "trials",
-    label: "Ganon's Trials Count",
-    tip: "How many of Ganon's six trials you need to clear.",
+    label: "Ganon's Trials",
+    tip: "How many of the six barriers in Ganon's Castle must be dispelled. Set to 0 to dispel the barrier from the start.",
     kind: Kind::Number(0, 6, true),
     opts: &[],
 };
@@ -244,27 +178,24 @@ const TRIAL_COUNT: View = View {
 const DUNGEON_ENTRANCES: View = View {
     id: "shuffle_entrances",
     label: "Shuffle Dungeon Entrances",
-    tip: "Shuffle the dungeon entrances, including Bottom of the Well, Ice Cavern and Gerudo Training Ground. Ganon's Castle has its own option. Some dungeons also open to both ages.",
+    tip: "Scramble the doorways of eleven dungeons, including Bottom of the Well, Ice Cavern, and Gerudo Training Ground. Stepping into a blue warp returns you to the doorway you entered.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "off"), yes("On", "dungeons"), missing("On + Ganon")],
+    opts: &[yes("Off", "off"), yes("On", "dungeons")],
 };
 
-const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
-
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
+const RAINBOW_BRIDGE_TIP: &str = "What conjures the Rainbow Bridge to Ganon's Castle.\n\nVanilla - Shadow Medallion, Spirit Medallion, and Light Arrows.\n\nMedallions - A chosen count of Sage Medallions.\n\nDungeon Rewards - A chosen count of Spiritual Stones and Medallions combined.";
 
 
 const MAPS: View = View {
     id: "shuffle_mapcompass",
-    label: "Maps/Compasses",
-    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
+    label: "Maps & Compasses",
+    tip: "Start With - Begin holding every Map and Compass.\n\nVanilla - Kept in their original chests.\n\nOwn Dungeon - Hidden within their own dungeon.\n\nAny Dungeon - Hidden in any dungeon across Hyrule.\n\nAnywhere - Scattered anywhere in the realm.\n\nSame Region - In their dungeon or a neighboring area.",
     kind: Kind::Pick,
     opts: &[
         yes("Start With", "startwith"),
         yes("Vanilla", "vanilla"),
         yes("Own Dungeon", "dungeon"),
         yes("Any Dungeon", "any_dungeon"),
-        broken("Overworld", "overworld"),
         yes("Anywhere", "keysanity"),
         yes("Same Region", "regional"),
     ],
@@ -273,14 +204,12 @@ const MAPS: View = View {
 const SMALL_KEYS: View = View {
     id: "shuffle_smallkeys",
     label: "Small Key Shuffle",
-    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nKeys found outside their own dungeon are coloured by dungeon.",
+    tip: "Vanilla - Kept in their usual chests.\n\nOwn Dungeon - Shuffled within their own dungeon.\n\nAny Dungeon - Found inside any dungeon.\n\nAnywhere - Scattered anywhere in Hyrule.\n\nRoaming keys are tinted by the temple they unlock.",
     kind: Kind::Pick,
     opts: &[
-        missing("Start With"),
         yes("Vanilla", "vanilla"),
         yes("Own Dungeon", "dungeon"),
         yes("Any Dungeon", "any_dungeon"),
-        broken("Overworld", "overworld"),
         yes("Anywhere", "keysanity"),
     ],
 };
@@ -288,7 +217,7 @@ const SMALL_KEYS: View = View {
 const BOSS_KEYS: View = View {
     id: "shuffle_bosskeys",
     label: "Boss Key Shuffle",
-    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
+    tip: "Start With - Begin holding every Boss Key.\n\nVanilla - Kept in their original chests.\n\nOwn Dungeon - Shuffled within their own dungeon.\n\nAny Dungeon - Found inside any dungeon.\n\nOverworld - Hidden outside dungeons.\n\nAnywhere - Scattered anywhere in Hyrule.\n\nSame Region - In their dungeon or a nearby land.",
     kind: Kind::Pick,
     opts: &[
         yes("Start With", "remove"),
@@ -304,17 +233,9 @@ const BOSS_KEYS: View = View {
 const DUNGEON_REWARDS: View = View {
     id: "shuffle_dungeon_rewards",
     label: "Dungeon Rewards",
-    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.",
+    tip: "Where the three Spiritual Stones and six Medallions rest.\n\nVanilla - Each boss and Rauru grant their usual relic.\n\nEnd of Dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Scattered across all of Hyrule; bosses and Rauru hold any treasure.",
     kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
-};
-
-const GERUDO_KEYS: View = View {
-    id: "shuffle_hideoutkeys",
-    label: "Gerudo Fortress Keys",
-    tip: "Vanilla - Their usual spots.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
-    kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), broken("Any Dungeon", "any_dungeon"), broken("Overworld", "overworld"), broken("Anywhere", "keysanity")],
+    opts: &[yes("Vanilla", "vanilla"), yes("End of Dungeons", "dungeons"), yes("Anywhere", "anywhere")],
 };
 
 pub struct PortSection {
@@ -338,32 +259,23 @@ pub const PORT: &[PortPage] = &[];
 
 pub const MOVED: &[(&str, &[PortSection])] = &[
     ("win", &[LOGIC, WIN_CONDITION]),
-    ("world", &[AREA_ACCESS, port("Entrances", &[Entry::View(&DUNGEON_ENTRANCES)])]),
+    ("world", &[CHILD_GATES, REGION_ACCESS]),
     ("locations", LOCATIONS_TAB),
     ("dungeon", DUNGEONS_TAB),
-    ("experimental", EXPERIMENTAL_TAB),
 ];
 
 /// A warning shown at the top of a page, above its settings.
-pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty", UNSTABLE)];
+pub const WARNINGS: &[(&str, &str)] = &[("difficulty", UNSTABLE)];
 
-pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
+pub const UNSTABLE: &str = "Tread carefully, Hero — these untamed relics may weave an unbeatable fate or curious anomalies across Hyrule.";
 
-pub const HIDDEN: &[&str] = &[];
+pub const HIDDEN: &[&str] = &["navi_return", "enemy_sizes", "enemy_sizes_health"];
 
 const LOGIC: PortSection = port(
-                "Logic",
+                "Logic Rules",
                 &[
-                    Entry::View(&NO_LOGIC),
-                    Entry::View(&STARTING_AGE),
-                    gray_check(
-                        "Blue Fire Arrows",
-                        "Ice Arrows melt red ice like Blue Fire. The logic may expect it.",
-                    ),
-                    gray_check(
-                        "Sunlight Arrows",
-                        "Light Arrows can light sun switches in place of the Mirror Shield. The logic may expect it.",
-                    ),
+                    Entry::Hidden("logic_rules"),
+                    Entry::Hidden("starting_age"),
                     Entry::Plain(crate::full_wallet::SETTING),
                     Entry::View(&PLANT_BEANS),
                     Entry::View(&EPONA),
@@ -375,24 +287,19 @@ const LOGIC: PortSection = port(
             );
 
 const WIN_CONDITION: PortSection = port(
-                "Goal",
+                "Ganon's Castle & Goal",
                 &[
-                    gray_slider(
-                        "Triforce Hunt Total Pieces",
-                        0,
-                        100,
-                        0,
-                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
-                    ),
                     Entry::Hidden("triforce_hunt"),
                     Entry::Hidden("triforce_count_per_world"),
                     Entry::Hidden("triforce_goal_per_world"),
-                    gray_pick(
-                        "Triforce Hunt Pieces Location",
-                        &["Any Dungeon", "Overworld", "Anywhere"],
-                        2,
-                        "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
-                    ),
+                    Entry::View(&RAINBOW_BRIDGE),
+                    Entry::Plain("bridge_rewards"),
+                    Entry::Plain("bridge_medallions"),
+                    Entry::Hidden("bridge_stones"),
+                    Entry::Hidden("bridge_tokens"),
+                    Entry::Hidden("bridge_hearts"),
+                    Entry::Hidden("skip_ganon_trials"),
+                    Entry::View(&TRIAL_COUNT),
                     Entry::View(&GANON_BK),
                     Entry::Plain("lacs_rewards"),
                     Entry::Plain("lacs_medallions"),
@@ -401,29 +308,11 @@ const WIN_CONDITION: PortSection = port(
                     Entry::Hidden("ganon_bosskey_rewards"),
                     Entry::Hidden("ganon_bosskey_tokens"),
                     Entry::Hidden("ganon_bosskey_hearts"),
-                    gray_pick(
-                        "GBK Reward Options",
-                        &["Standard Reward", "Greg as Reward", "Greg as Wildcard"],
-                        0,
-                        "Standard Reward - Greg doesn't count.\n\nGreg as Reward - Greg counts as one more reward, and the logic may expect him.\n\nGreg as Wildcard - Greg counts, but the logic never expects him.",
-                    ),
-                    gray_pick(
-                        "Ganon's Soul",
-                        &["Start With", "Any Dungeon", "Overworld", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        "Where Ganon's Soul is. Ganon won't appear until you have it.",
-                    ),
-                    gray_pick(
-                        "Win Condition",
-                        &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        WIN_CONDITION_TIP,
-                    ),
                 ],
             );
 
-const AREA_ACCESS: PortSection = port(
-                "Area Access",
+const CHILD_GATES: PortSection = port(
+                "Child & Temple Gates",
                 &[
                     Entry::View(&FOREST),
                     Entry::Plain("skip_child_zelda"),
@@ -434,76 +323,54 @@ const AREA_ACCESS: PortSection = port(
                     Entry::Hidden("open_door_of_time"),
                     // Always on now (open_world::read); kept for old settings strings.
                     Entry::Hidden("time_always_passes"),
+                ],
+            );
+
+const REGION_ACCESS: PortSection = port(
+                "Regions & Entrances",
+                &[
                     Entry::View(&ZORAS_FOUNTAIN),
-                    gray_pick(
-                        "Sleeping Waterfall",
-                        &["Closed", "Open"],
-                        0,
-                        "Closed - Play Zelda's Lullaby once to open Zora's Domain.\n\nOpen - Always open.",
-                    ),
                     Entry::View(&JABU),
-                    gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
-                    Entry::View(&RAINBOW_BRIDGE),
-                    Entry::Plain("bridge_rewards"),
-                    Entry::Plain("bridge_medallions"),
-                    Entry::Hidden("bridge_stones"),
-                    Entry::Hidden("bridge_tokens"),
-                    Entry::Hidden("bridge_hearts"),
-                    Entry::View(&TRIALS),
-                    Entry::View(&TRIAL_COUNT),
+                    Entry::View(&DUNGEON_ENTRANCES),
                 ],
             );
 
 const DUNGEONS_TAB: &[PortSection] = &[
             port(
-                "Dungeon Items",
+                "Dungeon Items & Puzzles",
                 &[
                     Entry::View(&MAPS),
                     Entry::View(&SMALL_KEYS),
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
-                    Entry::View(&GERUDO_KEYS),
-                    gray_pick(
-                        "Shuffle Boss Souls",
-                        &["Off", "On"],
-                        0,
-                        "Each boss stays away until you find its soul.",
-                    ),
+                    Entry::Plain("shuffle_silver_rupees"),
+                    Entry::Hidden("shuffle_hideoutkeys"),
                 ],
-            ),
-            port(
-                "Keyrings",
-                &[gray_pick(
-                    "Keyrings",
-                    &["Off", "Random", "Count", "Selection"],
-                    0,
-                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
-                )],
             ),
         ];
 
 const FREESTANDING: View = View {
     id: "shuffle_freestanding_items",
     label: "Freestanding Items",
-    tip: "Items lying on the ground. Pieces of Heart are always shuffled.\n\nOff - Only Pieces of Heart.\n\nDungeons - Inside dungeons.\n\nOverworld - Outside dungeons.\n\nEverywhere - All of them.",
+    tip: "Treasures resting in the open. Pieces of Heart are always shuffled.\n\nOff - Only Pieces of Heart.\n\nEverywhere - All freestanding rupees, hearts, and pickups across Hyrule.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "off"), broken("Dungeons", "dungeons"), broken("Overworld", "overworld"), yes("Everywhere", "all")],
+    opts: &[yes("Off", "off"), yes("Everywhere", "all")],
 };
 
 const SKULLTULAS: View = View {
     id: "shuffle_skulltulas",
     label: "Gold Skulltulas",
-    tip: "Off - Gold Skulltulas drop their tokens.\n\nDungeons - Gold Skulltulas in dungeons drop random items.\n\nOverworld - Gold Skulltulas outside dungeons drop random items.\n\nEverywhere - Every Gold Skulltula drops a random item.",
+    tip: "Off - Gold Skulltulas drop their usual tokens.\n\nEverywhere - Every Gold Skulltula drops a randomized treasure.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "off"), missing("Dungeons"), missing("Overworld"), yes("Everywhere", "matched")],
+    opts: &[yes("Off", "off"), yes("Everywhere", "matched")],
 };
 
 const COWS: View = View {
     id: "shuffle_cows",
     label: "Shuffle Cows",
-    tip: "Each of the eight cows gives a random item the first time you talk to it. Milk works as usual.",
+    tip: "Each of Hyrule's eight cows offers a surprise treasure the first time you play Epona's Song to it. Lon Lon Milk still flows freely.",
     kind: Kind::Check,
     opts: &[yes("Off", "false"), yes("On", "true")],
 };
@@ -511,30 +378,27 @@ const COWS: View = View {
 const SCRUBS: View = View {
     id: "shuffle_scrubs_a",
     label: "Shuffle Scrubs",
-    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Also the two ammo scrubs. Not built yet.",
+    tip: "Off - Only the Hyrule Field grotto scrub is shuffled.\n\nOne-Time Sales - Also shuffles the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "false"), yes("One-Time Sales", "true"), missing("All")],
+    opts: &[yes("Off", "false"), yes("One-Time Sales", "true")],
 };
 
 const SCRUB_PRICES: View = View {
     id: "scrub_prices",
-    label: "Scrubs Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    label: "Scrub Prices",
+    tip: "Vanilla - Their usual asking price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - Every shuffled scrub asks the rupee price set below.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
         yes("Cheap Balanced", "cheap"),
-        missing("Balanced"),
         yes("Fixed", "fixed"),
-        missing("Range"),
-        missing("Set By Wallet"),
     ],
 };
 
 const SCRUB_FIXED: View = View {
     id: "scrub_price_fixed",
-    label: "Scrubs Fixed Price",
-    tip: "What every shuffled scrub costs when Scrubs Prices is Fixed.",
+    label: "Scrub Fixed Price",
+    tip: "Rupees charged by every shuffled Business Scrub when Scrub Prices is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
@@ -542,45 +406,39 @@ const SCRUB_FIXED: View = View {
 const MERCHANT_PRICES: View = View {
     id: "merchant_prices",
     label: "Merchant Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "Vanilla - Their usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - Every shuffled merchant charges the rupee price set below.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
         yes("Cheap Balanced", "cheap"),
-        missing("Balanced"),
         yes("Fixed", "fixed"),
-        missing("Range"),
-        missing("Set By Wallet"),
     ],
 };
 
 const MERCHANT_FIXED: View = View {
     id: "merchant_price_fixed",
     label: "Merchant Fixed Price",
-    tip: "What every shuffled merchant charges when Merchant Prices is Fixed.",
+    tip: "Rupees charged by every shuffled merchant when Merchant Prices is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
 
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
-    label: "Great Fairy Prices",
-    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet. Untested in game.",
+    label: "Great Fairy Offerings",
+    tip: "What offerings the Great Fairies ask at their fountains.\n\nVanilla - Their traditional tribute.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - Every Great Fairy asks the rupee offering set below.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
         yes("Cheap Balanced", "cheap"),
-        missing("Balanced"),
         yes("Fixed", "fixed"),
-        missing("Range"),
-        missing("Set By Wallet"),
     ],
 };
 
 const FAIRY_FIXED: View = View {
     id: "fairy_price_fixed",
-    label: "Great Fairy Fixed Price",
-    tip: "What every Great Fairy asks when Great Fairy Prices is Fixed.",
+    label: "Great Fairy Fixed Offering",
+    tip: "Rupees asked by every Great Fairy when Great Fairy Offerings is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
@@ -588,7 +446,7 @@ const FAIRY_FIXED: View = View {
 const MERCHANTS: View = View {
     id: "shuffle_merchants",
     label: "Shuffle Merchants",
-    tip: "Which merchants sell a random item.\n\nBean Merchant Only - The Bean Salesman.\n\nAll But Beans - Medigoron. Granny and the Carpet Salesman aren't built yet.\n\nAll - Both.\n\nThe Bean Salesman needs Skip Planting Beans on.",
+    tip: "Which traveling merchants stock randomized wares.\n\nBean Merchant Only - The Zora's River Bean Salesman (requires Pre-Planted Magic Beans).\n\nAll But Beans - Medigoron in Goron City.\n\nAll - Both Medigoron and the Bean Salesman.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -601,7 +459,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once. Untested in game.",
+    tip: "Off - Shops sell their usual supplies.\n\n0 Items - Shop shelves are shuffled among Hyrule's merchants.\n\n1-4 Items - Adds 1 to 4 special one-time treasures per shop.\n\nRandom - Adds 0 to 4 special treasures per shop.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -617,7 +475,7 @@ const SHOPSANITY: View = View {
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
-    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.",
+    tip: "What special shop deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.",
     kind: Kind::Pick,
     opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant")],
 };
@@ -677,18 +535,17 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
+    port(
+        "Sanities",
+        &[
+            Entry::Plain("shuffle_pots"),
+            Entry::Plain("shuffle_crates"),
+            Entry::Plain("shuffle_rocks"),
+            Entry::Plain("shuffle_grass"),
+            Entry::Plain("shuffle_beehives"),
+        ],
+    ),
 ];
-
-const EXPERIMENTAL_TAB: &[PortSection] = &[port(
-    "Sanities",
-    &[
-        Entry::Plain("shuffle_pots"),
-        Entry::Plain("shuffle_crates"),
-        Entry::Plain("shuffle_rocks"),
-        Entry::Plain("shuffle_grass"),
-        Entry::Plain("shuffle_beehives"),
-    ],
-)];
 
 pub const RANDOMIZER: &str = "Randomizer";
 pub const GAMEPLAY: &str = "Gameplay";
@@ -707,19 +564,11 @@ pub const MENU: &[Page] = &[
         id: "dungeon",
         label: "Dungeons",
         heading: RANDOMIZER,
-        sections: &[
-            sec("Silver Rupees", &["shuffle_silver_rupees"]),
-        ],
+        sections: &[],
     },
     Page {
         id: "locations",
         label: "Shuffle",
-        heading: RANDOMIZER,
-        sections: &[],
-    },
-    Page {
-        id: "experimental",
-        label: "Experimental",
         heading: RANDOMIZER,
         sections: &[],
     },
@@ -739,21 +588,13 @@ pub const MENU: &[Page] = &[
     Page { id: "excluded", label: "Excluded locations", heading: RANDOMIZER, sections: &[sec("Excluded locations", &["disabled_locations"])] },
     Page {
         id: "timesavers",
-        label: "Time savers",
+        label: "Quality of life",
         heading: GAMEPLAY,
         sections: &[
-            sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
-            sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow"]),
-            sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
-            sec("Travel", &["owl_warps"]),
-            sec("Puzzles", &["faster_blocks"]),
+            sec("Cutscenes & Text", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
+            sec("Quests & Dungeons", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow", "deku_bridge_safe", "skip_tower_escape"]),
+            sec("Movement & World", &["owl_warps", "faster_blocks", "early_beds", "navi_return", "bunny_hood", "disable_low_health_warnings"]),
         ],
-    },
-    Page {
-        id: "tweaks",
-        label: "Tweaks",
-        heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"])],
     },
     Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text"])] },
     Page {
@@ -761,16 +602,14 @@ pub const MENU: &[Page] = &[
         label: "Difficulty",
         heading: GAMEPLAY,
         sections: &[
-            sec("Enemies", &["enemy_health", "enemy_damage", "damage_taken", "enemy_speed", "enemy_regen", "enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemies_respawn_sooner", "enemy_gates", "volvagia_roams"]),
-            sec("Player", &["no_z_targeting", "lose_heart_on_death", "random_fuses"]),
-            sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
-            sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
-            sec("Boss fights", &["boss_minibosses", "boss_minions"]),
-            sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),
+            sec("Enemies & Combat", &["enemy_health", "enemy_damage", "damage_taken", "enemy_speed", "enemy_regen", "enemy_backup", "more_enemies", "enemies_respawn_sooner"]),
+            sec("Chaos & Bosses", &["enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams", "boss_minibosses", "boss_minions"]),
+            sec("Player & Scarcity", &["no_z_targeting", "lose_heart_on_death", "random_fuses", "no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
+            sec("Hazards & Minigames", &["cucco_revenge", "fireball_storms", "shorter_timers", "unbreakable_bowling_grass", "harder_talon_cuccos"]),
         ],
     },
-    Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
+    Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("World Extras", &["mega_like_likes"])] },
+    Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Developer Tools", &["debug_location_names", "enemy_spawn_combo"])] },
 ];
 
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -786,15 +625,12 @@ pub fn problems(sch: &Schema) -> Vec<String> {
     for s in PORT.iter().flat_map(|p| p.sections.iter()).chain(moved) {
         {
             for e in s.entries {
-                let id: Option<&str> = match e {
-                    Entry::View(v) => Some(v.id),
-                    Entry::Hidden(id) | Entry::Plain(id) => Some(id),
-                    Entry::Stub(..) => None,
+                let id: &str = match e {
+                    Entry::View(v) => v.id,
+                    Entry::Hidden(id) | Entry::Plain(id) => id,
                 };
-                if let Some(id) = id {
-                    if !placed.insert(id) {
-                        out.push(format!("setting {id} is placed in the menu more than once"));
-                    }
+                if !placed.insert(id) {
+                    out.push(format!("setting {id} is placed in the menu more than once"));
                 }
             }
         }
@@ -870,7 +706,6 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
                     items.push(Json::obj().with("id", (*id).into()));
                 }
                 Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) => {}
-                Entry::Stub(label, w, tip) => items.push(stub_json(label, w).with("tip", (*tip).into())),
             }
         }
         if !items.is_empty() || !hidden.is_empty() {
@@ -895,15 +730,6 @@ fn view_json(v: &View) -> Json {
         Kind::Check => j.with("kind", "check".into()),
         Kind::Steps(min, max) => j.with("kind", "steps".into()).with("min", min.into()).with("max", max.into()),
         Kind::Number(min, max, live) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()),
-    }
-}
-
-fn stub_json(label: &str, w: &Widget) -> Json {
-    let j: Json = Json::obj().with("stub", label.into());
-    match w {
-        Widget::Check => j.with("kind", "toggle".into()),
-        Widget::Pick(opts, at) => j.with("kind", "choice".into()).with("choices", Json::strs(opts.iter().copied())).with("value", (*at as i64).into()),
-        Widget::Slider(min, max, at) => j.with("kind", "number".into()).with("min", (*min).into()).with("max", (*max).into()).with("value", (*at).into()),
     }
 }
 
@@ -947,11 +773,18 @@ mod tests {
     }
 
     #[test]
-    fn the_sanities_sit_on_the_experimental_page_under_its_warning() {
+    fn the_sanities_sit_on_the_locations_page_with_no_experimental_tab() {
         let j: Json = menu_json(schema());
-        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
-        assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
-        let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
+        assert!(j.as_arr().unwrap().iter().all(|p| p.get("id").and_then(|x| x.as_str()) != Some("experimental")));
+        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("locations")).unwrap();
+        let san = p
+            .get("sections")
+            .and_then(|x| x.as_arr())
+            .unwrap()
+            .iter()
+            .find(|s| s.get("label").and_then(|x| x.as_str()) == Some("Sanities"))
+            .unwrap();
+        let ids: Vec<&str> = san.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap()).collect();
         assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives"]);
     }
 

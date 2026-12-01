@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 
 export function init_token() {
-  const m = /[#&]token=([A-Za-z0-9]+)/.exec(location.hash);
+  const m = /[#&?]token=([A-Za-z0-9]+)/.exec(location.hash);
   if (m) {
     token = m[1];
     try {
@@ -16,8 +16,10 @@ export function init_token() {
     } catch {
       token = m[1];
     }
-    const rest = location.hash.replace(/[#&]token=[A-Za-z0-9]+/, "");
-    const route = rest.startsWith("#/") ? rest : rest.startsWith("/") ? `#${rest}` : "";
+    const rest = location.hash
+      .replace(/([#&?])token=[A-Za-z0-9]+(&?)/, (_, sep, trail) => (sep === "?" && trail ? "?" : sep === "#" && trail ? "#" : ""))
+      .replace(/[?&]$/, "");
+    const route = rest.startsWith("#/") ? rest : rest.startsWith("/") ? `#${rest}` : rest.startsWith("#?") ? `#/config${rest.slice(1)}` : "";
     history.replaceState(null, "", location.pathname + location.search + route);
   } else {
     try {

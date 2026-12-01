@@ -4,7 +4,8 @@ import { state, touch } from "./store.js";
 import { colour_editor } from "./cosmetics.js";
 import { pick_folder, pick_package } from "./picker.js";
 import { tip_button } from "./tooltip.js";
-import { marked } from "./controls.js";
+import { marked, flair_badges } from "./controls.js";
+import { icon } from "./icons.js";
 
 const NAME_RE = /^[A-Za-z0-9 _\-!.]{1,64}$/;
 
@@ -15,7 +16,7 @@ export function name_ok(s) {
 
 export function gen_missing() {
   const miss = [];
-  if (!state.paths.game.trim()) miss.push("the extracted game folder");
+  if (!state.paths.game.trim()) miss.push("your v1.1.1 Hyrule game folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
   return miss.join(" and ");
 }
@@ -46,34 +47,36 @@ const HOSTS = [
   { id: "nx2navi", label: "NX2navi" },
 ];
 const SHUFFLE = (what) => [
-  { id: "off", label: `Off, keep the original ${what}` },
-  { id: "grouped", label: `Shuffle within each kind of ${what === "music" ? "track" : "sound"}` },
-  { id: "anywhere", label: `Shuffle across all ${what === "music" ? "tracks" : "sounds"}` },
+  { id: "off", label: `Original ${what}` },
+  { id: "grouped", label: `Shuffle by mood (${what === "music" ? "similar tracks" : "similar sounds"})` },
+  { id: "anywhere", label: `Wild shuffle across all ${what === "music" ? "melodies" : "sounds"}` },
 ];
 
-const CONFIG = { id: "config", label: "Configuration", heading: "Configuration" };
-const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Configuration" };
-const MODS = { id: "mods", label: "Mods", heading: "Mods" };
+const CONFIG = { id: "config", label: "Quest Setup", heading: "Sanctuary" };
+const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Quest Setup" };
+const MODS = { id: "mods", label: "Mod Merger", heading: "Mods" };
 
 export const FIELDS = [
-  { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
-    tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
-  { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
-    tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
-  { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
-    tip: "Type a seed to make the same game again, or leave it empty for a random one." },
-  { id: "spoiler_log", page: CONFIG, section: "Seed", label: "Include Spoiler Log",
-    tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
-  { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
-    tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
-  { id: "music", page: COSMETICS, section: "Music and sound", label: "Music shuffle", choices: [...SHUFFLE("music"), { id: "none", label: "No Music" }],
-    tip: "Shuffle the music. Fanfares only swap with fanfares. No Music turns it all off, including the Lost Woods music that guides you." },
-  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
-  { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
-    tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
-  { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
+  { id: "game", page: CONFIG, section: "Realm Files", label: "Game Folder or Package (v1.1.1)",
+    tip: "Point the Slate at your extracted v1.1.1 game files, or a .nup / .nx package. Your original files are only read — never altered." },
+  { id: "host", page: CONFIG, section: "Realm Files", label: "Target Launcher / Emulator",
+    tip: "Choose where you launch Hyrule so the forged zip lands in the right folder layout. Archipelago requires Longshot." },
+  { id: "merge", page: MODS, section: "Mods", label: "Mod Merger Folder (Optional)",
+    tip: "Point to the folder holding your other mods so OOTRR weaves them together — custom models, voices, and text mods keep working. Rebuild whenever your other mods change." },
+  { id: "seed", page: CONFIG, section: "Destiny & Seed", label: "Seed Name",
+    tip: "Inscribe a word or phrase to forge the exact same Hyrule again, or leave it blank to let fate choose." },
+  { id: "spoiler_log", page: CONFIG, section: "Destiny & Seed", label: "Include Spoiler Log",
+    tip: "Tuck Spoiler.txt and Seed.ootrr inside the mod zip so you can consult where every treasure hides." },
+  { id: "race_seed", page: CONFIG, section: "Destiny & Seed", label: "Forge a Race Seed",
+    tip: "Seals away the spoiler log for all players. Share Seed.ootrr so every runner builds the exact same world and sees the same five relics on the title screen." },
+  { id: "music", page: COSMETICS, section: "Music & Sound", label: "Music Shuffle", choices: [...SHUFFLE("music"), { id: "none", label: "Silent Hyrule (No Music)" }],
+    tip: "Rearrange Hyrule's soundtrack. Fanfares only trade with fanfares. Silent Hyrule mutes all music, including Saria's tune in the Lost Woods." },
+  { id: "sfx", page: COSMETICS, section: "Music & Sound", label: "Sound Effect Shuffle", choices: SHUFFLE("sounds"), tip: "Scramble swords, rupees, Cuccos, and chimes across the land." },
+  { id: "title_logo", page: COSMETICS, section: "Title Screen", label: "Show Randomizer Crest Under Logo",
+    tip: "Adds the Randomizer banner beneath the title logo. Switch off if another mod customizes the title screen." },
+  { id: "colors", page: COSMETICS, section: "Hero's Attire", label: "Equipment & Tunic Colours",
+    tip: "Dye Link's tunics, blades, shields, Navi's glow, and more. Lock your favorites and roll the rest!" },
+  { id: "cosseed", page: COSMETICS, section: "Hero's Attire", label: "Cosmetic Seed", tip: "Leave blank for fresh hues and melodies each build, or paste a cosmetic seed to keep your favorite look." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -86,10 +89,11 @@ function set_status(el, kind, title) {
 
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
-  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others";
+  const flairs = flair_badges({ id: f.id, tip: f.tip });
+  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others" || f.id === "title_logo";
   const head = check
-    ? h("div", { class: "wl" }, h("label", { class: "chk", for: `f_${f.id}` }, control, h("span", null, marked(f.label, terms))), tip)
-    : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, badge || null);
+    ? h("div", { class: "wl" }, h("label", { class: "chk zn-switch", for: `f_${f.id}` }, control, h("span", { class: "zn-track", "aria-hidden": "true" }), h("span", { class: "zn-lbl" }, marked(f.label, terms))), tip, ...flairs)
+    : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, ...flairs, badge || null);
   return h("div", { class: "w", "data-id": f.id }, head, check ? null : control, extra);
 }
 
@@ -102,7 +106,6 @@ function select(id, choices, value, onchange) {
 
 const PACKAGE = /\.(nup|nx)$/i;
 
-// Where a picker starts: the folder itself, or the folder holding a picked package file.
 function start_of(v) {
   const t = v.trim();
   if (!PACKAGE.test(t)) return t;
@@ -124,14 +127,11 @@ function pick_button(label, aria, pick, start, title, done) {
   return b;
 }
 
-// The v1.1.1 update folder and the "add it to the mod" box. They belong to the game folder
-// field and are only shown when they matter: the folder only for a v1.0.0 game, the box
-// only while a separate update is in use.
 function update_box(recheck) {
   const p = state.paths;
   const out = h("div", { class: "why err", "aria-live": "polite" });
   const stat = h("span", { class: "stat", role: "img", hidden: true });
-  const inp = h("input", { type: "text", id: "f_update", value: p.update, spellcheck: "false", autocomplete: "off", placeholder: "Folder, .nup or .nx with the v1.1.1 update" });
+  const inp = h("input", { type: "text", id: "f_update", value: p.update, spellcheck: "false", autocomplete: "off", placeholder: "Folder, .nup, or .nx holding the v1.1.1 update" });
   const later = debounce(recheck, 350);
   inp.addEventListener("input", () => {
     p.update = inp.value;
@@ -145,23 +145,22 @@ function update_box(recheck) {
     recheck();
   };
   const from = () => inp.value.trim() || p.game.trim();
-  const browse = pick_button("Browse", "Browse for the v1.1.1 update folder", pick_folder, from, "Pick the v1.1.1 update folder", set);
-  const pack = pick_button("Package…", "Pick the v1.1.1 update as a .nup or .nx file", pick_package, from, "Pick the v1.1.1 update .nup or .nx", set);
-  // One click to use an update found next to the game folder; shown only while the field is empty.
+  const browse = pick_button("Browse", "Browse for the v1.1.1 update folder", pick_folder, from, "Choose the v1.1.1 update folder", set);
+  const pack = pick_button("Package…", "Pick the v1.1.1 update as a .nup or .nx file", pick_package, from, "Choose the v1.1.1 update .nup or .nx", set);
   const use = h("button", { type: "button", class: "btn small", onclick: () => use.dataset.path && set(use.dataset.path) });
   const hint = h("div", { class: "pathrow", hidden: true }, use);
-  const tip = tip_button("v1.1.1 update folder", () => "Needed only because the game above is version 1.0.0. Pick the folder with the 1.1.1 update's files, the one holding its romfs folder (only the files the update changes are needed), or the update packed as a .nup or .nx (Package…). A folder is laid over the 1.0.0 files using links in the app's data folder, so no game files are copied; from a package, only the files the build reads are unpacked for each build and deleted afterwards. It is only read, never changed.");
+  const tip = tip_button("v1.1.1 update folder", () => "Required because the base dump above is v1.0.0. Point to your v1.1.1 update folder or .nup / .nx package; it is only read, never altered.");
   const folder = h("div", { class: "w sub", hidden: true },
-    h("div", { class: "wl" }, h("label", { for: "f_update" }, "v1.1.1 update folder or package (required)"), tip, stat),
+    h("div", { class: "wl" }, h("label", { for: "f_update" }, "v1.1.1 Update Folder or Package (Required)"), tip, stat),
     h("div", { class: "pathrow" }, inp, browse, pack), hint, out);
-  const box = h("input", { type: "checkbox", id: "f_include_update", checked: state.include_update });
+  const box = h("input", { type: "checkbox", id: "f_include_update", class: "zn-chk-inp", checked: state.include_update });
   box.addEventListener("change", () => {
     state.include_update = box.checked;
     touch();
   });
-  const btip = tip_button("Include the v1.1.1 update in the mod", () => "Adds the 1.1.1 update's own romfs and exefs files to the mod folder, under the randomizer's files, so the mod also works where only version 1.0.0 is installed. Leave it off if your emulator already has the 1.1.1 update installed. The files are copied, never linked; on APFS, Btrfs and ReFS drives the copies take no extra space. A mod built this way holds game files: never share it.");
+  const btip = tip_button("Bundle v1.1.1 update inside mod", () => "Copies the v1.1.1 update files beneath the randomizer mod so it runs on a v1.0.0 install. Leave off if your emulator already has v1.1.1 installed. Never share a mod bundled with game files.");
   const include = h("div", { class: "w sub", hidden: true },
-    h("div", { class: "wl" }, h("label", { class: "chk", for: "f_include_update" }, box, h("span", null, "Include the v1.1.1 update in the mod")), btip));
+    h("div", { class: "wl" }, h("label", { class: "chk zn-switch", for: "f_include_update" }, box, h("span", { class: "zn-track", "aria-hidden": "true" }), h("span", { class: "zn-lbl" }, "Bundle v1.1.1 update inside the mod")), btip));
   const show = (r) => {
     const need = !!(r && r.needs_update);
     folder.hidden = !need || !!(r && r.update_auto);
@@ -173,24 +172,24 @@ function update_box(recheck) {
       const parts = r.update_hint.split(/[\\/]/).filter(Boolean);
       use.textContent = `Use ${parts.slice(-2).join("/")}`;
       use.title = r.update_hint;
-      use.setAttribute("aria-label", `Use the v1.1.1 update found at ${r.update_hint}`);
+      use.setAttribute("aria-label", `Use v1.1.1 update at ${r.update_hint}`);
       use.dataset.path = r.update_hint;
     }
     if (!need || folder.hidden || !p.update.trim()) return set_status(stat, "none", "");
     if (r.update_problems && r.update_problems.length) {
-      set_status(stat, "bad", "This is not a usable v1.1.1 update folder");
+      set_status(stat, "bad", "Not a usable v1.1.1 update");
       out.textContent = r.update_problems.join(" ");
-    } else if (r.update) set_status(stat, "ok", `v1.1.1 update found at ${r.update}`);
+    } else if (r.update) set_status(stat, "ok", `v1.1.1 update ready at ${r.update}`);
     else set_status(stat, "none", "");
   };
   return { el: h("div", null, folder, include), show };
 }
 
 function found_text(r) {
-  const what = r.pack ? `${r.pack} package` : "Game folder";
-  if (!r.update) return `${what} found at ${r.romfs}`;
-  if (r.update === r.romfs) return `${what} found at ${r.romfs}, with its v1.1.1 update inside`;
-  return `v1.0.0 game at ${r.romfs}, with the v1.1.1 update at ${r.update}`;
+  const what = r.pack ? `${r.pack} package` : "Hyrule dump";
+  if (!r.update) return `${what} verified at ${r.romfs}`;
+  if (r.update === r.romfs) return `${what} verified at ${r.romfs} (v1.1.1 included)`;
+  return `v1.0.0 base at ${r.romfs} + v1.1.1 update at ${r.update}`;
 }
 
 export function field_el(f, terms = []) {
@@ -207,7 +206,7 @@ export function field_el(f, terms = []) {
     const upd = f.id === "game" ? update_box(() => check()) : null;
     const stat = h("span", { class: "stat", role: "img", hidden: true });
     const inp = h("input", { type: "text", id: `f_${f.id}`, value: p[f.id], spellcheck: "false", autocomplete: "off",
-      placeholder: f.id === "game" ? "Folder with the extracted game files, or a .nup or .nx" : "Folder the game loads mods from" });
+      placeholder: f.id === "game" ? "Path to extracted v1.1.1 RomFS, or a .nup / .nx file" : "Folder your emulator loads mods from" });
     const check = async () => {
       const v = p[f.id].trim();
       out.textContent = "";
@@ -218,7 +217,7 @@ export function field_el(f, terms = []) {
         }
         return set_status(stat, "none", "");
       }
-      set_status(stat, "wait", "Checking the folder");
+      set_status(stat, "wait", "Inspecting realm files…");
       try {
         if (f.id === "game") {
           const u = p.update.trim();
@@ -227,7 +226,7 @@ export function field_el(f, terms = []) {
           state.game_check = r;
           if (r.ok) set_status(stat, "ok", found_text(r));
           else {
-            set_status(stat, "bad", "This is not a usable game folder");
+            set_status(stat, "bad", "Not a usable Hyrule game folder");
             out.textContent = r.problems.join(" ");
           }
           upd.show(r);
@@ -236,7 +235,7 @@ export function field_el(f, terms = []) {
           await get(`/api/fs?path=${q(v)}`);
           if (v !== p.mod.trim()) return;
           state.mod_check = { ok: true };
-          set_status(stat, "ok", "Folder found");
+          set_status(stat, "ok", "Folder verified");
         }
       } catch (e) {
         if (f.id === "mod") state.mod_check = { ok: false };
@@ -258,24 +257,24 @@ export function field_el(f, terms = []) {
       check();
     };
     const from = () => inp.value.trim();
-    const browse = pick_button(f.id === "game" ? "Browse for Extracted" : "Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
-    const pack = f.id === "game" ? pick_button("Browse for .nup", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
+    const browse = pick_button(f.id === "game" ? "Folder" : "Browse", f.id === "game" ? "Browse for extracted game folder" : "Browse for mod folder", pick_folder, from, f.id === "game" ? "Select extracted game folder" : "Select mod folder", set);
+    const pack = f.id === "game" ? pick_button(".nup", "Pick game .nup or .nx file", pick_package, from, "Select game .nup or .nx", set) : null;
     check();
     return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
   }
   if (f.id === "merge") {
     const out = h("div", { class: "why err", "aria-live": "polite" });
     const stat = h("span", { class: "stat", role: "img", hidden: true });
-    const inp = h("input", { type: "text", id: "f_merge", value: p.merge || "", spellcheck: "false", autocomplete: "off", placeholder: "Leave empty to merge with the mods in the mod folder" });
+    const inp = h("input", { type: "text", id: "f_merge", value: p.merge || "", spellcheck: "false", autocomplete: "off", placeholder: "Optional path to mods folder for Mod Merger" });
     const check = async () => {
       const v = (p.merge || "").trim();
       out.textContent = "";
       if (!v) return set_status(stat, "none", "");
-      set_status(stat, "wait", "Checking the folder");
+      set_status(stat, "wait", "Inspecting folder…");
       try {
         await get(`/api/fs?path=${q(v)}`);
         if (v !== (p.merge || "").trim()) return;
-        set_status(stat, "ok", "Folder found");
+        set_status(stat, "ok", "Folder verified");
       } catch (e) {
         set_status(stat, "bad", e.message);
         out.textContent = e.message;
@@ -293,7 +292,7 @@ export function field_el(f, terms = []) {
       touch();
       check();
     };
-    const browse = pick_button("Browse", "Browse for the folder your other mods are in", pick_folder, () => inp.value.trim(), "Pick the mods to merge with", set);
+    const browse = pick_button("Browse", "Browse for Mod Merger folder", pick_folder, () => inp.value.trim(), "Select Mod Merger folder", set);
     check();
     return row(f, terms, h("div", { class: "pathrow" }, inp, browse), [out], stat);
   }
@@ -301,9 +300,9 @@ export function field_el(f, terms = []) {
     const out = h("div", { class: "hint", "aria-live": "polite" });
     const inp = h("input", { type: "text", id: "f_name", value: p.name, spellcheck: "false", autocomplete: "off", maxlength: "64" });
     const show = () => {
-      if (!name_ok(p.name)) return fill(out, h("span", { class: "mark bad" }, "Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
+      if (!name_ok(p.name)) return fill(out, h("span", { class: "mark bad" }, "Name must be 1–64 letters, digits, spaces, or _ - ! . with no spaces at the ends."));
       const t = mod_target();
-      fill(out, t ? `The mod will go to ${t}` : "");
+      fill(out, t ? `Output path: ${t}` : "");
     };
     inp.addEventListener("input", () => {
       p.name = inp.value;
@@ -314,7 +313,7 @@ export function field_el(f, terms = []) {
     return row(f, terms, inp, out);
   }
   if (f.id === "seed") {
-    const inp = h("input", { type: "text", id: "f_seed", value: state.seed, maxlength: "100", spellcheck: "false", autocomplete: "off", placeholder: "Leave empty for a random seed" });
+    const inp = h("input", { type: "text", id: "f_seed", value: state.seed, maxlength: "100", spellcheck: "false", autocomplete: "off", placeholder: "Leave blank to let destiny choose…" });
     inp.addEventListener("input", () => {
       state.seed = inp.value;
       touch();
@@ -322,7 +321,7 @@ export function field_el(f, terms = []) {
     return row(f, terms, inp);
   }
   if (f.id === "delete_others") {
-    const box = h("input", { type: "checkbox", id: "f_delete_others", checked: !!state.delete_others });
+    const box = h("input", { type: "checkbox", id: "f_delete_others", class: "zn-chk-inp", checked: !!state.delete_others });
     box.addEventListener("change", () => {
       state.delete_others = box.checked;
       touch();
@@ -330,7 +329,7 @@ export function field_el(f, terms = []) {
     return row(f, terms, box);
   }
   if (f.id === "spoiler_log") {
-    const box = h("input", { type: "checkbox", id: "f_spoiler_log", checked: state.spoiler_log });
+    const box = h("input", { type: "checkbox", id: "f_spoiler_log", class: "zn-chk-inp", checked: state.spoiler_log });
     box.addEventListener("change", () => {
       state.spoiler_log = box.checked;
       touch();
@@ -338,7 +337,7 @@ export function field_el(f, terms = []) {
     return row(f, terms, box);
   }
   if (f.id === "race_seed") {
-    const box = h("input", { type: "checkbox", id: "f_race_seed", checked: !!state.race_seed });
+    const box = h("input", { type: "checkbox", id: "f_race_seed", class: "zn-chk-inp", checked: !!state.race_seed });
     box.addEventListener("change", () => {
       state.race_seed = box.checked;
       touch();
@@ -346,7 +345,7 @@ export function field_el(f, terms = []) {
     return row(f, terms, box);
   }
   if (f.id === "title_logo") {
-    const box = h("input", { type: "checkbox", id: "f_title_logo", checked: cos.title !== false });
+    const box = h("input", { type: "checkbox", id: "f_title_logo", class: "zn-chk-inp", checked: cos.title !== false });
     box.addEventListener("change", () => {
       cos.title = box.checked;
       touch();
@@ -360,7 +359,7 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colours each build" });
+  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave blank for fresh random hues & music each build" });
   inp.addEventListener("input", () => {
     cos.seed = inp.value;
     touch();
@@ -368,17 +367,25 @@ export function field_el(f, terms = []) {
   return row(f, terms, inp);
 }
 
-export function gen_line() {
-  const line = h("p", { class: "genline", "aria-live": "polite" });
+export function gen_line(on_forge) {
+  const wrap = h("div", { class: "zn-ready-bar", "aria-live": "polite" });
   const draw = () => {
     const miss = gen_missing();
-    line.classList.toggle("ready", !miss);
-    line.textContent = miss
-      ? `Fill in ${miss}, then use Generate at the top right.`
-      : `Generate, at the top right, builds the seed and downloads the mod as a zip${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr inside" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr inside" : ""}.`;
+    wrap.classList.toggle("ready", !miss);
+    wrap.classList.toggle("needs", Boolean(miss));
+    const msg = miss
+      ? `Provide ${miss} to awaken the Forge.`
+      : `All seals aligned! Forging crafts your mod zip${state.race_seed ? " as a Race Seed (no spoiler log, Seed.ootrr inside)" : state.spoiler_log ? " with Spoiler.txt & Seed.ootrr inside" : ""}.`;
+    fill(
+      wrap,
+      h("div", { class: "zn-ready-msg" }, icon(miss ? "warn" : "check", "zi sm"), h("span", null, msg)),
+      on_forge
+        ? h("button", { type: "button", class: "btn primary zn-hero-forge", disabled: Boolean(miss), onclick: on_forge }, icon("triforce", "zi sm"), "Forge Seed & Mod")
+        : null,
+    );
   };
   draw();
-  return { el: line, draw };
+  return { el: wrap, draw };
 }
 
 export function page_fields(page) {

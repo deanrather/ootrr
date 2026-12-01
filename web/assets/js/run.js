@@ -1,14 +1,16 @@
-import { h, fill, notice, copy, save_text } from "./dom.js";
-import { get, post, q } from "./api.js";
-import { get_blob, post_blob } from "./api.js";
+import { h, fill, notice, copy, save_text, toast } from "./dom.js";
+import { get, post, q, get_blob, post_blob } from "./api.js";
 import { state, touch, color_request } from "./store.js";
 import { effective } from "./rules.js";
 import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
 import { gen_missing, mod_target, name_ok, update_used } from "./config.js";
 import { mod_name, save_zip, zip_button } from "./download.js";
+import { icon } from "./icons.js";
+import { play } from "./sfx.js";
+import { resolve_rolls, random_seed_code } from "./meta.js";
 
-export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
+export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "", zip_name: "", downloaded: false };
 const subs = new Set();
 let pages = [];
 
@@ -27,21 +29,22 @@ function changed() {
 export const busy = () => run.phase === "generating" || run.phase === "building";
 
 export function progress_text(p) {
-  const base = `${p.seconds} s so far, attempt ${p.attempts}.`;
-  return p.fallback ? `${base} The usual fill keeps failing with these settings, so the careful fill is running now.` : base;
+  const base = `${p.seconds}s elapsed · attempt #${p.attempts}`;
+  return p.fallback ? `${base} — invoking the Careful Weaver for these demanding rules…` : base;
 }
 
-function spoiler_for(res) {
+function spoiler_for(res, used_vals) {
   if (!state.spoiler_log || res.race) return "";
-  return full_text(res, { schema: state.schema, vals: state.vals, pages, plando: state.plando, cosmetic: state.cosmetic, version: state.info && state.info.version });
+  return full_text(res, { schema: state.schema, vals: used_vals || state.vals, pages, plando: state.plando, cosmetic: state.cosmetic, version: state.info && state.info.version });
 }
 
-async function build(res) {
+async function build(res, used_vals) {
   const p = state.paths;
-  if (!name_ok(p.name)) throw new Error("Mod name: use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends.");
+  if (!name_ok(p.name)) throw new Error("Mod name must be 1–64 letters, digits, spaces, or _ - ! . with no spaces at the ends.");
   run.phase = "building";
-  run.line = "Building the mod";
+  run.line = "Forging Hyrule's mod archive…";
   run.target = mod_target();
+  run.downloaded = false;
   changed();
   const r = await post("/api/build", {
     seed_text: res.seed_text,
@@ -58,7 +61,7 @@ async function build(res) {
     cosmetic_seed: state.cosmetic.seed,
     title_logo: state.cosmetic.title !== false,
     delete_others: !!state.delete_others,
-    spoiler_text: spoiler_for(res),
+    spoiler_text: spoiler_for(res, used_vals),
   });
   run.target = r.target || run.target;
   for (let i = 0; i < 900; i++) {
@@ -67,11 +70,14 @@ async function build(res) {
     changed();
     if (job.finished) {
       state.build_note = job.message || job.state;
-      if (job.state !== "done") throw new Error(job.message || "The build failed.");
+      if (job.state !== "done") throw new Error(job.message || "The Forge faltered while crafting the mod.");
+      const zname = mod_name(p.name, res.seed);
+      run.zip_name = `${zname}.zip`;
       try {
-        await save_zip(mod_name(p.name, res.seed));
+        await save_zip(zname);
+        run.downloaded = true;
       } catch (e) {
-        run.error = `The mod is built, but its zip could not be downloaded: ${e.message}`;
+        run.error = `Your mod was forged, yet the automatic download stumbled: ${e.message}. Use the Download button below!`;
       }
       return;
     }
@@ -85,12 +91,15 @@ export async function generate() {
   const miss = gen_missing();
   if (miss) {
     run.phase = "failed";
-    run.error = `Fill in ${miss} on the Configuration page first.`;
+    run.error = `Point the Slate to ${miss} on Quest Setup first!`;
     return changed();
   }
   const ticket = `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   const t0 = Date.now();
-  Object.assign(run, { phase: "generating", line: "Starting", job: null, error: "", target: "", ticket });
+  const seed_str = state.seed.trim() || random_seed_code();
+  const { settings, rolled } = resolve_rolls(state.schema, effective(state.schema, state.vals), state.rolls, seed_str);
+  state.rolled_summary = state.race_seed ? [] : rolled;
+  Object.assign(run, { phase: "generating", line: "Consulting the Sages & weaving item placements…", job: null, error: "", target: "", ticket, zip_name: "", downloaded: false });
   changed();
   const timer = setInterval(async () => {
     try {
@@ -100,17 +109,26 @@ export async function generate() {
         changed();
       }
     } catch {
-      run.line = `${Math.round((Date.now() - t0) / 1000)} s so far`;
+      run.line = `${Math.round((Date.now() - t0) / 1000)}s elapsed…`;
     }
   }, 1000);
   try {
-    const res = await post("/api/generate", { seed: state.seed.trim(), settings: effective(state.schema, state.vals), spoiler: state.spoiler_log && !state.race_seed, race: !!state.race_seed, plando: state.plando, ticket });
+    const res = await post("/api/generate", {
+      seed: seed_str,
+      settings,
+      spoiler: state.spoiler_log && !state.race_seed,
+      race: !!state.race_seed,
+      plando: state.plando,
+      ticket,
+    });
     clearInterval(timer);
     state.result = res;
     state.last_error = "";
     touch();
-    await build(res);
+    await build(res, settings);
     run.phase = "done";
+    play("enter");
+    toast(`Mod forged! ${run.zip_name || "Ready to play"}`);
   } catch (e) {
     run.phase = "failed";
     run.error = e.message;
@@ -122,17 +140,19 @@ export async function generate() {
 
 export function cancel() {
   if (run.phase !== "generating") return;
-  run.line = "Cancelling";
+  run.line = "Recalling the Sages…";
   changed();
   post("/api/generate/cancel", { ticket: run.ticket }).catch(() => {});
 }
 
 async function rebuild() {
   if (busy() || !state.result) return;
-  Object.assign(run, { error: "", job: null });
+  Object.assign(run, { error: "", job: null, downloaded: false });
   try {
-    await build(state.result);
+    await build(state.result, state.result.settings || state.vals);
     run.phase = "done";
+    play("enter");
+    toast(`Mod rebuilt! ${run.zip_name || "Download started"}`);
   } catch (e) {
     run.phase = "failed";
     run.error = e.message;
@@ -143,14 +163,34 @@ async function rebuild() {
 const SYMS = { done: ["ok", "✓"], failed: ["bad", "✗"], unavailable: ["wait", "–"], running: ["wait", "…"] };
 
 function steps_view(job) {
+  const allDone = Boolean(job.finished && job.state === "done");
   return h(
     "ul",
     { class: "steps-list" },
     job.steps.map((s) => {
-      const [k, c] = SYMS[s.state] || SYMS.running;
+      const effState = allDone && s.state !== "failed" && s.state !== "unavailable" ? "done" : s.state;
+      const [k, c] = SYMS[effState] || SYMS.running;
       return h("li", null, h("span", { class: `mark ${k}`, "aria-hidden": "true" }, c), h("span", null, s.label));
     }),
   );
+}
+
+function forge_stepper() {
+  const jobDone = Boolean(run.job && run.job.finished && run.job.state === "done");
+  const isDone = run.phase === "done" || jobDone;
+  const s1 = run.phase === "generating" ? "active" : (run.phase === "building" || isDone) ? "done" : run.phase === "failed" && !run.job ? "err" : "idle";
+  const s2 = isDone ? "done" : run.phase === "building" ? "active" : run.phase === "failed" && run.job ? "err" : "idle";
+  const s3 = isDone ? "done" : "idle";
+  const node = (num, label, st) =>
+    h("div", { class: `zn-step ${st}` },
+      h("span", { class: "zn-step-dot" }, st === "done" ? "✓" : st === "err" ? "!" : num),
+      h("span", { class: "zn-step-lbl" }, label));
+  return h("div", { class: "zn-stepper" },
+    node("1", "Weave Destiny", s1),
+    h("span", { class: `zn-step-line ${s1 === "done" ? "done" : ""}` }),
+    node("2", "Forge Mod Zip", s2),
+    h("span", { class: `zn-step-line ${s2 === "done" ? "done" : ""}` }),
+    node("3", "Quest Ready", s3));
 }
 
 function instructions() {
@@ -158,35 +198,36 @@ function instructions() {
   const flat = host === "hookshot" || host === "longshot" || host === "nx2navi";
   return h(
     "div",
-    { class: "msec" },
-    h("h4", null, host === "longshot" ? "Using the mod in Longshot" : "Using the mod"),
+    { class: "msec zn-card" },
+    h("div", { class: "zn-sec-head" }, h("h4", null, icon("scroll", "zi sm"), host === "longshot" ? "Entering Hyrule via Longshot" : "Entering Hyrule")),
     h(
       "ol",
-      null,
+      { class: "zn-guide-list" },
       host === "longshot"
-        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder. Its folder, 0_OOTRR-<seed>, sorts first, so Longshot uses the seed's copy of any file it shares with another mod. Keep one seed on at a time.")
+        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unpack it into Longshot's mods folder. Its folder (0_OOTRR-<seed>) sorts first so it takes priority — keep one seed enabled at a time.")
         : flat
-        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/0_OOTRR-<seed>/romfs.")
-        : h("li", null, `Unzip the downloaded zip into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with the mod inside.`),
-      h("li", null, "If you picked a mods folder on the Mods page, keep those mods on: the seed is merged with them. Build the seed again after you change them."),
-      host === "longshot" ? null : h("li", null, "Tick the mod in the game's add-ons list if your emulator has one."),
-      h("li", null, "Start the game from a fresh save."),
+        ? h("li", null, "Unpack the downloaded zip into your mods folder so the archive lands at mods/0_OOTRR-<seed>/romfs.")
+        : h("li", null, `Unpack the downloaded zip into your emulator's mod directory — it contains a folder named ${state.info.title_id} holding your randomized realm.`),
+      h("li", null, "If you linked a Mod Merger folder, keep those mods enabled (and forge anew whenever you swap them)."),
+      host === "longshot" ? null : h("li", null, "Enable the mod in your emulator's add-ons list if it has one."),
+      h("li", null, "Begin a fresh save file — may the Goddesses smile upon your quest!"),
     ),
   );
 }
 
-// Loads a seed file as the current seed (its settings too). Returns an error text, or "" when it worked.
 export async function load_seed_file(f) {
-  if (!f) return "Pick a seed file first.";
-  if (f.size > 8 * 1024 * 1024) return "That file is too large to be a seed file.";
+  if (!f) return "Select a .ootrr seed scroll first.";
+  if (f.size > 8 * 1024 * 1024) return "That scroll is far too heavy to be a seed file.";
   const text = await f.text();
   try {
     const res = await post("/api/seed/read", { seed_text: text });
     res.seed_text = text;
     res.file_name = f.name.replace(/[^A-Za-z0-9._-]/g, "-");
     state.vals = res.settings;
+    state.vals.navi_return = "everywhere";
     state.result = res;
-    Object.assign(run, { phase: "idle", job: null, error: "", target: "" });
+    state.rolled_summary = [];
+    Object.assign(run, { phase: "idle", job: null, error: "", target: "", zip_name: "", downloaded: false });
     touch();
     return "";
   } catch (e) {
@@ -205,14 +246,10 @@ async function open_file(pick, out, redraw) {
 
 function files_note() {
   const res = state.result;
-  if (res && res.race) return ", with the race file Seed.ootrr (no spoiler log)";
-  return state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr" : "";
+  if (res && res.race) return " (Race Seed — Seed.ootrr sealed inside, no spoiler)";
+  return state.spoiler_log ? " (includes Spoiler.txt & Seed.ootrr)" : "";
 }
 
-// The game's item icons, read from the game folder set on the Config page (the tracker's game
-// folder when that one is empty or unreadable). The icon API needs the session token and the page
-// only shows images from itself, so they are fetched and drawn on a canvas, as the tracker does.
-// Only icons that loaded are kept, so a game folder set later still brings them.
 const hash_icons = new Map();
 
 async function icon_blob(id) {
@@ -239,7 +276,6 @@ function icon_of(id) {
   return hash_icons.get(key);
 }
 
-// The seed hash a race seed shows on the title screen: the game's own item icons, by name.
 export function hash_row(res) {
   const names = Array.isArray(res.hash) ? res.hash : [];
   const ids = Array.isArray(res.hash_ids) ? res.hash_ids : [];
@@ -265,13 +301,13 @@ function summary(res) {
     { class: "kv" },
     h("dt", null, "Seed"),
     h("dd", { class: "mono" }, res.seed),
-    h("dt", null, "Settings string"),
+    h("dt", null, "Settings String"),
     h("dd", { class: "mono" }, res.settings_string),
     h("dt", null, "Checksum"),
     h("dd", { class: "mono" }, res.checksum),
-    res.race ? [h("dt", null, "Seed hash"), h("dd", null, hash_row(res))] : null,
-    h("dt", null, "Placements"),
-    h("dd", null, res.race ? "Hidden: this is a race seed" : String(res.placement_count)),
+    res.race ? [h("dt", null, "Title Relics"), h("dd", null, hash_row(res))] : null,
+    h("dt", null, "Randomized Checks"),
+    h("dd", null, res.race ? "Sealed (Race Seed)" : String(res.placement_count)),
   );
 }
 
@@ -280,53 +316,83 @@ export function render_seed(redraw) {
   const out = h("div", { "aria-live": "polite" });
   const pick = h("input", { type: "file", accept: ".ootrr,.json,application/json", class: "hide" });
   pick.onchange = () => open_file(pick, out, redraw);
-  const open_btn = h("button", { type: "button", class: "btn", onclick: () => pick.click() }, "Open a seed file");
+  const open_btn = h("button", { type: "button", class: "btn", onclick: () => pick.click() }, "Open Seed Scroll (.ootrr)");
   const kids = [];
 
+  if (run.phase !== "idle") kids.push(forge_stepper());
+
   if (run.phase === "generating") {
-    kids.push(h("div", { class: "msec" }, h("h4", null, "Generating"), h("progress", { "aria-label": "Generating" }), h("p", { class: "muted" }, run.line),
+    kids.push(h("div", { class: "msec zn-card zn-hero-status working" },
+      h("div", { class: "zn-sec-head" }, h("h4", null, icon("spark", "zi sm"), "Weaving Destiny")),
+      h("progress", { "aria-label": "Generating seed" }),
+      h("p", { class: "muted" }, run.line),
       h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: cancel }, "Cancel"))));
   }
+
   if (run.phase === "building" || (run.job && run.phase !== "generating")) {
     const job = run.job;
     const done = job && job.finished && job.state === "done";
-    kids.push(h("div", { class: "msec" }, h("h4", null, "Build"),
+    kids.push(h("div", { class: `msec zn-card ${done ? "zn-hero-status success" : "zn-hero-status working"}` },
+      h("div", { class: "zn-sec-head" }, h("h4", null, icon(done ? "check" : "triforce", "zi sm"), done ? "Hyrule Awaits — Mod Forged!" : "Forging Your Mod Archive")),
+      done ? h("p", { class: "zn-victory-lead" }, `Success! ${run.zip_name || "Your mod zip"}${files_note()} ${run.downloaded ? "has been sent to your browser's Downloads." : "is forged and ready to download below."}`) : null,
+      done ? h("div", { class: "row zn-victory-acts" },
+        zip_button(mod_name(state.paths.name, res && res.seed), (e) => { run.error = e.message; changed(); }),
+        res ? h("button", { type: "button", class: "btn", onclick: () => save_text(res.file_name || "seed.ootrr", res.seed_text) }, res.race ? "Download Race Scroll" : "Download Seed Scroll") : null,
+        res ? h("button", { type: "button", class: "btn", onclick: () => copy(res.settings_string) }, "Copy Settings String") : null) : null,
       job && !job.finished ? h("progress", { max: "100", value: String(job.percent), "aria-label": "Build progress" }) : null,
       job ? steps_view(job) : h("p", { class: "muted" }, run.line),
-      done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, `The mod is ready${files_note()}. Its zip downloads on its own; if it did not, use the button.`), zip_button(mod_name(state.paths.name, state.result && state.result.seed), (e) => { run.error = e.message; changed(); })) : null,
       job && job.message && !done && job.finished ? notice("error", job.message) : null,
-      done && job.message ? h("details", { class: "fold" }, h("summary", null, "Build report"), h("pre", { class: "report" }, job.message)) : null));
+      done && job.message ? h("details", { class: "fold" }, h("summary", null, "Inspect Forge Report"), h("pre", { class: "report" }, job.message)) : null));
   }
-  if (run.phase === "failed" && run.error) kids.push(notice("error", run.error));
+
+  if (run.phase === "failed" && run.error) {
+    kids.push(h("div", { class: "msec zn-card zn-hero-status fail" },
+      h("div", { class: "zn-sec-head" }, h("h4", null, icon("warn", "zi sm"), "The Forge Encountered a Shadow")),
+      notice("error", run.error),
+      h("div", { class: "row" }, h("button", { type: "button", class: "btn primary", onclick: generate }, "Try Forging Again"))));
+  }
 
   if (!res) {
-    if (run.phase === "idle") kids.push(notice("info", "No seed yet. Fill in the folders on the Configuration page, then press Generate at the top right."));
-    kids.push(h("div", { class: "row" }, open_btn, pick), out);
+    if (run.phase === "idle") {
+      kids.push(h("div", { class: "msec zn-card" },
+        h("div", { class: "zn-sec-head" }, h("h4", null, icon("scroll", "zi sm"), "No Quest Forged Yet")),
+        h("p", { class: "muted" }, "Set your v1.1.1 Hyrule game folder on Quest Setup, tailor your rules, and press Forge Seed at the top right — or open an existing .ootrr scroll below."),
+        h("div", { class: "row" }, open_btn, pick),
+        out));
+    } else {
+      kids.push(h("div", { class: "row" }, open_btn, pick), out);
+    }
     return kids;
   }
 
-  const rebuild_btn = h("button", { type: "button", class: "btn", disabled: busy() || Boolean(gen_missing()), onclick: rebuild }, "Build this seed again");
+  const rebuild_btn = h("button", { type: "button", class: "btn", disabled: busy() || Boolean(gen_missing()), onclick: rebuild }, "Rebuild This Seed");
   const open_mod = zip_button(mod_name(state.paths.name, res.seed), (e) => fill(out, notice("error", e.message)));
 
+  if (!res.race && Array.isArray(state.rolled_summary) && state.rolled_summary.length) {
+    kids.push(h("div", { class: "msec zn-card zn-rolled-card" },
+      h("div", { class: "zn-sec-head" }, h("h4", null, icon("dice", "zi sm"), "Rolled by Fate")),
+      h("dl", { class: "kv" }, state.rolled_summary.flatMap((x) => [h("dt", null, x.label), h("dd", null, x.value)]))));
+  }
+
   kids.push(
-    res.placements_ready === false ? notice("warn", "This seed changes no items. Turn on a shuffle setting if you want items to move.") : null,
+    res.placements_ready === false ? notice("warn", "No treasures were shuffled in this seed. Turn on a shuffle option if you wish items to roam.") : null,
     res.warnings && res.warnings.length ? notice("warn", res.warnings.join(" ")) : null,
     Array.isArray(res.notes) && res.notes.length
-      ? h("details", { class: "msec fold" }, h("summary", null, `Notes about these settings (${res.notes.length})`), h("pre", { class: "report" }, res.notes.join("\n")))
+      ? h("details", { class: "msec zn-card fold" }, h("summary", null, `Chronicle of Active Rules (${res.notes.length})`), h("pre", { class: "report" }, res.notes.join("\n")))
       : null,
     state.plando.length && res.report && res.report.includes("Plandomizer:")
-      ? notice("info", `Plandomizer: ${state.plando.length} hand placed ${state.plando.length === 1 ? "entry was" : "entries were"} used. Share the seed file, because the seed text and settings alone cannot recreate it.`)
+      ? notice("info", `Plandomizer woven: ${state.plando.length} hand-placed ${state.plando.length === 1 ? "treasure" : "treasures"}. Share the .ootrr scroll to recreate this exact world.`)
       : null,
     h(
       "details",
-      { class: "msec fold" },
-      h("summary", null, `Your seed · ${res.seed}`),
+      { class: "msec zn-card fold", open: run.phase !== "done" },
+      h("summary", null, `Quest Ledger · ${res.seed}`),
       summary(res),
       h(
         "div",
         { class: "row" },
-        h("button", { type: "button", class: "btn", onclick: () => save_text(res.file_name || "seed.ootrr", res.seed_text) }, res.race ? "Download race file" : "Download seed file"),
-        h("button", { type: "button", class: "btn", onclick: () => copy(res.settings_string) }, "Copy settings string"),
+        h("button", { type: "button", class: "btn", onclick: () => save_text(res.file_name || "seed.ootrr", res.seed_text) }, res.race ? "Download Race Scroll" : "Download Seed Scroll"),
+        h("button", { type: "button", class: "btn", onclick: () => copy(res.settings_string) }, "Copy Settings String"),
         report_button(res),
         open_mod,
         rebuild_btn,
@@ -336,10 +402,13 @@ export function render_seed(redraw) {
       out,
     ),
     res.race
-      ? h("div", { class: "msec" }, h("h4", null, "Race seed"),
-        notice("info", "No spoiler log exists for this seed, for anyone. Share the race file: anyone can open it here and build the same seed. Everyone should see these icons under the logo on the title screen:"),
+      ? h("div", { class: "msec zn-card" },
+        h("div", { class: "zn-sec-head" }, h("h4", null, icon("shield", "zi sm"), "Sealed Race Seed")),
+        notice("info", "No spoiler log exists for this race. Share Seed.ootrr so every runner builds the exact same Hyrule and sees these five relics beneath the title logo:"),
         h("p", null, hash_row(res)))
-      : h("div", { class: "msec" }, h("h4", null, "Spoiler"), spoiler_panel(res, true)),
+      : h("div", { class: "msec zn-card" },
+        h("div", { class: "zn-sec-head" }, h("h4", null, icon("eye", "zi sm"), "Spoiler Log")),
+        spoiler_panel(res, true)),
     instructions(),
   );
   return kids;

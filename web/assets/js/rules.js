@@ -52,6 +52,7 @@ export function effective(schema, vals) {
   const out = {};
   for (const s of schema.settings) {
     let v = s.id in vals ? clone(vals[s.id]) : clone(s.default);
+    if (s.id === "navi_return") v = "everywhere";
     out[s.id] = v;
     if (!enabled(s, out)) {
       out[s.id] = clone(off_value(s));
@@ -59,6 +60,9 @@ export function effective(schema, vals) {
     }
     if (s.kind === "number") out[s.id] = clamp(s, out, v);
     else if (s.kind === "multi" || s.kind === "list") out[s.id] = canon(s, v);
+  }
+  if (out.skip_ganon_trials === true) {
+    out.trials = 0;
   }
   return out;
 }

@@ -180,41 +180,41 @@ export function colour_editor() {
   const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
     const n = ps.filter((p) => cos.locks[p.id]).length;
-    const style = h("select", { "aria-label": "Colours drawn at each build", disabled: !cos.reroll },
-      h("option", { value: "random" }, "A random colour for each part"),
-      h("option", { value: "shared" }, "Shades of one random colour"));
+    const style = h("select", { "aria-label": "Hues rolled on each forge", disabled: !cos.reroll },
+      h("option", { value: "random" }, "Fresh random hue per piece"),
+      h("option", { value: "shared" }, "Harmonious shades of one hue"));
     style.value = cos.style === "shared" ? "shared" : "random";
     style.addEventListener("change", () => {
       cos.style = style.value;
       touch();
     });
-    const re = h("input", { type: "checkbox", id: "f_reroll", checked: !!cos.reroll });
+    const re = h("input", { type: "checkbox", id: "f_reroll", class: "zn-chk-inp", checked: !!cos.reroll });
     re.addEventListener("change", () => {
       cos.reroll = re.checked;
       changed();
     });
     fill(box,
       h("div", { class: "cedbar" },
-        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "random") }, "Randomize unlocked"),
-        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "shared") }, "Shades of one colour"),
-        h("button", { type: "button", class: "btn", onclick: () => {
+        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "random") }, "Roll Unlocked"),
+        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "shared") }, "Harmonize Palette"),
+        h("button", { type: "button", class: "btn quiet", onclick: () => {
           for (const p of unlocked(ps)) delete cos.parts[p.id];
           changed();
-        } }, "Reset unlocked"),
+        } }, "Reset Unlocked"),
         h("span", { class: "csp" }),
         h("span", { class: "hint" }, `${n} locked`),
         h("button", { type: "button", class: "btn", onclick: () => {
           if (n === ps.length) cos.locks = {};
           else for (const p of ps) cos.locks[p.id] = true;
           changed();
-        } }, n === ps.length ? "Unlock all" : "Lock all")),
+        } }, n === ps.length ? "Unlock All" : "Lock All")),
       h("div", { class: "cfolds" }, groups.map(fold)),
       h("div", { class: "cedbar" },
-        h("label", { class: "chk", for: "f_reroll" }, re, h("span", null, "Re-roll unlocked parts on every build")),
+        h("label", { class: "chk zn-switch", for: "f_reroll" }, re, h("span", { class: "zn-track", "aria-hidden": "true" }), h("span", { class: "zn-lbl" }, "Re-dye unlocked pieces on every forge")),
         cos.reroll ? style : null),
       h("p", { class: "hint" }, cos.reroll
-        ? "Locked parts keep the colour shown. Every other part gets a new colour at each build."
-        : "The mod gets exactly the colours shown. Parts marked original keep the game's own colour."));
+        ? "Locked pieces keep their chosen dye; every unlocked piece rolls a fresh hue each time you forge."
+        : "Your hero enters Hyrule wearing these exact hues — pieces marked original keep their classic colors."));
   };
   draw();
   return box;

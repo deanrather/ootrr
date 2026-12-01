@@ -1,7 +1,6 @@
 import { h } from "./dom.js";
 import { get_blob, last_zip } from "./api.js";
 
-
 const NAME_RE = /[^A-Za-z0-9 _\-!.]/g;
 
 export function mod_name(name, seed) {
@@ -22,9 +21,13 @@ export async function save_zip(name) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  setTimeout(() => URL.revokeObjectURL(url_or(u)), 60000);
+}
+
+function url_or(u) {
+  return u;
 }
 
 export function zip_button(name, on_error) {
-  return h("button", { type: "button", class: "btn primary", onclick: () => save_zip(name).catch((e) => on_error && on_error(e)) }, "Download the mod (.zip)");
+  return h("button", { type: "button", class: "btn primary", onclick: () => save_zip(name).catch((e) => on_error && on_error(e)) }, "Download Mod Archive (.zip)");
 }

@@ -1,4 +1,5 @@
 import { defaults, sanitize } from "./rules.js";
+import { default_rolls, RANDOM_GATES } from "./meta.js";
 
 const KEY = "ootrr.v1";
 const RKEY = "ootrr.result";
@@ -7,6 +8,8 @@ export const state = {
   schema: null,
   info: null,
   vals: {},
+  rolls: default_rolls(),
+  rolled_summary: [],
   seed: "",
   plando: [],
   paths: { game: "", update: "", mod: "", merge: "", name: "0_OOTRR-<seed>", host: "eden" },
@@ -45,7 +48,7 @@ function take(store, key) {
 }
 
 export function save() {
-  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, include_update: state.include_update });
+  put(localStorage, KEY, { vals: state.vals, rolls: state.rolls, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, include_update: state.include_update });
   put(sessionStorage, RKEY, state.result);
 }
 
@@ -54,10 +57,34 @@ export function touch() {
   save();
 }
 
+function restore_rolls(raw) {
+  const out = default_rolls();
+  if (!raw || typeof raw !== "object") return out;
+  if (raw.gates && typeof raw.gates === "object") {
+    for (const k of Object.keys(RANDOM_GATES)) {
+      if (raw.gates[k] === true) out.gates[k] = true;
+    }
+  }
+  if (["none", "random", "all", "custom"].includes(raw.hints_mode)) out.hints_mode = raw.hints_mode;
+  if (["pick", "random"].includes(raw.start_songs_mode)) out.start_songs_mode = raw.start_songs_mode;
+  if (Number.isInteger(raw.start_songs_count)) out.start_songs_count = Math.max(-1, Math.min(12, raw.start_songs_count));
+  if (["pick", "random"].includes(raw.start_items_mode)) out.start_items_mode = raw.start_items_mode;
+  if (Number.isInteger(raw.start_items_count)) out.start_items_count = Math.max(-1, Math.min(20, raw.start_items_count));
+  if (Number.isInteger(raw.start_random_things)) out.start_random_things = Math.max(0, Math.min(20, raw.start_random_things));
+  if (raw.unlocked && typeof raw.unlocked === "object") {
+    for (const [k, v] of Object.entries(raw.unlocked).slice(0, 64)) {
+      if (v === true) out.unlocked[k] = true;
+    }
+  }
+  return out;
+}
+
 export function restore(schema) {
   state.schema = schema;
   const s = take(localStorage, KEY);
   state.vals = sanitize(schema, s && s.vals);
+  state.vals.navi_return = "everywhere";
+  state.rolls = restore_rolls(s && s.rolls);
   if (s && typeof s.seed === "string") state.seed = s.seed.slice(0, 100);
   if (s && typeof s.hide_spoiler === "boolean") state.hide_spoiler = s.hide_spoiler;
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;

@@ -83,7 +83,7 @@ export function search(index, q) {
     }
     if (!ok) continue;
     let note = "";
-    if (!in_label) note = opt ? `Matched the option “${opt.label}”` : "Matched in the description";
+    if (!in_label) note = opt ? `Matched choice “${opt.label}”` : "Matched in scroll notes";
     hits.push({ ...e, score, note, terms });
   }
   return hits;

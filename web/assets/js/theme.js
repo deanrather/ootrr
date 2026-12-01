@@ -1,22 +1,23 @@
 import { h } from "./dom.js";
 
 export const THEMES = [
-  { id: "slate", label: "Slate" },
-  { id: "hyrule", label: "Hyrule" },
+  { id: "zelda_notes", label: "Zelda Notes" },
+  { id: "hyrule", label: "Hyrule Royal" },
+  { id: "slate", label: "Sheikah Dark" },
   { id: "system", label: "System" },
+  { id: "nord", label: "Snowpeak (Nord)" },
+  { id: "sunset", label: "Eldin Dusk" },
+  { id: "paper", label: "Hylian Scroll" },
+  { id: "terminal", label: "Ancient Terminal" },
+  { id: "pinkblack", label: "Gerudo Neon" },
   { id: "win95", label: "Windows 95" },
   { id: "winxp", label: "Windows XP" },
   { id: "vista", label: "Windows Vista" },
-  { id: "pinkblack", label: "Pink and black" },
-  { id: "terminal", label: "Terminal" },
-  { id: "nord", label: "Nord" },
-  { id: "sunset", label: "Sunset" },
-  { id: "paper", label: "Paper" },
-  { id: "contrast", label: "High contrast" },
+  { id: "contrast", label: "High Contrast" },
 ];
 
 const KEY = "ootrr.theme";
-const DEFAULT = "slate";
+const DEFAULT = "zelda_notes";
 
 function known(id) {
   return THEMES.some((t) => t.id === id);
@@ -65,5 +66,5 @@ export function mount() {
     },
     THEMES.map((t) => h("option", { value: t.id, selected: t.id === now }, t.label)),
   );
-  box.replaceWith(h("label", { class: "mfield", for: "theme-pick" }, "Theme", sel));
+  box.replaceWith(h("label", { class: "mfield", for: "theme-pick" }, "Style", sel));
 }

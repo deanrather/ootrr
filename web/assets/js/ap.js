@@ -7,8 +7,6 @@ import { pick_folder } from "./picker.js";
 import { save_zip, zip_button } from "./download.js";
 import { go } from "./nav.js";
 
-// The Archipelago page, in the order a player goes through it: set up Archipelago, make the
-// player file, build the mod from the host's .apootrr file, open the client.
 const KEY = "ootrr.ap";
 const NAME_MAX = 16;
 
@@ -19,7 +17,6 @@ function changed() {
   for (const f of subs) f();
 }
 
-// False on the browser build of this page: it cannot see an Archipelago folder or start programs.
 const desktop = () => !(state.info && state.info.desktop === false);
 
 function load() {
@@ -91,25 +88,25 @@ function mark(ok, label, detail) {
 
 function setup_status() {
   const s = ap.setup;
-  if (ap.checking && !s) return h("p", { class: "muted" }, "Checking");
+  if (ap.checking && !s) return h("p", { class: "muted" }, "Scouting Archipelago sanctuary…");
   if (ap.setup_error && !s) return notice("error", ap.setup_error);
-  if (!s || !ap.folder.trim()) return notice("info", "Pick the folder Archipelago is installed in. It holds ArchipelagoLauncher. You need Archipelago 0.6.7 or newer.");
-  if (!s.found) return [h("ul", { class: "steps-list" }, mark(false, "Archipelago not found", `in ${s.path}`)), notice("warn", "Pick the folder that holds ArchipelagoLauncher.")];
+  if (!s || !ap.folder.trim()) return notice("info", "Point the Slate to your Archipelago folder (containing ArchipelagoLauncher, v0.6.7 or newer).");
+  if (!s.found) return [h("ul", { class: "steps-list" }, mark(false, "Archipelago not found", `in ${s.path}`)), notice("warn", "Choose the folder holding ArchipelagoLauncher.")];
   const w = s.world || {};
-  const world_detail = !w.installed ? "" : w.current ? `version ${w.version}` : w.built_by ? `version ${w.version || "unknown"}, from OOTRR ${w.built_by}. This app is ${s.app_version}` : "installed by hand, so it may not match this app";
-  const btn = h("button", { type: "button", class: "btn primary", disabled: ap.installing, onclick: install }, ap.installing ? "Setting up" : "Set up Archipelago for OOTRR");
+  const world_detail = !w.installed ? "" : w.current ? `v${w.version}` : w.built_by ? `v${w.version || "unknown"} from OOTRR ${w.built_by} (this Slate is ${s.app_version})` : "placed by hand — versions may differ";
+  const btn = h("button", { type: "button", class: "btn primary", disabled: ap.installing, onclick: install }, ap.installing ? "Binding…" : "Bind Archipelago to OOTRR");
   return [
     h(
       "ul",
       { class: "steps-list" },
       mark(true, "Archipelago found", `in ${s.path}`),
-      mark(w.installed ? (w.current ? true : null) : false, w.installed ? (w.current ? "OOTRR world installed" : "OOTRR world installed, but not this app's") : "OOTRR world not installed", world_detail),
-      mark(s.knows_app, s.knows_app ? "Archipelago knows where this OOTRR app is" : s.host_exe ? "Archipelago points at another OOTRR app" : "Archipelago does not know where this OOTRR app is", s.knows_app ? "" : s.host_exe),
+      mark(w.installed ? (w.current ? true : null) : false, w.installed ? (w.current ? "OOTRR world installed" : "OOTRR world from another version") : "OOTRR world not installed", world_detail),
+      mark(s.knows_app, s.knows_app ? "Archipelago knows this OOTRR Slate" : s.host_exe ? "Archipelago points to another OOTRR app" : "Archipelago does not know this OOTRR Slate yet", s.knows_app ? "" : s.host_exe),
     ),
     ap.setup_error ? notice("error", ap.setup_error) : null,
     s.ready
-      ? notice("ok", "Archipelago is ready for OOTRR. Come back and set it up again after you update the OOTRR app.")
-      : [h("p", { class: "muted" }, `This puts the OOTRR world (version ${s.world_version}) in Archipelago's custom_worlds folder and writes this app's place into host.yaml. Close Archipelago first.`), h("div", { class: "row" }, btn)],
+      ? notice("ok", "Archipelago is bound and ready! Re-bind here whenever you update OOTRR.")
+      : [h("p", { class: "muted" }, `Places the OOTRR world (v${s.world_version}) into custom_worlds and records this Slate in host.yaml. Close Archipelago before binding.`), h("div", { class: "row" }, btn)],
   ];
 }
 
@@ -117,12 +114,12 @@ function setup_section() {
   if (!desktop()) {
     return h(
       "div",
-      { class: "msec" },
-      h("h4", null, "1. Set up Archipelago"),
-      notice("info", "The browser cannot reach your Archipelago folder, so set it up by hand: save the OOTRR world file in step 2 and put it in the custom_worlds folder of Archipelago (0.6.7 or newer). The OOTRR app for your computer does this for you."),
+      { class: "msec zn-card" },
+      h("div", { class: "zn-sec-head" }, h("h4", null, "1. Bind Archipelago")),
+      notice("info", "The browser cannot reach your Archipelago folder directly. Save ootrr.apworld in step 2 and drop it into Archipelago's custom_worlds folder (v0.6.7+), or use the desktop OOTRR app for automatic binding."),
     );
   }
-  const inp = h("input", { type: "text", id: "ap_folder", value: ap.folder, spellcheck: "false", autocomplete: "off", placeholder: "The folder Archipelago is installed in" });
+  const inp = h("input", { type: "text", id: "ap_folder", value: ap.folder, spellcheck: "false", autocomplete: "off", placeholder: "Folder where Archipelago is installed" });
   const later = debounce(check, 400);
   inp.addEventListener("input", () => {
     ap.folder = inp.value;
@@ -133,7 +130,7 @@ function setup_section() {
     browse.disabled = true;
     let v = null;
     try {
-      v = await pick_folder(inp.value.trim(), "Pick the Archipelago folder");
+      v = await pick_folder(inp.value.trim(), "Select the Archipelago folder");
     } finally {
       browse.disabled = false;
     }
@@ -143,17 +140,17 @@ function setup_section() {
     save();
     check();
   } }, "Browse");
-  const again = h("button", { type: "button", class: "btn", onclick: check }, "Check again");
+  const again = h("button", { type: "button", class: "btn", onclick: check }, "Re-check");
   const out = h("div", { "aria-live": "polite" });
   subs.push(() => {
     if (document.activeElement !== inp && inp.value !== ap.folder) inp.value = ap.folder;
     fill(out, setup_status());
   });
-  return h("div", { class: "msec" }, h("h4", null, "1. Set up Archipelago"), h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_folder" }, "Archipelago folder")), inp, h("div", { class: "row" }, browse, again)), out);
+  return h("div", { class: "msec zn-card" }, h("div", { class: "zn-sec-head" }, h("h4", null, "1. Bind Archipelago")), h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_folder" }, "Archipelago Sanctuary Folder")), inp, h("div", { class: "row" }, browse, again)), out);
 }
 
 function name_input(id) {
-  const inp = h("input", { type: "text", id, value: ap.name, maxlength: String(NAME_MAX), spellcheck: "false", autocomplete: "off", placeholder: "Your name in the room" });
+  const inp = h("input", { type: "text", id, value: ap.name, maxlength: String(NAME_MAX), spellcheck: "false", autocomplete: "off", placeholder: "Your Hero name in the room" });
   inp.addEventListener("input", () => {
     ap.name = inp.value;
     save();
@@ -167,14 +164,14 @@ function world_line() {
   const id = match_preset(state.schema, state.vals);
   const p = id && state.schema.presets.find((x) => x.id === id);
   return p
-    ? `Your world uses the ${p.name} preset. To change it, change the settings on the other pages first, then save the file again.`
-    : "Your world uses the settings you picked on the other pages. Change them there first, then save the file again.";
+    ? `Your realm carries the “${p.name}” preset. Tweak your settings on the other tablets first if you wish to alter it.`
+    : "Your realm carries your custom settings from the other tablets. Tweak them first if you wish to change your YAML.";
 }
 
 function player_section() {
   const out = h("div", { "aria-live": "polite" });
   const save_btn = h("button", { type: "button", class: "btn primary", onclick: async () => {
-    if (!ap.name.trim()) return fill(out, notice("warn", "Type your player name first."));
+    if (!ap.name.trim()) return fill(out, notice("warn", "Inscribe your Hero name first."));
     save_btn.disabled = true;
     try {
       const r = await post("/api/ap/player", { name: ap.name.trim(), settings: effective(state.schema, state.vals), plando: state.plando });
@@ -182,32 +179,32 @@ function player_section() {
       fill(
         out,
         r.preset
-          ? notice("ok", `Saved ${r.file_name} with the ${r.preset_name} preset. Send it to the host.`)
-          : notice("ok", `Saved ${r.file_name} with your own settings. Send it to the host. Because they are not a preset, the host needs the OOTRR app set up for Archipelago too (step 1, on their computer).`),
+          ? notice("ok", `Saved ${r.file_name} (${r.preset_name} preset). Send it to your Multiworld host!`)
+          : notice("ok", `Saved ${r.file_name} with your custom rules. Send it to your host — custom rules require the OOTRR app bound on the host's PC too (step 1).`),
       );
     } catch (e) {
       fill(out, notice("error", e.message));
     }
     save_btn.disabled = false;
-  } }, "Save my player file");
+  } }, "Save Hero YAML");
   const world_btn = h("button", { type: "button", class: "btn", onclick: async () => {
     world_btn.disabled = true;
     try {
       save_text("ootrr.apworld", await get_blob("/api/ap/world"), "application/octet-stream");
-      fill(out, notice("ok", "Saved ootrr.apworld. The host puts it in Archipelago's custom_worlds folder."));
+      fill(out, notice("ok", "Saved ootrr.apworld — your host places this in Archipelago's custom_worlds folder."));
     } catch (e) {
       fill(out, notice("error", e.message));
     }
     world_btn.disabled = false;
-  } }, "Save the OOTRR world for the host");
+  } }, "Download ootrr.apworld for Host");
   return h(
     "div",
-    { class: "msec" },
-    h("h4", null, "2. Make your player file"),
+    { class: "msec zn-card" },
+    h("div", { class: "zn-sec-head" }, h("h4", null, "2. Inscribe Your Hero YAML")),
     h("p", null, world_line()),
-    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_name" }, "Player name")), name_input("ap_name")),
+    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_name" }, "Hero Name")), name_input("ap_name")),
     h("div", { class: "row" }, save_btn, world_btn),
-    h("p", { class: "muted" }, "The host only needs your player file. If the host does not play OOTRR, also send them the OOTRR world file, which they put in Archipelago's custom_worlds folder."),
+    h("p", { class: "muted" }, "Send your Hero YAML to the room host. If the host doesn't play OOTRR, include ootrr.apworld as well."),
     out,
   );
 }
@@ -252,12 +249,12 @@ async function build() {
       ap.job = job;
       changed();
       if (job.finished) {
-        if (job.state !== "done") throw new Error(job.message || "The build failed.");
+        if (job.state !== "done") throw new Error(job.message || "The Forge stumbled while building your Multiworld mod.");
         ap.phase = "done";
         try {
           await save_zip(ap.sum.mod_name);
         } catch (e) {
-          ap.error = `The mod is built, but its zip could not be downloaded: ${e.message}`;
+          ap.error = `Your mod is forged, yet automatic download stumbled: ${e.message}`;
         }
         return changed();
       }
@@ -281,16 +278,14 @@ async function open_patch(pick) {
   pick.value = "";
   if (!f || ap_busy()) return;
   if (f.size > 64 * 1024 * 1024) {
-    Object.assign(ap, { phase: "failed", error: "That file is too large to be an Archipelago patch.", job: null });
+    Object.assign(ap, { phase: "failed", error: "That scroll is far too large to be an Archipelago patch.", job: null });
     return changed();
   }
   try {
-    // The file is a zip. Older rooms wrote plain text, and the app reads both.
     const data = base64(new Uint8Array(await f.arrayBuffer()));
     const sum = await post("/api/ap/read", { patch_b64: data });
     Object.assign(ap, { data, file: f.name, sum, phase: "idle", job: null, error: "", target: "" });
   } catch (e) {
-    // Nothing of the file opened before stays, so the page cannot describe the wrong one.
     Object.assign(ap, { phase: "failed", error: `${f.name}: ${e.message}`, job: null, data: "", file: "", sum: null });
     return changed();
   }
@@ -311,22 +306,22 @@ function build_status() {
       ? h(
           "dl",
           { class: "kv" },
-          h("dt", null, "File"),
+          h("dt", null, "Patch Scroll"),
           h("dd", { class: "mono" }, ap.file),
-          h("dt", null, "Player"),
+          h("dt", null, "Hero"),
           h("dd", null, s.slot),
-          h("dt", null, "World"),
-          h("dd", null, `${s.preset}, ${s.locations} shuffled locations`),
-          h("dt", null, "Items"),
-          h("dd", null, `${s.foreign} for other players, ${s.receive} coming to you`),
+          h("dt", null, "Realm"),
+          h("dd", null, `${s.preset} · ${s.locations} shuffled locations`),
+          h("dt", null, "Cross-Realm Treasures"),
+          h("dd", null, `${s.foreign} bound for allies · ${s.receive} arriving to you`),
         )
       : null,
     job && !job.finished ? h("progress", { max: "100", value: String(job.percent), "aria-label": "Build progress" }) : null,
     ap.phase === "building" && !job ? h("progress", { "aria-label": "Build progress" }) : null,
     job ? steps_view(job) : null,
-    done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, "The mod is ready. Its zip downloads on its own; unzip it into your mods folder and start a new save with it."), zip_button(ap.sum ? ap.sum.mod_name : "ootrr", (e) => { ap.error = e.message; changed(); })) : null,
+    done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, "Your Multiworld mod is forged! Unpack the zip into your mods folder and begin a fresh save."), zip_button(ap.sum ? ap.sum.mod_name : "ootrr", (e) => { ap.error = e.message; changed(); })) : null,
     ap.phase === "failed" && ap.error ? notice("error", ap.error) : null,
-    done && job && job.message ? h("details", { class: "fold" }, h("summary", null, "Build report"), h("pre", { class: "report" }, job.message)) : null,
+    done && job && job.message ? h("details", { class: "fold" }, h("summary", null, "Inspect Forge Report"), h("pre", { class: "report" }, job.message)) : null,
   ];
 }
 
@@ -334,7 +329,7 @@ function build_section() {
   const miss = gen_missing();
   const pick = h("input", { type: "file", accept: ".apootrr,application/json", class: "hide" });
   pick.onchange = () => open_patch(pick);
-  const btn = h("button", { type: "button", class: "btn primary", disabled: Boolean(miss), onclick: () => pick.click() }, "Open my .apootrr file and build");
+  const btn = h("button", { type: "button", class: "btn primary", disabled: Boolean(miss), onclick: () => pick.click() }, "Open .apootrr Patch & Forge");
   const out = h("div", { "aria-live": "polite" });
   subs.push(() => {
     btn.disabled = Boolean(miss) || ap_busy();
@@ -342,11 +337,11 @@ function build_section() {
   });
   return h(
     "div",
-    { class: "msec" },
-    h("h4", null, "3. Build your mod"),
-    h("p", null, "When the host has generated the room, they send you a file that ends in .apootrr. A room on archipelago.gg also offers it for download. It builds your mod the same way Generate does, and downloads it as a zip."),
-    miss ? notice("warn", `Fill in ${miss} on the `, h("a", { href: "#/config", onclick: (e) => (e.preventDefault(), go("config")) }, "Configuration"), " page first.") : null,
-    state.paths.host === "longshot" ? null : notice("warn", "The Archipelago client can only link to Longshot. Choose Longshot on the Configuration page, or no checks are sent and no items arrive."),
+    { class: "msec zn-card" },
+    h("div", { class: "zn-sec-head" }, h("h4", null, "3. Forge Your Multiworld Mod")),
+    h("p", null, "Once the host weaves the room, open your .apootrr scroll here to forge and download your Hyrule mod zip."),
+    miss ? notice("warn", `Point the Slate to ${miss} on `, h("a", { href: "#/config", onclick: (e) => (e.preventDefault(), go("config")) }, "Quest Setup"), " first.") : null,
+    state.paths.host === "longshot" ? null : notice("warn", "Archipelago's OOTRR Client links exclusively to Longshot. Select Longshot on Quest Setup so checks and gifts flow across realms."),
     h("div", { class: "row" }, btn, pick),
     out,
   );
@@ -356,12 +351,12 @@ function play_section() {
   if (!desktop()) {
     return h(
       "div",
-      { class: "msec" },
-      h("h4", null, "4. Play"),
-      notice("info", "Playing in a room needs the OOTRR app on your computer: Archipelago's OOTRR Client runs it to read the game and hand over items. Open the Archipelago Launcher, start OOTRR Client and connect with the room's address and your player name. The first time, it asks where ootrr.exe is."),
+      { class: "msec zn-card" },
+      h("div", { class: "zn-sec-head" }, h("h4", null, "4. Connect & Play")),
+      notice("info", "Multiworld play requires the desktop OOTRR app. Launch OOTRR Client inside Archipelago Launcher and connect using your room address and Hero name."),
     );
   }
-  const addr = h("input", { type: "text", id: "ap_address", value: ap.address, spellcheck: "false", autocomplete: "off", maxlength: "255", placeholder: "For example archipelago.gg:38281" });
+  const addr = h("input", { type: "text", id: "ap_address", value: ap.address, spellcheck: "false", autocomplete: "off", maxlength: "255", placeholder: "e.g. archipelago.gg:38281" });
   addr.addEventListener("input", () => {
     ap.address = addr.value;
     save();
@@ -371,26 +366,26 @@ function play_section() {
     btn.disabled = true;
     try {
       await post("/api/ap/client", { path: ap.folder.trim(), address: ap.address.trim(), name: ap.name.trim() });
-      fill(out, notice("ok", "The Archipelago Launcher is opening the OOTRR Client. It can take a few seconds."));
+      fill(out, notice("ok", "Summoning the OOTRR Client via Archipelago Launcher…"));
     } catch (e) {
       fill(out, notice("error", e.message));
     }
     sync();
-  } }, "Open the OOTRR Client");
+  } }, "Launch OOTRR Client");
   const sync = () => {
     const s = ap.setup;
     btn.disabled = !(s && s.found && s.can_launch);
-    btn.title = btn.disabled ? "Pick the Archipelago folder in step 1 first." : "";
+    btn.title = btn.disabled ? "Bind your Archipelago folder in step 1 first." : "";
   };
   subs.push(sync);
   return h(
     "div",
-    { class: "msec" },
-    h("h4", null, "4. Play"),
-    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_address" }, "Room address")), addr),
-    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_name2" }, "Player name")), name_input("ap_name2")),
+    { class: "msec zn-card" },
+    h("div", { class: "zn-sec-head" }, h("h4", null, "4. Connect & Play")),
+    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_address" }, "Room Address")), addr),
+    h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_name2" }, "Hero Name")), name_input("ap_name2")),
     h("div", { class: "row" }, btn),
-    h("p", { class: "muted" }, "Start the game with the mod, then connect. Items from other players arrive with their normal item get, and rupees are added at once. In the client, /ootrr queue, pause and skip manage the items that are waiting. Loading an older save gives back only what that save is missing."),
+    h("p", { class: "muted" }, "Launch Hyrule with your mod, then connect. Gifts from other worlds arrive with an item fanfare! Use /ootrr queue, pause, or skip inside the client to manage incoming treasures."),
     out,
   );
 }
@@ -398,17 +393,17 @@ function play_section() {
 function hosting() {
   return h(
     "details",
-    { class: "msec fold" },
-    h("summary", null, "Hosting the room"),
+    { class: "msec zn-card fold" },
+    h("summary", null, "Host's Chronicle (Running a Room)"),
     h(
       "ol",
-      null,
-      h("li", null, "Do step 1 on your computer, or put the OOTRR world file a player sent you in Archipelago's custom_worlds folder."),
-      h("li", null, "Put every player's file in Archipelago's Players folder."),
-      h("li", null, "Start Generate from the Archipelago Launcher. The zip it writes to the output folder holds one .apootrr file for each OOTRR player. Send each player theirs."),
-      h("li", null, "Host the room: upload the zip on archipelago.gg, or start Host from the Launcher. Give the players the room's address."),
+      { class: "zn-guide-list" },
+      h("li", null, "Complete step 1 on your PC, or place ootrr.apworld into Archipelago's custom_worlds folder."),
+      h("li", null, "Gather every adventurer's YAML file into Archipelago's Players folder."),
+      h("li", null, "Run Generate in Archipelago Launcher. The output zip holds one .apootrr scroll per Hyrule hero."),
+      h("li", null, "Host the room on archipelago.gg or via Archipelago Host and share the address."),
     ),
-    h("p", { class: "muted" }, "A player whose file carries a settings string instead of a preset needs this app on the computer that generates: step 1 takes care of it. Dungeon items stay in their own world unless their setting is Anywhere. Archipelago support is experimental."),
+    h("p", { class: "muted" }, "Custom settings strings require OOTRR bound on the host's PC. Dungeon items remain in their own realm unless set to Anywhere. Archipelago support is experimental."),
   );
 }
 

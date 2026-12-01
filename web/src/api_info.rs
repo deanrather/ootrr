@@ -21,6 +21,9 @@ pub fn info(sh: &Shared) -> Json {
     Json::obj()
         .with("name", "ootrr".into())
         .with("version", env!("CARGO_PKG_VERSION").into())
+        .with("build", env!("OOTRR_BUILD_NUM").into())
+        .with("commit", env!("OOTRR_GIT_COMMIT").into())
+        .with("build_date", env!("OOTRR_BUILD_DATE").into())
         .with("os", os.into())
         .with("sep", std::path::MAIN_SEPARATOR.to_string().into())
         .with("lan", sh.guard.lan.into())
@@ -83,6 +86,9 @@ mod tests {
         let j: Json = info(&sh);
         assert_eq!(j.get("lan").and_then(|x| x.as_bool()), Some(false));
         assert!(j.get("version").is_some());
+        assert!(j.get("build").is_some());
+        assert!(j.get("commit").is_some());
+        assert!(j.get("build_date").is_some());
         assert!(!j.to_string().contains("tok123"));
         let parts: &[Json] = j.get("color_parts").and_then(|x| x.as_arr()).unwrap();
         assert_eq!(parts.len(), colors::ITEMS.len());

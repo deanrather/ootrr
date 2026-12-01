@@ -11,7 +11,7 @@ export function text(res) {
   const game = state.game_check ? (state.game_check.ok ? "found" : "not valid") : "not checked";
   const lines = [
     "OOTRR bug report",
-    `Version: ${info.version || "unknown"} (${info.os || "unknown"})`,
+    `Version: ${info.version || "unknown"} (build ${info.build || "?"}, ${info.commit || "?"}, ${info.build_date || "?"}) (${info.os || "unknown"})`,
     `Seed: ${res.seed}`,
     `Checksum: ${res.checksum}`,
     `Settings string: ${res.settings_string || "not available"}`,
@@ -26,5 +26,5 @@ export function text(res) {
 }
 
 export function button(res) {
-  return h("button", { type: "button", class: "btn", onclick: () => copy(text(res)) }, "Copy bug report");
+  return h("button", { type: "button", class: "btn", onclick: () => copy(text(res)) }, "Copy Bug Scroll");
 }

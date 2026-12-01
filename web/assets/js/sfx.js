@@ -71,7 +71,7 @@ function target(e) {
 
 function paint() {
   btn.setAttribute("aria-pressed", String(on));
-  btn.textContent = on ? "Sound on" : "Sound off";
+  btn.textContent = on ? "Chimes On" : "Chimes Off";
 }
 
 function remember() {

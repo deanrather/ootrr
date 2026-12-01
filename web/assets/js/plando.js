@@ -8,13 +8,13 @@ const MAX = 200;
 export function panel() {
   const list = h("ul", { class: "plando-list" });
   const msg = h("div");
-  const loc = h("input", { type: "text", id: "plando-loc", list: "plando-locs", placeholder: "Location", autocomplete: "off", spellcheck: "false", maxlength: "120" });
-  const item = h("input", { type: "text", id: "plando-item", list: "plando-items", placeholder: "Item", autocomplete: "off", spellcheck: "false", maxlength: "120" });
+  const loc = h("input", { type: "text", id: "plando-loc", list: "plando-locs", placeholder: "Hyrule location…", autocomplete: "off", spellcheck: "false", maxlength: "120" });
+  const item = h("input", { type: "text", id: "plando-item", list: "plando-items", placeholder: "Treasure to place…", autocomplete: "off", spellcheck: "false", maxlength: "120" });
   const locs = h("datalist", { id: "plando-locs" });
   const items = h("datalist", { id: "plando-items" });
-  const add = h("button", { type: "button", class: "btn" }, "Add");
+  const add = h("button", { type: "button", class: "btn primary" }, "Place Treasure");
   const summary = h("summary", null);
-  const title = () => fill(summary, state.plando.length ? `Plandomizer (advanced), ${state.plando.length} ${state.plando.length === 1 ? "entry" : "entries"} will be used` : "Plandomizer (advanced)");
+  const title = () => fill(summary, state.plando.length ? `Hand-Placed Treasures · ${state.plando.length} inscribed` : "Hand-Placed Treasures");
   let loaded = false;
 
   function draw() {
@@ -25,7 +25,7 @@ export function panel() {
         h(
           "li",
           null,
-          h("span", null, `${p.location}: ${p.item}`),
+          h("span", null, `${p.location} → ${p.item}`),
           h("button", { type: "button", class: "btn quiet small", "aria-label": `Remove ${p.location}`, onclick: () => {
             state.plando.splice(i, 1);
             touch();
@@ -45,16 +45,16 @@ export function panel() {
       loaded = true;
       fill(msg, null);
     } catch (e) {
-      fill(msg, notice("warn", `The name lists could not be loaded. ${e.message}`));
+      fill(msg, notice("warn", `Could not summon the realm catalog: ${e.message}`));
     }
   }
 
   add.onclick = () => {
     const l = loc.value.trim();
     const i = item.value.trim();
-    if (!l || !i) return fill(msg, notice("warn", "Fill in both a location and an item."));
-    if (state.plando.length >= MAX) return fill(msg, notice("warn", `At most ${MAX} entries are allowed.`));
-    if (state.plando.some((p) => p.location.toLowerCase() === l.toLowerCase())) return fill(msg, notice("warn", "That location already has an entry. Remove it first."));
+    if (!l || !i) return fill(msg, notice("warn", "Choose both a Hyrule location and a treasure."));
+    if (state.plando.length >= MAX) return fill(msg, notice("warn", `At most ${MAX} treasures may be hand-placed.`));
+    if (state.plando.some((p) => p.location.toLowerCase() === l.toLowerCase())) return fill(msg, notice("warn", "That chest already holds a hand-placed treasure — remove it first."));
     state.plando.push({ location: l, item: i });
     touch();
     loc.value = "";
@@ -67,14 +67,14 @@ export function panel() {
     state.plando = [];
     touch();
     draw();
-  } }, "Clear all");
+  } }, "Clear All");
 
   draw();
   const box = h(
     "details",
-    { class: "card", open: state.plando.length > 0 },
+    { class: "msec zn-card fold", open: state.plando.length > 0 },
     summary,
-    h("p", { class: "hint" }, "Pick a location and the item that must be there. Names are suggested from your current settings. The seed is only made if it can still be beaten."),
+    h("p", { class: "hint" }, "Pin any treasure to a chosen chest or reward. The Sages will still verify that Hyrule remains beatable before forging."),
     h("div", { class: "row" }, loc, item, add),
     locs,
     items,

@@ -15,13 +15,13 @@ function table(head, rows) {
 function placements(res) {
   const all = res.placements || [];
   if (all.length === 0) {
-    return notice("info", res.notice || "This seed changes no items. Turn on a shuffle setting if you want items to move.");
+    return notice("info", res.notice || "No treasures moved in this seed — turn on a shuffle option to scatter Hyrule's loot.");
   }
   const out = h("div");
   const info = h("p", { class: "muted small" });
   let shown = PAGE;
   let qy = "";
-  const search = h("input", { type: "search", "aria-label": "Search placements", placeholder: "Search locations and items", oninput: () => {
+  const search = h("input", { type: "search", "aria-label": "Search placements", placeholder: "Search chests, regions, or items…", oninput: () => {
     qy = search.value.trim().toLowerCase();
     shown = PAGE;
     draw();
@@ -29,12 +29,12 @@ function placements(res) {
   const more = h("button", { type: "button", class: "btn", onclick: () => {
     shown += PAGE;
     draw();
-  } }, "Show more");
+  } }, "Reveal More");
   function draw() {
     const hits = qy ? all.filter(([a, b]) => `${a} ${b}`.toLowerCase().includes(qy)) : all;
-    info.textContent = `${hits.length} of ${all.length} placements`;
+    info.textContent = `Showing ${Math.min(hits.length, shown)} of ${hits.length} treasures (${all.length} total)`;
     more.classList.toggle("hide", hits.length <= shown);
-    fill(out, table(["Location", "Item"], hits.slice(0, shown)));
+    fill(out, table(["Location", "Treasure"], hits.slice(0, shown)));
   }
   draw();
   return h("div", { class: "stack" }, search, info, out, more);
@@ -42,12 +42,12 @@ function placements(res) {
 
 function playthrough(res) {
   const sp = res.spoiler;
-  if (!sp || !sp.available) return notice("info", (sp && sp.reason) || "The playthrough is not available for this seed file.");
+  if (!sp || !sp.available) return notice("info", (sp && sp.reason) || "No logical playthrough was archived for this scroll.");
   const spheres = sp.playthrough || [];
   return h(
     "div",
     { class: "stack" },
-    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Step ${i + 1}`), table(["Location", "Item"], s))),
+    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Sphere ${i + 1}`), table(["Location", "Key Treasure"], s))),
   );
 }
 
@@ -56,15 +56,15 @@ function used(res) {
   const base = effective(schema, defaults(schema));
   const now = res.settings || {};
   const rows = schema.settings.filter((s) => s.id in now && !same(now[s.id], base[s.id])).map((s) => [s.label, value_label(s, now[s.id])]);
-  if (rows.length === 0) return h("p", { class: "muted" }, "Every setting is at its default.");
-  return table(["Setting", "Value"], rows);
+  if (rows.length === 0) return h("p", { class: "muted" }, "Every rune rests at its classic default.");
+  return table(["Rule", "Chosen Value"], rows);
 }
 
 export function viewer(res) {
   const views = [
-    ["Placements", () => placements(res)],
+    ["Treasures", () => placements(res)],
     ["Playthrough", () => playthrough(res)],
-    ["Settings used", () => used(res)],
+    ["Active Rules", () => used(res)],
   ];
   const body = h("div");
   const tabs = h("div", { class: "tabs", role: "tablist" });

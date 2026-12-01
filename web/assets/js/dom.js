@@ -44,13 +44,13 @@ export function toast(msg) {
   if (!box) return;
   box.replaceChildren(h("div", { class: "t" }, msg));
   clearTimeout(toast_timer);
-  toast_timer = setTimeout(() => box.replaceChildren(), 2600);
+  toast_timer = setTimeout(() => box.replaceChildren(), 3200);
 }
 
 export async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast("Copied");
+    toast("Inscribed to clipboard!");
     return true;
   } catch {
     const t = h("textarea", { value: text, readonly: true });
@@ -63,7 +63,7 @@ export async function copy(text) {
       ok = false;
     }
     t.remove();
-    toast(ok ? "Copied" : "Copy failed, select the text and copy it by hand");
+    toast(ok ? "Inscribed to clipboard!" : "Could not copy — select the text manually");
     return ok;
   }
 }

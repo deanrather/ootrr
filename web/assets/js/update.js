@@ -27,12 +27,12 @@ function banner(box, r) {
     h(
       "div",
       { class: "update-in" },
-      h("span", { class: "update-text" }, h("b", null, `Version ${r.latest} is out.`), ` You have ${r.current}.`),
-      h("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Get it"),
-      h("button", { type: "button", class: "btn quiet", onclick: () => {
+      h("span", { class: "update-text" }, h("b", null, `A new Slate Chronicle (${r.latest}) awaits!`), ` Currently on ${r.current}.`),
+      h("a", { class: "btn small primary", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Claim Update"),
+      h("button", { type: "button", class: "btn small quiet", onclick: () => {
         write(SKIP, r.latest);
         close();
-      } }, "Not now"),
+      } }, "Later"),
     ),
   );
   box.classList.remove("hide");

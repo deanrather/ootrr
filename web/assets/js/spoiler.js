@@ -82,17 +82,17 @@ export function panel(res, hidden) {
   function closed() {
     fill(
       body,
-      h("p", { class: "muted" }, "The spoiler is hidden. It is still saved with this seed, so you can open it later or keep a copy."),
+      h("p", { class: "muted" }, "The Spoiler Log stays sealed until you choose to open it — or save a copy for later."),
       h(
         "div",
         { class: "row" },
-        h("button", { type: "button", class: "btn", onclick: open }, "Show the spoiler"),
-        h("button", { type: "button", class: "btn", onclick: () => save_text(name(res), text(res), "text/plain") }, "Download a copy of the spoiler"),
+        h("button", { type: "button", class: "btn", onclick: open }, "Open Spoiler Log"),
+        h("button", { type: "button", class: "btn", onclick: () => save_text(name(res), text(res), "text/plain") }, "Save Spoiler Log (.txt)"),
       ),
     );
   }
   function open() {
-    fill(body, h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: closed }, "Hide the spoiler again")), viewer(res));
+    fill(body, h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: closed }, "Hide Spoiler Log")), viewer(res));
   }
   closed();
   return body;
