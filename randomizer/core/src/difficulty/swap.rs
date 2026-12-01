@@ -359,6 +359,9 @@ pub fn guard(map: &str, acts: &[Node], seen: &Map<u64, u32>) -> Guard {
             g.counters.push(p);
         }
     }
+    if !g.dungeon {
+        g.spots.zones = swap_rules::zones(acts);
+    }
     g
 }
 

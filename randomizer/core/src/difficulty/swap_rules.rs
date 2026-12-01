@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::collections::HashSet as Set;
 
 use crate::byml::Node;
-use crate::difficulty::extras::{pos, room};
+use crate::difficulty::ambush::{vec3, yaw_of};
+use crate::difficulty::extras::{gyaml, pos, room};
 use crate::difficulty::horde::{Class, Kind};
 use crate::difficulty::leevers;
 use crate::difficulty::swap::{Guard, COUNTED_REACH};
@@ -10,10 +11,54 @@ use crate::difficulty::swap_any;
 
 pub const GATE: Kind = Kind { gyaml: leevers::SMALL_CLASS, class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
 
+pub const SHY: &str = "Enemy_Tektite";
+pub const INDOOR_BOXES: &[&str] = &["IndoorAreaBox"];
+pub const INDOOR_PLACES: &[&str] = &["TimeTemple"];
+pub const AREA: &str = "LocationArea";
+pub const PLACE_KEY: &str = "Location";
+pub const MARGIN_FLAT: f32 = 2.0;
+pub const MARGIN_RISE: f32 = 3.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    pub c: [f32; 3],
+    pub half: [f32; 3],
+    pub yaw: f32,
+}
+
+impl Zone {
+    pub fn holds(&self, p: [f32; 3]) -> bool {
+        let d: [f32; 3] = [p[0] - self.c[0], p[1] - self.c[1], p[2] - self.c[2]];
+        if d[1].abs() > self.half[1] + MARGIN_RISE {
+            return false;
+        }
+        [self.yaw, -self.yaw].iter().any(|t| {
+            let (s, c): (f32, f32) = t.sin_cos();
+            (d[0] * c - d[2] * s).abs() <= self.half[0] + MARGIN_FLAT && (d[0] * s + d[2] * c).abs() <= self.half[2] + MARGIN_FLAT
+        })
+    }
+}
+
+pub fn zone_of(a: &Node) -> Option<Zone> {
+    let n: &str = gyaml(a);
+    let named: bool = n == AREA && a.get("Dynamic").and_then(|d| d.get(PLACE_KEY)).and_then(|v| v.as_str()).is_some_and(|l| INDOOR_PLACES.contains(&l));
+    if !INDOOR_BOXES.contains(&n) && !named {
+        return None;
+    }
+    let s: [f32; 3] = vec3(a, "Scale")?;
+    let r: [f32; 3] = vec3(a, "Rotate").unwrap_or([0.0; 3]);
+    Some(Zone { c: pos(a)?, half: [s[0] / 2.0, s[1] / 2.0, s[2] / 2.0], yaw: yaw_of(r).unwrap_or(r[1]) })
+}
+
+pub fn zones(acts: &[Node]) -> Vec<Zone> {
+    acts.iter().filter_map(zone_of).collect()
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Spots {
     pub locked: Set<i32>,
     pub locks: Vec<[f32; 3]>,
+    pub zones: Vec<Zone>,
 }
 
 impl Spots {
@@ -48,8 +93,12 @@ pub fn tight(g: &Guard, a: &Node) -> bool {
     counted || r.is_some_and(|r| g.spots.locked.contains(&r)) || g.spots.locks.iter().any(|l| flat(*l, p) < swap_any::LOCK_REACH)
 }
 
+pub fn indoors(g: &Guard, a: &Node) -> bool {
+    pos(a).is_some_and(|p| g.spots.zones.iter().any(|z| z.holds(p)))
+}
+
 pub fn allowed(g: &Guard, a: &Node, to: &str) -> bool {
-    to != GATE.gyaml || !tight(g, a)
+    (to != GATE.gyaml || !tight(g, a)) && (!to.starts_with(SHY) || !indoors(g, a))
 }
 
 pub fn add_gate(all: &mut BTreeMap<&'static str, Vec<(String, Node)>>) {
@@ -119,6 +168,24 @@ mod tests {
         swap::swap_list(map, &mut out, &vanilla, &pool, &g, &seen, &mut mixed, 100, &mut crate::rng::Rng::from_text(seed))
     }
 
+    fn pooled_any(map: &str, list: &[Node], seed: &str) -> Vec<(u64, String, String)> {
+        let sand: Node = put("Enemy_Leever_Fixed", 0x8_0000_0001, [900.0, 50.0, 900.0], vec![("Far", Node::Bool(true))]);
+        let both: Vec<Node> = list.iter().cloned().chain(std::iter::once(sand)).collect();
+        let mut seen: Map<u64, u32> = Map::new();
+        for a in &both {
+            crate::difficulty::extras::tally(a, &mut seen);
+        }
+        let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = swap::donors(&both, &seen);
+        add_gate(&mut all);
+        let pool: swap::Pool = swap::Pool { here: swap::donors(list, &seen), all };
+        let g: Guard = guard(map, list, &seen);
+        let s: swap_any::Site = swap_any::site(list, None);
+        let vanilla: Set<u64> = list.iter().filter_map(crate::placement::hash_of).collect();
+        let mut out: Vec<Node> = list.to_vec();
+        let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
+        swap_any::swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut Vec::new(), 100, seed, false)
+    }
+
     #[test]
     fn a_ground_enemy_can_become_the_gate_leever_unless_its_room_is_counted() {
         let room: Vec<Node> = (0..12).map(|i| put("Enemy_Wolfos", 0x9_0000_0000 + i, [i as f32 * 3.0, 0.0, 0.0], vec![(ROOM, Node::I32(3))])).collect();
@@ -140,6 +207,105 @@ mod tests {
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
+    }
+
+    fn vecn(v: [f32; 3]) -> Node {
+        Node::Arr(v.iter().map(|x| Node::F32(*x)).collect())
+    }
+
+    fn with(mut a: Node, k: &str, v: Node) -> Node {
+        a.set(k, v);
+        a
+    }
+
+    #[test]
+    fn the_temple_of_time_counts_as_indoors_and_the_front_yard_does_not() {
+        let temple: Node = with(put(AREA, 0x1, [108.45, 103.5, -26.87], vec![(PLACE_KEY, Node::Str("TimeTemple".to_string()))]), "Scale", vecn([48.0, 3.0, 18.0]));
+        let g: Guard = guard("Market_Child", &[temple], &Map::new());
+        let spawn: Node = put("Enemy_Tektite_Red", 0x2, [99.5, 105.2, -34.0], Vec::new());
+        let yard: Node = put("Enemy_Tektite_Red", 0x3, [99.5, 105.2, -80.0], Vec::new());
+        assert!(indoors(&g, &spawn) && !indoors(&g, &yard));
+        assert!(!allowed(&g, &spawn, "Enemy_Tektite_Red") && !allowed(&g, &spawn, "Enemy_Tektite_Blue"));
+        assert!(allowed(&g, &spawn, "Enemy_Wolfos") && allowed(&g, &yard, "Enemy_Tektite_Red"));
+    }
+
+    #[test]
+    fn indoor_boxes_turn_with_their_yaw_and_dungeons_have_none() {
+        let boxed: Node = with(with(put("IndoorAreaBox", 0x4, [0.0, 10.0, 0.0], Vec::new()), "Scale", vecn([20.0, 4.0, 2.0])), "Rotate", vecn([0.0, std::f32::consts::FRAC_PI_2, 0.0]));
+        let g: Guard = guard("HyruleField_Adult", std::slice::from_ref(&boxed), &Map::new());
+        let along: Node = put("Enemy_Tektite_Red", 0x5, [0.0, 10.0, 9.0], Vec::new());
+        let across: Node = put("Enemy_Tektite_Red", 0x6, [9.0, 10.0, 0.0], Vec::new());
+        let far: Node = put("Enemy_Tektite_Red", 0x7, [0.0, 10.0, 30.0], Vec::new());
+        let high: Node = put("Enemy_Tektite_Red", 0x8, [0.0, 30.0, 0.0], Vec::new());
+        assert!(indoors(&g, &along) && !indoors(&g, &across) && !indoors(&g, &far) && !indoors(&g, &high));
+        let room: Node = put("Enemy_Keese", 0x9, [500.0, 0.0, 0.0], vec![(ROOM, Node::I32(1))]);
+        let d: Guard = guard("ForestTemple", &[boxed, room], &Map::new());
+        assert!(d.dungeon && d.spots.zones.is_empty() && !indoors(&d, &along) && allowed(&d, &along, "Enemy_Tektite_Red"));
+    }
+
+    #[test]
+    fn a_ground_enemy_never_becomes_a_tektite_inside_an_indoor_box() {
+        let boxed: Node = with(put("IndoorAreaBox", 0x4, [0.0, 0.0, 0.0], Vec::new()), "Scale", vecn([100.0, 10.0, 100.0]));
+        let tek: Node = put("Enemy_Tektite_Red", 0x8_0000_0002, [900.0, 50.0, 900.0], vec![("Far", Node::Bool(true))]);
+        let (mut inside, mut outside): (usize, usize) = (0, 0);
+        for seed in ["a", "b", "c", "d", "e", "f"] {
+            for (x, count) in [(0.0, &mut inside), (400.0, &mut outside)] {
+                let list: Vec<Node> = (0..12).map(|i| put("Enemy_Wolfos", 0x9_0000_0000 + i, [x + i as f32 * 3.0, 0.0, 0.0], Vec::new())).chain([boxed.clone(), tek.clone()]).collect();
+                *count += pooled_any("HyruleField_Adult", &list, seed).iter().filter(|s| s.2.starts_with(SHY)).count();
+            }
+        }
+        eprintln!("Tektite replacements: {inside} inside an indoor box, {outside} outside it (72 slots each)");
+        assert!(inside == 0 && outside > 0);
+    }
+
+    #[test]
+    fn the_game_maps_have_indoor_boxes_and_no_swap_puts_a_tektite_in_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
+        let mut seen: Map<u64, u32> = Map::new();
+        for f in crate::difficulty::extras::files(&rf).unwrap() {
+            let y: crate::byml::Byml = rf.read_byml(&f).unwrap();
+            crate::difficulty::extras::tally(&y.root, &mut seen);
+            if let Some(m) = crate::difficulty::horde::map_of(&f) {
+                vans.entry(m).or_default().extend(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
+            }
+        }
+        let temple: [f32; 3] = [99.5, 105.2, -34.0];
+        let g: Guard = guard("Market_Child", &vans["Market_Child"], &seen);
+        assert!(g.spots.zones.iter().any(|z| z.holds(temple)), "the Temple of Time spawn point is not in a zone");
+        let boxes: usize = vans.iter().filter(|(m, _)| m.starts_with("HyruleField")).map(|(_, v)| zones(v).len()).sum();
+        let mut cover: usize = 0;
+        for (m, v) in &vans {
+            let z: Vec<Zone> = zones(v);
+            cover += v.iter().filter(|a| crate::difficulty::horde::fighting(gyaml(a)) && pos(a).is_some_and(|p| z.iter().any(|x| x.holds(p)))).count();
+            if !z.is_empty() {
+                eprintln!("indoor boxes: {m} {}", z.len());
+            }
+        }
+        eprintln!("indoor boxes in the Hyrule Field maps: {boxes}; vanilla fighting enemies inside a box: {cover}");
+        assert!(boxes > 0);
+        let mut placed: usize = 0;
+        for mode in [swap::Mode::Ground, swap::Mode::Any] {
+            for i in 0..6 {
+                let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, &format!("tek-{i}"), swap::SHARE, mode).unwrap();
+                for (o, ss) in &all {
+                    let now: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                    let list: &[Node] = now.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
+                    for s in ss.iter().filter(|s| s.to.starts_with(SHY)) {
+                        let z: Vec<Zone> = zones(&vans[&s.map]);
+                        let a: &Node = list.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).unwrap();
+                        assert!(!z.iter().any(|x| x.holds(pos(a).unwrap())), "{mode:?} {}: a Tektite stands in an indoor box", s.file);
+                        placed += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("Tektites placed over 12 builds: {placed}");
+        assert!(placed > 0);
     }
 
     #[test]
