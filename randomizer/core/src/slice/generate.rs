@@ -318,6 +318,10 @@ pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[Lo
     let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
+    if p.souls.on() {
+        let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
+        p.notes.extend(n);
+    }
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);

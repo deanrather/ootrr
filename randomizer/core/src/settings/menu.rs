@@ -465,12 +465,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
                     Entry::View(&GERUDO_KEYS),
-                    gray_pick(
-                        "Shuffle Boss Souls",
-                        &["Off", "On"],
-                        0,
-                        "Each boss stays away until you find its soul.",
-                    ),
+                    Entry::Plain(crate::boss_souls::SETTING),
                 ],
             ),
             port(

@@ -1024,8 +1024,7 @@ pub fn key_credits(d: &Data, seed: &crate::settings::seed::SeedFile) -> Vec<KeyC
             continue;
         }
         let Some(i) = d.item(item) else { continue };
-        let Some(k) = crate::gift_keys::Item::of(&i.kind) else { continue };
-        let Some(dg) = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of) else { continue };
+        let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
         let Some(p) = crate::slice::key_spots::dungeon_pick(d, item) else { continue };
         let hang: String = p.hang();
         let mut names: Vec<String> = vec![
@@ -1038,7 +1037,7 @@ pub fn key_credits(d: &Data, seed: &crate::settings::seed::SeedFile) -> Vec<KeyC
         names.sort();
         names.dedup();
         if !out.iter().any(|c| c.names == names) {
-            out.push(KeyCredit { names, label: item.clone(), base: i.actor.clone().unwrap_or_default(), item: k, dungeon: dg, pack: crate::dungeon_packs::of(d, item) });
+            out.push(KeyCredit { names, label: item.clone(), base: i.actor.clone().unwrap_or_else(|| p.content.clone()), item: k, dungeon: dg, pack: crate::dungeon_packs::of(d, item) });
         }
     }
     out
@@ -1271,16 +1270,17 @@ fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     };
+    let say: bool = !crate::gift_keys::shows_figure(&f.events[at].kind);
     match then {
         Some(t) => {
-            let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, t)?;
+            let first: u16 = crate::gift_keys::credit_as(f, c.item, c.dungeon, t, say)?;
             if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut f.events[at].kind {
                 *next = first;
             }
         }
         None => {
             let w: u16 = idx(at)?;
-            let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, w)?;
+            let first: u16 = crate::gift_keys::credit_as(f, c.item, c.dungeon, w, say)?;
             retarget_to(f, w, first);
         }
     }

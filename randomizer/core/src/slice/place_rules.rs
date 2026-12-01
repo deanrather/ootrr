@@ -16,12 +16,13 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 8] = [
+pub const SETTING_RULES: [(&str, Rule); 9] = [
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
     ("excluded locations", excluded),
     ("places key items can appear", unticked),
     ("silver rupees", silver),
+    ("boss souls", souls),
     ("adult trade items", adult_trade),
     ("skipped locations", skipped),
     ("song spots", songs),
@@ -148,6 +149,10 @@ pub fn swap_low_junk(w: &World, got: &mut Placement, l: LocId, others: &[LocId],
 
 fn silver(s: &Spot) -> Option<bool> {
     crate::slice::silver::at(s.d, s.w, s.p, s.it, s.l)
+}
+
+fn souls(s: &Spot) -> Option<bool> {
+    crate::boss_souls::carrier::verdict(s)
 }
 
 fn skipped(s: &Spot) -> Option<bool> {

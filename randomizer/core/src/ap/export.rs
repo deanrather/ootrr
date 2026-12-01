@@ -164,7 +164,7 @@ fn keep(p: &Plan, kind: &str) -> Option<crate::slice::support::Keep> {
 /// its setting is Anywhere and the mailbox can hand it over (crate::ap::mailbox::dungeon_item).
 fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     let Some(i) = d.item(name) else { return false };
-    if crate::slice::silver::is_item(name) {
+    if crate::slice::silver::is_item(name) || crate::boss_souls::is_item(name) {
         return true;
     }
     if super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) {
@@ -344,7 +344,7 @@ pub fn names(d: &Data) -> Res<Json> {
     locs.extend(crate::shops::data::table()?.names.iter().cloned());
     // Only what a pool can hold: the logic's events and helper rules are items of its world too.
     let records: std::collections::BTreeMap<&str, super::mailbox::Record> = d.items.iter().filter_map(|i| super::mailbox::Record::of(d, "000000000000", &i.name).ok().map(|r| (i.name.as_str(), r))).collect();
-    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name);
+    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name) || crate::boss_souls::is_item(&i.name);
     let items: BS<String> = d.items.iter().filter(|i| records.contains_key(i.name.as_str()) || own(i)).map(|i| i.name.clone()).collect();
     let mut aliases: Json = Json::obj();
     for n in &items {
