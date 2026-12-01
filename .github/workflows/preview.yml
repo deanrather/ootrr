@@ -4,7 +4,8 @@ name: preview
 # prerelease/<branch>/<commit>/ and never overwritten, with the upstream nightly
 # commit the branch started from beside it. GitHub Pages serves that branch
 # (Settings > Pages > Deploy from a branch > early-access-pages, / (root)).
-# pages.yml calls this from the early-access-preview branch and for publish/ tags.
+# pages.yml calls this from the early-access-preview branch and for publish/ tags, and
+# the early access form on the default branch calls it to add a build.
 
 on:
   workflow_call:
@@ -15,6 +16,10 @@ on:
       replace:
         type: boolean
         default: false
+      # Where tools/preview.py comes from, when the calling run's own commit lacks it.
+      tool_ref:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tool_ref }}
           path: tool
       - name: Request
         id: request
@@ -67,6 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tool_ref }}
           path: tool
       - uses: actions/checkout@v4
         with:
@@ -118,6 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tool_ref }}
           path: tool
       - uses: actions/download-artifact@v4
         with:

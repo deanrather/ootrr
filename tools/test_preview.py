@@ -158,7 +158,7 @@ class Case(unittest.TestCase):
         info["base"] = "f" * 40
         write(builds / "a" / "build.json", json.dumps(info))
         preview.publish(pages, builds, False)
-        index = (pages / "index.html").read_text(encoding="utf-8")
+        index = (pages / "early-access" / "index.html").read_text(encoding="utf-8")
         self.assertIn(f"{preview.UPSTREAM}/commit/{'f' * 40}", index)
         self.assertEqual(index.count("based on nightly"), 1)
 
@@ -198,12 +198,64 @@ class Case(unittest.TestCase):
         first = pages / "prerelease" / "feat-x" / old[:7] / "index.html"
         self.assertEqual(first.read_text(encoding="utf-8"), "one")
         self.assertIn(f"url={new[:7]}/", (pages / "prerelease" / "feat-x" / "index.html").read_text(encoding="utf-8"))
-        index = (pages / "index.html").read_text(encoding="utf-8")
+        index = (pages / "early-access" / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'href="../prerelease/feat-x/{new[:7]}/"', index)
         self.assertLess(index.index(new[:7]), index.index(old[:7]))
         self.assertIn("&lt;b&gt; &amp; more", index)
         self.assertEqual((pages / "CNAME").read_text(encoding="utf-8"), "example.invalid\n")
         preview.publish(pages, again, True)
         self.assertEqual(first.read_text(encoding="utf-8"), "changed")
+
+    def test_the_root_leads_to_upstream_and_old_builds_link_to_the_list(self) -> None:
+        pages = self.root / "pages"
+        old = pages / "prerelease" / "feat-x" / "1111111"
+        write(old / "build.json", (self.site("old", "feat-x", "1" * 40, "2026-01-01T00:00:00Z") / "a" / "build.json").read_text(encoding="utf-8"))
+        write(old / "index.html", '<body><a href="../../../">All previews</a></body>\n')
+        newer = pages / "prerelease" / "feat-x" / "4444444" / "index.html"
+        write(newer, '<body><a class="preview-all" href="../../../">All previews</a></body>\n')
+        preview.publish(pages, self.site("new", "feat-y", "2" * 40, "2026-01-02T00:00:00Z"), False)
+        self.assertIn('class="preview-all" href="../../../early-access/">All previews', newer.read_text(encoding="utf-8"))
+        home = (pages / "index.html").read_text(encoding="utf-8")
+        self.assertIn('content="0; url=https://ootrando.github.io/ootrr/"', home)
+        self.assertNotIn("prerelease", home)
+        self.assertIn('href="../../../early-access/">All previews', (old / "index.html").read_text(encoding="utf-8"))
+
+    def published_three(self) -> Path:
+        pages = self.root / "pages"
+        for n, (label, sha) in enumerate((("feat-x", "1" * 40), ("feat-x", "2" * 40), ("pr-y", "3" * 40))):
+            preview.publish(pages, self.site(f"s{n}", label, sha, f"2026-01-0{n + 1}T00:00:00Z"), False)
+        return pages
+
+    def listing(self, pages: Path) -> str:
+        return (pages / "early-access" / "index.html").read_text(encoding="utf-8")
+
+    def test_remove_one_build_keeps_the_others(self) -> None:
+        pages = self.published_three()
+        self.assertEqual(preview.remove(pages, "feat-x/2222222"), ["feat-x/2222222"])
+        self.assertFalse((pages / "prerelease" / "feat-x" / "2222222").exists())
+        self.assertNotIn("2222222", self.listing(pages))
+        self.assertIn("1111111", self.listing(pages))
+        self.assertIn("url=1111111/", (pages / "prerelease" / "feat-x" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn(preview.HOME_URL, (pages / "index.html").read_text(encoding="utf-8"))
+
+    def test_remove_takes_a_branch_an_address_or_several(self) -> None:
+        pages = self.published_three()
+        address = f"https://example.invalid/prerelease/pr-y/{'3' * 7}/?a=1"
+        self.assertEqual(preview.remove(pages, f"{address}, feat-x"), ["pr-y/3333333", "feat-x/1111111", "feat-x/2222222"])
+        self.assertEqual(list((pages / "prerelease").iterdir()), [])
+        self.assertIn("no previews", self.listing(pages))
+
+    def test_remove_takes_a_branch_name_and_a_full_commit(self) -> None:
+        pages = self.published_three()
+        self.assertEqual(preview.remove(pages, f"pr/y/{'3' * 40}"), ["pr-y/3333333"])
+        self.assertFalse((pages / "prerelease" / "pr-y").exists())
+
+    def test_remove_does_nothing_when_a_name_is_unknown(self) -> None:
+        pages = self.published_three()
+        for bad in ("nope", "feat-x/9999999", "..", "../..", "prerelease/", "https://example.invalid/early-access/", "feat-x/1111111 nope", " "):
+            with self.assertRaises(SystemExit):
+                preview.remove(pages, bad)
+        self.assertEqual(len(preview.read_builds(pages / "prerelease")), 3)
 
     def test_publish_fails_over_the_size_limit(self) -> None:
         with self.assertRaises(SystemExit):

@@ -37,7 +37,16 @@ These need Node 24 or newer.
 
 ## Early access previews
 
-A push to the `early-access-preview` branch publishes that commit as a page of its own. To publish another branch, run the `pages` workflow by hand (Actions, pages, Run workflow), choose `early-access-preview` under "Use workflow from" and type the branch or commit in `ref`.
+The list of previews is at `early-access/`. The site's root leads to upstream's web build, `https://ootrando.github.io/ootrr/`.
+
+To add or remove a build, open Actions, `early access`, Run workflow:
+
+- **add**: type a branch or a full commit in `build`. Ticking `replace` builds it again if it is already published.
+- **remove**: type in `build` a build (`<branch>/<commit>`), a branch (all its builds) or the address of either. Several can be given, separated by spaces. If any of them is not published, nothing is removed and the run lists what is.
+
+That form is `.github/workflows/early-access.yml` on the default branch, because GitHub only shows a Run workflow button for files there. It calls `preview.yml` and `unpublish.yml` from the `early-access-preview` branch.
+
+A push to the `early-access-preview` branch also publishes that commit as a page of its own.
 
 Without the web page: push the branch, then push the newest `early-access-preview` commit as the tag `publish/<anything unique>/<full commit to publish>/<branch>`.
 
@@ -46,17 +55,17 @@ git push <remote> <branch>
 git push <remote> <remote>/early-access-preview:refs/tags/publish/<unique>/<commit>/<branch>
 ```
 
-- Pages are at `prerelease/<branch>/<commit>/`, and `prerelease/<branch>/` leads to the newest one. The root lists them all.
+- Pages are at `prerelease/<branch>/<commit>/`, and `prerelease/<branch>/` leads to the newest one. `early-access/` lists them all.
 - The upstream nightly commit a branch started from is published as `prerelease/nightly/<commit>/`, to compare old with new.
 - A published build is never overwritten. Ticking `replace` builds it again.
 - Each page keeps its own settings and remembered folders: `tools/preview/isolate.js` puts the page's path in front of every browser storage key. All pages still share one origin, so publish only code you trust.
 - The version is `<next release>-preview.g<commit>`, and a bar at the top names the build: the branch and its commit (linked to the fork), the upstream nightly commit it is based on (the merge-base with `nightly`, linked to upstream, or a plain note when there is none) and the version. `tools/preview.py` writes it, so it appears even when the built branch lacks this work.
 - A branch needs the web build (`site/make.mjs`) to get a page. A branch without the empty default mod name gets `ootrr-<version>` as its default.
-- Old builds stay until someone deletes their folder from the `early-access-pages` branch. A publish fails once the site passes 1 GB.
+- Old builds stay until someone removes them. The `early-access-pages` branch keeps its history, so reverting a removal's commit brings the build back. A publish fails once the site passes 1 GB.
 
 Setup, once: after the first run has made the `early-access-pages` branch, set Settings, Pages to deploy from that branch, `/ (root)`. A custom domain set there adds a `CNAME` file to the branch, which later publishes keep.
 
-`.github/workflows/preview.yml` and `tools/preview.py` do the work (`python -m unittest discover -s tools -p test_preview.py`).
+`.github/workflows/preview.yml`, `.github/workflows/unpublish.yml` and `tools/preview.py` do the work (`python -m unittest discover -s tools -p test_preview.py`).
 
 ## Deploy
 

@@ -1,0 +1,56 @@
+name: unpublish
+
+# Takes builds off the early-access-pages branch. History is kept, so reverting the
+# commit brings them back. The early access form on the default branch calls this.
+
+on:
+  workflow_call:
+    inputs:
+      builds:
+        type: string
+        required: true
+      tool_ref:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  PAGES_BRANCH: early-access-pages
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tool_ref }}
+          path: tool
+      # A push that loses a race with another run starts again from the new tip.
+      - name: Remove
+        # pipefail: a refused removal must fail the step, not only the first command of the pipe.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.builds }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            rm -rf pub
+            git clone -q --depth 1 --branch "$PAGES_BRANCH" "$url" pub
+            python3 -I tool/tools/preview.py remove --pages pub --builds="$WANTED" | tee removed.txt
+            git -C pub add -A
+            git -C pub config user.name "github-actions[bot]"
+            git -C pub config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C pub commit -q -m "Previews removed by run ${GITHUB_RUN_ID}"
+            if git -C pub push -q "$url" "HEAD:refs/heads/$PAGES_BRANCH"; then
+              cat removed.txt >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt could not push, trying again"
+            sleep 10
+          done
+          exit 1

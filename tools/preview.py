@@ -20,6 +20,12 @@ python tools/preview.py finish --src <checkout> --dist <site/dist> --label <name
 
 python tools/preview.py publish --pages <published site> --builds <folder> [--replace]
     Adds the builds to the published site and writes its index.
+
+python tools/preview.py remove --pages <published site> --builds "<what> ..."
+    Takes builds off the published site and writes its index. Each <what> is a build
+    (<branch>/<commit>), a branch with all its builds, or the address of either.
+
+The site's root leads to upstream's web build. The list of previews is at early-access/.
 """
 
 import argparse
@@ -40,6 +46,10 @@ UPSTREAM = "https://github.com/ootrando/ootrr"
 UPSTREAM_BRANCH = "nightly"
 BASE_LABEL = "nightly"
 ROOT_DIR = "prerelease"
+INDEX_DIR = "early-access"
+HOME_URL = "https://ootrando.github.io/ootrr/"
+OLD_ALL_LINK = 'href="../../../">All previews</a>'
+ALL_LINK = f'href="../../../{INDEX_DIR}/">All previews</a>'
 TAG_PREFIX = "refs/tags/publish/"
 SITE_LIMIT = 1_000_000_000
 SITE_WARN = 900_000_000
@@ -151,7 +161,7 @@ def bar_html(info: dict) -> str:
             parts.append("<span>No commit in common with upstream nightly was found, so what this is based on is unknown.</span>")
     parts.append(f'<span>OOTRR version {e["version"]}.</span>')
     parts.append("<span>Untested: use a spare save.</span>")
-    parts.append('<a class="preview-all" href="../../../">All previews</a>')
+    parts.append(f'<a class="preview-all" {ALL_LINK}')
     return '<div class="preview-bar" role="note">' + " ".join(parts) + "</div>"
 
 
@@ -229,18 +239,37 @@ def write_index(pages: Path) -> None:
     ]
     for name in order:
         n = html.escape(name)
-        body.append(f'<h2><a href="{ROOT_DIR}/{n}/">{n}</a></h2>\n<table>')
+        body.append(f'<h2><a href="../{ROOT_DIR}/{n}/">{n}</a></h2>\n<table>')
         for i in labels[name]:
             sha = short(i["sha"])
             body.append(
-                f'<tr><td><a href="{ROOT_DIR}/{n}/{sha}/">{sha}</a></td><td>{html.escape(i["date"][:10])}</td>'
+                f'<tr><td><a href="../{ROOT_DIR}/{n}/{sha}/">{sha}</a></td><td>{html.escape(i["date"][:10])}</td>'
                 f'<td>{html.escape(i["subject"])}<br><small>{html.escape(i["version"])}{base_note(i)}</small></td></tr>'
             )
         body.append("</table>")
         newest = short(labels[name][0]["sha"])
-        jump = page(f"OOTRR {n}", f'<p><a href="{newest}/">The newest {n} build</a></p>', f'<meta http-equiv="refresh" content="0; url={newest}/">\n')
+        jump = redirect(f"OOTRR {n}", f"{newest}/", f"The newest {n} build")
         (pages / ROOT_DIR / name / "index.html").write_text(jump, encoding="utf-8", newline="\n")
-    (pages / "index.html").write_text(page("OOTRR early access previews", "\n".join(body)), encoding="utf-8", newline="\n")
+    if not order:
+        body.append("<p>There are no previews at the moment.</p>")
+    listing = pages / INDEX_DIR / "index.html"
+    listing.parent.mkdir(parents=True, exist_ok=True)
+    listing.write_text(page("OOTRR early access previews", "\n".join(body)), encoding="utf-8", newline="\n")
+    home = redirect("OOTRR", HOME_URL, "OOTRR Web")
+    (pages / "index.html").write_text(home, encoding="utf-8", newline="\n")
+    relink(pages)
+
+
+def redirect(title: str, url: str, text: str) -> str:
+    return page(title, f'<p><a href="{url}">{text}</a></p>', f'<meta http-equiv="refresh" content="0; url={url}">\n')
+
+
+def relink(pages: Path) -> None:
+    """Builds published before the list moved link back to the root: point them at the list."""
+    for index in (pages / ROOT_DIR).glob("*/*/index.html"):
+        data = index.read_bytes()
+        if OLD_ALL_LINK.encode() in data:
+            index.write_bytes(data.replace(OLD_ALL_LINK.encode(), ALL_LINK.encode()))
 
 
 def site_bytes(pages: Path) -> int:
@@ -272,6 +301,51 @@ def publish(pages: Path, builds: Path, replace: bool, limit: int = SITE_LIMIT) -
     return added
 
 
+def find_builds(pages: Path, what: str) -> list[Path]:
+    """The build folders that <branch>, <branch>/<commit> or the address of either names."""
+    root = pages / ROOT_DIR
+    name = what.split("#")[0].split("?")[0]
+    if f"/{ROOT_DIR}/" in name:
+        name = name.split(f"/{ROOT_DIR}/", 1)[1]
+    name = name.removeprefix(f"{ROOT_DIR}/").removesuffix("/index.html").strip("/")
+    if not name:
+        return []
+    branch = root / slug(name)
+    if branch.is_dir():
+        return sorted(p.parent for p in branch.glob("*/build.json"))
+    label, _, sha = name.rpartition("/")
+    if label and re.fullmatch(r"[0-9a-f]{7,40}", sha):
+        build = root / slug(label) / short(sha)
+        if (build / "build.json").is_file():
+            return [build]
+    return []
+
+
+def remove(pages: Path, wanted: str) -> list[str]:
+    names = [w for w in re.split(r"[\s,]+", wanted) if w]
+    if not names:
+        sys.exit("name a build to remove")
+    found: dict[Path, None] = {}
+    unknown = []
+    for what in names:
+        builds = find_builds(pages, what)
+        if not builds:
+            unknown.append(what)
+        found.update(dict.fromkeys(builds))
+    if unknown:
+        have = [f"{p.parent.name}/{p.name}" for p, _ in read_builds(pages / ROOT_DIR)]
+        sys.exit(f"not published: {', '.join(unknown)}. Nothing was removed. Published builds: {', '.join(have) or 'none'}")
+    removed = []
+    for build in found:
+        shutil.rmtree(build)
+        removed.append(f"{build.parent.name}/{build.name}")
+        if not any(build.parent.glob("*/build.json")):
+            shutil.rmtree(build.parent)
+    write_index(pages)
+    print(f"removed {', '.join(removed)}")
+    return removed
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -281,10 +355,12 @@ def main() -> None:
         ("stamp", ("src",)),
         ("finish", ("src", "dist", "label", "repo")),
         ("publish", ("pages", "builds")),
+        ("remove", ("pages", "builds")),
     ):
         p = sub.add_parser(name)
         for f in flags:
-            p.add_argument(f"--{f}", required=True, type=Path if f in ("src", "pages", "dist", "builds") else str)
+            is_path = f in ("src", "pages", "dist") or (f == "builds" and name == "publish")
+            p.add_argument(f"--{f}", required=True, type=Path if is_path else str)
         if name in ("plan", "publish"):
             p.add_argument("--replace", action="store_true")
         if name == "finish":
@@ -301,8 +377,10 @@ def main() -> None:
         stamp(a.src)
     elif a.cmd == "finish":
         finish(a.src, a.dist, a.label, a.repo, a.branch, a.base, a.base_date)
-    else:
+    elif a.cmd == "publish":
         publish(a.pages, a.builds, a.replace)
+    else:
+        remove(a.pages, a.builds)
 
 
 if __name__ == "__main__":
