@@ -6,6 +6,7 @@ use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{vec3, yaw_of};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
+use crate::difficulty::swap_rules::{self, Spots};
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::error::{Error, Res};
@@ -115,6 +116,7 @@ pub struct Guard {
     pub blastable: bool,
     pub rising: bool,
     pub local: Set<String>,
+    pub spots: Spots,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -141,6 +143,9 @@ pub fn beat(g: &str) -> Beat {
 }
 
 pub fn class(g: &str) -> Option<&'static Kind> {
+    if g == swap_rules::GATE.gyaml {
+        return Some(&swap_rules::GATE);
+    }
     horde::kind(g).filter(|k| k.class != Class::Mini && !FIXED.contains(&k.gyaml))
 }
 
@@ -328,7 +333,7 @@ fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 pub fn guard(map: &str, acts: &[Node], seen: &Map<u64, u32>) -> Guard {
-    let mut g: Guard = Guard { child: child(map), rising: horde::RISING_WATER.contains(&map), blastable: horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)), ..Guard::default() };
+    let mut g: Guard = Guard { child: child(map), rising: horde::RISING_WATER.contains(&map), blastable: horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)), spots: Spots::of(acts), ..Guard::default() };
     for a in acts {
         let n: &str = gyaml(a);
         let r: Option<i32> = room(a);
@@ -391,7 +396,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || SOURCES.contains(&n.as_str()) {
             continue;
         }
-        let opts: Vec<&'static Kind> = options(map, k, pool, g, g.blade(a));
+        let opts: Vec<&'static Kind> = options(map, k, pool, g, g.blade(a)).into_iter().filter(|o| swap_rules::allowed(g, a, o.gyaml)).collect();
         if opts.is_empty() || rng.below(100) >= share {
             continue;
         }
@@ -451,7 +456,8 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
     let wide: bool = mode == Mode::Logic;
     let pick = |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) };
-    let all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick));
+    let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick));
+    swap_rules::add_gate(&mut all);
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     for (map, fs) in &by {
         let van: &[Node] = vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
@@ -499,8 +505,13 @@ pub fn summary(all: &[(Out, Vec<Swap>)]) -> String {
     format!("Enemy randomizer swapped {total} enemies in {} maps: {}.", m.len(), list.join(", "))
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+pub fn gates_placed(all: &[(Out, Vec<Swap>)]) -> bool {
+    all.iter().flat_map(|x| x.1.iter()).any(|s| s.to == swap_rules::GATE.gyaml)
+}
+
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
     let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, SHARE, mode)?;
+    *gates |= gates_placed(&all);
     notes.push(summary(&all));
     Ok(all.into_iter().map(|x| x.0).collect())
 }

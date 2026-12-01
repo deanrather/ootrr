@@ -33,6 +33,7 @@ pub mod surprises;
 pub mod sizes;
 pub mod swap;
 pub mod swap_any;
+pub mod swap_rules;
 pub mod gate_data;
 pub mod gate_kills;
 pub mod gate_scan;
@@ -502,6 +503,10 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have, seed: &str) -> Res<Vec<Out>> 
 }
 
 pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    stage_flagged(rf, o, have, seed, notes, &mut false)
+}
+
+pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -602,7 +607,7 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
         step(rf, &mut outs, have, |rf, have| gates::stage(rf, have, &gl))?;
     }
     if o.randomizer.on() {
-        step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, notes))?;
+        step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, notes, gates))?;
     }
     if o.randomizer == swap::Mode::Logic {
         step(rf, &mut outs, have, |rf, have| gate_swap::stage(rf, have, seed, notes))?;
@@ -616,18 +621,19 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
     Ok(outs)
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, late: &mut Vec<Out>) -> Res<Vec<String>> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
+    let mut gates: bool = false;
     if !o.any() {
-        return Ok(notes);
+        return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_noted(rf, o, &have, seed, &mut notes)?
+        stage_flagged(rf, o, &have, seed, &mut notes, &mut gates)?
     };
     merge(late, outs);
-    Ok(notes)
+    Ok((notes, gates))
 }
 
 #[cfg(test)]

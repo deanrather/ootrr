@@ -6,6 +6,7 @@ use crate::difficulty::extras::{gyaml, pos, room};
 use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
+use crate::difficulty::swap_rules;
 use crate::placement::hash_of;
 use crate::rng::Rng;
 
@@ -177,6 +178,7 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
         .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
         .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
+        .filter(|o| swap_rules::allowed(g, a, o.gyaml))
         .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
         .collect()
 }
@@ -589,7 +591,7 @@ mod tests {
                     assert!(!s.shut(p, &g), "seed {seed}: {map} {} {:x} in a locked or counted room became {}", w.from, w.hash, w.to);
                     assert!(swap::free(p, &sc.seen) && !g.barred(p) && !swap::SOURCES.contains(&w.from.as_str()));
                     let (kf, kt): (&Kind, &Kind) = (swap::class(&w.from).unwrap(), swap::class(&w.to).unwrap());
-                    assert!(rf.has(&format!("Pack/Actor/{}.pack.zs", kt.gyaml)).unwrap(), "{} has no pack", kt.gyaml);
+                    assert!(kt.gyaml == swap_rules::GATE.gyaml || rf.has(&format!("Pack/Actor/{}.pack.zs", kt.gyaml)).unwrap(), "{} has no pack", kt.gyaml);
                     assert!(swap::fits(&map, kt, &g), "{} does not fit {map}", kt.gyaml);
                     assert!(!matches!(kt.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(!matches!(kf.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
