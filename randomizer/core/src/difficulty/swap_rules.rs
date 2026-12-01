@@ -8,6 +8,8 @@ use crate::difficulty::horde::{Class, Kind};
 use crate::difficulty::leevers;
 use crate::difficulty::swap::{Guard, COUNTED_REACH};
 use crate::difficulty::swap_any;
+use crate::error::{Error as Er, Res};
+use crate::romfs::Romfs;
 
 pub const GATE: Kind = Kind { gyaml: leevers::SMALL_CLASS, class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
 
@@ -18,6 +20,10 @@ pub const AREA: &str = "LocationArea";
 pub const PLACE_KEY: &str = "Location";
 pub const MARGIN_FLAT: f32 = 2.0;
 pub const MARGIN_RISE: f32 = 3.0;
+pub const MIDDLE: &str = "Enemy_MiddleBoss_Lizalfos";
+pub const PARTNER: &str = "Reference";
+pub const SCAFFOLD: &str = "Scaffold";
+pub const SCAFFOLDS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zone {
@@ -105,6 +111,29 @@ pub fn add_gate(all: &mut BTreeMap<&'static str, Vec<(String, Node)>>) {
     if let Some(s) = all.get(leevers::BASE).cloned() {
         all.insert(GATE.gyaml, s);
     }
+}
+
+fn linked(a: &Node, name: &str) -> usize {
+    a.get("Links").and_then(|l| l.as_arr()).map_or(0, |l| l.iter().filter(|x| x.get("Name").and_then(|v| v.as_str()) == Some(name)).count())
+}
+
+pub fn middle_boss_ready(a: &Node) -> bool {
+    gyaml(a) != MIDDLE || (linked(a, PARTNER) >= 1 && linked(a, SCAFFOLD) >= SCAFFOLDS)
+}
+
+pub fn check_middle_boss(acts: &[Node], file: &str) -> Res<()> {
+    if acts.iter().any(|a| !middle_boss_ready(a)) {
+        return Err(Er::Msg(format!("{file}: a {MIDDLE} has no {PARTNER} link and {SCAFFOLDS} {SCAFFOLD} links, the game reads past the end of its links and crashes")));
+    }
+    Ok(())
+}
+
+pub fn check_outs(rf: &mut Romfs, outs: &[crate::staging::Out]) -> Res<()> {
+    for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(crate::difficulty::extras::EXT)) {
+        let y: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z)?)?;
+        check_middle_boss(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]), &o.path)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -372,5 +401,59 @@ mod tests {
         add_gate(&mut all);
         assert_eq!(all[GATE.gyaml], all[leevers::BASE]);
         assert!(swap::class(GATE.gyaml).is_some_and(|k| k.class == Class::Flat) && swap::class(leevers::BASE).is_some_and(|k| k.class == Class::Sand));
+    }
+
+    fn link(name: &str) -> Node {
+        Node::Map(vec![("Dst".to_string(), Node::U64(7)), ("Gyaml".to_string(), Node::Str(name.to_string())), ("Name".to_string(), Node::Str(name.to_string())), ("Src".to_string(), Node::U64(9))])
+    }
+
+    fn lizalfos(refs: usize, scaffolds: usize) -> Node {
+        let mut l: Vec<Node> = (0..refs).map(|_| link(PARTNER)).collect();
+        l.extend((0..scaffolds).map(|_| link(SCAFFOLD)));
+        with(put(MIDDLE, 0x77, [0.0, 0.0, 0.0], Vec::new()), "Links", Node::Arr(l))
+    }
+
+    #[test]
+    fn a_middle_boss_lizalfos_needs_its_partner_and_two_scaffolds() {
+        assert!(check_middle_boss(&[lizalfos(1, 2)], "x").is_ok() && check_middle_boss(&[lizalfos(1, 7)], "x").is_ok());
+        for (r, s) in [(0, 0), (0, 7), (1, 0), (1, 1)] {
+            assert!(check_middle_boss(&[lizalfos(r, s)], "x").is_err(), "{r} {s}");
+        }
+        assert!(check_middle_boss(&[put("Enemy_Lizalfos", 1, [0.0; 3], Vec::new())], "x").is_ok());
+        let bare: Node = put(MIDDLE, 0x78, [0.0; 3], Vec::new());
+        assert!(check_middle_boss(&[bare], "Banc/x").unwrap_err().to_string().contains("Banc/x"));
+    }
+
+    #[test]
+    fn no_pool_can_pick_a_middle_boss_lizalfos() {
+        assert!(swap::class(MIDDLE).is_none() && swap_any::target(MIDDLE, true).is_none() && crate::difficulty::horde::kind(MIDDLE).is_none());
+        assert!(crate::difficulty::horde::NEVER.iter().any(|n| MIDDLE.starts_with(n)));
+        assert!(crate::difficulty::horde::KINDS.iter().all(|k| !k.gyaml.starts_with("Enemy_MiddleBoss")));
+        assert!(crate::difficulty::spawn::ENEMIES.iter().all(|e| !e.starts_with("Enemy_MiddleBoss")));
+        assert!(!GATE.gyaml.starts_with("Enemy_MiddleBoss"));
+    }
+
+    #[test]
+    fn the_game_maps_keep_every_middle_boss_lizalfos_with_its_links_after_every_swap() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let mut bosses: usize = 0;
+        for f in crate::difficulty::extras::files(&rf).unwrap() {
+            let y: crate::byml::Byml = rf.read_byml(&f).unwrap();
+            let acts: &[Node] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            bosses += acts.iter().filter(|a| gyaml(a) == MIDDLE).count();
+            assert!(check_middle_boss(acts, &f).is_ok(), "{f}");
+        }
+        eprintln!("vanilla middle boss Lizalfos: {bosses}");
+        assert!(bosses > 0);
+        assert!(check_middle_boss(&[lizalfos(0, 0)], "bare").is_err());
+        for mode in [swap::Mode::Ground, swap::Mode::Any] {
+            let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, "mb-0", swap::SHARE, mode).unwrap();
+            let outs: Vec<crate::staging::Out> = all.into_iter().map(|(o, _)| o).collect();
+            check_outs(&mut rf, &outs).unwrap();
+        }
     }
 }

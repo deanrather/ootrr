@@ -638,6 +638,20 @@ Not yet seen in the game: the Bubble after this second fix.
 
 Tests: `swap::tests::no_enemy_becomes_a_red_bubble_but_a_red_bubble_can_still_change` (Same ground, Keese and red Bubble slots, 8 seeds), `swap_any::tests::no_enemy_becomes_a_red_bubble_in_any_kind_mode` (Any kind, walkers and fliers, 8 seeds), and the gate catalogue test asserts no option is the red Bubble. Not seen in the game.
 
+### Leevers without sand, Tektites outside indoor boxes, middle boss Lizalfos guard (2 Dec)
+
+Branch `feature/enemy-randomizer-all`. Three fixes; none played by a person.
+
+**1. A Leever that needs no sand can be a replacement (commits "Enemy randomizer can place Leevers that need no sand").** `Enemy_Leever_Fixed` is `Class::Sand`, so no ground enemy could ever become a Leever (options need an equal class and a different kind). `swap_rules::GATE` (`Enemy_Leever_Gate`, `Class::Flat`) joins the replacement pool only, not `horde::KINDS`, so More enemies and spawn are unchanged. `swap_rules::add_gate` copies the Fixed Leever's placement parameters under the Gate's name, so the pool only has it when a Fixed Leever exists to copy. It is refused (`swap_rules::allowed`, `tight`) in rooms with an enemy counter, rooms with a locking door and within 30 units of a counter or lock. Staging notes whether any was placed (`swap::gates_placed`, `leevers::classes(giant, placed)`). Pin `enemy_randomizer_same_ground.json` moved on purpose (hash only; swap counts unchanged). Not played on stone (fought on grass, 21 Nov).
+
+**2. Tektites keep out of the game's indoor boxes (commit "Enemy randomizer keeps Tektites out of the game's indoor boxes in field maps").** In a map with no dungeon rooms, an indoor zone is the box of an `IndoorAreaBox` actor or a `LocationArea` named `TimeTemple` (scale read as full size, turned by yaw, margin 2 sideways and 3 up). No `Enemy_Tektite*` replacement is placed inside one. Limits: only Any kind and Any kind with logic can place a Tektite; no vanilla fighting enemy of a swappable map stands in a box and Market_Child is skipped, so the rule changed none of the tried builds (a guard: 12 builds placed 12 Tektites, none in a box); roofed ground the boxes do not mark (houses, caves) is not covered; More enemies is not covered. That a Tektite in a box idles is the investigator's reading plus one live read, not a sighting by a person.
+
+**3. Middle boss Lizalfos guard (not reproduced; a guard against a crash).** `Enemy_MiddleBoss_Lizalfos` reads a `Reference` link and two `Scaffold` links. A copy without them would read past the end of its links. No pool picks it today (`horde::NEVER`, no entry in `spawn::ENEMIES`, `swap::class` and `swap_any::target` give none). `swap_rules::check_outs` runs at the end of `difficulty::stage_flagged` over every changed `Banc/` map and fails the build with the file name when a middle boss Lizalfos has fewer than 1 `Reference` or 2 `Scaffold` links. Tests: `a_middle_boss_lizalfos_needs_its_partner_and_two_scaffolds`, `no_pool_can_pick_a_middle_boss_lizalfos`, and a game-file test over every vanilla map (all pass) and 2 builds (Same ground, Any kind).
+
+Open question: should More enemies also keep Tektites out of indoor boxes? Default taken: no.
+
+Test plan for the game: `playtest/er-all-fixes/PLAN.md` (not run).
+
 ## MR Drafts
 
 ### Initial MR Draft

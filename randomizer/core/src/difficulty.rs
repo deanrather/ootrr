@@ -618,6 +618,7 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
+    swap_rules::check_outs(rf, &outs)?;
     Ok(outs)
 }
 
