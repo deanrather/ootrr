@@ -152,10 +152,15 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
-    let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(seed)?;
+    let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::giver_test::counted(seed))?;
     let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
+    let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
+    let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::giver_test::spots::after(&seed, romfs, load, mod_name, host, b)?;
     let on: bool = crate::slice::support::plan(&seed.settings()?.settings)?.full_wallet;
     let mut b: Built = crate::full_wallet::after(on, romfs, load, mod_name, host, b)?;
     if let Some(full) = &race {
@@ -496,6 +501,16 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 grown += 1;
             }
         }
+        if o.path == crate::key_log::MENU_PACK && crate::key_log::silver_on(seed) {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut()
+                && crate::key_log::grow_menu(&mut rf, t, &o, true)?
+            {
+                grown += 1;
+            }
+        }
     }
     let ocarina_held: bool = crate::ocarina_hold::needed(&d, seed);
     if p.fast {
@@ -516,7 +531,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         if p.gates.zelda {
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
-        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p))?;
+        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), crate::key_log::silver_on(seed))?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -646,7 +661,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::short_get::stage(&mut rf, &mut late, &work)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
-    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p))?;
+    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), crate::key_log::silver_on(seed))?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
     // (it holds Malon's gift, Saria's gift and the owl cuts): rewriting it from the game's file here
@@ -948,10 +963,17 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 f.unread.join(", ")
             ));
         }
-        if host == Host::Longshot && !f.later.is_empty() {
+    }
+    if host == Host::Longshot {
+        let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
+        rsizetable::enabled_mods(load, "", 0, &mut found);
+        let own: String = mod_name.to_ascii_lowercase();
+        let mut first: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() < own).collect();
+        first.sort();
+        if !first.is_empty() {
             notes.push(format!(
-                "The game uses the size table of the mod whose folder name sorts last, and {} sorts after this one. Rename this mod so it sorts last (for example zz-{mod_name}), or the larger files here may not load.",
-                f.later.join(", ")
+                "Longshot loads a file two mods ship from the mod whose folder name sorts first, and {} sorts before this one. Rename this mod so it sorts first (for example 0_{mod_name}), or that mod's copies replace the seed's files.",
+                first.join(", ")
             ));
         }
     }
@@ -1011,7 +1033,7 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("zz-late sorts after this one"), "{}", b.report);
+        assert!(b.report.contains("00-other sorts before this one"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 
