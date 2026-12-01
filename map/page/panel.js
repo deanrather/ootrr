@@ -114,10 +114,16 @@ async function showSeed() {
     out.push(el("details", { open: P.reachOpen || false, ontoggle: e => { P.reachOpen = e.target.open; } }, el("summary", { textContent: "What can be reached" }), list, el("div", { className: "row" },
       button("With these items", guard(() => reach({ items: items() }))), button("All items", () => { for (const [n, k] of s.pool) P.held.set(n, k); showSeed(); }), button("None", () => { P.held.clear(); P.reached = null; showSeed(); rebuild(); }),
       ...(S.foundChecks ? [button("With the running game's", guard(() => reach({ found: [...S.foundChecks] })))] : [])),
-      para(P.reached ? `${[...P.reached].filter(n => P.seedChecks.has(n)).length} of ${s.checks.length} checks can be reached with ${P.reachItems} items` : "Choose items, then press a button.", "soft")));
+      para(P.reached ? `${[...P.reached].filter(n => P.seedChecks.has(n)).length} of ${s.checks.length} checks can be reached with ${P.reachItems} items` : "Choose items, then press a button.", "soft"),
+      ...(P.reached ? [para(missed(s), "soft")] : [])));
   }
   out.push(why);
   $("seed").replaceChildren(...out);
+}
+
+function missed(s) {
+  const left = s.checks.filter(n => !P.reached.has(n));
+  return "Only this seed's checks are counted: events and places that hold no item are left out." + (left.length ? ` Not reached: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}.` : "");
 }
 
 async function showMismatch() {
