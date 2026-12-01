@@ -67,10 +67,11 @@ function copies(name, hash, place) {
   return out;
 }
 const placedItem = n => P.seed && P.seed.items[n] || "";
-function stateLines(names) {
-  const out = [];
+function stateLines(all) {
+  const out = [], names = [...new Set(all)];
+  if (P.seed && names.length && !names.some(n => P.seedChecks.has(n))) out.push(para("Not a check with these settings"));
   for (const n of names) {
-    if (P.seed) out.push(para(P.seedChecks.has(n) ? `A check with these settings${placedItem(n) ? `. It holds ${placedItem(n)}` : ""}` : "Not a check with these settings"));
+    if (P.seed && P.seedChecks.has(n)) out.push(para(`A check with these settings${placedItem(n) ? `. It holds ${placedItem(n)}` : ""}`));
     if (P.seed && P.seed.race) out.push(para("A race seed: its items aren't shown", "soft"));
     if (P.reached) out.push(para(P.reached.has(n) ? "Can be reached with the chosen items" : "Can't be reached with the chosen items"));
     if (S.foundChecks && S.foundChecks.has(n)) out.push(para("Collected in the running game"));
@@ -139,7 +140,7 @@ function versionRow(r, go) {
   box.append(para(`On ${r.has.join(", ")}. Not on ${r.not.join(", ")}.`));
   box.append(para(r.other.length ? `Also on ${r.other.join(", ")}. That only helps if that map can be reached at the same point.` : "On no other map", "soft"));
   if (item) box.append(para(`This seed put ${item} there${P.major.has(r.n) ? ", a major item" : ""}`, "warn"));
-  else if (P.seed && !P.seedChecks.has(r.n)) box.append(para("Not a check with these settings", "soft"));
+  else if (P.seed && !P.seedChecks.has(r.n)) box.append(para("Not a check", "soft"));
   if (r.twin.length) box.append(para(`An actor of the same name is on ${r.twin.join(", ")}. No data row gives it this check, so whether it is the same one isn't known.`, "soft"));
   for (const s of r.same) box.append(para(s.n ? `On ${s.map}, an actor of the same name stands at the same spot (within 0.5), and it is the check ${s.n}.` : `On ${s.map}, an unnamed actor of the same name stands at the same spot: no check names it.`, "soft"));
   if (r.told.length) box.append(para(`Its rule names ${r.told.join(", ")}`, "soft"));
