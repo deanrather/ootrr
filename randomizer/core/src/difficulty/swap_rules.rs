@@ -128,9 +128,18 @@ pub fn check_middle_boss(acts: &[Node], file: &str) -> Res<()> {
     Ok(())
 }
 
+pub fn mentions(raw: &[u8]) -> bool {
+    let n: &[u8] = MIDDLE.as_bytes();
+    raw.windows(n.len()).any(|w| w == n)
+}
+
 pub fn check_outs(rf: &mut Romfs, outs: &[crate::staging::Out]) -> Res<()> {
     for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(crate::difficulty::extras::EXT)) {
-        let y: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z)?)?;
+        let raw: Vec<u8> = rf.zs.decompress(&o.z)?;
+        if !mentions(&raw) {
+            continue;
+        }
+        let y: crate::byml::Byml = crate::byml::Byml::parse(&raw)?;
         check_middle_boss(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]), &o.path)?;
     }
     Ok(())
@@ -422,6 +431,12 @@ mod tests {
         assert!(check_middle_boss(&[put("Enemy_Lizalfos", 1, [0.0; 3], Vec::new())], "x").is_ok());
         let bare: Node = put(MIDDLE, 0x78, [0.0; 3], Vec::new());
         assert!(check_middle_boss(&[bare], "Banc/x").unwrap_err().to_string().contains("Banc/x"));
+    }
+
+    #[test]
+    fn a_map_without_the_middle_boss_name_is_skipped_by_the_byte_search() {
+        assert!(!mentions(b"Enemy_Lizalfos Enemy_Wolfos") && !mentions(b"") && !mentions(b"Enemy_MiddleBoss_Liz"));
+        assert!(mentions(b"\0Enemy_MiddleBoss_Lizalfos\0") && mentions(MIDDLE.as_bytes()));
     }
 
     #[test]
