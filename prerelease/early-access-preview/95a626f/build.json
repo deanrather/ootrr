@@ -1,8 +1,0 @@
-{
-  "label": "early-access-preview",
-  "sha": "95a626fb8c5c672632809a0c7db54a2ed0c4931d",
-  "version": "0.9.0-preview.g95a626f",
-  "date": "2026-11-29T17:40:36+11:00",
-  "subject": "Web: a publish/ tag publishes a preview of the commit it names",
-  "repo": "deanrather/ootrr"
-}

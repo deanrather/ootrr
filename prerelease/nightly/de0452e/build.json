@@ -1,8 +1,0 @@
-{
-  "label": "nightly",
-  "sha": "de0452e94fef15575ee069d88d7f2c20c4b5a7b6",
-  "version": "0.9.0-preview.gde0452e",
-  "date": "2026-11-29T01:42:48-03:00",
-  "subject": "Merge pull request #158 from Matthew-Whisenant/fix-cow-progressive-upgrade",
-  "repo": "deanrather/ootrr"
-}

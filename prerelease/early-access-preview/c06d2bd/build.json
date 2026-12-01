@@ -1,8 +1,0 @@
-{
-  "label": "early-access-preview",
-  "sha": "c06d2bdb5d517fad51def4e04bb5cbdb6b08e423",
-  "version": "0.9.0-preview.gc06d2bd",
-  "date": "2026-11-29T17:06:31+11:00",
-  "subject": "Web: every commit of the early-access-preview branch gets its own page",
-  "repo": "deanrather/ootrr"
-}

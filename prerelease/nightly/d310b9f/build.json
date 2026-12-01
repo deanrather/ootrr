@@ -1,8 +1,0 @@
-{
-  "label": "nightly",
-  "sha": "d310b9fc6b30943c9fa7705c1c93c32fdfdebacd",
-  "version": "0.9.0-preview.gd310b9f",
-  "date": "2026-11-29T04:14:32-03:00",
-  "subject": "Merge nightly 5d82721 into fixes/LastFatalFixes",
-  "repo": "deanrather/ootrr"
-}
