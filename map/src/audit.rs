@@ -29,6 +29,8 @@ pub const ONE_VERSION: &str = "only_in_one_version";
 pub const NO_FLAG_IN_RULE: &str = "rule_names_no_version_flag";
 pub const PAIR_OF: &str = "pair_of ";
 pub const NOT_READ_VERSION: &str = "version_not_read:";
+pub const START: &str = "StartPos";
+const START_KIND: &str = "start";
 const SAME: f64 = 0.15;
 const SUPPORTED: f64 = 0.8;
 const TRACKER: &str = "tracker_targets.json";
@@ -293,6 +295,12 @@ pub fn rows_of(c: &Ctx, map: &str, m: &Mapped, geo: &dyn Fn(&Target) -> Geo, ent
         let g: Geo = geo(&p.target);
         for (label, kinds) in names {
             out.push(row(c, map, m, p, &label, &kinds, &g, ents));
+        }
+    }
+    if only.is_none_or(|o| o == START) {
+        let kinds: BS<String> = BS::from([START_KIND.to_string()]);
+        for p in m.placed.iter().filter(|p| p.target.actor == START && !m.labels.contains_key(&p.target.hash)) {
+            out.push(row(c, map, m, p, START, &kinds, &geo(&p.target), ents));
         }
     }
     out
@@ -666,6 +674,57 @@ mod tests {
         let one: &Json = &got[0];
         assert_eq!(one.get("maps").and_then(Json::as_arr).map(|a| a.len()), Some(1));
         assert!(one.get("item").is_none());
+    }
+
+    #[test]
+    fn a_start_position_gets_a_row_with_the_same_facts_and_says_where_it_is_wrong() {
+        use crate::rules::made::{cube, floor as flat};
+        use crate::solid::Solid;
+        let (names, e) = made_up();
+        let mut c: Ctx = world(&names, &e, None);
+        let spots: [(u64, V3); 4] = [(21, [0.0, 0.0, 0.0]), (22, [0.0, -5.0, 10.0]), (23, [0.0, 1.0, 20.0]), (24, [60.0, 0.0, 0.0])];
+        let mut list: Vec<(u64, &str, V3, &[usize])> = spots.iter().map(|(h, p)| (*h, "StartPos", *p, &[][..])).collect();
+        list.push((25, "Obj_Pot", [0.0, 0.0, 0.0], &e[..1]));
+        c.book.insert("Fake_Start".to_string(), book(&names, "Fake_Start", &list));
+        let mut s: Solid = Solid::default();
+        flat(&mut s, 30.0, 0.0, crate::body::YES);
+        cube(&mut s, [-3.0, 0.0, 17.0], [3.0, 3.0, 23.0], 99);
+        let things: Vec<Target> = c.book["Fake_Start"].placed.iter().map(|p| p.target.clone()).collect();
+        let read = |t: &Target| geo(&Scene { solid: &s, nav: None, things: &things, play: None }, t);
+        let got: Vec<Json> = rows_of(&c, "Fake_Start", &c.book["Fake_Start"], &read, &[], None);
+        let starts: Vec<&Json> = got.iter().filter(|r| g(r, "check") == START).collect();
+        assert_eq!(starts.iter().map(|r| g(r, "hash")).collect::<Vec<&str>>(), ["21", "22", "23", "24"]);
+        assert!(starts.iter().all(|r| g(r, "kind") == "start" && g(r, "map") == "Fake_Start" && r.get("stands").and_then(Json::as_bool) == Some(true) && FACTS.iter().all(|k| r.get(k).is_some())));
+        let is = |i: usize, k: &str| answer(starts[i], k);
+        assert_eq!((is(0, "floor"), is(0, "buried"), is(0, "outside")), (YES.to_string(), NO.to_string(), NO.to_string()));
+        assert_eq!(is(1, "floor"), NO);
+        assert_eq!(is(2, "buried"), YES);
+        assert_eq!(is(3, "outside"), YES);
+        assert!(bad_row(starts[1]) && bad_row(starts[2]) && bad_row(starts[3]) && !bad_row(starts[0]));
+        assert!(got.iter().any(|r| g(r, "check") == "Fake Pot One"));
+        let only: Vec<Json> = rows_of(&c, "Fake_Start", &c.book["Fake_Start"], &read, &[], Some("Fake Pot One"));
+        assert!(only.iter().all(|r| g(r, "check") == "Fake Pot One") && !only.is_empty());
+        let start_only: Vec<Json> = rows_of(&c, "Fake_Start", &c.book["Fake_Start"], &read, &[], Some(START));
+        assert_eq!(start_only.len(), 4);
+        assert!(sums(&got, &c, false, 0, 1).get("rows").and_then(Json::as_i64) == Some(got.len() as i64));
+    }
+
+    #[test]
+    fn on_the_game_every_start_position_of_a_map_has_a_row_and_the_numbers_are_printed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = opts("audit KokiriForest_Child");
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let said: Said = run(&mut s, &o).ok().unwrap();
+        let rows: &[Json] = said.json.get("rows").and_then(Json::as_arr).unwrap();
+        let starts: Vec<&Json> = rows.iter().filter(|r| g(r, "check") == START).collect();
+        let want: usize = target::targets(&mut s.lib, &s.names, "KokiriForest_Child").unwrap().iter().filter(|t| t.actor == START).count();
+        for r in &starts {
+            println!("{} at {} floor {} buried {} outside {} walled_in {}", g(r, "hash"), r.get("at").unwrap(), answer(r, "floor"), answer(r, "buried"), answer(r, "outside"), answer(r, "walled_in"));
+        }
+        println!("{} start positions, {} rows", want, starts.len());
+        assert!(want > 0 && starts.len() == want);
     }
 
     #[test]

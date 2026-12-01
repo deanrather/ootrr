@@ -42,7 +42,7 @@ pub const CMDS: [Cmd; 16] = [
         name: "audit",
         words: (0, 1),
         shape: "<map> | --all",
-        what: "one row per check and actor: floor, floor above, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot. --all also lists the checks no actor is known for",
+        what: "one row per check and actor, and per start position: floor, floor above, buried, walled in, outside, walk mesh, nearest place for Link, whether it stands on a floor, other checks at its spot. --all also lists the checks no actor is known for",
         opts: &["--all", "--seed-file"],
     },
     Cmd {
