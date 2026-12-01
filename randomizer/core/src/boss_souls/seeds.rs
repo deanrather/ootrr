@@ -90,6 +90,30 @@ mod tests {
     }
 
     #[test]
+    fn souls_generate_with_the_dungeon_entrances_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let mut by: BM<Carrier, usize> = BM::new();
+        let mut failed: Vec<String> = Vec::new();
+        let mut total: usize = 0;
+        for m in [Mode::Dungeons, Mode::Ganon] {
+            let mut s: Settings = on(&Settings::default(), m);
+            s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
+            for n in 0..3 {
+                total += 1;
+                match generate_data(&d, &s, &format!("souls entrances {} {n}", m.id()), &GenOpts::default()) {
+                    Ok(g) => {
+                        assert!(!g.seed_file.entrances.is_empty(), "no entrance moved");
+                        check(&d, &s, &g, false, &mut by);
+                    }
+                    Err(e) => failed.push(format!("{} {n}: {e}", m.id())),
+                }
+            }
+        }
+        eprintln!("souls with shuffled entrances: {} of {total} seeds failed", failed.len());
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    #[test]
     fn every_builtin_preset_generates_with_souls_on_with_and_without_chests() {
         let d: Data = Data::load().unwrap();
         let ps: Vec<Preset> = builtin().unwrap();
