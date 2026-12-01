@@ -27,17 +27,28 @@ function depShow(ref) {
   depRoot(ref);
 }
 
+function depName(l) {
+  return l.also ? [l.also, " ", el("span", { className: "soft", textContent: `(${l.label})` })] : [l.label];
+}
 function depLabel(l) {
-  const s = el("summary", {}, el("span", { className: "dk", textContent: l.kind }), " ", l.label);
-  if (l.also) s.append(" ", el("span", { className: "soft", textContent: l.also }));
-  return s;
+  return el("summary", {}, el("span", { className: "dk", textContent: l.kind }), " ", ...depName(l));
 }
 function depKids(title, items) {
+  if (items.length === 1) return depNeed(items[0]);
   return el("div", { className: "dgroup" }, el("div", { className: "dhead", textContent: title }), el("div", { className: "dkids" }, ...items.map(depNeed)));
+}
+const depTag = n => n.t === "said" && /^(as (child|adult)|at (daytime|Dampe's time of night|some time of day))$/.test(n.text);
+function depAll(items) {
+  const tags = items.filter(depTag).map(n => n.text.replace(/^(as|at) /, "") + " only"), rest = items.filter(n => !depTag(n));
+  if (!tags.length) return depKids("Needs all of", items);
+  const head = tags.join(", ") + ":";
+  if (!rest.length) return para(head.slice(0, -1), "soft");
+  const inner = rest.length === 1 ? [depNeed(rest[0])] : [el("div", { className: "dhead", textContent: "Needs all of" }), el("div", { className: "dkids" }, ...rest.map(depNeed))];
+  return el("div", { className: "dgroup" }, el("div", { className: "dhead", textContent: head }), el("div", { className: "dkids" }, ...inner));
 }
 function depNeed(n) {
   switch (n.t) {
-    case "all": return depKids("Needs all of", n.items);
+    case "all": return depAll(n.items);
     case "one": return depKids("Needs one of", n.items);
     case "of": return depKids(`Needs ${n.k} of these (any holder)`, n.items);
     case "via": return el("div", { className: "dgroup" }, el("div", { className: "dhead", textContent: n.label }), el("div", { className: "dkids" }, depNeed(n.need)));
@@ -46,7 +57,7 @@ function depNeed(n) {
   }
 }
 function depNode(l, open) {
-  if (l.above) return el("div", { className: "dnode" }, el("span", { className: "dk", textContent: l.kind }), " ", l.label, el("span", { className: "soft", textContent: " (already above)" }));
+  if (l.above) return el("div", { className: "dnode" }, el("span", { className: "dk", textContent: l.kind }), " ", ...depName(l), el("span", { className: "soft", textContent: " (already above)" }));
   const d = el("details", { className: "dnode" }, depLabel(l));
   let state = 0;
   const fill = async () => {
@@ -69,7 +80,7 @@ function depNode(l, open) {
   return d;
 }
 
-function depRoot(ref) {
+function depRoot(ref, changed) {
   D.root = ref;
   depHash();
   const tree = $("deptree");
@@ -78,9 +89,16 @@ function depRoot(ref) {
     return;
   }
   const name = ref.startsWith("check:") ? ref.slice(6) : ref;
-  tree.replaceChildren(depNode({ r: ref, kind: "check", label: name, also: "", above: false }, true));
+  const top = [];
+  if (changed) {
+    const line = para("Settings changed: the tree was rebuilt", "soft");
+    tree.addEventListener("click", () => line.remove(), { once: true });
+    top.push(line);
+  }
+  if (ref.startsWith("check:") && P.seed && !P.seedChecks.has(name)) top.push(para("Not a check with these settings", "soft"));
+  tree.replaceChildren(...top, depNode({ r: ref, kind: "check", label: name, also: "", above: false }, true));
 }
-function depSeed() { if (D.on && D.root) depRoot(D.root); }
+function depSeed() { if (D.on && D.root) depRoot(D.root, true); }
 
 function depFound() {
   const words = $("depq").value.trim().toLowerCase().split(/\s+/).filter(Boolean);

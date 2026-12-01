@@ -33,7 +33,7 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 #tabs { display: flex; gap: 2px; padding: 4px 8px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
 #tabs button { border-bottom: 0; }
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
-#deps { display: none; position: absolute; left: 0; right: 0; top: 30px; bottom: 0; z-index: 4; overflow: auto; background: var(--bg); }
+#deps { display: none; position: absolute; left: 0; right: 0; top: 30px; bottom: 0; z-index: 4; overflow-x: auto; overflow-y: auto; background: var(--bg); }
 #depin { padding: 10px 14px; max-width: 900px; }
 #depfound { max-height: 220px; overflow-y: auto; }
 #depfound div { padding: 2px 4px; cursor: pointer; border-bottom: 1px solid var(--line); }
@@ -42,7 +42,8 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 .dnode { margin: 2px 0; }
 .dnode > summary { cursor: pointer; }
 .dk { display: inline-block; min-width: 46px; font-size: 10px; text-transform: uppercase; color: var(--hot); }
-.dbody, .dkids { margin: 2px 0 4px 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+.dbody, .dkids { margin: 2px 0 4px 2px; padding-left: 8px; border-left: 1px solid var(--line); }
+#depin { min-width: 480px; }
 .dhead { color: var(--warn); margin-top: 3px; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
