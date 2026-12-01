@@ -8,8 +8,8 @@ use crate::error::{Error as E, Res};
 use crate::modpack::Host;
 use crate::pickup_pack::batch::{self, Job};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
-use crate::pickup_pack::write::{run_with, Done, Opts};
-use crate::pickup_pack::{fall, guard, kit, pack_of, sizes, Layers, Spec};
+use crate::pickup_pack::write::{Done, Opts};
+use crate::pickup_pack::{fall, pack_of, sizes, Layers, Spec};
 use crate::pickup_persist::{check_swaps_with, Extra};
 use crate::romfs::Romfs;
 use crate::rsizetable::{Rst, TABLE_PATH};
@@ -70,7 +70,7 @@ fn kind_of(d: &Data, loc: &str, item: &str) -> Option<Kind> {
 pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<String, Want>> {
     let mut out: BM<String, Want> = BM::new();
     for (loc, item) in &seed.placements {
-        if d.vanilla_of(loc) == Some(item.as_str()) {
+        if crate::dungeon_packs::stays(d, loc, item) {
             continue;
         }
         let shelf: bool = crate::shops::data::is_loc(loc) && (crate::dungeon_packs::of(d, item).is_some() || crate::ap::item::foreign_actor(d, item).is_some());
@@ -112,69 +112,21 @@ fn opts(host: Host, base: Option<PB>, dry: bool) -> Opts {
     Opts { host, base, rst_from: None, places: Vec::new(), dry }
 }
 
-/// The build of a pickup of another player's item. A room can hold hundreds, which are built
-/// together (crate::pickup_pack::batch). The other pickups are built one at a time.
-fn job(w: &Want, dry: bool) -> Res<Option<Job>> {
-    if !crate::ap::pickup::is_pickup(&w.name) {
-        return Ok(None);
-    }
+fn job(w: &Want, dry: bool) -> Res<Job> {
     let (spec, mut layers): (Spec, Layers) = w.spec()?;
     layers.spin = true;
-    if dry {
+    if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
     }
-    Ok(Some(Job { spec, layers, kit: w.kind.kit() }))
+    Ok(Job { spec, layers, kit: w.kind.kit() })
 }
 
 fn jobs(wants: &BM<String, Want>, dry: bool) -> Res<Vec<Job>> {
-    wants.values().filter_map(|w| job(w, dry).transpose()).collect()
+    wants.values().map(|w| job(w, dry)).collect()
 }
 
-fn run_one(romfs: &P, load: &P, mod_name: &str, w: &Want, o: &Opts) -> Res<Done> {
-    let (s, mut l): (Spec, Layers) = w.spec()?;
-    // Every pickup the seed places turns in place, off the floor.
-    l.spin = true;
-    if w.kind.kit() {
-        return kit::run_with(romfs, load, mod_name, &s, o, &[], &l);
-    }
-    run_with(romfs, load, mod_name, &s, o, &l)
-}
-
-const POOL_THREADS: usize = 8;
-
-fn dry(romfs: &P, host: Host, w: &Want) -> Res<Extra> {
-    let d: Done = run_one(romfs, P::new("unused"), "unused", w, &opts(host, None, true)).map_err(|e| E::Msg(format!("the pickup pack {} cannot be built: {e}", w.name)))?;
-    guard::extra(&d.files, &d.carried)
-}
-
-pub fn pool(romfs: &P, host: Host, wants: &BM<String, Want>) -> Res<Extra> {
-    let together: Vec<Job> = jobs(wants, true)?;
-    let ws: Vec<&Want> = wants.values().filter(|w| !crate::ap::pickup::is_pickup(&w.name)).collect();
-    let n: usize = std::thread::available_parallelism().map_or(1, |x| x.get()).clamp(1, POOL_THREADS).min(ws.len().max(1));
-    let parts: Vec<Vec<(usize, Res<Extra>)>> = if n == 1 {
-        vec![ws.iter().enumerate().map(|(i, w)| (i, dry(romfs, host, w))).collect()]
-    } else {
-        std::thread::scope(|sc| {
-        let hs: Vec<std::thread::ScopedJoinHandle<Vec<(usize, Res<Extra>)>>> = (0..n)
-            .map(|k| {
-                let ws: &[&Want] = &ws;
-                sc.spawn(move || (k..ws.len()).step_by(n).map(|i| (i, dry(romfs, host, ws[i]))).collect())
-            })
-            .collect();
-        hs.into_iter().map(|h| h.join().unwrap_or_default()).collect()
-        })
-    };
-    let mut done: Vec<Option<Res<Extra>>> = (0..ws.len()).map(|_| None).collect();
-    for (i, r) in parts.into_iter().flatten() {
-        done[i] = Some(r);
-    }
-    let mut out: Extra = batch::run(romfs, None, &together)?;
-    for (i, r) in done.into_iter().enumerate() {
-        let x: Extra = r.ok_or_else(|| E::Msg(format!("the pickup pack {} was not built", ws[i].name)))??;
-        out.packs.extend(x.packs);
-        out.flags.extend(x.flags);
-    }
-    Ok(out)
+pub fn pool(romfs: &P, _host: Host, wants: &BM<String, Want>) -> Res<Extra> {
+    batch::run(romfs, None, &jobs(wants, true)?)
 }
 
 fn table(rf: &mut Romfs, base: &P, path: &str) -> Res<Byml> {
@@ -224,7 +176,7 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     if wants.is_empty() && twins.is_empty() {
         return crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook);
     }
-    if let Some(b) = order.bad.first() {
+    if let Some(b) = order.bad.first().filter(|_| seed.giver_test.is_none()) {
         return Err(E::Msg(format!("this seed places key items at pickup spots out of upgrade tier order, generate it again with this build: {b}")));
     }
     let x: Extra = if wants.is_empty() { Extra::default() } else { pool(romfs, host, &wants)? };
@@ -232,13 +184,6 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     check_swaps_with(&mut rf, &[], &x)?;
     let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &x, hook)?;
     let base: PB = b.root.join("romfs");
-
-    for w in wants.values().filter(|w| !crate::ap::pickup::is_pickup(&w.name)) {
-        let done: Done = run_one(romfs, load, mod_name, w, &opts(host, Some(base.clone()), false))?;
-        if done.root.as_deref() != Some(b.root.as_path()) {
-            return Err(E::Msg(format!("the pickup pack {} went to another folder than the seed mod", w.name)));
-        }
-    }
     batch::run(romfs, Some(&base), &jobs(&wants, false)?)?;
     if !twins.is_empty() {
         let done: Done = fall::run(romfs, load, mod_name, &twins, &opts(host, Some(base.clone()), false))?;
@@ -257,6 +202,9 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
             let _ = writeln!(b.report, "Song pickups show the harp in their song colour: {}", tinted.join(", "));
         }
     }
+    let picks: Vec<(String, String)> = wants.values().map(|w| (w.name.clone(), w.pick.pack.clone())).collect();
+    let keys: Vec<(String, crate::dungeon_packs::Pack)> = crate::key_colors::pickup::wanted(crate::key_colors::Colors::new(&songs.keys), &picks);
+    crate::key_colors::pickup::paint(&mut rf, &base, &keys)?;
     let lines: Vec<String> = audit(&mut rf, &base, &wants)?;
     b.counts.files += wants.len();
     let _ = writeln!(b.report, "{} pickup packs for key items at pickup spots were added to this mod with their actor rows and size table entries, all audited. None of them is tested in the game yet:", wants.len());
@@ -269,6 +217,7 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pickup_pack::kit;
     use crate::settings::Settings;
 
     fn seed(pairs: &[(&str, &str)]) -> SeedFile {
