@@ -56,6 +56,8 @@ pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
+pub const SOURCE_MAPS: &[&str] = &["InsideTheDekuTree", "ForestTemple", "KokiriForest"];
+pub const UNDERWATER: (&str, i32, &[&str]) = ("WaterTemple", 2, &["Enemy_ShellBlade", "Enemy_Spike"]);
 pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
@@ -189,6 +191,16 @@ pub fn kept(map: &str, g: &str) -> bool {
     blaster || KEEP.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k))
 }
 
+pub fn kept_at(map: &str, a: &Node, g: &str) -> bool {
+    let wet: bool = map.starts_with(UNDERWATER.0) && UNDERWATER.2.iter().any(|k| g.starts_with(k));
+    let blaster: bool = horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)) && horde::BLASTERS.contains(&g);
+    if wet {
+        room(a) == Some(UNDERWATER.1)
+    } else {
+        !blaster && kept(map, g)
+    }
+}
+
 pub fn extra(a: &Node) -> Option<W> {
     let Node::Map(m) = a else {
         return Some(W::NoHash);
@@ -242,11 +254,12 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, see
     if let Some(w) = unfree_in(a, seen, held) {
         return Some(w);
     }
-    if kept(map, n) && n != BABY {
+    let all: bool = held.is_some();
+    if (if all { kept_at(map, a, n) } else { kept(map, n) }) && n != BABY {
         Some(W::Kept)
-    } else if if held.is_some() { g.boss_room(a) } else { g.barred(a) } {
+    } else if if all { g.boss_room(a) } else { g.barred(a) } {
         Some(W::NearBoss)
-    } else if SOURCES.contains(&n) {
+    } else if SOURCES.contains(&n) && (!all || SOURCE_MAPS.iter().any(|m| map.starts_with(m))) {
         Some(W::Source)
     } else {
         None
@@ -992,6 +1005,33 @@ mod tests {
         let vanilla: Set<u64> = seen.keys().copied().collect();
         let g: Guard = guard("HyruleField", &field, &seen);
         assert_eq!(why_kept("HyruleField", &field[1], "Enemy_Keese", &vanilla, &g, &seen, Some(&all)), Some(W::NearBoss));
+    }
+
+    #[test]
+    fn in_all_kinds_deku_babas_stay_only_where_the_logic_reads_them_and_the_water_temple_keeps_room_two() {
+        let acts: Vec<Node> = vec![
+            foe("Enemy_Dekubaba", 0x5_0000_0001, P, None, Vec::new()),
+            foe("Enemy_ShellBlade", 0x5_0000_0002, P, Some(2), Vec::new()),
+            foe("Enemy_Spike", 0x5_0000_0003, P, Some(18), Vec::new()),
+            foe("Enemy_Dodongo", 0x5_0000_0004, P, Some(1), Vec::new()),
+        ];
+        let seen: Map<u64, u32> = acts.iter().filter_map(hash_of).map(|h| (h, OWN)).collect();
+        let vanilla: Set<u64> = seen.keys().copied().collect();
+        let all: Map<u64, W> = Map::new();
+        let why = |map: &str, a: &Node, held: Option<&Map<u64, W>>| -> Option<W> { why_kept(map, a, gyaml(a), &vanilla, &guard(map, &acts, &seen), &seen, held) };
+        for map in ["InsideTheDekuTree", "ForestTemple", "KokiriForest_Child"] {
+            assert_eq!(why(map, &acts[0], Some(&all)), Some(W::Source), "{map}");
+        }
+        for map in ["Market_Adult", "BottomOfTheWell"] {
+            assert_eq!(why(map, &acts[0], None), Some(W::Source), "{map}");
+            assert_eq!(why(map, &acts[0], Some(&all)), None, "{map}");
+        }
+        assert_eq!(why("WaterTemple", &acts[1], Some(&all)), Some(W::Kept));
+        assert_eq!(why("WaterTemple", &acts[2], None), Some(W::Kept));
+        assert_eq!(why("WaterTemple", &acts[2], Some(&all)), None);
+        assert_eq!(why("DodongoCavern", &acts[3], None), Some(W::Kept));
+        assert_eq!(why("DodongoCavern", &acts[3], Some(&all)), None);
+        assert!(kept("DodongoCavern", "Enemy_Dodongo"));
     }
 
     #[test]
