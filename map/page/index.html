@@ -12,6 +12,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #app { display: grid; grid-template-columns: 290px 1fr; height: 100%; }
 #side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 #side section { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#side section#searchbox { position: sticky; top: 0; z-index: 3; background: var(--panel); flex: none; }
+#filters h4 { margin: 8px 0 2px; font-size: 12px; color: var(--text); }
+#filters h5 { margin: 5px 0 1px; font-size: 11px; font-weight: 600; color: var(--soft); }
 #maps { height: 180px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); }
 #maps div { padding: 2px 6px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
 #maps div:hover { background: #2a303a; }
@@ -93,6 +96,8 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
 <body>
 <div id="app">
   <div id="side">
+    <section id="searchbox"><input type="text" id="q" placeholder="Search actors: name, kind, check, item or hash" autocomplete="off" title="Changes the map and every number in the Show list to the actors that match. Try: gohma, Land_, a check's name or part of a hash.">
+      <div id="qn" class="soft"></div></section>
     <section id="gamebox"><h3>Game</h3><div id="game"></div></section>
     <section id="livebox"><h3>Running game</h3><div id="live"></div></section>
     <section><h3>Find a check</h3>
@@ -112,8 +117,7 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
     <section><h3>Show</h3><div id="filters">connecting...</div>
       <div id="dfilters" style="margin-top:8px">connecting...</div>
       <details id="absent" class="soft" style="display:none"></details>
-      <input type="text" id="q" placeholder="filter by name, OOTRR name or hash" autocomplete="off" style="margin-top:6px">
-      <div id="qn" class="soft"></div></section>
+    </section>
     <section id="modbox"><h3>Mods</h3><div id="mods">connecting...</div></section>
     <section><h3>Collision</h3>
       <div id="look"></div>

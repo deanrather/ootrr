@@ -43,7 +43,9 @@ const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [],
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0 };
 for (const k in TAGS) S.on[k] = true;
-const allKeys = () => [...Object.keys(TAGS), ...S.data.map(d => d.id)];
+for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
+const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
+const tagLabel = t => t in TAGS ? TAGS[t][0] : KIND_BY_TAG[t] ? KIND_BY_TAG[t].label : dataLabel(t);
 const dataLabel = id => { const d = S.data.find(x => x.id === id); return d ? d.label : id; };
 for (const k in LOOK) S.look[k] = LOOK[k][1];
 S.walls = Object.fromEntries(Object.keys(WALLS).map(k => [k, WALLS[k][2]]));
@@ -282,7 +284,8 @@ async function openMap(name, view, keep) {
   try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
-  for (const r of S.rows) r.col = COLOUR_ORDER.find(t => r.tags.includes(t));
+  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+  kindCheck();
   const ps = S.rows.map(r => r.p), mid = k => { const v = ps.map(p => p[k]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
   const st = S.rows.find(r => r.n === "StartPos");
   S.start = { t: st ? st.p.slice() : [mid(0), mid(1), mid(2)], d: 70, yaw: 0.6, pitch: -0.7, mode: "orbit" };
@@ -349,19 +352,31 @@ function notes() {
 const markOf = r => { const n = ootrrNames(r), out = []; if (P.seedChecks && n.some(x => P.seedChecks.has(x))) out.push("check");
   if (P.reached && n.some(x => P.reached.has(x))) out.push("reach"); if (S.foundChecks && (n.some(x => S.foundChecks.has(x)) || dataRows(r).some(s => S.foundChecks.has(`${s.k}:${r.h}`)))) out.push("got"); return out; };
 const modOn = i => S.modon[i] !== false;
-function rowTags(r) {
-  const nf = [...(r.nf || []), ...markOf(r)];
-  if (r.m !== undefined) return modOn(r.m) ? [...r.tags, ...nf] : [];
-  if ((r.by || []).some(modOn)) return [];
-  return Object.keys(r.gate || {}).some(i => modOn(+i)) ? [...r.tags, "gate", ...nf] : [...r.tags, ...nf];
+function kindCheck() {
+  const base = S.rows.filter(r => r.tags.includes("base")), seen = {};
+  for (const r of base) seen[r.kind] = (seen[r.kind] || 0) + 1;
+  const sum = KINDS.reduce((s, k) => s + (seen[k.id] || 0), 0);
+  S.kindSum = { rows: base.length, sum, ok: sum === base.length };
+  if (!S.kindSum.ok) console.warn(`mapview: the sub-type counts add up to ${sum}, but the map has ${base.length} game actors`, seen);
+  else console.info(`mapview: sub-type counts add up to ${sum} of ${base.length} game actors`);
 }
-const isData = t => !(t in TAGS);
+function rowTags(r) {
+  const nf = [...(r.nf || []), ...markOf(r)], own = r.tags.map(t => t === "base" ? kindTag(r.kind) : t);
+  if (r.m !== undefined) return modOn(r.m) ? [...own, ...nf] : [];
+  if ((r.by || []).some(modOn)) return [];
+  return Object.keys(r.gate || {}).some(i => modOn(+i)) ? [...own, "gate", ...nf] : [...own, ...nf];
+}
+const isData = t => !(t in TAGS) && !isKindTag(t);
 function fillSet(set, pos, col) {
   gl.bindBuffer(gl.ARRAY_BUFFER, set.pos); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, set.col); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(col), gl.DYNAMIC_DRAW);
   set.n = pos.length / 3;
 }
 const isEnemy = n => n.startsWith("Enemy_");
+const searchText = r => {
+  const names = ootrrNames(r), src = dataRows(r);
+  return [r.n, r.h, r.check, kindLabel(r.kind), r.was && r.was.n, labelOf(r)[0], ...names, ...names.map(placedItem), ...src.flatMap(s => [s.n, s.o])].filter(Boolean).join("\n").toLowerCase();
+};
 function enemyBox(r) {
   const b = S.boxes; if (!b || !isEnemy(r.n)) return null;
   const own = r.m !== undefined && b.mods[r.m]; return (own && own[r.n]) || b.game[r.n] || null;
@@ -386,12 +401,13 @@ async function needBoxes() {
 }
 function rebuild() {
   if (S.look.boxes) needBoxes();
-  const n = Object.fromEntries(allKeys().map(k => [k, 0])), q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR), wpos = [], wcol = [];
+  const n = Object.fromEntries(allKeys().map(k => [k, 0])), tot = { ...n }, q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR), wpos = [], wcol = [];
   S.shown = []; let found = 0, unnamed = 0, above = 0, noBox = 0;
   S.rows.forEach((r, i) => {
-    const tags = rowTags(r); for (const t of tags) n[t]++;
+    const tags = rowTags(r); for (const t of tags) tot[t]++;
+    if (q && !searchText(r).includes(q)) { if (tags.some(t => S.on[t])) unnamed++; return; }
+    for (const t of tags) n[t]++;
     if (!tags.some(t => S.on[t])) return;
-    if (q && !(r.n.toLowerCase().includes(q) || r.h === q || (r.was && r.was.n.toLowerCase().includes(q)) || [labelOf(r)[0], ...ootrrNames(r)].some(t => t.toLowerCase().includes(q)))) { unnamed++; return; }
     if (!visibleY(r)) { above++; return; }
     found++; r.col = COLOUR_ORDER.find(t => tags.includes(t)) || "base"; S.shown.push(i);
     pos.push(...r.p); const c = hex(TAGS[r.col][1]); if (tags.includes("got")) { c[0] *= 0.45; c[1] *= 0.45; c[2] *= 0.45; }
@@ -403,8 +419,13 @@ function rebuild() {
     if (tags.some(t => isData(t) && S.on[t])) { rpos.push(...r.p); rcol.push(rc[0] * 255, rc[1] * 255, rc[2] * 255, 255); }
   });
   fillSet(pts, pos, col); fillSet(ring, rpos, rcol); fillSet(wire, wpos, wcol);
-  for (const k of allKeys()) { const e = $("n_" + k); if (e) e.textContent = S.map ? n[k] + (absentOf(k) ? ` (+${absentOf(k)} not placed)` : "") : ""; }
-  $("qn").textContent = S.map ? `${found} actors shown` + (unnamed ? `, ${unnamed} hidden by the name filter` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
+  for (const k of allKeys()) {
+    const e = $("n_" + k); if (!e) continue;
+    e.textContent = S.map ? (q ? `${n[k]} / ${tot[k]}` : `${n[k]}`) + (absentOf(k) ? ` (+${absentOf(k)} not placed)` : "") : "";
+    const dead = S.map && !tot[k] && !absentOf(k) && !S.mods.length && !(k === "got" && S.foundChecks), box = e.parentElement; if (box) box.style.display = dead ? "none" : "";
+  }
+  for (const g of document.querySelectorAll("#filters .kgroup")) { const ks = [...g.querySelectorAll("label")]; g.style.display = ks.length && ks.every(l => l.style.display === "none") ? "none" : ""; }
+  $("qn").textContent = S.map ? (q ? `${found} of ${S.rows.length} actors shown` : `${found} actors shown`) + (unnamed ? `, ${unnamed} hidden by the search` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
   touch();
 }
 function check(id, text, on, set, extra) {
@@ -415,11 +436,22 @@ function check(id, text, on, set, extra) {
 const absentOf = k => S.map && S.map.named ? S.map.named.absent.filter(a => a.f.includes(k)).length : 0;
 function showFilters() {
   const setAll = v => { for (const k of allKeys()) { S.on[k] = v(k); const c = $("f_" + k); if (c) c.checked = S.on[k]; } rebuild(); changed(); };
-  $("filters").replaceChildren(...Object.keys(TAGS).map(k => {
+  const buttons = () => {
+    const d = el("div", { className: "row" });
+    for (const [t, v] of [["Everything", () => true], ["Only interesting", k => isKindTag(k) ? KIND_BY_TAG[k].group === "Interesting" : k in TAGS], ["None", () => false], ["Only OOTRR", k => k === "ootrr"], ["Only vanilla enemies", k => k === "vanilla"]]) {
+      const b = el("button", { textContent: t }); b.addEventListener("click", () => setAll(v)); d.append(b);
+    }
+    return d;
+  };
+  const kindRow = k => {
+    const t = kindTag(k.id), l = check("f_" + t, k.label, S.on[t], v => { S.on[t] = v; rebuild(); }, [el("span", { className: "dot" })]);
+    l.querySelector(".dot").style.background = TAGS.base[1]; l.append(el("span", { className: "n", id: "n_" + t })); return l;
+  };
+  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
+  $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR, enemies and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base").map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
-  }), (() => { const d = el("div", { className: "row" }); for (const [t, v] of [["All", () => true], ["Only OOTRR", k => k === "ootrr"], ["Only vanilla enemies", k => k === "vanilla"], ["None", () => false]]) {
-    const b = el("button", { textContent: t }); b.addEventListener("click", () => setAll(v)); d.append(b); } return d; })());
+  }));
   $("dfilters").replaceChildren(...(S.data.length ? [
     el("div", { className: "soft", textContent: "Named by OOTRR's data (a green ring; shown with any of the switches above that are on). One actor can be in several." }),
     ...S.data.map(f => {
@@ -469,7 +501,8 @@ function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
-  p.set("show", Object.keys(TAGS).filter(k => S.on[k]).join(","));
+  p.set("show", Object.keys(TAGS).filter(k => k !== "base" && S.on[k]).join(","));
+  p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
   if (S.data.length) p.set("named", S.data.filter(d => S.on[d.id]).map(d => d.id).join(","));
   p.set("look", Object.keys(LOOK).filter(k => S.look[k]).join(","));
   p.set("walls", Object.keys(WALLS).filter(k => S.walls[k]).join(","));
@@ -485,7 +518,8 @@ let linkTimer = 0;
 function changed() { touch(); if (S.map && !linkTimer) linkTimer = setTimeout(() => { linkTimer = 0; if (S.map) history.replaceState(null, "", hashText()); }, 300); }
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1)), c = (p.get("cam") || "").split(",");
-  if (p.has("show")) { const l = p.get("show").split(","); for (const k in TAGS) S.on[k] = l.includes(k); }
+  if (p.has("show")) { const l = p.get("show").split(","); for (const k in TAGS) S.on[k] = l.includes(k); if (!p.has("kinds")) for (const k of KINDS) S.on[kindTag(k.id)] = l.includes("base"); }
+  if (p.has("kinds")) { const l = p.get("kinds").split(","); for (const k of KINDS) S.on[kindTag(k.id)] = l.includes(k.id); }
   S.dataOn = p.has("named") ? p.get("named").split(",") : [];
   for (const d of S.data) S.on[d.id] = S.dataOn.includes(d.id);
   if (p.has("look")) { const l = p.get("look").split(","); for (const k in LOOK) S.look[k] = l.includes(k); }
@@ -600,7 +634,7 @@ function select(i) {
   S.sel = i; S.ground = null; const r = S.rows[i];
   const src = S.map && S.map.named ? S.map.named.src : [], dlab = d => { const x = S.data.find(q => q.id === d); return x ? x.label + (x.setting ? ` (${x.setting})` : "") : d; };
   const title = labelOf(r)[0] || labelOf(r, "ootrr")[0], names = ootrrNames(r); S.check = names[0] || "";
-  card(title, [["game's name", title !== r.n ? r.n : ""], ["hash", r.h || "none in the file"],["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["category", rowTags(r).filter(t => !isData(t)).map(t => TAGS[t][0]).join("; ")],
+  card(title, [["game's name", title !== r.n ? r.n : ""], ["hash", r.h || "none in the file"],["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],

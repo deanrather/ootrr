@@ -64,7 +64,7 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.display = "none"; }, 8000);
 }
 function reveal(i) {
-  const r = S.rows[i], did = [], lab = t => TAGS[t] ? TAGS[t][0] : (S.data.find(d => d.id === t) || { label: t }).label;
+  const r = S.rows[i], did = [], lab = tagLabel;
   if (r.m !== undefined && !modOn(r.m)) { S.modon[r.m] = true; showMods(); did.push(`switched on the mod ${S.mods[r.m].name}`); }
   const tags = rowTags(r);
   if (tags.length && !tags.some(t => S.on[t])) { const t = tags[0], c = $("f_" + t); S.on[t] = true; if (c) c.checked = true; did.push(`switched on the filter "${lab(t)}"`); }
