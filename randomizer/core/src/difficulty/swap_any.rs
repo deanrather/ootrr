@@ -132,7 +132,7 @@ impl Site<'_> {
             return None;
         }
         let (y, face): (f32, u32) = g.floor_near(p[0], p[1], p[2], 0.0, CEILING_REACH)?;
-        self.stands([p[0], y, p[2]], face, to).then_some(y)
+        (g.patch_of(face) >= horde::MIN_PATCH && self.stands([p[0], y, p[2]], face, to)).then_some(y)
     }
 
     pub fn hover(&self, p: [f32; 3], from: &Kind, to: &Kind, dungeon: bool) -> f32 {
@@ -141,6 +141,7 @@ impl Site<'_> {
             Some((f, _)) => y.max(f + lift_of(to, dungeon)),
             None => y,
         }
+        .min(p[1])
     }
 
     pub fn shut(&self, a: &Node, g: &Guard) -> bool {
@@ -529,6 +530,29 @@ mod tests {
         let gd: Guard = Guard { dungeon: true, ..Guard::default() };
         assert_eq!(option_why("BottomOfTheWell", &low, skull, keese.gyaml, &gd, &s, &[], true).err(), Some(W::Percher));
         assert!(option_why("BottomOfTheWell", &low, skull, bubble.gyaml, &gd, &s, &[], true).is_ok());
+    }
+
+    #[test]
+    fn in_all_kinds_a_hanging_spot_over_a_tiny_floor_patch_takes_no_walker_and_no_flier_goes_above_the_spot() {
+        let verts: Vec<[f32; 3]> = vec![[-5.0, 0.0, -5.0], [5.0, 0.0, -5.0], [5.0, 0.0, 5.0], [-5.0, 0.0, 5.0]];
+        let tiny: Ground = Ground::build(&[Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }]);
+        let big: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let skull: &Kind = horde::kind(sk::HANGING).unwrap();
+        let slug: &Kind = horde::kind("Enemy_TorchSlug").unwrap();
+        let bubble: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let guay: &Kind = horde::kind("Enemy_Guay_Fixed").unwrap();
+        let low: Node = foe(sk::HANGING, 2, [0.0, 6.0, 0.0], Some(3), Vec::new());
+        let on_tiny: Site = Site { ground: Some(&tiny), fit: Some(&t), ..Site::default() };
+        let on_big: Site = Site { ground: Some(&big), fit: Some(&t), ..Site::default() };
+        assert!(tiny.patch_of(tiny.floor_near(0.0, 6.0, 0.0, 0.0, CEILING_REACH).unwrap().1) < horde::MIN_PATCH);
+        assert_eq!(on_tiny.fit(&low, skull, slug, false, &[]), None);
+        assert!(on_big.fit(&low, skull, slug, false, &[]).is_some());
+        assert!(on_tiny.fit(&low, skull, bubble, false, &[]).is_some());
+        for s in [&on_tiny, &on_big] {
+            let f: Fit = s.fit(&low, skull, guay, false, &[]).unwrap();
+            assert_eq!(f.y, Some(6.0));
+        }
     }
 
     #[test]
