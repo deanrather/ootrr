@@ -4,6 +4,23 @@ import { defaults, effective, same, value_label } from "./rules.js";
 
 const PAGE = 300;
 
+export const COLUMNS = ["Location Type", "Location Name", "Item Type", "Item Name"];
+
+export function has_kinds(rows) {
+  return rows.length > 0 && rows.every((r) => r.length >= 4);
+}
+
+export function by_column(r) {
+  return [r[2], r[0], r[3], r[1]];
+}
+
+export function aligned(rows) {
+  const cells = rows.map(by_column);
+  const wide = COLUMNS.map((c, i) => Math.max(c.length, ...cells.map((r) => r[i].length)));
+  const line = (r) => r.map((c, i) => (i < 3 ? c.padEnd(wide[i]) : c)).join(" | ");
+  return { head: line(COLUMNS), line: (r) => line(by_column(r)) };
+}
+
 function table(head, rows) {
   return h(
     "div",
@@ -13,7 +30,9 @@ function table(head, rows) {
 }
 
 function placements(res) {
-  const all = res.placements || [];
+  const sl = res.spoiler && res.spoiler.available ? res.spoiler.locations || [] : [];
+  const kinds = has_kinds(sl);
+  const all = kinds ? sl : res.placements || [];
   if (all.length === 0) {
     return notice("info", res.notice || "This seed changes no items. Turn on a shuffle setting if you want items to move.");
   }
@@ -31,10 +50,11 @@ function placements(res) {
     draw();
   } }, "Show more");
   function draw() {
-    const hits = qy ? all.filter(([a, b]) => `${a} ${b}`.toLowerCase().includes(qy)) : all;
+    const hits = qy ? all.filter((r) => r.join(" ").toLowerCase().includes(qy)) : all;
     info.textContent = `${hits.length} of ${all.length} placements`;
     more.classList.toggle("hide", hits.length <= shown);
-    fill(out, table(["Location", "Item"], hits.slice(0, shown)));
+    const rows = hits.slice(0, shown);
+    fill(out, kinds ? table(COLUMNS, rows.map(by_column)) : table(["Location", "Item"], rows));
   }
   draw();
   return h("div", { class: "stack" }, search, info, out, more);
@@ -47,7 +67,7 @@ function playthrough(res) {
   return h(
     "div",
     { class: "stack" },
-    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Step ${i + 1}`), table(["Location", "Item"], s))),
+    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Step ${i + 1}`), has_kinds(s) ? table(COLUMNS, s.map(by_column)) : table(["Location", "Item"], s))),
   );
 }
 

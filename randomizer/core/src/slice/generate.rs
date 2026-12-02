@@ -61,6 +61,7 @@ pub struct Generated {
     pub report: String,
     pub spoiler: Option<String>,
     pub spheres: Vec<Vec<(String, String)>>,
+    pub places: crate::progression_places::Opts,
 }
 
 pub fn is_song(actor: &str) -> bool {
@@ -563,7 +564,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
     }
-    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres })
+    Ok(Generated { seed_file, counts, report: rep, spoiler: sp, spheres, places: p.places.clone() })
 }
 
 pub fn settle_keys(d: &Data, p: &mut Plan, w: &World) -> bool {

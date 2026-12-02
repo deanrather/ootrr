@@ -258,6 +258,21 @@ pub fn box_of(d: &Data, name: &str) -> Res<&'static str> {
     }
 }
 
+pub const NOT_SHUFFLED: &str = "Not shuffled";
+pub const KEY: &str = "key";
+pub const JUNK: &str = "junk";
+
+pub fn place_label(d: &Data, name: &str) -> &'static str {
+    match box_of(d, name) {
+        Ok(id) => BOXES.iter().find(|b| b.0 == id).map_or(NOT_SHUFFLED, |b| b.1),
+        Err(_) => NOT_SHUFFLED,
+    }
+}
+
+pub fn item_kind(d: &Data, o: &Opts, item: &str) -> &'static str {
+    if progression(d, o, item) { KEY } else { JUNK }
+}
+
 pub fn progression(d: &Data, o: &Opts, item: &str) -> bool {
     let Some(i) = d.item(item) else {
         return false;

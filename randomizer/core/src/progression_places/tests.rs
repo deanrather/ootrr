@@ -761,6 +761,23 @@ fn the_wording_says_key_items_and_never_progression_items() {
 }
 
 #[test]
+fn the_spoiler_words_name_the_box_and_say_key_or_junk() {
+    let d: Data = Data::load().unwrap();
+    let o: Opts = Opts::default();
+    assert_eq!(item_kind(&d, &o, "Bomb Bag"), KEY);
+    assert_eq!(item_kind(&d, &o, "Deku Stick Capacity"), JUNK);
+    assert_eq!(item_kind(&d, &o, "Rupees (5)"), JUNK);
+    assert_eq!(item_kind(&d, &o, "Piece of Heart"), JUNK);
+    assert_eq!(item_kind(&d, &Opts { hearts: true, ..Opts::default() }, "Piece of Heart"), KEY);
+    assert_eq!(place_label(&d, "KF Midos Top Left Chest"), "Chests");
+    assert_eq!(place_label(&d, "Kak Granny Buy Blue Potion"), "Merchants");
+    assert_eq!(place_label(&d, "Not A Place At All"), NOT_SHUFFLED);
+    for b in BOXES {
+        assert_ne!(b.1, NOT_SHUFFLED);
+    }
+}
+
+#[test]
 fn the_settings_dump_lists_the_boxes_all_ticked() {
     let ps: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
     let j: String = crate::settings::export::schema_json(crate::settings::schema(), &ps).to_string();

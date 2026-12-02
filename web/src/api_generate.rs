@@ -3,6 +3,7 @@ use std::sync::OnceLock as Once;
 
 use ootrr_core::json::Json;
 use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
+use ootrr_core::progression_places::{self as pp, Opts};
 use ootrr_core::settings::Loaded;
 use ootrr_core::slice::data::Data;
 use ootrr_core::slice::plando::Entry;
@@ -52,7 +53,7 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
         out.put("notes", Json::strs(notes(&l).iter().map(|x| x.as_str())));
         out.put("file_name", format!("ootrr-race-{}.ootrr", slug(&seed)).into());
         out.put("seed_text", rf.to_text().into());
-        out.put("spoiler", spoiler(&g, false));
+        out.put("spoiler", spoiler(&g, false)?);
         return Ok(out);
     }
     let g: Generated = slice::generate_with(&l.settings, &seed, &opts)?;
@@ -65,7 +66,7 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
     out.put("notes", Json::strs(notes(&l).iter().map(|x| x.as_str())));
     out.put("file_name", format!("ootrr-{}.ootrr", slug(&seed)).into());
     out.put("seed_text", g.seed_file.to_text().into());
-    out.put("spoiler", spoiler(&g, want_spoiler));
+    out.put("spoiler", spoiler(&g, want_spoiler)?);
     Ok(out)
 }
 
@@ -132,28 +133,29 @@ pub fn places(b: &Json) -> Hr<Json> {
     Ok(Json::obj().with("boxes", Json::Arr(boxes)).with("warning", got.warning.as_str().into()))
 }
 
-fn pair(l: &str, i: &str) -> Json {
-    Json::Arr(vec![l.into(), i.into()])
+fn row(d: &Data, o: &Opts, l: &str, i: &str) -> Json {
+    Json::Arr(vec![l.into(), ootrr_core::spoiler::shown(i).into(), pp::place_label(d, l).into(), pp::item_kind(d, o, i).into()])
 }
 
-fn spoiler(g: &Generated, wanted: bool) -> Json {
+fn spoiler(g: &Generated, wanted: bool) -> Hr<Json> {
     if !wanted {
-        return Json::obj()
+        return Ok(Json::obj()
             .with("available", false.into())
             .with("reason", if ootrr_core::race::is_race(&g.seed_file) { ootrr_core::race::NO_SPOILER } else { "The spoiler was not requested for this seed." }.into())
             .with("locations", Json::Arr(Vec::new()))
-            .with("playthrough", Json::Arr(Vec::new()));
+            .with("playthrough", Json::Arr(Vec::new())));
     }
-    let locs: Vec<Json> = g.seed_file.placements.iter().map(|(k, v)| pair(k, ootrr_core::spoiler::shown(v))).collect();
+    let d: &Data = places_data()?;
+    let locs: Vec<Json> = g.seed_file.placements.iter().map(|(k, v)| row(d, &g.places, k, v)).collect();
     let steps: Vec<Json> = g
         .spheres
         .iter()
-        .map(|sp| Json::Arr(sp.iter().map(|(l, i)| pair(l, ootrr_core::spoiler::shown(i))).collect()))
+        .map(|sp| Json::Arr(sp.iter().map(|(l, i)| row(d, &g.places, l, i)).collect()))
         .collect();
-    Json::obj()
+    Ok(Json::obj()
         .with("available", true.into())
         .with("locations", Json::Arr(locs))
-        .with("playthrough", Json::Arr(steps))
+        .with("playthrough", Json::Arr(steps)))
 }
 
 #[cfg(test)]
@@ -188,6 +190,59 @@ mod tests {
         assert_eq!(sp.get("locations").and_then(|x| x.as_arr()).unwrap().len(), sf.placements.len());
         assert!(!sp.get("playthrough").and_then(|x| x.as_arr()).unwrap().is_empty());
         assert!(r.get("report").and_then(|x| x.as_str()).unwrap().contains("Randomized"));
+    }
+
+    fn cells(r: &Json) -> Vec<Vec<String>> {
+        r.as_arr().unwrap().iter().map(|x| x.as_arr().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect()).collect()
+    }
+
+    #[test]
+    fn every_spoiler_row_has_a_place_type_and_a_key_or_junk_after_the_old_pair() {
+        let body: &str = r#"{"open_forest":"open","shuffle_smallkeys":"keysanity","shuffle_songs":"anywhere","shuffle_pots":"all","shuffle_crates":"all","shuffle_rocks":"all","shuffle_grass":"all","shuffle_freestanding_items":"all","shuffle_dungeon_rewards":"anywhere","shuffle_merchants":"all","shuffle_shops":"deals_4","shuffle_skulltulas":"matched","shuffle_scrubs_a":true,"shuffle_cows":true,"shuffle_beehives":true,"progression_places":["chests","hearts","givers"]}"#;
+        let r: Json = run(&j(&format!(r#"{{"seed":"cols","settings":{body}}}"#))).unwrap();
+        let sf: SeedFile = SeedFile::parse(r.get("seed_text").and_then(|x| x.as_str()).unwrap()).unwrap();
+        let sp: &Json = r.get("spoiler").unwrap();
+        let locs: Vec<Vec<String>> = cells(sp.get("locations").unwrap());
+        assert_eq!(locs.len(), sf.placements.len());
+        let labels: Vec<&str> = ootrr_core::progression_places::BOXES.iter().map(|b| b.1).collect();
+        let mut seen: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        let mut loose: Vec<String> = Vec::new();
+        for (row, (k, v)) in locs.iter().zip(sf.placements.iter()) {
+            assert_eq!(row.len(), 4, "{row:?}");
+            assert_eq!((row[0].as_str(), row[1].as_str()), (k.as_str(), ootrr_core::spoiler::shown(v)));
+            assert!(row[3] == "key" || row[3] == "junk", "{row:?}");
+            match labels.iter().find(|l| **l == row[2]) {
+                Some(l) => *seen.entry(l).or_insert(0) += 1,
+                None => loose.push(format!("{}: {} ({})", row[0], row[1], row[2])),
+            }
+        }
+        println!("rows outside every box: {loose:?}");
+        assert!(loose.iter().all(|x| x.ends_with("(Not shuffled)")) && loose.len() <= 3, "{loose:?}");
+        assert!(locs.iter().any(|x| x[3] == "key") && locs.iter().any(|x| x[3] == "junk"));
+        let steps: Vec<Vec<Vec<String>>> = sp.get("playthrough").and_then(|x| x.as_arr()).unwrap().iter().map(cells).collect();
+        assert!(!steps.is_empty());
+        for row in steps.iter().flatten() {
+            assert_eq!(row.len(), 4, "{row:?}");
+            assert!(labels.contains(&row[2].as_str()) || row[2] == "Not shuffled", "{row:?}");
+            assert_eq!(row[3], "key", "{row:?}");
+        }
+        let ps: Json = places(&j(&format!(r#"{{"settings":{body}}}"#))).unwrap();
+        for b in ps.get("boxes").and_then(|x| x.as_arr()).unwrap() {
+            let id: &str = b.get("id").and_then(|x| x.as_str()).unwrap();
+            let label: &str = ootrr_core::progression_places::BOXES.iter().find(|x| x.0 == id).unwrap().1;
+            if let Some(n) = b.get("count").and_then(|x| x.as_i64()) {
+                assert_eq!(seen.get(label).copied().unwrap_or(0) as i64, n, "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_key_item_reads_key_and_a_deku_stick_upgrade_reads_junk_in_the_spoiler() {
+        let r: Json = run(&j(r#"{"seed":"cols","settings":{"shuffle_chests":"all"},"plando":[{"location":"KF Midos Top Left Chest","item":"Bomb Bag"},{"location":"KF Midos Top Right Chest","item":"Deku Stick Capacity"}]}"#)).unwrap();
+        let locs: Vec<Vec<String>> = cells(r.get("spoiler").and_then(|x| x.get("locations")).unwrap());
+        let at = |n: &str| locs.iter().find(|x| x[0] == n).unwrap().clone();
+        assert_eq!(at("KF Midos Top Left Chest")[2..], ["Chests".to_string(), "key".to_string()]);
+        assert_eq!(at("KF Midos Top Right Chest")[3], "junk");
     }
 
     #[test]
