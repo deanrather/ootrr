@@ -34,6 +34,7 @@ pub mod sizes;
 pub mod swap;
 pub mod swap_any;
 pub mod swap_rules;
+pub mod swap_skull;
 pub mod gate_data;
 pub mod gate_kills;
 pub mod gate_scan;

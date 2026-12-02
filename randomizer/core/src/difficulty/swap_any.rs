@@ -7,6 +7,7 @@ use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_rules;
+use crate::difficulty::swap_skull as sk;
 use crate::placement::hash_of;
 use crate::rng::Rng;
 
@@ -175,12 +176,19 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
     pool.kinds()
         .into_iter()
         .filter_map(|o| target(o, wide))
-        .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || swap::beat(o.gyaml) == swap::Beat::Blade))
+        .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml)))
         .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
         .filter(|o| swap_rules::allowed(g, a, o.gyaml))
         .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
         .collect()
+}
+
+pub fn wall_options(map: &str, a: &Node, pool: &Pool, g: &Guard, s: &Site) -> Vec<(&'static Kind, Fit)> {
+    if pos(a).is_none_or(|p| s.calm(p)) {
+        return Vec::new();
+    }
+    sk::wall_options(map, a, pool, g).into_iter().map(|o| (o, Fit { y: None, big: false })).collect()
 }
 
 pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
@@ -195,7 +203,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         };
         let n: String = gyaml(a).to_string();
-        let Some(k) = swap::class(&n) else {
+        let Some(k) = swap::class(&n).or_else(|| sk::wall(&n)) else {
             continue;
         };
         if !vanilla.contains(&h) || !swap::free(a, seen) || (swap::kept(map, &n) && n != swap::BABY) || g.barred(a) || swap::SOURCES.contains(&n.as_str()) || s.shut(a, g) {
@@ -205,7 +213,14 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if rng.below(100) >= share {
             continue;
         }
-        let opts: Vec<(&'static Kind, Fit)> = options(map, a, k, pool, g, s, placed, wide);
+        let on_wall: bool = n == sk::WALL;
+        let mut opts: Vec<(&'static Kind, Fit)> = if on_wall { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
+        let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
+        if let Some(c) = sk::ceiling(map, a, g, &have)
+            && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
+        {
+            opts.push((c, f));
+        }
         if opts.is_empty() {
             continue;
         }
@@ -223,7 +238,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        let mut new: Node = swap::swapped(a, k, to, sh, g.dungeon);
+        let mut new: Node = if on_wall { sk::onto_wall(a, k, to, sh, g.dungeon) } else { swap::swapped(a, k, to, sh, g.dungeon) };
         swap::place(a, &mut new, fit.y, fit.y.is_some());
         if fit.big
             && let Some(p) = pos(a)
@@ -590,19 +605,21 @@ mod tests {
                     let p: &Node = van.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
                     assert!(!s.shut(p, &g), "seed {seed}: {map} {} {:x} in a locked or counted room became {}", w.from, w.hash, w.to);
                     assert!(swap::free(p, &sc.seen) && !g.barred(p) && !swap::SOURCES.contains(&w.from.as_str()));
-                    let (kf, kt): (&Kind, &Kind) = (swap::class(&w.from).unwrap(), swap::class(&w.to).unwrap());
+                    let (kf, kt): (&Kind, &Kind) = (swap::class(&w.from).or_else(|| sk::wall(&w.from)).unwrap(), swap::class(&w.to).unwrap());
+                    let on_wall: bool = kf.gyaml == sk::WALL;
+                    assert!(!on_wall || (swap::child(&map) && horde::percher(kt.gyaml)), "{map}: a wall Skulltula became a {}", kt.gyaml);
                     assert!(kt.gyaml == swap_rules::GATE.gyaml || rf.has(&format!("Pack/Actor/{}.pack.zs", kt.gyaml)).unwrap(), "{} has no pack", kt.gyaml);
                     assert!(swap::fits(&map, kt, &g), "{} does not fit {map}", kt.gyaml);
                     assert!(!matches!(kt.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(!matches!(kf.class, Class::Water | Class::Sand | Class::Ceiling) || kt.class == kf.class, "{map}: {} -> {}", kf.gyaml, kt.gyaml);
-                    assert!(!horde::percher(kt.gyaml) || horde::percher(kf.gyaml));
+                    assert!(!horde::percher(kt.gyaml) || horde::percher(kf.gyaml) || on_wall);
                     assert!(!(kf.class == Class::Fly && kt.class != Class::Fly && (horde::percher(kf.gyaml) || s.lava)), "{map}: {} -> {}", kf.gyaml, kt.gyaml);
                     assert!(kt.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)), "{map} got a {}", kt.gyaml);
                     if horde::big(kt.gyaml) && !horde::big(kf.gyaml) {
                         assert!(!s.calm(pos(p).unwrap()), "{map}: a big {} next to an arrival", kt.gyaml);
                     }
                     if swap::child(&map) {
-                        assert_eq!(swap::beat(kt.gyaml), swap::Beat::Blade, "{map} got {}", kt.gyaml);
+                        assert!(swap::beat(kt.gyaml) == swap::Beat::Blade || (kf.gyaml == sk::HANGING && kt.gyaml == sk::CEILING && !swap_rules::tight(&g, p)), "{map} got {}", kt.gyaml);
                     }
                     let q: &Node = b.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
                     assert_eq!(gyaml(q), kt.gyaml);

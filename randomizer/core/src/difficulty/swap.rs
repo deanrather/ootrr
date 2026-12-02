@@ -7,6 +7,7 @@ use crate::difficulty::ambush::{vec3, yaw_of};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::swap_rules::{self, Spots};
+use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::error::{Error, Res};
@@ -53,7 +54,7 @@ pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
 pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
-pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -127,7 +128,7 @@ pub struct Pool {
 
 impl Pool {
     pub fn shape(&self, g: &str) -> Option<&Vec<(String, Node)>> {
-        self.here.get(g).or_else(|| self.all.get(g))
+        self.here.get(g).or_else(|| self.all.get(g)).or_else(|| (g == sk::CEILING).then_some(sk::bare()))
     }
 
     pub fn kinds(&self) -> Vec<&'static str> {
@@ -214,8 +215,9 @@ pub fn loose(pool: BTreeMap<&'static str, Vec<(String, Node)>>) -> BTreeMap<&'st
     pool.into_iter().map(|(k, s)| (k, s.into_iter().filter(|e| !PLACE_KEYS.iter().any(|x| e.0.contains(x))).collect())).collect()
 }
 
-pub fn options(map: &str, k: &Kind, pool: &Pool, g: &Guard, blade: bool) -> Vec<&'static Kind> {
-    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || beat(o.gyaml) == Beat::Blade)).collect()
+pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard) -> Vec<&'static Kind> {
+    let blade: bool = g.blade(a);
+    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml))).collect()
 }
 
 pub fn spot(a: &Node, dungeon: bool) -> i64 {
@@ -393,13 +395,17 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         };
         let n: String = gyaml(a).to_string();
-        let Some(k) = class(&n) else {
+        let Some(k) = class(&n).or_else(|| sk::wall(&n)) else {
             continue;
         };
         if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || SOURCES.contains(&n.as_str()) {
             continue;
         }
-        let opts: Vec<&'static Kind> = options(map, k, pool, g, g.blade(a)).into_iter().filter(|o| swap_rules::allowed(g, a, o.gyaml)).collect();
+        let on_wall: bool = n == sk::WALL;
+        let mut opts: Vec<&'static Kind> = if on_wall { sk::wall_options(map, a, pool, g) } else { options(map, a, k, pool, g).into_iter().filter(|o| swap_rules::allowed(g, a, o.gyaml)).collect() };
+        if let Some(c) = sk::ceiling(map, a, g, &opts) {
+            opts.push(c);
+        }
         if opts.is_empty() || rng.below(100) >= share {
             continue;
         }
@@ -413,7 +419,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        let mut new: Node = swapped(a, k, to, s, g.dungeon);
+        let mut new: Node = if on_wall { sk::onto_wall(a, k, to, s, g.dungeon) } else { swapped(a, k, to, s, g.dungeon) };
         place(a, &mut new, None, false);
         *a = new;
         out.push((h, n, to.gyaml.to_string()));
@@ -992,8 +998,13 @@ mod tests {
                 assert_eq!(seen.get(&h), Some(&OWN), "{} {h:x} is referenced", o.path);
                 assert!(free(p, &seen) && (!kept(&map, gyaml(p)) || gyaml(p) == BABY));
                 assert!(p.get("Links").is_none() && p.get("Rails").is_none());
-                let (kp, kq): (&Kind, &Kind) = (class(gyaml(p)).unwrap(), class(gyaml(q)).unwrap());
-                assert_eq!(kp.class, kq.class, "{} -> {}", kp.gyaml, kq.gyaml);
+                let (kp, kq): (&Kind, &Kind) = (class(gyaml(p)).or_else(|| sk::wall(gyaml(p))).unwrap(), class(gyaml(q)).unwrap());
+                let on_wall: bool = kp.gyaml == sk::WALL;
+                if on_wall {
+                    assert!(child(&map) && horde::percher(kq.gyaml) && p.get("Translate") == q.get("Translate"), "{map}: a wall Skulltula became a {}", kq.gyaml);
+                } else {
+                    assert_eq!(kp.class, kq.class, "{} -> {}", kp.gyaml, kq.gyaml);
+                }
                 assert!(!matches!(kp.class, Class::Water | Class::Sand | Class::Mini));
                 let g: Guard = guard(&map, &van, &seen);
                 assert!(fits(&map, kq, &g), "{} does not fit {map}", kq.gyaml);
@@ -1005,9 +1016,9 @@ mod tests {
                 }
                 assert!(!SOURCES.contains(&kp.gyaml), "{map} lost a {}", kp.gyaml);
                 if child(&map) {
-                    assert_eq!(beat(kq.gyaml), Beat::Blade, "{map} got {}", kq.gyaml);
+                    assert!(beat(kq.gyaml) == Beat::Blade || (kp.gyaml == sk::HANGING && kq.gyaml == sk::CEILING && !swap_rules::tight(&g, p)), "{map} got {}", kq.gyaml);
                 }
-                assert!(!horde::percher(kq.gyaml) || horde::percher(kp.gyaml), "{map}: a {} became a {}", kp.gyaml, kq.gyaml);
+                assert!(!horde::percher(kq.gyaml) || horde::percher(kp.gyaml) || on_wall, "{map}: a {} became a {}", kp.gyaml, kq.gyaml);
                 assert_eq!(room(p), room(q));
                 if horde::percher(kp.gyaml) && !horde::percher(kq.gyaml) {
                     let r: [f32; 3] = vec3(q, "Rotate").unwrap_or([0.0; 3]);
@@ -1018,7 +1029,7 @@ mod tests {
                 let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
                 assert!(pp[0] == pq[0] && pp[2] == pq[2] && (pp[1] - pq[1]).abs() <= 7.0);
                 if let Some(Node::Map(d)) = q.get("Dynamic") {
-                    assert!(d.iter().all(|e| !e.0.contains("Event") && !e.0.contains("GameData") && !e.0.contains("Drop__DropActor")));
+                    assert!(d.iter().all(|e| (!e.0.contains("Event") || e.0 == sk::BOOT_KEY) && !e.0.contains("GameData") && !e.0.contains("Drop__DropActor")));
                 }
                 assert!(ss.iter().any(|s| s.hash == h && s.from == gyaml(p) && s.to == gyaml(q)));
                 eprintln!("spot|{map}|{}|{}|{:?}|{:.1}, {:.1}, {:.1}", gyaml(p), gyaml(q), room(q), pq[0], pq[1], pq[2]);
@@ -1069,7 +1080,7 @@ mod tests {
                         assert_eq!(p, q, "{map}: a needed {n} changed");
                     }
                     if p != q {
-                        assert_eq!(beat(gyaml(q)), Beat::Blade, "{map} got {}", gyaml(q));
+                        assert!(beat(gyaml(q)) == Beat::Blade || (gyaml(p) == sk::HANGING && gyaml(q) == sk::CEILING), "{map} got {}", gyaml(q));
                     }
                 }
             }
