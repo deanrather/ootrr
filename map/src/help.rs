@@ -63,7 +63,7 @@ pub const CMDS: [Cmd; 17] = [
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
 const OPTS: [(&str, &str); 32] = [
-    ("--to", "<x,y,z>: the line ends here (no spaces); the other end is the place given"),
+    ("--to", "<x,y,z>: the line ends here (no spaces). The other end is the place given"),
     ("--dir", "<x,y,z>: the line runs this way from the place; the length is --length"),
     ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),
     ("--file", "<points.json>: judge every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),

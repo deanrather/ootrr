@@ -42,7 +42,7 @@ fn line(o: &Opts, from: V3) -> Ask<Line> {
         (None, None) => return Err(No::from("give --to <x,y,z>, or --dir <x,y,z> with --length".to_string())),
         (Some(to), None) => {
             if o.length.is_some() {
-                return Err(No::from("--length goes with --dir; --to ends the line where it says".to_string()));
+                return Err(No::from("--length goes with --dir. --to ends the line where it says".to_string()));
             }
             let d: V3 = sub(to, from);
             (unit(d), len(d))

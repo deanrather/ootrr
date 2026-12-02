@@ -8,7 +8,7 @@ use crate::air::Span;
 use crate::body::{Place, Places};
 use crate::boxes;
 use crate::files::Files;
-use crate::mat::{V3, add, by, euler};
+use crate::mat::{M3, V3, add, by, euler};
 
 pub const ABYSS: &str = "Obj_Abyss_";
 const LEVEL: f64 = 1e-3;
@@ -31,7 +31,7 @@ pub struct Pits {
 }
 
 fn corners(span: &Span, p: &Place) -> Vec<V3> {
-    let turn = euler(p.rotate);
+    let turn: M3 = euler(p.rotate);
     (0..8)
         .map(|i| {
             let c: V3 = [0, 1, 2].map(|k| (if i >> k & 1 == 0 { span[0][k] } else { span[1][k] }) * p.scale[k]);
