@@ -1,5 +1,5 @@
 {
-  "all.changeable": "316",
+  "all.changeable": "314",
   "all.kept.boss": "1",
   "all.kept.counted_room": "62",
   "all.kept.dream_world": "316",
@@ -16,7 +16,7 @@
   "all.kept.map_skipped": "69",
   "all.kept.mini_class": "3",
   "all.kept.near_boss": "36",
-  "all.kept.no_option": "62",
+  "all.kept.no_option": "64",
   "all.kept.not_free_event_link": "5",
   "all.kept.not_free_game_data_key": "25",
   "all.kept.not_free_links_enemy": "2",

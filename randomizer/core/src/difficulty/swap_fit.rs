@@ -260,8 +260,9 @@ mod tests {
             assert!(t.body(k.gyaml).is_some(), "{} has no size row", k.gyaml);
         }
         let unmeasured: usize = t.spots.values().filter(|s| !s.measured).count();
-        assert!(t.spots.values().filter(|s| s.map == "FireTemple").all(|s| !s.measured));
-        assert!(unmeasured < 100, "{unmeasured}");
+        let fire: Vec<&Spot> = t.spots.values().filter(|s| s.map == "FireTemple").collect();
+        assert!(fire.len() > 50 && fire.iter().filter(|s| !s.measured).count() < 5, "{}", fire.len());
+        assert!(unmeasured < 10, "{unmeasured}");
         assert!(t.kept.iter().any(|(m, _)| m == "SpiritTemple"), "the Armos step-switch room is not kept");
     }
 
