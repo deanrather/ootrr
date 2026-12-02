@@ -320,19 +320,21 @@ function absentShow() {
   const m = S.map && S.map.named, box = $("absent");
   if (!S.dataReady || !S.data.length) { box.style.display = "none"; return; }
   box.style.display = "block";
-  const line = t => el("div", { textContent: t });
-  const lines = [];
+  const line = t => el("div", { textContent: t }), item = t => el("li", { textContent: t });
+  const lines = [], rows = [];
   const g = m && m.logic;
   if (g) lines.push(line(g.known ? `${g.with} of ${g.with + g.without} data rows of this map have a logic entry, ${g.without} have none` : "The logic can't be read (see the notes): no check shows what it needs"));
-  const first = lines.length;
   if (m) for (const a of m.absent) {
     const s = m.src[a.d];
-    lines.push(line(`${a.f.filter(f => f !== "named").map(dataLabel).join(", ") || "OOTRR's own names"}: ${s.n}${s.v ? " (" + s.v + ")" : ""} [${s.k}, ${s.f}]${s.t ? " - " + s.t : ""}`));
+    rows.push(item(`${a.f.filter(f => f !== "named").map(dataLabel).join(", ") || "OOTRR's own names"}: ${s.n}${s.v ? " (" + s.v + ")" : ""} [${s.k}, ${s.f}]${s.t ? " - " + s.t : ""}`));
   }
-  const un = S.unmappable.map(u => `${u.f.filter(f => f !== "named").map(dataLabel).join(", ") || "OOTRR's own names"}: ${u.n} [${u.k}, ${u.file}]`);
+  const kinds = [...new Set(S.unmappable.map(u => u.k))];
+  const un = k => el("ol", {}, ...S.unmappable.filter(u => k === undefined || u.k === k).map(u => item(`${u.f.filter(f => f !== "named").map(dataLabel).join(", ") || "OOTRR's own names"}: ${u.n} [${u.k}, ${u.file}]`)));
+  const none = el("details", {}, el("summary", { textContent: `Not on any map (${S.unmappable.length})` }), el("div", { className: "soft", textContent: "These data rows have no actor and no map at all, so no map can show them. They are the same on every map." }),
+    ...(kinds.length > 1 ? kinds.flatMap(k => [el("div", { className: "soft", textContent: `${k} (${S.unmappable.filter(u => u.k === k).length})` }), un(k)]) : [un()]));
   box.replaceChildren(el("summary", { textContent: `Named by the data, not placed on this map (${m ? m.absent.length : 0})` }),
-    ...(m ? (lines.length > first ? lines : [...lines, line("none: every row of the data that belongs to this map has an actor on it")]) : [line("no map is open")]),
-    el("div", { className: "soft", textContent: `Rows with no actor and no map at all, so no map can show them (${un.length}):` }), ...un.map(line));
+    ...lines, ...(m ? (rows.length ? [el("ol", {}, ...rows)] : [line("none: every row of the data that belongs to this map has an actor on it")]) : [line("no map is open")]),
+    none);
 }
 function notes() {
   const out = [...(S.notes || []), ...(S.map ? S.map.notes : [])];
