@@ -29,6 +29,7 @@ const PARAM: &str = "ActorName";
 pub enum Item {
     Small,
     Other(Grant),
+    Soul(&'static str),
 }
 
 impl Item {
@@ -38,6 +39,15 @@ impl Item {
             k => Grant::of(k).map(Item::Other),
         }
     }
+}
+
+pub fn credited(i: &crate::slice::data::Item) -> Option<(Item, &'static str)> {
+    if let Some(b) = crate::boss_souls::of_item(&i.name) {
+        return Some((Item::Soul(b.tag), b.tag));
+    }
+    let k: Item = Item::of(&i.kind)?;
+    let d: &'static str = i.dungeon.as_deref().and_then(struct_of)?;
+    Some((k, d))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,12 +78,11 @@ pub fn gifts(d: &Data, seed: &SeedFile) -> Res<Vec<Gift>> {
             continue;
         }
         let Some(i) = d.item(item) else { continue };
-        let Some(k) = Item::of(&i.kind) else { continue };
-        let dungeon: &'static str = i
-            .dungeon
-            .as_deref()
-            .and_then(struct_of)
-            .ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?;
+        let Some(k) = crate::boss_souls::of_item(item).map(|b| Item::Soul(b.tag)).or_else(|| Item::of(&i.kind)) else { continue };
+        let dungeon: &'static str = match k {
+            Item::Soul(t) => t,
+            _ => i.dungeon.as_deref().and_then(struct_of).ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?,
+        };
         let l = d.flow.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not a flow location")))?;
         for e in l.edits.iter().filter(|e| e.role == "grant") {
             for file in std::iter::once(&e.file).chain(e.also.iter()) {
@@ -89,7 +98,7 @@ pub fn marked(gs: &[Gift]) -> BS<(Grant, &'static str)> {
     gs.iter()
         .filter_map(|g| match g.item {
             Item::Other(k) => Some((k, g.dungeon)),
-            Item::Small => None,
+            Item::Small | Item::Soul(_) => None,
         })
         .collect()
 }
@@ -119,8 +128,20 @@ fn action_name(f: &Flow, i: usize) -> Option<String> {
     }
 }
 
+pub fn shows_figure(k: &Kind) -> bool {
+    let p: Option<&Cont> = match k {
+        Kind::Action { params, .. } | Kind::Sub { params, .. } => params.as_ref(),
+        _ => None,
+    };
+    p.and_then(actor_of).is_some_and(|a| crate::boss_souls::tbox::is(&a))
+}
+
 /// The credit writes and the dungeon line, ending on `end`. Returns the first event.
 pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
+    credit_as(f, item, d, end, true)
+}
+
+pub fn credit_as(f: &mut Flow, item: Item, d: &'static str, end: u16, say_line: bool) -> Res<u16> {
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let at: u16 = idx(f.events.len())?;
@@ -135,6 +156,15 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
         Item::Other(k) => {
             push(f, Kind::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(flag(d, k.member()))) })?;
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_grant::message_id(k, d))) })?;
+        }
+        Item::Soul(tag) => {
+            let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(tag).ok_or_else(|| E::Msg(format!("gift keys: {tag} is not a boss soul")))?;
+            if !say_line {
+                push(f, Kind::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })?;
+                return Ok(at);
+            }
+            push(f, Kind::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })?;
+            push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::boss_souls::chest::message_id(tag))) })?;
         }
     }
     Ok(at)
@@ -162,7 +192,8 @@ pub fn edit_flow(f: &mut Flow, index: usize, event: &str, item: Item, d: &'stati
         Kind::Sub { next, .. } => *next,
         _ => return Err(E::Msg(format!("gift keys: {event} in {} is not a give, the game files differ", f.name))),
     };
-    let first: u16 = credit(f, item, d, next)?;
+    let quiet: bool = shows_figure(&f.events[index].kind);
+    let first: u16 = credit_as(f, item, d, next, !quiet)?;
     let k: &mut Kind = &mut f.events[index].kind;
     let Kind::Sub { next, params, flow, entry } = k else { unreachable!() };
     *next = first;

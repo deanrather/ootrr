@@ -17,6 +17,7 @@ pub struct Ctx<'a> {
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
     pub silver: &'a BS<&'static str>,
+    pub souls: &'a BS<&'static str>,
     pub quiet: &'a [&'a str],
     pub work: &'a PB,
     pub pots: &'a [u64],
@@ -27,7 +28,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 32] = [
+pub const STAGES: [(&str, Stage); 33] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -37,6 +38,7 @@ pub const STAGES: [(&str, Stage); 32] = [
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
     ("silver rupee text", silver_text),
+    ("boss souls", boss_souls),
     ("bean seller text", bean_seller_text),
     ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
@@ -63,7 +65,7 @@ pub const STAGES: [(&str, Stage); 32] = [
 ];
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed)?;
+    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
     kp.events = crate::quest_events::plan(c.p);
     crate::key_log::stage(rf, more, &kp)
 }
@@ -118,6 +120,17 @@ fn scrub_hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::fairy_prices::stage_text(rf, c.p.rewards.fairy_prices, c.seed, more)
+}
+
+fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if !c.p.souls.on() {
+        return Ok(());
+    }
+    let mut said: BS<&'static str> = crate::boss_souls::chest::placed(c.seed);
+    said.extend(c.souls.iter().copied());
+    crate::boss_souls::chest::stage_text(rf, more, &said)?;
+    crate::boss_souls::room::stage(rf, more, c.work, c.p.souls)?;
+    crate::boss_souls::ganon_door::stage(rf, more, c.p.souls)
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

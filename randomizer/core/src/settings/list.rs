@@ -576,6 +576,12 @@ pub fn build() -> Schema {
             .when_not(crate::qol::NAVI, "off"),
     );
     s.push(
+        crate::boss_souls::CHOICES
+            .iter()
+            .fold(Setting::choice(crate::boss_souls::NUM, crate::boss_souls::SETTING, "shuffle", "Shuffle Boss Souls", "off").tip(crate::boss_souls::TIP), |s: Setting, c: &(&str, &str, &str)| s.opt(c.0, c.1, c.2))
+            .when_not(crate::qol::NAVI, "off"),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),
@@ -736,7 +742,7 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(78, crate::qol::NAVI, "world", "Return with Navi", "everywhere")
             .wire_as(Value::s("off"))
-            .tip("Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult. Untested in game.")
+            .tip("Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult. Warning: turning it off can leave you stuck with no way out. Untested in game.")
             .opt("off", "Off", "Off.")
             .opt("dungeons", "Dungeons", "Back to the dungeon entrance.")
             .opt("everywhere", "Dungeons and overworld", "Also Kokiri Forest as a child, or the Temple of Time as an adult."),
