@@ -11,7 +11,7 @@ use crate::mat::V3;
 use crate::opts::Opts;
 use crate::rules::slope_of;
 use crate::solid::{Hit, stops};
-use crate::spots::LEFT_OUT;
+use crate::spots::{LEFT_OUT, WATER};
 use crate::target::{self, Target, checks, vec};
 
 const ROWS: usize = 100;
@@ -145,7 +145,7 @@ pub fn floor(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         out.put("why", why.into());
     }
     let left: Option<&str> = o.open.then_some(LEFT_OUT);
-    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str).chain(left))), found)
+    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str).chain(left).chain([WATER]))), found)
 }
 
 pub fn round(x: f64) -> f64 {

@@ -34,10 +34,11 @@ const WALL_PASSED: [&str; 11] = [
     "link: other actors",
 ];
 const MOVING_WALL: &str = "wall: stops Link and is seen";
+pub const WATER: &str = "unsure: water, which is not read: a place in water, or over it, passes every rule";
 pub const LEFT_OUT: &str = "doors, boulders and moving or switched collision were left out (--open), so nothing was checked against them";
 const NOT_CHECKED: [&str; 8] = [
     "walked in the game",
-    "water: a floor below a map's water passes",
+    WATER,
     "what the game makes while it runs",
     "lava, quicksand and other ground that hurts or drags",
     "void: only placed collision marked as void is read, not an area's void or the terrain's own tag",
@@ -606,7 +607,7 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let by: Json = why.into_iter().fold(Json::obj(), |j, (k, n)| j.with(k, Json::Int(n as i64)));
     let sums: Json = Json::obj().with("actors", Json::Int(rows.len() as i64)).with("fit", Json::Int((rows.len() - no.len()) as i64)).with("reasons", by);
-    said(Json::obj().with("map", map.as_str().into()).with("body", body_json(&b, &who)).with("sums", sums).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), !rows.is_empty())
+    said(Json::obj().with("map", map.as_str().into()).with("body", body_json(&b, &who)).with("sums", sums).with("refused", Json::Arr(no)).with("notes", Json::strs(note_list(s, &land).iter().map(String::as_str).chain([WATER]))), !rows.is_empty())
 }
 
 #[cfg(test)]
@@ -935,6 +936,7 @@ mod tests {
         let pointed: bool = matches!(o.cmd, "near" | "tour");
         let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
         assert!(not.contains(&if pointed { POINTED } else { SIZED }), "{line}");
+        assert!(not.contains(&WATER), "{line}");
         let things: Vec<Target> = if pointed { s.things(&map) } else { s.sized(&map) }.unwrap_or_else(|n| panic!("{}", n.msg));
         let mut l: Land = land(&mut s, &o, &map).unwrap_or_else(|n| panic!("{}", n.msg));
         let passed: Vec<String> = j.get("passed").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect();
@@ -1074,6 +1076,7 @@ mod tests {
         let j: Json = spot(&mut s, &o).unwrap_or_else(|n| panic!("{}", n.msg)).json;
         let passed: Vec<String> = j.get("passed").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect();
         assert!(passed.iter().any(|r| r.starts_with("drop:")));
+        assert!(j.get("not_checked").and_then(Json::as_arr).unwrap().iter().any(|n| n.as_str() == Some(WATER)));
         let mut lands: BM<String, (Land, Vec<Target>)> = BM::new();
         let (mut n, mut by_drop): (usize, usize) = (0, 0);
         for a in j.get("answers").and_then(Json::as_arr).unwrap() {
@@ -1157,7 +1160,38 @@ mod tests {
                 let (_, _, j): (Shelf, Opts, Json) = ask(&asked);
                 let said: bool = j.get("notes").and_then(Json::as_arr).unwrap().iter().any(|n| n.as_str() == Some(LEFT_OUT));
                 assert_eq!(said, open, "{asked}");
+                let has = |k: &str| j.get(k).and_then(Json::as_arr).is_some_and(|a| a.iter().any(|n| n.as_str() == Some(WATER)));
+                assert!(has("not_checked") || has("notes"), "{asked}");
             }
+        }
+    }
+
+    #[test]
+    fn every_command_that_judges_a_place_says_water_is_unsure() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        for line in [
+            "near KF Midos Top Left Chest --map KokiriForest_Child",
+            "tour KokiriForest_Child chests",
+            "place KokiriForest_Child --count 1 --seed 1",
+            "wall KokiriForest_Child --count 1 --seed 1",
+            "spot KokiriForest_Child 0 0 0",
+        ] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(line);
+            let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+            assert_eq!(not.iter().filter(|n| **n == WATER).count(), 1, "{line}");
+        }
+        for line in ["judge KokiriForest_Child", "floor KokiriForest_Child 0 0 0"] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(line);
+            let notes: Vec<&str> = j.get("notes").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+            assert_eq!(notes.iter().filter(|n| **n == WATER).count(), 1, "{line}");
+            assert!(j.get("not_checked").is_none(), "{line}");
+        }
+        for line in ["near KF Midos Top Left Chest --map KokiriForest_Child --open", "place KokiriForest_Child --count 1 --seed 1 --open"] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(line);
+            let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+            assert!(not.contains(&WATER), "{line}");
         }
     }
 }

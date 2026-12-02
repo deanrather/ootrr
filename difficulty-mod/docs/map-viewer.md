@@ -136,7 +136,7 @@ A wall place is a point whose wall is within 15 degrees of upright and flat over
 ### What isn't checked
 
 - Nobody has walked to a place, and no enemy has been spawned on one.
-- Water. A floor below a map's water passes every rule.
+- Water. A floor below a map's water passes every rule. Water boxes come from each placed actor's pack and model, which the commands don't read, so every answer that judges a place says so, whatever the map: `place`, `spot`, `spot --file`, `near`, `tour` and `wall` list `unsure: water, which is not read: a place in water, or over it, passes every rule` in `not_checked`, and `judge` and `floor`, which have no `not_checked`, list it in `notes`. The line is not conditional: a map with no water carries it too. A test runs each of those commands on the game's files and counts the line once.
 - Lava, quicksand and other ground that hurts or drags.
 - Void, apart from placed collision marked as void. An area's void and the terrain's own void tag are not read.
 - The size of other actors: only an enemy has one, from the game's table, and only in `place`, `wall` and `spot`. In `near` and `tour` every actor counts by its point. The box's turn is covered by taking its farthest corner; a box turned out of level is not.
