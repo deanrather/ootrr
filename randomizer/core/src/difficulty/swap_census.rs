@@ -66,16 +66,17 @@ fn names<T>(o: &[T], f: impl Fn(&T) -> &'static str) -> Result<Vec<&'static str>
 pub fn ground(map: &str, a: &Nd, l: &Lc, seen: &Map<u64, u32>) -> Result<Vec<&'static str>, W> {
     let n: &str = gy(a);
     let k: &'static hz::Kind = sp::source(n)?;
-    if let Some(w) = sp::why_kept(map, a, n, &l.vanilla, &l.guard, seen) {
+    if let Some(w) = sp::why_kept(map, a, n, &l.vanilla, &l.guard, seen, None) {
         return Err(w);
     }
     names(&sp::choices(map, a, k, &l.pool, &l.guard), |o| o.gyaml)
 }
 
-pub fn any(map: &str, a: &Nd, l: &Lc, s: &St, seen: &Map<u64, u32>, wide: bool) -> Result<Vec<&'static str>, W> {
+pub fn any(map: &str, a: &Nd, l: &Lc, s: &St, sc: &Sc) -> Result<Vec<&'static str>, W> {
     let n: &str = gy(a);
     let k: &'static hz::Kind = sp::source(n)?;
-    if let Some(w) = sa::why_kept(map, a, n, &l.vanilla, &l.guard, s, seen) {
+    let wide: bool = sc.wide;
+    if let Some(w) = sa::why_kept(map, a, n, &l.vanilla, &l.guard, s, &sc.seen, sc.held.as_ref()) {
         return Err(w);
     }
     names(&sa::choices(map, a, k, &l.pool, &l.guard, s, &[], wide), |o| o.0.gyaml)
@@ -146,8 +147,8 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
             let v: (Result<Vec<&'static str>, W>, Option<W>) = match (mode, hof(a)) {
                 (_, None) => (Err(W::NoHash), None),
                 (Md::Ground | Md::Off, _) => (ground(&map, a, l, &sc.seen), None),
-                (Md::Any, _) => (any(&map, a, l, &s, &sc.seen, false), None),
-                (Md::Logic | Md::All, Some(h)) => both(any(&map, a, l, &s, &sc.seen, true), foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules))),
+                (Md::Any, _) => (any(&map, a, l, &s, &sc), None),
+                (Md::Logic | Md::All, Some(h)) => both(any(&map, a, l, &s, &sc), foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules))),
             };
             rows.push(row(&map, &f, a, v));
         }

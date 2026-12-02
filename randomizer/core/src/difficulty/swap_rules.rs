@@ -221,7 +221,7 @@ mod tests {
         let vanilla: Set<u64> = list.iter().filter_map(crate::placement::hash_of).collect();
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
-        swap_any::swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut Vec::new(), 100, seed, false)
+        swap_any::swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut Vec::new(), 100, seed, false)
     }
 
     #[test]

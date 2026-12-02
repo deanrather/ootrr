@@ -1,11 +1,11 @@
 use crate::byml::{Byml, Node};
-use crate::difficulty::extras::{gyaml, raw, TIED};
+use crate::difficulty::extras::{gyaml, raw};
 use crate::difficulty::gate_plan::{self, Change};
 use crate::difficulty::gate_rewire;
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, Kind};
-use crate::difficulty::{swap, wake};
+use crate::difficulty::{swap, swap_refs, wake};
 use crate::difficulty::swap_any::Fit;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
@@ -22,19 +22,7 @@ fn stale(c: &Change, why: &str) -> Error {
 
 pub fn rekind(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeon: bool, fit: Fit) -> Node {
     let mut n: Node = swap::swapped(a, from, to, shape, dungeon);
-    let kept: Vec<(String, Node)> = match a.get("Dynamic") {
-        Some(Node::Map(old)) => old.iter().filter(|e| TIED.iter().any(|t| e.0.contains(t))).cloned().collect(),
-        _ => Vec::new(),
-    };
-    if !kept.is_empty() {
-        let mut d: Vec<(String, Node)> = match n.get("Dynamic") {
-            Some(Node::Map(d)) => d.iter().filter(|e| !kept.iter().any(|k| k.0 == e.0)).cloned().collect(),
-            _ => Vec::new(),
-        };
-        d.extend(kept);
-        d.sort_by(|x, y| x.0.cmp(&y.0));
-        n.set("Dynamic", Node::Map(d));
-    }
+    swap_refs::carry(a, &mut n);
     swap::place(a, &mut n, fit.y, false);
     n
 }

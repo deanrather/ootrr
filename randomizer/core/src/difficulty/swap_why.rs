@@ -39,6 +39,14 @@ pub enum Why {
     Unplaced,
     NoDonor,
     NoSpot,
+    RefGate,
+    RefCounter,
+    RefEvent,
+    RefScrub,
+    RefNpc,
+    RefLink,
+    TiedEvent,
+    TiedGameData,
 }
 
 pub const ALL: &[Why] = &[
@@ -78,6 +86,14 @@ pub const ALL: &[Why] = &[
     Why::Unplaced,
     Why::NoDonor,
     Why::NoSpot,
+    Why::RefGate,
+    Why::RefCounter,
+    Why::RefEvent,
+    Why::RefScrub,
+    Why::RefNpc,
+    Why::RefLink,
+    Why::TiedEvent,
+    Why::TiedGameData,
 ];
 
 impl Why {
@@ -119,6 +135,14 @@ impl Why {
             Why::Unplaced => "unplaced",
             Why::NoDonor => "no_donor",
             Why::NoSpot => "no_spot",
+            Why::RefGate => "not_free_kill_room_group",
+            Why::RefCounter => "not_free_counter_link",
+            Why::RefEvent => "not_free_event_link",
+            Why::RefScrub => "not_free_scrub_link",
+            Why::RefNpc => "not_free_npc_link",
+            Why::RefLink => "not_free_other_link",
+            Why::TiedEvent => "not_free_event_key",
+            Why::TiedGameData => "not_free_game_data_key",
         }
     }
 
@@ -160,6 +184,14 @@ impl Why {
             Why::Unplaced => "an actor with no placement in the game to copy parameters from",
             Why::NoDonor => "no placement plain enough to copy (every one has extra keys)",
             Why::NoSpot => "a target kind that no placement's rules let in",
+            Why::RefGate => "a kill room in the gate catalog waits on it: only the kill-room path may change it",
+            Why::RefCounter => "an enemy counter (Obj_EnemyCounter) links to it",
+            Why::RefEvent => "an event actor (EventRequestActor) links to it",
+            Why::RefScrub => "a Deku Scrub links to it",
+            Why::RefNpc => "a person (Npc_) links to it",
+            Why::RefLink => "another actor links to it",
+            Why::TiedEvent => "a Dynamic key names an event",
+            Why::TiedGameData => "a Dynamic key ties it to saved game data",
         }
     }
 }

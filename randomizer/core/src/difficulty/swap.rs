@@ -10,6 +10,7 @@ use crate::difficulty::swap_rules::{self, Spots};
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
+use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
@@ -57,7 +58,7 @@ pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
 pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
-pub const ALL_NOTE: &str = "Enemy randomizer (all kinds): as Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game.";
+pub const ALL_NOTE: &str = "Enemy randomizer (all kinds): as Any kind, with logic, but no enemy that can change is left as it was by chance. Enemies that the map only lists to load or unload together, or that a room group holds without waiting for them to die, can change too and keep their drops. Experimental, not yet played in the game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -213,11 +214,23 @@ pub fn free(a: &Node, seen: &Map<u64, u32>) -> bool {
     unfree(a, seen).is_none()
 }
 
-pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, seen: &Map<u64, u32>) -> Option<W> {
+pub fn unfree_in(a: &Node, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> Option<W> {
+    let Some(why) = held else {
+        return unfree(a, seen);
+    };
+    let b: Node = sr::undropped(a);
+    match unfree(&b, seen) {
+        Some(W::Tied) => Some(sr::tied_why(&b)),
+        Some(W::Referenced) => Some(hash_of(a).and_then(|h| why.get(&h).copied()).unwrap_or(W::Referenced)),
+        w => w,
+    }
+}
+
+pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> Option<W> {
     if hash_of(a).is_none_or(|h| !vanilla.contains(&h)) {
         return Some(W::Added);
     }
-    if let Some(w) = unfree(a, seen) {
+    if let Some(w) = unfree_in(a, seen, held) {
         return Some(w);
     }
     if kept(map, n) && n != BABY {
@@ -468,7 +481,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let Ok(k) = source(&n) else {
             continue;
         };
-        if why_kept(map, a, &n, vanilla, g, seen).is_some() {
+        if why_kept(map, a, &n, vanilla, g, seen, None).is_some() {
             continue;
         }
         let on_wall: bool = n == sk::WALL;
@@ -515,6 +528,7 @@ pub struct Scan {
     pub vans: BTreeMap<String, Vec<Node>>,
     pub all: BTreeMap<&'static str, Vec<(String, Node)>>,
     pub wide: bool,
+    pub held: Option<Map<u64, W>>,
 }
 
 pub struct Local {
@@ -540,9 +554,13 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
+    let mut refs: sr::Refs = sr::Refs::default();
     for f in files(rf)? {
         let y: Byml = Byml::parse(&raw(rf, have, &f)?.0)?;
         tally(&y.root, &mut seen);
+        if mode == Mode::All {
+            refs.add(&y.root);
+        }
         if !f.ends_with(EXT) || !f.starts_with(SCENES) || f.starts_with(SKIP_DIR) {
             continue;
         }
@@ -559,7 +577,11 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let wide: bool = mode.gated();
     let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick(wide)));
     swap_rules::add_gate(&mut all);
-    Ok(Scan { seen, by, vans, all, wide })
+    if mode != Mode::All {
+        return Ok(Scan { seen, by, vans, all, wide, held: None });
+    }
+    let (seen, why): (Map<u64, u32>, Map<u64, W>) = sr::held(&seen, &refs, &sr::waited(&crate::difficulty::gate_data::catalog()?));
+    Ok(Scan { seen, by, vans, all, wide, held: Some(why) })
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
@@ -582,7 +604,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, &mut mixed, &mut placed, share, seed, wide),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide),
                 _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng),
             };
             if sw.is_empty() {

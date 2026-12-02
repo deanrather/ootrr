@@ -6,6 +6,7 @@ use crate::difficulty::extras::{gyaml, pos, room};
 use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
+use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::swap_why::Why as W;
@@ -185,8 +186,9 @@ pub fn target(g: &str, wide: bool) -> Option<&'static Kind> {
     target_why(g, wide).ok()
 }
 
-pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: &Site, seen: &Map<u64, u32>) -> Option<W> {
-    swap::why_kept(map, a, n, vanilla, g, seen).or_else(|| s.shut_why(a, g))
+#[allow(clippy::too_many_arguments)]
+pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> Option<W> {
+    swap::why_kept(map, a, n, vanilla, g, seen, held).or_else(|| s.shut_why(a, g))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -227,7 +229,7 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool) -> Vec<(u64, String, String)> {
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -237,7 +239,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let Ok(k) = swap::source(&n) else {
             continue;
         };
-        if why_kept(map, a, &n, vanilla, g, s, seen).is_some() {
+        if why_kept(map, a, &n, vanilla, g, s, seen, held).is_some() {
             continue;
         }
         let mut rng: Rng = rng_for(seed, map, h);
@@ -265,6 +267,9 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
         let mut new: Node = if on_wall { sk::onto_wall(a, k, to, sh, g.dungeon) } else { swap::swapped(a, k, to, sh, g.dungeon) };
         swap::place(a, &mut new, fit.y, fit.y.is_some());
+        if held.is_some() {
+            sr::carry(a, &mut new);
+        }
         if fit.big
             && let Some(p) = pos(a)
         {
@@ -326,7 +331,7 @@ mod tests {
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, &mut mixed, &mut placed, 100, seed, false);
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false);
         (out, sw)
     }
 
