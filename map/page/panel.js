@@ -67,11 +67,13 @@ function copies(name, hash, place) {
   return out;
 }
 const placedItem = n => P.seed && P.seed.items[n] || "";
+const NOT_SHUFFLED = "This location exists in the data, but these settings keep its vanilla item, so no seed puts anything else here.";
+const notShuffled = cls => [Object.assign(para("Not shuffled with these settings", cls), { title: NOT_SHUFFLED }), para(NOT_SHUFFLED, "soft")];
 function stateLines(all) {
   const out = [], names = [...new Set(all)];
-  if (P.seed && names.length && !names.some(n => P.seedChecks.has(n))) out.push(para("Not a check with these settings"));
+  if (P.seed && names.length && !names.some(n => P.seedChecks.has(n))) out.push(...notShuffled(""));
   for (const n of names) {
-    if (P.seed && P.seedChecks.has(n)) out.push(para(`A check with these settings${placedItem(n) ? `. It holds ${placedItem(n)}` : ""}`));
+    if (P.seed && P.seedChecks.has(n)) out.push(para(`Shuffled with these settings${placedItem(n) ? `. It holds ${placedItem(n)}` : ""}`));
     if (P.seed && P.seed.race) out.push(para("A race seed: its items aren't shown", "soft"));
     if (P.reached) out.push(para(P.reached.has(n) ? "Can be reached with the chosen items" : "Can't be reached with the chosen items"));
     if (S.foundChecks && S.foundChecks.has(n)) out.push(para("Collected in the running game"));
@@ -100,7 +102,7 @@ async function showSeed() {
   if (P.seed) text.value = P.seed.settings_string;
   const file = el("input", { type: "file", accept: ".ootrr,.json" }); file.style.display = "none";
   file.addEventListener("change", guard(async () => { if (file.files[0]) await useSeed({ seed_text: await file.files[0].text() }); }));
-  const s = P.seed, out = [para("The map shows what is a check with these settings.", "soft"), sel, text,
+  const s = P.seed, out = [para("The map shows what is shuffled with these settings.", "soft"), sel, text,
     el("div", { className: "row" }, button("Use this string", guard(() => useSeed({ settings_string: text.value }))), button("Seed file...", () => file.click()),
       ...S.mods.map((m, i) => button(`Seed of ${m.name}`, guard(async () => { const t = await readModSeed(i); if (!t) throw new Error(`${m.name} holds no seed file`); await useSeed(t); })))), file];
   if (s) out.push(para(`${s.checks.length} checks${s.seed ? `, seed ${s.seed}` : ""}${s.race ? ", a race seed: its items aren't shown" : ""}`), ...s.warnings.map(w => para(w, "warn")));
@@ -146,7 +148,7 @@ function versionRow(r, go) {
   box.append(para(`On ${r.has.join(", ")}. Not on ${r.not.join(", ")}.`));
   box.append(para(r.other.length ? `Also on ${r.other.join(", ")}. That only helps if that map can be reached at the same point.` : "On no other map", "soft"));
   if (item) box.append(para(`This seed put ${item} there${P.major.has(r.n) ? ", a major item" : ""}`, "warn"));
-  else if (P.seed && !P.seedChecks.has(r.n)) box.append(para("Not a check", "soft"));
+  else if (P.seed && !P.seedChecks.has(r.n)) box.append(...notShuffled("soft"));
   if (r.twin.length) box.append(para(`An actor of the same name is on ${r.twin.join(", ")}. No data row gives it this check, so whether it is the same one isn't known.`, "soft"));
   for (const s of r.same) box.append(para(s.n ? `On ${s.map}, an actor of the same name stands at the same spot (within 0.5), and it is the check ${s.n}.` : `On ${s.map}, an unnamed actor of the same name stands at the same spot: no check names it.`, "soft"));
   if (r.told.length) box.append(para(`Its rule names ${r.told.join(", ")}`, "soft"));

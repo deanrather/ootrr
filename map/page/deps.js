@@ -95,7 +95,7 @@ function depRoot(ref, changed) {
     tree.addEventListener("click", () => line.remove(), { once: true });
     top.push(line);
   }
-  if (ref.startsWith("check:") && P.seed && !P.seedChecks.has(name)) top.push(para("Not a check with these settings", "soft"));
+  if (ref.startsWith("check:") && P.seed && !P.seedChecks.has(name)) top.push(...notShuffled("soft"));
   tree.replaceChildren(...top, depNode({ r: ref, kind: "check", label: name, also: "", above: false }, true));
 }
 function depSeed() { if (D.on && D.root) depRoot(D.root, true); }
