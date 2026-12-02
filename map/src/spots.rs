@@ -271,7 +271,7 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(p) => (vec![stand_json(&p, t)], Vec::new()),
         Err(e) => (Vec::new(), vec![refused(t, &e)]),
     };
-    said(head(&map, &PASSED, not_checked(false, o.link().radius, &land.wall_lines())).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+    said(head(&map, &PASSED, not_checked(false, o.link().radius, &land.wall_lines_of(Some(t.hash)))).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
 fn route(from: Option<V3>, at: &[V3]) -> Vec<usize> {

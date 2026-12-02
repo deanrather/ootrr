@@ -498,6 +498,11 @@ mod tests {
         let j: Json = got("near 6859289214373847284 --map IceCavern");
         let said: usize = rows(&j, "not_checked").iter().filter_map(Json::as_str).filter(|n| n.starts_with("air walls: judged without the box round its own point") && n.contains("(Ice Cavern Iron Boots Chest: PushAirWall_Box)")).count();
         assert_eq!(said, 1, "{j}");
+        let other: Json = got("near Ice Cavern Compass Chest --map IceCavern");
+        let line = |j: &Json| rows(j, "not_checked").iter().filter_map(Json::as_str).filter(|n| n.contains("judged without the box round its own point")).count();
+        assert_eq!(line(&other), 0, "{other}");
+        assert!(rows(&other, "not_checked").iter().filter_map(Json::as_str).any(|n| n.starts_with("air walls: ") && n.contains("are boxed")), "{other}");
+        assert_eq!(line(&got("near Ice Cavern Iron Boots Chest --map IceCavern")), 1);
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub struct Land {
     pub keep: bool,
     pub boxed: BM<String, usize>,
     pub unboxed: BM<String, String>,
-    pub freed: BM<String, usize>,
+    pub freed: BM<(u64, String), usize>,
     checks: Vec<(u64, V3, String)>,
     have: BS<Option<Cell>>,
     pitted: bool,
@@ -125,7 +125,7 @@ impl Land {
             for (hash, p, name) in &self.checks {
                 if RAISED.iter().any(|d| w.holds([p[0], p[1] + d, p[2]])) {
                     self.solid.hold(w.hash, *hash);
-                    *self.freed.entry(format!("{name}: {}", w.actor)).or_default() += 1;
+                    *self.freed.entry((*hash, format!("{name}: {}", w.actor))).or_default() += 1;
                 }
             }
         }
@@ -142,6 +142,10 @@ impl Land {
     }
 
     pub fn wall_lines(&self) -> Vec<String> {
+        self.wall_lines_of(None)
+    }
+
+    pub fn wall_lines_of(&self, only: Option<u64>) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         if !self.boxed.is_empty() {
             let all: Vec<String> = self.boxed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
@@ -156,8 +160,9 @@ impl Land {
             let all: Vec<String> = self.unboxed.iter().map(|(a, why)| format!("{a}: {why}")).collect();
             out.push(format!("air walls: the packs of {} placed actors could not give a box, so nothing of them was checked ({})", self.unboxed.len(), all.join("; ")));
         }
-        if !self.freed.is_empty() && !self.solid.open {
-            let all: Vec<String> = self.freed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
+        let freed: Vec<(&String, &usize)> = self.freed.iter().filter(|((h, _), _)| only.is_none_or(|o| o == *h)).map(|((_, a), n)| (a, n)).collect();
+        if !freed.is_empty() && !self.solid.open {
+            let all: Vec<String> = freed.iter().map(|(a, n)| if **n > 1 { format!("{a} x {n}") } else { (*a).clone() }).collect();
             out.push(format!("air walls: judged without the box round its own point ({})", all.join(", ")));
         }
         out
@@ -299,7 +304,7 @@ mod tests {
             l.solid.open = open;
             l.keep = keep;
             l.all(&mut lib);
-            l.freed.insert("A: PushAirWall_Box".to_string(), 1);
+            l.freed.insert((7, "A: PushAirWall_Box".to_string()), 1);
             (l.solid.len(), l.boxed.values().sum(), l.wall_lines())
         };
         let (closed, boxes, lines): (usize, usize, Vec<String>) = count(false, false);
