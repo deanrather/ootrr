@@ -476,7 +476,7 @@ function showMods() {
     const x = t[i]; l.append(el("span", { className: "n", textContent: x ? `+${x.added} moved ${x.moved} renamed ${x.changed} edited ${x.edited} -${x.removed}` : "" })); return l;
   }));
 }
-function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? S.cut.toFixed(1) : "off"; }
+function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? `Height cut: ${S.cut.toFixed(1)}` : "Height cut: off"; $("cutbox").className = S.cutOn ? "" : "off"; $("cuthi").textContent = S.hi.toFixed(0); $("cutlo").textContent = S.lo.toFixed(0); }
 $("cut").addEventListener("input", () => { S.cutOn = true; S.cut = S.lo + (S.hi - S.lo) * $("cut").value / 1000; cutShow(); rebuild(); changed(); });
 $("cuton").addEventListener("change", () => { S.cutOn = $("cuton").checked; cutShow(); rebuild(); changed(); });
 $("q").addEventListener("input", () => { S.q = $("q").value; rebuild(); changed(); });
