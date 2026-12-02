@@ -101,10 +101,11 @@ impl Site<'_> {
             return Some(W::NoPos);
         };
         let r: Option<i32> = room(a);
-        let counted: bool = match r {
-            Some(r) if g.dungeon => g.counted.contains(&r),
-            _ => g.counters.iter().any(|c| flat(*c, p) < swap::COUNTED_REACH),
-        };
+        let counted: bool = self.fit.is_none()
+            && match r {
+                Some(r) if g.dungeon => g.counted.contains(&r),
+                _ => g.counters.iter().any(|c| flat(*c, p) < swap::COUNTED_REACH),
+            };
         if counted {
             Some(W::Counted)
         } else if self.no_save(r, p) {
@@ -390,6 +391,27 @@ mod tests {
         shut.locked.insert(3);
         assert!(!shut.under(&low));
         assert!(!Site::default().under(&low));
+    }
+
+    #[test]
+    fn in_all_kinds_a_free_enemy_in_a_counted_room_can_change_and_a_locked_room_still_holds() {
+        let t: sf::Table = sf::Table::default();
+        let free: Node = foe("Enemy_Wolfos", 1, [0.0, 0.0, 0.0], Some(6), Vec::new());
+        let held: Node = foe("Enemy_Wolfos", 2, [0.0, 0.0, 0.0], Some(7), Vec::new());
+        let field: Node = foe("Enemy_Wolfos", 3, [5.0, 0.0, 0.0], None, Vec::new());
+        let mut g: Guard = Guard { dungeon: true, ..Guard::default() };
+        g.counted.insert(6);
+        g.counters.push([0.0, 0.0, 0.0]);
+        let old: Site = Site::default();
+        assert_eq!(old.shut_why(&free, &g), Some(W::Counted));
+        let wild: Guard = Guard { dungeon: false, ..g.clone() };
+        assert_eq!(old.shut_why(&field, &wild), Some(W::Counted));
+        let mut all: Site = Site { fit: Some(&t), ..Site::default() };
+        assert_eq!(all.shut_why(&free, &g), None);
+        assert_eq!(all.shut_why(&field, &wild), None);
+        all.locked.insert(7);
+        assert_eq!(all.shut_why(&held, &g), Some(W::Locked));
+        assert!(g.blade(&free));
     }
 
     #[test]
