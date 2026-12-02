@@ -244,7 +244,7 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, see
     }
     if kept(map, n) && n != BABY {
         Some(W::Kept)
-    } else if g.barred(a) {
+    } else if if held.is_some() { g.boss_room(a) } else { g.barred(a) } {
         Some(W::NearBoss)
     } else if SOURCES.contains(&n) {
         Some(W::Source)
@@ -457,6 +457,13 @@ impl Guard {
             return true;
         };
         room(a).is_some_and(|r| self.banned.contains(&r)) || self.bosses.iter().any(|(b, d)| flat(*b, p) < *d)
+    }
+
+    pub fn boss_room(&self, a: &Node) -> bool {
+        match room(a) {
+            Some(r) if self.dungeon => self.banned.contains(&r),
+            _ => self.barred(a),
+        }
     }
 
     pub fn blade(&self, a: &Node) -> bool {
@@ -964,6 +971,27 @@ mod tests {
                 _ => assert!(a.get("Dynamic").is_none()),
             }
         }
+    }
+
+    #[test]
+    fn in_all_kinds_only_the_boss_room_itself_keeps_its_enemies() {
+        let boss: Node = foe("Enemy_MiddleBoss_FlareDancer", 0x4_0000_0001, P, Some(3), Vec::new());
+        let inside: Node = foe("Enemy_Keese", 0x4_0000_0002, [P[0] + 5.0, P[1], P[2]], Some(3), Vec::new());
+        let next: Node = foe("Enemy_Keese", 0x4_0000_0003, [P[0] + 5.0, P[1], P[2]], Some(4), Vec::new());
+        let acts: Vec<Node> = vec![boss, inside.clone(), next.clone()];
+        let seen: Map<u64, u32> = acts.iter().filter_map(hash_of).map(|h| (h, OWN)).collect();
+        let vanilla: Set<u64> = seen.keys().copied().collect();
+        let g: Guard = guard("FireTemple", &acts, &seen);
+        let all: Map<u64, W> = Map::new();
+        for (a, old, new) in [(&inside, Some(W::NearBoss), Some(W::NearBoss)), (&next, Some(W::NearBoss), None)] {
+            assert_eq!(why_kept("FireTemple", a, "Enemy_Keese", &vanilla, &g, &seen, None), old);
+            assert_eq!(why_kept("FireTemple", a, "Enemy_Keese", &vanilla, &g, &seen, Some(&all)), new);
+        }
+        let field: Vec<Node> = vec![foe("Enemy_MiddleBoss_FlareDancer", 0x4_0000_0004, P, None, Vec::new()), foe("Enemy_Keese", 0x4_0000_0005, [P[0] + 5.0, P[1], P[2]], None, Vec::new())];
+        let seen: Map<u64, u32> = field.iter().filter_map(hash_of).map(|h| (h, OWN)).collect();
+        let vanilla: Set<u64> = seen.keys().copied().collect();
+        let g: Guard = guard("HyruleField", &field, &seen);
+        assert_eq!(why_kept("HyruleField", &field[1], "Enemy_Keese", &vanilla, &g, &seen, Some(&all)), Some(W::NearBoss));
     }
 
     #[test]
