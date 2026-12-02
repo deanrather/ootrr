@@ -46,6 +46,22 @@ fn fill_failure(m: &str) -> bool {
     m.starts_with(SHORT) || m.starts_with("no spot for ") || m.starts_with(OVER) || m == "the game is not beatable after the fill"
 }
 
+pub fn explain_stuck(p: &Plan, e: E, stuck: &dyn Fn() -> Option<crate::progression_places::Stuck>) -> E {
+    let m: String = match &e {
+        E::Format(t) => t.to_string(),
+        other => other.to_string(),
+    };
+    if m.starts_with(SHORT) && !p.places.all() {
+        if let Some(s) = stuck() {
+            return E::Msg(format!(
+                "No seed can be made with these settings, {m}. Some of these items can only go to places that are not ticked in Key Item Locations. {}",
+                s.tick_text()
+            ));
+        }
+    }
+    explain(p, e)
+}
+
 pub fn explain(p: &Plan, e: E) -> E {
     let m: String = match &e {
         E::Format(t) => t.to_string(),

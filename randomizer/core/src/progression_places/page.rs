@@ -41,6 +41,7 @@ struct Run {
     free: Vec<(String, &'static str)>,
     pins: Vec<(&'static str, &'static str)>,
     tally: Tally,
+    stuck: Option<super::Stuck>,
     all: bool,
 }
 
@@ -59,7 +60,7 @@ fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String]) -> Res<Run> 
         free.push((l.name.clone(), box_of(d, &l.name)?));
     }
     let pins: Vec<(&'static str, &'static str)> = pins(d, &p, &free);
-    Ok(Run { free, pins, tally: tally(d, &w, &p, &pk.free, &base), all: p.places.all() })
+    Ok(Run { free, pins, tally: tally(d, &w, &p, &pk.free, &base), stuck: super::stuck(d, &w, &p, &pk.free, &base), all: p.places.all() })
 }
 
 fn pins(d: &Data, p: &Plan, free: &[(String, &'static str)]) -> Vec<(&'static str, &'static str)> {
@@ -107,7 +108,10 @@ pub fn places(d: &Data, s: &Settings, plando: &[Entry]) -> PagePlaces {
             PlaceBox { id, count: got.as_ref().map(|_| here.len()), tip, goto: None }
         })
         .collect();
-    let warning: String = got.filter(|r| !r.all).and_then(|r| short(&r.tally)).unwrap_or_default();
+    let warning: String = got
+        .filter(|r| !r.all)
+        .and_then(|r| short(&r.tally).or_else(|| r.stuck.as_ref().map(|s| format!("Some Key Items have nowhere to go: {}. {}", s.names_text(), s.tick_text()))))
+        .unwrap_or_default();
     PagePlaces { boxes, warning }
 }
 

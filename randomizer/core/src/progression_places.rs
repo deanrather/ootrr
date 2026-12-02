@@ -352,6 +352,83 @@ pub fn short(t: &Tally) -> Option<String> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stuck {
+    pub names: Vec<String>,
+    pub boxes: Vec<&'static str>,
+}
+
+impl Stuck {
+    pub fn names_text(&self) -> String {
+        match self.names.as_slice() {
+            [one] => one.clone(),
+            [a, b] => format!("{a} and {b}"),
+            [a, b, c] => format!("{a}, {b} and {c}"),
+            [a, b, c, ..] => format!("{a}, {b}, {c} and others"),
+            [] => String::new(),
+        }
+    }
+
+    pub fn tick_text(&self) -> String {
+        let labels: Vec<&str> = self.boxes.iter().filter_map(|id| BOXES.iter().find(|b| b.0 == *id).map(|b| b.1)).collect();
+        match labels.as_slice() {
+            [one] => format!("Tick {one} in Key Item Locations."),
+            many => format!("Tick each of these in Key Item Locations: {}.", many.join(", ")),
+        }
+    }
+}
+
+pub fn stuck(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Option<Stuck> {
+    if p.places.all() {
+        return None;
+    }
+    let mut all: Plan = p.clone();
+    all.places.off.clear();
+    let mut seen: Vec<ItemId> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    let mut fits: Vec<Vec<&'static str>> = Vec::new();
+    for i in free.iter().filter_map(|l| base.get(*l)) {
+        if seen.contains(&i) {
+            continue;
+        }
+        seen.push(i);
+        let name: &str = &w.items.names[i];
+        if !progression(d, &p.places, name) || pinned_item(d, p, name) || free.iter().any(|l| crate::slice::generate::allowed(d, w, p, i, *l)) {
+            continue;
+        }
+        let mut here: Vec<&'static str> = Vec::new();
+        for l in free.iter().filter(|l| crate::slice::generate::allowed(d, w, &all, i, **l)) {
+            if let Ok(b) = box_of(d, &w.locs[*l].name)
+                && p.places.off.contains(&b)
+                && !here.contains(&b)
+            {
+                here.push(b);
+            }
+        }
+        if !here.is_empty() {
+            names.push(name.to_string());
+            fits.push(here);
+        }
+    }
+    let mut left: Vec<usize> = (0..names.len()).collect();
+    let mut boxes: Vec<&'static str> = Vec::new();
+    while !left.is_empty() {
+        let mut best: Option<(&'static str, usize)> = None;
+        for b in BOXES.iter().map(|b| b.0) {
+            let n: usize = left.iter().filter(|k| fits[**k].contains(&b)).count();
+            if n > best.map_or(0, |x| x.1) {
+                best = Some((b, n));
+            }
+        }
+        let Some((b, _)) = best else {
+            break;
+        };
+        boxes.push(b);
+        left.retain(|k| !fits[*k].contains(&b));
+    }
+    (!names.is_empty()).then_some(Stuck { names, boxes })
+}
+
 pub fn check(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Res<()> {
     if p.places.all() {
         return Ok(());

@@ -443,7 +443,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                     keep = fixed.iter().map(|x| x.0).collect();
                     continue;
                 }
-                Err(e) => return Err(crate::slice::advice::explain(&p, e)),
+                Err(e) => return Err(crate::slice::advice::explain_stuck(&p, e, &|| crate::progression_places::stuck(d, &w, &p, &pk.free, &base))),
             };
             if gt.is_some() || crate::slice::tier_order::fits(d, &w, &g, &pk.free)? {
                 return Ok(g);

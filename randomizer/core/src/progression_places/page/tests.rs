@@ -370,6 +370,10 @@ fn warned_means_refused(k: usize) {
         let phrase: &str = if random { said.split(':').next().unwrap() } else { &said };
         for seed in SEEDS {
             let e: String = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_err().to_string();
+            if said.starts_with("Some Key Items have nowhere to go") {
+                assert!(e.contains("Key Item Locations"), "base {k} without {off:?}, {seed}: warned {said:?}, generation said {e}");
+                continue;
+            }
             assert!(e.starts_with(phrase), "base {k} without {off:?}, {seed}: warned {said:?}, generation said {e}");
         }
     }

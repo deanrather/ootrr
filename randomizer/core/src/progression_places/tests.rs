@@ -788,3 +788,54 @@ fn the_settings_dump_lists_the_boxes_all_ticked() {
         assert!(row[..end].contains(&format!("\"{}\"", b.0)), "{}", b.0);
     }
 }
+
+const NO_CHESTS: &str = "OOTRR1-BEAQGJQBAETQCAJTAEAUCAIBJYAQEVQBANLQCA3JAEAIOAIBACVQCAIBYYCQUCIAAIBQIBIIBEFAYK3P";
+
+fn no_chests(add: &[&str]) -> Settings {
+    let mut s: Settings = Settings::decode(NO_CHESTS).unwrap().settings;
+    let mut on: Vec<String> = s.items(SETTING).unwrap().to_vec();
+    on.extend(add.iter().map(|a| a.to_string()));
+    s.set(SETTING, Value::Set(on)).unwrap();
+    s
+}
+
+fn made(d: &Data, s: &Settings) -> Res<Generated> {
+    generate_data(d, s, "kip", &GenOpts { extras: true, ..GenOpts::default() })
+}
+
+#[test]
+fn a_seed_whose_key_items_have_no_ticked_place_says_which_box_to_tick() {
+    let d: Data = Data::load().unwrap();
+    let s: Settings = no_chests(&[]);
+    let e: String = made(&d, &s).unwrap_err().to_string();
+    println!("{e}");
+    assert!(e.starts_with("No seed can be made with these settings, "), "{e}");
+    assert!(e.contains("can only go to 0 free locations"), "{e}");
+    assert!(e.ends_with("Tick Chests in Key Item Locations."), "{e}");
+    assert!(!e.contains("Tick more places"), "{e}");
+    let s2: Settings = no_chests(&["givers"]);
+    let e2: String = made(&d, &s2).unwrap_err().to_string();
+    assert!(e2.ends_with("Tick Chests in Key Item Locations."), "{e2}");
+    assert!(made(&d, &no_chests(&["chests"])).is_ok());
+}
+
+#[test]
+fn the_places_warning_fires_when_key_items_have_no_ticked_place() {
+    let d: Data = Data::load().unwrap();
+    let w: String = page::places(&d, &no_chests(&[]), &[]).warning;
+    println!("{w}");
+    assert!(w.starts_with("Some Key Items have nowhere to go: "), "{w}");
+    assert!(w.ends_with("Tick Chests in Key Item Locations."), "{w}");
+    assert_eq!(page::places(&d, &no_chests(&["chests"]), &[]).warning, "");
+    assert_eq!(page::places(&d, &Settings::default(), &[]).warning, "");
+}
+
+#[test]
+fn the_tick_advice_names_boxes_by_their_labels() {
+    let s: Stuck = Stuck { names: vec!["A".into(), "B".into(), "C".into(), "D".into()], boxes: vec!["chests", "givers"] };
+    assert_eq!(s.names_text(), "A, B, C and others");
+    assert_eq!(s.tick_text(), "Tick each of these in Key Item Locations: Chests, Quest givers and minigames.");
+    let one: Stuck = Stuck { names: vec!["A".into()], boxes: vec!["givers"] };
+    assert_eq!(one.names_text(), "A");
+    assert_eq!(one.tick_text(), "Tick Quest givers and minigames in Key Item Locations.");
+}
