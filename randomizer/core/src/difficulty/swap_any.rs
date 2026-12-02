@@ -21,6 +21,7 @@ pub const LAVA: &str = "Lava";
 pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
 pub const BIG_CLEAR: f32 = 4.0;
+pub const CEILING_REACH: f32 = 11.0;
 pub const LIKE_LIKE: &str = "Enemy_LikeLike";
 pub const TUNIC_MAPS: &[&str] = &["FireTemple", "DeathMountainCrater", "InsideGanonCastle", "GerudoTrainingGround", "WaterTemple"];
 pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in a map with lava (Dodongo's Cavern, the Fire Temple, Death Mountain Trail and Crater, Gerudo Training Ground, Ganon's Castle); ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class and never brings a big kind. No new Like Like comes to a map where the logic can ask for a tunic (Fire Temple, Death Mountain Crater, Water Temple, Gerudo Training Ground, Ganon's Castle): it can take a tunic. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
@@ -106,10 +107,21 @@ impl Site<'_> {
         };
         if counted {
             Some(W::Counted)
-        } else if r.is_some_and(|r| self.locked.contains(&r)) || self.locks.iter().any(|l| flat(*l, p) < LOCK_REACH) {
+        } else if self.no_save(r, p) {
             Some(W::Locked)
         } else {
             None
+        }
+    }
+
+    pub fn no_save(&self, r: Option<i32>, p: [f32; 3]) -> bool {
+        r.is_some_and(|r| self.locked.contains(&r)) || self.locks.iter().any(|l| flat(*l, p) < LOCK_REACH)
+    }
+
+    pub fn under(&self, a: &Node) -> bool {
+        match (self.ground, pos(a)) {
+            (Some(g), Some(p)) => !self.no_save(room(a), p) && g.floor_near(p[0], p[1], p[2], 0.0, CEILING_REACH).is_some(),
+            _ => false,
         }
     }
 
@@ -164,6 +176,7 @@ impl Site<'_> {
         let ground: Option<f32> = here.filter(|(y, f)| self.stands([p[0], *y, p[2]], *f, to)).map(|(y, _)| y);
         match (rank(from.class), rank(to.class), to.class) {
             (Some(_), _, Class::Fly) => Some(Fit { y: Some(p[1] - lift_of(from, dungeon) + lift_of(to, dungeon)), big: false }),
+            (None, _, Class::Fly) if self.fit.is_some() && matches!(from.class, Class::Water | Class::Sand) => Some(Fit { y: Some(p[1] - lift_of(from, dungeon) + lift_of(to, dungeon)), big: false }),
             (Some(a), Some(b), _) => match ground {
                 Some(y) => Some(Fit { y: Some(y), big: grow }),
                 None if b >= a && !grow => Some(Fit { y: None, big: false }),
@@ -198,7 +211,8 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: 
 pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let mut opts: Vec<(&'static Kind, Fit)> = if gyaml(a) == sk::WALL { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
     let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
-    if let Some(c) = sk::ceiling(map, a, g, &have)
+    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
+    if let Some(c) = sk::ceiling_if(map, a, g, &have, up)
         && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
     {
         opts.push((c, f));
@@ -231,7 +245,8 @@ pub fn wall_options(map: &str, a: &Node, pool: &Pool, g: &Guard, s: &Site) -> Ve
     if pos(a).is_none_or(|p| s.calm(p)) {
         return Vec::new();
     }
-    sk::wall_options(map, a, pool, g).into_iter().map(|o| (o, Fit { y: None, big: false })).collect()
+    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) } else { sk::open(g, a) };
+    sk::wall_options_if(map, a, pool, g, up).into_iter().map(|o| (o, Fit { y: None, big: false })).collect()
 }
 
 pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {
@@ -354,6 +369,27 @@ mod tests {
 
     fn row(g: &str, n: u64, room: Option<i32>, y: f32) -> Vec<Node> {
         (0..n).map(|i| foe(g, 0x9_0000_0000 + (i << 8), [i as f32 * 30.0, y, 0.0], room, Vec::new())).collect()
+    }
+
+    #[test]
+    fn in_all_kinds_a_water_enemy_can_become_a_flier_and_a_ceiling_kind_needs_a_floor_within_reach_and_saving() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let octo: &Kind = horde::kind("Enemy_Octorok").unwrap();
+        let keese: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let a: Node = foe("Enemy_Octorok", 1, [0.0, 0.5, 0.0], None, Vec::new());
+        let old: Site = Site { ground: Some(&g), ..Site::default() };
+        assert_eq!(old.fit(&a, octo, keese, false, &[]), None);
+        let all: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        let f: Fit = all.fit(&a, octo, keese, false, &[]).unwrap();
+        assert!(f.y.is_some() && !f.big);
+        let low: Node = foe("Enemy_Skulltula", 2, [0.0, CEILING_REACH - 1.0, 0.0], Some(3), Vec::new());
+        let high: Node = foe("Enemy_Skulltula", 3, [0.0, CEILING_REACH + 1.0, 0.0], Some(3), Vec::new());
+        assert!(all.under(&low) && !all.under(&high));
+        let mut shut: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        shut.locked.insert(3);
+        assert!(!shut.under(&low));
+        assert!(!Site::default().under(&low));
     }
 
     #[test]

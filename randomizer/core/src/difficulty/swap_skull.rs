@@ -18,8 +18,12 @@ pub fn bare() -> &'static Vec<(String, N)> {
 }
 
 pub fn ceiling(map: &str, a: &N, g: &G, have: &[&K]) -> Option<&'static K> {
+    ceiling_if(map, a, g, have, open(g, a))
+}
+
+pub fn ceiling_if(map: &str, a: &N, g: &G, have: &[&K], up: bool) -> Option<&'static K> {
     let k: &'static K = hz::kind(CEILING)?;
-    (gyaml(a) == HANGING && open(g, a) && !have.iter().any(|o| o.gyaml == CEILING) && !sp::kept(map, CEILING) && sp::fits(map, k, g)).then_some(k)
+    (gyaml(a) == HANGING && up && !have.iter().any(|o| o.gyaml == CEILING) && !sp::kept(map, CEILING) && sp::fits(map, k, g)).then_some(k)
 }
 
 pub fn wall(g: &str) -> Option<&'static K> {
@@ -35,7 +39,11 @@ pub fn beaten(g: &G, a: &N, from: &str, to: &str) -> bool {
 }
 
 pub fn wall_options(map: &str, a: &N, pool: &P, g: &G) -> Vec<&'static K> {
-    if !open(g, a) {
+    wall_options_if(map, a, pool, g, open(g, a))
+}
+
+pub fn wall_options_if(map: &str, a: &N, pool: &P, g: &G, up: bool) -> Vec<&'static K> {
+    if !up {
         return Vec::new();
     }
     pool.kinds()
