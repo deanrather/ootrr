@@ -47,7 +47,7 @@ fn line(name: &str, e: &[usize; 4]) -> String {
 
 fn wall_of(sc: &Scene, t: &Target) -> Option<(V3, f64, f64)> {
     let from: V3 = add(t.at, [0.0, 0.5, 0.0]);
-    let skip: [u64; 1] = [t.hash];
+    let skip: Vec<u64> = sc.solid.skips(t.hash, 0);
     let mut best: Option<(V3, f64, f64)> = None;
     for k in 0..SIDES {
         let d: V3 = around(k, SIDES);
@@ -67,7 +67,7 @@ fn wall_of(sc: &Scene, t: &Target) -> Option<(V3, f64, f64)> {
 }
 
 fn floor_y(sc: &Scene, t: &Target) -> Option<f64> {
-    sc.solid.floors(t.at[0], t.at[2]).into_iter().filter(|h| h.of != t.hash && h.at[1] <= t.at[1] + 0.5).map(|h| h.at[1]).fold(None, |a: Option<f64>, y| Some(a.map_or(y, |a| a.max(y))))
+    sc.solid.floors(t.at[0], t.at[2]).into_iter().filter(|h| !sc.solid.mine(h.of, t.hash) && h.at[1] <= t.at[1] + 0.5).map(|h| h.at[1]).fold(None, |a: Option<f64>, y| Some(a.map_or(y, |a| a.max(y))))
 }
 
 fn why(sc: &Scene, t: &Target, things: &[Target]) -> String {

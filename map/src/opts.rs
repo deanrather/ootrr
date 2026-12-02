@@ -161,7 +161,7 @@ impl Opts {
     }
 
     pub fn body(&self, base: Body) -> Body {
-        Body { radius: self.radius.unwrap_or(base.radius), height: self.height.unwrap_or(base.height), slope: self.slope.unwrap_or(base.slope), moving: self.moving, skip: 0 }
+        Body { radius: self.radius.unwrap_or(base.radius), height: self.height.unwrap_or(base.height), slope: self.slope.unwrap_or(base.slope), moving: self.moving, skip: 0, free: 0 }
     }
 
     pub fn link(&self) -> Body {

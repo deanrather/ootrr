@@ -32,6 +32,7 @@ pub struct Body {
     pub slope: f64,
     pub moving: bool,
     pub skip: u64,
+    pub free: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,7 +58,7 @@ pub struct Block {
     pub far: f64,
 }
 
-pub const LINK: Body = Body { radius: 0.5, height: 2.0, slope: 30.0, moving: false, skip: 0 };
+pub const LINK: Body = Body { radius: 0.5, height: 2.0, slope: 30.0, moving: false, skip: 0, free: 0 };
 
 pub fn slope_of(n: V3) -> f64 {
     n[1].clamp(-1.0, 1.0).acos().to_degrees()
@@ -79,9 +80,9 @@ fn unfit(h: &Hit, b: &Body) -> Option<&'static str> {
     }
 }
 
-pub fn ground(s: &Solid, p: V3, span: Span, skip: u64) -> Option<Hit> {
+pub fn ground(s: &Solid, p: V3, span: Span, skip: u64, free: u64) -> Option<Hit> {
     let mut all: Vec<Hit> = s.floors(p[0], p[2]);
-    all.retain(|h| skip == 0 || h.of != skip);
+    all.retain(|h| !s.gone(h.of, skip, free));
     let mut best: Hit = all.iter().filter(|h| h.at[1] <= p[1] + span.up && h.at[1] >= p[1] - span.down).min_by(|a, b| (a.at[1] - p[1]).abs().total_cmp(&(b.at[1] - p[1]).abs())).copied()?;
     for h in &all {
         if h.at[1] > best.at[1] && h.at[1] - best.at[1] <= LAYER {
@@ -104,7 +105,7 @@ fn edge(s: &Solid, p: V3, b: &Body) -> bool {
     let reach: f64 = STEP + rise(b);
     (0..RING).any(|k| {
         let q: V3 = add(p, crate::mat::mul(around(k, RING), b.radius));
-        match ground(s, q, Span { up: reach, down: reach }, b.skip) {
+        match ground(s, q, Span { up: reach, down: reach }, b.skip, b.free) {
             Some(h) => h.flags & VOID != 0 || (h.flags & MOVES != 0 && !b.moving),
             None => true,
         }
@@ -145,9 +146,7 @@ pub fn buried_by(s: &Solid, p: V3, b: &Body, near: f64, twins: &[u64], at_spot: 
 
 pub fn buried_beyond(s: &Solid, p: V3, b: &Body, near: f64, twins: &[u64]) -> Option<&'static str> {
     let mut mine: Vec<u64> = twins.to_vec();
-    if b.skip != 0 {
-        mine.push(b.skip);
-    }
+    mine.extend(s.skips(b.skip, b.free));
     let skip: &[u64] = &mine;
     let over: Option<Hit> = s.line(p[0], p[2]).into_iter().find(|h| !skip.contains(&h.of) && h.at[1] > p[1] + STEP && h.flags & YES != 0 && h.flags & HIDDEN == 0 && h.normal[1].abs() > 0.05);
     if over.is_some_and(|h| h.normal[1] > 0.0 && h.flags & MOVES == 0) {
@@ -176,7 +175,7 @@ fn shut_in(s: &Solid, p: V3, b: &Body, skip: &[u64]) -> bool {
 
 fn tube(b: &Body, at: V3) -> Tube {
     let level: f64 = b.slope.to_radians().cos() - 1e-6;
-    Tube { at, radius: b.radius, height: b.height, step: STEP, rise: rise(b), level, skip: b.skip }
+    Tube { at, radius: b.radius, height: b.height, step: STEP, rise: rise(b), level, skip: b.skip, free: b.free }
 }
 
 fn thin(b: &Body, at: V3) -> Tube {
@@ -190,7 +189,7 @@ pub fn shaft(s: &Solid, b: &Body, at: V3, dropped: f64) -> bool {
 }
 
 pub fn block(s: &Solid, b: &Body, p: V3, span: Span, why: &str) -> Option<Block> {
-    let h: Hit = ground(s, p, span, b.skip)?;
+    let h: Hit = ground(s, p, span, b.skip, b.free)?;
     let least = |all: Vec<Touch>, far: &dyn Fn(&Touch) -> f64| all.iter().map(|t| Block { of: t.of, far: far(t) }).min_by(|a, b| a.far.total_cmp(&b.far));
     match why {
         SWITCHED => Some(Block { of: h.of, far: (h.at[1] - p[1]).abs() }),
@@ -204,7 +203,7 @@ pub fn judge(s: &Solid, nav: Option<&Nav>, b: &Body, p: V3, span: Span) -> Resul
     if let Some(why) = s.gap(p[0], p[2], b.radius) {
         return Err(why);
     }
-    let h: Hit = ground(s, p, span, b.skip).ok_or("no ground there")?;
+    let h: Hit = ground(s, p, span, b.skip, b.free).ok_or("no ground there")?;
     if let Some(why) = unfit(&h, b) {
         return Err(why);
     }

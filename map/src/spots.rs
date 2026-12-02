@@ -247,6 +247,7 @@ pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Targ
     {
         let mut free: Land = Land::of(lib, map)?;
         free.solid.open = true;
+        free.keep = true;
         free.check_points(all);
         free.near(lib, t.at[0], t.at[2]);
         if stand(&within(&free, all, &play), &o.link(), t, o, None).is_ok() {
@@ -579,7 +580,7 @@ fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
             let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
             answers[*i] = Some(Json::obj().with("map", map.as_str().into()).with("at", vec(p)).with("fits", found.into()).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)));
         }
-        for n in land.wall_lines() {
+        for n in land.wall_lines().into_iter().map(|n| format!("{map}: {n}")) {
             if !walls.contains(&n) {
                 walls.push(n);
             }
@@ -776,6 +777,44 @@ mod tests {
     }
 
     #[test]
+    fn an_air_wall_box_is_left_out_only_for_the_check_whose_point_it_holds() {
+        let mut s: Solid = plain();
+        block(&mut s, [-3.0, -1.0, -1.0], [12.0, 5.0, 3.0], YES | HIDDEN | MOVES, 50);
+        let a: Target = Target { hash: 8, actor: "Obj_TBox_A".into(), at: [10.0, 0.0, 0.0], checks: vec!["A".into()], ..Target::default() };
+        let b: Target = Target { hash: 9, actor: "Obj_TBox_A".into(), at: [0.0, 0.0, 0.0], checks: vec!["B".into()], ..Target::default() };
+        let things: [Target; 2] = [a.clone(), b.clone()];
+        let o: Opts = Opts::default();
+        fn scene<'a>(s: &'a Solid, things: &'a [Target]) -> Scene<'a> {
+            Scene { solid: s, nav: None, things, play: None }
+        }
+        assert!(stand(&scene(&s, &things), &LINK, &a, &o, None).is_err());
+        assert!(stand(&scene(&s, &things), &LINK, &b, &o, None).is_err());
+        s.hold(50, a.hash);
+        let got: Result<Stand, String> = stand(&scene(&s, &things), &LINK, &a, &o, None);
+        assert!(got.is_ok(), "{got:?}");
+        assert!(stand(&scene(&s, &things), &LINK, &b, &o, None).is_err());
+        assert!(judge(&s, None, &LINK, [10.0, 0.0, 1.5], Span { up: 1.0, down: 1.0 }).is_err());
+        assert!(judge(&s, None, &Body { free: a.hash, ..LINK }, [10.0, 0.0, 1.5], Span { up: 1.0, down: 1.0 }).is_ok());
+        assert!(judge(&s, None, &Body { free: b.hash, ..LINK }, [10.0, 0.0, 1.5], Span { up: 1.0, down: 1.0 }).is_err());
+    }
+
+    #[test]
+    fn a_drop_with_no_floor_in_reach_is_refused_when_the_floor_is_farther_than_the_drop() {
+        let s: Solid = plain();
+        let p: V3 = [0.0, 1.2, 0.0];
+        assert_eq!(lands(&s, p, 1.0), Err((seek::OVER_DROP, p)));
+        let got: (V3, f64) = lands(&s, p, 2.0).unwrap();
+        assert_eq!(got.0, [0.0, 0.0, 0.0]);
+        assert!((got.1 - 1.2).abs() < 1e-9, "{got:?}");
+        let near: (V3, f64) = lands(&s, [0.0, 0.8, 0.0], 1.0).unwrap();
+        assert!((near.1 - 0.8).abs() < 1e-9, "{near:?}");
+        let sc: Scene = bare(&s);
+        assert!(!holds_drop(&sc, &LINK, p, [0.0, 0.0, 0.0], 0.0, 1.0));
+        assert!(!holds_drop(&sc, &LINK, p, [0.0, 0.0, 0.0], 1.2, 1.0));
+        assert!(holds_drop(&sc, &LINK, p, [0.0, 0.0, 0.0], 1.2, 2.0));
+    }
+
+    #[test]
     fn a_wall_place_is_on_ground_the_map_uses_and_where_nothing_hangs() {
         let mesh = |x: f32, half: f32| Mesh { verts: vec![[x - half, 0.0, -half], [x + half, 0.0, -half], [x + half, 0.0, half], [x - half, 0.0, half]], faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] };
         let mut s: Solid = plain();
@@ -803,7 +842,7 @@ mod tests {
             "ground" | "slope" | "head room" | "clearance" | "edge" | "inside" => judge(sc.solid, sc.nav, b, at, SOON).is_ok(),
             "void" => {
                 let reach: f64 = crate::rules::STEP + b.radius * b.slope.to_radians().tan();
-                let voided = |p: V3, span: Span| crate::rules::ground(sc.solid, p, span, skip).is_some_and(|h| h.flags & VOID != 0);
+                let voided = |p: V3, span: Span| crate::rules::ground(sc.solid, p, span, skip, b.free).is_some_and(|h| h.flags & VOID != 0);
                 !voided(at, SOON) && !(0..crate::rules::RING).any(|k| voided(add(at, mul(crate::rules::around(k, crate::rules::RING), b.radius)), Span { up: reach, down: reach }))
             }
             "other actors" => !seek::crowded(sc, b, at, skip),
@@ -813,7 +852,9 @@ mod tests {
 
     fn holds_drop(sc: &Scene, b: &Body, from: V3, at: V3, dropped: f64, drop: f64) -> bool {
         let floors: Vec<Hit> = sc.solid.floors(at[0], at[2]);
-        let none_between: bool = floors.iter().all(|h| (b.skip != 0 && h.of == b.skip) || h.at[1] <= at[1] + 0.01 || h.at[1] > from[1] + crate::rules::STEP);        let far: bool = dropped == 0.0 || (at[1] >= from[1] - drop - 1e-6 && (from[1] - at[1] - dropped).abs() < 0.02);
+        let none_between: bool = floors.iter().all(|h| sc.solid.gone(h.of, b.skip, b.free) || h.at[1] <= at[1] + 0.01 || h.at[1] > from[1] + crate::rules::STEP);
+        let fell: f64 = (from[1] - at[1]).max(0.0);
+        let far: bool = dropped <= drop + 1e-6 && (fell - dropped).abs() < 0.02;
         none_between && far && (dropped == 0.0 || !crate::rules::shaft(sc.solid, b, at, dropped))
     }
 
@@ -1249,7 +1290,7 @@ mod tests {
 
     fn boxed_line(j: &Json, k: &str, line: &str) {
         let rows: Vec<&str> = j.get(k).and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
-        let said: Vec<&&str> = rows.iter().filter(|n| n.starts_with("air walls: ") && n.contains("boxed from their packs")).collect();
+        let said: Vec<&&str> = rows.iter().filter(|n| n.contains("air walls: ") && n.contains("boxed from their packs")).collect();
         assert_eq!(said.len(), 1, "{line}: {rows:?}");
         assert!(said[0].contains("PushAirWall_"), "{line}: {}", said[0]);
         assert!(rows.contains(&OTHER_BODIES) || k == "notes", "{line}");
@@ -1284,11 +1325,16 @@ mod tests {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-points-walls-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let f: std::path::PathBuf = d.join("points.json");
-        std::fs::write(&f, "[{\"map\": \"ForestTemple\", \"x\": -19.016, \"y\": 100.019, \"z\": -19.078}]").unwrap();
+        std::fs::write(&f, "[{\"map\": \"ForestTemple\", \"x\": -19.016, \"y\": 100.019, \"z\": -19.078}, {\"map\": \"InsideTheDekuTree\", \"x\": -12.0, \"y\": 119.3, \"z\": 0.0}]").unwrap();
         let v: Vec<String> = ["spot", "--file", &f.to_string_lossy()].iter().map(|w| w.to_string()).collect();
         let o: Opts = Opts::parse(&v).unwrap();
         let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
         let j: Json = spot(&mut s, &o).unwrap_or_else(|n| panic!("{}", n.msg)).json;
-        boxed_line(&j, "not_checked", "spot --file");
+        let rows: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        for map in ["ForestTemple", "InsideTheDekuTree"] {
+            let mine: Vec<&&str> = rows.iter().filter(|n| n.starts_with(&format!("{map}: air walls: ")) && n.contains("boxed from their packs")).collect();
+            assert_eq!(mine.len(), 1, "{map}: {rows:?}");
+        }
+        assert!(rows.iter().filter(|n| n.contains("air walls: ")).all(|n| n.starts_with("ForestTemple: ") || n.starts_with("InsideTheDekuTree: ")), "{rows:?}");
     }
 }

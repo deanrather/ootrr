@@ -95,6 +95,7 @@ fn mesh_of(l: &Land) -> Option<Vec<Vec<V3>>> {
 
 fn sheet(l: &Land, t: &Target, r: &Json, map: &str, check: &str, got: &Result<Stand, String>, why: Option<&str>) -> Sheet {
     let mut notes: Vec<String> = l.notes.clone();
+    notes.extend(l.wall_lines());
     notes.dedup();
     Sheet {
         title: format!("{check} on {map}: {} {}", t.actor, t.hash),
@@ -152,12 +153,13 @@ pub fn round(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let scene: Scene = Scene { solid: &land.solid, nav: land.nav.as_ref(), things: &all, play: Some(&play) };
     let here: Option<Place> = seek::fits(&scene, &o.link(), p, !o.any_floor).ok();
     let mut notes: Vec<String> = land.notes.clone();
+    notes.extend(land.wall_lines());
     notes.dedup();
     let sh: Sheet = Sheet {
         title: format!("{} {} {} on {map}", short(p[0]), short(p[1]), short(p[2])),
         actor: p,
         facing: SIDE_FACING,
-        floor: crate::rules::ground(&land.solid, p, Span { up: 1.5, down: 1.5 }, 0).map(|h| h.at[1]),
+        floor: crate::rules::ground(&land.solid, p, Span { up: 1.5, down: 1.5 }, 0, 0).map(|h| h.at[1]),
         warp: Some((p, face_point(p, SIDE_FACING))),
         nearest: here.map(|h| h.at),
         pieces: pieces_of(&land.solid),
@@ -440,6 +442,23 @@ mod tests {
         assert_eq!(c.get("bytes").and_then(Json::as_i64), Some(svg.len() as i64));
         let again: No = round(&mut s, &opts(&t)).err().unwrap();
         assert!(again.msg.contains("exists"), "{}", again.msg);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cut_round_a_door_wall_draws_its_box_as_hidden_and_moving_and_carries_the_air_walls_line() {
+        let Some(d) = cut::scratch("cut-door") else {
+            return;
+        };
+        let f: std::path::PathBuf = d.join("door.svg");
+        let Some(j) = round_for(&format!("cut InsideTheDekuTree -12.0 119.3 0.0 --cut {}", f.display())).and_then(Result::ok).map(|s| s.json) else {
+            return;
+        };
+        let notes: Vec<&str> = j.get("notes").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(notes.iter().any(|n| n.starts_with("air walls: ") && n.contains("boxed from their packs") && n.contains("PushAirWall_DoorFront")), "{notes:?}");
+        let svg: String = std::fs::read_to_string(&f).unwrap();
+        well_formed(&svg);
+        assert!(svg.contains(" mh\""), "the box is not drawn dash-dotted");
         let _ = std::fs::remove_dir_all(&d);
     }
 

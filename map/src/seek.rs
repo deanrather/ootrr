@@ -114,7 +114,7 @@ pub fn blocker(sc: &Scene, b: &Body, p: V3, span: Span, why: &str, skip: u64) ->
     if why != CROWD {
         return block(sc.solid, b, p, span, why).map(|x| named(sc.things, x.of, x.far));
     }
-    let at: V3 = ground(sc.solid, p, span, b.skip)?.at;
+    let at: V3 = ground(sc.solid, p, span, b.skip, b.free)?.at;
     crowd(sc, b, at, skip).map(|t| Blocker { of: t.hash, actor: t.actor.clone(), far: (t.at[0] - at[0]).hypot(t.at[2] - at[2]) })
 }
 
@@ -147,9 +147,10 @@ fn level(v: V3) -> V3 {
 fn between(s: &Solid, at: V3, t: &Target, part: &[u64]) -> Option<Hit> {
     let eye: V3 = add(at, [0.0, EYES, 0.0]);
     let to: V3 = sub(add(t.at, [0.0, 0.5, 0.0]), eye);
-    let own: &[u64] = if t.hash == 0 { &[] } else { std::slice::from_ref(&t.hash) };
+    let own: Vec<u64> = s.skips(t.hash, 0);
+    let part: Vec<u64> = part.iter().copied().chain(own.iter().copied()).collect();
     let look = |short: f64, skip: &[u64]| s.ray(eye, unit(to), (len(to) - short).max(0.0), skip);
-    look(DEPTH, own).or_else(|| look(NIGH, part))
+    look(DEPTH, &own).or_else(|| look(NIGH, &part))
 }
 
 fn part_of(things: &[Target], t: &Target) -> Vec<u64> {
@@ -184,6 +185,7 @@ pub fn stands(sc: &Scene, b: &Body, t: &Target) -> (Option<Stand>, Option<Stand>
 }
 
 pub fn front(sc: &Scene, b: &Body, t: &Target, dists: &[f64]) -> Result<Stand, String> {
+    let b: &Body = &Body { free: t.hash, ..b.clone() };
     let dir: V3 = level(t.forward());
     if len(dir) < 0.5 {
         return Err("it faces straight up or down".to_string());
@@ -207,6 +209,7 @@ fn unused(sc: &Scene, p: &Place) -> Option<&'static str> {
 }
 
 pub fn beside(sc: &Scene, b: &Body, t: &Target, from: Option<V3>, ease: Ease) -> Result<Stand, String> {
+    let b: &Body = &Body { free: t.hash, ..b.clone() };
     let start: V3 = level(from.map(|f| sub(f, t.at)).unwrap_or_else(|| t.forward()));
     let turn: f64 = start[0].atan2(start[2]);
     let mut why: BM<(&'static str, u64), (usize, Option<Blocker>)> = BM::new();
@@ -304,7 +307,7 @@ pub fn wall(sc: &Scene, w: &Sort, from: V3, dir: V3) -> Result<Wall, &'static st
 }
 
 pub fn wall_by(s: &Solid, at: V3, skip: u64) -> Option<Hit> {
-    let own: [u64; 1] = [skip];
+    let own: Vec<u64> = s.skips(skip, 0);
     (0..SIDES * 2)
         .filter_map(|k| {
             let d: V3 = around(k, SIDES * 2);
@@ -406,16 +409,21 @@ pub fn fits(sc: &Scene, b: &Body, p: V3, must_nav: bool) -> Result<Place, &'stat
     Ok(got)
 }
 
+pub const OVER_DROP: &str = "the first floor below is farther down than the drop";
+
 pub struct Landing {
     pub place: Place,
     pub dropped: f64,
 }
 
 pub fn lands(sc: &Scene, b: &Body, p: V3, must_nav: bool, drop: f64) -> Result<Landing, (&'static str, V3)> {
-    let first: Option<Hit> = if drop > 0.0 { sc.solid.floors(p[0], p[2]).into_iter().filter(|h| (b.skip == 0 || h.of != b.skip) && h.at[1] <= p[1] + STEP && h.at[1] >= p[1] - drop).max_by(|a, c| a.at[1].total_cmp(&c.at[1])) } else { None };
+    let first: Option<Hit> = if drop > 0.0 { sc.solid.floors(p[0], p[2]).into_iter().filter(|h| !sc.solid.gone(h.of, b.skip, b.free) && h.at[1] <= p[1] + STEP && h.at[1] >= p[1] - drop).max_by(|a, c| a.at[1].total_cmp(&c.at[1])) } else { None };
     let at: V3 = first.map(|h| [p[0], h.at[1], p[2]]).unwrap_or(p);
     let place: Place = fits(sc, b, at, must_nav).map_err(|e| (e, at))?;
-    let dropped: f64 = if first.is_some() { (p[1] - place.at[1]).max(0.0) } else { 0.0 };
+    let dropped: f64 = if drop > 0.0 { (p[1] - place.at[1]).max(0.0) } else { 0.0 };
+    if dropped > drop + 1e-6 {
+        return Err((OVER_DROP, at));
+    }
     if dropped > 0.0 && shaft(sc.solid, b, place.at, dropped) {
         return Err((SHAFT, at));
     }

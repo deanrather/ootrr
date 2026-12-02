@@ -28,6 +28,7 @@ pub struct Solid {
     flags: Vec<u16>,
     of: Vec<u64>,
     own: Set<u64>,
+    held: Map<u64, Set<u64>>,
     pub open: bool,
     pub lost: Vec<Option<[f64; 4]>>,
     cells: Map<(i32, i32), Vec<u32>>,
@@ -43,6 +44,7 @@ pub struct Tube {
     pub rise: f64,
     pub level: f64,
     pub skip: u64,
+    pub free: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +121,28 @@ impl Solid {
             }
             self.put(*t, g.flags[i], of);
         }
+    }
+
+    pub fn hold(&mut self, boxed: u64, target: u64) {
+        self.held.entry(boxed).or_default().insert(target);
+    }
+
+    fn held_by(&self, of: u64, target: u64) -> bool {
+        target != 0 && self.held.get(&of).is_some_and(|s| s.contains(&target))
+    }
+
+    pub fn mine(&self, of: u64, skip: u64) -> bool {
+        skip != 0 && (of == skip || self.held_by(of, skip))
+    }
+
+    pub fn gone(&self, of: u64, skip: u64, free: u64) -> bool {
+        self.mine(of, skip) || self.held_by(of, free)
+    }
+
+    pub fn skips(&self, skip: u64, free: u64) -> Vec<u64> {
+        let mut out: Vec<u64> = if skip != 0 { vec![skip] } else { Vec::new() };
+        out.extend(self.held.iter().filter(|(b, _)| self.held_by(**b, skip) || self.held_by(**b, free)).map(|(b, _)| *b));
+        out
     }
 
     pub fn add_pit(&mut self, p: Pit) {
@@ -268,7 +292,7 @@ impl Solid {
     fn touch(&self, k: usize, t: &Tube) -> Option<Touch> {
         let [x, y, z]: V3 = t.at;
         let top: f64 = y + t.height;
-        if !stops(self.flags[k]) || (t.skip != 0 && self.of[k] == t.skip) {
+        if !stops(self.flags[k]) || self.gone(self.of[k], t.skip, t.free) {
             return None;
         }
         let w: Tri64 = wide(&self.tris[k]);
@@ -310,7 +334,7 @@ mod tests {
     }
 
     fn tube(at: V3, radius: f64) -> Tube {
-        Tube { at, radius, height: 2.0, step: 0.35, rise: 0.0, level: 0.8, skip: 0 }
+        Tube { at, radius, height: 2.0, step: 0.35, rise: 0.0, level: 0.8, skip: 0, free: 0 }
     }
 
     #[test]

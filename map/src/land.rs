@@ -21,10 +21,11 @@ pub struct Land {
     pub nav: Option<Nav>,
     pub notes: Vec<String>,
     pub guess: bool,
+    pub keep: bool,
     pub boxed: BM<String, usize>,
     pub unboxed: BM<String, String>,
     pub freed: BM<String, usize>,
-    checks: Vec<V3>,
+    checks: Vec<(u64, V3, String)>,
     have: BS<Option<Cell>>,
     pitted: bool,
 }
@@ -79,7 +80,7 @@ impl Land {
         if nav.is_none() {
             notes.push("no walk mesh of this map was read: no place was checked against one".to_string());
         }
-        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, boxed: BM::new(), unboxed: BM::new(), freed: BM::new(), checks: Vec::new(), have: BS::new(), pitted: false })
+        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, keep: false, boxed: BM::new(), unboxed: BM::new(), freed: BM::new(), checks: Vec::new(), have: BS::new(), pitted: false })
     }
 
     fn pits(&mut self, lib: &mut Library) {
@@ -116,16 +117,22 @@ impl Land {
 
     fn walls(&mut self, lib: &mut Library, c: Option<Cell>) {
         let at: Option<[f64; 4]> = area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c);
-        let mut found: Walls = {
+        let found: Walls = {
             let held = |h: u64| self.solid.has(h);
             air::lacking(&self.open.places, &held, at, &mut lib.fs, &mut lib.actors)
         };
-        let (free, rows): (Vec<air::Wall>, Vec<air::Wall>) = found.rows.into_iter().partition(|w| self.checks.iter().any(|p| RAISED.iter().any(|d| w.holds([p[0], p[1] + d, p[2]]))));
-        found.rows = rows;
-        for w in &free {
-            *self.freed.entry(w.actor.clone()).or_default() += 1;
+        for w in &found.rows {
+            for (hash, p, name) in &self.checks {
+                if RAISED.iter().any(|d| w.holds([p[0], p[1] + d, p[2]])) {
+                    self.solid.hold(w.hash, *hash);
+                    *self.freed.entry(format!("{name}: {}", w.actor)).or_default() += 1;
+                }
+            }
         }
+        let open: bool = self.solid.open;
+        self.solid.open = open && !self.keep;
         self.solid.add(&found.ground());
+        self.solid.open = open;
         for w in &found.rows {
             *self.boxed.entry(w.actor.clone()).or_default() += 1;
         }
@@ -138,21 +145,26 @@ impl Land {
         let mut out: Vec<String> = Vec::new();
         if !self.boxed.is_empty() {
             let all: Vec<String> = self.boxed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
-            out.push(format!("air walls: {} the collision file lacks are boxed from their packs, each as one box that may be up or down, and count as invisible, moving collision ({})", self.boxed.values().sum::<usize>(), all.join(", ")));
+            let n: usize = self.boxed.values().sum();
+            if self.solid.open {
+                out.push(format!("air walls: {n} the collision file lacks were boxed from their packs and left out, because --open leaves out what moves or is switched ({})", all.join(", ")));
+            } else {
+                out.push(format!("air walls: {n} the collision file lacks are boxed from their packs, each as one box that may be up or down, and count as invisible, moving collision ({})", all.join(", ")));
+            }
         }
         if !self.unboxed.is_empty() {
             let all: Vec<String> = self.unboxed.iter().map(|(a, why)| format!("{a}: {why}")).collect();
             out.push(format!("air walls: the packs of {} placed actors could not give a box, so nothing of them was checked ({})", self.unboxed.len(), all.join("; ")));
         }
-        if !self.freed.is_empty() {
+        if !self.freed.is_empty() && !self.solid.open {
             let all: Vec<String> = self.freed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
-            out.push(format!("air walls: a check's own point inside an air wall box, judged without it ({} boxes: {})", self.freed.values().sum::<usize>(), all.join(", ")));
+            out.push(format!("air walls: judged without the box round its own point ({})", all.join(", ")));
         }
         out
     }
 
     pub fn check_points<'a>(&mut self, all: impl IntoIterator<Item = &'a Target>) {
-        self.checks = all.into_iter().filter(|t| !t.checks.is_empty()).map(|t| t.at).collect();
+        self.checks = all.into_iter().filter(|t| !t.checks.is_empty()).map(|t| (t.hash, t.at, t.checks.join("/"))).collect();
     }
 
     fn add(&mut self, id: &str, g: &Ground) {
@@ -273,6 +285,34 @@ mod tests {
         let guess: Vec<u8> = crate::tile::pack(&open.ground(cell, &mut lib.fs, &mut lib.actors, true).unwrap());
         assert!(!plain.is_empty());
         assert_eq!(plain, guess);
+    }
+
+    #[test]
+    fn the_air_wall_lines_follow_open_and_a_kept_box_survives_it() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let mut count = |open: bool, keep: bool| -> (usize, usize, Vec<String>) {
+            let mut l: Land = Land::of(&mut lib, "InsideTheDekuTree").unwrap();
+            l.solid.open = open;
+            l.keep = keep;
+            l.all(&mut lib);
+            l.freed.insert("A: PushAirWall_Box".to_string(), 1);
+            (l.solid.len(), l.boxed.values().sum(), l.wall_lines())
+        };
+        let (closed, boxes, lines): (usize, usize, Vec<String>) = count(false, false);
+        assert!(boxes > 0);
+        assert!(lines.iter().any(|n| n.contains("count as invisible, moving collision")), "{lines:?}");
+        assert!(!lines.iter().any(|n| n.contains("left out")), "{lines:?}");
+        assert!(lines.iter().any(|n| n.ends_with("judged without the box round its own point (A: PushAirWall_Box)")), "{lines:?}");
+        let (open, _, lines): (usize, usize, Vec<String>) = count(true, false);
+        assert!(lines.iter().any(|n| n.contains("left out, because --open")), "{lines:?}");
+        assert!(!lines.iter().any(|n| n.contains("count as invisible") || n.contains("judged without")), "{lines:?}");
+        let (kept, _, _): (usize, usize, Vec<String>) = count(true, true);
+        assert_eq!(kept - open, boxes * 12);
+        assert!(closed >= kept);
     }
 
     #[test]

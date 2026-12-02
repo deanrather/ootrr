@@ -54,7 +54,7 @@ pub fn unread(s: &Solid, p: V3) -> Option<&'static str> {
 
 fn floor(s: &Solid, t: &Target) -> Json {
     let p: V3 = t.at;
-    let all: Vec<Hit> = s.floors(p[0], p[2]).into_iter().filter(|h| h.of != t.hash && h.flags & VOID == 0).collect();
+    let all: Vec<Hit> = s.floors(p[0], p[2]).into_iter().filter(|h| !s.mine(h.of, t.hash) && h.flags & VOID == 0).collect();
     if let Some(h) = all.iter().filter(|h| h.at[1] <= p[1] + LEVEL).max_by(|a, b| a.at[1].total_cmp(&b.at[1])) {
         let gap: f64 = p[1] - h.at[1];
         let with = |f: Json| f.with("gap", num(gap)).with("y", num(h.at[1])).with("of", owner(h.of)).with("is", Json::strs(made_of(h)));
