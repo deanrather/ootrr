@@ -8,6 +8,14 @@ export function choice_open(c, vals) {
   return !c.needs || c.needs.some((alt) => alt.every((d) => holds(d, vals)));
 }
 
+export function count_text(counts) {
+  const n = Array.isArray(counts) ? counts : [];
+  if (n.length === 0) return "";
+  if (n.length === 1) return ` (${n[0]})`;
+  if (n.length === 2) return ` (${n[0]} or ${n[1]})`;
+  return ` (${n.slice(0, -1).join(", ")}, or ${n[n.length - 1]})`;
+}
+
 export const PLACES = "progression_places";
 let reply = null;
 let asked = "";
@@ -115,7 +123,7 @@ export function places(s, ctx) {
   const paint = () => {
     for (const { c, el, b, num } of seats) {
       const x = view(c);
-      num.textContent = !x.shut && x.got && x.got.count !== null ? ` (${x.got.count})` : "";
+      num.textContent = !x.got ? "" : x.shut ? count_text(x.got.counts) : x.got.count !== null ? ` (${x.got.count})` : "";
       el.classList.toggle("goto", Boolean(x.to));
       if (x.shut) b.setAttribute("aria-disabled", "true");
       else b.removeAttribute("aria-disabled");

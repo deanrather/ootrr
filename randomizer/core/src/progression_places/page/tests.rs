@@ -391,3 +391,57 @@ parts!(
     a_warning_means_no_seed_with_everything_and_random_shops = 4,
     a_warning_means_no_seed_with_entrances = 5,
 );
+
+fn shut_box_counts(k: usize) {
+    let d: Data = Data::load().unwrap();
+    let id: &str = BOXES[k].0;
+    let base: Settings = Settings::default();
+    let got: PagePlaces = places(&d, &base, &[]);
+    if is_open(&base, id) {
+        assert!(of(&got, id).counts.is_empty(), "{id}");
+        return;
+    }
+    let listed: Vec<usize> = of(&got, id).counts.clone();
+    assert!(!listed.is_empty(), "{id}");
+    assert!(listed.windows(2).all(|w| w[0] < w[1]), "{id}: {listed:?}");
+    let mut want: BS<usize> = BS::new();
+    for c in combos(open_row(id)) {
+        let s: Settings = with_combo(&base, &c).unwrap();
+        assert!(is_open(&s, id), "{id} {c:?}");
+        let n: usize = of(&places(&d, &s, &[]), id).count.unwrap();
+        want.insert(n);
+    }
+    assert_eq!(listed, want.into_iter().collect::<Vec<usize>>(), "{id}");
+    println!("{id}: {listed:?}");
+}
+
+parts!(
+    shut_box_counts,
+    chests_listed_counts = 0,
+    shops_listed_counts = 1,
+    hearts_listed_counts = 2,
+    boss_hearts_listed_counts = 3,
+    givers_listed_counts = 4,
+    fairies_listed_counts = 5,
+    songs_listed_counts = 6,
+    rewards_listed_counts = 7,
+    skulltulas_listed_counts = 8,
+    cows_listed_counts = 9,
+    scrubs_listed_counts = 10,
+    merchants_listed_counts = 11,
+    loose_listed_counts = 12,
+    pots_listed_counts = 13,
+    crates_listed_counts = 14,
+    rocks_listed_counts = 15,
+    grass_listed_counts = 16,
+    hives_listed_counts = 17,
+);
+
+#[test]
+fn a_shut_shops_box_says_the_largest_number_is_the_most_under_random() {
+    let d: Data = Data::load().unwrap();
+    let got: PagePlaces = places(&d, &Settings::default(), &[]);
+    assert!(of(&got, "shops").tip.contains("The largest number is the most."), "{}", of(&got, "shops").tip);
+    assert!(!of(&got, "pots").tip.contains("largest number"));
+    assert!(of(&got, "pots").counts.len() == 3, "{:?}", of(&got, "pots").counts);
+}

@@ -316,6 +316,35 @@ assert.ok(!/\b(key|junk)\b/.test(f), f);
     }
 
     #[test]
+    fn a_shut_box_lists_its_possible_counts_when_node_is_installed() {
+        let probe = std::process::Command::new("node").arg("--version").output();
+        if probe.map(|o| !o.status.success()).unwrap_or(true) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("ootrr_counts_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for p in JS_FILES {
+            let name: &str = p.rsplit('/').next().unwrap();
+            std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
+        }
+        let script: &str = r#"
+import assert from "node:assert";
+import { count_text } from "./places.js";
+assert.equal(count_text([]), "");
+assert.equal(count_text(undefined), "");
+assert.equal(count_text([8]), " (8)");
+assert.equal(count_text([3, 36]), " (3 or 36)");
+assert.equal(count_text([3, 33, 36]), " (3, 33, or 36)");
+assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
+"#;
+        std::fs::write(dir.join("run.mjs"), script).unwrap();
+        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_spoiler_tables_share_one_set_of_column_widths_and_sort_by_header_buttons() {
         let css: &str = get("/style.css").unwrap().1;
         for c in ["table.kinds { table-layout: fixed; }", "table.kinds .c1", "table.kinds .c2", "table.kinds .c3", ".sortb {"] {

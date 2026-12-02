@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet as BS, HashMap as HM};
+
 use crate::error::Res;
 use crate::settings::menu::{control, Control};
 use crate::settings::model::{Kind as K, Setting, Value as Va};
@@ -21,12 +23,14 @@ const NO_CONTROL: &str = "The page has no switch for it. A preset or Reset all p
 const SONGS_PIN: &str = "Songs is on Song locations, so songs stay on song spots, ticked or not.";
 const REWARDS_PIN: &str = "Dungeon Rewards is on End of dungeons, so Stones and Medallions stay at the end of dungeons, ticked or not.";
 const LACS_PIN: &str = "Ganon's Boss Key still goes to the Light Arrows cutscene, ticked or not.";
+const RANDOM_SHOPS: &str = "With Random Shopsanity the number of deals varies from game to game. The largest number is the most.";
 const SILVER_PIN: &str = "Silver Rupees still go into their chests, ticked or not.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaceBox {
     pub id: &'static str,
     pub count: Option<usize>,
+    pub counts: Vec<usize>,
     pub tip: String,
     pub goto: Option<&'static str>,
 }
@@ -45,7 +49,7 @@ struct Run {
     all: bool,
 }
 
-fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String]) -> Res<Run> {
+fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) -> Res<Run> {
     let mut p: Plan = plan(s)?;
     let room: crate::shops::layout::Room = crate::shops::rules::room(d, &p)?;
     let mut shops: crate::shops::Opts = p.shops;
@@ -58,6 +62,9 @@ fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String]) -> Res<Run> 
     let mut free: Vec<(String, &'static str)> = Vec::with_capacity(pk.free.len());
     for l in pk.free.iter().map(|l: &LocId| &w.locs[*l]).filter(|l| !p.excluded.contains(&l.name)) {
         free.push((l.name.clone(), box_of(d, &l.name)?));
+    }
+    if !full {
+        return Ok(Run { free, pins: Vec::new(), tally: Tally { open: 0, need: 0 }, stuck: None, all: p.places.all() });
     }
     let pins: Vec<(&'static str, &'static str)> = pins(d, &p, &free);
     Ok(Run { free, pins, tally: tally(d, &w, &p, &pk.free, &base), stuck: super::stuck(d, &w, &p, &pk.free, &base), all: p.places.all() })
@@ -79,25 +86,114 @@ fn pins(d: &Data, p: &Plan, free: &[(String, &'static str)]) -> Vec<(&'static st
 
 fn counted(d: &Data, s: &Settings, forced: &[String]) -> Res<Run> {
     if !s.text(crate::shops::plan::SETTING).is_ok_and(|v| v == "random") {
-        return run(d, s, None, forced);
+        return run(d, s, None, forced, true);
     }
-    let mut most: Run = run(d, s, Some(MOST), forced)?;
-    most.tally.need = run(d, s, Some(LEAST), forced)?.tally.need;
+    let mut most: Run = run(d, s, Some(MOST), forced, true)?;
+    most.tally.need = run(d, s, Some(LEAST), forced, true)?.tally.need;
     Ok(most)
+}
+
+fn census(d: &Data, s: &Settings, forced: &[String]) -> Res<Run> {
+    let random: bool = s.text(crate::shops::plan::SETTING).is_ok_and(|v| v == "random");
+    run(d, s, random.then_some(MOST), forced, false)
+}
+
+type Combo = Vec<(&'static str, &'static str)>;
+
+fn combos(o: &Open) -> Vec<Combo> {
+    let mut out: Vec<Combo> = Vec::new();
+    for alt in o.any {
+        let mut now: Vec<Combo> = vec![Vec::new()];
+        for n in alt.iter() {
+            now = now
+                .into_iter()
+                .flat_map(|c| {
+                    n.1.iter().map(move |v| {
+                        let mut c: Combo = c.clone();
+                        c.push((n.0, *v));
+                        c
+                    })
+                })
+                .collect();
+        }
+        for c in now {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
+fn with_combo(s: &Settings, c: &Combo) -> Option<Settings> {
+    let mut v: Settings = s.clone();
+    for (k, x) in c {
+        v.set(k, if *x == "on" { Va::Bool(true) } else { Va::s(x) }).ok()?;
+    }
+    Some(v)
+}
+
+type Seen = HM<Combo, Option<Vec<(&'static str, usize)>>>;
+
+fn census_of(d: &Data, s: &Settings, forced: &[String], c: &Combo) -> Option<Vec<(&'static str, usize)>> {
+    let r: Run = with_combo(s, c).and_then(|v| census(d, &v, forced).ok())?;
+    Some(BOXES.iter().map(|b| (b.0, r.free.iter().filter(|f| f.1 == b.0).count())).collect())
+}
+
+fn census_all(d: &Data, s: &Settings, forced: &[String]) -> Seen {
+    let mut all: Vec<Combo> = Vec::new();
+    for (o, b) in OPEN.iter().zip(BOXES.iter()) {
+        if is_open(s, b.0) {
+            continue;
+        }
+        for c in combos(o) {
+            if !all.contains(&c) {
+                all.push(c);
+            }
+        }
+    }
+    let lanes: usize = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8);
+    let size: usize = all.len().div_ceil(lanes).max(1);
+    let mut seen: Seen = HM::new();
+    std::thread::scope(|sc| {
+        let hands: Vec<_> = all.chunks(size).map(|part| sc.spawn(move || part.iter().map(|c| (c.clone(), census_of(d, s, forced, c))).collect::<Vec<_>>())).collect();
+        for h in hands {
+            if let Ok(rows) = h.join() {
+                seen.extend(rows);
+            }
+        }
+    });
+    seen
+}
+
+fn shut_counts(seen: &Seen, id: &'static str, o: &Open) -> Vec<usize> {
+    let mut out: BS<usize> = BS::new();
+    for c in combos(o) {
+        let by: Option<&Vec<(&'static str, usize)>> = seen.get(&c).and_then(|x| x.as_ref());
+        if let Some(n) = by.and_then(|x| x.iter().find(|y| y.0 == id)) {
+            out.insert(n.1);
+        }
+    }
+    out.into_iter().collect()
 }
 
 pub fn places(d: &Data, s: &Settings, plando: &[Entry]) -> PagePlaces {
     let forced: Vec<String> = plando.iter().map(|e| e.location.clone()).collect();
     let got: Option<Run> = counted(d, s, &forced).ok();
     let ticked: &[String] = s.items(super::SETTING).unwrap_or_default();
+    let seen: Seen = if got.is_some() { census_all(d, s, &forced) } else { HM::new() };
     let boxes: Vec<PlaceBox> = BOXES
         .iter()
         .zip(OPEN.iter())
         .map(|((id, _, base), o)| {
             let id: &'static str = id;
             if !is_open(s, id) {
-                let (tip, goto): (String, Option<&'static str>) = closed(s, o);
-                return PlaceBox { id, count: Some(0), tip, goto };
+                let (mut tip, goto): (String, Option<&'static str>) = closed(s, o);
+                let counts: Vec<usize> = if got.is_some() { shut_counts(&seen, id, o) } else { Vec::new() };
+                if id == "shops" && combos(o).iter().any(|c| c.contains(&(crate::shops::plan::SETTING, "random"))) && counts.len() > 1 {
+                    tip = format!("{tip}\n\n{RANDOM_SHOPS}");
+                }
+                return PlaceBox { id, count: Some(0), counts, tip, goto };
             }
             let here: Vec<&str> = got.iter().flat_map(|r| r.free.iter()).filter(|f| f.1 == id).map(|f| f.0.as_str()).collect();
             let mut tip: String = base.to_string();
@@ -105,7 +201,7 @@ pub fn places(d: &Data, s: &Settings, plando: &[Entry]) -> PagePlaces {
             for n in note(d, s, id, ticked.iter().any(|t| t == id), &here).into_iter().chain(pinned) {
                 tip = format!("{tip}\n\n{n}");
             }
-            PlaceBox { id, count: got.as_ref().map(|_| here.len()), tip, goto: None }
+            PlaceBox { id, count: got.as_ref().map(|_| here.len()), counts: Vec::new(), tip, goto: None }
         })
         .collect();
     let warning: String = got

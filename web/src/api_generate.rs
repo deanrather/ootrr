@@ -128,7 +128,7 @@ pub fn places(b: &Json) -> Hr<Json> {
     let boxes: Vec<Json> = got
         .boxes
         .iter()
-        .map(|x| Json::obj().with("id", x.id.into()).with("count", x.count.map_or(Json::Null, |n| (n as i64).into())).with("tip", x.tip.as_str().into()).with("goto", x.goto.map_or(Json::Null, |g| g.into())))
+        .map(|x| Json::obj().with("id", x.id.into()).with("count", x.count.map_or(Json::Null, |n| (n as i64).into())).with("counts", Json::Arr(x.counts.iter().map(|n| (*n as i64).into()).collect())).with("tip", x.tip.as_str().into()).with("goto", x.goto.map_or(Json::Null, |g| g.into())))
         .collect();
     Ok(Json::obj().with("boxes", Json::Arr(boxes)).with("warning", got.warning.as_str().into()))
 }
@@ -273,6 +273,8 @@ mod tests {
         assert_eq!(boxes[0].get("goto"), Some(&Json::Null));
         assert_eq!(boxes[13].get("count").and_then(|x| x.as_i64()), Some(0));
         assert_eq!(boxes[13].get("goto").and_then(|x| x.as_str()), Some("shuffle_pots"));
+        assert_eq!(boxes[0].get("counts").and_then(|x| x.as_arr()).map(|a| a.len()), Some(0));
+        assert!(boxes[13].get("counts").and_then(|x| x.as_arr()).is_some_and(|a| a.len() > 1));
         assert!(boxes.iter().all(|b| b.get("tip").and_then(|x| x.as_str()).is_some_and(|t| !t.is_empty())));
         let none: Json = places(&j(r#"{"settings":{"progression_places":[]}}"#)).unwrap();
         let w: &str = none.get("warning").and_then(|x| x.as_str()).unwrap();
