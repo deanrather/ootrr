@@ -276,17 +276,19 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "fails on the real data: in 50 All kinds seeds no room of mech typed (Shadow Temple B3F/B4F room I, gate id ending Prefab_ff08) is ever changed"]
-    fn fifty_seeds_in_all_kinds_change_a_room_of_mech_typed_at_least_once() {
+    fn fifty_seeds_in_all_kinds_never_change_the_one_room_of_mech_typed_because_its_gibdos_have_no_source_kind() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let typed: Vec<&crate::difficulty::gate_data::Gate> = gates.iter().filter(|g| g.mech == "typed" && g.id.ends_with("Prefab_ff08")).collect();
+        assert_eq!(typed.len(), 1);
+        assert!(typed[0].foes.iter().all(|f| f.kind == "Enemy_Gibdo" && f.all.is_empty() && f.options.is_empty()));
         let mut n: usize = 0;
         for i in 0..50 {
             let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
             let changes: Vec<Change> = patch_for(&mut s, &format!("allterms{i}"), crate::difficulty::swap::Mode::All).unwrap();
             n += changes.iter().filter(|c| gates.iter().any(|g| g.id == c.gate && g.mech == "typed")).count();
         }
-        assert!(n > 0, "no change in a room of mech typed in 50 seeds");
+        assert_eq!(n, 0, "a Gibdo room was changed");
     }
 
     #[test]
