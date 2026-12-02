@@ -17,7 +17,7 @@ function ltabShow(name) {
   $("ltab-settings").className = S.ltab === "settings" ? "on" : "";
 }
 function ltabPick(name) { ltabShow(name); history.replaceState(null, "", hashText()); }
-function helpShow(on) { $("help").style.display = on ? "block" : "none"; $("helpbtn").className = on ? "on" : ""; }
+function helpShow(on) { const h = $("help"); h.style.display = on ? "block" : "none"; $("helpbtn").className = on ? "on" : ""; if (on) h.style.top = ($("bar").offsetTop + $("bar").offsetHeight + 6) + "px"; }
 $("ltab-map").addEventListener("click", () => ltabPick("map"));
 $("ltab-settings").addEventListener("click", () => ltabPick("settings"));
 $("helpbtn").addEventListener("click", e => { e.stopPropagation(); helpShow($("help").style.display !== "block"); });
