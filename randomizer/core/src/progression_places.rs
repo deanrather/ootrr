@@ -62,7 +62,7 @@ pub fn settings() -> Vec<Setting> {
     vec![s.all_ticked()]
 }
 
-pub const TIP: &str = "Key Items are the items you may need to beat the game. Unticked places never hold one, unless another choice puts it there.\n\nMaps, compasses, rupees and Deku Stick and Nut upgrades don't count. Hearts and Skulltula Tokens count only while something needs them.\n\nPlaces that aren't shuffled are greyed out.";
+pub const TIP: &str = "Key Items are the items you may need to beat the game. Another choice can still put one in an unticked place.\n\nMaps, compasses, rupees and Deku Stick and Nut upgrades don't count. Hearts and Skulltula Tokens count only while something needs them.\n\nPlaces that aren't shuffled are greyed out.";
 
 pub type Need = (&'static str, &'static [&'static str]);
 

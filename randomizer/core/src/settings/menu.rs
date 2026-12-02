@@ -319,6 +319,7 @@ const GERUDO_KEYS: View = View {
 
 pub struct PortSection {
     pub label: &'static str,
+    pub sub: &'static str,
     pub entries: &'static [Entry],
 }
 
@@ -329,7 +330,11 @@ pub struct PortPage {
 }
 
 const fn port(label: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, entries }
+    PortSection { label, sub: "", entries }
+}
+
+const fn port_sub(label: &'static str, sub: &'static str, entries: &'static [Entry]) -> PortSection {
+    PortSection { label, sub, entries }
 }
 
 pub const SOH_PORT: &str = "SOH Port";
@@ -690,7 +695,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_beehives"),
         ],
     ),
-    port("Key Item Locations", &[Entry::Plain("progression_places")]),
+    port_sub("Key Item Locations", "Key Items turn up only in the ticked places. Junk fills the rest.", &[Entry::Plain("progression_places")]),
 ];
 
 pub const RANDOMIZER: &str = "Randomizer";
@@ -893,13 +898,15 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             }
         }
         if !items.is_empty() || !hidden.is_empty() {
-            secs.push(
-                Json::obj()
-                    .with("label", s.label.into())
-                    .with("ids", Json::strs(ids.into_iter()))
-                    .with("hidden", Json::strs(hidden.into_iter()))
-                    .with("items", Json::Arr(items)),
-            );
+            let mut sec: Json = Json::obj()
+                .with("label", s.label.into())
+                .with("ids", Json::strs(ids.into_iter()))
+                .with("hidden", Json::strs(hidden.into_iter()))
+                .with("items", Json::Arr(items));
+            if !s.sub.is_empty() {
+                sec = sec.with("sub", s.sub.into());
+            }
+            secs.push(sec);
         }
     }
     secs
@@ -974,6 +981,8 @@ mod tests {
         assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "progression_places"]);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
         assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
+        let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
+        assert_eq!(subs, vec![None, Some("Key Items turn up only in the ticked places. Junk fills the rest.")]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 

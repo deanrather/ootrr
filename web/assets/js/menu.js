@@ -80,8 +80,8 @@ export function head(title, sub) {
   return h("div", { class: "mhead" }, h("h3", null, title), sub ? h("span", null, sub) : null);
 }
 
-export function section(label, kids, full) {
-  return h("div", { class: `msec${full ? " full" : ""}` }, h("h4", null, label), kids);
+export function section(label, kids, full, sub) {
+  return h("div", { class: `msec${full ? " full" : ""}` }, h("h4", null, label), sub ? h("p", { class: "msub" }, sub) : null, kids);
 }
 
 function settings_secs(p) {
@@ -108,7 +108,7 @@ function settings_secs(p) {
       rows.push(r);
       return r.el;
     });
-    return section(sec.label, kids, ss.some(is_wide));
+    return section(sec.label, kids, ss.some(is_wide), sec.sub);
   });
   return { secs, stubs };
 }
