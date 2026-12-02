@@ -159,6 +159,10 @@ impl Site<'_> {
         self.shut_why(a, g).is_some()
     }
 
+    pub fn aloft(&self, from: &Kind, to: &Kind) -> bool {
+        self.fit.is_some() && from.class != Class::Fly && to.class == Class::Fly
+    }
+
     pub fn calm(&self, p: [f32; 3]) -> bool {
         horde::nearest_arrival(&self.arrivals, p) < horde::SAFE_WIDE
     }
@@ -199,8 +203,7 @@ impl Site<'_> {
         if from.class == to.class {
             return Some(Fit { y: self.wall_floor(a, p, from, to, dungeon), big: grow });
         }
-        let aloft: bool = self.fit.is_some() && from.class == Class::Ceiling && to.class == Class::Fly;
-        if self.calm(p) && !aloft {
+        if self.calm(p) && !self.aloft(from, to) {
             return None;
         }
         let here: Option<(f32, u32)> = self.floor(p, from, dungeon);
@@ -259,7 +262,7 @@ pub fn measured<'a>(map: &str, a: &Node, t: &'a sf::Table) -> Option<&'a sf::Spo
 }
 
 pub fn ceiling_why(map: &str, a: &Node, k: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<(&'static Kind, Fit), W> {
-    let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
+    let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) && !s.crushed(a) } else { sk::open(g, a) };
     let c: &'static Kind = sk::ceiling_if(map, a, g, &[], up).ok_or(if up && sk::over_arrival(a, g) { W::Arrival } else { W::Tight })?;
     s.fit(a, k, c, g.dungeon, placed).map(|f| (c, f)).ok_or(W::NoFloor)
 }
@@ -271,7 +274,7 @@ pub fn stand_why(a: &Node, k: &Kind, t: &Kind, s: &Site) -> W {
     let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
     if grow && s.crowded(p, &[]) {
         W::FitNeighbour
-    } else if (grow || k.class != t.class) && s.calm(p) {
+    } else if (grow || (k.class != t.class && !s.aloft(k, t))) && s.calm(p) {
         W::Arrival
     } else {
         W::NoFloor
@@ -298,6 +301,8 @@ pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, p
         Some(W::MapRule)
     } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
         Some(W::Percher)
+    } else if s.fit.is_some() && t.gyaml == sk::CEILING && s.crushed(a) {
+        Some(W::Tight)
     } else if g.blade(a) && !sk::beaten(g, a, k.gyaml, t.gyaml) {
         Some(W::Blade)
     } else if g.timed(a) && swap::TIMED_NOT.contains(&t.gyaml) {
@@ -327,7 +332,7 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
 }
 
 pub fn wall_why(map: &str, a: &Node, o: &str, g: &Guard, s: &Site) -> Result<&'static Kind, W> {
-    if pos(a).is_none_or(|p| s.calm(p)) {
+    if pos(a).is_none_or(|p| s.calm(p) && s.fit.is_none()) {
         return Err(W::Arrival);
     }
     let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) } else { sk::open(g, a) };
@@ -518,6 +523,57 @@ mod tests {
         assert!(s.fit(&low, skull, bubble, false, &[]).is_some());
         assert_eq!(s.fit(&other, skull, wolfos, false, &[]), Some(Fit { y: Some(0.0), big: true }));
         assert!(site(&[foe("Obj_Pot_A_02", 6, [0.0, 0.0, 0.0], Some(3), Vec::new())], Some(&g)).falling.is_empty());
+        let gd: Guard = Guard { dungeon: true, ..Guard::default() };
+        assert_eq!(ceiling_why("ForestTemple", &low, skull, &gd, &s, &[]).err(), Some(W::Tight));
+        assert_eq!(option_why("ForestTemple", &low, skull, sk::CEILING, &gd, &s, &[], true).err(), Some(W::Tight));
+        assert!(ceiling_why("ForestTemple", &other, skull, &gd, &s, &[]).is_ok());
+    }
+
+    #[test]
+    fn in_all_kinds_a_spot_near_an_arrival_takes_a_flier_from_any_class_but_no_walker_and_no_big_kind() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let octo: &Kind = horde::kind("Enemy_Octorok").unwrap();
+        let leever: &Kind = horde::kind("Enemy_Leever_Fixed").unwrap();
+        let slug: &Kind = horde::kind("Enemy_TorchSlug").unwrap();
+        let bubble: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let wolfos: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        let mut all: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        all.arrivals.push([5.0, 0.0, 5.0]);
+        let mut old: Site = Site { ground: Some(&g), ..Site::default() };
+        old.arrivals.push([5.0, 0.0, 5.0]);
+        let water: Node = foe("Enemy_Octorok", 1, [0.0, 0.5, 0.0], None, Vec::new());
+        let sand: Node = foe("Enemy_Leever_Fixed", 2, [0.0, 0.0, 0.0], None, Vec::new());
+        let ground: Node = foe("Enemy_TorchSlug", 3, [0.0, 0.0, 0.0], None, Vec::new());
+        for (a, from) in [(&water, octo), (&sand, leever), (&ground, slug)] {
+            let f: Fit = all.fit(a, from, bubble, false, &[]).unwrap();
+            assert!(f.y.is_some() && !f.big, "{}", from.gyaml);
+            assert_eq!(all.fit(a, from, wolfos, false, &[]), None, "{}", from.gyaml);
+            assert_eq!(old.fit(a, from, bubble, false, &[]), None, "{}", from.gyaml);
+            assert_eq!(old.fit(a, from, wolfos, false, &[]), None, "{}", from.gyaml);
+            assert_eq!(stand_why(a, from, bubble, &old), W::Arrival);
+        }
+        assert_eq!(all.fit(&water, octo, slug, false, &[]), None);
+        assert_eq!(all.fit(&sand, leever, slug, false, &[]), None);
+        assert_eq!(stand_why(&water, octo, slug, &all), W::Arrival);
+        assert_eq!(stand_why(&water, octo, bubble, &all), W::NoFloor);
+        let far: Node = foe("Enemy_Octorok", 4, [200.0, 0.5, 0.0], None, Vec::new());
+        assert!(all.fit(&far, octo, bubble, false, &[]).is_some());
+    }
+
+    #[test]
+    fn a_wall_skullwalltula_near_an_arrival_takes_a_keese_in_all_kinds_only() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let wall: Node = foe(sk::WALL, 7, [0.0, 4.0, 0.0], Some(3), Vec::new());
+        let gd: Guard = Guard { dungeon: true, ..Guard::default() };
+        let mut all: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        all.arrivals.push([5.0, 0.0, 5.0]);
+        let mut old: Site = Site { ground: Some(&g), ..Site::default() };
+        old.arrivals.push([5.0, 0.0, 5.0]);
+        assert_eq!(wall_why("ForestTemple", &wall, "Enemy_Keese", &gd, &all).map(|k| k.gyaml), Ok("Enemy_Keese"));
+        assert_eq!(wall_why("ForestTemple", &wall, "Enemy_Keese", &gd, &old).err(), Some(W::Arrival));
+        assert_eq!(wall_why("ForestTemple", &wall, "Enemy_Wolfos", &gd, &all).err(), Some(W::Percher));
     }
 
     #[test]
