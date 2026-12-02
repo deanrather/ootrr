@@ -309,7 +309,7 @@
       ],
       "exits": [],
       "entries": [],
-      "evidence": "Like Like room: three Like Likes on generic nodes, no counter; the group drives five chests (all joined by placement hash), which are every location of the region Gerudo Training Ground Like Like Room. Which of them wait for the kill was not read, so all five are guarded. The region needs an adult (silver block) anyway."
+      "evidence": "Like Like room: three Like Likes on generic nodes, no counter; the group drives five chests (all joined by placement hash), and all five are listed: they are every chest of the region Gerudo Training Ground Like Like Room. Which of them wait on the kill has not been read, so listing all five may guard more than the room does, which is safe. The region needs an adult (silver block) anyway."
     },
     {
       "id": "DeathMountainCrater_Adult/HidingHole_Level_Hole_25_Prefab_784f",

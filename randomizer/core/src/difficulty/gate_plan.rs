@@ -435,6 +435,18 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "fails on the real data: options_in gives the Royal Family Tomb child row no mini kind in All kinds"]
+    fn a_ruled_child_room_may_take_the_mini_kinds_that_an_unruled_child_room_may_not() {
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let g: &Gate = gates.iter().find(|g| g.id.ends_with("RoyalFamilyTomb_Common_eea8") && swap::child(&g.map)).unwrap();
+        let room: Room = room_in(g, &rules, true).unwrap();
+        assert!(room.rule.is_some());
+        let n: usize = g.foes.iter().map(|f| options_in(&room, f, false, false, true).iter().filter(|k| gate_kills::mini(k.gyaml)).count()).sum();
+        assert!(n > 0, "the child tomb row no longer allows any mini kind");
+    }
+
     fn typed_foe(h: u64, kind: &str, safe: bool, options: &[&str]) -> Foe {
         Foe { node: format!("{}Wolfos", gate_scan::TYPED), safe, ..foe(h, kind, false, options) }
     }

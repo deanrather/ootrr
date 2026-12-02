@@ -57,6 +57,30 @@ impl Ainb {
 }
 
 #[cfg(test)]
+impl Ainb {
+    pub fn dropped_links(&self, i: usize) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for k in 0..6 {
+            let names: Vec<(String, bool)> = self.out_names(i, k);
+            let short: bool = self.outs[k].len() < OUTSZ[k];
+            for j in 0..self.els.len() {
+                for g in self.input_ids(j, k) {
+                    let Some(x) = self.input(k, g) else {
+                        continue;
+                    };
+                    for (n, p) in self.link_sources(x.src, x.plug) {
+                        if n == i && (short || names.get(p).is_none()) {
+                            out.push((k, p));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ainb::node::{new_node, In, BOOL};

@@ -64,6 +64,13 @@ mod tests {
             let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME_PROP) == Some(id.as_str())).collect();
             assert_eq!(hits.len(), 1, "{} {id}", g.id);
             let rs: Vec<Reader> = a.readers(hits[0]);
+            assert!(a.dropped_links(hits[0]).is_empty(), "{} {id}: a link into the node resolves to no named output: {:?}", g.id, a.dropped_links(hits[0]));
+            for k in 0..6 {
+                let mut plugs: Vec<usize> = rs.iter().filter(|x| x.k == k).map(|x| x.plug).collect();
+                plugs.sort();
+                plugs.dedup();
+                assert_eq!(plugs, a.refs_to(hits[0], k), "{} {id}: the reader plugs of kind {k} differ from the plain references", g.id);
+            }
             out.push((f.hash, f.node.clone(), reads(&rs), safe_with(&rs, &|n| a.el_name(n).to_string())));
         }
         out

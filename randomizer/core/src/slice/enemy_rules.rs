@@ -269,7 +269,24 @@ mod tests {
             }
         }
         println!("50 seeds in All kinds: {rooms} changed rooms by mech {by_mech:?}, {loose} changes the cover would refuse, {plain_won} seeds checked for beatability");
-        assert!(rooms > 50 && plain_won > 0);
+        assert!(rooms > 50 && plain_won > 0 && loose > 0, "{rooms} rooms, {plain_won} won, {loose} loose");
+        for m in ["counter+typed", "simple"] {
+            assert!(by_mech.get(m).is_some_and(|n| *n > 0), "no changed room of mech {m} in 50 seeds: {by_mech:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "fails on the real data: in 50 All kinds seeds no room of mech typed (Shadow Temple B3F/B4F room I, gate id ending Prefab_ff08) is ever changed"]
+    fn fifty_seeds_in_all_kinds_change_a_room_of_mech_typed_at_least_once() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let mut n: usize = 0;
+        for i in 0..50 {
+            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let changes: Vec<Change> = patch_for(&mut s, &format!("allterms{i}"), crate::difficulty::swap::Mode::All).unwrap();
+            n += changes.iter().filter(|c| gates.iter().any(|g| g.id == c.gate && g.mech == "typed")).count();
+        }
+        assert!(n > 0, "no change in a room of mech typed in 50 seeds");
     }
 
     #[test]
@@ -290,6 +307,56 @@ mod tests {
         assert_ne!(rebuilt, plain, "the rebuilt world lost the kill rules");
         let (r0, p0): (String, String) = locs(&crate::settings::Settings::default(), "rebuild-1");
         assert_eq!(r0, p0, "with the option off a rebuild is the plain world");
+    }
+
+    #[test]
+    fn every_exit_into_the_region_of_a_leavable_locking_row_is_one_of_its_entries() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
+        let name = |r: &Json| -> String { r.get("region_name").and_then(|v| v.as_str()).unwrap_or("").to_string() };
+        let mut checked: usize = 0;
+        for r in &rules {
+            let locking: bool = gates.iter().any(|g| g.id == r.id && g.locking);
+            if !locking || r.entries.is_empty() {
+                continue;
+            }
+            let own: Vec<String> = regions.iter().filter(|g| SPOTS.iter().any(|p| g.get(p).is_some_and(|m| r.locations.iter().any(|l| m.get(l).is_some())))).map(|g| name(g)).collect();
+            assert!(!own.is_empty(), "{}: no region holds the row's locations", r.id);
+            for g in &regions {
+                let Some(Json::Obj(outs)) = g.get(EXITS) else {
+                    continue;
+                };
+                for (to, _) in outs {
+                    if own.contains(to) {
+                        checked += 1;
+                        assert!(r.entries.iter().any(|(a, b)| *a == name(g) && b == to), "{}: the exit {} -> {to} leads into the room's region but is not in its entries", r.id, name(g));
+                    }
+                }
+            }
+        }
+        println!("{checked} exits into the regions of locking rows checked");
+        assert!(checked >= 4);
+    }
+
+    #[test]
+    fn a_non_locking_row_open_to_swaps_guards_every_chest_its_gate_drives() {
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let mut checked: usize = 0;
+        for r in rules.iter().filter(|r| r.swap) {
+            let g: &crate::difficulty::gate_data::Gate = gates.iter().find(|g| g.id == r.id).unwrap();
+            if g.locking {
+                continue;
+            }
+            checked += 1;
+            for c in &g.chests {
+                assert!(r.locations.contains(c), "{} ({}): the chest {c} is joined to the gate but not guarded", g.id, g.mech);
+            }
+        }
+        assert!(checked >= 10, "{checked}");
     }
 
     const SEEDS: usize = 50;
