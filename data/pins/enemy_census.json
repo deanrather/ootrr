@@ -1,5 +1,5 @@
 {
-  "all.changeable": "426",
+  "all.changeable": "444",
   "all.kept.boss": "1",
   "all.kept.dream_world": "316",
   "all.kept.event_kind": "17",
@@ -8,7 +8,7 @@
   "all.kept.kill_room_kept": "14",
   "all.kept.kill_room_mech": "5",
   "all.kept.kill_room_never_from": "11",
-  "all.kept.kill_room_no_option": "101",
+  "all.kept.kill_room_no_option": "83",
   "all.kept.kill_room_node": "58",
   "all.kept.kill_room_rule": "23",
   "all.kept.kind_not_in_table": "18",

@@ -52,6 +52,7 @@ pub fn rate_name(alt: &str) -> Option<&'static str> {
 
 pub const KILLS: &[Kill] = &[
     row("Enemy_Wolfos", "kill_wolfos", &["Kokiri_Sword", "Slingshot", "can_use(Dins_Fire)"], true),
+    row("Enemy_Wolfos_White", "kill_white_wolfos", &["Kokiri_Sword", "Slingshot", "can_use(Dins_Fire)"], false),
     row("Enemy_ReDead", "kill_redead", &["Kokiri_Sword", "can_use(Dins_Fire)"], true),
     row("Enemy_TorchSlug", "kill_torch_slug", &["Kokiri_Sword", "Bombs"], true),
     row("Enemy_LikeLike", "kill_like_like", &["Kokiri_Sword", "Slingshot", "Bombs", "can_use(Dins_Fire)"], false),
@@ -333,6 +334,7 @@ mod tests {
             "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
             "kill_fire_keese" => "can_kill_keese".to_string(),
             "kill_gibdo" => "can_kill_redead".to_string(),
+            "kill_white_wolfos" => "can_kill_wolfos".to_string(),
             h => format!("can_{h}"),
         }
     }

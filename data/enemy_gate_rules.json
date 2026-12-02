@@ -187,6 +187,159 @@
       "exits": [],
       "entries": [],
       "evidence": "A silver Iron Knuckle on a throne (chair and pillar flags); kept."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B1F_C_Prefab_95d1",
+      "swap": true,
+      "locations": [
+        "Shadow Temple Map Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 3, two Keese and a ReDead on typed nodes plus the counter; the group holds the counter, the room's one shutter and the chest that appears (joined to the logic location by its placement hash). The room has one door (the shutter at 2.6 90.4 -17.1, chest pedestal inside at 2.6 90.4 -26.2), so it is a dead end of the region Shadow Temple Beginning and guards only the chest. Seen opened by bridge kills on 25 Nov (Stinger x2, Stalfos)."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B2F_B_Prefab_3238",
+      "swap": true,
+      "locations": [
+        "Shadow Temple Compass Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 7, two Gibdo on ReDead nodes plus the counter; the group holds the counter, the shutter and the chest that appears (joined by its placement hash). One shutter (84.0 87.2 13.5), the chest pedestal inside (84.1 87.2 22.9): a dead-end side room of the region Shadow Temple First Beamos. The cracked wall and chained door at z 1.4 belong to the next room, 20 units away."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_I_Prefab_ff08",
+      "swap": true,
+      "locations": [
+        "Shadow Temple After Wind Enemy Chest",
+        "Shadow Temple After Wind Hidden Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 16, two Gibdo on ReDead nodes; no counter, the room module itself waits on their Dead (flag ShadowTemple_RoomB3FB4FI_DefeatRedead), opens the shutter set and makes the treasure-box-appear gimmick; it also holds the wall crack and the invisible chest, both joined to logic locations by placement hash. The room is part of the region Shadow Temple After Wind. Its other door, to the boat, is a key door (chain lock), not driven by the enemies, so the exit After Wind to Boat is not guarded."
+    },
+    {
+      "id": "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_D_Prefab_3462",
+      "swap": true,
+      "locations": [
+        "Shadow Temple Invisible Blades Visible Chest",
+        "Shadow Temple Invisible Blades Invisible Chest",
+        "Shadow Temple GS Invisible Blades Room"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Room 10, three fire Keese on typed nodes and a Like Like (never changed) plus the counter; the counter opens one shutter (170.4 60.9 96.5) and sets ShadowTemple_RoomB3FB4FD_Cleared, which no other Logic module reads. The two Invisible Blades chests (177.8 60.9 95.2 and 98.6) and the Gold Skulltula (179.8 62.5 96.9) lie 7 to 9 units behind that shutter; the room's other door (126.2 61.4 96.7) has no shutter. The room is part of the region Shadow Temple Huge Pit."
+    },
+    {
+      "id": "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136",
+      "swap": true,
+      "locations": [
+        "Gerudo Training Ground Hammer Room Clear Chest",
+        "Gerudo Training Ground Hammer Room Switch Chest"
+      ],
+      "exits": [],
+      "entries": [
+        [
+          "Gerudo Training Ground Lava Room Front",
+          "Gerudo Training Ground Hammer Room"
+        ],
+        [
+          "Gerudo Training Ground Lava Room Back",
+          "Gerudo Training Ground Hammer Room"
+        ],
+        [
+          "Gerudo Training Ground Eye Statue Lower",
+          "Gerudo Training Ground Hammer Room"
+        ]
+      ],
+      "evidence": "Room 5, two Torch Slugs and two fire Keese (typed Keese nodes) plus the counter; the group holds the counter, the shutters and both chests (joined by placement hash, the same two chests the logic puts in the region Gerudo Training Ground Hammer Room). The room locks Link in, so it is guarded at its way in: the region's three entrances are the Longshot exit from the lava room front, the Hookshot exit from the lava room back and the open exit from Eye Statue Lower."
+    },
+    {
+      "id": "Graveyard_Adult/RoyalFamilyTomb_Common_eea8",
+      "swap": true,
+      "locations": [
+        "Graveyard Royal Familys Tomb Chest",
+        "Song from Royal Familys Tomb"
+      ],
+      "exits": [],
+      "entries": [
+        [
+          "Graveyard",
+          "Graveyard Royal Familys Tomb"
+        ]
+      ],
+      "evidence": "Four Keese on typed nodes plus the counter, in the tomb's first room: two shutters (86.2 99.9 2.6 east, 64.3 97.3 2.6 west) and the room sits between the grave stairs and the song room (Land_RoyalFamilyTomb_Room at x 139). The room locks Link in, so it is guarded at the way in: the region Graveyard Royal Familys Tomb has one entrance, the Lullaby exit from the Graveyard. The logic's own rule for the song already asks for the Keese kill ways."
+    },
+    {
+      "id": "Graveyard_Child/RoyalFamilyTomb_Common_eea8",
+      "swap": true,
+      "locations": [
+        "Graveyard Royal Familys Tomb Chest",
+        "Song from Royal Familys Tomb"
+      ],
+      "exits": [],
+      "entries": [
+        [
+          "Graveyard",
+          "Graveyard Royal Familys Tomb"
+        ]
+      ],
+      "evidence": "Four Keese on typed nodes plus the counter, in the tomb's first room: two shutters (86.2 99.9 2.6 east, 64.3 97.3 2.6 west) and the room sits between the grave stairs and the song room (Land_RoyalFamilyTomb_Room at x 139). The room locks Link in, so it is guarded at the way in: the region Graveyard Royal Familys Tomb has one entrance, the Lullaby exit from the Graveyard. The logic's own rule for the song already asks for the Keese kill ways."
+    },
+    {
+      "id": "GerudoTrainingGround/GerudoTrainingGround_Level_Room_03_Prefab_9aa9",
+      "swap": true,
+      "locations": [
+        "Gerudo Training Ground Before Heavy Block Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Wolfos room: eight Wolfos and White Wolfos on generic nodes, no counter and no shutter; the group drives only the chest that appears (joined by its placement hash). The room is the region Gerudo Training Ground Heavy Block Room; the exits to Eye Statue Upper and the Like Like room are a hookshot wall and a silver block, not doors the Wolfos open."
+    },
+    {
+      "id": "GerudoTrainingGround/GerudoTrainingGround_Level_Room_10_Prefab_8aa0",
+      "swap": true,
+      "locations": [
+        "Gerudo Training Ground Heavy Block First Chest",
+        "Gerudo Training Ground Heavy Block Second Chest",
+        "Gerudo Training Ground Heavy Block Third Chest",
+        "Gerudo Training Ground Heavy Block Fourth Chest",
+        "Gerudo Training Ground Heavy Block Fifth Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Like Like room: three Like Likes on generic nodes, no counter; the group drives five chests (all joined by placement hash), which are every location of the region Gerudo Training Ground Like Like Room. Which of them wait for the kill was not read, so all five are guarded. The region needs an adult (silver block) anyway."
+    },
+    {
+      "id": "DeathMountainCrater_Adult/HidingHole_Level_Hole_25_Prefab_784f",
+      "swap": true,
+      "locations": [
+        "DMC Hammer Grotto Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Hammer grotto: two Dinolfos on generic nodes; the group drives the box wall and the chest that appears (joined by placement hash). The logic already puts the Dinolfos kill on that chest (can_kill_dinolfos). The scrubs and the beehive in the same region are not behind the fight."
+    },
+    {
+      "id": "DeathMountainCrater_Child/HidingHole_Level_Hole_25_Prefab_784f",
+      "swap": true,
+      "locations": [
+        "DMC Hammer Grotto Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Hammer grotto: two Dinolfos on generic nodes; the group drives the box wall and the chest that appears (joined by placement hash). The logic already puts the Dinolfos kill on that chest (can_kill_dinolfos). The scrubs and the beehive in the same region are not behind the fight."
+    },
+    {
+      "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_02_Prefab_f5b3",
+      "swap": true,
+      "locations": [
+        "Ganons Castle Forest Trial Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "Forest trial, first room: two Wolfos on generic nodes, no counter and no shutter; the group drives the box wall and the chest that appears (joined by placement hash). The logic's own rule for that chest is the Wolfos kill ways. The exit to the wind room is not behind a door the Wolfos open."
     }
   ]
 }
