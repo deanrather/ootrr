@@ -12,7 +12,7 @@ use crate::slice::plando::Entry;
 use crate::slice::support::{plan, Keep as Kp, Plan, Songs as Sg};
 use crate::world::{LocId, Placement, World};
 
-use super::{box_of, cond, is_open, short, tally, Need, Open, Tally, BOXES, OPEN};
+use super::{box_of, cond, is_open, Need, Open, Tally, BOXES, OPEN};
 
 pub const SEED: &str = "key item locations";
 const MOST: L = L::Deals(4);
@@ -44,8 +44,7 @@ pub struct PagePlaces {
 struct Run {
     free: Vec<(String, &'static str)>,
     pins: Vec<(&'static str, &'static str)>,
-    tally: Tally,
-    stuck: Option<super::Stuck>,
+    look: super::Look,
     all: bool,
 }
 
@@ -64,10 +63,10 @@ fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) 
         free.push((l.name.clone(), box_of(d, &l.name)?));
     }
     if !full {
-        return Ok(Run { free, pins: Vec::new(), tally: Tally { open: 0, need: 0 }, stuck: None, all: p.places.all() });
+        return Ok(Run { free, pins: Vec::new(), look: super::Look { tally: Tally { open: 0, need: 0 }, stuck: None }, all: p.places.all() });
     }
     let pins: Vec<(&'static str, &'static str)> = pins(d, &p, &free);
-    Ok(Run { free, pins, tally: tally(d, &w, &p, &pk.free, &base), stuck: super::stuck(d, &w, &p, &pk.free, &base), all: p.places.all() })
+    Ok(Run { free, pins, look: super::look(d, &w, &p, &pk.free, &base), all: p.places.all() })
 }
 
 fn pins(d: &Data, p: &Plan, free: &[(String, &'static str)]) -> Vec<(&'static str, &'static str)> {
@@ -89,7 +88,7 @@ fn counted(d: &Data, s: &Settings, forced: &[String]) -> Res<Run> {
         return run(d, s, None, forced, true);
     }
     let mut most: Run = run(d, s, Some(MOST), forced, true)?;
-    most.tally.need = run(d, s, Some(LEAST), forced, true)?.tally.need;
+    most.look.tally.need = run(d, s, Some(LEAST), forced, true)?.look.tally.need;
     Ok(most)
 }
 
@@ -206,7 +205,7 @@ pub fn places(d: &Data, s: &Settings, plando: &[Entry]) -> PagePlaces {
         .collect();
     let warning: String = got
         .filter(|r| !r.all)
-        .and_then(|r| short(&r.tally).or_else(|| r.stuck.as_ref().map(|s| s.text())))
+        .and_then(|r| super::warning(&r.look))
         .unwrap_or_default();
     PagePlaces { boxes, warning }
 }

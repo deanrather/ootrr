@@ -325,7 +325,12 @@ pub struct Tally {
     pub need: usize,
 }
 
-pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Tally {
+pub struct Look {
+    pub tally: Tally,
+    pub stuck: Option<Stuck>,
+}
+
+pub fn look(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Look {
     let shut = |l: LocId| {
         let name: &str = &w.locs[l].name;
         !reserved(d, p, name) && (p.places.is_off(d, name) || p.excluded.iter().any(|e| e == name))
@@ -334,18 +339,45 @@ pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     let closed: usize = free.iter().filter(|l| shut(**l)).count();
     let open: usize = spots - closed;
     if p.places.all() {
-        return Tally { open, need: 0 };
+        return Look { tally: Tally { open, need: 0 }, stuck: None };
     }
-    let stay: Vec<LocId> = stays(d, w, p, free, base).into_iter().map(|x| x.0).collect();
-    let need: usize = match need::needed(w, base) {
-        Some(n) => free
-            .iter()
-            .filter(|l| n.contains(l) && !stay.contains(l))
-            .filter(|l| base.get(**l).is_some_and(|i| !pinned_item(d, p, &w.items.names[i])))
-            .count(),
-        None => 0,
+    let Some(n) = need::estimate(w, base, free) else {
+        return Look { tally: Tally { open, need: 0 }, stuck: None };
     };
-    Tally { open, need }
+    let st: Vec<(LocId, ItemId)> = stays(d, w, p, free, base);
+    let stay: Vec<LocId> = if open == 0 { Vec::new() } else { st.iter().map(|x| x.0).collect() };
+    let need: usize = free
+        .iter()
+        .filter(|l| n.contains(l) && !stay.contains(l))
+        .filter(|l| base.get(**l).is_some_and(|i| !pinned_item(d, p, &w.items.names[i])))
+        .count();
+    Look { tally: Tally { open, need }, stuck: stuck_of(d, w, p, free, &n, &st) }
+}
+
+pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Tally {
+    look(d, w, p, free, base).tally
+}
+
+pub fn warning(l: &Look) -> Option<String> {
+    let t: &Tally = &l.tally;
+    if t.open == 0 {
+        return short(t);
+    }
+    let stuck: Option<String> = l.stuck.as_ref().map(|s| s.text());
+    if t.need <= t.open {
+        return stuck;
+    }
+    let fit: String = fit_text(t);
+    Some(match stuck {
+        Some(s) => format!("{fit} {s}"),
+        None => fit,
+    })
+}
+
+pub fn fit_text(t: &Tally) -> String {
+    let rest: usize = t.need.saturating_sub(t.open);
+    let them: &str = if rest == 1 { "The other one stays in its usual place." } else { "The others stay in their usual places." };
+    format!("Only {} of the {} Key Items fit in the ticked places. {them}", t.open, t.need)
 }
 
 pub fn stays(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Vec<(LocId, ItemId)> {
@@ -409,14 +441,14 @@ impl Stuck {
 }
 
 pub fn stuck(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Option<Stuck> {
-    if p.places.all() {
-        return None;
-    }
-    let need: BS<LocId> = need::needed(w, base)?;
+    look(d, w, p, free, base).stuck
+}
+
+fn stuck_of(d: &Data, w: &World, p: &Plan, free: &[LocId], need: &BS<LocId>, stays: &[(LocId, ItemId)]) -> Option<Stuck> {
     let mut seen: Vec<ItemId> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut fits: Vec<Vec<&'static str>> = Vec::new();
-    for (l, i) in stays(d, w, p, free, base) {
+    for (l, i) in stays.iter().copied() {
         if seen.contains(&i) || !need.contains(&l) {
             continue;
         }
@@ -457,7 +489,8 @@ pub fn check(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     if p.places.all() {
         return Ok(());
     }
-    match short(&tally(d, w, p, free, base)) {
+    let t: Tally = tally(d, w, p, free, base);
+    match short(&t).filter(|_| t.open == 0) {
         Some(m) => Err(E::Msg(format!("{m}. Tick more places in Key Item Locations or shuffle fewer items"))),
         None => Ok(()),
     }

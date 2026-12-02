@@ -50,6 +50,36 @@ pub fn needed(w: &World, place: &Placement) -> Option<BS<LocId>> {
     Some(out)
 }
 
+pub fn estimate(w: &World, place: &Placement, free: &[LocId]) -> Option<BS<LocId>> {
+    if let Some(n) = needed(w, place) {
+        return Some(n);
+    }
+    let mut keep: Placement = place.clone();
+    let mut held: Vec<(LocId, Option<ItemId>)> = Vec::with_capacity(free.len());
+    for l in free {
+        held.push((*l, keep.item[*l].take()));
+    }
+    let give = |h: &[(LocId, Option<ItemId>)]| -> Vec<ItemId> { h.iter().filter_map(|x| x.1).collect() };
+    if !explore(w, &keep, &give(&held)).won() {
+        return None;
+    }
+    let mut out: BS<LocId> = BS::new();
+    for k in (0..held.len()).rev() {
+        let Some(it) = held[k].1 else {
+            continue;
+        };
+        if !w.items.adv[it] {
+            continue;
+        }
+        held[k].1 = None;
+        if !explore(w, &keep, &give(&held)).won() {
+            held[k].1 = Some(it);
+            out.insert(held[k].0);
+        }
+    }
+    Some(out)
+}
+
 pub struct Ctx<'a> {
     pub d: &'a Data,
     pub w: &'a World,

@@ -879,6 +879,44 @@ fn the_places_note_names_key_items_that_stay_in_their_usual_place() {
 }
 
 #[test]
+fn zz_diag_base_won() {
+    let d: Data = Data::load().unwrap();
+    for (what, s) in [("defaults", Settings::default()), ("no_chests", no_chests(&[])), ("everything", everything())] {
+        let pr: Prep = prepare(&d, &s, "kip", &[]).unwrap();
+        let bw: bool = crate::search::explore(&pr.w, &pr.base, &[]).won();
+        let vw: bool = crate::search::explore(&pr.w, &pr.vanilla, &[]).won();
+        let mut diff: Vec<String> = Vec::new();
+        for l in &pr.pk.free {
+            let a: Option<ItemId> = pr.vanilla.get(*l);
+            let b: Option<ItemId> = pr.base.get(*l);
+            if a != b {
+                diff.push(format!("{}: {:?} -> {:?}", pr.w.locs[*l].name, a.map(|i| pr.w.items.names[i].clone()), b.map(|i| pr.w.items.names[i].clone())));
+            }
+        }
+        let mut s2: crate::search::Search = crate::search::explore(&pr.w, &pr.base, &[]);
+        let _ = s2.settle(&pr.base, true);
+        let unreached: Vec<String> = pr.pk.free.iter().filter(|l| !s2.loc_access(**l)).take(30).map(|l| format!("{} [{:?}]", pr.w.locs[*l].name, pr.base.get(*l).map(|i| pr.w.items.names[i].clone()))).collect();
+        println!("{what}: base won {bw}, vanilla won {vw}, {} diffs: {:?}\nunreached: {:?}", diff.len(), diff.iter().take(40).collect::<Vec<_>>(), unreached);
+        let n0: usize = pr.pk.free.iter().filter(|l| s2.loc_access(**l)).count();
+        let all_locs: usize = (0..pr.w.locs.len()).filter(|l| s2.loc_access(*l)).count();
+        println!("{what}: reached free {n0} of {}, all locs {all_locs} of {}", pr.pk.free.len(), pr.w.locs.len());
+        let adv_un: Vec<String> = (0..pr.w.locs.len()).filter(|l| !s2.loc_access(*l)).filter_map(|l| pr.base.get(l).filter(|i| pr.w.items.adv[*i]).map(|i| format!("{} @ {}{}", pr.w.items.names[i], pr.w.locs[l].name, if pr.pk.free.contains(&l) { "" } else { " (fixed)" }))).collect();
+        println!("{what}: adv items unreached: {adv_un:?}");
+        for i in 0..pr.w.items.len() {
+            if !pr.w.items.adv[i] {
+                continue;
+            }
+            let mut s3: crate::search::Search = crate::search::explore(&pr.w, &pr.base, &[i]);
+            let _ = s3.settle(&pr.base, true);
+            let n: usize = pr.pk.free.iter().filter(|l| s3.loc_access(**l)).count();
+            if n > n0 || s3.won() {
+                println!("{what}: +{} -> {} free reached, won {}", pr.w.items.names[i], n, s3.won());
+            }
+        }
+    }
+}
+
+#[test]
 fn the_shortfall_text_says_how_many_more_locations_are_needed() {
     assert_eq!(short(&Tally { open: 5, need: 5 }), None);
     assert_eq!(short(&Tally { open: 4, need: 5 }).unwrap(), "Needs at least 1 more location");
