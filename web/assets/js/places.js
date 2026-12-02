@@ -122,7 +122,10 @@ export function places(s, ctx) {
       redraw_tip(el);
     }
     const text = reply ? reply.warning : "";
-    if (warn.textContent !== text) fill(warn, text ? h("span", { class: "notice warn" }, text) : null);
+    if (warn.dataset.text !== text) {
+      warn.dataset.text = text;
+      fill(warn, text ? h("span", { class: "pw" }, h("span", { class: "pwi", role: "img", "aria-label": "Warning" }, "⚠"), h("span", null, text)) : null);
+    }
   };
   return {
     warn,

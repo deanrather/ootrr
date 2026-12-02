@@ -275,7 +275,8 @@ mod tests {
         assert_eq!(boxes[13].get("goto").and_then(|x| x.as_str()), Some("shuffle_pots"));
         assert!(boxes.iter().all(|b| b.get("tip").and_then(|x| x.as_str()).is_some_and(|t| !t.is_empty())));
         let none: Json = places(&j(r#"{"settings":{"progression_places":[]}}"#)).unwrap();
-        assert_eq!(none.get("warning").and_then(|x| x.as_str()), Some("No place ticked"));
+        let w: &str = none.get("warning").and_then(|x| x.as_str()).unwrap();
+        assert!(w.starts_with("Needs at least ") && w.ends_with(" more locations"), "{w}");
         assert!(places(&j(r#"{"settings":{},"plando":"x"}"#)).is_err());
     }
 

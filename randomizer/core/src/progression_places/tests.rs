@@ -164,7 +164,7 @@ fn default_alone(k: usize) {
     let s: Settings = with_off(Settings::default(), &[id]);
     if id == "chests" {
         let e: String = generate_data(&d, &s, SEEDS[0], &GenOpts::default()).unwrap_err().to_string();
-        assert!(e.starts_with("Too few places: "), "{e}");
+        assert!(e.starts_with("Needs at least ") && e.contains(" more location"), "{e}");
         assert!(e.contains("Tick more places"), "{e}");
         return;
     }
@@ -323,7 +323,7 @@ fn every_box_unticked_is_the_plain_error() {
     let d: Data = Data::load().unwrap();
     let all: Vec<&str> = BOXES.iter().map(|b| b.0).collect();
     let e: String = generate_data(&d, &with_off(everything_with(false), &all), "pp-1", &GenOpts::default()).unwrap_err().to_string();
-    assert!(e.starts_with("No place ticked. "), "{e}");
+    assert!(e.starts_with("Needs at least ") && e.contains(" more locations. "), "{e}");
     assert!(e.contains("Tick more places"), "{e}");
 }
 
@@ -828,6 +828,14 @@ fn the_places_warning_fires_when_key_items_have_no_ticked_place() {
     assert!(w.ends_with("Tick Chests in Key Item Locations."), "{w}");
     assert_eq!(page::places(&d, &no_chests(&["chests"]), &[]).warning, "");
     assert_eq!(page::places(&d, &Settings::default(), &[]).warning, "");
+}
+
+#[test]
+fn the_shortfall_text_says_how_many_more_locations_are_needed() {
+    assert_eq!(short(&Tally { open: 5, need: 5 }), None);
+    assert_eq!(short(&Tally { open: 4, need: 5 }).unwrap(), "Needs at least 1 more location");
+    assert_eq!(short(&Tally { open: 37, need: 88 }).unwrap(), "Needs at least 51 more locations");
+    assert_eq!(short(&Tally { open: 0, need: 88 }).unwrap(), "Needs at least 88 more locations");
 }
 
 #[test]

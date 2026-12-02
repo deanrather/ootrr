@@ -141,6 +141,8 @@ html[data-theme="hyrule"] body {
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cbar > span:has(> .pwarn) { flex-wrap: wrap; justify-content: flex-end; }
 .pwarn:empty { margin-right: -8px; }
+.pw { display: inline-flex; align-items: baseline; gap: 6px; color: var(--warn); font-weight: 600; }
+.pwi { font-size: 1.1em; line-height: 1; }
 .ced { display: grid; gap: 10px; min-width: 0; }
 .cedbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .csp { flex: 1; }

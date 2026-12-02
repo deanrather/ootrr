@@ -367,7 +367,7 @@ fn warned_means_refused(k: usize) {
         }
         warned += 1;
         assert!(!off.is_empty(), "base {k}: {said}");
-        let phrase: &str = if random { said.split(':').next().unwrap() } else { &said };
+        let phrase: &str = if random { "Needs at least " } else { &said };
         for seed in SEEDS {
             let e: String = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_err().to_string();
             if said.starts_with("Some Key Items have nowhere to go") {
@@ -378,7 +378,8 @@ fn warned_means_refused(k: usize) {
         }
     }
     assert!(warned >= 2, "base {k}: only {warned} warnings");
-    assert_eq!(places(&d, &without(base.clone(), &open), &[]).warning, "No place ticked", "base {k}");
+    let none: String = places(&d, &without(base.clone(), &open), &[]).warning;
+    assert!(none.starts_with("Needs at least ") && none.ends_with(" more locations"), "base {k}: {none}");
 }
 
 parts!(

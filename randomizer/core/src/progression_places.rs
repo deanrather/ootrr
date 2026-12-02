@@ -122,12 +122,11 @@ pub struct Opts {
     pub tokens_asked: bool,
     pub tokens: bool,
     pub of: BM<String, &'static str>,
-    pub ticked: bool,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { off: Vec::new(), hearts: false, tokens_asked: false, tokens: true, of: BM::new(), ticked: true }
+        Opts { off: Vec::new(), hearts: false, tokens_asked: false, tokens: true, of: BM::new() }
     }
 }
 
@@ -179,7 +178,6 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     o.hearts = asks("hearts");
     o.tokens_asked = asks("tokens");
     o.tokens = o.tokens_asked;
-    o.ticked = BOXES.iter().any(|b| is_open(s, b.0) && !o.off.contains(&b.0));
     o
 }
 
@@ -323,7 +321,6 @@ fn pinned_item(d: &Data, p: &Plan, item: &str) -> bool {
 pub struct Tally {
     pub open: usize,
     pub need: usize,
-    pub ticked: bool,
 }
 
 pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Tally {
@@ -339,16 +336,13 @@ pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
         .filter(|i: &ItemId| progression(d, &p.places, &w.items.names[*i]) && !pinned_item(d, p, &w.items.names[*i]))
         .count();
     let open: usize = spots - closed;
-    Tally { open, need, ticked: p.places.ticked }
+    Tally { open, need }
 }
 
 pub fn short(t: &Tally) -> Option<String> {
     (t.need > t.open).then(|| {
-        if !t.ticked && t.open == 0 {
-            "No place ticked".to_string()
-        } else {
-            format!("Too few places: {}, needs {} or more", t.open, t.need)
-        }
+        let more: usize = t.need - t.open;
+        format!("Needs at least {more} more {}", if more == 1 { "location" } else { "locations" })
     })
 }
 
