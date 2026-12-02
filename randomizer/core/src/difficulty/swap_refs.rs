@@ -3,10 +3,10 @@ use std::collections::HashSet as Set;
 
 use crate::byml::Node as Nd;
 use crate::difficulty::ambush::GROUPS as STREAMS;
-use crate::difficulty::extras::{gyaml as gy, tally, OWN, TIED};
+use crate::difficulty::extras::{gyaml as gy, tally, KEYS, OWN, TIED};
 use crate::difficulty::gate_data::Gate as Gt;
 use crate::difficulty::gate_plan::waits_on;
-use crate::difficulty::swap::COUNTER;
+use crate::difficulty::swap::{COUNTER, EXTRA_KEYS};
 use crate::difficulty::swap_why::Why as W;
 use crate::placement::hash_of as hof;
 
@@ -17,12 +17,49 @@ pub const SCRUB: &str = "Scrub";
 pub const EVENT_KEY: &str = "Event";
 pub const DATA_KEY: &str = "GameData";
 pub const DROP_KEY: &str = "Drop__";
+pub const ENEMY: &str = "Enemy_";
+pub const ANCHOR: &str = "DestinationAnchor";
+pub const RAILS: &str = "Rails";
+pub const ALL_KEYS: &[&str] = &["IsForceActive", "Links", "Name", "Rails"];
+pub const NAMES_FLOW: &[&str] = &[
+    "ForestTemple_Room07",
+    "ForestTemple_Room19",
+    "BottomOfTheWell_Room01",
+    "ShadowTemple_Room12",
+    "SpiritTemple_Room04",
+    "InsideGanonCastle_Room15",
+    "Bubble_Green_ForestTemple_1",
+    "Bubble_Green_ForestTemple_2",
+    "BlueBubble_00",
+];
+pub const NAMES_LOGIC: &[&str] = &[
+    "OverRideHomePosTektiteBlue01",
+    "OverRideHomePosTektiteBlue02",
+    "OverRideHomePosTektiteRed01",
+    "OverRideHomePosTektiteRed02",
+    "OverRideHomePosTektiteRed02_B",
+    "OverRideHomePosTektiteRed03",
+    "Tektite00",
+    "Tektite04",
+    "ZoraRiver_TektiteBlue_00",
+    "ZoraRiver_TektiteBlue_01",
+    "ForestTemple_Room11",
+    "Room02_Spike01",
+    "Room02_Spike02",
+    "Room02_Spike03",
+    "Default",
+];
+pub const NAMES_ELSEWHERE: &[&str] = &["Irregular", "Octorok_00"];
 
 #[derive(Clone, Debug, Default)]
 pub struct Refs {
     pub stream: Map<u64, u32>,
     pub group: Map<u64, u32>,
     pub links: Map<u64, Vec<String>>,
+    pub kinds: Map<u64, String>,
+    pub out: Map<u64, Vec<u64>>,
+    pub rails: Set<u64>,
+    pub own: Map<u64, u32>,
 }
 
 impl Refs {
@@ -40,17 +77,68 @@ impl Refs {
             }
         }
         for a in root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
+            let me: Option<u64> = hof(a);
+            if let Some(h) = me {
+                self.kinds.insert(h, gy(a).to_string());
+                if a.get(RAILS).is_some() {
+                    self.rails.insert(h);
+                }
+                let mine: usize = ["Links", RAILS].iter().flat_map(|k| a.get(k).and_then(|l| l.as_arr()).unwrap_or(&[])).filter(|l| l.get("Src") == Some(&Nd::U64(h))).count();
+                if mine > 0 {
+                    *self.own.entry(h).or_insert(0) += mine as u32;
+                }
+            }
             let Some(l) = a.get("Links") else {
                 continue;
             };
             let mut to: Map<u64, u32> = Map::new();
             tally(l, &mut to);
-            let me: Option<u64> = hof(a);
             for h in to.into_keys().filter(|h| Some(*h) != me) {
                 self.links.entry(h).or_default().push(gy(a).to_string());
+                if let Some(m) = me.filter(|_| gy(a).starts_with(ENEMY)) {
+                    self.out.entry(m).or_default().push(h);
+                }
             }
         }
     }
+
+    pub fn bound(&self, h: u64) -> Option<W> {
+        if self.rails.contains(&h) {
+            return Some(W::Rails);
+        }
+        let to: Vec<&str> = self.out.get(&h).map(|v| v.iter().map(|d| self.kinds.get(d).map(|s| s.as_str()).unwrap_or("")).collect()).unwrap_or_default();
+        link_bound(&to)
+    }
+}
+
+pub fn link_bound(to: &[&str]) -> Option<W> {
+    if to.iter().any(|g| g.starts_with(EVENT_ACTOR)) {
+        Some(W::LinkEvent)
+    } else if to.iter().any(|g| g.starts_with(ENEMY)) {
+        Some(W::LinkEnemy)
+    } else if to.iter().any(|g| *g != ANCHOR) {
+        Some(W::LinkObject)
+    } else {
+        None
+    }
+}
+
+pub fn extra_why(a: &Nd, why: &Map<u64, W>) -> Option<W> {
+    let Nd::Map(m) = a else {
+        return Some(W::NoHash);
+    };
+    if !m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str()) || ALL_KEYS.contains(&e.0.as_str())) {
+        return Some(W::ExtraKey);
+    }
+    let linked: bool = a.get("Links").is_some() || a.get(RAILS).is_some();
+    if let Some(w) = hof(a).filter(|_| linked).and_then(|h| why.get(&h)) {
+        return Some(*w);
+    }
+    let name: Option<&str> = a.get("Name").and_then(|n| n.as_str());
+    if name.is_some_and(|n| NAMES_FLOW.contains(&n) || NAMES_LOGIC.contains(&n)) {
+        return Some(W::NameRead);
+    }
+    None
 }
 
 pub fn waited(gates: &[Gt]) -> Set<u64> {
@@ -78,7 +166,7 @@ pub fn held(seen: &Map<u64, u32>, r: &Refs, waited: &Set<u64>) -> (Map<u64, u32>
     for (h, n) in out.iter_mut() {
         let grouped: u32 = r.group.get(h).copied().unwrap_or(0);
         let gate: bool = grouped > 0 && waited.contains(h);
-        let loose: u32 = r.stream.get(h).copied().unwrap_or(0) + if gate { 0 } else { grouped };
+        let loose: u32 = r.stream.get(h).copied().unwrap_or(0) + r.own.get(h).copied().unwrap_or(0) + if gate { 0 } else { grouped };
         *n = n.saturating_sub(loose);
         if *n == OWN || (loose == 0 && *n < OWN) {
             continue;
@@ -89,6 +177,11 @@ pub fn held(seen: &Map<u64, u32>, r: &Refs, waited: &Set<u64>) -> (Map<u64, u32>
             None => W::Referenced,
         };
         why.insert(*h, w);
+    }
+    for h in r.out.keys().chain(r.rails.iter()) {
+        if let Some(w) = r.bound(*h) {
+            why.entry(*h).or_insert(w);
+        }
     }
     (out, why)
 }
@@ -209,6 +302,78 @@ mod tests {
         let mut plain: Nd = actor("Enemy_Poe", 4, vec![]);
         carry(&actor("Enemy_Keese", 4, vec![]), &mut plain);
         assert_eq!(plain, actor("Enemy_Poe", 4, vec![]));
+    }
+
+    #[test]
+    fn waypoint_links_force_active_and_unread_names_are_carried_and_partners_rails_and_read_names_keep_the_kind() {
+        let acts: Vec<Nd> = vec![
+            actor("Enemy_Peahat_Larva_Independent", 1, vec![("Links", link(1, 50))]),
+            actor("Enemy_Lizalfos", 2, vec![("Links", link(2, 3))]),
+            actor("Enemy_Lizalfos", 3, vec![]),
+            actor("Enemy_Beamos", 4, vec![("Links", link(4, 51))]),
+            actor("Enemy_Skulltula", 5, vec![("Links", link(5, 52))]),
+            actor("Enemy_Moblin", 6, vec![("Rails", link(6, 53))]),
+            actor("Enemy_Dekubaba", 7, vec![("IsForceActive", Nd::Bool(true))]),
+            actor("Enemy_Beamos", 8, vec![("Name", s("Beamos01"))]),
+            actor("Enemy_Tektite_Red", 9, vec![("Name", s("Tektite04"))]),
+            actor("Enemy_Bubble_Blue", 10, vec![("Name", s("BlueBubble_00"))]),
+            actor("Enemy_Keese", 11, vec![("Odd", Nd::Bool(true))]),
+            actor("DestinationAnchor", 50, vec![]),
+            actor("EventRequestActor", 51, vec![]),
+            actor("Obj_MovableBox_A_01", 52, vec![]),
+            actor("Rail", 53, vec![]),
+        ];
+        let root: Nd = Nd::Map(vec![("Actors".to_string(), Nd::Arr(acts.clone()))]);
+        let mut seen: Map<u64, u32> = Map::new();
+        tally(&root, &mut seen);
+        let mut r: Refs = Refs::default();
+        r.add(&root);
+        let (_, why): (Map<u64, u32>, Map<u64, W>) = held(&seen, &r, &Set::new());
+        let got: Vec<Option<W>> = acts[..11].iter().map(|a| extra_why(a, &why)).collect();
+        let want: Vec<Option<W>> = vec![None, Some(W::LinkEnemy), None, Some(W::LinkEvent), Some(W::LinkObject), Some(W::Rails), None, None, Some(W::NameRead), Some(W::NameRead), Some(W::ExtraKey)];
+        assert_eq!(got, want);
+        assert_eq!(link_bound(&[ANCHOR, ANCHOR]), None);
+        assert_eq!(link_bound(&[""]), Some(W::LinkObject));
+        assert_eq!(crate::difficulty::swap::extra(&acts[0]), Some(W::ExtraKey));
+    }
+
+    #[test]
+    fn every_enemy_name_a_logic_module_holds_is_in_a_read_list_or_named_as_another_maps() {
+        use crate::byml::Byml as By;
+        use crate::difficulty::extras::{files, EXT, SKIP_DIR};
+        use crate::romfs::Romfs as Rf;
+        use std::path::PathBuf as PB;
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(PB::from).filter(|p| p.is_dir()) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Rf = Rf::open(&root).unwrap();
+        let mut names: Set<String> = Set::new();
+        let mut who: Map<String, String> = Map::new();
+        for f in files(&rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && f.starts_with("Banc/") && !f.starts_with(SKIP_DIR)) {
+            let y: By = rf.read_byml(&f).unwrap();
+            for a in y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| crate::difficulty::swap_fit::source(gy(a)).is_ok()) {
+                if let Some(n) = a.get("Name").and_then(|n| n.as_str()) {
+                    names.insert(n.to_string());
+                    who.insert(n.to_string(), format!("{} {}", f, gy(a)));
+                }
+            }
+        }
+        let mut found: Set<String> = Set::new();
+        for p in std::fs::read_dir(root.join("Logic")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+            let b: Vec<u8> = std::fs::read(p).unwrap();
+            let t: String = String::from_utf8_lossy(&b).into_owned();
+            for n in names.iter().filter(|n| t.contains(n.as_str())) {
+                found.insert(n.clone());
+            }
+        }
+        let listed: Set<&str> = NAMES_LOGIC.iter().chain(NAMES_FLOW.iter()).chain(NAMES_ELSEWHERE.iter()).copied().collect();
+        let mut odd: Vec<&String> = found.iter().filter(|n| !listed.contains(n.as_str())).collect();
+        odd.sort();
+        let odd: Vec<String> = odd.into_iter().map(|n| format!("{n} ({})", who.get(n).map(|s| s.as_str()).unwrap_or(""))).collect();
+        assert!(odd.is_empty(), "enemy names a logic module holds but no list names: {odd:?}");
+        assert!(NAMES_LOGIC.iter().chain(NAMES_ELSEWHERE.iter()).all(|n| found.contains(*n)), "{found:?}");
+        eprintln!("{} enemy names, {} held by a logic module", names.len(), found.len());
     }
 
     fn keys(a: &Nd, f: &dyn Fn(&str) -> bool) -> Vec<(String, Nd)> {

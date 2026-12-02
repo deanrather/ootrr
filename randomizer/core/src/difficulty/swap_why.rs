@@ -58,6 +58,11 @@ pub enum Why {
     FitCap,
     FitUnmeasured,
     FitNoSize,
+    Rails,
+    LinkEnemy,
+    LinkEvent,
+    LinkObject,
+    NameRead,
 }
 
 pub const ALL: &[Why] = &[
@@ -116,6 +121,11 @@ pub const ALL: &[Why] = &[
     Why::FitCap,
     Why::FitUnmeasured,
     Why::FitNoSize,
+    Why::Rails,
+    Why::LinkEnemy,
+    Why::LinkEvent,
+    Why::LinkObject,
+    Why::NameRead,
 ];
 
 impl Why {
@@ -176,6 +186,11 @@ impl Why {
             Why::FitCap => "fit_cap",
             Why::FitUnmeasured => "fit_unmeasured",
             Why::FitNoSize => "fit_no_size",
+            Why::Rails => "not_free_rails",
+            Why::LinkEnemy => "not_free_links_enemy",
+            Why::LinkEvent => "not_free_links_event",
+            Why::LinkObject => "not_free_links_object",
+            Why::NameRead => "not_free_name_read",
         }
     }
 
@@ -236,6 +251,11 @@ impl Why {
             Why::FitCap => "the kind's cap per room or map is reached (Dark Link, Flare Dancer, Dead Hand, Lizalfos; never Nabooru's Knuckle or the Poe sisters)",
             Why::FitUnmeasured => "the spot's collision could not be measured: the old class rules apply",
             Why::FitNoSize => "the kind has no size in the fit table",
+            Why::Rails => "it follows a rail its own kind's AI reads (Sacred Forest Meadow Moblins, Forest Temple big Green Bubbles)",
+            Why::LinkEnemy => "it links to another enemy that reads it as a partner (Lizalfos pairs, chained floor tiles)",
+            Why::LinkEvent => "it links to an event actor",
+            Why::LinkObject => "it links to an object other than a waypoint (a movable box)",
+            Why::NameRead => "an event flow or the map's logic module looks it up by its name for an action of its own kind",
         }
     }
 }

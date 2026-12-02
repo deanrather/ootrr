@@ -189,15 +189,23 @@ pub fn kept(map: &str, g: &str) -> bool {
     blaster || KEEP.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k))
 }
 
-pub fn unfree(a: &Node, seen: &Map<u64, u32>) -> Option<W> {
-    let Some(h) = hash_of(a) else {
-        return Some(W::NoHash);
-    };
+pub fn extra(a: &Node) -> Option<W> {
     let Node::Map(m) = a else {
         return Some(W::NoHash);
     };
-    if !m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str())) {
-        Some(W::ExtraKey)
+    (!m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str()))).then_some(W::ExtraKey)
+}
+
+pub fn unfree(a: &Node, seen: &Map<u64, u32>) -> Option<W> {
+    unfree_by(a, seen, &extra)
+}
+
+pub fn unfree_by(a: &Node, seen: &Map<u64, u32>, keys: &dyn Fn(&Node) -> Option<W>) -> Option<W> {
+    let Some(h) = hash_of(a) else {
+        return Some(W::NoHash);
+    };
+    if let Some(w) = keys(a) {
+        Some(w)
     } else if !own_body(a, h) {
         Some(W::Phive)
     } else if tied(a) {
@@ -220,7 +228,7 @@ pub fn unfree_in(a: &Node, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> 
         return unfree(a, seen);
     };
     let b: Node = sr::undropped(a);
-    match unfree(&b, seen) {
+    match unfree_by(&b, seen, &|x: &Node| sr::extra_why(x, why)) {
         Some(W::Tied) => Some(sr::tied_why(&b)),
         Some(W::Referenced) => Some(hash_of(a).and_then(|h| why.get(&h).copied()).unwrap_or(W::Referenced)),
         w => w,
