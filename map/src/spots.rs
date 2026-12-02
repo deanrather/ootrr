@@ -10,12 +10,13 @@ use crate::cli::{Ask, No, Said, Shelf, choice, said};
 use crate::land::Land;
 use crate::library::Library;
 use crate::mat::{V3, len, sub};
-use crate::opts::Opts;
+use crate::opts::{MOST, Opts};
 use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK, Place, Span, judge, open_way};
 use crate::seek::{self, Areas, Blocker, Disc, Ease, FRONT, Landing, OFF, OUTSIDE, Play, Scene, Sort, Stand};
 use crate::solid::unit;
 use crate::target::{self, Target, checks, hang, vec, yaw};
 
+const MOST_FILE: u64 = 1 << 20;
 const SPIDER: &str = "Enemy_Skullwalltula";
 const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
 const DROP_PASSED: &str = "drop: the first floor within the drop is the one Link lands on, and nothing is in the way down";
@@ -166,7 +167,7 @@ fn head(map: &str, passed: &[&str], not: Vec<&str>) -> Json {
     Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(passed.iter().copied())).with("not_checked", Json::strs(not))
 }
 
-fn notes(s: &Shelf, land: &Land) -> Json {
+fn note_list(s: &Shelf, land: &Land) -> Vec<String> {
     let mut all: Vec<String> = land.notes.clone();
     if !s.lib.mods.is_empty() {
         all.push("the collision is the game's own: the mods change only the actors".to_string());
@@ -175,7 +176,11 @@ fn notes(s: &Shelf, land: &Land) -> Json {
         all.push(LEFT_OUT.to_string());
     }
     all.dedup();
-    Json::strs(all.iter().map(String::as_str))
+    all
+}
+
+fn notes(s: &Shelf, land: &Land) -> Json {
+    Json::strs(note_list(s, land).iter().map(String::as_str))
 }
 
 fn stand(sc: &Scene, b: &Body, t: &Target, o: &Opts, from: Option<V3>) -> Result<Stand, String> {
@@ -468,41 +473,117 @@ pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     said(j.with("notes", notes(s, &land)), found)
 }
 
-pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
-    let map: String = s.map(&o.words[0])?;
-    let p: V3 = o.at()?;
-    let (b, who): (Body, String) = body(s, o)?;
-    let all: Vec<Target> = s.sized(&map)?;
-    let mut land: Land = land(s, o, &map)?;
+fn spot_passed(o: &Opts) -> Vec<&'static str> {
+    let mut passed: Vec<&str> = PASSED.to_vec();
+    if o.drop.is_some_and(|d| d > 0.0) {
+        passed.push(DROP_PASSED);
+    }
+    passed
+}
+
+fn spot_one(s: &mut Shelf, o: &Opts, land: &mut Land, all: &[Target], b: &Body, p: V3) -> Result<Json, Json> {
     land.near(&mut s.lib, p[0], p[2]);
-    let play: Play = Play::of(land.nav.as_ref(), &all);
-    let got: Result<Landing, (&'static str, V3)> = seek::lands(&within(&land, &all, &play), &b, p, !o.any_floor, o.drop.unwrap_or(0.0));
-    let found: bool = got.is_ok();
-    let (yes, no): (Vec<Json>, Vec<Json>) = match got {
+    let play: Play = Play::of(land.nav.as_ref(), all);
+    let got: Result<Landing, (&'static str, V3)> = seek::lands(&within(land, all, &play), b, p, !o.any_floor, o.drop.unwrap_or(0.0));
+    match got {
         Ok(g) => {
             let mut j: Json = place_json(&g.place, open_way(&land.solid, g.place.at));
             if o.drop.is_some() {
                 j.put("dropped", Json::Num(round(g.dropped)));
             }
-            (vec![j], Vec::new())
+            Ok(j)
         }
         Err((e, q)) => {
             let mut j: Json = Json::obj().with("at", vec(p));
             if o.drop.is_some() && q != p {
                 j.put("dropped_to", vec(q));
             }
-            (Vec::new(), vec![told(j, &scene(&land, &all), &b, q, SOON, e)])
+            Err(told(j, &scene(land, all), b, q, SOON, e))
         }
-    };
-    let mut passed: Vec<&str> = PASSED.to_vec();
-    if o.drop.is_some_and(|d| d > 0.0) {
-        passed.push(DROP_PASSED);
     }
-    let mut j: Json = head(&map, &passed, not_checked(true, b.radius));
+}
+
+fn split(got: Result<Json, Json>) -> (bool, Vec<Json>, Vec<Json>) {
+    match got {
+        Ok(j) => (true, vec![j], Vec::new()),
+        Err(j) => (false, Vec::new(), vec![j]),
+    }
+}
+
+pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    if o.file.is_some() {
+        return spots(s, o);
+    }
+    let map: String = s.map(&o.words[0])?;
+    let p: V3 = o.at()?;
+    let (b, who): (Body, String) = body(s, o)?;
+    let all: Vec<Target> = s.sized(&map)?;
+    let mut land: Land = land(s, o, &map)?;
+    let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
+    let mut j: Json = head(&map, &spot_passed(o), not_checked(true, b.radius));
     if let Some(d) = o.drop {
         j.put("drop", Json::Num(d));
     }
     said(j.with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+}
+
+fn points(s: &Shelf, o: &Opts) -> Ask<Vec<(String, V3)>> {
+    let path: &std::path::Path = o.file.as_deref().ok_or_else(|| No::from("no file".to_string()))?;
+    let big: bool = std::fs::metadata(path).map(|m| m.len() > MOST_FILE).unwrap_or(false);
+    if big {
+        return Err(No::from(format!("the file of points is over {MOST_FILE} bytes")));
+    }
+    let raw: String = std::fs::read_to_string(path).map_err(|e| No::from(format!("the file of points can't be read: {e}")))?;
+    let j: Json = ootrr_core::json::parse(&raw).map_err(|e| No::from(format!("the file of points is not JSON: {e}")))?;
+    let list: &[Json] = j.as_arr().ok_or_else(|| No::from("the file of points must be a list of {map, x, y, z}".to_string()))?;
+    if list.is_empty() || list.len() > MOST {
+        return Err(No::from(format!("the file of points must hold 1 to {MOST} points, not {}", list.len())));
+    }
+    let mut out: Vec<(String, V3)> = Vec::new();
+    for (i, e) in list.iter().enumerate() {
+        let n: usize = i + 1;
+        let text: &str = e.get("map").and_then(Json::as_str).ok_or_else(|| No::from(format!("point {n} of the file has no map")))?;
+        let map: String = s.map(text).map_err(|m| No { msg: format!("point {n} of the file: {}", m.msg), choices: m.choices })?;
+        let mut at: V3 = [0.0; 3];
+        for (k, key) in ["x", "y", "z"].iter().enumerate() {
+            at[k] = e.get(key).and_then(Json::as_f64).filter(|x| x.is_finite()).ok_or_else(|| No::from(format!("point {n} of the file has no number {key}")))?;
+        }
+        out.push((map, at));
+    }
+    Ok(out)
+}
+
+fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
+    let list: Vec<(String, V3)> = points(s, o)?;
+    let (b, who): (Body, String) = body(s, o)?;
+    let mut by: BM<String, Vec<usize>> = BM::new();
+    for (i, (map, _)) in list.iter().enumerate() {
+        by.entry(map.clone()).or_default().push(i);
+    }
+    let mut answers: Vec<Option<Json>> = vec![None; list.len()];
+    let mut said_so: Vec<String> = Vec::new();
+    for (map, rows) in &by {
+        let all: Vec<Target> = s.sized(map)?;
+        let mut land: Land = land(s, o, map)?;
+        for i in rows {
+            let p: V3 = list[*i].1;
+            let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
+            answers[*i] = Some(Json::obj().with("map", map.as_str().into()).with("at", vec(p)).with("fits", found.into()).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)));
+        }
+        for n in note_list(s, &land) {
+            if !said_so.contains(&n) {
+                said_so.push(n);
+            }
+        }
+    }
+    let answers: Vec<Json> = answers.into_iter().flatten().collect();
+    let fit: usize = answers.iter().filter(|a| a.get("fits").and_then(Json::as_bool) == Some(true)).count();
+    let sums: Json = Json::obj().with("points", Json::Int(answers.len() as i64)).with("fit", Json::Int(fit as i64)).with("refused", Json::Int((answers.len() - fit) as i64));
+    let mut j: Json = Json::obj().with("walked", false.into()).with("passed", Json::strs(spot_passed(o))).with("not_checked", Json::strs(not_checked(true, b.radius))).with("body", body_json(&b, &who));
+    if let Some(d) = o.drop {
+        j.put("drop", Json::Num(d));
+    }
+    said(j.with("sums", sums).with("answers", Json::Arr(answers)).with("notes", Json::strs(said_so.iter().map(String::as_str))), fit > 0)
 }
 
 pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -966,6 +1047,60 @@ mod tests {
             }
         }
         assert!(n > 10, "{n}");
+    }
+
+    #[test]
+    fn every_place_a_file_of_points_prints_passes_every_rule_it_says_it_passed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let mut list: Vec<String> = Vec::new();
+        for map in ["KokiriForest_Child", "ForestTemple"] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(&format!("place {map} --seed 4 --count 5"));
+            for p in j.get("places").and_then(Json::as_arr).unwrap() {
+                let [x, y, z]: V3 = xyz(p, "at");
+                for up in [0.0, 2.0, 6.0] {
+                    list.push(format!("{{\"map\": \"{map}\", \"x\": {x}, \"y\": {}, \"z\": {z}}}", y + up));
+                }
+            }
+        }
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-points-rules-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f: std::path::PathBuf = d.join("points.json");
+        std::fs::write(&f, format!("[{}]", list.join(", "))).unwrap();
+        let v: Vec<String> = ["spot", "--file", &f.to_string_lossy(), "--drop", "8"].iter().map(|w| w.to_string()).collect();
+        let o: Opts = Opts::parse(&v).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let j: Json = spot(&mut s, &o).unwrap_or_else(|n| panic!("{}", n.msg)).json;
+        let passed: Vec<String> = j.get("passed").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect();
+        assert!(passed.iter().any(|r| r.starts_with("drop:")));
+        let mut lands: BM<String, (Land, Vec<Target>)> = BM::new();
+        let (mut n, mut by_drop): (usize, usize) = (0, 0);
+        for a in j.get("answers").and_then(Json::as_arr).unwrap() {
+            let map: String = a.get("map").and_then(Json::as_str).unwrap().to_string();
+            if !lands.contains_key(&map) {
+                let l: Land = land(&mut s, &o, &map).unwrap_or_else(|n| panic!("{}", n.msg));
+                let things: Vec<Target> = s.sized(&map).unwrap_or_else(|n| panic!("{}", n.msg));
+                lands.insert(map.clone(), (l, things));
+            }
+            let (l, things): &mut (Land, Vec<Target>) = lands.get_mut(&map).unwrap();
+            let from: V3 = xyz(a, "at");
+            for p in a.get("places").and_then(Json::as_arr).unwrap() {
+                let at: V3 = xyz(p, "at");
+                l.near(&mut s.lib, at[0], at[2]);
+                let sc: Scene = scene(l, things);
+                let dropped: f64 = p.get("dropped").and_then(Json::as_f64).unwrap();
+                for r in &passed {
+                    let ok: bool = if r.starts_with("drop:") { holds_drop(&sc, &LINK, from, at, dropped, 8.0) } else { holds(&sc, &LINK, at, 0, r) };
+                    assert!(ok, "{map} {from:?}: {r} fails at {p}");
+                }
+                n += 1;
+                by_drop += usize::from(dropped > 0.0);
+            }
+        }
+        let _ = std::fs::remove_file(&f);
+        println!("{n} places rechecked, {by_drop} of them after a fall");
+        assert!(n > 15 && by_drop > 3, "{n} {by_drop}");
     }
 
     #[test]

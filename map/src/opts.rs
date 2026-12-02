@@ -25,6 +25,7 @@ pub struct Opts {
     pub seed: Option<String>,
     pub seed_file: Option<PB>,
     pub cut: Option<PB>,
+    pub file: Option<PB>,
     pub all: bool,
     pub who: Option<String>,
     pub near: Option<String>,
@@ -102,8 +103,9 @@ impl Opts {
                 }
             }
         }
-        if o.words.len() < c.words.0 || o.words.len() > c.words.1 {
-            return Err(format!("usage: {name} {}", c.shape));
+        let (least, most): (usize, usize) = if o.file.is_some() { (0, 0) } else { c.words };
+        if o.words.len() < least || o.words.len() > most {
+            return Err(if o.file.is_some() { format!("usage: {name} --file <points.json>, and no place of its own") } else { format!("usage: {name} {}", c.shape) });
         }
         Ok(o)
     }
@@ -119,6 +121,7 @@ impl Opts {
             "--seed" => self.seed = Some(t.to_string()),
             "--seed-file" => self.seed_file = Some(PB::from(t)),
             "--cut" => self.cut = Some(PB::from(t)),
+            "--file" => self.file = Some(PB::from(t)),
             "--for" => self.who = Some(t.to_string()),
             "--near" => self.near = Some(t.to_string()),
             "--from" => self.from = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),
@@ -201,6 +204,18 @@ mod tests {
             assert!(parse(t).unwrap_err().contains(why), "{t}");
         }
         assert!(parse("floor M 1 x 3").unwrap().at().is_err());
+    }
+
+    #[test]
+    fn a_file_stands_in_for_the_place_of_spot_and_for_nothing_else() {
+        let o: Opts = parse("spot --file points.json --drop 3 --moving").unwrap();
+        assert_eq!((o.file.as_deref().map(|f| f.to_string_lossy().to_string()), o.words.len(), o.drop, o.moving), (Some("points.json".to_string()), 0, Some(3.0), true));
+        assert!(parse("spot M 1 2 3 --file p.json").unwrap_err().contains("usage: spot --file"));
+        assert!(parse("spot M --file p.json").unwrap_err().contains("usage: spot --file"));
+        assert!(parse("spot M 1 2 3").unwrap().file.is_none());
+        assert!(parse("spot --file").unwrap_err().contains("takes a value"));
+        assert!(parse("spot").unwrap_err().contains("usage: spot <map>"));
+        assert!(parse("place M --file p.json").unwrap_err().contains("no option --file"));
     }
 
     #[test]

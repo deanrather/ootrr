@@ -54,6 +54,7 @@ The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `oo
 | `wall <map>` | Random places on a wall for a Skulltula, and where Link stands to see each |
 | `tour <map> <target>` | A stop for Link at every actor the target names, in a short order |
 | `spot <map> <x> <y> <z> [--drop <units>]` | Whether Link, or an enemy, fits at a place, and why not. With `--drop`, where he lands after falling at most that far |
+| `spot --file <points.json>` | The same for every point of a list of `{map, x, y, z}`, in one answer |
 | `floor <map> <x> <y> <z>` | Every floor and ceiling within `--reach` (5) above and below a place |
 | `judge <map> [target]` | The rules run on every actor's own place: how many fit, and why the others don't |
 | `audit <map>` or `audit --all` | One row per check and actor, and per `StartPos`: six facts about its place, whether it stands on a floor, and the other checks at its spot |
@@ -87,6 +88,7 @@ Lengths are in the game's units, `yaw` is in degrees (0 looks along +z, 90 along
 | `near`, `tour`, `spot`, `place`, `wall` | `{command, map, walked: false, passed, not_checked, body, places, notes}` |
 | `place`, `wall` | also `seed`, `tries`, `short` and `rejected: {reason: count}` |
 | `near`, `tour` | also `refused: [{target's fields, why}]` |
+| `spot --file` | `{command, walked, passed, not_checked, body, sums: {points, fit, refused}, answers: [{map, at, fits, places, refused}], notes}`, with `drop` after `body` when `--drop` is given. `answers` is in the file's order; a place and a refusal are the ones a single `spot` gives. Exit 0 when at least one point fits |
 | `spot` | also `refused: [{at, why, blocker?}]`. With `--drop`: `drop` (the units asked), `dropped` in a place (how far he fell, 0 when he didn't) and `dropped_to` in a refusal (the point he would have landed on, given when it isn't the place asked) |
 | `tour` | also `by`, `short` and `sums: {targets, stops, refused, length}` |
 | a place | `{at, facing, yaw, slope, navmesh: true, false or null, patch, on?, moves?}` |
@@ -122,6 +124,8 @@ Chests, people, signs and switches are used from their front, 1.0 to 2.0 away, w
 Something is between when it is hit farther than 0.45 from the thing. What lies at the thing's own point counts from 0.7, and the thing itself never. Mido's chests stand in their house's own collision, 0.35 away, so a wall that near isn't seen.
 
 `spot --drop <units>` (0 to 50) judges where a fall from the place ends, for a point given in the air. Link lands on the highest floor under the point that is at most the drop below it (or up to a kerb's 0.35 above it), and rules 1 to 7 are run there. `places[].at` is the landing and `dropped` the units fallen. When the ground at the landing is refused, the refusal names why and `dropped_to`. It is also refused with "something is in the way of the drop" when ceiling or wall collision crosses the column from the point down to the landing, counted over Link's height plus the fall. With `--drop` above 0, `passed` also lists the drop rule (`drop: ...`), and the tests check it on every place printed. With no floor within the drop, the point is judged as it was given, so the answer is the same as without `--drop`, and `--drop 0` changes nothing but adding `drop` and `dropped: 0`. The fall is a straight line: the game's own fall, its damage and its edge-sliding aren't modelled.
+
+`spot --file <points.json>` takes the place of the map and the three numbers: a JSON list of 1 to 500 objects `{"map": ..., "x": ..., "y": ..., "z": ...}` in a file of at most 1 MB (`map` is any text a map name goes by, `x`, `y` and `z` are numbers). Every other option of `spot` (`--for`, `--drop`, `--radius`, `--any-floor`, `--open` and the rest) applies to every point. The points are grouped by map, so a map's collision is read once however many points lie on it, and one answer is printed. A file that can't be read or parsed, an empty or over-long list, a point with no map or no number, and a map that is not one are refused with exit 2, naming the point by its place in the list (`point 2 of the file ...`). The one load per map is by construction (the points of a map share one `Land`); no test counts the loads.
 
 An enemy's body is its box's radius, at least 0.3, and as high as its box's top or its box's height, at least 1. `--radius` takes 0.3 to 50, `--height` 1 to 50, and the other lengths up to 50 (`--within` 200).
 

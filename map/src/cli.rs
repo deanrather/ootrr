@@ -318,6 +318,82 @@ mod tests {
         assert!(go(&format!("place {map} --drop 1")).err().is_some_and(|n| n.msg.contains("no option")));
     }
 
+    fn with_file(text: &str, more: &[&str]) -> Ask<Said> {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-points-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f: std::path::PathBuf = d.join("points.json");
+        std::fs::write(&f, text).unwrap();
+        let mut v: Vec<String> = vec!["spot".to_string(), "--file".to_string(), f.to_string_lossy().to_string()];
+        v.extend(more.iter().map(|w| w.to_string()));
+        answer(&Opts::parse(&v)?)
+    }
+
+    fn point(map: &str, p: V3) -> String {
+        format!("{{\"map\": \"{map}\", \"x\": {}, \"y\": {}, \"z\": {}}}", p[0], p[1], p[2])
+    }
+
+    #[test]
+    fn a_file_of_points_is_judged_point_by_point_in_one_answer() {
+        if game().is_none() {
+            return;
+        }
+        let (m1, m2): (&str, &str) = ("KokiriForest_Child", "KakarikoVillage_Child");
+        let at = |m: &str| xyz(&rows(&got(&format!("place {m} --seed 1 --count 1")), "places")[0], "at");
+        let (a, b): (V3, V3) = (at(m1), at(m2));
+        let up: V3 = [a[0], a[1] + 2.0, a[2]];
+        let list: String = format!("[{}, {}, {}]", point(m1, a), point(m2, b), point(m1, up));
+        let said: Said = with_file(&list, &[]).unwrap_or_else(|n| panic!("{}", n.msg));
+        let j: &Json = &said.json;
+        let n = |k: &str| j.get("sums").and_then(|s| s.get(k)).and_then(Json::as_i64).unwrap();
+        assert!(said.found && (n("points"), n("fit"), n("refused")) == (3, 2, 1), "{j}");
+        let answers: &[Json] = rows(j, "answers");
+        let fits: Vec<bool> = answers.iter().map(|x| x.get("fits").and_then(Json::as_bool).unwrap()).collect();
+        let maps: Vec<&str> = answers.iter().map(|x| x.get("map").and_then(Json::as_str).unwrap()).collect();
+        assert_eq!((fits, maps), (vec![true, true, false], vec![m1, m2, m1]), "{j}");
+        assert_eq!(xyz(&answers[2], "at"), up);
+        assert!(j.get("map").is_none() && j.get("drop").is_none() && rows(j, "passed").len() == 7, "{j}");
+        for (x, (m, p)) in answers.iter().zip([(m1, a), (m2, b), (m1, up)]) {
+            let [px, py, pz]: V3 = p;
+            let one: Json = got(&format!("spot {m} {px} {py} {pz}"));
+            assert_eq!(x.get("places"), one.get("places"), "{m} {p:?}");
+            assert_eq!(x.get("refused"), one.get("refused"), "{m} {p:?}");
+        }
+        let fell: Said = with_file(&list, &["--drop", "3"]).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(fell.json.get("sums").and_then(|s| s.get("fit")).and_then(Json::as_i64) == Some(3), "{}", fell.json);
+        assert_eq!(fell.json.get("drop").and_then(Json::as_f64), Some(3.0));
+        assert_eq!(rows(&fell.json, "passed").iter().filter_map(Json::as_str).filter(|r| r.starts_with("drop:")).count(), 1);
+        let d: f64 = rows(&rows(&fell.json, "answers")[2], "places")[0].get("dropped").and_then(Json::as_f64).unwrap();
+        assert!((d - 2.0).abs() < 0.3, "{}", fell.json);
+        let none: Said = with_file(&format!("[{}]", point(m1, up)), &[]).unwrap_or_else(|n| panic!("{}", n.msg));
+        assert!(!none.found && none.json.get("sums").and_then(|s| s.get("fit")).and_then(Json::as_i64) == Some(0), "{}", none.json);
+    }
+
+    #[test]
+    fn a_file_of_points_that_is_wrong_is_refused_and_names_the_point() {
+        if game().is_none() {
+            return;
+        }
+        let ok: String = point("KokiriForest_Child", [0.0, 0.0, 0.0]);
+        for (text, why) in [
+            ("[]", "1 to 500"),
+            ("{}", "must be a list"),
+            ("[1", "not JSON"),
+            ("[{\"x\": 1}]", "point 1 of the file has no map"),
+            (&format!("[{ok}, {{\"map\": \"KokiriForest_Child\", \"x\": 1, \"y\": \"a\", \"z\": 3}}]"), "point 2 of the file has no number y"),
+            (&format!("[{ok}, {{\"map\": \"KokiriForest_Child\", \"x\": 1, \"y\": 2}}]"), "point 2 of the file has no number z"),
+            ("[{\"map\": \"Nowhere\", \"x\": 1, \"y\": 2, \"z\": 3}]", "point 1 of the file"),
+        ] {
+            let n: No = with_file(text, &[]).err().unwrap_or_else(|| panic!("{text}"));
+            assert!(n.msg.contains(why), "{text}: {}", n.msg);
+        }
+        let n: No = with_file(&format!("[{ok}]"), &["KokiriForest_Child", "0", "0", "0"]).err().unwrap();
+        assert!(n.msg.contains("usage: spot --file"), "{}", n.msg);
+        let missing: Vec<String> = ["spot", "--file", "no-such-folder/points.json"].iter().map(|w| w.to_string()).collect();
+        assert!(answer(&Opts::parse(&missing).unwrap()).err().is_some_and(|n| n.msg.contains("can't be read")));
+        assert!(go("place KokiriForest_Child --file x").err().is_some_and(|n| n.msg.contains("no option")));
+        assert!(go("spot").err().is_some_and(|n| n.msg.contains("usage: spot <map>")));
+    }
+
     #[test]
     fn places_round_a_thing_are_round_it() {
         if game().is_none() {

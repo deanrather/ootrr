@@ -8,7 +8,7 @@ pub struct Cmd {
 
 const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
-const SPOT: [&str; 7] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop"];
+const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
 pub const CMDS: [Cmd; 16] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
@@ -61,7 +61,8 @@ pub const CMDS: [Cmd; 16] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 28] = [
+const OPTS: [(&str, &str); 29] = [
+    ("--file", "<points.json>: judge every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),
     ("--drop", "<units>: judge where Link lands after falling at most this far from the place, and say how far he fell (0)"),
     ("--all", "every map, in one answer"),
     ("--cut", "<file.svg>: write the collision round the check, or round the place of cut, as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
@@ -131,6 +132,7 @@ pub fn one(c: &Cmd) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::opts::MOST;
 
     #[test]
     fn every_option_of_every_command_is_told() {
@@ -156,5 +158,13 @@ mod tests {
         let c: &Cmd = cmd("spot").unwrap();
         assert!(c.opts.contains(&"--drop") && one(c).contains("--drop <units>"));
         assert!(CMDS.iter().filter(|c| c.opts.contains(&"--drop")).count() == 1);
+    }
+
+    #[test]
+    fn the_help_of_spot_lists_file_and_no_other_command_takes_it() {
+        let c: &Cmd = cmd("spot").unwrap();
+        assert!(c.opts.contains(&"--file") && one(c).contains("--file <points.json>"));
+        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--file")).count() == 1);
+        assert!(one(c).contains(&MOST.to_string()));
     }
 }
