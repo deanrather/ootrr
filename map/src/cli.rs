@@ -13,7 +13,7 @@ use crate::mods;
 use crate::names::Names;
 use crate::opts::Opts;
 use crate::target::{self, Found, Target};
-use crate::{ask, show, spots};
+use crate::{ask, ray, show, spots};
 
 const CHOICES: usize = 40;
 
@@ -131,6 +131,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "audit" => audit::run(&mut s, o),
         "show" => show::run(&mut s, o),
         "cut" => show::round(&mut s, o),
+        "ray" => ray::ray(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

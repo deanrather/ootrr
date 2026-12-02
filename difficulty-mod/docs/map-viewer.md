@@ -59,6 +59,7 @@ The game is `--game <folder or package>`, or the folder `OOTRR_ROMFS` names. `oo
 | `judge <map> [target]` | The rules run on every actor's own place: how many fit, and why the others don't |
 | `audit <map>` or `audit --all` | One row per check and actor, and per `StartPos`: six facts about its place, whether it stands on a floor, and the other checks at its spot |
 | `show <check> [--map <map>] [--cut <file.svg>]` | One check: its audit rows, its link into the page, where Link could be warped to see it, and with `--cut` a drawing of the collision round it |
+| `ray <map> <x> <y> <z> --to <x,y,z>` or `--dir <x,y,z> [--length <units>]` | The first collision that stops Link on a line from a place, to a second place or along a direction (50 long by default, at most 200): how far, where, which way it faces, what it is and whose it is |
 | `cut <map> <x> <y> <z> --cut <file.svg>` | The drawing `show --cut` makes, round any place instead of a check |
 | `count <map>` | How many actors of each kind a map has |
 | `datacount` | What each filter marks over every map |
@@ -95,6 +96,7 @@ Lengths are in the game's units, `yaw` is in degrees (0 looks along +z, 90 along
 | a place of `near` and `tour` | also `from_target`, `sees_it` and `target: {hash, actor, checks, kinds, at, facing, yaw, rotate, file}`, and in a tour `stop` |
 | a place of `wall` | `{at, facing, yaw, rotate, above_floor, on, moves?, link: place}`, where `facing` is the wall's normal and `moves` is there, with `--moving`, when the wall under the point or under a point of its ring moves or is switched |
 | `floor` | `{command, map, at, reach, floors: [{y, above, side, slope, is, of}], why?, notes}` |
+| `ray` | `{command, map, walked: false, passed, not_checked, from, to, dir, length, hit, unread, why?, notes}`, where `hit` is `null` on a miss, else `{far, at, normal, side, slope, is, of, back, moves?}` |
 | `cut` | `{command, map, at, cut: {file, map, triangles_in_window, triangles_drawn, bytes, collision_read}, notes}` |
 | `judge` | `{command, map, body, sums: {actors, fit, reasons}, refused: [{target's fields, why, blocker?, wall}], notes}` |
 | `find` | `{command, text, checks: [{check, kinds, hashes, maps}], of}`. Without a check of that name also `maps`, `actors` and `notes` |
@@ -132,6 +134,16 @@ An enemy's body is its box's radius, at least 0.3, and as high as its box's top 
 When two or more actors of a name stand at one point, `near` takes the one that faces, and asks for a hash when they face different ways. `--near <name>` of `place` and `wall` takes their shared point without asking.
 
 A wall place is a point whose wall is within 15 degrees of upright and flat over the radius (every face met on the ring must stop Link and not be hidden, as the first does, and may move or be switched only with `--moving`; the point then says `moves: true`), 2 to 6 above the floor (`--low`, `--high`), with a place for Link 1.0 before it that passes rules 1 to 6, another actor's point included. No other floor is nearer below it, and Link's eye, 1.0 up, sees it from that place. `rotate` is `[acos(n.y), atan2(n.x, n.z), 0]` for the wall's normal `n`. It puts the placement's own +y on the normal, as the game's 32 wall Skulltulas on its maps are placed. That count was made by a script on an earlier version and not repeated. The turn about the normal, which way the head points, isn't settled.
+
+### Ray
+
+`ray <map> <x> <y> <z>` casts one line from the place and reports the first triangle of the map's collision that stops Link on it, in the same `Land` the other commands load. The end is `--to <x,y,z>` (no spaces), or a direction `--dir <x,y,z>` with `--length <units>` (0.1 to 200, 50 by default). Exactly one of `--to` and `--dir` is given, `--length` goes only with `--dir`, and a line longer than 200 is refused (exit 2). Every 250-unit tile the line passes through is read.
+
+`hit` holds `far` (the distance from the place), `at`, `normal` (the triangle's own), `side` (`floor` when the normal points up by more than 0.3, `ceiling` when it points down by more, else `wall`), `slope` in degrees, `is` (the words of `floor`: `stops Link`, `moves or is switched`, `invisible`, `void` and the rest), `of` (the owner's hash, null for the map's own terrain) and `back`, true when the line meets the triangle's back, which is what a line starting inside a closed body does. `moves` is there when it moves or is switched. A line that meets nothing exits 1 with `hit: null` and `why`. `unread` is true when the line, up to the hit or its end, crosses a tile that could not be read, and then a miss says so in `why` and a hit in `notes`. `--open` leaves out what moves or is switched, as in the other commands.
+
+`passed` lists two rules, `hit: the first triangle that stops Link on the line, and none nearer` and `hit: between the start and the end of the line`. `not_checked` lists what the line ignores: collision the game doesn't read as stopping Link (it passes through), water, the actor bodies the files lack (nothing is built from a pack), other actors' bodies, moving collision away from where the files put it, the width of an arrow or of Link's reach, what the game makes while it runs, and parts of the collision that weren't read.
+
+The tests cast lines on made-up collision (down onto a floor, up onto a ceiling, across a wall, a miss, a line that ends short, a start inside a body, collision that doesn't stop Link, a tile not read) and, on the game's maps, recheck every printed hit against both `passed` rules and compare a line straight down from each of 6 `place` answers on each of three maps (`KokiriForest_Child`, `KakarikoVillage_Child`, `ForestTemple`) with the floor under it, and cast five lines across and one `--to` line from each. A line on `FireTemple`, whose collision can't be read, is a miss with `unread`. A line through the Spirit Temple is cast with and without `--open`. Not tested: a line through 3 or more tiles of a big map, and a line against the game's own ray (an arrow or a hookshot) in the game.
 
 ### What isn't checked
 

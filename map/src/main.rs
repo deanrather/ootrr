@@ -29,6 +29,7 @@ mod opts;
 #[cfg(test)]
 mod oracle;
 mod page;
+mod ray;
 mod rules;
 mod search;
 mod seeds;

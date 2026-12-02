@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 16] = [
+pub const CMDS: [Cmd; 17] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -54,6 +54,7 @@ pub const CMDS: [Cmd; 16] = [
         opts: &["--map", "--cut"],
     },
     Cmd { name: "cut", words: (4, 4), shape: "<map> <x> <y> <z>", what: "a drawing of the collision round any place, from above and cut along +z. --cut names the file", opts: &["--cut", "--radius", "--height", "--slope", "--moving", "--any-floor"] },
+    Cmd { name: "ray", words: (4, 4), shape: "<map> <x> <y> <z>", what: "the first collision that stops Link on a line from a place, to a second place or along a direction", opts: &["--to", "--dir", "--length"] },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
     Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
@@ -61,7 +62,10 @@ pub const CMDS: [Cmd; 16] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 29] = [
+const OPTS: [(&str, &str); 32] = [
+    ("--to", "<x,y,z>: the line ends here (no spaces); the other end is the place given"),
+    ("--dir", "<x,y,z>: the line runs this way from the place; the length is --length"),
+    ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),
     ("--file", "<points.json>: judge every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),
     ("--drop", "<units>: judge where Link lands after falling at most this far from the place, and say how far he fell (0)"),
     ("--all", "every map, in one answer"),
@@ -151,6 +155,18 @@ mod tests {
         let c: &Cmd = cmd("cut").unwrap();
         assert!(c.opts.contains(&"--cut") && one(c).contains("--cut <file.svg>"));
         assert!(cmd("show").is_some_and(|s| s.opts.contains(&"--cut")));
+    }
+
+    #[test]
+    fn the_help_lists_ray_and_its_options_and_no_other_command_takes_them() {
+        assert!(all().contains("ray <map> <x> <y> <z>"));
+        let c: &Cmd = cmd("ray").unwrap();
+        for o in ["--to <x,y,z>", "--dir <x,y,z>", "--length <units>"] {
+            assert!(one(c).contains(o), "{o}");
+        }
+        for o in ["--to", "--dir", "--length"] {
+            assert_eq!(CMDS.iter().filter(|c| c.opts.contains(&o)).count(), 1, "{o}");
+        }
     }
 
     #[test]

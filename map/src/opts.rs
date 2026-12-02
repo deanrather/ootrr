@@ -7,6 +7,7 @@ use crate::rules::{Body, LEAST_TALL, LEAST_WIDE, LINK};
 
 pub const ENV: &str = "OOTRR_ROMFS";
 pub const MOST: usize = 500;
+pub const RAY: f64 = 200.0;
 const WIDEST: f64 = 200.0;
 const STEEPEST: f64 = 80.0;
 const FARTHEST: f64 = 50.0;
@@ -30,6 +31,9 @@ pub struct Opts {
     pub who: Option<String>,
     pub near: Option<String>,
     pub from: Option<V3>,
+    pub to: Option<V3>,
+    pub dir: Option<V3>,
+    pub length: Option<f64>,
     pub radius: Option<f64>,
     pub height: Option<f64>,
     pub slope: Option<f64>,
@@ -125,6 +129,9 @@ impl Opts {
             "--for" => self.who = Some(t.to_string()),
             "--near" => self.near = Some(t.to_string()),
             "--from" => self.from = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),
+            "--to" => self.to = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),
+            "--dir" => self.dir = Some(point(t).ok_or_else(|| format!("{x} takes x,y,z with no spaces, not {t}"))?),
+            "--length" => self.length = Some(between(x, t, 0.1, RAY)?),
             "--radius" => self.radius = Some(between(x, t, LEAST_WIDE, FARTHEST)?),
             "--height" => self.height = Some(between(x, t, LEAST_TALL, FARTHEST)?),
             "--slope" => self.slope = Some(most(x, t, STEEPEST)?),
