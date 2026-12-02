@@ -1,6 +1,6 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
-use crate::difficulty::{gate_rewire, gate_scan, horde, swap};
+use crate::difficulty::{gate_rewire, gate_scan, horde, swap, swap_refs};
 use crate::difficulty::swap_why::Why as W;
 use crate::error::Res;
 use crate::rng::Rng;
@@ -89,7 +89,7 @@ pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
     } else if swap::kept(&g.map, &f.kind) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
     } else {
-        None
+        swap_refs::name_why(&f.name)
     }
 }
 
@@ -224,7 +224,7 @@ mod tests {
     use super::*;
 
     fn foe(h: u64, kind: &str, counted: bool, options: &[&str]) -> Foe {
-        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect() }
+        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), name: String::new(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect() }
     }
 
     fn gate(id: &str, mech: &str, locking: bool, foes: Vec<Foe>) -> Gate {

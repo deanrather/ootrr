@@ -143,13 +143,24 @@ pub fn link_bound(to: &[&str]) -> Option<W> {
     }
 }
 
+pub fn name_why(n: &str) -> Option<W> {
+    if NAMES_FLOW.contains(&n) {
+        Some(W::NameFlow)
+    } else if NAMES_LOGIC.contains(&n) {
+        Some(W::NameRead)
+    } else {
+        None
+    }
+}
+
 pub fn extra_why(a: &Nd, why: &Map<u64, W>) -> Option<W> {
     let Nd::Map(m) = a else {
         return Some(W::NoHash);
     };
     let name: Option<&str> = a.get("Name").and_then(|n| n.as_str());
-    if name.is_some_and(|n| NAMES_FLOW.contains(&n)) {
-        return Some(W::NameFlow);
+    let named: Option<W> = name.and_then(name_why);
+    if named == Some(W::NameFlow) {
+        return named;
     }
     if !m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str()) || ALL_KEYS.contains(&e.0.as_str())) {
         return Some(W::ExtraKey);
@@ -158,10 +169,7 @@ pub fn extra_why(a: &Nd, why: &Map<u64, W>) -> Option<W> {
     if let Some(w) = hof(a).filter(|_| linked).and_then(|h| why.get(&h)) {
         return Some(*w);
     }
-    if name.is_some_and(|n| NAMES_LOGIC.contains(&n)) {
-        return Some(W::NameRead);
-    }
-    None
+    named
 }
 
 pub fn waited(gates: &[Gt]) -> Set<u64> {
@@ -445,6 +453,15 @@ mod tests {
         lines.sort();
         eprintln!("{flows} flows; {} placed enemies of a changeable kind bound by name:\n{}", held.len(), lines.iter().map(|s| s.as_str()).collect::<Vec<&str>>().join("\n"));
         assert!(held.len() >= 19);
+        let mut planned: usize = 0;
+        for g in crate::difficulty::gate_data::catalog().unwrap().iter() {
+            for f in g.foes.iter().filter(|f| gp::changeable(g, f)) {
+                planned += 1;
+                assert!(!held.contains_key(&f.hash), "the kill-room plan may change {}", held[&f.hash]);
+            }
+        }
+        eprintln!("{planned} catalog foes the kill-room plan may change, none of them held");
+        assert!(planned > 50);
         let (mut swaps, mut rooms): (usize, usize) = (0, 0);
         for i in 0..3 {
             let seed: String = format!("flow-names-{i}");

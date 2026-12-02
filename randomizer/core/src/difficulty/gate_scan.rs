@@ -12,6 +12,7 @@ use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_any::{self, Fit, Site};
 use crate::difficulty::swap_fit::{self, Spot, Table};
+use crate::difficulty::swap_refs;
 use crate::difficulty::swap_why;
 use crate::difficulty::tektites;
 use crate::error::{Error, Res};
@@ -259,7 +260,7 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> R
             };
             let options: Vec<String> = if boss { Vec::new() } else { p.options(a) };
             let all: Vec<String> = if boss { Vec::new() } else { p.options_as(a, true) };
-            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: names.get(id).cloned().unwrap_or_else(|| NO_NODE.to_string()), options, all });
+            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: names.get(id).cloned().unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all });
         }
         rows.sort_by_key(|f| f.hash);
         let typed: bool = rows.iter().any(|f| f.node.starts_with(TYPED));

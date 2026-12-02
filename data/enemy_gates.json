@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "note": "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh). all_kinds: the same under the All kinds choice, whose map rule also opens the maps in swap::SWAP_ONLY and whose timed rooms take only sword-beatable kinds; written only where it differs from options.",
+  "note": "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh). all_kinds: the same under the All kinds choice, whose map rule also opens the maps in swap::SWAP_ONLY and whose timed rooms take only sword-beatable kinds; written only where it differs from options. name: the placed name of an enemy that an event flow or a logic module reads by name (the lists in swap_refs); written only for those, and the kill-room plan never changes them.",
   "gates": [
     {
       "id": "BarinadeStage/BarinadeStage_1499",
@@ -1162,14 +1162,16 @@
           "kind": "Enemy_Stalfos_Weak",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "name": "Stalfos_A"
         },
         {
           "hash": "921691d2cb1ba63b",
           "kind": "Enemy_Stalfos_Weak",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "name": "Stalfos_B"
         }
       ]
     },
@@ -1213,7 +1215,8 @@
           "kind": "Enemy_Stalfos_Weak",
           "counted": false,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "name": "Stalfos_C"
         }
       ]
     },
@@ -1398,7 +1401,8 @@
           "kind": "Enemy_Wallmaster",
           "counted": false,
           "node": "ActorLogicWallmaster",
-          "options": []
+          "options": [],
+          "name": "ForestTemple_Room11"
         }
       ]
     },
@@ -2597,28 +2601,32 @@
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster08InsideGanonCastle17"
         },
         {
           "hash": "164b76c70f673f9b",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster07InsideGanonCastle17"
         },
         {
           "hash": "216a1a0c23fe2a45",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster01InsideGanonCastle17"
         },
         {
           "hash": "2a457ff51d695e73",
           "kind": "Enemy_Wallmaster",
           "counted": false,
           "node": "ActorLogicWallmaster",
-          "options": []
+          "options": [],
+          "name": "Wallmaster01InsideGanonCastle17"
         },
         {
           "hash": "5def27ea37279e39",
@@ -2627,42 +2635,48 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
-          ]
+          ],
+          "name": "Floormaster02InsideGanonCastle17"
         },
         {
           "hash": "7a31decf81854833",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster04InsideGanonCastle17"
         },
         {
           "hash": "7bbfd5f0fee1df36",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster09InsideGanonCastle17"
         },
         {
           "hash": "9360737c9b818fbd",
           "kind": "Enemy_Wallmaster",
           "counted": false,
           "node": "ActorLogicWallmaster",
-          "options": []
+          "options": [],
+          "name": "Wallmaster02InsideGanonCastle17"
         },
         {
           "hash": "98c0b68d138afa85",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster06InsideGanonCastle17"
         },
         {
           "hash": "d4983cde9534a161",
           "kind": "Enemy_Floormaster",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Floormaster03InsideGanonCastle17"
         },
         {
           "hash": "f12b951fe45ab14a",
@@ -2671,14 +2685,16 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
-          ]
+          ],
+          "name": "Floormaster05InsideGanonCastle17"
         },
         {
           "hash": "fb671b27190cbe84",
           "kind": "Enemy_Wallmaster",
           "counted": false,
           "node": "ActorLogicWallmaster",
-          "options": []
+          "options": [],
+          "name": "Wallmaster03InsideGanonCastle17"
         }
       ]
     },
@@ -3507,7 +3523,8 @@
           "kind": "Enemy_Moblin_Club",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "name": "Default"
         }
       ]
     },
@@ -4211,7 +4228,8 @@
           "kind": "Enemy_Wallmaster",
           "counted": false,
           "node": "none",
-          "options": []
+          "options": [],
+          "name": "WallmasterSpritTemple19"
         }
       ]
     },
@@ -4555,28 +4573,32 @@
           "kind": "Enemy_Spike",
           "counted": false,
           "node": "ActorLogicEnemySpike",
-          "options": []
+          "options": [],
+          "name": "Room02_Spike03"
         },
         {
           "hash": "5eee4fec87940cc0",
           "kind": "Enemy_Spike",
           "counted": false,
           "node": "ActorLogicEnemySpike",
-          "options": []
+          "options": [],
+          "name": "Room02_Spike01"
         },
         {
           "hash": "ae096987198c2824",
           "kind": "Enemy_Spike",
           "counted": false,
           "node": "ActorLogicEnemySpike",
-          "options": []
+          "options": [],
+          "name": "Room02_Spike02"
         },
         {
           "hash": "c49f1804fd042fa4",
           "kind": "Enemy_ShellBlade",
           "counted": false,
           "node": "ActorLogicEnemyShellBlade",
-          "options": []
+          "options": [],
+          "name": "Room02_ShellBlade01"
         }
       ]
     },
@@ -4608,7 +4630,8 @@
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "Room06TektiteBlue02"
         },
         {
           "hash": "87376287b68eff0b",
@@ -4629,7 +4652,8 @@
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "Room06TektiteBlue01"
         },
         {
           "hash": "f7e48e7ca54be316",
@@ -4638,7 +4662,8 @@
           "node": "ActorLogicEnemyTektite",
           "options": [
             "Enemy_Bubble_Green"
-          ]
+          ],
+          "name": "Room06TektiteBlue00"
         }
       ]
     },
@@ -4659,21 +4684,24 @@
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue01"
         },
         {
           "hash": "addb2f749646fa73",
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue01"
         },
         {
           "hash": "bb20b521e933092a",
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue01"
         }
       ]
     },
@@ -4746,21 +4774,24 @@
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue01"
         },
         {
           "hash": "ad38cd0218194092",
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue02"
         },
         {
           "hash": "e793836a093ced12",
           "kind": "Enemy_Tektite_Blue",
           "counted": false,
           "node": "ActorLogicEnemyTektite",
-          "options": []
+          "options": [],
+          "name": "OverRideHomePosTektiteBlue01"
         }
       ]
     },
