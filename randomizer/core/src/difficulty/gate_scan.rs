@@ -349,6 +349,40 @@ mod tests {
     }
 
     #[test]
+    fn every_ai_group_naming_an_enemy_outside_the_gate_catalog_is_pinned_with_its_other_members() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let gated: Set<u64> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
+        let mut got: BTreeMap<String, String> = BTreeMap::new();
+        let mut freed: usize = 0;
+        for (map, groups) in &m.groups {
+            let acts: &[Node] = m.acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
+            let by: Map<u64, &Node> = acts.iter().filter_map(|a| hash_of(a).map(|h| (h, a))).collect();
+            for (i, g) in groups.iter().enumerate() {
+                let rs: Vec<(String, &Node)> = refs(g, &by);
+                let foes: Vec<&Node> = rs.iter().map(|r| r.1).filter(|a| foe(gyaml(a))).collect();
+                if foes.is_empty() || foes.iter().any(|a| hash_of(a).is_some_and(|h| gated.contains(&h))) {
+                    continue;
+                }
+                let mut kinds: Vec<String> = foes.iter().map(|a| gyaml(a).to_string()).collect();
+                kinds.sort();
+                let mut others: Vec<String> = rs.iter().map(|r| r.1).filter(|a| !foe(gyaml(a))).map(|a| trimmed(gyaml(a))).collect();
+                others.sort();
+                others.dedup();
+                freed += foes.iter().filter(|a| swap_fit::source(gyaml(a)).is_ok()).count();
+                let logic: String = short(g.get("Logic").and_then(|l| l.as_str()).unwrap_or(""));
+                got.insert(format!("{map}|{i:02}|{logic}"), format!("{} / {}", kinds.join(" "), others.join(" ")));
+            }
+        }
+        println!("{} AI groups name an enemy outside the gate catalog; {freed} of their enemies are of a kind All can change", got.len());
+        assert!(!got.is_empty());
+        crate::slice::pins::verify("enemy_groups_outside_catalog", &got);
+    }
+
+    #[test]
     fn a_walking_stand_in_stands_on_the_floor_in_the_games_own_placements() {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             return;

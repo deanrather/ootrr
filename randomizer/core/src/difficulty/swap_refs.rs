@@ -31,6 +31,26 @@ pub const NAMES_FLOW: &[&str] = &[
     "Bubble_Green_ForestTemple_1",
     "Bubble_Green_ForestTemple_2",
     "BlueBubble_00",
+    "Room06TektiteBlue00",
+    "Room06TektiteBlue01",
+    "Room06TektiteBlue02",
+    "Room02_ShellBlade01",
+    "Stalfos_A",
+    "Stalfos_B",
+    "Stalfos_C",
+    "Floormaster01InsideGanonCastle17",
+    "Floormaster02InsideGanonCastle17",
+    "Floormaster03InsideGanonCastle17",
+    "Floormaster04InsideGanonCastle17",
+    "Floormaster05InsideGanonCastle17",
+    "Floormaster06InsideGanonCastle17",
+    "Floormaster07InsideGanonCastle17",
+    "Floormaster08InsideGanonCastle17",
+    "Floormaster09InsideGanonCastle17",
+    "Wallmaster01InsideGanonCastle17",
+    "Wallmaster02InsideGanonCastle17",
+    "Wallmaster03InsideGanonCastle17",
+    "WallmasterSpritTemple19",
 ];
 pub const NAMES_LOGIC: &[&str] = &[
     "OverRideHomePosTektiteBlue01",
@@ -127,6 +147,10 @@ pub fn extra_why(a: &Nd, why: &Map<u64, W>) -> Option<W> {
     let Nd::Map(m) = a else {
         return Some(W::NoHash);
     };
+    let name: Option<&str> = a.get("Name").and_then(|n| n.as_str());
+    if name.is_some_and(|n| NAMES_FLOW.contains(&n)) {
+        return Some(W::NameFlow);
+    }
     if !m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str()) || ALL_KEYS.contains(&e.0.as_str())) {
         return Some(W::ExtraKey);
     }
@@ -134,8 +158,7 @@ pub fn extra_why(a: &Nd, why: &Map<u64, W>) -> Option<W> {
     if let Some(w) = hof(a).filter(|_| linked).and_then(|h| why.get(&h)) {
         return Some(*w);
     }
-    let name: Option<&str> = a.get("Name").and_then(|n| n.as_str());
-    if name.is_some_and(|n| NAMES_FLOW.contains(&n) || NAMES_LOGIC.contains(&n)) {
+    if name.is_some_and(|n| NAMES_LOGIC.contains(&n)) {
         return Some(W::NameRead);
     }
     None
@@ -330,7 +353,7 @@ mod tests {
         r.add(&root);
         let (_, why): (Map<u64, u32>, Map<u64, W>) = held(&seen, &r, &Set::new());
         let got: Vec<Option<W>> = acts[..11].iter().map(|a| extra_why(a, &why)).collect();
-        let want: Vec<Option<W>> = vec![None, Some(W::LinkEnemy), None, Some(W::LinkEvent), Some(W::LinkObject), Some(W::Rails), None, None, Some(W::NameRead), Some(W::NameRead), Some(W::ExtraKey)];
+        let want: Vec<Option<W>> = vec![None, Some(W::LinkEnemy), None, Some(W::LinkEvent), Some(W::LinkObject), Some(W::Rails), None, None, Some(W::NameRead), Some(W::NameFlow), Some(W::ExtraKey)];
         assert_eq!(got, want);
         assert_eq!(link_bound(&[ANCHOR, ANCHOR]), None);
         assert_eq!(link_bound(&[""]), Some(W::LinkObject));
@@ -374,6 +397,70 @@ mod tests {
         assert!(odd.is_empty(), "enemy names a logic module holds but no list names: {odd:?}");
         assert!(NAMES_LOGIC.iter().chain(NAMES_ELSEWHERE.iter()).all(|n| found.contains(*n)), "{found:?}");
         eprintln!("{} enemy names, {} held by a logic module", names.len(), found.len());
+    }
+
+    #[test]
+    fn no_all_swap_or_kill_room_change_touches_an_enemy_an_event_flow_binds_by_name() {
+        use crate::bfevfl::Bf;
+        use crate::difficulty::{gate_plan as gp, swap as sp, swap_fit as sf};
+        use crate::romfs::Romfs as Rf;
+        use std::collections::BTreeSet as BS;
+        use std::path::PathBuf as PB;
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(PB::from).filter(|p| p.is_dir()) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Rf = Rf::open(&root).unwrap();
+        let mut bound: Map<(String, String), BS<String>> = Map::new();
+        let mut flows: usize = 0;
+        for f in rf.list("Event/EventFlow").unwrap().into_iter().filter(|f| f.ends_with(".bfevfl.zs")) {
+            let b: Bf = Bf::parse(&rf.read_zs(&f).unwrap()).unwrap();
+            flows += 1;
+            for a in b.flows.iter().flat_map(|x| x.actors.iter()).filter(|a| a.name.starts_with(ENEMY) && !a.sub.is_empty()) {
+                bound.entry((a.name.clone(), a.sub.clone())).or_default().insert(f.rsplit('/').next().unwrap_or(&f).to_string());
+            }
+        }
+        assert!(flows > 500, "{flows} flows");
+        let none = |_p: &str| -> Option<Vec<u8>> { None };
+        let sc: sp::Scan = sp::scan(&mut rf, &none, sp::Mode::All).unwrap();
+        let mut held: Map<u64, String> = Map::new();
+        let mut missing: BS<String> = BS::new();
+        for (map, acts) in &sc.vans {
+            for a in acts.iter().filter(|a| sf::source(gy(a)).is_ok()) {
+                let (Some(h), Some(n)) = (hof(a), a.get("Name").and_then(|n| n.as_str())) else {
+                    continue;
+                };
+                let Some(by) = bound.get(&(gy(a).to_string(), n.to_string())) else {
+                    continue;
+                };
+                held.insert(h, format!("{map} {h:016x} {} {n}: {}", gy(a), by.iter().cloned().collect::<Vec<String>>().join(", ")));
+                let w: Option<W> = extra_why(a, &Map::new());
+                if w != Some(W::NameFlow) && w != Some(W::NameRead) {
+                    missing.insert(format!("{n} ({map} {}, now {w:?})", gy(a)));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "enemies an event flow binds by name that NAMES_FLOW leaves out: {missing:?}");
+        let mut lines: Vec<&String> = held.values().collect();
+        lines.sort();
+        eprintln!("{flows} flows; {} placed enemies of a changeable kind bound by name:\n{}", held.len(), lines.iter().map(|s| s.as_str()).collect::<Vec<&str>>().join("\n"));
+        assert!(held.len() >= 19);
+        let (mut swaps, mut rooms): (usize, usize) = (0, 0);
+        for i in 0..3 {
+            let seed: String = format!("flow-names-{i}");
+            for c in gp::plan_for(&seed, sp::Mode::All).unwrap() {
+                rooms += 1;
+                assert!(!held.contains_key(&c.hash), "seed {seed}: kill room changes {}", held[&c.hash]);
+            }
+            for (_, ws) in sp::made_as(&mut rf, &none, &seed, sp::ALL_SHARE, sp::Mode::All).unwrap() {
+                for w in ws {
+                    swaps += 1;
+                    assert!(!held.contains_key(&w.hash), "seed {seed}: {} became {}", held[&w.hash], w.to);
+                }
+            }
+        }
+        eprintln!("over 3 All seeds: {swaps} swaps and {rooms} kill-room changes, none of them bound by name");
+        assert!(swaps > 300);
     }
 
     fn keys(a: &Nd, f: &dyn Fn(&str) -> bool) -> Vec<(String, Nd)> {
