@@ -681,6 +681,7 @@ mod tests {
         let maps: Vec<&str> = seen.keys().map(|m| m.as_str()).collect();
         assert_eq!(maps, vec!["ForestTemple", "ShadowTemple"]);
         assert_eq!(seen["ForestTemple"], vec![24]);
+        assert!(!seen["ShadowTemple"].is_empty() && seen["ShadowTemple"].iter().all(|r| *r == 11), "{:?}", seen["ShadowTemple"]);
         let hung: usize = by["ForestTemple"].iter().filter(|a| gyaml(a) == HANGING && crate::difficulty::extras::room(a) == Some(24)).count();
         assert_eq!(hung, 3);
         assert!(by["ShadowTemple"].iter().all(|a| gyaml(a) != HANGING || !seen["ShadowTemple"].contains(&crate::difficulty::extras::room(a).unwrap_or(-1))));

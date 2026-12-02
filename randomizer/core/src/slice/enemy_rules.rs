@@ -232,6 +232,47 @@ mod tests {
     }
 
     #[test]
+    fn fifty_seeds_in_all_kinds_keep_every_ruled_room_beatable_and_put_its_terms_on_every_spot_it_guards() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let (mut rooms, mut plain_won, mut loose): (usize, usize, usize) = (0, 0, 0);
+        let mut by_mech: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for i in 0..50 {
+            let seed: String = format!("allterms{i}");
+            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let changes: Vec<Change> = patch_for(&mut s, &seed, crate::difficulty::swap::Mode::All).unwrap();
+            let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
+            let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
+                regions.iter().filter(|r| from.is_none_or(|x| r.get("region_name").and_then(|v| v.as_str()) == Some(x))).filter_map(|r| part.iter().find_map(|p| r.get(p).and_then(|m| m.get(name)))).next().and_then(|v| v.as_str()).unwrap_or("").to_string()
+            };
+            for t in gate_plan::terms_of(&rules, &changes) {
+                rooms += 1;
+                let g: &crate::difficulty::gate_data::Gate = gates.iter().find(|g| g.id == t.gate).unwrap();
+                *by_mech.entry(g.mech.clone()).or_insert(0) += 1;
+                for l in &t.locations {
+                    assert!(rule(SPOTS, None, l).contains(&format!("({})", t.term)), "{} {l}", t.gate);
+                }
+                for (a, b) in &t.exits {
+                    assert!(rule(&[EXITS], Some(a), b).contains(&format!("({})", t.term)), "{} {a} -> {b}", t.gate);
+                }
+                let waited: Vec<u64> = g.foes.iter().filter(|f| gate_plan::waits_on(g, f)).map(|f| f.hash).collect();
+                assert!(changes.iter().filter(|c| c.gate == t.gate).all(|c| waited.contains(&c.hash)), "{}: a change outside the foes the door waits on", t.gate);
+                loose += changes.iter().filter(|c| c.gate == t.gate && !gate_kills::of(&c.from).zip(gate_kills::of(&c.to)).is_some_and(|(o, n)| gate_kills::covers(o, n))).count();
+            }
+            let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
+            let plain: crate::world::World = crate::slice::logic::world_with(&d, &[]).unwrap();
+            let won = |w: &crate::world::World| -> bool { crate::search::explore(w, &crate::slice::fill::vanilla_place(w, &d).unwrap(), &[]).won() };
+            if won(&plain) {
+                plain_won += 1;
+                assert!(won(&w), "{seed}: beatable in the plain world but not under the All kinds kill rules");
+            }
+        }
+        println!("50 seeds in All kinds: {rooms} changed rooms by mech {by_mech:?}, {loose} changes the cover would refuse, {plain_won} seeds checked for beatability");
+        assert!(rooms > 50 && plain_won > 0);
+    }
+
+    #[test]
     fn a_rebuilt_seed_carries_the_kill_rules_only_with_the_logic_option() {
         use crate::slice::generate::{generate_data, GenOpts, Generated};
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();

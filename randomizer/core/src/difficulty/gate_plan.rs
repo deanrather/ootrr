@@ -59,7 +59,7 @@ pub fn room_in<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>
         return Err(W::GateNode);
     }
     match rules.iter().find(|r| r.id == g.id) {
-        Some(r) if r.swap && g.mech == COUNTER => Ok(Room { gate: g, rule: Some(r) }),
+        Some(r) if r.swap && (g.mech == COUNTER || all) => Ok(Room { gate: g, rule: Some(r) }),
         Some(_) => Err(W::RuleBars),
         None => Ok(Room { gate: g, rule: None }),
     }
@@ -419,6 +419,94 @@ mod tests {
                 assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && gate_kills::covers(o, n), "{c:?}");
             }
         }
+    }
+
+    fn typed_foe(h: u64, kind: &str, safe: bool, options: &[&str]) -> Foe {
+        Foe { node: format!("{}Wolfos", gate_scan::TYPED), safe, ..foe(h, kind, false, options) }
+    }
+
+    fn mech_gate(mech: &str, safe: bool, pool: &[&str]) -> Gate {
+        let foes: Vec<Foe> = (0..12).map(|i| if mech == SIMPLE { foe(900 + i, "Enemy_ReDead", false, pool) } else { typed_foe(900 + i, "Enemy_ReDead", safe, pool) }).collect();
+        gate("g", mech, false, foes)
+    }
+
+    fn items_free_pool() -> Vec<&'static str> {
+        gate_kills::pool().into_iter().filter(|k| gate_kills::of(k).is_some_and(|x| !gate_kills::needs_items(x))).collect()
+    }
+
+    #[test]
+    fn a_ruled_typed_counter_typed_or_simple_room_takes_a_kind_that_does_not_cover_the_old_one_in_all_kinds_and_never_in_the_old_modes() {
+        let pool: Vec<&str> = items_free_pool();
+        let old: &Kill = gate_kills::of("Enemy_ReDead").unwrap();
+        assert!(pool.iter().any(|k| !gate_kills::covers(old, gate_kills::of(k).unwrap())), "the pool has a kind the cover refuses");
+        for mech in [TYPED_MECH, BOTH, SIMPLE] {
+            let g: Gate = mech_gate(mech, true, &pool);
+            let (ruled, bare): (Vec<Rule>, Vec<Rule>) = (vec![rule("g", true, &[])], Vec::new());
+            let (mut loose, mut tight, mut kept): (usize, usize, usize) = (0, 0, 0);
+            for s in 0..20 {
+                let seed: String = format!("ruled{s}");
+                for c in plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, true) {
+                    loose += usize::from(!gate_kills::covers(old, gate_kills::of(&c.to).unwrap()));
+                    assert!(c.from == "Enemy_ReDead", "{mech}: {c:?}");
+                }
+                for c in plan_in(std::slice::from_ref(&g), &bare, &seed, 100, true) {
+                    tight += usize::from(!gate_kills::covers(old, gate_kills::of(&c.to).unwrap()));
+                }
+                kept += plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, false).len();
+                assert_eq!(plan_in(std::slice::from_ref(&g), &ruled, &seed, SHARE, false), plan_of(std::slice::from_ref(&g), &ruled, &seed, SHARE), "{mech}");
+            }
+            assert!(loose > 0, "{mech}: a ruled room never took a non-covering kind");
+            assert_eq!(tight, 0, "{mech}: a room without a row took a non-covering kind");
+            assert_eq!(kept, 0, "{mech}: the old modes changed a room that has a row");
+            assert_eq!(room_in(&g, &ruled, false).err(), Some(if mech == SIMPLE { W::RuleBars } else { W::GateMech }), "{mech}");
+            assert!(room_in(&g, &ruled, true).is_ok_and(|r| r.rule.is_some()), "{mech}");
+            assert_eq!(room_in(&g, &[rule("g", false, &[])], true).err(), Some(W::RuleBars), "{mech}: a row that says no keeps the room");
+            assert!(room_in(&g, &bare, true).unwrap().rule.is_none(), "{mech}");
+        }
+    }
+
+    #[test]
+    fn a_ruled_typed_room_with_an_unsafe_node_stays_kept_and_the_door_waits_on_nodes_not_on_the_counter() {
+        let pool: Vec<&str> = items_free_pool();
+        for mech in [TYPED_MECH, BOTH] {
+            let g: Gate = mech_gate(mech, false, &pool);
+            assert_eq!(room_in(&g, &[rule("g", true, &[])], true).err(), Some(W::GateNode), "{mech}");
+            assert!((0..10).all(|s| plan_in(std::slice::from_ref(&g), &[rule("g", true, &[])], &format!("u{s}"), 100, true).is_empty()));
+        }
+        let mut g: Gate = mech_gate(BOTH, true, &pool);
+        g.foes[0].counted = true;
+        g.foes[1].node = gate_scan::NO_NODE.to_string();
+        let r: Vec<Rule> = vec![rule("g", true, &[])];
+        assert!(waits_on(&g, &g.foes[0]) && !waits_on(&g, &g.foes[1]), "a ruled room waits on the foes with a node, counted or not");
+        assert!(changeable_in(&g, &g.foes[0], true) && !changeable_in(&g, &g.foes[1], true));
+        let plan: Vec<Change> = plan_in(std::slice::from_ref(&g), &r, "w", 100, true);
+        assert!(!plan.is_empty() && plan.iter().all(|c| c.hash != g.foes[1].hash), "{plan:?}");
+    }
+
+    #[test]
+    fn the_logic_term_of_a_ruled_typed_room_names_the_kill_ways_of_the_new_kinds_and_lands_on_its_spots() {
+        let pool: Vec<&str> = items_free_pool();
+        let g: Gate = mech_gate(TYPED_MECH, true, &pool);
+        let r: Vec<Rule> = vec![rule("g", true, &[("In", "Room")])];
+        let helpers: String = gate_kills::helpers();
+        let mut seen: usize = 0;
+        for s in 0..20 {
+            let ch: Vec<Change> = plan_in(std::slice::from_ref(&g), &r, &format!("t{s}"), 100, true);
+            let t: Vec<Term> = terms_of(&r, &ch);
+            assert_eq!(t.len(), 1);
+            let kinds: Vec<&str> = ch.iter().map(|c| c.to.as_str()).collect();
+            assert_eq!(Some(t[0].term.clone()), gate_kills::term(&kinds));
+            for k in &kinds {
+                let h: &str = gate_kills::of(k).unwrap().helper;
+                assert!(t[0].term.contains(h) && helpers.contains(&format!("\"{h}\"")), "{h}");
+            }
+            let mut files: Vec<crate::logic_json::Json> = vec![crate::logic_json::parse(r#"[{"region_name": "A", "locations": {"A Chest": "True"}, "exits": {"B": "True"}}, {"region_name": "In", "exits": {"Room": "True"}}]"#).unwrap()];
+            assert_eq!(crate::slice::enemy_rules::apply(&mut files, &t).unwrap(), 3);
+            let text: String = format!("{files:?}");
+            assert_eq!(text.matches(&format!("({})", t[0].term)).count(), 3);
+            seen += 1;
+        }
+        assert_eq!(seen, 20);
     }
 
     #[test]

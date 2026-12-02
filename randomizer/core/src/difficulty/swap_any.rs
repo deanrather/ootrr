@@ -545,9 +545,9 @@ mod tests {
         let water: Node = foe("Enemy_Octorok", 1, [0.0, 0.5, 0.0], None, Vec::new());
         let sand: Node = foe("Enemy_Leever_Fixed", 2, [0.0, 0.0, 0.0], None, Vec::new());
         let ground: Node = foe("Enemy_TorchSlug", 3, [0.0, 0.0, 0.0], None, Vec::new());
-        for (a, from) in [(&water, octo), (&sand, leever), (&ground, slug)] {
+        for (a, from, y) in [(&water, octo, 0.5_f32), (&sand, leever, 0.0), (&ground, slug, 0.0)] {
             let f: Fit = all.fit(a, from, bubble, false, &[]).unwrap();
-            assert!(f.y.is_some() && !f.big, "{}", from.gyaml);
+            assert!(f.y.is_some_and(|v| v >= y) && !f.big, "{}: {:?}", from.gyaml, f.y);
             assert_eq!(all.fit(a, from, wolfos, false, &[]), None, "{}", from.gyaml);
             assert_eq!(old.fit(a, from, bubble, false, &[]), None, "{}", from.gyaml);
             assert_eq!(old.fit(a, from, wolfos, false, &[]), None, "{}", from.gyaml);
