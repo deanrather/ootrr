@@ -126,6 +126,23 @@ impl Site<'_> {
         }
     }
 
+    pub fn below(&self, a: &Node, p: [f32; 3], to: &Kind) -> Option<f32> {
+        let g: &Ground = self.ground?;
+        if !self.under(a) {
+            return None;
+        }
+        let (y, face): (f32, u32) = g.floor_near(p[0], p[1], p[2], 0.0, CEILING_REACH)?;
+        self.stands([p[0], y, p[2]], face, to).then_some(y)
+    }
+
+    pub fn hover(&self, p: [f32; 3], from: &Kind, to: &Kind, dungeon: bool) -> f32 {
+        let y: f32 = p[1] - lift_of(from, dungeon) + lift_of(to, dungeon);
+        match self.ground.and_then(|g| g.floor_near(p[0], p[1], p[2], 0.0, CEILING_REACH)) {
+            Some((f, _)) => y.max(f + lift_of(to, dungeon)),
+            None => y,
+        }
+    }
+
     pub fn shut(&self, a: &Node, g: &Guard) -> bool {
         self.shut_why(a, g).is_some()
     }
@@ -170,7 +187,8 @@ impl Site<'_> {
         if from.class == to.class {
             return Some(Fit { y: self.wall_floor(a, p, from, to, dungeon), big: grow });
         }
-        if self.calm(p) {
+        let aloft: bool = self.fit.is_some() && from.class == Class::Ceiling && to.class == Class::Fly;
+        if self.calm(p) && !aloft {
             return None;
         }
         let here: Option<(f32, u32)> = self.floor(p, from, dungeon);
@@ -183,7 +201,9 @@ impl Site<'_> {
                 None if b >= a && !grow => Some(Fit { y: None, big: false }),
                 None => None,
             },
+            (None, _, Class::Fly) if self.fit.is_some() && from.class == Class::Ceiling => Some(Fit { y: Some(self.hover(p, from, to, dungeon)), big: false }),
             (None, Some(_), _) if from.class == Class::Fly && !horde::percher(from.gyaml) && !self.lava => ground.map(|y| Fit { y: Some(y), big: grow }),
+            (None, Some(_), _) if self.fit.is_some() && from.class == Class::Ceiling && !self.lava => self.below(a, p, to).map(|y| Fit { y: Some(y), big: grow }),
             _ => None,
         }
     }
@@ -462,6 +482,53 @@ mod tests {
         shut.locked.insert(3);
         assert!(!shut.under(&low));
         assert!(!Site::default().under(&low));
+    }
+
+    #[test]
+    fn in_all_kinds_a_hanging_spot_takes_a_flier_at_its_height_and_a_walker_on_the_floor_within_reach() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let skull: &Kind = horde::kind(sk::HANGING).unwrap();
+        let truth: &Kind = sf::source("Enemy_Skulltula_Truth").unwrap();
+        let bubble: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let poe: &Kind = horde::kind("Enemy_Poe").unwrap();
+        let slug: &Kind = horde::kind("Enemy_TorchSlug").unwrap();
+        let wolfos: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        let keese: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let low: Node = foe(sk::HANGING, 2, [0.0, 6.0, 0.0], Some(3), Vec::new());
+        let high: Node = foe(sk::HANGING, 3, [0.0, CEILING_REACH + 1.0, 0.0], Some(3), Vec::new());
+        let old: Site = Site { ground: Some(&g), ..Site::default() };
+        let all: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        for k in [bubble, wolfos] {
+            assert_eq!(old.fit(&low, skull, k, false, &[]), None);
+            assert_eq!(old.fit(&low, truth, k, false, &[]), None);
+        }
+        assert_eq!(all.fit(&low, skull, bubble, false, &[]), Some(Fit { y: Some(6.0 - 4.5 + 1.5), big: false }));
+        assert_eq!(all.fit(&low, skull, poe, false, &[]), Some(Fit { y: Some(1.5), big: false }));
+        assert_eq!(all.fit(&low, truth, slug, false, &[]), Some(Fit { y: Some(0.0), big: false }));
+        assert_eq!(all.fit(&low, skull, wolfos, false, &[]), Some(Fit { y: Some(0.0), big: true }));
+        assert_eq!(all.fit(&high, skull, wolfos, false, &[]), None);
+        assert!(all.fit(&high, skull, bubble, false, &[]).is_some());
+        let mut shut: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        shut.locked.insert(3);
+        assert_eq!(shut.fit(&low, skull, wolfos, false, &[]), None);
+        let mut lava: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        lava.lava = true;
+        assert_eq!(lava.fit(&low, skull, wolfos, false, &[]), None);
+        let mut calm: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        calm.arrivals.push([5.0, 0.0, 5.0]);
+        assert!(calm.fit(&low, skull, bubble, false, &[]).is_some());
+        assert_eq!(calm.fit(&low, skull, slug, false, &[]), None);
+        assert_eq!(calm.fit(&low, skull, wolfos, false, &[]), None);
+        let near: Site = Site { ground: Some(&g), arrivals: calm.arrivals.clone(), ..Site::default() };
+        assert_eq!(near.fit(&low, skull, bubble, false, &[]), None);
+        let sp: sf::Spot = sf::Spot { map: "BottomOfTheWell".to_string(), hash: 2, kind: sk::HANGING.to_string(), medium: "hanging".to_string(), clear: Some(3.0), width: None, ceiling: Some(9.0), roof: Some(2.0), nearest: None, measured: true };
+        let mut tb: sf::Table = sf::table().unwrap();
+        tb.spots.insert(("BottomOfTheWell".to_string(), 2), sp);
+        let s: Site = Site { ground: Some(&g), fit: Some(&tb), ..Site::default() };
+        let gd: Guard = Guard { dungeon: true, ..Guard::default() };
+        assert_eq!(option_why("BottomOfTheWell", &low, skull, keese.gyaml, &gd, &s, &[], true).err(), Some(W::Percher));
+        assert!(option_why("BottomOfTheWell", &low, skull, bubble.gyaml, &gd, &s, &[], true).is_ok());
     }
 
     #[test]
