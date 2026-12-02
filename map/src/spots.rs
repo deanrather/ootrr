@@ -201,7 +201,7 @@ fn within<'a>(land: &'a Land, things: &'a [Target], p: &'a Play) -> Scene<'a> {
 }
 
 fn land(s: &mut Shelf, o: &Opts, map: &str) -> Ask<Land> {
-    let mut l: Land = Land::of(&mut s.lib, map)?;
+    let mut l: Land = crate::audit::land_for(&mut s.lib, &s.names, map)?;
     l.solid.open = o.open;
     Ok(l)
 }
@@ -235,8 +235,8 @@ pub fn stand_in(land: &Land, o: &Opts, all: &[Target], t: &Target) -> Result<Sta
     stand(&within(land, all, &play), &o.link(), t, o, None)
 }
 
-pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Target) -> Ask<(Result<Stand, String>, Land)> {
-    let mut land: Land = Land::of(lib, map)?;
+pub fn stand_of(lib: &mut Library, names: &crate::names::Names, o: &Opts, map: &str, all: &[Target], t: &Target) -> Ask<(Result<Stand, String>, Land)> {
+    let mut land: Land = crate::audit::land_for(lib, names, map)?;
     land.solid.open = o.open;
     land.check_points(all);
     land.near(lib, t.at[0], t.at[2]);
@@ -246,6 +246,7 @@ pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Targ
         && !o.open
     {
         let mut free: Land = Land::of(lib, map)?;
+        free.guess = land.guess;
         free.solid.open = true;
         free.keep = true;
         free.check_points(all);
@@ -265,7 +266,7 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     };
     let all: Vec<Target> = s.things(&map)?;
     let t: &Target = &all[s.one(&all, &map, &name)?];
-    let (got, land): (Result<Stand, String>, Land) = stand_of(&mut s.lib, o, &map, &all, t)?;
+    let (got, land): (Result<Stand, String>, Land) = stand_of(&mut s.lib, &s.names, o, &map, &all, t)?;
     let found: bool = got.is_ok();
     let (yes, no): (Vec<Json>, Vec<Json>) = match got {
         Ok(p) => (vec![stand_json(&p, t)], Vec::new()),

@@ -125,7 +125,7 @@ fn trace(solid: &Solid, l: &Line) -> Json {
 pub fn ray(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let l: Line = line(o, o.at()?)?;
-    let mut land: Land = Land::of(&mut s.lib, &map)?;
+    let mut land: Land = crate::audit::land_for(&mut s.lib, &s.names, &map)?;
     land.solid.open = o.open;
     let steps: usize = ((l.length / STEP).ceil() as usize).max(1);
     for i in 0..=steps {
@@ -380,12 +380,40 @@ mod tests {
     }
 
     #[test]
-    fn a_ray_across_a_map_that_can_t_be_read_is_a_miss_with_a_note() {
+    fn a_gridless_map_whose_guess_is_not_clearly_better_than_a_shifted_one_is_refused_with_a_note() {
         if std::env::var(crate::opts::ENV).is_err() {
             return;
         }
-        let (j, found): (Json, bool) = asked("ray FireTemple 0 0 0 --dir 1,0,0 --length 10");
-        assert!(!found && j.get("unread").and_then(Json::as_bool) == Some(true));
-        assert!(j.get("notes").and_then(Json::as_arr).is_some_and(|n| !n.is_empty()));
+        let o: Opts = Opts::parse(&["ray".to_string(), "FireTemple".to_string(), "0".to_string(), "0".to_string(), "0".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let mut land: Land = crate::audit::land_at(&mut s.lib, &s.names, "FireTemple", 0.7, 0.5).unwrap();
+        assert!(!land.guess);
+        assert!(land.notes.iter().any(|n| n.contains("origin guess of 0 0 0 is not supported")), "{:?}", land.notes);
+        land.all(&mut s.lib);
+        assert_eq!(land.solid.len(), 0);
+        assert!(land.notes.iter().any(|n| n.contains("can't be read")), "{:?}", land.notes);
+    }
+
+    #[test]
+    fn a_ray_down_from_a_placed_enemy_of_a_gridless_map_hits_a_floor_and_says_the_origin_is_guessed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = Opts::parse(&["ray".to_string(), "FireTemple".to_string(), "0".to_string(), "0".to_string(), "0".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let m: crate::audit::Mapped = crate::audit::mapped(&mut s.lib, &s.names, "FireTemple").unwrap();
+        let mut land: Land = crate::audit::land_for(&mut s.lib, &s.names, "FireTemple").unwrap();
+        assert!(land.guess && land.notes.iter().any(|n| n.starts_with("terrain origin guessed at 0 0 0, supported by ")), "{:?}", land.notes);
+        land.all(&mut s.lib);
+        let enemies: Vec<V3> = m.placed.iter().map(|p| &p.target).filter(|t| t.actor.starts_with(crate::boxes::ENEMY)).take(20).map(|t| t.at).collect();
+        assert!(!enemies.is_empty());
+        let hits: usize = enemies.iter().filter(|e| land.solid.ray([e[0], e[1] + 1.0, e[2]], [0.0, -1.0, 0.0], 6.0, &[]).is_some_and(|h| hit_json(&h, [0.0, -1.0, 0.0]).get("side").and_then(Json::as_str) == Some("floor"))).count();
+        println!("{hits} of {} enemy rays hit a floor", enemies.len());
+        assert!(hits * 5 >= enemies.len() * 4, "{hits} of {}", enemies.len());
+        let e: V3 = enemies[0];
+        let (j, _): (Json, bool) = asked(&format!("ray FireTemple {} {} {} --dir 0,-1,0 --length 6", e[0], e[1] + 1.0, e[2]));
+        assert!(j.get("unread").and_then(Json::as_bool) != Some(true), "{j:?}");
+        let notes: Vec<&str> = j.get("notes").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(notes.iter().any(|n| n.starts_with("terrain origin guessed at 0 0 0, supported by ") && n.contains("m off: ")), "{notes:?}");
     }
 }

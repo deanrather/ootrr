@@ -146,7 +146,7 @@ pub fn round(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let p: V3 = o.at()?;
     let all: Vec<Target> = s.things(&map)?;
-    let mut land: Land = Land::of(&mut s.lib, &map)?;
+    let mut land: Land = audit::land_for(&mut s.lib, &s.names, &map)?;
     land.near(&mut s.lib, p[0], p[2]);
     let why: Option<&str> = facts::unread(&land.solid, p);
     let play: Play = Play::of(land.nav.as_ref(), &all);
@@ -594,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fire_temple_chest_is_not_read_and_the_cut_is_still_written_and_says_so() {
+    fn a_fire_temple_chest_is_read_by_the_supported_origin_guess_and_the_cut_is_drawn() {
         let Some(d) = cut::scratch("show-fire") else {
             return;
         };
@@ -602,12 +602,11 @@ mod tests {
         let Some((s, _)) = said_for(&format!("show Fire Temple Boss Key Chest --cut {}", f.display())) else {
             return;
         };
-        println!("{}", s.json);
-        assert_eq!(s.code, Some(3));
         let svg: String = std::fs::read_to_string(&f).unwrap();
         well_formed(&svg);
-        assert!(svg.contains("collision not read") || svg.contains("collision: not read"));
-        assert_eq!(s.json.get("cut").and_then(|c| c.get("collision_read")).and_then(Json::as_bool), Some(false));
+        assert!(!svg.contains("collision not read") && !svg.contains("collision: not read"));
+        assert_eq!(s.json.get("cut").and_then(|c| c.get("collision_read")).and_then(Json::as_bool), Some(true));
+        assert!(entries(&s)[0].get("rows").and_then(Json::as_arr).unwrap().iter().all(|r| answer(r, "floor") == Some(true)), "{}", s.json);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

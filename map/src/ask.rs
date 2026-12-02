@@ -114,7 +114,7 @@ pub fn floor(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let map: String = s.map(&o.words[0])?;
     let p: V3 = o.at()?;
     let reach: f64 = o.reach.unwrap_or(REACH);
-    let mut land: Land = Land::of(&mut s.lib, &map)?;
+    let mut land: Land = crate::audit::land_for(&mut s.lib, &s.names, &map)?;
     land.solid.open = o.open;
     land.near(&mut s.lib, p[0], p[2]);
     let rows: Vec<Json> = land

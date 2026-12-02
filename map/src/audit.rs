@@ -20,6 +20,7 @@ use crate::opts::Opts;
 use crate::search::label_of;
 use crate::seeds::{self, Chosen};
 use crate::seek::Scene;
+use crate::solid::Solid;
 use crate::target::{self, Placed, Target, vec};
 use crate::version_flag as vf;
 use crate::versions::{Check, Groups, Seen, checks, groups, near, only_some};
@@ -32,7 +33,9 @@ pub const NOT_READ_VERSION: &str = "version_not_read:";
 pub const START: &str = "StartPos";
 const START_KIND: &str = "start";
 const SAME: f64 = 0.15;
-const SUPPORTED: f64 = 0.8;
+const SUPPORTED: f64 = 0.7;
+const GAP: f64 = 0.2;
+const OFF: f32 = 3.0;
 const TRACKER: &str = "tracker_targets.json";
 pub const TWO_NAMES: &str = "two names of one actor";
 pub const SAME_ACTOR: &str = "the same actor";
@@ -423,19 +426,75 @@ fn floor_standing(t: &Target) -> bool {
     t.kinds.iter().any(|k| !k.contains("flying") && STANDING.iter().any(|w| k.contains(w))) || t.actor.starts_with(boxes::ENEMY)
 }
 
-pub fn guessed(lib: &mut Library, land: &Land, m: &Mapped) -> Option<String> {
+fn needs_guess(lib: &mut Library, land: &Land) -> bool {
     let open: &Open = &land.open;
     if !matches!(open.grid, Ok(None)) {
-        return None;
+        return false;
     }
-    let body: Vec<u8> = lib.fs.read_zs(&open.def.body_rel(None)).ok()?;
-    if (World { places: &open.places, origin: None, fs: &mut lib.fs, actors: &mut lib.actors }).read(&body).is_ok() {
-        return None;
-    }
+    let Ok(body) = lib.fs.read_zs(&open.def.body_rel(None)) else {
+        return false;
+    };
+    (World { places: &open.places, origin: None, fs: &mut lib.fs, actors: &mut lib.actors }).read(&body).is_err()
+}
+
+struct Support {
+    on: usize,
+    off: usize,
+    of: usize,
+    ok: bool,
+}
+
+fn support(lib: &mut Library, land: &Land, m: &Mapped, least: f64, gap: f64) -> Support {
     let list: Vec<&Target> = m.placed.iter().map(|p| &p.target).filter(|t| floor_standing(t)).collect();
     let on: usize = list.iter().filter(|t| facts::grounded(&land.solid, t)).count();
-    let share: f64 = on as f64 / list.len().max(1) as f64;
-    (list.is_empty() || share < SUPPORTED).then(|| format!("the map has a terrain mesh and no tile grid, so its origin is a guess, and the guess is not supported here: {on} of {} floor-standing checks and enemies have a floor within 0.3 below, under {}%", list.len(), SUPPORTED * 100.0))
+    let mut moved: Solid = Solid::default();
+    if let Ok(mut g) = land.open.ground(None, &mut lib.fs, &mut lib.actors, true) {
+        for t in g.tris.iter_mut() {
+            for v in t.iter_mut() {
+                v[0] += OFF;
+                v[2] += OFF;
+            }
+        }
+        moved.add(&g);
+    }
+    let off: usize = list.iter().filter(|t| facts::grounded(&moved, t)).count();
+    let n: f64 = list.len().max(1) as f64;
+    let ok: bool = !list.is_empty() && on as f64 / n >= least && (on as f64 - off as f64) / n >= gap;
+    Support { on, off, of: list.len(), ok }
+}
+
+pub fn guessed(lib: &mut Library, land: &Land, m: &Mapped) -> Option<String> {
+    if !needs_guess(lib, land) {
+        return None;
+    }
+    let s: Support = support(lib, land, m, SUPPORTED, GAP);
+    (!s.ok).then(|| format!("the map has a terrain mesh and no tile grid, so its origin is a guess, and the guess is not supported here: {} of {} floor-standing checks and enemies have a floor within 0.3 below (under {}%, or not {} points more than with the terrain {OFF} m off: {} of {})", s.on, s.of, SUPPORTED * 100.0, GAP * 100.0, s.off, s.of))
+}
+
+pub fn land_for(lib: &mut Library, names: &Names, map: &str) -> Res<Land> {
+    land_at(lib, names, map, SUPPORTED, GAP)
+}
+
+pub fn land_at(lib: &mut Library, names: &Names, map: &str, least: f64, gap: f64) -> Res<Land> {
+    let mut probe: Land = Land::of(lib, map)?;
+    if !needs_guess(lib, &probe) {
+        return Ok(probe);
+    }
+    let Ok(m) = mapped(lib, names, map) else {
+        return Ok(probe);
+    };
+    probe.guess = true;
+    probe.check_points(m.placed.iter().map(|p| &p.target));
+    probe.all(lib);
+    let s: Support = support(lib, &probe, &m, least, gap);
+    let mut land: Land = Land::of(lib, map)?;
+    if s.ok {
+        land.guess = true;
+        land.notes.push(format!("terrain origin guessed at 0 0 0, supported by {} of {} floor-standing places; {OFF} m off: {} of {}", s.on, s.of, s.off, s.of));
+    } else {
+        land.notes.push(format!("the map has a terrain mesh and no tile grid, and the origin guess of 0 0 0 is not supported here: {} of {} floor-standing places have a floor within 0.3 below, and {} of {} with the terrain {OFF} m off (it needs {}% and {} points more)", s.on, s.of, s.off, s.of, least * 100.0, gap * 100.0));
+    }
+    Ok(land)
 }
 
 pub fn land_of(lib: &mut Library, map: &str, m: &Mapped) -> Result<(Land, Option<String>), String> {
@@ -444,6 +503,10 @@ pub fn land_of(lib: &mut Library, map: &str, m: &Mapped) -> Result<(Land, Option
     l.check_points(m.placed.iter().map(|p| &p.target));
     l.all(lib);
     let why: Option<String> = guessed(lib, &l, m);
+    if why.is_none() && needs_guess(lib, &l) {
+        let s: Support = support(lib, &l, m, SUPPORTED, GAP);
+        l.notes.push(format!("terrain origin guessed at 0 0 0, supported by {} of {} floor-standing places; {OFF} m off: {} of {}", s.on, s.of, s.off, s.of));
+    }
     Ok((l, why))
 }
 
@@ -1131,11 +1194,12 @@ mod tests {
         let Some(s) = said_for("audit FireTemple") else {
             return;
         };
-        assert_eq!(s.code, Some(3));
         assert!(all_rows(&s).len() > 50);
-        assert!(all_rows(&s).iter().all(|r| ["floor", "buried", "outside", "walled_in", "nearest"].iter().all(|k| answer(r, k) == NOT_READ)));
-        let why: &str = s.json.get("maps").and_then(Json::as_arr).and_then(|m| m.first()).map(|m| g(m, "why")).unwrap_or("");
-        assert!(why.contains("origin is a guess"), "{why}");
+        let m: &Json = s.json.get("maps").and_then(Json::as_arr).and_then(|m| m.first()).unwrap();
+        assert_eq!(g(m, "why"), "");
+        assert!(m.get("notes").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).any(|n| n.starts_with("terrain origin guessed at 0 0 0, supported by ")), "{m:?}");
+        let lost: Vec<String> = all_rows(&s).iter().filter(|r| stands(r) && answer(r, "floor") == NOT_READ).map(|r| g(r, "check").to_string()).collect();
+        assert!(lost.len() <= 2, "{lost:?}");
         let Some(t) = said_for("audit WaterTemple") else {
             return;
         };

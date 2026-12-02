@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn the_origin_guess_of_a_gridless_map_is_for_audit_only() {
+    fn the_origin_guess_of_a_gridless_map_is_taken_only_where_land_for_finds_it_supported() {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             return;
         };
@@ -269,11 +269,17 @@ mod tests {
         guessing.guess = true;
         guessing.all(&mut lib);
         assert!(guessing.solid.len() > 0);
-        let o: crate::opts::Opts = crate::opts::Opts::parse(&["place".to_string(), "FireTemple".to_string()]).unwrap();
-        let mut s: crate::cli::Shelf = crate::cli::Shelf::open(&o).ok().unwrap();
-        let said: crate::cli::Ask<crate::cli::Said> = crate::spots::place(&mut s, &o);
-        let found: bool = said.ok().is_some_and(|x| x.json.get("places").and_then(|p| p.as_arr()).is_some_and(|p| !p.is_empty()));
-        assert!(!found);
+        let names: crate::names::Names = crate::names::Names::load().ok().unwrap();
+        let mut supported: Land = crate::audit::land_for(&mut lib, &names, "FireTemple").unwrap();
+        assert!(supported.guess && supported.notes.iter().any(|n| n.starts_with("terrain origin guessed at 0 0 0, supported by ")), "{:?}", supported.notes);
+        supported.all(&mut lib);
+        assert_eq!(supported.solid.len(), guessing.solid.len());
+        let mut refused: Land = crate::audit::land_at(&mut lib, &names, "FireTemple", 0.7, 0.5).unwrap();
+        assert!(!refused.guess && refused.notes.iter().any(|n| n.contains("origin guess of 0 0 0 is not supported")), "{:?}", refused.notes);
+        refused.all(&mut lib);
+        assert_eq!(refused.solid.len(), 0);
+        let grid: Land = crate::audit::land_for(&mut lib, &names, "KokiriForest_Child").unwrap();
+        assert!(!grid.guess && grid.notes.iter().all(|n| !n.contains("guess")), "{:?}", grid.notes);
     }
 
     #[test]
