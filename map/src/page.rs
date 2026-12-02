@@ -1,5 +1,6 @@
-const FILES: [(&str, &str, &str); 7] = [
+const FILES: [(&str, &str, &str); 8] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
+    ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
     ("/api.js", "text/javascript; charset=utf-8", include_str!("../page/api.js")),
     ("/panel.js", "text/javascript; charset=utf-8", include_str!("../page/panel.js")),
