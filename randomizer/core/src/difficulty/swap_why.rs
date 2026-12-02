@@ -198,8 +198,8 @@ impl Why {
         match self {
             Why::DreamWorld => "a dream world copy of a map (Banc/DreamWorld), never swapped",
             Why::Demo => "a cutscene map (Demo_), never swapped",
-            Why::MapSkipped => "the map is in horde::SKIP_MAPS (towns, castle, Gerudo Training Ground, crumbling castle, final maps)",
-            Why::Peaceful => "a peaceful town map (horde::PEACEFUL)",
+            Why::MapSkipped => "the map is in horde::SKIP_MAPS (towns, castle, Gerudo Training Ground, crumbling castle, final maps); All kinds swaps on every one but the Sage room and Ganon's last fight (swap::SWAP_ONLY)",
+            Why::Peaceful => "a peaceful town map (horde::PEACEFUL); All kinds swaps there (swap::SWAP_ONLY)",
             Why::Boss => "a dungeon boss",
             Why::Miniboss => "a miniboss (Enemy_MiddleBoss)",
             Why::GoldSkulltula => "a Gold Skulltula: a check, never swapped",
@@ -272,6 +272,10 @@ pub fn map(map: &str) -> Option<Why> {
     }
 }
 
+pub fn map_as(m: &str, all: bool) -> Option<Why> {
+    if all && swap::SWAP_ONLY.contains(&m) { None } else { map(m) }
+}
+
 pub fn kind(g: &str) -> Why {
     if g.starts_with(swap::BOSS) {
         Why::Boss
@@ -300,6 +304,12 @@ mod tests {
         assert_eq!(map("Market_Child"), Some(Why::MapSkipped));
         assert_eq!(map("KokiriForest_Child"), Some(Why::Peaceful));
         assert_eq!(map("ForestTemple"), None);
+        assert_eq!(map_as("GerudoTrainingGround", false), Some(Why::MapSkipped));
+        assert_eq!(map_as("GerudoTrainingGround", true), None);
+        assert_eq!(map_as("KokiriForest_Child", true), None);
+        assert_eq!(map_as("FinalBattleField", true), Some(Why::MapSkipped));
+        assert_eq!(map_as("SageRoom", true), Some(Why::MapSkipped));
+        assert!(horde::SKIP_MAPS.iter().chain(horde::PEACEFUL).filter(|m| map_as(m, true).is_some()).eq(["SageRoom", "FinalBattleField"].iter()));
         assert_eq!(kind("Enemy_DungeonBoss_Goma"), Why::Boss);
     }
 }

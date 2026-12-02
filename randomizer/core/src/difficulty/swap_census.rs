@@ -132,7 +132,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
         if acts.is_empty() {
             continue;
         }
-        let gone: Option<W> = if f.starts_with(DREAM) { Some(W::DreamWorld) } else { wy::map(&map) };
+        let gone: Option<W> = if f.starts_with(DREAM) { Some(W::DreamWorld) } else { wy::map_as(&map, mode == Md::All) };
         if let Some(w) = gone {
             rows.extend(acts.iter().map(|a| row(&map, &f, a, (Err(w), None))));
             continue;

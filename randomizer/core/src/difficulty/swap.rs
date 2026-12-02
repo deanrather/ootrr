@@ -56,9 +56,29 @@ pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
+pub const ALL_SOURCES: &[&str] = &["Enemy_Dekubaba", "Enemy_Dekubaba_Withered"];
 pub const SOURCE_MAPS: &[&str] = &["InsideTheDekuTree", "ForestTemple", "KokiriForest"];
 pub const UNDERWATER: (&str, i32, &[&str]) = ("WaterTemple", 2, &["Enemy_ShellBlade", "Enemy_Spike"]);
 pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
+pub const SWAP_ONLY: &[&str] = &[
+    "Market_Child",
+    "HyruleCastle",
+    "GerudoFortress_Adult",
+    "ZoraDomain_Child",
+    "ZoraDomain_Adult",
+    "ZoraDomain_Adult_Alternative",
+    "GoronCity_Child",
+    "GoronCity_Adult",
+    "CrumblingGanonCastle",
+    "GerudoTrainingGround",
+    "HountedWasteland_Child",
+    "KokiriForest_Child",
+    "KakarikoVillage_Child",
+    "KakarikoVillage_Adult",
+    "KakarikoVillage_Adult_Alternative",
+];
+pub const TIMED: &[(&str, Option<&[i32]>)] = &[("GerudoTrainingGround", Some(&[1, 3, 5, 7])), ("CrumblingGanonCastle", None)];
+pub const TIMED_NOT: &[&str] = &["Enemy_Bari", "Enemy_Lizalfos"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 pub const ALL_NOTE: &str = "Enemy randomizer (all kinds): as Any kind, with logic, but no enemy that can change is left as it was by chance. Enemies that the map only lists to load or unload together, or that a room group holds without waiting for them to die, can change too and keep their drops. Experimental, not yet played in the game.";
@@ -135,6 +155,8 @@ pub struct Guard {
     pub rising: bool,
     pub local: Set<String>,
     pub spots: Spots,
+    pub timed: Vec<i32>,
+    pub timed_map: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -259,7 +281,7 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, see
         Some(W::Kept)
     } else if if all { g.boss_room(a) } else { g.barred(a) } {
         Some(W::NearBoss)
-    } else if SOURCES.contains(&n) && (!all || SOURCE_MAPS.iter().any(|m| map.starts_with(m))) {
+    } else if if all { ALL_SOURCES.contains(&n) && SOURCE_MAPS.iter().any(|m| map.starts_with(m)) } else { SOURCES.contains(&n) } {
         Some(W::Source)
     } else {
         None
@@ -433,6 +455,9 @@ fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 pub fn guard(map: &str, acts: &[Node], seen: &Map<u64, u32>) -> Guard {
     let mut g: Guard = Guard { child: child(map), rising: horde::RISING_WATER.contains(&map), blastable: horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)), spots: Spots::of(acts), ..Guard::default() };
+    let t: Option<Option<&[i32]>> = TIMED.iter().find(|x| x.0 == map).map(|x| x.1);
+    g.timed_map = t == Some(None);
+    g.timed = t.flatten().unwrap_or(&[]).to_vec();
     for a in acts {
         let n: &str = gyaml(a);
         let r: Option<i32> = room(a);
@@ -479,8 +504,12 @@ impl Guard {
         }
     }
 
+    pub fn timed(&self, a: &Node) -> bool {
+        self.timed_map || room(a).is_some_and(|r| self.timed.contains(&r))
+    }
+
     pub fn blade(&self, a: &Node) -> bool {
-        if self.child {
+        if self.child || self.timed(a) {
             return true;
         }
         match (room(a), pos(a)) {
@@ -604,7 +633,7 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
         };
         let v: Byml = rf.read_byml(&f)?;
         vans.entry(m.clone()).or_default().extend(v.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
-        if horde::wanted(&m) {
+        if wy::map_as(&m, mode == Mode::All).is_none() {
             by.entry(m).or_default().push(f);
         }
     }
@@ -1014,6 +1043,7 @@ mod tests {
             foe("Enemy_ShellBlade", 0x5_0000_0002, P, Some(2), Vec::new()),
             foe("Enemy_Spike", 0x5_0000_0003, P, Some(18), Vec::new()),
             foe("Enemy_Dodongo", 0x5_0000_0004, P, Some(1), Vec::new()),
+            foe("Enemy_Dekubaba_Withered", 0x5_0000_0005, P, None, Vec::new()),
         ];
         let seen: Map<u64, u32> = acts.iter().filter_map(hash_of).map(|h| (h, OWN)).collect();
         let vanilla: Set<u64> = seen.keys().copied().collect();
@@ -1021,7 +1051,10 @@ mod tests {
         let why = |map: &str, a: &Node, held: Option<&Map<u64, W>>| -> Option<W> { why_kept(map, a, gyaml(a), &vanilla, &guard(map, &acts, &seen), &seen, held) };
         for map in ["InsideTheDekuTree", "ForestTemple", "KokiriForest_Child"] {
             assert_eq!(why(map, &acts[0], Some(&all)), Some(W::Source), "{map}");
+            assert_eq!(why(map, &acts[4], Some(&all)), Some(W::Source), "{map}");
         }
+        assert_eq!(why("Market_Adult", &acts[4], Some(&all)), None);
+        assert_eq!(why("ForestTemple", &acts[4], None), None);
         for map in ["Market_Adult", "BottomOfTheWell"] {
             assert_eq!(why(map, &acts[0], None), Some(W::Source), "{map}");
             assert_eq!(why(map, &acts[0], Some(&all)), None, "{map}");

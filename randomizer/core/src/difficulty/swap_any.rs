@@ -212,7 +212,7 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: 
 pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let mut opts: Vec<(&'static Kind, Fit)> = if gyaml(a) == sk::WALL { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
     let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
-    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
+    let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
     if let Some(c) = sk::ceiling_if(map, a, g, &have, up)
         && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
     {
@@ -232,6 +232,7 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
         .into_iter()
         .filter_map(|o| if s.fit.is_some() { sf::target(o).ok() } else { target(o, wide) })
         .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml)))
+        .filter(|o| !g.timed(a) || !swap::TIMED_NOT.contains(&o.gyaml))
         .filter(|o| spot.is_some() || !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
         .filter(|o| match (s.fit, spot) {
@@ -412,6 +413,37 @@ mod tests {
         all.locked.insert(7);
         assert_eq!(all.shut_why(&held, &g), Some(W::Locked));
         assert!(g.blade(&free));
+    }
+
+    #[test]
+    fn in_all_kinds_timed_rooms_take_only_sword_kinds_and_never_a_bari_or_a_lizalfos() {
+        let list: Vec<Node> = vec![foe("Enemy_Wolfos", 1, [0.0, 0.0, 0.0], Some(1), Vec::new()), foe("Enemy_Wolfos", 2, [200.0, 0.0, 200.0], Some(2), Vec::new())];
+        let kinds: Vec<Node> = ["Enemy_Bari", "Enemy_Lizalfos", "Enemy_Beamos", "Enemy_Keese", "Enemy_Tektite_Red", "Enemy_Poe", "Enemy_Octorok", "Enemy_Wallmaster"]
+            .iter()
+            .enumerate()
+            .map(|(i, g)| foe(g, 0x8_0000_0000 + i as u64, [900.0, 50.0, 900.0], Some(99), vec![("Far", Node::Bool(true))]))
+            .collect();
+        let both: Vec<Node> = list.iter().chain(kinds.iter()).cloned().collect();
+        let mut seen: Map<u64, u32> = Map::new();
+        for a in &both {
+            tally(a, &mut seen);
+        }
+        let pool: Pool = Pool { here: Default::default(), all: swap::donors_with(&both, &seen, &swap::pick_all) };
+        let t: sf::Table = sf::table().unwrap();
+        let fl: Ground = floor();
+        let mut s: Site = site(&list, Some(&fl));
+        s.fit = Some(&t);
+        let k: &Kind = sf::source("Enemy_Wolfos").unwrap();
+        let names = |g: &Guard, a: &Node| -> Vec<&'static str> { options("GerudoTrainingGround", a, k, &pool, g, &s, &[], true).into_iter().map(|o| o.0.gyaml).collect() };
+        let g: Guard = swap::guard("GerudoTrainingGround", &list, &seen);
+        assert!(g.timed(&list[0]) && g.blade(&list[0]) && !g.timed(&list[1]));
+        let open: Vec<&'static str> = names(&g, &list[1]);
+        let timed: Vec<&'static str> = names(&g, &list[0]);
+        eprintln!("room 2 {open:?} room 1 {timed:?}");
+        assert!(open.iter().any(|n| swap::TIMED_NOT.contains(n) || swap::HARD.contains(n)), "{open:?}");
+        assert!(!timed.is_empty() && timed.iter().all(|n| !swap::TIMED_NOT.contains(n) && !swap::HARD.contains(n)), "{timed:?}");
+        assert!(swap::guard("CrumblingGanonCastle", &list, &seen).timed(&list[1]));
+        assert!(!swap::guard("ForestTemple", &list, &seen).timed(&list[0]));
     }
 
     #[test]
