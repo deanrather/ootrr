@@ -347,6 +347,7 @@ function notes() {
   const seen = S.rows.filter(r => r.m !== undefined).length, said = S.map ? S.map.totals.reduce((n, t) => n + t.rows, 0) : 0;
   if (seen !== said) out.unshift(`The comparison found ${said} OOTRR rows and ${seen} arrived: some are missing from the page`);
   $("notes").replaceChildren(...out.map(t => el("div", { textContent: t })));
+  $("notesum").textContent = `Notes (${out.length})`; $("notebox").style.display = out.length ? "" : "none";
 }
 
 const markOf = r => { const n = ootrrNames(r), out = []; if (P.seedChecks && n.some(x => P.seedChecks.has(x))) out.push("check");
@@ -459,7 +460,7 @@ function showFilters() {
       l.querySelector(".dot").style.cssText = `background:${NAMED_COLOUR};border-radius:50%`; l.title = f.why; l.append(el("span", { className: "n", id: "n_" + f.id })); return l;
     }),
     (() => { const b = el("button", { textContent: "Only what the data names" }); b.title = "Everything above off, every data filter on";
-      b.addEventListener("click", () => setAll(k => isData(k))); return el("div", { className: "row" }, b); })()] : [el("div", { className: "soft", textContent: S.dataReady ? "The filters of the data files are NOT available: see the notes above." : "connecting..." })]));
+      b.addEventListener("click", () => setAll(k => isData(k))); return el("div", { className: "row" }, b); })()] : [el("div", { className: "soft", textContent: S.dataReady ? "The filters of the data files are NOT available: see Notes." : "connecting..." })]));
   $("look").replaceChildren(...Object.keys(LOOK).map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; rebuild(); })));
   $("legend").replaceChildren(...Object.keys(WALLS).map(k => {
     const l = check("w_" + k, WALLS[k][0], S.walls[k], v => { S.walls[k] = v; touch(); }, [el("span", { className: "dot" })]);
@@ -467,7 +468,8 @@ function showFilters() {
   }));
 }
 function showMods() {
-  if (!S.mods.length) { $("mods").textContent = "No mod is open. Choose one above to see what it adds, moves, changes or removes."; return; }
+  $("modbox").style.display = S.mods.length ? "" : "none";
+  if (!S.mods.length) return;
   const t = S.map ? S.map.totals : [];
   $("mods").replaceChildren(...S.mods.map((m, i) => {
     const l = check("m_" + i, m.name, modOn(i), v => { S.modon[i] = v; rebuild(); });
@@ -510,6 +512,7 @@ function hashText() {
   if (S.mods.length) p.set("mods", S.mods.map((m, i) => modOn(i) ? 1 : 0).join(""));
   if (S.cutOn && S.cut !== L.cut) p.set("cut", n(S.cut));
   if (S.q) p.set("q", S.q);
+  if (S.ltab !== "map") p.set("ltab", S.ltab);
   p.set("label", S.label);
   if (D.on) { p.set("tab", "deps"); if (D.root) p.set("dep", D.root); }
   return "#" + p;
@@ -528,6 +531,7 @@ function readHash() {
   D.want = p.get("tab") === "deps" ? p.get("dep") || "" : null;
   if (p.has("mods")) S.modon = [...p.get("mods")].map(v => v === "1");
   S.q = p.get("q") || ""; $("q").value = S.q;
+  ltabShow(p.get("ltab"));
   S.label = Object.hasOwn(LABELS, p.get("label")) ? p.get("label") : "ootrr"; $("label").value = S.label;
   S.cutOn = p.has("cut") && isFinite(+p.get("cut")); if (S.cutOn) S.cut = +p.get("cut");
   const v = c.slice(1).map(Number);

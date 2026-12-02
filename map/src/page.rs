@@ -1,4 +1,4 @@
-const FILES: [(&str, &str, &str); 8] = [
+const FILES: [(&str, &str, &str); 9] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -7,6 +7,7 @@ const FILES: [(&str, &str, &str); 8] = [
     ("/start.js", "text/javascript; charset=utf-8", include_str!("../page/start.js")),
     ("/live.js", "text/javascript; charset=utf-8", include_str!("../page/live.js")),
     ("/deps.js", "text/javascript; charset=utf-8", include_str!("../page/deps.js")),
+    ("/side.js", "text/javascript; charset=utf-8", include_str!("../page/side.js")),
 ];
 
 pub fn get(path: &str) -> Option<(&'static str, Vec<u8>)> {
