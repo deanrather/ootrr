@@ -1,5 +1,6 @@
 use crate::byml::Node as N;
-use crate::difficulty::extras::gyaml;
+use crate::difficulty::extras::{gyaml, pos};
+use crate::difficulty::swap_ceiling as sc;
 use crate::difficulty::horde::{self as hz, Kind as K};
 use crate::difficulty::swap::{self as sp, Beat as Bt, Guard as G, Pool as P};
 use crate::difficulty::swap_rules as rl;
@@ -24,7 +25,11 @@ pub fn ceiling(map: &str, a: &N, g: &G, have: &[&K]) -> Option<&'static K> {
 
 pub fn ceiling_if(map: &str, a: &N, g: &G, have: &[&K], up: bool) -> Option<&'static K> {
     let k: &'static K = hz::kind(CEILING)?;
-    (gyaml(a) == HANGING && up && !have.iter().any(|o| o.gyaml == CEILING) && !sp::kept(map, CEILING) && sp::fits(map, k, g)).then_some(k)
+    (gyaml(a) == HANGING && up && !have.iter().any(|o| o.gyaml == CEILING) && !sp::kept(map, CEILING) && sp::fits(map, k, g) && !over_arrival(a, g)).then_some(k)
+}
+
+pub fn over_arrival(a: &N, g: &G) -> bool {
+    pos(a).is_some_and(|p| sc::covers(&g.arrivals, p))
 }
 
 pub fn wall(g: &str) -> Option<&'static K> {
@@ -149,6 +154,40 @@ mod tests {
             assert!(same.iter().chain(any.iter()).all(|s| s.0 != 0x6_0000_0002), "{seed}: a counted adult room took a Wallmaster");
             assert!(same.iter().all(|s| s.0 != 0x6_0000_0004 || s.2 == CEILING));
         }
+    }
+
+    #[test]
+    fn no_wallmaster_replaces_a_skulltula_whose_area_would_hold_an_arrival_point_in_any_mode() {
+        let a: N = put(HANGING, 0x6_0000_0001, [0.0, 10.0, 0.0], Some(TILT), 3, Vec::new());
+        let edge: f32 = sc::SIZE[0] + sc::MARGIN;
+        let long: f32 = sc::SIZE[2] + sc::MARGIN;
+        let site: St = sa::site(&[], None);
+        let k: &K = hz::kind(HANGING).unwrap();
+        let base = || -> G {
+            let seen: Map<u64, u32> = Map::from([(0x6_0000_0001, OWN)]);
+            let mut g: G = sp::guard("InsideTheDekuTree", std::slice::from_ref(&a), &seen);
+            g.local.insert(CEILING.to_string());
+            g
+        };
+        let at = |p: [f32; 3]| -> G {
+            let mut g: G = base();
+            g.arrivals = vec![p];
+            g
+        };
+        assert!(open(&base(), &a), "open");
+        assert!(sp::fits("InsideTheDekuTree", hz::kind(CEILING).unwrap(), &base()), "fits");
+        assert!(!sp::kept("InsideTheDekuTree", CEILING), "kept");
+        for (p, held) in [([edge - 0.1, 0.0, 0.0], true), ([0.0, 0.0, -long + 0.1], true), ([edge + 0.1, 0.0, 0.0], false), ([0.0, 0.0, long + 0.1], false)] {
+            let g: G = at(p);
+            assert_eq!(ceiling("InsideTheDekuTree", &a, &g, &[]).is_none(), held, "ground {p:?}");
+            let r: Result<(&K, sa::Fit), W> = sa::ceiling_why("InsideTheDekuTree", &a, k, &g, &site, &[]);
+            assert_eq!(r.is_err(), held, "any {p:?}");
+            if held {
+                assert_eq!(r.err(), Some(W::Arrival));
+            }
+        }
+        assert!(ceiling("InsideTheDekuTree", &a, &base(), &[]).is_some());
+        assert!(sa::ceiling_why("InsideTheDekuTree", &a, k, &base(), &site, &[]).is_ok());
     }
 
     #[test]

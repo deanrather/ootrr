@@ -249,7 +249,7 @@ pub fn measured<'a>(map: &str, a: &Node, t: &'a sf::Table) -> Option<&'a sf::Spo
 
 pub fn ceiling_why(map: &str, a: &Node, k: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<(&'static Kind, Fit), W> {
     let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
-    let c: &'static Kind = sk::ceiling_if(map, a, g, &[], up).ok_or(W::Tight)?;
+    let c: &'static Kind = sk::ceiling_if(map, a, g, &[], up).ok_or(if up && sk::over_arrival(a, g) { W::Arrival } else { W::Tight })?;
     s.fit(a, k, c, g.dungeon, placed).map(|f| (c, f)).ok_or(W::NoFloor)
 }
 

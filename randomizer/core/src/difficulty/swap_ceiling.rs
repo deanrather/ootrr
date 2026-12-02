@@ -26,6 +26,7 @@ pub const LAYER: &str = "Player,Enemy";
 pub const ACTIVE: &str = "IsActive";
 pub const FIRST: &str = "IsNotPlayFirstPerformance";
 pub const SIZE: [f32; 3] = [3.201_176, 2.478_366_6, 10.289_129];
+pub const MARGIN: f32 = 10.0;
 pub const DROP: f32 = 3.12;
 pub const LISTS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const DYNAMIC: &str = "_Dynamic.bcett";
@@ -46,6 +47,10 @@ pub fn names(map: &str, hash: u64) -> Names {
     let tag: u32 = murmur3_32(format!("{key} module").as_bytes(), 0);
     let name: String = format!("{PREFIX}{tag:08x}");
     Names { wall, area, module: format!("Logic/Module/{PREFIX}{tag:08x}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb") }
+}
+
+pub fn covers(arrivals: &[[f32; 3]], p: [f32; 3]) -> bool {
+    arrivals.iter().any(|a| (a[0] - p[0]).abs() <= SIZE[0] + MARGIN && (a[2] - p[2]).abs() <= SIZE[2] + MARGIN && a[1] <= p[1] + SIZE[1] + MARGIN && a[1] >= p[1] - CEILING_REACH - SIZE[1] - MARGIN)
 }
 
 pub fn under(w: &N, floor: Option<f32>) -> Res<[f32; 3]> {
@@ -211,7 +216,15 @@ fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     }
 }
 
-pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>> {
+pub fn record(made: &mut Vec<Names>, n: Names) -> Res<()> {
+    if made.iter().any(|m| m.graph == n.graph || m.module == n.module) {
+        return Err(E::Msg(format!("enemy randomizer: two Wallmasters would share the module {}", n.graph)));
+    }
+    made.push(n);
+    Ok(())
+}
+
+pub fn fix(rf:&mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>> {
     let mut jobs: BMap<String, Vec<&Sw>> = BMap::new();
     for s in all.iter().flat_map(|x| x.1.iter()).filter(|s| is_fix(s)) {
         jobs.entry(s.map.clone()).or_default().push(s);
@@ -250,7 +263,7 @@ pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>
             raws.push(&put.raw);
             let n: Names = add(&mut put.y, &raws, &mut taken, map, &node, low)?;
             files.insert(to, put);
-            made.push(n);
+            record(&mut made, n)?;
         }
         for (p, h) in files {
             keep(&mut outs, &p, h)?;
@@ -272,7 +285,9 @@ mod tests {
     use crate::ainb::show::show as dump_of;
     use crate::ainb::Input;
     use crate::difficulty::extras::{files, gyaml, EXT};
+    use crate::difficulty::horde as hz;
     use crate::difficulty::swap::{self as sp, Mode as Md};
+    use crate::difficulty::swap_any as sa;
     use std::collections::{BTreeMap as Tree, HashMap as Map};
 
     const VANILLA: &str = "Logic/BottomOfTheWell_Level_Room_01_Prefab_5bbb.logic.module.ainb";
@@ -461,7 +476,8 @@ mod tests {
             let refs: &[N] = g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]);
             let id: &str = refs.iter().find(|x| x.get("Reference").and_then(num) == Some(h)).and_then(|x| x.get("Id")).and_then(|i| i.as_str()).unwrap_or("");
             let stem: &str = g.get("Logic").and_then(|l| l.as_str()).and_then(|l| l.rsplit('/').next()).unwrap_or("");
-            let path: String = format!("Logic/{stem}b");            let raw: Option<Vec<u8>> = built.and_then(|b| b.get(&path).cloned()).or_else(|| rf.read(&path).ok());
+            let path: String = format!("Logic/{stem}b");
+            let raw: Option<Vec<u8>> = built.and_then(|b| b.get(&path).cloned()).or_else(|| rf.read(&path).ok());
             let Some(Ok(a)) = raw.map(|r| Ainb::parse(&r)) else {
                 bad.push(format!("{h:x}: the module {path} is not there"));
                 continue;
@@ -613,19 +629,6 @@ mod tests {
             assert!(bad.is_empty(), "{mode:?} {i}: {bad:#?}");
             assert!(seen >= swaps.len());
             placed += swaps.len();
-            if mode == Md::Ground && i == 0 {
-                for o in outs.iter().filter(|o| o.path.contains("BottomOfTheWell_Static")) {
-                    let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-                    let w: &N = acts(&y).iter().find(|a| hash_of(a) == Some(0x47f5_97e7_045b_f703)).unwrap();
-                    let g: &N = y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap().iter().find(|g| format!("{g:?}").contains("47f597e7045bf703") || format!("{g:?}").contains(&0x47f5_97e7_045b_f703u64.to_string())).unwrap();
-                    eprintln!("example wallmaster: {w:?}");
-                    eprintln!("example group: {g:?}");
-                    let ah: u64 = g.get("References").and_then(|r| r.as_arr()).unwrap().iter().filter_map(|r| r.get("Reference").and_then(num)).find(|r| *r != 0x47f5_97e7_045b_f703).unwrap();
-                    eprintln!("example area: {:?}", acts(&y).iter().find(|a| hash_of(a) == Some(ah)).unwrap());
-                    eprintln!("example lists: {:?}", ["FarDeleteGroups", "SimultaneousGroups"].iter().map(|k| y.root.get(k).and_then(|l| l.as_arr()).unwrap().iter().filter(|p| format!("{p:?}").contains(&ah.to_string())).count()).collect::<Vec<usize>>());
-                }
-                eprintln!("example modules: {:?}", outs.iter().filter(|o| o.path.ends_with(".ainb")).map(|o| o.path.clone()).collect::<Vec<String>>());
-            }
             let mut own: Vec<String> = outs.iter().filter(|o| o.path.ends_with(".ainb")).map(|o| o.path.clone()).collect();
             assert_eq!(own.len(), swaps.len());
             own.sort();
@@ -633,5 +636,113 @@ mod tests {
             assert_eq!(own.len(), swaps.len(), "two Wallmasters share a module");
         }
         assert!(placed > 0, "no Wallmaster was swapped in");
+    }
+
+    fn builds(rf: &mut Romfs) -> Vec<(Md, usize, Vec<Out>, Vec<Sw>)> {
+        let cases: Vec<(Md, usize)> = [Md::Ground, Md::Any, Md::All].iter().flat_map(|m| (0..4).map(move |i| (*m, i))).chain([(Md::Logic, 0)]).collect();
+        cases.into_iter().map(|(m, i)| {
+            let (outs, swaps): (Vec<Out>, Vec<Sw>) = run(rf, m, i, true);
+            (m, i, outs, swaps)
+        }).collect()
+    }
+
+    fn arrivals_of(rf: &mut Romfs, map: &str) -> Vec<[f32; 3]> {
+        let mut out: Vec<[f32; 3]> = Vec::new();
+        for f in files(rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && hz::map_of(f).as_deref() == Some(map)) {
+            let y: Byml = rf.read_byml(&f).unwrap();
+            out.extend(acts(&y).iter().filter_map(sa::arrival));
+        }
+        out
+    }
+
+    #[test]
+    fn two_wallmasters_that_would_share_a_module_are_refused() {
+        let mut made: Vec<Names> = Vec::new();
+        let a: Names = names("Test", 1);
+        record(&mut made, a.clone()).unwrap();
+        record(&mut made, names("Test", 2)).unwrap();
+        assert!(record(&mut made, a).is_err());
+        let mut b: Names = names("Test", 3);
+        b.module = made[0].module.clone();
+        assert!(record(&mut made, b).is_err());
+        assert_eq!(made.len(), 2);
+    }
+
+    #[test]
+    fn the_area_box_and_its_margin_decide_what_covers_an_arrival_point() {
+        let p: [f32; 3] = [10.0, 5.0, -4.0];
+        assert!(covers(&[[10.0 + SIZE[0] + MARGIN, 0.0, -4.0]], p));
+        assert!(covers(&[[10.0, 0.0, -4.0 - SIZE[2] - MARGIN]], p));
+        assert!(!covers(&[[10.0 + SIZE[0] + MARGIN + 0.01, 0.0, -4.0]], p));
+        assert!(!covers(&[[10.0, 0.0, -4.0 + SIZE[2] + MARGIN + 0.01]], p));
+        assert!(!covers(&[], p));
+        assert!(covers(&[[10.0, 5.0 + SIZE[1] + MARGIN, -4.0]], p));
+        assert!(!covers(&[[10.0, 5.0 + SIZE[1] + MARGIN + 0.01, -4.0]], p));
+        assert!(covers(&[[10.0, 5.0 - CEILING_REACH - SIZE[1] - MARGIN, -4.0]], p));
+        assert!(!covers(&[[10.0, 5.0 - CEILING_REACH - SIZE[1] - MARGIN - 0.01, -4.0]], p));
+    }
+
+    #[test]
+    fn no_swapped_wallmaster_has_an_arrival_point_inside_its_area_in_thirteen_builds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut by_map: Map<String, Vec<[f32; 3]>> = Map::new();
+        let (mut total, mut bad): (BMap<String, usize>, Vec<String>) = (BMap::new(), Vec::new());
+        for (mode, i, outs, swaps) in builds(&mut rf) {
+            *total.entry(format!("{mode:?}")).or_insert(0) += swaps.len();
+            for s in &swaps {
+                let st: String = static_of(&s.file);
+                let y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == st).unwrap().z).unwrap()).unwrap();
+                let p: [f32; 3] = acts(&y).iter().find(|a| hash_of(a) == Some(s.hash)).and_then(|a| vec3(a, "Translate")).unwrap();
+                let arr: &Vec<[f32; 3]> = by_map.entry(s.map.clone()).or_insert_with(|| arrivals_of(&mut rf, &s.map));
+                let near: f32 = hz::nearest_arrival(arr, p);
+                eprintln!("wallmaster|{mode:?}|{i}|{}|{:x}|nearest arrival {near:.1}|{} arrivals", s.map, s.hash, arr.len());
+                let area: Option<[f32; 3]> = acts(&y).iter().filter(|a| gyaml(a) == "Area").filter_map(|a| vec3(a, "Translate")).find(|c| c[0] == p[0] && c[2] == p[2]);
+                let c: [f32; 3] = area.unwrap();
+                if covers(arr, p) || arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]) {
+                    let d: Vec<[f32; 2]> = arr.iter().map(|a| [(a[0] - p[0]).abs(), (a[2] - p[2]).abs()]).filter(|d| d[0] <= SIZE[0] + MARGIN && d[1] <= SIZE[2] + MARGIN).collect();
+                    bad.push(format!("{mode:?} {i} {} {:x}: nearest arrival {near:.1}, offsets x and z {d:?}", s.map, s.hash));
+                }
+            }
+        }
+        eprintln!("swapped Wallmasters per mode over 13 builds: {total:?}");
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(total.values().sum::<usize>() > 0);
+    }
+
+    #[test]
+    fn the_static_map_of_every_fixed_wallmaster_survives_a_parse_and_write_unchanged() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut maps: BMap<String, ()> = BMap::new();
+        for (_, _, _, swaps) in builds(&mut rf) {
+            for s in &swaps {
+                maps.insert(static_of(&s.file), ());
+            }
+        }
+        let listed: Vec<String> = files(&rf).unwrap();
+        for f in listed.iter().filter(|f| f.ends_with(EXT) && f.contains(DYNAMIC) && listed.contains(&static_of(f))) {
+            let y: Byml = rf.read_byml(f).unwrap();
+            if acts(&y).iter().any(|a| gyaml(a) == HANGING) {
+                maps.insert(static_of(&f), ());
+            }
+        }
+        let mut bad: Vec<String> = Vec::new();
+        for p in maps.keys() {
+            let (raw, _): (Vec<u8>, Option<u32>) = crate::difficulty::extras::raw(&mut rf, &none, p).unwrap();
+            let back: Vec<u8> = Byml::parse(&raw).unwrap().write().unwrap();
+            if back != raw {
+                bad.push(format!("{p}: {} bytes in, {} out", raw.len(), back.len()));
+            }
+        }
+        eprintln!("static maps rewritten by the fix: {}", maps.len());
+        assert!(!maps.is_empty());
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

@@ -158,6 +158,7 @@ pub struct Guard {
     pub spots: Spots,
     pub timed: Vec<i32>,
     pub timed_map: bool,
+    pub arrivals: Vec<[f32; 3]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -474,6 +475,9 @@ pub fn guard(map: &str, acts: &[Node], seen: &Map<u64, u32>) -> Guard {
         let Some(p) = pos(a) else {
             continue;
         };
+        if let Some(at) = swap_any::arrival(a) {
+            g.arrivals.push(at);
+        }
         if n.starts_with(BOSS) || n.starts_with(MINIBOSS) {
             if let Some(r) = r {
                 g.banned.insert(r);
@@ -1208,8 +1212,10 @@ mod tests {
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         let own: Set<&str> = all.iter().map(|x| x.0.path.as_str()).collect();
         assert!(own.iter().all(|p| staged.iter().any(|s| s.path == *p)));
-        assert!(staged.iter().filter(|s| !own.contains(s.path.as_str())).all(|s| s.path.ends_with(".ainb") || s.path.contains("_Static")));
-        assert_eq!(staged.iter().filter(|s| s.path.ends_with(".ainb")).count(), all.iter().flat_map(|x| x.1.iter()).filter(|s| swap_ceiling::is_fix(s)).count());
+        let fixes: Vec<&Swap> = all.iter().flat_map(|x| x.1.iter()).filter(|s| swap_ceiling::is_fix(s)).collect();
+        let want: Set<String> = fixes.iter().flat_map(|s| [swap_ceiling::static_of(&s.file), swap_ceiling::names(&s.map, s.hash).graph]).filter(|p| !own.contains(p.as_str())).collect();
+        let extra: Set<String> = staged.iter().filter(|s| !own.contains(s.path.as_str())).map(|s| s.path.clone()).collect();
+        assert_eq!(extra, want);
         assert_eq!(notes, vec![summary(&all)]);
         let mut seen: Map<u64, u32> = Map::new();
         for f in files(&rf).unwrap() {
