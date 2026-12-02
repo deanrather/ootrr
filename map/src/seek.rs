@@ -420,11 +420,11 @@ pub fn lands(sc: &Scene, b: &Body, p: V3, must_nav: bool, drop: f64) -> Result<L
     let first: Option<Hit> = if drop > 0.0 { sc.solid.floors(p[0], p[2]).into_iter().filter(|h| !sc.solid.gone(h.of, b.skip, b.free) && h.at[1] <= p[1] + STEP && h.at[1] >= p[1] - drop).max_by(|a, c| a.at[1].total_cmp(&c.at[1])) } else { None };
     let at: V3 = first.map(|h| [p[0], h.at[1], p[2]]).unwrap_or(p);
     let place: Place = fits(sc, b, at, must_nav).map_err(|e| (e, at))?;
-    let dropped: f64 = if drop > 0.0 { (p[1] - place.at[1]).max(0.0) } else { 0.0 };
-    if dropped > drop + 1e-6 {
+    let dropped: f64 = (p[1] - place.at[1]).max(0.0);
+    if drop > 0.0 && dropped > drop + 1e-6 {
         return Err((OVER_DROP, at));
     }
-    if dropped > 0.0 && shaft(sc.solid, b, place.at, dropped) {
+    if drop > 0.0 && dropped > 0.0 && shaft(sc.solid, b, place.at, dropped) {
         return Err((SHAFT, at));
     }
     Ok(Landing { place, dropped })

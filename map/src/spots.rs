@@ -748,6 +748,18 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_of_nothing_judges_as_plain_spot_and_still_says_the_real_distance_to_the_place() {
+        let mut s: Solid = plain();
+        floor(&mut s, 4.0, 1.0, YES);
+        let p: V3 = [0.0, 2.2, 0.0];
+        let (at, dropped): (V3, f64) = lands(&s, p, 0.0).unwrap();
+        assert_eq!(at, [0.0, 1.0, 0.0]);
+        assert!((dropped - 1.2).abs() < 1e-9, "{dropped}");
+        let plain_at: V3 = seek::lands(&bare(&s), &LINK, p, true, 0.0).unwrap().place.at;
+        assert_eq!(plain_at, at);
+    }
+
+    #[test]
     fn a_drop_is_refused_when_what_it_lands_on_is_refused_or_something_is_in_the_way_down() {
         let mut s: Solid = plain();
         floor(&mut s, 3.0, 1.0, MOVES | YES);
