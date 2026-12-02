@@ -44,7 +44,7 @@ const NEVER: [&str; 5] = [
     "water: a floor under a map's water counts as a floor",
     "moving or switched things: a floor that moves is not_read, the rest are named and never followed",
     "maps of several floors: only the floor under the place is read",
-    "walls the files lack",
+    "bodies the collision file lacks: on the object layer, following a bone, mesh bodies with no box, held walls beyond their copy, an area's void, the terrain's void tag",
     "reach by swimming, climbing, the hookshot or riding",
 ];
 
@@ -583,6 +583,15 @@ mod tests {
 
     fn opts(t: &str) -> Opts {
         Opts::parse(&t.split_whitespace().map(str::to_string).collect::<Vec<String>>()).unwrap()
+    }
+
+    #[test]
+    fn never_judged_names_what_is_still_never_judged_and_no_longer_says_the_files_lack_walls() {
+        let all: String = NEVER.join(" | ");
+        assert!(!all.contains("walls the files lack"), "{all}");
+        for w in ["object layer", "bone", "mesh bodies with no box", "held walls beyond their copy", "area's void", "terrain's void tag"] {
+            assert!(all.contains(w), "{w} missing from {all}");
+        }
     }
 
     fn bad_row(r: &Json) -> bool {
