@@ -211,44 +211,109 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: 
 #[allow(clippy::too_many_arguments)]
 pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let mut opts: Vec<(&'static Kind, Fit)> = if gyaml(a) == sk::WALL { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
-    let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
-    let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
-    if let Some(c) = sk::ceiling_if(map, a, g, &have, up)
-        && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
+    if !opts.iter().any(|o| o.0.gyaml == sk::CEILING)
+        && let Ok(c) = ceiling_why(map, a, k, g, s, placed)
     {
-        opts.push((c, f));
+        opts.push(c);
     }
-    if let Some((t, sp)) = s.fit.and_then(|t| hash_of(a).and_then(|h| t.measured(map, h)).map(|sp| (t, sp))) {
+    if let Some((t, sp)) = s.fit.and_then(|t| measured(map, a, t).map(|sp| (t, sp))) {
         opts.retain(|o| t.why(o.0.gyaml, sp).is_ok());
     }
     opts
 }
 
+pub fn measured<'a>(map: &str, a: &Node, t: &'a sf::Table) -> Option<&'a sf::Spot> {
+    hash_of(a).and_then(|h| t.measured(map, h))
+}
+
+pub fn ceiling_why(map: &str, a: &Node, k: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<(&'static Kind, Fit), W> {
+    let up: bool = !g.timed(a) && if s.fit.is_some() { !swap_rules::tight(g, a) && s.under(a) } else { sk::open(g, a) };
+    let c: &'static Kind = sk::ceiling_if(map, a, g, &[], up).ok_or(W::Tight)?;
+    s.fit(a, k, c, g.dungeon, placed).map(|f| (c, f)).ok_or(W::NoFloor)
+}
+
+pub fn stand_why(a: &Node, k: &Kind, t: &Kind, s: &Site) -> W {
+    let Some(p) = pos(a) else {
+        return W::NoFloor;
+    };
+    let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
+    if grow && s.crowded(p, &[]) {
+        W::FitNeighbour
+    } else if (grow || k.class != t.class) && s.calm(p) {
+        W::Arrival
+    } else {
+        W::NoFloor
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Result<(&'static Kind, Fit), W> {
+    let spot: Option<&sf::Spot> = s.fit.and_then(|t| measured(map, a, t));
+    let t: &'static Kind = if s.fit.is_some() { sf::target(o)? } else { target_why(o, wide)? };
+    let w: Option<W> = if swap::NO_TARGET.contains(&t.gyaml) {
+        Some(W::NoTarget)
+    } else if t.gyaml == k.gyaml {
+        Some(W::SameKind)
+    } else if swap::kept(map, t.gyaml) {
+        Some(W::KeptKind)
+    } else if !swap::fits(map, t, g) {
+        Some(W::MapRule)
+    } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
+        Some(W::Percher)
+    } else if g.blade(a) && !sk::beaten(g, a, k.gyaml, t.gyaml) {
+        Some(W::Blade)
+    } else if g.timed(a) && swap::TIMED_NOT.contains(&t.gyaml) {
+        Some(W::Timed)
+    } else if spot.is_none() && matches!(t.class, Class::Water | Class::Sand | Class::Ceiling) && t.class != k.class {
+        Some(W::FitMedium)
+    } else if t.gyaml == LIKE_LIKE && TUNIC_MAPS.iter().any(|m| map.starts_with(m)) {
+        Some(W::Tunic)
+    } else {
+        None
+    };
+    if let Some(w) = w {
+        return Err(w);
+    }
+    match (s.fit, spot) {
+        (Some(tb), Some(sp)) => tb.why(t.gyaml, sp)?,
+        _ if !swap_rules::allowed(g, a, t.gyaml) => return Err(W::RoomRule),
+        _ => {}
+    }
+    s.fit(a, k, t, g.dungeon, placed).map(|f| (t, f)).ok_or_else(|| stand_why(a, k, t, s))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
-    let blade: bool = g.blade(a);
-    let spot: Option<&sf::Spot> = s.fit.and_then(|t| hash_of(a).and_then(|h| t.measured(map, h)));
-    pool.kinds()
-        .into_iter()
-        .filter_map(|o| if s.fit.is_some() { sf::target(o).ok() } else { target(o, wide) })
-        .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml)))
-        .filter(|o| !g.timed(a) || !swap::TIMED_NOT.contains(&o.gyaml))
-        .filter(|o| spot.is_some() || !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
-        .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
-        .filter(|o| match (s.fit, spot) {
-            (Some(t), Some(sp)) => t.why(o.gyaml, sp).is_ok(),
-            _ => swap_rules::allowed(g, a, o.gyaml),
-        })
-        .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
-        .collect()
+    pool.kinds().into_iter().filter_map(|o| option_why(map, a, k, o, g, s, placed, wide).ok()).collect()
+}
+
+pub fn wall_why(map: &str, a: &Node, o: &str, g: &Guard, s: &Site) -> Result<&'static Kind, W> {
+    if pos(a).is_none_or(|p| s.calm(p)) {
+        return Err(W::Arrival);
+    }
+    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) } else { sk::open(g, a) };
+    if !up {
+        return Err(W::Tight);
+    }
+    sk::wall_why(map, a, o, g)
 }
 
 pub fn wall_options(map: &str, a: &Node, pool: &Pool, g: &Guard, s: &Site) -> Vec<(&'static Kind, Fit)> {
-    if pos(a).is_none_or(|p| s.calm(p)) {
-        return Vec::new();
+    pool.kinds().into_iter().filter_map(|o| wall_why(map, a, o, g, s).ok()).map(|o| (o, Fit { y: None, big: false })).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn choice_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Result<(), W> {
+    let r: Result<&'static Kind, W> = if gyaml(a) == sk::WALL {
+        wall_why(map, a, o, g, s)
+    } else {
+        option_why(map, a, k, o, g, s, placed, wide).map(|x| x.0).or_else(|e| if o == sk::CEILING { ceiling_why(map, a, k, g, s, placed).map(|x| x.0).map_err(|_| e) } else { Err(e) })
+    };
+    let t: &'static Kind = r?;
+    match s.fit.and_then(|tb| measured(map, a, tb).map(|sp| (tb, sp))) {
+        Some((tb, sp)) => tb.why(t.gyaml, sp),
+        None => Ok(()),
     }
-    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) } else { sk::open(g, a) };
-    sk::wall_options_if(map, a, pool, g, up).into_iter().map(|o| (o, Fit { y: None, big: false })).collect()
 }
 
 pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {

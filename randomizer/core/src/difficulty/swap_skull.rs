@@ -3,6 +3,7 @@ use crate::difficulty::extras::gyaml;
 use crate::difficulty::horde::{self as hz, Kind as K};
 use crate::difficulty::swap::{self as sp, Beat as Bt, Guard as G, Pool as P};
 use crate::difficulty::swap_rules as rl;
+use crate::difficulty::swap_why::Why as W;
 use std::sync::OnceLock as Once;
 
 pub const HANGING: &str = "Enemy_Skulltula";
@@ -46,12 +47,25 @@ pub fn wall_options_if(map: &str, a: &N, pool: &P, g: &G, up: bool) -> Vec<&'sta
     if !up {
         return Vec::new();
     }
-    pool.kinds()
-        .into_iter()
-        .filter(|o| hz::percher(o))
-        .filter_map(sp::class)
-        .filter(|o| !sp::kept(map, o.gyaml) && sp::fits(map, o, g) && sp::beat(o.gyaml) == Bt::Blade && rl::allowed(g, a, o.gyaml))
-        .collect()
+    pool.kinds().into_iter().filter_map(|o| wall_why(map, a, o, g).ok()).collect()
+}
+
+pub fn wall_why(map: &str, a: &N, o: &str, g: &G) -> Result<&'static K, W> {
+    if !hz::percher(o) {
+        return Err(W::Percher);
+    }
+    let k: &'static K = sp::sourced(o)?;
+    if sp::kept(map, k.gyaml) {
+        Err(W::KeptKind)
+    } else if !sp::fits(map, k, g) {
+        Err(W::MapRule)
+    } else if sp::beat(k.gyaml) != Bt::Blade {
+        Err(W::Blade)
+    } else if !rl::allowed(g, a, k.gyaml) {
+        Err(W::RoomRule)
+    } else {
+        Ok(k)
+    }
 }
 
 pub fn onto_wall(a: &N, from: &K, to: &K, shape: &[(String, N)], dungeon: bool) -> N {

@@ -75,6 +75,7 @@ pub enum Why {
     NoFloor,
     Tight,
     GateList,
+    Timed,
 }
 
 pub const ALL: &[Why] = &[
@@ -150,6 +151,7 @@ pub const ALL: &[Why] = &[
     Why::NoFloor,
     Why::Tight,
     Why::GateList,
+    Why::Timed,
 ];
 
 impl Why {
@@ -227,6 +229,7 @@ impl Why {
             Why::NoFloor => "no_floor",
             Why::Tight => "tight_room",
             Why::GateList => "kill_room_list",
+            Why::Timed => "timed_room",
         }
     }
 
@@ -304,6 +307,7 @@ impl Why {
             Why::NoFloor => "no floor right below the spot that this kind could stand on, or a flier that can't come down to walk here",
             Why::Tight => "in or near a room with an enemy counter or doors that lock",
             Why::GateList => "this kill room only takes kinds from its reviewed kill table, and this kind isn't one of them here",
+            Why::Timed => "a timed room: never a Bari or a Lizalfos, they take too long to beat",
         }
     }
 }

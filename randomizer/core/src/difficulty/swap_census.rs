@@ -3,16 +3,15 @@ use std::collections::BTreeSet as BSet;
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml as By, Node as Nd};
-use crate::difficulty::extras::{files as banc, gyaml as gy, pos as at, EXT as BEXT, SKIP_DIR as DREAM};
+use crate::difficulty::extras::{files as banc, gyaml as gy, EXT as BEXT, SKIP_DIR as DREAM};
 use crate::difficulty::gate_data::{self as gd, Foe as Fe, Gate as Gt, Rule as Ru};
 use crate::difficulty::gate_kills as gk;
 use crate::difficulty::gate_plan as gp;
 use crate::difficulty::ground::{self as gr, Ground as Gd};
-use crate::difficulty::horde::{self as hz, Class as Cl, Kind as Kd};
-use crate::difficulty::swap::{self as sp, Guard as Gu, Local as Lc, Mode as Md, Scan as Sc};
+use crate::difficulty::horde::{self as hz, Kind as Kd};
+use crate::difficulty::swap::{self as sp, Local as Lc, Mode as Md, Scan as Sc};
 use crate::difficulty::swap_any::{self as sa, Site as St};
 use crate::difficulty::swap_fit as sf;
-use crate::difficulty::swap_rules as rl;
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::Res;
@@ -159,106 +158,35 @@ pub fn fit_text(tb: &sf::Table, g: &str, s: &sf::Spot, w: W) -> String {
     t.unwrap_or_else(|| w.text().to_string())
 }
 
-fn stand(a: &Nd, k: &Kd, t: &Kd, s: &St) -> W {
-    let Some(p) = at(a) else {
-        return W::NoFloor;
-    };
-    let grow: bool = hz::big(t.gyaml) && !hz::big(k.gyaml);
-    if grow && s.crowded(p, &[]) {
-        W::FitNeighbour
-    } else if (grow || k.class != t.class) && s.calm(p) {
-        W::Arrival
-    } else {
-        W::NoFloor
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
-pub fn spot_why(map: &str, a: &Nd, l: &Lc, s: &St, o: &str, here: &[&'static str], vk: &BSet<String>) -> (W, String) {
-    let g: &Gu = &l.guard;
+pub fn spot_verdict(map: &str, a: &Nd, l: &Lc, s: &St, o: &str, here: &[&'static str], vk: &BSet<String>, wide: bool) -> Result<(), (W, String)> {
     let n: &str = gy(a);
-    let spot: Option<&sf::Spot> = s.fit.and_then(|t| hof(a).and_then(|h| t.measured(map, h)));
-    let fit = |t: &str| -> Option<(W, String)> {
-        match (s.fit, spot) {
-            (Some(tb), Some(sp)) => tb.why(t, sp).err().map(|w| (w, fit_text(tb, t, sp, w))),
-            _ => None,
-        }
-    };
-    let Ok(k) = sf::source(n) else {
-        return said(W::NoOption);
-    };
-    if n == sk::WALL {
-        let t: &'static Kd = match kind_level(sp::sourced(o), o, here, vk) {
-            Ok(t) => t,
-            Err(w) => return said(w),
-        };
-        if at(a).is_none_or(|p| s.calm(p)) {
-            return said(W::Arrival);
-        }
-        if rl::tight(g, a) {
-            return said(W::Tight);
-        }
-        if !hz::percher(o) {
-            return said(W::Percher);
-        }
-        let w: Option<W> = if sp::kept(map, t.gyaml) {
-            Some(W::KeptKind)
-        } else if !sp::fits(map, t, g) {
-            Some(W::MapRule)
-        } else if sp::beat(t.gyaml) != sp::Beat::Blade {
-            Some(W::Blade)
-        } else if !rl::allowed(g, a, t.gyaml) {
-            Some(W::RoomRule)
-        } else {
-            None
-        };
-        return w.map(said).or_else(|| fit(t.gyaml)).unwrap_or_else(|| said(W::NoOption));
+    let k: &'static Kd = sf::source(n).map_err(said)?;
+    let lv: Result<&'static Kd, W> = if n == sk::WALL { sp::sourced(o) } else { sf::target(o) };
+    if let Err(w) = kind_level(lv, o, here, vk)
+        && (o != sk::CEILING || sa::ceiling_why(map, a, k, &l.guard, s, &[]).is_err())
+    {
+        return Err(said(w));
     }
-    let t: &'static Kd = match kind_level(sf::target(o), o, here, vk) {
-        Ok(t) => t,
-        Err(w) => return said(w),
-    };
-    let odd: bool = spot.is_none() && matches!(t.class, Cl::Water | Cl::Sand | Cl::Ceiling) && t.class != k.class;
-    let w: Option<W> = if t.gyaml == k.gyaml {
-        Some(W::SameKind)
-    } else if sp::kept(map, t.gyaml) {
-        Some(W::KeptKind)
-    } else if !sp::fits(map, t, g) {
-        Some(W::MapRule)
-    } else if hz::percher(t.gyaml) && !hz::percher(k.gyaml) {
-        Some(W::Percher)
-    } else if g.blade(a) && !sk::beaten(g, a, k.gyaml, t.gyaml) {
-        Some(W::Blade)
-    } else if odd {
-        Some(W::FitMedium)
-    } else if t.gyaml == sa::LIKE_LIKE && sa::TUNIC_MAPS.iter().any(|m| map.starts_with(m)) {
-        Some(W::Tunic)
-    } else {
-        None
-    };
-    if let Some(w) = w {
-        return said(w);
-    }
-    if let Some(f) = fit(t.gyaml) {
-        return f;
-    }
-    if spot.is_none() && !rl::allowed(g, a, t.gyaml) {
-        return said(W::RoomRule);
-    }
-    if s.fit(a, k, t, g.dungeon, &[]).is_none() {
-        return said(stand(a, k, t, s));
-    }
-    said(W::NoOption)
+    sa::choice_why(map, a, k, o, &l.guard, s, &[], wide).map_err(|w| match s.fit.and_then(|tb| sa::measured(map, a, tb).map(|x| (tb, x))) {
+        Some((tb, x)) if tb.why(o, x) == Err(w) => (w, fit_text(tb, o, x, w)),
+        _ => said(w),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn refused(map: &str, a: &Nd, l: &Lc, s: &St, sw: bool, pool: &[&'static str], uni: &BSet<String>, vk: &BSet<String>) -> Vec<(String, W, String)> {
+pub fn spot_why(map: &str, a: &Nd, l: &Lc, s: &St, o: &str, here: &[&'static str], vk: &BSet<String>, wide: bool) -> (W, String) {
+    spot_verdict(map, a, l, s, o, here, vk, wide).err().unwrap_or_else(|| said(W::NoOption))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn refused(map: &str, a: &Nd, l: &Lc, s: &St, sw: bool, pool: &[&'static str], uni: &BSet<String>, vk: &BSet<String>, wide: bool) -> Vec<(String, W, String)> {
     let own: &str = gy(a);
     let here: Vec<&'static str> = l.pool.kinds();
     let mut out: Vec<(String, W, String)> = Vec::new();
     for o in uni.iter().filter(|o| o.as_str() != own && !pool.contains(&o.as_str())) {
         let v: (W, String) = if sw {
-            spot_why(map, a, l, s, o, &here, vk)
+            spot_why(map, a, l, s, o, &here, vk, wide)
         } else if gk::of(o).is_some() {
             said(W::GateList)
         } else {
@@ -324,7 +252,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
                     let ok: bool = sw.is_ok();
                     let v: (Result<Vec<&'static str>, W>, Option<W>) = both(sw, foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules)));
                     if full && let Ok(p) = &v.0 {
-                        out = refused(&map, a, l, &s, ok, p, &uni, &vk);
+                        out = refused(&map, a, l, &s, ok, p, &uni, &vk, sc.wide);
                     }
                     v
                 }
@@ -611,6 +539,56 @@ mod tests {
         eprintln!("lookup reasons: {why:?}");
         eprintln!("lookup possible sizes: {sizes:?}");
         assert!(why.get("untested").is_some_and(|n| *n > 0));
+    }
+
+    #[test]
+    fn the_explainer_lets_through_exactly_the_pool_of_every_changeable_placement() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Rf = Rf::open(&root).unwrap();
+        let none = |_p: &str| -> Option<Vec<u8>> { None };
+        let have: Hv = &none;
+        sp::need_floor(&mut rf, Md::All).unwrap();
+        let sc: Sc = sp::scan(&mut rf, have, Md::All).unwrap();
+        let mut uni: BSet<String> = packs(&rf).unwrap();
+        uni.extend(sc.all.keys().map(|k| k.to_string()));
+        let vk: BSet<String> = BSet::new();
+        let mut floors: BTreeMap<String, Option<Gd>> = BTreeMap::new();
+        let mut n: usize = 0;
+        for f in banc(&rf).unwrap().into_iter().filter(|f| f.ends_with(BEXT) && f.starts_with(sp::SCENES) && !f.starts_with(DREAM)) {
+            let Some(map) = hz::map_of(&f) else {
+                continue;
+            };
+            if wy::map_as(&map, true).is_some() {
+                continue;
+            }
+            let y: By = rf.read_byml(&f).unwrap();
+            let acts: Vec<Nd> = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| gy(a).starts_with(ENEMY)).cloned().collect();
+            if acts.is_empty() {
+                continue;
+            }
+            if !floors.contains_key(&map) {
+                let g: Option<Gd> = gr::load(&mut rf, &map).unwrap();
+                floors.insert(map.clone(), g);
+            }
+            let l: Lc = sc.local(&map);
+            let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
+            let mut s: St = sa::site(van, floors[&map].as_ref());
+            s.fit = sc.fit.as_ref();
+            let here: Vec<&'static str> = l.pool.kinds();
+            for a in acts.iter().filter(|a| hof(a).is_some()) {
+                let Ok(p) = any(&map, a, &l, &s, &sc) else {
+                    continue;
+                };
+                let ok: Vec<&str> = uni.iter().map(|o| o.as_str()).filter(|o| spot_verdict(&map, a, &l, &s, o, &here, &vk, sc.wide).is_ok()).collect();
+                assert_eq!(ok, p, "{f} {}", gy(a));
+                n += 1;
+            }
+        }
+        eprintln!("explained placements: {n}");
+        assert!(n > 300);
     }
 
     #[test]
