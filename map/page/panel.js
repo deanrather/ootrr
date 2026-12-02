@@ -44,7 +44,12 @@ async function openCheck(name, on) {
   if (maps.length && !maps.includes(now)) await openMap(maps[0], undefined, true);
   if (S.check !== name) return;
   const i = S.rows.findIndex(r => c.h.includes(r.h) && r.h);
-  if (i >= 0) { setMode("orbit"); S.t = S.rows[i].p.slice(); S.d = Math.min(S.d, 25); select(i); changed(); return; }
+  if (i >= 0) {
+    const shown = reveal(i);
+    setMode("orbit"); S.t = S.rows[i].p.slice(); S.d = Math.min(S.d, 25); select(i); changed();
+    toast(`Opened ${name} on ${S.map.name} at ${S.rows[i].p.map(v => v.toFixed(1)).join(", ")}${shown.length ? `. To show it: ${shown.join(", ")}` : ""}`);
+    return;
+  }
   let j;
   try { j = await get("/api/check?name=" + encodeURIComponent(name)); } catch (e) { fail(e.message); return; }
   const needs = el("div", { id: "needs" }, ...(j.l.length ? j.l.map((p, k) => pathBox(p, k, j.l.length)) : [para("No logic for this location.", "odd")]));
@@ -52,6 +57,21 @@ async function openCheck(name, on) {
   $("card").replaceChildren(el("b", { textContent: name }), el("div", { className: "row" }, ...copies(name, c.h[0]), gone),
     para(`No actor of it is on ${maps.length ? "this map" : "any map"}, so it has no pin.`, "soft"), ...stateLines([name]), needs);
   $("card").style.display = "block"; changed();
+}
+let toastTimer = 0;
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.display = "none"; }, 8000);
+}
+function reveal(i) {
+  const r = S.rows[i], did = [], lab = t => TAGS[t] ? TAGS[t][0] : (S.data.find(d => d.id === t) || { label: t }).label;
+  if (r.m !== undefined && !modOn(r.m)) { S.modon[r.m] = true; showMods(); did.push(`switched on the mod ${S.mods[r.m].name}`); }
+  const tags = rowTags(r);
+  if (tags.length && !tags.some(t => S.on[t])) { const t = tags[0], c = $("f_" + t); S.on[t] = true; if (c) c.checked = true; did.push(`switched on the filter "${lab(t)}"`); }
+  if (!visibleY(r)) { S.cutOn = false; cutShow(); did.push("switched off the height cut"); }
+  rebuild();
+  if (S.q.trim() && !S.shown.includes(i)) { S.q = ""; $("q").value = ""; rebuild(); did.push("cleared the name filter"); }
+  return did;
 }
 function copies(name, hash, place) {
   const out = [];

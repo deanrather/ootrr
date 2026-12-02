@@ -70,7 +70,11 @@ function depNode(l, open) {
       const n = await depGet(l.r);
       const out = [];
       if (n.note) out.push(para(n.note, "soft"));
-      if (n.kind === "check") out.push(el("div", { className: "row" }, button("Open on the map", () => { depTab(false); openCheck(n.label); })));
+      if (n.kind === "check") {
+        const c = P.byName.get(n.label), open = button("Open on the map", () => { depTab(false); openCheck(n.label); });
+        if (!c || !c.maps.length) { open.disabled = true; open.title = "This check has no actor on any map"; out.push(el("div", { className: "row" }, open, el("span", { className: "soft", textContent: "This check has no actor on any map" }))); }
+        else out.push(el("div", { className: "row" }, open));
+      }
       out.push(depNeed(n.need));
       body.replaceChildren(...out);
       state = 2;
