@@ -39,8 +39,8 @@ pub fn locs() -> Res<Vec<Loc>> {
         if !Kind::of(&l.kind).is_some_and(Kind::wild) {
             return Err(E::Msg(format!("rock catalog: {} has the kind {}, which is not rock or grass", l.name, l.kind)));
         }
-        if l.refs.len() != 1 || l.refs.iter().any(|r| r.files.len() != 1) {
-            return Err(E::Msg(format!("rock catalog: {} must own exactly one actor in one file", l.name)));
+        if !crate::pot_slice::remake::one_each(l) {
+            return Err(E::Msg(format!("rock catalog: {} must own one actor in one file, or one in each of several maps", l.name)));
         }
     }
     Ok(c.locs)

@@ -9,6 +9,7 @@ use crate::pot_slice::data::Kind;
 use crate::pot_slice::rocks::{apply_with, Spot};
 use crate::pot_slice::scan::{finish, judge_all, PotScan};
 use crate::romfs::Romfs;
+use crate::slice::copies::scene;
 use crate::slice::data::Data;
 
 pub const CATALOG_JSON: &str = include_str!("../../../../data/pots_remake.json");
@@ -17,14 +18,33 @@ pub const KEY: &str = "remake_pot_spots";
 pub const ON: &str = "on";
 pub const MARK: &str = "remake";
 
+pub fn one_each(l: &Loc) -> bool {
+    let maps: HS<&str> = l.refs.iter().flat_map(|r| r.files.iter()).map(|f| scene(f)).collect();
+    !l.refs.is_empty() && maps.len() == l.refs.len() && l.refs.iter().all(|r| r.files.len() == 1)
+}
+
+pub fn joined() -> Res<Vec<(String, String)>> {
+    let j: Json = json::parse(CATALOG_JSON)?;
+    let rows: &[Json] = j.get("joined").and_then(|v| v.as_arr()).ok_or(E::Format("remake pot catalog: no joined"))?;
+    let mut out: Vec<(String, String)> = Vec::with_capacity(rows.len());
+    for r in rows {
+        out.push((text(r, "from", "a joined row")?.to_string(), text(r, "to", "a joined row")?.to_string()));
+    }
+    Ok(out)
+}
+
+pub fn joined_as(name: &str) -> Res<Option<String>> {
+    Ok(joined()?.into_iter().find(|(f, _)| f.eq_ignore_ascii_case(name)).map(|(_, t)| t))
+}
+
 pub fn locs() -> Res<Vec<Loc>> {
     let c: Catalog = Catalog::parse(CATALOG_JSON)?;
     for l in &c.locs {
         if !matches!(Kind::of(&l.kind), Some(Kind::Pot | Kind::Crate | Kind::Flying)) {
             return Err(E::Msg(format!("remake pot catalog: {} has the kind {}, which is not pot, crate or flying pot", l.name, l.kind)));
         }
-        if l.refs.len() != 1 || l.refs.iter().any(|r| r.files.len() != 1) {
-            return Err(E::Msg(format!("remake pot catalog: {} must own exactly one actor in one file", l.name)));
+        if !one_each(l) {
+            return Err(E::Msg(format!("remake pot catalog: {} must own one actor in one file, or one in each of several maps", l.name)));
         }
         if !l.ev.iter().any(|e| e == MARK) {
             return Err(E::Msg(format!("remake pot catalog: {} is not marked {MARK}", l.name)));
@@ -77,6 +97,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap as BM;
 
+    use crate::logic_items::ItemId;
     use crate::pot_slice::data::PotData;
     use crate::search::{explore, Search};
     use crate::settings::{Settings, Value};
@@ -103,7 +124,7 @@ mod tests {
     fn the_catalog_counts_are_pinned_and_no_hash_is_held_twice() {
         let d: Data = Data::load().unwrap();
         let ls: Vec<Loc> = locs().unwrap();
-        assert_eq!(ls.len(), 213);
+        assert_eq!(ls.len(), 203);
         assert!(ls.iter().all(|l| l.conf == crate::catalog::Conf::Forced));
         let mut by: BM<&str, usize> = BM::new();
         let mut kinds: BM<&str, usize> = BM::new();
@@ -111,14 +132,14 @@ mod tests {
             *by.entry(l.area.as_str()).or_insert(0) += 1;
             *kinds.entry(l.kind.as_str()).or_insert(0) += 1;
         }
-        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (173, 30, 10));
+        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (163, 30, 10));
         assert_eq!(by.get("Gerudo Valley"), Some(&4));
         assert_eq!(by.get("Fire Temple"), Some(&10));
         assert_eq!(by.get("Shadow Temple"), Some(&18));
-        assert_eq!(by.get("Kakariko Village"), Some(&31));
+        assert_eq!(by.get("Kakariko Village"), Some(&21));
         assert_eq!(ls[..19].iter().filter(|l| l.kind == "pot").count(), 19);
-        let mine: HS<u64> = ls.iter().map(|l| l.refs[0].hash).collect();
-        assert_eq!(mine.len(), ls.len());
+        let mine: HS<u64> = ls.iter().flat_map(|l| l.refs.iter().map(|r| r.hash)).collect();
+        assert_eq!(mine.len(), 213);
         for l in d.cat.locs.iter().chain(d.pots.locs.iter().filter(|l| !d.pots.is_remake(&l.name))) {
             for r in &l.refs {
                 assert!(!mine.contains(&r.hash), "{} already holds hash {}", l.name, r.hash);
@@ -128,6 +149,98 @@ mod tests {
             assert!(d.cat.by_name(&l.name).is_none(), "{}", l.name);
             assert!(crate::pot_slice::pickup::of(&l.vanilla).is_some_and(crate::pot_slice::pickup::refill), "{}", l.name);
         }
+    }
+
+    #[test]
+    fn a_pot_of_adult_kakariko_is_one_check_in_both_of_its_maps() {
+        let d: Data = Data::load().unwrap();
+        let sides = |l: &Loc| -> (usize, usize) {
+            let n = |m: &str| l.refs.iter().filter(|r| r.files.iter().any(|f| scene(f) == m)).count();
+            (n("KakarikoVillage_Adult"), n("KakarikoVillage_Adult_Alternative"))
+        };
+        let lone: Vec<&str> = d.pots.locs.iter().filter(|l| sides(l).0 != sides(l).1).map(|l| l.name.as_str()).collect();
+        assert!(lone.is_empty(), "{} checks stand in only one of the two maps: {lone:?}", lone.len());
+        let both: Vec<&Loc> = d.pots.locs.iter().filter(|l| sides(l) == (1, 1)).collect();
+        let pots: Vec<&Loc> = both.iter().copied().filter(|l| d.pots.is_remake(&l.name)).collect();
+        assert_eq!((pots.len(), both.len()), (10, 18));
+        let mut put: BM<String, String> = BM::new();
+        for l in &pots {
+            put.insert(l.name.clone(), "Progressive Hookshot".to_string());
+        }
+        put.insert("Kak Adult Grass 1".to_string(), "Progressive Hookshot".to_string());
+        let shared: BM<(String, u64), u64> = crate::slice::copies::shared(&d, &put);
+        assert_eq!(shared.len(), 11);
+        assert!(shared.keys().all(|(f, _)| f.contains("KakarikoVillage_Adult")));
+    }
+
+    #[test]
+    fn the_joined_pots_stand_at_the_same_spot() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut at = |r: &crate::catalog::Ref| -> (String, Vec<f32>) {
+            let y: crate::byml::Byml = rf.read_byml(&r.files[0]).unwrap();
+            let a: &crate::byml::Node = crate::slice::banc::actors(&y).iter().find(|a| crate::placement::hash_of(a) == Some(r.hash)).unwrap();
+            let p: Vec<f32> = a.get("Translate").unwrap().as_arr().unwrap().iter().map(|v| if let crate::byml::Node::F32(x) = v { *x } else { panic!("{v:?}") }).collect();
+            (a.get("Gyaml").unwrap().as_str().unwrap().to_string(), p)
+        };
+        let mut names: Vec<String> = joined().unwrap().into_iter().map(|(_, t)| t).collect();
+        names.push("Kak Adult Grass 1".to_string());
+        assert_eq!(names.len(), 11);
+        for n in names {
+            let l: &Loc = d.pots.get(&n).unwrap();
+            let (a, b): ((String, Vec<f32>), (String, Vec<f32>)) = (at(&l.refs[0]), at(&l.refs[1]));
+            assert_eq!(a.0, b.0, "{n}");
+            assert!(a.1.iter().zip(b.1.iter()).all(|(x, y)| (x - y).abs() < 0.1), "{n} {a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn an_old_name_of_a_joined_pot_finds_the_check_it_is_now() {
+        let d: Data = Data::load().unwrap();
+        let w: World = on_world(&d);
+        let rows: Vec<(String, String)> = joined().unwrap();
+        assert_eq!(rows.len(), 10);
+        for (from, to) in &rows {
+            assert!(w.loc(from).is_none() && !d.pots.has(from), "{from}");
+            let l: LocId = w.loc(to).unwrap();
+            assert_eq!(crate::slice::plando::loc_of(&w, from).unwrap(), l);
+            assert_eq!(crate::slice::plando::loc_of(&w, &from.to_lowercase()).unwrap(), l);
+        }
+        let mut s: Settings = with(&[("shuffle_pots", "all")]);
+        s.set("disabled_locations", Value::set(&[rows[0].0.as_str(), rows[0].1.as_str()])).unwrap();
+        let p: crate::slice::generate::Prep = crate::slice::generate::prepare(&d, &s, "joined", &[]).unwrap();
+        assert_eq!(p.p.excluded, vec![rows[0].1.clone()]);
+        s.set("disabled_locations", Value::set(&[rows[0].0.as_str()])).unwrap();
+        let p: crate::slice::generate::Prep = crate::slice::generate::prepare(&d, &s, "joined", &[]).unwrap();
+        assert_eq!(p.p.excluded, vec![rows[0].1.clone()]);
+        let m: BM<String, String> = [(rows[0].0.clone(), "Rupees (20)".to_string())].into_iter().collect();
+        let f: crate::settings::seed::SeedFile = crate::settings::seed::SeedFile::new("s", &Settings::default(), "g", m).unwrap();
+        let e: String = crate::slice::chest_targets::targets(&d, &f).unwrap_err().to_string();
+        assert!(e.contains(&rows[0].1), "{e}");
+    }
+
+    #[test]
+    fn the_frozen_domain_has_no_pots() {
+        let d: Data = Data::load().unwrap();
+        let w: World = on_world(&d);
+        for i in 1..=5 {
+            let n: String = format!("ZD Pot {i}");
+            let l: &Loc = d.pots.get(&n).unwrap();
+            let maps: HS<&str> = l.refs.iter().flat_map(|r| r.files.iter()).map(|f| scene(f)).collect();
+            assert_eq!(maps, ["ZoraDomain_Child", "ZoraDomain_Adult_Alternative"].into_iter().collect::<HS<&str>>(), "{n}");
+            assert!(w.loc(&n).is_some());
+        }
+        let w: World = world_with(&d, &[(KEY, ON), ("door_of_time_condition", "stones"), ("open_forest", "open")]).unwrap();
+        let reach = |more: &[&str]| -> (bool, bool) {
+            let own: Vec<ItemId> = ["Ocarina", "Zeldas Lullaby", "Song of Time", "Kokiri Emerald", "Goron Ruby", "Zora Sapphire", "Progressive Hookshot", "Time Travel"].iter().chain(more).map(|n| w.item(n).unwrap()).collect();
+            let s: Search = explore(&w, &Placement::new(w.locs.len()), &own);
+            (s.loc_access(w.loc("ZD GS Frozen Waterfall").unwrap()), s.loc_access(w.loc("ZD Pot 1").unwrap()))
+        };
+        assert_eq!(reach(&[]), (true, false));
+        assert_eq!(reach(&["Bomb Bag"]), (true, true));
     }
 
     #[test]
@@ -252,9 +365,9 @@ mod tests {
                     }
                 }
                 let want: usize = match remake {
-                    "all" => 213,
+                    "all" => 203,
                     "dungeons" => 114,
-                    _ => 99,
+                    _ => 89,
                 };
                 assert_eq!(here, want, "{remake} {pots} {n}");
             }

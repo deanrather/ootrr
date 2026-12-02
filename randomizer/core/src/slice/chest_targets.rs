@@ -92,6 +92,13 @@ pub(crate) fn adjust(d: &Data, item: &str, net: isize, acts: &mut Vec<String>) {
     }
 }
 
+fn gone(loc: &str, else_say: &str) -> E {
+    match crate::pot_slice::remake::joined_as(loc) {
+        Ok(Some(now)) => E::Msg(format!("{loc} is the same pot as {now} and is one check with it now, make this seed again")),
+        _ => E::Msg(format!("{loc} {else_say}")),
+    }
+}
+
 pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
     let mut pool: BM<String, Vec<String>> = BM::new();
     let mut dests: BM<String, Vec<String>> = BM::new();
@@ -99,7 +106,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if crate::pot_slice::targets::is_loc(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_spot(loc) {
             continue;
         }
-        let vanilla: &str = d.pool_item(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
+        let vanilla: &str = d.pool_item(loc).ok_or_else(|| gone(loc, "has no vanilla item"))?;
         let actor: String = match d.flow.by_name(loc).and_then(|l| l.item.clone()) {
             Some(a) if Some(vanilla) != d.vanilla_of(loc) => a,
             _ => vanilla_actor(d, loc)?,
@@ -258,7 +265,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             Some(s) => {
                 return Err(E::Msg(format!("{loc} cannot be placed, it stays vanilla because {}", s.why())));
             }
-            None => return Err(E::Msg(format!("{loc} is not a chest this build knows"))),
+            None => return Err(gone(loc, "is not a chest this build knows")),
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;

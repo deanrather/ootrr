@@ -1,8 +1,50 @@
 {
  "format": 1,
  "revision": 2,
- "note": "Identifiers only. Remake only pots, crates and flying pots: placed base actors whose hash no other catalog row holds, that use the drop and saved row of the pot slice (base actor, no Presence flag, no boss door resupply table, a supply row of reset type 88, 280 for flying pots, an own drop or own table of one shipped pickup or no own drop at all). Names are made up for this tool and never change, Archipelago reads them. The adult and the child copy of a spot are two rows. vanilla is the own drop, the item of the own table, else Rupee (1). region is the logic region the spot is added to. Rows 1 to 19 (revision 1) took the one region of every known check in the same dungeon room. Rows of revision 2 collect every region the data offers for the spot (the regions of the known checks with the same DefaultDungeonRoomIndex, the OoTR candidates of the remake research, the OoTR guess of the tracker table, else the known checks within 20 units in the same layer) and take the HARDER one, the region the vanilla playthrough reaches last at the age of the spot. basis says which. rule is the baseline: the age of the layer, can_break_crate for a crate, nothing else, unless every OoTR candidate agrees on one region and rule. These spots hold any item, key items included. A region that is too easy can lock a seed, fix it in data/logic/spot_overrides.json.",
+ "note": "Identifiers only. Remake only pots, crates and flying pots: placed base actors whose hash no other catalog row holds, that use the drop and saved row of the pot slice (base actor, no Presence flag, no boss door resupply table, a supply row of reset type 88, 280 for flying pots, an own drop or own table of one shipped pickup or no own drop at all). Names are made up for this tool and never change, Archipelago reads them. The adult and the child copy of a spot are two rows. vanilla is the own drop, the item of the own table, else Rupee (1). region is the logic region the spot is added to. Rows 1 to 19 (revision 1) took the one region of every known check in the same dungeon room. Rows of revision 2 collect every region the data offers for the spot (the regions of the known checks with the same DefaultDungeonRoomIndex, the OoTR candidates of the remake research, the OoTR guess of the tracker table, else the known checks within 20 units in the same layer) and take the HARDER one, the region the vanilla playthrough reaches last at the age of the spot. basis says which. rule is the baseline: the age of the layer, can_break_crate for a crate, nothing else, unless every OoTR candidate agrees on one region and rule. These spots hold any item, key items included. A region that is too easy can lock a seed, fix it in data/logic/spot_overrides.json. Adult Kakariko is two maps, KakarikoVillage_Adult and KakarikoVillage_Adult_Alternative, and the second replaces the first once Forest, Fire and Water are done. A pot that stands in both is one row with one ref per map. joined names the rows that were the other half of such a pot and the row that holds both now, so a plando entry or an excluded location with the old name still finds it.",
  "retire": [],
+ "joined": [
+  {
+   "from": "Kakariko Village Adult Remake Pot 9",
+   "to": "Kakariko Village Adult Remake Pot 4"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 10",
+   "to": "Kakariko Village Adult Remake Pot 3"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 11",
+   "to": "Kakariko Village Adult Remake Pot 2"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 12",
+   "to": "Kakariko Village Adult Remake Pot 1"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 13",
+   "to": "Kakariko Village Adult Remake Pot 8"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 14",
+   "to": "Kakariko Village Adult Remake Pot 7"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 15",
+   "to": "Kakariko Village Adult Remake Pot 5"
+  },
+  {
+   "from": "Kakariko Village Adult Remake Pot 16",
+   "to": "Kakariko Village Adult Remake Pot 6"
+  },
+  {
+   "from": "Kak Backyard Adult Remake Pot 3",
+   "to": "Kak Backyard Adult Remake Pot 1"
+  },
+  {
+   "from": "Kak Backyard Adult Remake Pot 4",
+   "to": "Kak Backyard Adult Remake Pot 2"
+  }
+ ],
  "locations": [
   {
    "name": "Dodongos Cavern Upper Lizalfos Remake Pot 1",
@@ -3021,6 +3063,12 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Dynamic.bcett.byml.zs"
      ]
+    },
+    {
+     "hash": "7213843677856822468",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Dynamic.bcett.byml.zs"
+     ]
     }
    ],
    "ev": [
@@ -3047,53 +3095,7 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Odd Medicine Building Pot 1, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kak Backyard Adult Remake Pot 3",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kak Backyard",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "7213843677856822468",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Dynamic.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Odd Medicine Building Pot 2, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kak Backyard Adult Remake Pot 4",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kak Backyard",
-   "rule": "is_adult",
-   "refs": [
+    },
     {
      "hash": "14889198299869016305",
      "files": [
@@ -3177,6 +3179,12 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
+    },
+    {
+     "hash": "7120300037202526714",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
+     ]
     }
    ],
    "ev": [
@@ -3202,6 +3210,12 @@
      "hash": "3081295406367672138",
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
+     ]
+    },
+    {
+     "hash": "6663933541925368008",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
      ]
     }
    ],
@@ -3229,6 +3243,12 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
+    },
+    {
+     "hash": "4262639976510329423",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
+     ]
     }
    ],
    "ev": [
@@ -3254,6 +3274,12 @@
      "hash": "6202340199554483612",
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
+     ]
+    },
+    {
+     "hash": "2664667477796335039",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
      ]
     }
    ],
@@ -3281,6 +3307,12 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
+    },
+    {
+     "hash": "17332353328325691959",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
+     ]
     }
    ],
    "ev": [
@@ -3306,6 +3338,12 @@
      "hash": "9498246738218276037",
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
+     ]
+    },
+    {
+     "hash": "17417703929745359430",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
      ]
     }
    ],
@@ -3333,6 +3371,12 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
+    },
+    {
+     "hash": "14020355262484604054",
+     "files": [
+      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
+     ]
     }
    ],
    "ev": [
@@ -3359,131 +3403,7 @@
      "files": [
       "Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Static.bcett.byml.zs"
      ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Potion Shop Pot 3, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 9",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "2664667477796335039",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Impas House Pot 2, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 10",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "4262639976510329423",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Guards House Pot 1, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 11",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "6663933541925368008",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Guards House Pot 3, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 12",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "7120300037202526714",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Guards House Pot 2, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 13",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
+    },
     {
      "hash": "10132571390884605046",
      "files": [
@@ -3496,84 +3416,6 @@
    ],
    "grade": "guess",
    "basis": "tracker guess Kak Near Potion Shop Pot 3, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 14",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "14020355262484604054",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Impas House Pot 3, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 15",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "17332353328325691959",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Potion Shop Pot 2, took the harder region (sphere 12)"
-  },
-  {
-   "name": "Kakariko Village Adult Remake Pot 16",
-   "area": "Kakariko Village",
-   "kind": "pot",
-   "vanilla": "Rupee (1)",
-   "item": "",
-   "conf": "forced",
-   "folder": "KakarikoVillage",
-   "via": "drop",
-   "age": "adult",
-   "region": "Kakariko Village",
-   "rule": "is_adult",
-   "refs": [
-    {
-     "hash": "17417703929745359430",
-     "files": [
-      "Banc/KakarikoVillage/KakarikoVillage_Adult_Static.bcett.byml.zs"
-     ]
-    }
-   ],
-   "ev": [
-    "remake"
-   ],
-   "grade": "guess",
-   "basis": "tracker guess Kak Near Impas House Pot 1, took the harder region (sphere 12)"
   },
   {
    "name": "Kakariko Village Child Remake Crate 1",

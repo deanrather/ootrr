@@ -43,6 +43,9 @@ pub fn loc_of(w: &World, name: &str) -> Res<LocId> {
     if let Some(l) = w.real.iter().copied().find(|l| w.locs[*l].name.to_lowercase() == low) {
         return Ok(l);
     }
+    if let Some(l) = crate::pot_slice::remake::joined_as(name)?.and_then(|n| w.loc(&n)) {
+        return Ok(l);
+    }
     let hits: Vec<String> = close(&mut w.real.iter().map(|l| w.locs[*l].name.as_str()), name);
     Err(missing("location", name, hits))
 }

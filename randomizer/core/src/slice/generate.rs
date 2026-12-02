@@ -276,7 +276,10 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
-        named.push(w.locs[l].name.clone());
+        let n: String = w.locs[l].name.clone();
+        if !named.contains(&n) {
+            named.push(n);
+        }
     }
     p.excluded = named;
     if p.songs == Songs::Own {
