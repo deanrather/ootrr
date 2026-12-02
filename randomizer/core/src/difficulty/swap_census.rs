@@ -3,16 +3,20 @@ use std::collections::BTreeSet as BSet;
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml as By, Node as Nd};
-use crate::difficulty::extras::{files as banc, gyaml as gy, EXT as BEXT, SKIP_DIR as DREAM};
+use crate::difficulty::extras::{files as banc, gyaml as gy, pos as at, EXT as BEXT, SKIP_DIR as DREAM};
 use crate::difficulty::gate_data::{self as gd, Foe as Fe, Gate as Gt, Rule as Ru};
+use crate::difficulty::gate_kills as gk;
 use crate::difficulty::gate_plan as gp;
 use crate::difficulty::ground::{self as gr, Ground as Gd};
-use crate::difficulty::horde as hz;
-use crate::difficulty::swap::{self as sp, Local as Lc, Mode as Md, Scan as Sc};
+use crate::difficulty::horde::{self as hz, Class as Cl, Kind as Kd};
+use crate::difficulty::swap::{self as sp, Guard as Gu, Local as Lc, Mode as Md, Scan as Sc};
 use crate::difficulty::swap_any::{self as sa, Site as St};
 use crate::difficulty::swap_fit as sf;
+use crate::difficulty::swap_rules as rl;
+use crate::difficulty::swap_skull as sk;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::Res;
+use crate::json::Json as Js;
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
 use crate::romfs::Romfs as Rf;
@@ -31,6 +35,7 @@ pub struct Row {
     pub pool: Vec<&'static str>,
     pub why: Option<W>,
     pub also: Option<W>,
+    pub out: Vec<(String, W, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,12 +108,168 @@ pub fn both(sw: Result<Vec<&'static str>, W>, gate: Option<Result<Vec<&'static s
     }
 }
 
-fn row(map: &str, file: &str, a: &Nd, v: (Result<Vec<&'static str>, W>, Option<W>)) -> Row {
+fn row(map: &str, file: &str, a: &Nd, v: (Result<Vec<&'static str>, W>, Option<W>), out: Vec<(String, W, String)>) -> Row {
     let (pool, why): (Vec<&'static str>, Option<W>) = match v.0 {
         Ok(p) => (p, None),
         Err(w) => (Vec::new(), Some(w)),
     };
-    Row { map: map.to_string(), file: file.to_string(), hash: hof(a), kind: gy(a).to_string(), pool, why, also: v.1 }
+    Row { map: map.to_string(), file: file.to_string(), hash: hof(a), kind: gy(a).to_string(), pool, why, also: v.1, out }
+}
+
+pub fn untested(w: W) -> W {
+    match w {
+        W::NotSource | W::Mini | W::Miniboss | W::Fixed => W::Untested,
+        w => w,
+    }
+}
+
+fn said(w: W) -> (W, String) {
+    let u: W = untested(w);
+    (u, u.text().to_string())
+}
+
+pub fn kind_level(r: Result<&'static Kd, W>, o: &str, here: &[&'static str], vk: &BSet<String>) -> Result<&'static Kd, W> {
+    let t: &'static Kd = r.map_err(|w| if w == W::NotSource { sf::out_why(o) } else { w })?;
+    if sp::NO_TARGET.contains(&t.gyaml) {
+        Err(W::NoTarget)
+    } else if !here.contains(&o) {
+        Err(if vk.contains(o) { W::NoDonor } else { W::Unplaced })
+    } else {
+        Ok(t)
+    }
+}
+
+pub fn fit_text(tb: &sf::Table, g: &str, s: &sf::Spot, w: W) -> String {
+    let Some(b) = tb.body(g) else {
+        return w.text().to_string();
+    };
+    let t: Option<String> = match w {
+        W::FitWide => match (s.clear, s.width) {
+            (Some(c), _) if b.min_radius > c + sf::SLACK => Some(format!("too wide for this spot: it needs {:.2} m clear all round and the spot has {c:.2} m", b.min_radius)),
+            (_, Some(x)) => Some(format!("too wide for this spot: it needs a floor {:.2} m across and the spot is {x:.2} m across", b.min_width)),
+            _ => None,
+        },
+        W::FitTall => s.ceiling.map(|c| format!("too tall for this spot: it needs {:.2} m of headroom and the spot has {c:.2} m", b.min_ceiling)),
+        W::FitRoof => Some(format!("a ceiling kind with no ceiling within {:.0} m above this spot", sf::ROOF)),
+        W::FitNeighbour => s.nearest.map(|n| format!("a big kind needs {:.2} m to the nearest enemy and the nearest one here is {n:.2} m away", 2.0 * b.min_radius)),
+        W::FitMedium => Some(format!("it is a {} kind and this spot is {}", b.medium.replace('_', " "), s.medium.replace('_', " "))),
+        W::FitCap => Some("this kind is never placed as a replacement (its cap is zero)".to_string()),
+        _ => None,
+    };
+    t.unwrap_or_else(|| w.text().to_string())
+}
+
+fn stand(a: &Nd, k: &Kd, t: &Kd, s: &St) -> W {
+    let Some(p) = at(a) else {
+        return W::NoFloor;
+    };
+    let grow: bool = hz::big(t.gyaml) && !hz::big(k.gyaml);
+    if grow && s.crowded(p, &[]) {
+        W::FitNeighbour
+    } else if (grow || k.class != t.class) && s.calm(p) {
+        W::Arrival
+    } else {
+        W::NoFloor
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn spot_why(map: &str, a: &Nd, l: &Lc, s: &St, o: &str, here: &[&'static str], vk: &BSet<String>) -> (W, String) {
+    let g: &Gu = &l.guard;
+    let n: &str = gy(a);
+    let spot: Option<&sf::Spot> = s.fit.and_then(|t| hof(a).and_then(|h| t.measured(map, h)));
+    let fit = |t: &str| -> Option<(W, String)> {
+        match (s.fit, spot) {
+            (Some(tb), Some(sp)) => tb.why(t, sp).err().map(|w| (w, fit_text(tb, t, sp, w))),
+            _ => None,
+        }
+    };
+    let Ok(k) = sf::source(n) else {
+        return said(W::NoOption);
+    };
+    if n == sk::WALL {
+        let t: &'static Kd = match kind_level(sp::sourced(o), o, here, vk) {
+            Ok(t) => t,
+            Err(w) => return said(w),
+        };
+        if at(a).is_none_or(|p| s.calm(p)) {
+            return said(W::Arrival);
+        }
+        if rl::tight(g, a) {
+            return said(W::Tight);
+        }
+        if !hz::percher(o) {
+            return said(W::Percher);
+        }
+        let w: Option<W> = if sp::kept(map, t.gyaml) {
+            Some(W::KeptKind)
+        } else if !sp::fits(map, t, g) {
+            Some(W::MapRule)
+        } else if sp::beat(t.gyaml) != sp::Beat::Blade {
+            Some(W::Blade)
+        } else if !rl::allowed(g, a, t.gyaml) {
+            Some(W::RoomRule)
+        } else {
+            None
+        };
+        return w.map(said).or_else(|| fit(t.gyaml)).unwrap_or_else(|| said(W::NoOption));
+    }
+    let t: &'static Kd = match kind_level(sf::target(o), o, here, vk) {
+        Ok(t) => t,
+        Err(w) => return said(w),
+    };
+    let odd: bool = spot.is_none() && matches!(t.class, Cl::Water | Cl::Sand | Cl::Ceiling) && t.class != k.class;
+    let w: Option<W> = if t.gyaml == k.gyaml {
+        Some(W::SameKind)
+    } else if sp::kept(map, t.gyaml) {
+        Some(W::KeptKind)
+    } else if !sp::fits(map, t, g) {
+        Some(W::MapRule)
+    } else if hz::percher(t.gyaml) && !hz::percher(k.gyaml) {
+        Some(W::Percher)
+    } else if g.blade(a) && !sk::beaten(g, a, k.gyaml, t.gyaml) {
+        Some(W::Blade)
+    } else if odd {
+        Some(W::FitMedium)
+    } else if t.gyaml == sa::LIKE_LIKE && sa::TUNIC_MAPS.iter().any(|m| map.starts_with(m)) {
+        Some(W::Tunic)
+    } else {
+        None
+    };
+    if let Some(w) = w {
+        return said(w);
+    }
+    if let Some(f) = fit(t.gyaml) {
+        return f;
+    }
+    if spot.is_none() && !rl::allowed(g, a, t.gyaml) {
+        return said(W::RoomRule);
+    }
+    if s.fit(a, k, t, g.dungeon, &[]).is_none() {
+        return said(stand(a, k, t, s));
+    }
+    said(W::NoOption)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn refused(map: &str, a: &Nd, l: &Lc, s: &St, sw: bool, pool: &[&'static str], uni: &BSet<String>, vk: &BSet<String>) -> Vec<(String, W, String)> {
+    let own: &str = gy(a);
+    let here: Vec<&'static str> = l.pool.kinds();
+    let mut out: Vec<(String, W, String)> = Vec::new();
+    for o in uni.iter().filter(|o| o.as_str() != own && !pool.contains(&o.as_str())) {
+        let v: (W, String) = if sw {
+            spot_why(map, a, l, s, o, &here, vk)
+        } else if gk::of(o).is_some() {
+            said(W::GateList)
+        } else {
+            match kind_level(sf::target(o), o, &here, vk) {
+                Err(w) => said(w),
+                Ok(_) => said(W::GateList),
+            }
+        };
+        out.push((o.clone(), v.0, v.1));
+    }
+    out
 }
 
 pub fn packs(rf: &Rf) -> Res<BSet<String>> {
@@ -122,6 +283,13 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
     let sc: Sc = sp::scan(rf, have, mode)?;
     let (gates, rules): (Vec<Gt>, Vec<Ru>) = if mode.gated() { (gd::catalog()?, gd::rules()?) } else { (Vec::new(), Vec::new()) };
     let mut rows: Vec<Row> = Vec::new();
+    let full: bool = mode == Md::All;
+    let vk: BSet<String> = if full { sc.vans.values().flatten().map(|a| gy(a).to_string()).filter(|n| n.starts_with(ENEMY)).collect() } else { BSet::new() };
+    let mut uni: BSet<String> = if full { packs(rf)? } else { BSet::new() };
+    if full {
+        uni.extend(vk.iter().cloned());
+        uni.extend(sc.all.keys().map(|k| k.to_string()));
+    }
     let mut here: BTreeMap<String, (Lc, Option<Gd>)> = BTreeMap::new();
     for f in banc(rf)?.into_iter().filter(|f| f.ends_with(BEXT) && f.starts_with(sp::SCENES)) {
         let Some(map) = hz::map_of(&f) else {
@@ -134,7 +302,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
         }
         let gone: Option<W> = if f.starts_with(DREAM) { Some(W::DreamWorld) } else { wy::map(&map) };
         if let Some(w) = gone {
-            rows.extend(acts.iter().map(|a| row(&map, &f, a, (Err(w), None))));
+            rows.extend(acts.iter().map(|a| row(&map, &f, a, (Err(w), None), Vec::new())));
             continue;
         }
         if !here.contains_key(&map) {
@@ -146,16 +314,38 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
         let mut s: St = sa::site(van, floor.as_ref());
         s.fit = sc.fit.as_ref();
         for a in &acts {
+            let mut out: Vec<(String, W, String)> = Vec::new();
             let v: (Result<Vec<&'static str>, W>, Option<W>) = match (mode, hof(a)) {
                 (_, None) => (Err(W::NoHash), None),
                 (Md::Ground | Md::Off, _) => (ground(&map, a, l, &sc.seen), None),
                 (Md::Any, _) => (any(&map, a, l, &s, &sc), None),
-                (Md::Logic | Md::All, Some(h)) => both(any(&map, a, l, &s, &sc), foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules))),
+                (Md::Logic | Md::All, Some(h)) => {
+                    let sw: Result<Vec<&'static str>, W> = any(&map, a, l, &s, &sc);
+                    let ok: bool = sw.is_ok();
+                    let v: (Result<Vec<&'static str>, W>, Option<W>) = both(sw, foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules)));
+                    if full && let Ok(p) = &v.0 {
+                        out = refused(&map, a, l, &s, ok, p, &uni, &vk);
+                    }
+                    v
+                }
             };
-            rows.push(row(&map, &f, a, v));
+            rows.push(row(&map, &f, a, v, out));
         }
     }
     let kinds: Vec<KindRow> = kinds_of(rf, mode, &sc, &rows)?;
+    if full {
+        let every: Vec<&'static str> = sc.all.keys().copied().collect();
+        for r in rows.iter_mut().filter(|r| r.why.is_none()) {
+            let have: BSet<String> = r.out.iter().map(|o| o.0.clone()).collect();
+            let miss: Vec<&KindRow> = kinds.iter().filter(|k| k.kind != r.kind && !r.pool.contains(&k.kind.as_str()) && !have.contains(&k.kind)).collect();
+            for k in miss {
+                let w: W = kind_level(sf::target(&k.kind), &k.kind, &every, &vk).err().unwrap_or(W::NoOption);
+                let v: (W, String) = said(w);
+                r.out.push((k.kind.clone(), v.0, v.1));
+            }
+            r.out.sort();
+        }
+    }
     Ok(Census { mode, rows, kinds })
 }
 
@@ -232,6 +422,39 @@ pub fn kinds_csv(c: &Census) -> String {
         t.push_str(&format!("{},{},{},{}\n", cell(&r.kind), r.pool, why, cell(text)));
     }
     t
+}
+
+pub const ABOUT: &str = "Enemy randomizer replacement lookup for the All kinds mode, written by the census test. One entry per enemy placement, keyed by map file and placement hash. possible: the kinds the swap may put there. not_possible: every other enemy kind with the first rule that refuses it at that spot. A kept placement (changeable false) lists no kinds: kept_why says why nothing is placed there.";
+
+pub fn key(r: &Row) -> String {
+    format!("{}|{}", r.file, r.hash.map(|h| format!("{h:016x}")).unwrap_or_default())
+}
+
+pub fn lookup(c: &Census) -> Js {
+    let kinds: BSet<&str> = c.kinds.iter().map(|k| k.kind.as_str()).collect();
+    let mut ps: Vec<(String, Js)> = Vec::new();
+    let mut used: Map<String, usize> = Map::new();
+    for r in &c.rows {
+        let base: String = key(r);
+        let n: &mut usize = used.entry(base.clone()).or_insert(0);
+        *n += 1;
+        let k: String = if *n == 1 { base } else { format!("{base}#{n}") };
+        let ch: bool = r.why.is_none();
+        let not: Vec<Js> = if ch {
+            r.out.iter().filter(|o| kinds.contains(o.0.as_str())).map(|o| Js::obj().with("kind", Js::Str(o.0.clone())).with("why", Js::Str(o.1.key().to_string())).with("text", Js::Str(o.2.clone()))).collect()
+        } else {
+            Vec::new()
+        };
+        let e: Js = Js::obj()
+            .with("kind", Js::Str(r.kind.clone()))
+            .with("changeable", Js::Bool(ch))
+            .with("kept_why", Js::Str(r.why.map(|w| w.key()).unwrap_or("").to_string()))
+            .with("kept_text", Js::Str(r.why.map(|w| w.text()).unwrap_or("").to_string()))
+            .with("possible", Js::strs(r.pool.iter().copied()))
+            .with("not_possible", Js::Arr(not));
+        ps.push((k, e));
+    }
+    Js::obj().with("about", Js::Str(ABOUT.to_string())).with("mode", Js::Str(label(c.mode).to_string())).with("kinds", Js::strs(kinds.iter().copied())).with("placements", Js::Obj(ps))
 }
 
 pub fn markdown(cs: &[Census]) -> String {
@@ -349,6 +572,57 @@ mod tests {
     }
 
     #[test]
+    fn the_lookup_lists_every_kind_once_per_changeable_placement_with_a_reason() {
+        let Some(cs) = all() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let c: &Census = cs.iter().find(|c| c.mode == Md::All).unwrap();
+        let j: Js = lookup(c);
+        let kinds: Vec<&str> = j.get("kinds").and_then(|k| k.as_arr()).unwrap().iter().filter_map(|k| k.as_str()).collect();
+        let ps: &[(String, Js)] = j.get("placements").and_then(|p| p.as_obj()).unwrap();
+        assert_eq!(ps.len(), c.rows.len());
+        let mut why: BTreeMap<String, usize> = BTreeMap::new();
+        let mut sizes: BTreeMap<usize, usize> = BTreeMap::new();
+        for ((_, e), r) in ps.iter().zip(c.rows.iter()) {
+            let pos: Vec<&str> = e.get("possible").and_then(|p| p.as_arr()).unwrap().iter().filter_map(|p| p.as_str()).collect();
+            assert_eq!(pos, r.pool, "{} {}", r.file, r.kind);
+            let not: &[Js] = e.get("not_possible").and_then(|p| p.as_arr()).unwrap();
+            if r.why.is_some() {
+                assert!(pos.is_empty() && not.is_empty(), "{} {}", r.file, r.kind);
+                assert!(!e.get("kept_text").and_then(|t| t.as_str()).unwrap().is_empty());
+                continue;
+            }
+            *sizes.entry(pos.len()).or_insert(0) += 1;
+            let mut got: Vec<&str> = pos.clone();
+            got.push(r.kind.as_str());
+            for n in not {
+                let w: &str = n.get("why").and_then(|t| t.as_str()).unwrap();
+                let t: &str = n.get("text").and_then(|t| t.as_str()).unwrap();
+                assert!(!w.is_empty() && !t.is_empty() && w != W::NoOption.key(), "{} {} {:?}", r.file, r.kind, n.get("kind"));
+                *why.entry(w.to_string()).or_insert(0) += 1;
+                let nk: &str = n.get("kind").and_then(|t| t.as_str()).unwrap();
+                assert!(!nk.starts_with(sp::BOSS) || w == W::Boss.key(), "{} {}: {nk} {w}", r.file, r.kind);
+                got.push(nk);
+            }
+            got.sort();
+            assert_eq!(got, kinds, "{} {}", r.file, r.kind);
+        }
+        eprintln!("lookup reasons: {why:?}");
+        eprintln!("lookup possible sizes: {sizes:?}");
+        assert!(why.get("untested").is_some_and(|n| *n > 0));
+    }
+
+    #[test]
+    fn the_untested_reason_replaces_only_the_not_yet_tried_kinds() {
+        assert_eq!(untested(W::NotSource), W::Untested);
+        assert_eq!(untested(W::Miniboss), W::Untested);
+        assert_eq!(untested(W::Boss), W::Boss);
+        assert_eq!(untested(W::GoldSkulltula), W::GoldSkulltula);
+        assert_eq!(untested(W::FitWide), W::FitWide);
+    }
+
+    #[test]
     fn the_census_counts_are_pinned() {
         let Some(cs) = all() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -366,6 +640,8 @@ mod tests {
                 std::fs::write(dir.join(format!("{}-kinds.csv", label(c.mode))), kinds_csv(c)).unwrap();
             }
             std::fs::write(dir.join("summary.md"), markdown(cs)).unwrap();
+            let a: &Census = cs.iter().find(|c| c.mode == Md::All).unwrap();
+            std::fs::write(dir.join("all-lookup.json"), lookup(a).pretty()).unwrap();
         }
         crate::slice::pins::verify("enemy_census", &got);
     }

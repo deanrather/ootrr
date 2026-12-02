@@ -63,6 +63,18 @@ pub enum Why {
     LinkEvent,
     LinkObject,
     NameRead,
+    Untested,
+    SameKind,
+    KeptKind,
+    MapRule,
+    Percher,
+    Blade,
+    Tunic,
+    RoomRule,
+    Arrival,
+    NoFloor,
+    Tight,
+    GateList,
 }
 
 pub const ALL: &[Why] = &[
@@ -126,6 +138,18 @@ pub const ALL: &[Why] = &[
     Why::LinkEvent,
     Why::LinkObject,
     Why::NameRead,
+    Why::Untested,
+    Why::SameKind,
+    Why::KeptKind,
+    Why::MapRule,
+    Why::Percher,
+    Why::Blade,
+    Why::Tunic,
+    Why::RoomRule,
+    Why::Arrival,
+    Why::NoFloor,
+    Why::Tight,
+    Why::GateList,
 ];
 
 impl Why {
@@ -191,6 +215,18 @@ impl Why {
             Why::LinkEvent => "not_free_links_event",
             Why::LinkObject => "not_free_links_object",
             Why::NameRead => "not_free_name_read",
+            Why::Untested => "untested",
+            Why::SameKind => "same_kind",
+            Why::KeptKind => "kept_kind",
+            Why::MapRule => "map_rule",
+            Why::Percher => "percher",
+            Why::Blade => "sword_only",
+            Why::Tunic => "tunic_map",
+            Why::RoomRule => "room_rule",
+            Why::Arrival => "near_arrival",
+            Why::NoFloor => "no_floor",
+            Why::Tight => "tight_room",
+            Why::GateList => "kill_room_list",
         }
     }
 
@@ -256,6 +292,18 @@ impl Why {
             Why::LinkEvent => "it links to an event actor",
             Why::LinkObject => "it links to an object other than a waypoint (a movable box)",
             Why::NameRead => "an event flow or the map's logic module looks it up by its name for an action of its own kind",
+            Why::Untested => "untested: not yet seen working as a replacement",
+            Why::SameKind => "the same kind as the enemy already there",
+            Why::KeptKind => "this map keeps this kind only where the game put it (Lizalfos and Dodongos in Dodongo's Cavern, Wolfos in the Sacred Forest Meadow, Stalfos in the Forest and Shadow Temples, Shell Blades and Spikes in the Water Temple, Dodongos in the Ice Cavern)",
+            Why::MapRule => "not allowed on this map: Fire Keese stay on their home maps, no Dodongo on a map with walls a bomb opens, no Guay in a dungeon, no ceiling kind outdoors, and only fliers where the water rises",
+            Why::Percher => "kinds that perch on walls or ledges only trade places with other perchers",
+            Why::Blade => "this spot needs a kind the sword alone can beat (a child area or a room with an enemy counter)",
+            Why::Tunic => "no new Like Like where the logic may ask for a tunic: it can eat one",
+            Why::RoomRule => "kept out of this spot: the small Leever gate kind stays out of counted and locked rooms, and Tektites stay outdoors",
+            Why::Arrival => "too close to where Link arrives: only a kind of the same sort can go there, and never a big one",
+            Why::NoFloor => "no floor right below the spot that this kind could stand on, or a flier that can't come down to walk here",
+            Why::Tight => "in or near a room with an enemy counter or doors that lock",
+            Why::GateList => "this kill room only takes kinds from its reviewed kill table, and this kind isn't one of them here",
         }
     }
 }
