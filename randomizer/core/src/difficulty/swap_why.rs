@@ -1,0 +1,209 @@
+use crate::difficulty::horde;
+use crate::difficulty::swap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Why {
+    DreamWorld,
+    Demo,
+    MapSkipped,
+    Peaceful,
+    Boss,
+    Miniboss,
+    GoldSkulltula,
+    Scrub,
+    NotSource,
+    Mini,
+    Fixed,
+    NoHash,
+    Added,
+    ExtraKey,
+    Phive,
+    Tied,
+    Referenced,
+    NoPos,
+    Kept,
+    Source,
+    NearBoss,
+    Counted,
+    Locked,
+    NoOption,
+    BossGate,
+    GateMech,
+    KeptRoom,
+    GateNode,
+    RuleBars,
+    NotWaited,
+    NeverFrom,
+    GateNoOption,
+    NoTarget,
+    Unplaced,
+    NoDonor,
+    NoSpot,
+}
+
+pub const ALL: &[Why] = &[
+    Why::DreamWorld,
+    Why::Demo,
+    Why::MapSkipped,
+    Why::Peaceful,
+    Why::Boss,
+    Why::Miniboss,
+    Why::GoldSkulltula,
+    Why::Scrub,
+    Why::NotSource,
+    Why::Mini,
+    Why::Fixed,
+    Why::NoHash,
+    Why::Added,
+    Why::ExtraKey,
+    Why::Phive,
+    Why::Tied,
+    Why::Referenced,
+    Why::NoPos,
+    Why::Kept,
+    Why::Source,
+    Why::NearBoss,
+    Why::Counted,
+    Why::Locked,
+    Why::NoOption,
+    Why::BossGate,
+    Why::GateMech,
+    Why::KeptRoom,
+    Why::GateNode,
+    Why::RuleBars,
+    Why::NotWaited,
+    Why::NeverFrom,
+    Why::GateNoOption,
+    Why::NoTarget,
+    Why::Unplaced,
+    Why::NoDonor,
+    Why::NoSpot,
+];
+
+impl Why {
+    pub fn key(self) -> &'static str {
+        match self {
+            Why::DreamWorld => "dream_world",
+            Why::Demo => "demo_map",
+            Why::MapSkipped => "map_skipped",
+            Why::Peaceful => "peaceful_map",
+            Why::Boss => "boss",
+            Why::Miniboss => "miniboss",
+            Why::GoldSkulltula => "gold_skulltula",
+            Why::Scrub => "scrub",
+            Why::NotSource => "kind_not_in_table",
+            Why::Mini => "mini_class",
+            Why::Fixed => "fixed",
+            Why::NoHash => "no_hash",
+            Why::Added => "added",
+            Why::ExtraKey => "not_free_extra_key",
+            Why::Phive => "not_free_phive",
+            Why::Tied => "not_free_tied_key",
+            Why::Referenced => "not_free_referenced",
+            Why::NoPos => "no_position",
+            Why::Kept => "kept",
+            Why::Source => "source_only",
+            Why::NearBoss => "near_boss",
+            Why::Counted => "counted_room",
+            Why::Locked => "locked_room",
+            Why::NoOption => "no_option",
+            Why::BossGate => "kill_room_boss",
+            Why::GateMech => "kill_room_mech",
+            Why::KeptRoom => "kill_room_kept",
+            Why::GateNode => "kill_room_node",
+            Why::RuleBars => "kill_room_rule",
+            Why::NotWaited => "kill_room_not_waited",
+            Why::NeverFrom => "kill_room_never_from",
+            Why::GateNoOption => "kill_room_no_option",
+            Why::NoTarget => "no_target",
+            Why::Unplaced => "unplaced",
+            Why::NoDonor => "no_donor",
+            Why::NoSpot => "no_spot",
+        }
+    }
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Why::DreamWorld => "a dream world copy of a map (Banc/DreamWorld), never swapped",
+            Why::Demo => "a cutscene map (Demo_), never swapped",
+            Why::MapSkipped => "the map is in horde::SKIP_MAPS (towns, castle, Gerudo Training Ground, crumbling castle, final maps)",
+            Why::Peaceful => "a peaceful town map (horde::PEACEFUL)",
+            Why::Boss => "a dungeon boss",
+            Why::Miniboss => "a miniboss (Enemy_MiddleBoss)",
+            Why::GoldSkulltula => "a Gold Skulltula: a check, never swapped",
+            Why::Scrub => "a Deku Scrub: shops, the Lost Woods stage and puzzle orders",
+            Why::NotSource => "the kind is not in the swap table (horde::KINDS)",
+            Why::Mini => "a Mini class kind (Stalfos, Dinolfos, silver Iron Knuckle, White Wolfos): never swapped out of its spot",
+            Why::Fixed => "the kind is in swap::FIXED (Skullwalltula off child maps, Blue Tektite, Armos)",
+            Why::NoHash => "the placement has no hash",
+            Why::Added => "not a vanilla placement",
+            Why::ExtraKey => "not free: a top-level key beyond the template (Links, Name, Rails, IsForceActive and others)",
+            Why::Phive => "not free: its physics body is not exactly its own",
+            Why::Tied => "not free: a Dynamic key ties it to an event, game data or a drop table",
+            Why::Referenced => "not free: its hash is referenced elsewhere in the map files (groups, links, counters)",
+            Why::NoPos => "the placement has no position",
+            Why::Kept => "kept by swap::KEEP or a Dodongo's Cavern blaster: the game uses it to open a way",
+            Why::Source => "in swap::SOURCES (Deku Baba): the logic counts on it for sticks and nuts",
+            Why::NearBoss => "in or near a boss or miniboss room",
+            Why::Counted => "in a counted room (an enemy counter or a referenced enemy) or near one",
+            Why::Locked => "in a room that locks its doors, or near a locking door",
+            Why::NoOption => "no kind in the pool passes the spot's rules",
+            Why::BossGate => "a boss kill room",
+            Why::GateMech => "a kill room whose mechanism is not a counter or a simple node",
+            Why::KeptRoom => "a kill room in gate_kills::KEPT_ROOMS",
+            Why::GateNode => "a kill room where a waited enemy stands on a node the swap cannot keep",
+            Why::RuleBars => "a kill room whose reviewed rule row keeps its enemies",
+            Why::NotWaited => "the kill room does not wait on this enemy",
+            Why::NeverFrom => "a kind that never changes in a kill room (gate_kills::NEVER_FROM or KEEP)",
+            Why::GateNoOption => "no kill table kind fits this kill room spot",
+            Why::NoTarget => "in swap::NO_TARGET (Red Bubble)",
+            Why::Unplaced => "an actor with no placement in the game to copy parameters from",
+            Why::NoDonor => "no placement plain enough to copy (every one has extra keys)",
+            Why::NoSpot => "a target kind that no placement's rules let in",
+        }
+    }
+}
+
+pub fn map(map: &str) -> Option<Why> {
+    if horde::SKIP_PREFIX.iter().any(|p| map.starts_with(p)) {
+        Some(Why::Demo)
+    } else if horde::SKIP_MAPS.contains(&map) {
+        Some(Why::MapSkipped)
+    } else if horde::PEACEFUL.contains(&map) {
+        Some(Why::Peaceful)
+    } else {
+        None
+    }
+}
+
+pub fn kind(g: &str) -> Why {
+    if g.starts_with(swap::BOSS) {
+        Why::Boss
+    } else if g.starts_with(swap::MINIBOSS) {
+        Why::Miniboss
+    } else if g.contains("Gold") {
+        Why::GoldSkulltula
+    } else if g.contains("Scrub") {
+        Why::Scrub
+    } else {
+        Why::NotSource
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet as Set;
+
+    #[test]
+    fn every_reason_has_its_own_key_and_a_text() {
+        let keys: Set<&str> = ALL.iter().map(|w| w.key()).collect();
+        assert_eq!(keys.len(), ALL.len());
+        assert!(ALL.iter().all(|w| !w.text().is_empty()));
+        assert_eq!(map("Demo_X"), Some(Why::Demo));
+        assert_eq!(map("Market_Child"), Some(Why::MapSkipped));
+        assert_eq!(map("KokiriForest_Child"), Some(Why::Peaceful));
+        assert_eq!(map("ForestTemple"), None);
+        assert_eq!(kind("Enemy_DungeonBoss_Goma"), Why::Boss);
+    }
+}

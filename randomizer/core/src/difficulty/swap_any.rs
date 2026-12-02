@@ -8,6 +8,7 @@ use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
+use crate::difficulty::swap_why::Why as W;
 use crate::placement::hash_of;
 use crate::rng::Rng;
 
@@ -91,16 +92,26 @@ fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 impl Site<'_> {
-    pub fn shut(&self, a: &Node, g: &Guard) -> bool {
+    pub fn shut_why(&self, a: &Node, g: &Guard) -> Option<W> {
         let Some(p) = pos(a) else {
-            return true;
+            return Some(W::NoPos);
         };
         let r: Option<i32> = room(a);
         let counted: bool = match r {
             Some(r) if g.dungeon => g.counted.contains(&r),
             _ => g.counters.iter().any(|c| flat(*c, p) < swap::COUNTED_REACH),
         };
-        counted || r.is_some_and(|r| self.locked.contains(&r)) || self.locks.iter().any(|l| flat(*l, p) < LOCK_REACH)
+        if counted {
+            Some(W::Counted)
+        } else if r.is_some_and(|r| self.locked.contains(&r)) || self.locks.iter().any(|l| flat(*l, p) < LOCK_REACH) {
+            Some(W::Locked)
+        } else {
+            None
+        }
+    }
+
+    pub fn shut(&self, a: &Node, g: &Guard) -> bool {
+        self.shut_why(a, g).is_some()
     }
 
     pub fn calm(&self, p: [f32; 3]) -> bool {
@@ -163,11 +174,31 @@ impl Site<'_> {
 
 pub const BEAMOS: Kind = Kind { gyaml: "Enemy_Beamos", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
 
-pub fn target(g: &str, wide: bool) -> Option<&'static Kind> {
+pub fn target_why(g: &str, wide: bool) -> Result<&'static Kind, W> {
     if wide && g == BEAMOS.gyaml {
-        return Some(&BEAMOS);
+        return Ok(&BEAMOS);
     }
-    swap::class(g)
+    swap::sourced(g)
+}
+
+pub fn target(g: &str, wide: bool) -> Option<&'static Kind> {
+    target_why(g, wide).ok()
+}
+
+pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: &Site, seen: &Map<u64, u32>) -> Option<W> {
+    swap::why_kept(map, a, n, vanilla, g, seen).or_else(|| s.shut_why(a, g))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
+    let mut opts: Vec<(&'static Kind, Fit)> = if gyaml(a) == sk::WALL { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
+    let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
+    if let Some(c) = sk::ceiling(map, a, g, &have)
+        && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
+    {
+        opts.push((c, f));
+    }
+    opts
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -203,10 +234,10 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         };
         let n: String = gyaml(a).to_string();
-        let Some(k) = swap::class(&n).or_else(|| sk::wall(&n)) else {
+        let Ok(k) = swap::source(&n) else {
             continue;
         };
-        if !vanilla.contains(&h) || !swap::free(a, seen) || (swap::kept(map, &n) && n != swap::BABY) || g.barred(a) || swap::SOURCES.contains(&n.as_str()) || s.shut(a, g) {
+        if why_kept(map, a, &n, vanilla, g, s, seen).is_some() {
             continue;
         }
         let mut rng: Rng = rng_for(seed, map, h);
@@ -214,13 +245,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         }
         let on_wall: bool = n == sk::WALL;
-        let mut opts: Vec<(&'static Kind, Fit)> = if on_wall { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
-        let have: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
-        if let Some(c) = sk::ceiling(map, a, g, &have)
-            && let Some(f) = s.fit(a, k, c, g.dungeon, placed)
-        {
-            opts.push((c, f));
-        }
+        let opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
         if opts.is_empty() {
             continue;
         }

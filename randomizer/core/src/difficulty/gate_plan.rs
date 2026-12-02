@@ -1,6 +1,7 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
 use crate::difficulty::gate_kills::{self, Kill};
 use crate::difficulty::{gate_rewire, gate_scan, horde, swap};
+use crate::difficulty::swap_why::Why as W;
 use crate::error::Res;
 use crate::rng::Rng;
 
@@ -36,16 +37,28 @@ pub fn kept(id: &str) -> bool {
     gate_kills::KEPT_ROOMS.iter().any(|k| k.0 == id)
 }
 
-pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
-    let mut out: Vec<Room<'a>> = Vec::new();
-    for g in gates.iter().filter(|g| !g.boss && (g.mech == COUNTER || g.mech == SIMPLE) && !kept(&g.id) && safe(g)) {
-        match rules.iter().find(|r| r.id == g.id) {
-            Some(r) if r.swap && g.mech == COUNTER => out.push(Room { gate: g, rule: Some(r) }),
-            Some(_) => {}
-            None => out.push(Room { gate: g, rule: None }),
-        }
+pub fn room_of<'a>(g: &'a Gate, rules: &'a [Rule]) -> Result<Room<'a>, W> {
+    if g.boss {
+        return Err(W::BossGate);
     }
-    out
+    if g.mech != COUNTER && g.mech != SIMPLE {
+        return Err(W::GateMech);
+    }
+    if kept(&g.id) {
+        return Err(W::KeptRoom);
+    }
+    if !safe(g) {
+        return Err(W::GateNode);
+    }
+    match rules.iter().find(|r| r.id == g.id) {
+        Some(r) if r.swap && g.mech == COUNTER => Ok(Room { gate: g, rule: Some(r) }),
+        Some(_) => Err(W::RuleBars),
+        None => Ok(Room { gate: g, rule: None }),
+    }
+}
+
+pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
+    gates.iter().filter_map(|g| room_of(g, rules).ok()).collect()
 }
 
 pub fn mapped<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
@@ -68,8 +81,42 @@ pub fn safe(g: &Gate) -> bool {
     g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit(g, f))
 }
 
+pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
+    if !waits_on(g, f) {
+        Some(W::NotWaited)
+    } else if !fit(g, f) {
+        Some(W::GateNode)
+    } else if swap::kept(&g.map, &f.kind) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
+        Some(W::NeverFrom)
+    } else {
+        None
+    }
+}
+
 pub fn changeable(g: &Gate, f: &Foe) -> bool {
-    waits_on(g, f) && fit(g, f) && !swap::kept(&g.map, &f.kind) && !gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n))
+    foe_why(g, f).is_none()
+}
+
+pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Kill> {
+    let g: &Gate = room.gate;
+    let free: bool = room.rule.is_some_and(|r| leavable(g, r));
+    let young: bool = room.rule.is_none() && swap::child(&g.map);
+    let old: Option<&Kill> = gate_kills::of(&f.kind);
+    let small: bool = !horde::big(&f.kind);
+    f.options
+        .iter()
+        .filter_map(|o| gate_kills::of(o))
+        .filter(|k| k.place && !gate_kills::needs_items(k) && !gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
+        .collect()
+}
+
+pub fn verdict(g: &Gate, f: &Foe, rules: &[Rule]) -> Result<Vec<&'static str>, W> {
+    let room: Room = room_of(g, rules)?;
+    if let Some(w) = foe_why(g, f) {
+        return Err(w);
+    }
+    let o: Vec<&'static str> = options(&room, f, false, false).into_iter().map(|k| k.gyaml).collect();
+    if o.is_empty() { Err(W::GateNoOption) } else { Ok(o) }
 }
 
 fn knight(g: &str) -> bool {
@@ -81,23 +128,15 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
     let mut knights: Vec<String> = Vec::new();
     for room in open(gates, rules) {
         let g: &Gate = room.gate;
-        let free: bool = room.rule.is_some_and(|r| leavable(g, r));
-        let young: bool = room.rule.is_none() && swap::child(&g.map);
         let mut grown: bool = false;
         for f in g.foes.iter().filter(|f| changeable(g, f)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
             if rng.below(100) >= share {
                 continue;
             }
-            let old: Option<&Kill> = gate_kills::of(&f.kind);
             let small: bool = !horde::big(&f.kind);
             let busy: bool = knights.contains(&g.map);
-            let opts: Vec<&Kill> = f
-                .options
-                .iter()
-                .filter_map(|o| gate_kills::of(o))
-                .filter(|k| k.place && !gate_kills::needs_items(k) && !gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
-                .collect();
+            let opts: Vec<&Kill> = options(&room, f, grown, busy);
             if opts.is_empty() {
                 continue;
             }

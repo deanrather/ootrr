@@ -10,6 +10,7 @@ use crate::difficulty::swap_rules::{self, Spots};
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
+use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -143,11 +144,26 @@ pub fn beat(g: &str) -> Beat {
     if HARD.contains(&g) { Beat::More } else { Beat::Blade }
 }
 
-pub fn class(g: &str) -> Option<&'static Kind> {
+pub fn sourced(g: &str) -> Result<&'static Kind, W> {
     if g == swap_rules::GATE.gyaml {
-        return Some(&swap_rules::GATE);
+        return Ok(&swap_rules::GATE);
     }
-    horde::kind(g).filter(|k| k.class != Class::Mini && !FIXED.contains(&k.gyaml))
+    let k: &'static Kind = horde::kind(g).ok_or_else(|| wy::kind(g))?;
+    if k.class == Class::Mini {
+        return Err(W::Mini);
+    }
+    if FIXED.contains(&k.gyaml) {
+        return Err(W::Fixed);
+    }
+    Ok(k)
+}
+
+pub fn class(g: &str) -> Option<&'static Kind> {
+    sourced(g).ok()
+}
+
+pub fn source(g: &str) -> Result<&'static Kind, W> {
+    sourced(g).or_else(|w| sk::wall(g).ok_or(w))
 }
 
 pub fn child(map: &str) -> bool {
@@ -159,14 +175,48 @@ pub fn kept(map: &str, g: &str) -> bool {
     blaster || KEEP.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k))
 }
 
-pub fn free(a: &Node, seen: &Map<u64, u32>) -> bool {
+pub fn unfree(a: &Node, seen: &Map<u64, u32>) -> Option<W> {
     let Some(h) = hash_of(a) else {
-        return false;
+        return Some(W::NoHash);
     };
     let Node::Map(m) = a else {
-        return false;
+        return Some(W::NoHash);
     };
-    m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str())) && own_body(a, h) && !tied(a) && seen.get(&h) == Some(&OWN) && pos(a).is_some()
+    if !m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str())) {
+        Some(W::ExtraKey)
+    } else if !own_body(a, h) {
+        Some(W::Phive)
+    } else if tied(a) {
+        Some(W::Tied)
+    } else if seen.get(&h) != Some(&OWN) {
+        Some(W::Referenced)
+    } else if pos(a).is_none() {
+        Some(W::NoPos)
+    } else {
+        None
+    }
+}
+
+pub fn free(a: &Node, seen: &Map<u64, u32>) -> bool {
+    unfree(a, seen).is_none()
+}
+
+pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, seen: &Map<u64, u32>) -> Option<W> {
+    if hash_of(a).is_none_or(|h| !vanilla.contains(&h)) {
+        return Some(W::Added);
+    }
+    if let Some(w) = unfree(a, seen) {
+        return Some(w);
+    }
+    if kept(map, n) && n != BABY {
+        Some(W::Kept)
+    } else if g.barred(a) {
+        Some(W::NearBoss)
+    } else if SOURCES.contains(&n) {
+        Some(W::Source)
+    } else {
+        None
+    }
 }
 
 pub fn shape(a: &Node) -> Option<Vec<(String, Node)>> {
@@ -387,6 +437,14 @@ impl Guard {
     }
 }
 
+pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard) -> Vec<&'static Kind> {
+    let mut opts: Vec<&'static Kind> = if gyaml(a) == sk::WALL { sk::wall_options(map, a, pool, g) } else { options(map, a, k, pool, g).into_iter().filter(|o| swap_rules::allowed(g, a, o.gyaml)).collect() };
+    if let Some(c) = sk::ceiling(map, a, g, &opts) {
+        opts.push(c);
+    }
+    opts
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, share: u64, rng: &mut Rng) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
@@ -395,17 +453,14 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         };
         let n: String = gyaml(a).to_string();
-        let Some(k) = class(&n).or_else(|| sk::wall(&n)) else {
+        let Ok(k) = source(&n) else {
             continue;
         };
-        if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || SOURCES.contains(&n.as_str()) {
+        if why_kept(map, a, &n, vanilla, g, seen).is_some() {
             continue;
         }
         let on_wall: bool = n == sk::WALL;
-        let mut opts: Vec<&'static Kind> = if on_wall { sk::wall_options(map, a, pool, g) } else { options(map, a, k, pool, g).into_iter().filter(|o| swap_rules::allowed(g, a, o.gyaml)).collect() };
-        if let Some(c) = sk::ceiling(map, a, g, &opts) {
-            opts.push(c);
-        }
+        let opts: Vec<&'static Kind> = choices(map, a, k, pool, g);
         if opts.is_empty() || rng.below(100) >= share {
             continue;
         }
@@ -442,8 +497,34 @@ pub fn need_floor(rf: &Romfs, mode: Mode) -> Res<()> {
     Ok(())
 }
 
-pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
-    need_floor(rf, mode)?;
+pub struct Scan {
+    pub seen: Map<u64, u32>,
+    pub by: BTreeMap<String, Vec<String>>,
+    pub vans: BTreeMap<String, Vec<Node>>,
+    pub all: BTreeMap<&'static str, Vec<(String, Node)>>,
+    pub wide: bool,
+}
+
+pub struct Local {
+    pub vanilla: Set<u64>,
+    pub pool: Pool,
+    pub guard: Guard,
+}
+
+pub fn pick(wide: bool) -> impl Fn(&str) -> Option<&'static str> {
+    move |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) }
+}
+
+impl Scan {
+    pub fn local(&self, map: &str) -> Local {
+        let van: &[Node] = self.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
+        let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
+        let pool: Pool = Pool { here: donors_with(van, &self.seen, &pick(self.wide)), all: self.all.clone() };
+        Local { vanilla, pool, guard: guard(map, van, &self.seen) }
+    }
+}
+
+pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let mut seen: Map<u64, u32> = Map::new();
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
@@ -464,15 +545,19 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
     }
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
     let wide: bool = mode == Mode::Logic;
-    let pick = |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) };
-    let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick));
+    let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick(wide)));
     swap_rules::add_gate(&mut all);
+    Ok(Scan { seen, by, vans, all, wide })
+}
+
+pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
+    need_floor(rf, mode)?;
+    let sc: Scan = scan(rf, have, mode)?;
+    let (seen, wide): (&Map<u64, u32>, bool) = (&sc.seen, sc.wide);
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
-    for (map, fs) in &by {
-        let van: &[Node] = vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
-        let pool: Pool = Pool { here: donors_with(van, &seen, &pick), all: all.clone() };
-        let g: Guard = guard(map, van, &seen);
+    for (map, fs) in &sc.by {
+        let van: &[Node] = sc.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
+        let Local { vanilla, pool, guard: g } = sc.local(map);
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
@@ -485,8 +570,8 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, &seen, &mut mixed, &mut placed, share, seed, wide),
-                _ => swap_list(map, list, &vanilla, &pool, &g, &seen, &mut mixed, share, &mut rng),
+                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, &mut mixed, &mut placed, share, seed, wide),
+                _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng),
             };
             if sw.is_empty() {
                 continue;
