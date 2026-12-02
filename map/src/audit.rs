@@ -566,7 +566,7 @@ pub fn collect_from<'a>(lib: &mut Library, names: &'a Names, loaded: Loaded, wan
             Err(why) => Geo { facts: facts::lost(&format!("the map's collision can't be opened: {why}")).into_iter().chain([("on_mesh", facts::fact(NOT_READ, why))]).collect(), patch: Json::Null, id: None },
         };
         let got: Vec<Json> = rows_of(&c, map, m, &read, &here, only);
-        let mut notes: Vec<String> = land.as_ref().map(|l| l.notes.clone()).unwrap_or_default();
+        let mut notes: Vec<String> = land.as_ref().map(|l| l.wall_lines().into_iter().chain(l.notes.iter().cloned()).collect()).unwrap_or_default();
         notes.dedup();
         let more: usize = notes.len().saturating_sub(10);
         notes.truncate(10);
@@ -636,7 +636,7 @@ mod tests {
 
     #[test]
     fn a_pair_is_the_same_actor_with_two_checks_one_within_a_hair_or_the_same_in_another_version() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let c: Ctx = world(&names, &e, None);
         let how = |h: &str| h.to_string();
         assert_eq!(
@@ -654,7 +654,7 @@ mod tests {
 
     #[test]
     fn a_tracker_row_and_a_data_row_on_one_actor_are_two_names_not_a_pair_and_a_check_never_pairs_with_itself() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let c: Ctx = world(&names, &e, None);
         assert_eq!(pairs(&c, "Fake_Adult", "Fake Data Pot"), vec![("Fake Tracker Name".to_string(), TWO_NAMES.to_string())]);
         assert_eq!(pairs(&c, "Fake_Adult", "Fake Tracker Name"), vec![("Fake Data Pot".to_string(), TWO_NAMES.to_string())]);
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn a_row_is_one_check_of_one_actor_and_says_where_else_it_is() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let c: Ctx = world(&names, &e, None);
         let m: &Mapped = &c.book["Fake_Adult"];
         let geo = |_: &Target| Geo { facts: vec![("floor", facts::fact(YES, "x"))], patch: Json::Null, id: None };
@@ -681,7 +681,7 @@ mod tests {
     fn a_start_position_gets_a_row_with_the_same_facts_and_says_where_it_is_wrong() {
         use crate::rules::made::{cube, floor as flat};
         use crate::solid::Solid;
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let mut c: Ctx = world(&names, &e, None);
         let spots: [(u64, V3); 4] = [(21, [0.0, 0.0, 0.0]), (22, [0.0, -5.0, 10.0]), (23, [0.0, 1.0, 20.0]), (24, [60.0, 0.0, 0.0])];
         let mut list: Vec<(u64, &str, V3, &[usize])> = spots.iter().map(|(h, p)| (*h, "StartPos", *p, &[][..])).collect();
@@ -729,8 +729,21 @@ mod tests {
     }
 
     #[test]
+    fn the_audit_of_a_map_with_air_walls_says_which_it_boxed() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: Opts = opts("audit InsideTheDekuTree");
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let said: Said = run(&mut s, &o).ok().unwrap();
+        let maps: &[Json] = said.json.get("maps").and_then(Json::as_arr).unwrap();
+        let notes: Vec<&str> = maps.iter().flat_map(|m| m.get("notes").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str)).collect();
+        assert!(notes.iter().any(|n| n.starts_with("air walls: ") && n.contains("boxed from their packs") && n.contains("PushAirWall_DoorFront")), "{notes:?}");
+    }
+
+    #[test]
     fn the_seed_gives_the_item_of_a_check_and_null_when_it_has_none() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let items: BM<String, String> = [("Fake Pot One".to_string(), "Bombs".to_string())].into_iter().collect();
         let c: Ctx = world(&names, &e, Some(items));
         let m: &Mapped = &c.book["Fake_Adult"];
@@ -745,7 +758,7 @@ mod tests {
 
     #[test]
     fn a_check_no_map_holds_gets_a_row_with_no_map_and_is_counted() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let mut c: Ctx = world(&names, &e, None);
         let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
         c.checks = [("Fake Pot One".to_string(), some(&["1"])), ("Fake Ghost".to_string(), some(&["500", "501"])), ("Fake Empty".to_string(), some(&[]))].into_iter().collect();
@@ -780,7 +793,7 @@ mod tests {
         for (a, kinds) in [("HeartPieceAnchor", k(&["heart_piece"])), ("DestinationAnchor", k(&["gift"])), ("Obj_Pot_A_01", k(&["pot"])), ("Obj_TBox_A_01", k(&["chest"])), ("Npc_Hylia_001_Adult", k(&["gift"])), ("Enemy_Scrub_Business", k(&["scrub"])), ("Obj_Heart_Piece", k(&["heart_piece"]))] {
             assert!(unstood(a, &kinds).is_none(), "{a}");
         }
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let c: Ctx = world(&names, &e, None);
         let row = |on: bool, a: &str| Json::obj().with("stands", on.into()).with("floor", facts::fact(a, "x"));
         let rows: Vec<Json> = vec![row(true, YES), row(true, NO), row(false, NO), row(false, NOT_READ)];
@@ -803,7 +816,7 @@ mod tests {
 
     #[test]
     fn the_maps_a_check_is_on_are_the_maps_of_its_rows_for_every_check() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let c: Ctx = world(&names, &e, None);
         let geo = |_: &Target| Geo { facts: Vec::new(), patch: Json::Null, id: None };
         let mut rows: BM<String, BS<String>> = BM::new();
@@ -951,7 +964,7 @@ mod tests {
 
     #[test]
     fn a_check_of_one_version_is_flagged_and_a_rule_that_names_the_flag_clears_the_second_fact() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let mut c: Ctx = world(&names, &e, None);
         let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
         c.checks = [("Only".to_string(), some(&["1"])), ("Both".to_string(), some(&["1", "9"]))].into_iter().collect();
@@ -971,7 +984,7 @@ mod tests {
 
     #[test]
     fn a_version_whose_map_was_not_read_is_named_in_the_risk_and_in_the_exit_code() {
-        let (names, e) = made_up();
+        let (names, e): (Names, Vec<usize>) = made_up();
         let mut c: Ctx = world(&names, &e, None);
         let some = |h: &[&str]| Check { hashes: h.iter().map(|x| x.to_string()).collect(), keepers: BS::new(), files: BS::new(), kinds: BS::new() };
         c.checks = [("Only".to_string(), some(&["1"]))].into_iter().collect();
