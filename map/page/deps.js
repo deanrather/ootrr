@@ -33,9 +33,10 @@ function depName(l) {
 function depLabel(l) {
   return el("summary", {}, el("span", { className: "dk", textContent: l.kind }), " ", ...depName(l));
 }
+const depClass = title => /^Needs (one|\d+) of/.test(title) ? "one" : "all";
 function depKids(title, items) {
   if (items.length === 1) return depNeed(items[0]);
-  return el("div", { className: "dgroup" }, el("div", { className: "dhead", textContent: title }), el("div", { className: "dkids" }, ...items.map(depNeed)));
+  return el("div", { className: "dgroup " + depClass(title) }, el("div", { className: "dhead", textContent: title }), el("div", { className: "dkids" }, ...items.map(depNeed)));
 }
 const depTag = n => n.t === "said" && /^(as (child|adult)|at (daytime|Dampe's time of night|some time of day))$/.test(n.text);
 function depAll(items) {
@@ -43,8 +44,8 @@ function depAll(items) {
   if (!tags.length) return depKids("Needs all of", items);
   const head = tags.join(", ") + ":";
   if (!rest.length) return para(head.slice(0, -1), "soft");
-  const inner = rest.length === 1 ? [depNeed(rest[0])] : [el("div", { className: "dhead", textContent: "Needs all of" }), el("div", { className: "dkids" }, ...rest.map(depNeed))];
-  return el("div", { className: "dgroup" }, el("div", { className: "dhead", textContent: head }), el("div", { className: "dkids" }, ...inner));
+  const inner = rest.length === 1 ? [depNeed(rest[0])] : [el("div", { className: "dgroup all" }, el("div", { className: "dhead", textContent: "Needs all of" }), el("div", { className: "dkids" }, ...rest.map(depNeed)))];
+  return el("div", { className: "dgroup all" }, el("div", { className: "dhead", textContent: head }), el("div", { className: "dkids" }, ...inner));
 }
 function depNeed(n) {
   switch (n.t) {

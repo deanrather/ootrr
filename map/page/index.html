@@ -45,6 +45,13 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 .dbody, .dkids { margin: 2px 0 4px 2px; padding-left: 8px; border-left: 1px solid var(--line); }
 #depin { min-width: 480px; }
 .dhead { color: var(--warn); margin-top: 3px; }
+.dgroup.all > .dhead { color: #4c9aff; }
+.dgroup.one > .dhead { color: #3fd0a0; }
+.dgroup.all > .dkids { border-left: 3px solid #4c9aff; }
+.dgroup.one > .dkids { border-left: 3px solid #3fd0a0; }
+#depkey { margin: 4px 0 6px; display: flex; gap: 14px; flex-wrap: wrap; }
+#depkey span { display: inline-block; padding-left: 8px; border-left: 3px solid; }
+#depkey .all { border-color: #4c9aff; } #depkey .one { border-color: #3fd0a0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
@@ -117,6 +124,7 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
   <div id="tabs"><button id="tab-map" class="on">Map</button><button id="tab-deps">Dependencies</button></div>
   <div id="deps"><div id="depin">
     <h3>What a check depends on</h3>
+    <div id="depkey" class="soft"><span class="all">blue line: all of these are needed</span><span class="one">green line: one of these is enough</span></div>
     <input type="text" id="depq" placeholder="search a check: name, game name or item" autocomplete="off">
     <div id="depfound"></div>
     <div id="deptree" class="soft">Search for a check, or press "What it depends on" on a check's card.</div>
