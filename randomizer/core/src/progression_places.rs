@@ -259,8 +259,8 @@ pub fn box_of(d: &Data, name: &str) -> Res<&'static str> {
 }
 
 pub const NOT_SHUFFLED: &str = "Not shuffled";
-pub const KEY: &str = "key";
-pub const JUNK: &str = "junk";
+pub const KEY: &str = "Key";
+pub const JUNK: &str = "Junk";
 
 pub fn place_label(d: &Data, name: &str) -> &'static str {
     match box_of(d, name) {

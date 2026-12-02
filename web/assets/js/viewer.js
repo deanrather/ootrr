@@ -21,12 +21,71 @@ export function aligned(rows) {
   return { head: line(COLUMNS), line: (r) => line(by_column(r)) };
 }
 
-function table(head, rows) {
+const COLLATE = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+let sort_ids = 0;
+
+export function sort_state() {
+  sort_ids += 1;
+  return { col: -1, dir: 1, id: sort_ids };
+}
+
+export function next_sort(st, col) {
+  if (st.col === col) st.dir = -st.dir;
+  else {
+    st.col = col;
+    st.dir = 1;
+  }
+  return st;
+}
+
+export function sort_rows(rows, col, dir) {
+  if (col < 0) return rows;
+  return rows
+    .map((r, i) => [r, i])
+    .sort((a, b) => dir * COLLATE.compare(String(a[0][col]), String(b[0][col])) || a[1] - b[1])
+    .map((x) => x[0]);
+}
+
+function heading(x, i, st, again) {
+  const on = st.col === i;
+  const mark = on ? (st.dir > 0 ? "▲" : "▼") : "";
+  const tag = `${st.id}-${i}`;
+  return h(
+    "th",
+    { scope: "col", "aria-sort": on ? (st.dir > 0 ? "ascending" : "descending") : "none" },
+    h("button", { type: "button", class: "sortb", "data-sort": tag, onclick: () => {
+      next_sort(st, i);
+      again();
+      const b = document.querySelector(`[data-sort="${tag}"]`);
+      if (b) b.focus();
+    } }, x, h("span", { class: "sortm", "aria-hidden": "true" }, mark)),
+  );
+}
+
+function table(head, rows, st, again) {
+  const kinds = head.length === COLUMNS.length && head[0] === COLUMNS[0];
   return h(
     "div",
     { class: "table-wrap" },
-    h("table", null, h("thead", null, h("tr", null, head.map((x) => h("th", { scope: "col" }, x)))), h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, c)))))),
+    h(
+      "table",
+      { class: kinds ? "kinds" : null },
+      kinds ? h("colgroup", null, COLUMNS.map((_, i) => h("col", { class: `c${i + 1}` }))) : null,
+      h("thead", null, h("tr", null, head.map((x, i) => heading(x, i, st, again)))),
+      h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, c))))),
+    ),
   );
+}
+
+function sortable(head, rows) {
+  const st = sort_state();
+  const box = h("div");
+  function draw() {
+    fill(box, table(head, sort_rows(rows, st.col, st.dir), st, draw));
+  }
+  draw();
+  return box;
 }
 
 function placements(res) {
@@ -40,6 +99,7 @@ function placements(res) {
   const info = h("p", { class: "muted small" });
   let shown = PAGE;
   let qy = "";
+  const st = sort_state();
   const search = h("input", { type: "search", "aria-label": "Search placements", placeholder: "Search locations and items", oninput: () => {
     qy = search.value.trim().toLowerCase();
     shown = PAGE;
@@ -53,8 +113,9 @@ function placements(res) {
     const hits = qy ? all.filter((r) => r.join(" ").toLowerCase().includes(qy)) : all;
     info.textContent = `${hits.length} of ${all.length} placements`;
     more.classList.toggle("hide", hits.length <= shown);
-    const rows = hits.slice(0, shown);
-    fill(out, kinds ? table(COLUMNS, rows.map(by_column)) : table(["Location", "Item"], rows));
+    const cols = kinds ? hits.map(by_column) : hits;
+    const rows = sort_rows(cols, st.col, st.dir).slice(0, shown);
+    fill(out, table(kinds ? COLUMNS : ["Location", "Item"], rows, st, draw));
   }
   draw();
   return h("div", { class: "stack" }, search, info, out, more);
@@ -67,12 +128,12 @@ function playthrough(res) {
   return h(
     "div",
     { class: "stack" },
-    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Step ${i + 1}`), has_kinds(s) ? table(COLUMNS, s.map(by_column)) : table(["Location", "Item"], s))),
+    spheres.map((s, i) => h("section", { class: "card" }, h("h3", null, `Step ${i + 1}`), has_kinds(s) ? sortable(COLUMNS, s.map(by_column)) : sortable(["Location", "Item"], s))),
   );
 }
 
 function entrances(res) {
-  return table(["Entrance", "Leads to"], res.entrances);
+  return sortable(["Entrance", "Leads to"], res.entrances);
 }
 
 function used(res) {
@@ -81,7 +142,7 @@ function used(res) {
   const now = res.settings || {};
   const rows = schema.settings.filter((s) => s.id in now && !same(now[s.id], base[s.id])).map((s) => [s.label, value_label(s, now[s.id])]);
   if (rows.length === 0) return h("p", { class: "muted" }, "Every setting is at its default.");
-  return table(["Setting", "Value"], rows);
+  return sortable(["Setting", "Value"], rows);
 }
 
 export function viewer(res) {

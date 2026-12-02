@@ -210,7 +210,7 @@ mod tests {
         for (row, (k, v)) in locs.iter().zip(sf.placements.iter()) {
             assert_eq!(row.len(), 4, "{row:?}");
             assert_eq!((row[0].as_str(), row[1].as_str()), (k.as_str(), ootrr_core::spoiler::shown(v)));
-            assert!(row[3] == "key" || row[3] == "junk", "{row:?}");
+            assert!(row[3] == "Key" || row[3] == "Junk", "{row:?}");
             match labels.iter().find(|l| **l == row[2]) {
                 Some(l) => *seen.entry(l).or_insert(0) += 1,
                 None => loose.push(format!("{}: {} ({})", row[0], row[1], row[2])),
@@ -218,13 +218,13 @@ mod tests {
         }
         println!("rows outside every box: {loose:?}");
         assert!(loose.iter().all(|x| x.ends_with("(Not shuffled)")) && loose.len() <= 3, "{loose:?}");
-        assert!(locs.iter().any(|x| x[3] == "key") && locs.iter().any(|x| x[3] == "junk"));
+        assert!(locs.iter().any(|x| x[3] == "Key") && locs.iter().any(|x| x[3] == "Junk"));
         let steps: Vec<Vec<Vec<String>>> = sp.get("playthrough").and_then(|x| x.as_arr()).unwrap().iter().map(cells).collect();
         assert!(!steps.is_empty());
         for row in steps.iter().flatten() {
             assert_eq!(row.len(), 4, "{row:?}");
             assert!(labels.contains(&row[2].as_str()) || row[2] == "Not shuffled", "{row:?}");
-            assert_eq!(row[3], "key", "{row:?}");
+            assert_eq!(row[3], "Key", "{row:?}");
         }
         let ps: Json = places(&j(&format!(r#"{{"settings":{body}}}"#))).unwrap();
         for b in ps.get("boxes").and_then(|x| x.as_arr()).unwrap() {
@@ -241,8 +241,8 @@ mod tests {
         let r: Json = run(&j(r#"{"seed":"cols","settings":{"shuffle_chests":"all"},"plando":[{"location":"KF Midos Top Left Chest","item":"Bomb Bag"},{"location":"KF Midos Top Right Chest","item":"Deku Stick Capacity"}]}"#)).unwrap();
         let locs: Vec<Vec<String>> = cells(r.get("spoiler").and_then(|x| x.get("locations")).unwrap());
         let at = |n: &str| locs.iter().find(|x| x[0] == n).unwrap().clone();
-        assert_eq!(at("KF Midos Top Left Chest")[2..], ["Chests".to_string(), "key".to_string()]);
-        assert_eq!(at("KF Midos Top Right Chest")[3], "junk");
+        assert_eq!(at("KF Midos Top Left Chest")[2..], ["Chests".to_string(), "Key".to_string()]);
+        assert_eq!(at("KF Midos Top Right Chest")[3], "Junk");
     }
 
     #[test]
