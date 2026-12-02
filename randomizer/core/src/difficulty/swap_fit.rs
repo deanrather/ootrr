@@ -343,5 +343,6 @@ mod tests {
         }
         eprintln!("{seen} swaps fit their measured spot, {old} on unmeasured spots kept the class rules; kill-room plan: {plan} swaps, {plan_bad} outside the fit table's rules");
         assert!(seen > 300, "{seen}");
+        assert_eq!(plan_bad, 0);
     }
 }

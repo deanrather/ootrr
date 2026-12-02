@@ -1,4 +1,7 @@
+use crate::difficulty::swap;
 use crate::json::Json;
+
+pub const SWORD: &str = "Kokiri_Sword";
 
 pub const ADULT: &str = "is_adult";
 pub const WIDE: &str = "Bombs";
@@ -122,6 +125,10 @@ pub fn pool() -> Vec<&'static str> {
 
 pub fn needs_items(k: &Kill) -> bool {
     !k.adult.is_empty()
+}
+
+pub fn blade(gyaml: &str) -> bool {
+    of(gyaml).is_some_and(|k| !needs_items(k) && k.child.contains(&SWORD)) && !swap::TIMED_NOT.contains(&gyaml)
 }
 
 pub fn mini(gyaml: &str) -> bool {

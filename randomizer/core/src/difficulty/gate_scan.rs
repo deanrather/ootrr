@@ -11,6 +11,9 @@ use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_any::{self, Fit, Site};
+use crate::difficulty::swap_fit::{self, Spot, Table};
+use crate::difficulty::swap_why;
+use crate::difficulty::tektites;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 use crate::placement::hash_of;
@@ -45,6 +48,7 @@ pub struct Place<'a> {
     pub guard: Guard,
     pub site: Site<'a>,
     pub knights: bool,
+    pub table: Option<&'a Table>,
 }
 
 pub fn foe(g: &str) -> bool {
@@ -74,7 +78,7 @@ pub fn maps(rf: &mut Romfs) -> Res<Maps> {
 pub fn place<'a>(m: &Maps, map: &'a str, floor: Option<&'a Ground>) -> Place<'a> {
     let acts: &[Node] = m.acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
     let knights: bool = acts.iter().any(|a| gyaml(a).starts_with(horde::KNIGHT_PREFIX));
-    Place { map, pool: Pool { here: swap::donors_with(acts, &m.seen, &pick), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor), knights }
+    Place { map, pool: Pool { here: swap::donors_with(acts, &m.seen, &pick), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor), knights, table: None }
 }
 
 fn pick(g: &str) -> Option<&'static str> {
@@ -106,6 +110,10 @@ impl Place<'_> {
     }
 
     pub fn fit(&self, a: &Node, to: &Kind) -> Option<Fit> {
+        self.fit_as(a, to, false)
+    }
+
+    pub fn fit_as(&self, a: &Node, to: &Kind, all: bool) -> Option<Fit> {
         let from: Kind = source(gyaml(a))?;
         let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
         let g: &Guard = &self.guard;
@@ -113,7 +121,9 @@ impl Place<'_> {
         let barred: bool = if g.dungeon { room(a).is_none_or(|r| g.banned.contains(&r)) } else { g.barred(a) };
         let ok: bool = !family
             && !barred
-            && horde::wanted(self.map)
+            && swap_why::map_as(self.map, all).is_none()
+            && !(g.timed(a) && !gate_kills::blade(to.gyaml))
+            && !(all && self.measured(a).is_some_and(|(t, s)| t.why(tektites::plain(to.gyaml), s).is_err()))
             && !swap::NO_TARGET.contains(&to.gyaml)
             && !swap::kept(self.map, to.gyaml)
             && self.allowed(to)
@@ -134,13 +144,22 @@ impl Place<'_> {
         Some(Fit { y: Some(y + lift_of(to, g.dungeon)), big: f.big })
     }
 
+    pub fn measured(&self, a: &Node) -> Option<(&Table, &Spot)> {
+        let t: &Table = self.table?;
+        t.measured(self.map, hash_of(a)?).map(|s| (t, s))
+    }
+
     pub fn floor(&self, a: &Node, from: &Kind) -> Option<(f32, u32)> {
         let p: [f32; 3] = pos(a)?;
         self.site.ground?.floor_near(p[0], p[1] - lift_of(from, self.guard.dungeon), p[2], FLOOR_UP, FLOOR_DROP)
     }
 
     pub fn options(&self, a: &Node) -> Vec<String> {
-        gate_kills::pool().into_iter().filter_map(target).filter(|o| self.fit(a, o).is_some()).map(|o| o.gyaml.to_string()).collect()
+        self.options_as(a, false)
+    }
+
+    pub fn options_as(&self, a: &Node, all: bool) -> Vec<String> {
+        gate_kills::pool().into_iter().filter_map(target).filter(|o| self.fit_as(a, o, all).is_some()).map(|o| o.gyaml.to_string()).collect()
     }
 }
 
@@ -239,7 +258,8 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> R
                 continue;
             };
             let options: Vec<String> = if boss { Vec::new() } else { p.options(a) };
-            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: names.get(id).cloned().unwrap_or_else(|| NO_NODE.to_string()), options });
+            let all: Vec<String> = if boss { Vec::new() } else { p.options_as(a, true) };
+            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: names.get(id).cloned().unwrap_or_else(|| NO_NODE.to_string()), options, all });
         }
         rows.sort_by_key(|f| f.hash);
         let typed: bool = rows.iter().any(|f| f.node.starts_with(TYPED));
@@ -265,9 +285,11 @@ pub fn scan(rf: &mut Romfs) -> Res<Vec<Gate>> {
     let chests: Map<u64, String> = chest_names()?;
     let mut out: Vec<Gate> = Vec::new();
     let names: Vec<String> = m.acts.keys().cloned().collect();
+    let t: Table = swap_fit::table()?;
     for map in &names {
-        let floor: Option<Ground> = if horde::wanted(map) { ground::load(rf, map)? } else { None };
-        let p: Place = place(&m, map, floor.as_ref());
+        let floor: Option<Ground> = if swap_why::map_as(map, true).is_none() { ground::load(rf, map)? } else { None };
+        let mut p: Place = place(&m, map, floor.as_ref());
+        p.table = Some(&t);
         out.extend(gates_of(rf, &m, &p, &chests)?);
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));

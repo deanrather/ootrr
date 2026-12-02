@@ -98,12 +98,16 @@ pub fn changeable(g: &Gate, f: &Foe) -> bool {
 }
 
 pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Kill> {
+    options_in(room, f, grown, busy, false)
+}
+
+pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> Vec<&'static Kill> {
     let g: &Gate = room.gate;
     let free: bool = room.rule.is_some_and(|r| leavable(g, r));
     let young: bool = room.rule.is_none() && swap::child(&g.map);
     let old: Option<&Kill> = gate_kills::of(&f.kind);
     let small: bool = !horde::big(&f.kind);
-    f.options
+    f.kinds(all)
         .iter()
         .filter_map(|o| gate_kills::of(o))
         .filter(|k| k.place && !gate_kills::needs_items(k) && !gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
@@ -111,11 +115,15 @@ pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Ki
 }
 
 pub fn verdict(g: &Gate, f: &Foe, rules: &[Rule]) -> Result<Vec<&'static str>, W> {
+    verdict_in(g, f, rules, false)
+}
+
+pub fn verdict_in(g: &Gate, f: &Foe, rules: &[Rule], all: bool) -> Result<Vec<&'static str>, W> {
     let room: Room = room_of(g, rules)?;
     if let Some(w) = foe_why(g, f) {
         return Err(w);
     }
-    let o: Vec<&'static str> = options(&room, f, false, false).into_iter().map(|k| k.gyaml).collect();
+    let o: Vec<&'static str> = options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).collect();
     if o.is_empty() { Err(W::GateNoOption) } else { Ok(o) }
 }
 
@@ -124,6 +132,10 @@ fn knight(g: &str) -> bool {
 }
 
 pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Change> {
+    plan_in(gates, rules, seed, share, false)
+}
+
+pub fn plan_in(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
     for room in open(gates, rules) {
@@ -136,7 +148,7 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
             }
             let small: bool = !horde::big(&f.kind);
             let busy: bool = knights.contains(&g.map);
-            let opts: Vec<&Kill> = options(&room, f, grown, busy);
+            let opts: Vec<&Kill> = options_in(&room, f, grown, busy, all);
             if opts.is_empty() {
                 continue;
             }
@@ -160,7 +172,7 @@ pub fn share(m: swap::Mode) -> u64 {
 }
 
 pub fn plan_for(seed: &str, m: swap::Mode) -> Res<Vec<Change>> {
-    Ok(plan_of(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m)))
+    Ok(plan_in(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), m == swap::Mode::All))
 }
 
 pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {
@@ -212,7 +224,7 @@ mod tests {
     use super::*;
 
     fn foe(h: u64, kind: &str, counted: bool, options: &[&str]) -> Foe {
-        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), options: options.iter().map(|s| s.to_string()).collect() }
+        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect() }
     }
 
     fn gate(id: &str, mech: &str, locking: bool, foes: Vec<Foe>) -> Gate {
@@ -417,6 +429,28 @@ mod tests {
         println!("{} seeds: {ice} Ice Cavern changes, {dodongos} Dodongos and {slugs} Torch Slugs there, {elsewhere} Dodongos in other kill rooms", seeds.len());
         assert!(ice > 0 && elsewhere > 0 && slugs > 0);
         assert_eq!(dodongos, 0);
+    }
+
+    #[test]
+    fn all_kinds_opens_the_swap_only_maps_kill_rooms_with_sword_kinds_in_timed_rooms_and_logic_never_does() {
+        assert!(gate_kills::blade("Enemy_Wolfos") && !gate_kills::blade("Enemy_Beamos") && !gate_kills::blade("Enemy_Lizalfos") && !gate_kills::blade("Enemy_Bari"));
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let only = |m: &str| -> bool { swap::SWAP_ONLY.contains(&m) };
+        let mut n: usize = 0;
+        for i in 0..50 {
+            let s: String = format!("only{i}");
+            assert_eq!(plan_of(&gates, &rules, &s, SHARE), plan_in(&gates, &rules, &s, SHARE, false));
+            assert!(plan_in(&gates, &rules, &s, 100, false).iter().all(|c| !only(&c.map)));
+            for c in plan_in(&gates, &rules, &s, 100, true).into_iter().filter(|c| only(&c.map)) {
+                let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
+                let timed: bool = swap::TIMED.iter().any(|t| t.0 == c.map && t.1.is_none_or(|r| g.room.is_some_and(|x| r.contains(&x))));
+                assert!(!timed || gate_kills::blade(&c.to), "{c:?}");
+                n += 1;
+            }
+        }
+        println!("changes on swap-only maps in 50 All kinds plans: {n}");
+        assert!(n > 0);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "note": "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh).",
+  "note": "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh). all_kinds: the same under the All kinds choice, whose map rule also opens the maps in swap::SWAP_ONLY and whose timed rooms take only sword-beatable kinds; written only where it differs from options.",
   "gates": [
     {
       "id": "BarinadeStage/BarinadeStage_1499",
@@ -849,7 +849,8 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [
             "Enemy_Bubble_Green"
-          ]
+          ],
+          "all_kinds": []
         },
         {
           "hash": "8d321a438fafb3d9",
@@ -858,7 +859,8 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [
             "Enemy_Bubble_Green"
-          ]
+          ],
+          "all_kinds": []
         },
         {
           "hash": "9effe2166a308420",
@@ -867,7 +869,8 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [
             "Enemy_Bubble_Green"
-          ]
+          ],
+          "all_kinds": []
         },
         {
           "hash": "a0091eecc6f34d37",
@@ -876,7 +879,8 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [
             "Enemy_Bubble_Green"
-          ]
+          ],
+          "all_kinds": []
         }
       ]
     },
@@ -1616,28 +1620,48 @@
           "kind": "Enemy_Stalfos",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "aa5bb8f42e25b8ef",
           "kind": "Enemy_Stalfos",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "ae9492a5cba255ac",
           "kind": "Enemy_Stalfos",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "fc0e11f3bbc80a83",
           "kind": "Enemy_Stalfos",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -1661,56 +1685,112 @@
           "kind": "Enemy_Wolfos_White",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "4701ac950da685ba",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "5c68565daaa00f8f",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "75ea604bc3edb8b3",
           "kind": "Enemy_Wolfos_White",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "7c4da02c124c27df",
           "kind": "Enemy_Wolfos_White",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "885322e72c3749e9",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "eb851e9f9e513d1a",
           "kind": "Enemy_Wolfos_White",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         },
         {
           "hash": "eeec48c556250c8d",
           "kind": "Enemy_Wolfos",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos"
+          ]
         }
       ]
     },
@@ -1743,28 +1823,42 @@
           "kind": "Enemy_TorchSlug",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "abf57f930bd44998",
           "kind": "Enemy_Keese_Fire",
           "counted": true,
           "node": "ActorLogicEnemyKeese",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "c163e64f2d60393b",
           "kind": "Enemy_TorchSlug",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "ebd23f380f965bb7",
           "kind": "Enemy_Keese_Fire",
           "counted": true,
           "node": "ActorLogicEnemyKeese",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -1801,14 +1895,24 @@
           "kind": "Enemy_Dinolfos",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "ad051e44b41ff806",
           "kind": "Enemy_Dinolfos",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -1868,21 +1972,39 @@
           "kind": "Enemy_LikeLike",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "aa2d82a821884e6e",
           "kind": "Enemy_LikeLike",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "dfee12fb90c7343a",
           "kind": "Enemy_LikeLike",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2358,6 +2480,10 @@
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Stalfos",
             "Enemy_Beamos"
           ]
         }
@@ -4053,7 +4179,8 @@
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_Beamos"
-          ]
+          ],
+          "all_kinds": []
         }
       ]
     },
@@ -4201,7 +4328,8 @@
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_Beamos"
-          ]
+          ],
+          "all_kinds": []
         }
       ]
     },

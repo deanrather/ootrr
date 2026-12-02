@@ -4,8 +4,9 @@ use crate::json::{self, Json};
 pub const CATALOG: &str = include_str!("../../../../data/enemy_gates.json");
 pub const RULES: &str = include_str!("../../../../data/enemy_gate_rules.json");
 pub const FORMAT: i64 = 1;
-pub const NOTE: &str = "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh).";
+pub const NOTE: &str = "Identifiers only, written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game. One row per map logic group that names a fighting enemy and something it drives. mech: counter = the group holds an enemy counter, typed = an enemy sits on a node class of its own kind, simple = generic nodes only, other = none of these. counted: the counter links to the enemy. options: the kinds the Enemy randomizer may put there (floor, size, map and medium rules of the Any kind option, from the navigation mesh). all_kinds: the same under the All kinds choice, whose map rule also opens the maps in swap::SWAP_ONLY and whose timed rooms take only sword-beatable kinds; written only where it differs from options.";
 pub const COUNTER: &str = "counter";
+pub const ALL_KEY: &str = "all_kinds";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Foe {
@@ -14,6 +15,13 @@ pub struct Foe {
     pub counted: bool,
     pub node: String,
     pub options: Vec<String>,
+    pub all: Vec<String>,
+}
+
+impl Foe {
+    pub fn kinds(&self, all: bool) -> &[String] {
+        if all { &self.all } else { &self.options }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,7 +83,10 @@ pub fn to_json(gates: &[Gate]) -> Json {
             let foes: Vec<Json> = g
                 .foes
                 .iter()
-                .map(|f| Json::obj().with("hash", Json::from(format!("{:016x}", f.hash).as_str())).with("kind", Json::from(f.kind.as_str())).with("counted", Json::Bool(f.counted)).with("node", Json::from(f.node.as_str())).with("options", Json::strs(f.options.iter().map(|s| s.as_str()))))
+                .map(|f| {
+                    let j: Json = Json::obj().with("hash", Json::from(format!("{:016x}", f.hash).as_str())).with("kind", Json::from(f.kind.as_str())).with("counted", Json::Bool(f.counted)).with("node", Json::from(f.node.as_str())).with("options", Json::strs(f.options.iter().map(|s| s.as_str())));
+                    if f.all == f.options { j } else { j.with(ALL_KEY, Json::strs(f.all.iter().map(|s| s.as_str()))) }
+                })
                 .collect();
             Json::obj()
                 .with("id", Json::from(g.id.as_str()))
@@ -101,7 +112,9 @@ pub fn from_json(j: &Json) -> Res<Vec<Gate>> {
         let mut foes: Vec<Foe> = Vec::new();
         for f in g.get("foes").and_then(|x| x.as_arr()).ok_or_else(|| bad("foes is missing"))? {
             let hash: u64 = u64::from_str_radix(&text(f, "hash")?, 16).map_err(|_| bad("a hash is not hex"))?;
-            foes.push(Foe { hash, kind: text(f, "kind")?, counted: flag(f, "counted")?, node: text(f, "node")?, options: texts(f, "options")? });
+            let options: Vec<String> = texts(f, "options")?;
+            let all: Vec<String> = if f.get(ALL_KEY).is_some() { texts(f, ALL_KEY)? } else { options.clone() };
+            foes.push(Foe { hash, kind: text(f, "kind")?, counted: flag(f, "counted")?, node: text(f, "node")?, options, all });
         }
         let room: Option<i32> = g.get("room").and_then(|x| x.as_i64()).map(|r| r as i32);
         out.push(Gate { id: text(g, "id")?, map: text(g, "map")?, room, mech: text(g, "mech")?, boss: flag(g, "boss")?, locking: flag(g, "locking")?, drives: texts(g, "drives")?, chests: texts(g, "chests")?, foes });
@@ -140,7 +153,7 @@ mod tests {
             locking: true,
             drives: vec!["Obj_TBox".to_string()],
             chests: vec!["A Chest".to_string()],
-            foes: vec![Foe { hash: 0xd43b_6499_9c27_2d7c, kind: "Enemy_Floormaster".to_string(), counted: true, node: "ActorLogicSimpleActor".to_string(), options: vec!["Enemy_Wolfos".to_string()] }],
+            foes: vec![Foe { hash: 0xd43b_6499_9c27_2d7c, kind: "Enemy_Floormaster".to_string(), counted: true, node: "ActorLogicSimpleActor".to_string(), options: vec!["Enemy_Wolfos".to_string()], all: vec!["Enemy_Wolfos".to_string(), "Enemy_ReDead".to_string()] }],
         };
         let open: Gate = Gate { room: None, ..g.clone() };
         let j: Json = to_json(&[g.clone(), open.clone()]);

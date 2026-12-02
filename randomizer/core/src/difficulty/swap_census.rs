@@ -269,7 +269,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
                 (Md::Logic | Md::All, Some(h)) => {
                     let sw: Result<Vec<&'static str>, W> = any(&map, a, l, &s, &sc);
                     let ok: bool = sw.is_ok();
-                    let v: (Result<Vec<&'static str>, W>, Option<W>) = both(sw, foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules)));
+                    let v: (Result<Vec<&'static str>, W>, Option<W>) = both(sw, foe(&gates, &map, h).map(|(g, f)| gp::verdict_in(g, f, &rules, full)));
                     if full && let Ok(p) = &v.0 {
                         out = refused(&map, a, l, &s, ok, p, &uni, &vk, sc.wide);
                     }

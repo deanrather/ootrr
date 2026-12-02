@@ -7,6 +7,7 @@ use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, Kind};
 use crate::difficulty::{swap, swap_refs, wake};
 use crate::difficulty::swap_any::Fit;
+use crate::difficulty::swap_fit::{self, Table};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -28,17 +29,23 @@ pub fn rekind(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeo
 }
 
 pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
+    made_in(rf, have, changes, false)
+}
+
+pub fn made_in(rf: &mut Romfs, have: Have, changes: &[Change], all: bool) -> Res<Vec<Out>> {
     let mut out: Vec<Out> = Vec::new();
     if changes.is_empty() {
         return Ok(out);
     }
     let m: Maps = gate_scan::maps(rf)?;
+    let t: Option<Table> = if all { Some(swap_fit::table()?) } else { None };
     let mut names: Vec<&str> = changes.iter().map(|c| c.map.as_str()).collect();
     names.sort();
     names.dedup();
     for map in names {
         let floor: Option<Ground> = ground::load(rf, map)?;
-        let p: Place = gate_scan::place(&m, map, floor.as_ref());
+        let mut p: Place = gate_scan::place(&m, map, floor.as_ref());
+        p.table = t.as_ref();
         let mut left: Vec<&Change> = changes.iter().filter(|c| c.map == map).collect();
         for f in m.files.get(map).map(|v| v.as_slice()).unwrap_or(&[]) {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
@@ -56,7 +63,7 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
                 }
                 let from: Kind = gate_scan::source(&c.from).ok_or_else(|| stale(c, "the old kind is not known"))?;
                 let to: Kind = gate_scan::target(&c.to).ok_or_else(|| stale(c, "the new kind is not in the pool"))?;
-                let fit: Fit = p.fit(a, &to).ok_or_else(|| stale(c, "the new kind no longer fits"))?;
+                let fit: Fit = p.fit_as(a, &to, all).ok_or_else(|| stale(c, "the new kind no longer fits"))?;
                 let shape: &Vec<(String, Node)> = p.pool.shape(to.gyaml).ok_or_else(|| stale(c, "the new kind has no parameters"))?;
                 *a = rekind(a, &from, &to, shape, p.guard.dungeon, fit);
                 if to.gyaml == horde::wake_kind() {
@@ -94,7 +101,7 @@ pub fn woken(a: &mut Node) {
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
     let changes: Vec<Change> = gate_plan::plan_for(seed, mode)?;
     notes.push(gate_plan::summary(&changes));
-    made(rf, have, &changes)
+    made_in(rf, have, &changes, mode == swap::Mode::All)
 }
 
 #[cfg(test)]
