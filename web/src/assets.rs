@@ -4,7 +4,7 @@ const CSS: &str = "text/css; charset=utf-8";
 const FONT: &str = "font/woff2";
 
 #[cfg(test)]
-pub const JS_FILES: [&str; 41] = [
+pub const JS_FILES: [&str; 40] = [
     "/js/ap.js",
     "/app.js",
     "/js/dom.js",
@@ -30,7 +30,6 @@ pub const JS_FILES: [&str; 41] = [
     "/js/update.js",
     "/js/report.js",
     "/js/plando.js",
-    "/js/sfx.js",
     "/js/tracker_api.js",
     "/js/tracker_store.js",
     "/js/tracker_news.js",
@@ -96,7 +95,6 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/report.js" => (JS, include_str!("../assets/js/report.js")),
         "/js/plando.js" => (JS, include_str!("../assets/js/plando.js")),
         "/js/ap.js" => (JS, include_str!("../assets/js/ap.js")),
-        "/js/sfx.js" => (JS, include_str!("../assets/js/sfx.js")),
         "/js/tracker_api.js" => (JS, include_str!("../assets/js/tracker_api.js")),
         "/js/tracker_store.js" => (JS, include_str!("../assets/js/tracker_store.js")),
         "/js/tracker_news.js" => (JS, include_str!("../assets/js/tracker_news.js")),
