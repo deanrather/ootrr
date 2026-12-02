@@ -368,16 +368,18 @@ fn warned_means_refused(k: usize) {
         warned += 1;
         assert!(!off.is_empty(), "base {k}: {said}");
         let phrase: &str = if random { "Needs at least " } else { &said };
+        let stay: bool = said.starts_with("Some Key Items can't go") || said.starts_with("One Key Item can't go");
         for seed in SEEDS {
-            let e: String = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_err().to_string();
-            if said.starts_with("Some Key Items have nowhere to go") {
-                assert!(e.contains("Key Item Locations"), "base {k} without {off:?}, {seed}: warned {said:?}, generation said {e}");
+            let got: Res<crate::slice::generate::Generated> = generate_data(&d, &s, seed, &GenOpts::default());
+            if stay {
+                assert!(got.is_ok(), "base {k} without {off:?}, {seed}: noted {said:?}, generation said {:?}", got.err());
                 continue;
             }
+            let e: String = got.unwrap_err().to_string();
             assert!(e.starts_with(phrase), "base {k} without {off:?}, {seed}: warned {said:?}, generation said {e}");
         }
     }
-    assert!(warned >= 2, "base {k}: only {warned} warnings");
+    assert!(warned >= 1, "base {k}: only {warned} warnings");
     let none: String = places(&d, &without(base.clone(), &open), &[]).warning;
     assert!(none.starts_with("Needs at least ") && none.ends_with(" more locations"), "base {k}: {none}");
 }

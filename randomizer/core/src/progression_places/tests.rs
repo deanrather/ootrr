@@ -78,61 +78,77 @@ fn faults(d: &Data, s: &Settings, seed: &str) -> Res<(Vec<String>, usize)> {
     let g: Generated = generate_data(d, s, seed, &GenOpts::default())?;
     let o: &Opts = &pr.p.places;
     let free: Vec<String> = names(&pr);
+    let stay: Vec<String> = stays(d2, &pr.w, &pr.p, &pr.pk.free, &pr.base).iter().map(|x| pr.w.locs[x.0].name.clone()).collect();
     let mut bad: Vec<String> = Vec::new();
-    let mut adv: usize = 0;
-    for (loc, item) in g.seed_file.placements.iter() {
-        if !free.contains(loc) {
-            continue;
-        }
-        let Some(i) = d2.item(item) else {
-            continue;
-        };
-        let shut: bool = box_of(d2, loc).is_ok_and(|b| o.off.contains(&b));
-        adv += usize::from(shut && i.adv);
-        let spared: bool = (HEARTS.contains(&item.as_str()) && !o.hearts) || (item == TOKEN && !o.tokens) || pinned(d2, &pr.p, loc, item);
-        if shut && i.adv && !spared {
-            bad.push(format!("{item} at {loc}"));
-        }
+    let mut kept: usize = 0;
+    if !o.all() {
+        assert!(!g.places.need.is_empty(), "the seed names no item it needs");
     }
-    Ok((bad, adv))
+    for (loc, item) in g.seed_file.placements.iter() {
+        if !free.contains(loc) || !g.places.need.contains(loc) {
+            continue;
+        }
+        let shut: bool = box_of(d2, loc).is_ok_and(|b| o.off.contains(&b));
+        if !shut || pinned(d2, &pr.p, loc, item) {
+            continue;
+        }
+        if stay.contains(loc) {
+            kept += 1;
+            continue;
+        }
+        bad.push(format!("{item} at {loc}"));
+    }
+    Ok((bad, kept))
+}
+
+fn need_matches_the_playthrough(d: &Data, s: &Settings, seed: &str) {
+    let g: Generated = generate_data(d, s, seed, &GenOpts { spoiler: true, ..GenOpts::default() }).unwrap();
+    let steps: BS<String> = g.spheres.iter().flatten().map(|x| x.0.clone()).collect();
+    let free: BS<String> = g.places.need.iter().filter(|l| !steps.contains(*l)).cloned().collect();
+    let gone: BS<String> = steps.iter().filter(|l| !g.places.need.contains(*l)).cloned().collect();
+    println!("{seed}: {} needed places, {} playthrough rows", g.places.need.len(), steps.len());
+    assert!(free.is_empty() && gone.is_empty(), "{seed}: needed but not in the playthrough {free:?}, in the playthrough but not needed {gone:?}");
 }
 
 fn all_clear(s: &Settings) {
     let d: Data = Data::load().unwrap();
     for seed in SEEDS {
-        let (bad, adv): (Vec<String>, usize) = faults(&d, s, seed).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        let (bad, kept): (Vec<String>, usize) = faults(&d, s, seed).unwrap_or_else(|e| panic!("{seed}: {e}"));
         assert!(bad.is_empty(), "{seed}: {bad:?}");
-        println!("{seed}: no item you need in an unticked place ({adv} items that count as needed only through a stronger setting or a spared kind)");
+        println!("{seed}: no item the seed needs in an unticked place ({kept} needed items stay in their usual unticked place)");
     }
 }
+
+const BIG: [&str; 5] = ["chests", "pots", "crates", "rocks", "grass"];
 
 fn box_alone(k: usize) {
     let id: &str = BOXES[k].0;
     let d: Data = Data::load().unwrap();
-    let s: Settings = with_off(everything_with(id != "chests"), &[id]);
-    let pr: Prep = prepare(&d, &s, SEEDS[0], &[]).unwrap();
+    let others: Vec<&str> = BOXES.iter().map(|b| b.0).filter(|b| *b != id).collect();
+    let s: Settings = with_off(everything_with(id != "chests"), &others);
+    let pr: Prep = match prepare(&d, &s, SEEDS[0], &[]) {
+        Ok(p) => p,
+        Err(e) => {
+            let e: String = e.to_string();
+            println!("{id} alone: {e}");
+            assert!(!BIG.contains(&id), "{id} alone: {e}");
+            assert!(e.starts_with("Needs at least ") && e.contains("Tick more places"), "{id} alone: {e}");
+            return;
+        }
+    };
     let d2: &Data = pr.owned.as_ref().unwrap_or(&d);
-    let spots: Vec<LocId> = pr.pk.free.iter().copied().filter(|l| box_of(d2, &pr.w.locs[*l].name).is_ok_and(|b| b == id)).collect();
-    println!("{id}: {} places", spots.len());
-    if spots.is_empty() {
-        return;
-    }
-    let all: Prep = prepare(&d, &everything_with(id != "chests"), SEEDS[0], &[]).unwrap();
-    let bomb_bag: ItemId = pr.w.item("Bomb Bag").unwrap();
-    let (mut refused, mut open): (usize, usize) = (0, 0);
-    for l in &spots {
-        let was: bool = allowed(d2, &all.w, &all.p, bomb_bag, *l);
-        let now: bool = allowed(d2, &pr.w, &pr.p, bomb_bag, *l);
-        assert!(!now, "{id}: {} still takes the Bomb Bag", pr.w.locs[*l].name);
-        refused += usize::from(was && !now);
-        open += usize::from(was);
-    }
-    assert!(open > 0, "{id}: the Bomb Bag was refused here before the rule too, so the test shows nothing");
-    println!("{id}: the rule refuses the Bomb Bag at {refused} of {open} places that took it before");
-    for seed in SEEDS {
-        let (bad, adv): (Vec<String>, usize) = faults(&d, &s, seed).unwrap_or_else(|e| panic!("{id} {seed}: {e}"));
-        assert!(bad.is_empty(), "{id} {seed}: {bad:?}");
-        println!("{id} {seed}: ok ({adv} spared items there)");
+    let spots: usize = pr.pk.free.iter().filter(|l| box_of(d2, &pr.w.locs[**l].name).is_ok_and(|b| b == id)).count();
+    match faults(&d, &s, SEEDS[0]) {
+        Ok((bad, kept)) => {
+            assert!(bad.is_empty(), "{id} alone: {bad:?}");
+            println!("{id} alone: builds with {spots} places, {kept} needed items stay in their usual unticked place");
+        }
+        Err(e) => {
+            let e: String = e.to_string();
+            println!("{id} alone, {spots} places: {e}");
+            assert!(!BIG.contains(&id), "{id} alone: {e}");
+            assert!(e.contains("Tick more places"), "{id} alone: {e}");
+        }
     }
 }
 
@@ -162,15 +178,18 @@ fn default_alone(k: usize) {
     let id: &str = BOXES[k].0;
     let d: Data = Data::load().unwrap();
     let s: Settings = with_off(Settings::default(), &[id]);
-    if id == "chests" {
-        let e: String = generate_data(&d, &s, SEEDS[0], &GenOpts::default()).unwrap_err().to_string();
-        assert!(e.starts_with("Needs at least ") && e.contains(" more location"), "{e}");
-        assert!(e.contains("Tick more places"), "{e}");
-        return;
+    match faults(&d, &s, SEEDS[0]) {
+        Ok((bad, kept)) => {
+            assert!(bad.is_empty(), "{id}: {bad:?}");
+            println!("{id}: default settings build, {kept} needed items stay in their usual unticked place");
+        }
+        Err(e) => {
+            let e: String = e.to_string();
+            println!("{id}: {e}");
+            assert_eq!(id, "chests", "{e}");
+            assert!(e.contains("Tick more places"), "{e}");
+        }
     }
-    let (bad, adv): (Vec<String>, usize) = faults(&d, &s, SEEDS[0]).unwrap_or_else(|e| panic!("{id}: {e}"));
-    assert!(bad.is_empty(), "{id}: {bad:?}");
-    println!("{id}: default settings build, {adv} spared items there");
 }
 
 parts!(
@@ -407,9 +426,16 @@ fn keys_that_stay_in_their_own_dungeon_use_only_ticked_places_there() {
             }
         }
     }
-    let e: String = generate_data(&d, &with_off(keys("dungeon"), &["chests"]), SEEDS[0], &GenOpts::default()).unwrap_err().to_string();
-    println!("own-dungeon keys with Chests unticked: {e}");
-    assert!(e.contains("Tick more places"), "{e}");
+    match faults(&d, &with_off(keys("dungeon"), &["chests"]), SEEDS[0]) {
+        Ok((bad, kept)) => {
+            assert!(bad.is_empty(), "{bad:?}");
+            println!("own-dungeon keys with Chests unticked: builds, {kept} needed items stay in their usual place");
+        }
+        Err(e) => {
+            println!("own-dungeon keys with Chests unticked: {e}");
+            assert!(e.to_string().contains("Tick more places"), "{e}");
+        }
+    }
     generate_data(&d, &with_off(keys("vanilla"), &["chests"]), SEEDS[0], &GenOpts::default()).unwrap();
 }
 
@@ -763,12 +789,10 @@ fn the_wording_says_key_items_and_never_progression_items() {
 #[test]
 fn the_spoiler_words_name_the_box_and_say_key_or_junk() {
     let d: Data = Data::load().unwrap();
-    let o: Opts = Opts::default();
-    assert_eq!(item_kind(&d, &o, "Bomb Bag"), KEY);
-    assert_eq!(item_kind(&d, &o, "Deku Stick Capacity"), JUNK);
-    assert_eq!(item_kind(&d, &o, "Rupees (5)"), JUNK);
-    assert_eq!(item_kind(&d, &o, "Piece of Heart"), JUNK);
-    assert_eq!(item_kind(&d, &Opts { hearts: true, ..Opts::default() }, "Piece of Heart"), KEY);
+    let o: Opts = Opts { need: ["KF Midos Top Left Chest".to_string()].into_iter().collect(), ..Opts::default() };
+    assert_eq!(item_kind(&o, "KF Midos Top Left Chest"), KEY);
+    assert_eq!(item_kind(&o, "KF Midos Top Right Chest"), JUNK);
+    assert_eq!(item_kind(&Opts::default(), "KF Midos Top Left Chest"), JUNK);
     assert_eq!(place_label(&d, "KF Midos Top Left Chest"), "Chests");
     assert_eq!(place_label(&d, "Kak Granny Buy Blue Potion"), "Merchants");
     assert_eq!(place_label(&d, "Not A Place At All"), NOT_SHUFFLED);
@@ -803,29 +827,53 @@ fn made(d: &Data, s: &Settings) -> Res<Generated> {
     generate_data(d, s, "kip", &GenOpts { extras: true, ..GenOpts::default() })
 }
 
-#[test]
-fn a_seed_whose_key_items_have_no_ticked_place_says_which_box_to_tick() {
+fn only(s: &Settings, on: &[&str]) -> Settings {
+    let mut s: Settings = s.clone();
+    s.set(SETTING, Value::Set(on.iter().map(|x| x.to_string()).collect())).unwrap();
+    s
+}
+
+fn user_case(s: &Settings, what: &str) {
     let d: Data = Data::load().unwrap();
-    let s: Settings = no_chests(&[]);
-    let e: String = made(&d, &s).unwrap_err().to_string();
-    println!("{e}");
-    assert!(e.starts_with("No seed can be made with these settings, "), "{e}");
-    assert!(e.contains("can only go to 0 free locations"), "{e}");
-    assert!(e.ends_with("Tick Chests in Key Item Locations."), "{e}");
-    assert!(!e.contains("Tick more places"), "{e}");
-    let s2: Settings = no_chests(&["givers"]);
-    let e2: String = made(&d, &s2).unwrap_err().to_string();
-    assert!(e2.ends_with("Tick Chests in Key Item Locations."), "{e2}");
-    assert!(made(&d, &no_chests(&["chests"])).is_ok());
+    let g: Generated = made(&d, s).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let (bad, kept): (Vec<String>, usize) = faults(&d, s, "kip").unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(bad.is_empty(), "{what}: {bad:?}");
+    let note: Option<&str> = g.report.lines().find(|l| l.contains("can't go in any ticked place"));
+    println!("{what}: builds, {} needed places, {kept} needed items stay in their usual unticked place. {note:?}", g.places.need.len());
+    assert_eq!(kept > 0, note.is_some(), "{what}: {note:?}");
 }
 
 #[test]
-fn the_places_warning_fires_when_key_items_have_no_ticked_place() {
+fn the_users_pots_rocks_and_grass_seed_builds() {
+    let s: Settings = no_chests(&[]);
+    println!("ticked: {:?}", s.items(SETTING).unwrap());
+    user_case(&s, "pots, rocks and grass");
+}
+
+#[test]
+fn the_users_seed_with_only_pots_ticked_builds() {
+    user_case(&only(&no_chests(&[]), &["pots"]), "pots only");
+}
+
+#[test]
+fn the_users_seed_with_only_rocks_ticked_builds() {
+    user_case(&only(&no_chests(&[]), &["rocks"]), "rocks only");
+}
+
+#[test]
+fn the_needed_places_are_the_playthrough_rows() {
+    let d: Data = Data::load().unwrap();
+    need_matches_the_playthrough(&d, &no_chests(&[]), "kip");
+    need_matches_the_playthrough(&d, &with_off(everything(), &MINOR), "pp-1");
+}
+
+#[test]
+fn the_places_note_names_key_items_that_stay_in_their_usual_place() {
     let d: Data = Data::load().unwrap();
     let w: String = page::places(&d, &no_chests(&[]), &[]).warning;
     println!("{w}");
-    assert!(w.starts_with("Some Key Items have nowhere to go: "), "{w}");
-    assert!(w.ends_with("Tick Chests in Key Item Locations."), "{w}");
+    assert!(w.starts_with("Some Key Items can't go in any ticked place, so they stay in their usual places: ") || w.starts_with("One Key Item can't go"), "{w}");
+    assert!(!w.contains("Needs at least"), "{w}");
     assert_eq!(page::places(&d, &no_chests(&["chests"]), &[]).warning, "");
     assert_eq!(page::places(&d, &Settings::default(), &[]).warning, "");
 }
@@ -842,8 +890,12 @@ fn the_shortfall_text_says_how_many_more_locations_are_needed() {
 fn the_tick_advice_names_boxes_by_their_labels() {
     let s: Stuck = Stuck { names: vec!["A".into(), "B".into(), "C".into(), "D".into()], boxes: vec!["chests", "givers"] };
     assert_eq!(s.names_text(), "A, B, C and others");
-    assert_eq!(s.tick_text(), "Tick each of these in Key Item Locations: Chests, Quest givers and minigames.");
+    assert_eq!(s.tick_text(), "Tick each of these in Key Item Locations to let them move: Chests, Quest givers and minigames.");
+    assert_eq!(s.text(), "Some Key Items can't go in any ticked place, so they stay in their usual places: A, B, C and others. Tick each of these in Key Item Locations to let them move: Chests, Quest givers and minigames.");
     let one: Stuck = Stuck { names: vec!["A".into()], boxes: vec!["givers"] };
     assert_eq!(one.names_text(), "A");
-    assert_eq!(one.tick_text(), "Tick Quest givers and minigames in Key Item Locations.");
+    assert_eq!(one.tick_text(), "Tick Quest givers and minigames in Key Item Locations to let it move.");
+    assert_eq!(one.text(), "One Key Item can't go in any ticked place, so it stays in its usual place: A. Tick Quest givers and minigames in Key Item Locations to let it move.");
+    let none: Stuck = Stuck { names: vec!["A".into(), "B".into()], boxes: Vec::new() };
+    assert_eq!(none.text(), "Some Key Items can't go in any ticked place, so they stay in their usual places: A and B.");
 }

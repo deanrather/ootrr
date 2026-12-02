@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
@@ -9,6 +9,7 @@ use crate::pot_slice::data::Kind as PK;
 use crate::slice::support::{Keep, Plan, Songs, DUNGEON_REWARD_CAT};
 use crate::world::{LocId, Placement, World};
 
+pub mod need;
 pub mod page;
 
 pub const SETTING: &str = "progression_places";
@@ -122,11 +123,12 @@ pub struct Opts {
     pub tokens_asked: bool,
     pub tokens: bool,
     pub of: BM<String, &'static str>,
+    pub need: BS<String>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { off: Vec::new(), hearts: false, tokens_asked: false, tokens: true, of: BM::new() }
+        Opts { off: Vec::new(), hearts: false, tokens_asked: false, tokens: true, of: BM::new(), need: BS::new() }
     }
 }
 
@@ -267,8 +269,8 @@ pub fn place_label(d: &Data, name: &str) -> &'static str {
     }
 }
 
-pub fn item_kind(d: &Data, o: &Opts, item: &str) -> &'static str {
-    if progression(d, o, item) { KEY } else { JUNK }
+pub fn item_kind(o: &Opts, loc: &str) -> &'static str {
+    if o.need.contains(loc) { KEY } else { JUNK }
 }
 
 pub fn progression(d: &Data, o: &Opts, item: &str) -> bool {
@@ -330,13 +332,47 @@ pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     };
     let spots: usize = free.iter().filter(|l| !reserved(d, p, &w.locs[**l].name)).count();
     let closed: usize = free.iter().filter(|l| shut(**l)).count();
-    let need: usize = free
-        .iter()
-        .filter_map(|l| base.get(*l))
-        .filter(|i: &ItemId| progression(d, &p.places, &w.items.names[*i]) && !pinned_item(d, p, &w.items.names[*i]))
-        .count();
     let open: usize = spots - closed;
+    if p.places.all() {
+        return Tally { open, need: 0 };
+    }
+    let stay: Vec<LocId> = stays(d, w, p, free, base).into_iter().map(|x| x.0).collect();
+    let need: usize = match need::needed(w, base) {
+        Some(n) => free
+            .iter()
+            .filter(|l| n.contains(l) && !stay.contains(l))
+            .filter(|l| base.get(**l).is_some_and(|i| !pinned_item(d, p, &w.items.names[i])))
+            .count(),
+        None => 0,
+    };
     Tally { open, need }
+}
+
+pub fn stays(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Vec<(LocId, ItemId)> {
+    let ok = |i: ItemId, l: LocId| crate::slice::generate::allowed(d, w, p, i, l);
+    need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.stays(base, &[])
+}
+
+pub fn names_text(names: &[String]) -> String {
+    match names {
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        [a, b, c] => format!("{a}, {b} and {c}"),
+        [a, b, c, ..] => format!("{a}, {b}, {c} and others"),
+        [] => String::new(),
+    }
+}
+
+pub fn stay_note(names: &[String]) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(format!("One Key Item can't go in any ticked place, so it stays in its usual place: {one}.")),
+        many => Some(format!("Some Key Items can't go in any ticked place, so they stay in their usual places: {}.", names_text(many))),
+    }
+}
+
+pub fn left_text(names: &[String]) -> String {
+    format!("No seed can be made with these settings, no ticked place could take {}. Tick more places in Key Item Locations", names_text(names))
 }
 
 pub fn short(t: &Tally) -> Option<String> {
@@ -354,20 +390,20 @@ pub struct Stuck {
 
 impl Stuck {
     pub fn names_text(&self) -> String {
-        match self.names.as_slice() {
-            [one] => one.clone(),
-            [a, b] => format!("{a} and {b}"),
-            [a, b, c] => format!("{a}, {b} and {c}"),
-            [a, b, c, ..] => format!("{a}, {b}, {c} and others"),
-            [] => String::new(),
-        }
+        names_text(&self.names)
+    }
+
+    pub fn text(&self) -> String {
+        let note: String = stay_note(&self.names).unwrap_or_default();
+        if self.boxes.is_empty() { note } else { format!("{note} {}", self.tick_text()) }
     }
 
     pub fn tick_text(&self) -> String {
         let labels: Vec<&str> = self.boxes.iter().filter_map(|id| BOXES.iter().find(|b| b.0 == *id).map(|b| b.1)).collect();
+        let them: &str = if self.names.len() == 1 { "it" } else { "them" };
         match labels.as_slice() {
-            [one] => format!("Tick {one} in Key Item Locations."),
-            many => format!("Tick each of these in Key Item Locations: {}.", many.join(", ")),
+            [one] => format!("Tick {one} in Key Item Locations to let {them} move."),
+            many => format!("Tick each of these in Key Item Locations to let {them} move: {}.", many.join(", ")),
         }
     }
 }
@@ -376,22 +412,18 @@ pub fn stuck(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     if p.places.all() {
         return None;
     }
-    let mut all: Plan = p.clone();
-    all.places.off.clear();
+    let need: BS<LocId> = need::needed(w, base)?;
     let mut seen: Vec<ItemId> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut fits: Vec<Vec<&'static str>> = Vec::new();
-    for i in free.iter().filter_map(|l| base.get(*l)) {
-        if seen.contains(&i) {
+    for (l, i) in stays(d, w, p, free, base) {
+        if seen.contains(&i) || !need.contains(&l) {
             continue;
         }
         seen.push(i);
         let name: &str = &w.items.names[i];
-        if !progression(d, &p.places, name) || pinned_item(d, p, name) || free.iter().any(|l| crate::slice::generate::allowed(d, w, p, i, *l)) {
-            continue;
-        }
         let mut here: Vec<&'static str> = Vec::new();
-        for l in free.iter().filter(|l| crate::slice::generate::allowed(d, w, &all, i, **l)) {
+        for l in free.iter().filter(|l| crate::slice::generate::allowed(d, w, p, i, **l)) {
             if let Ok(b) = box_of(d, &w.locs[*l].name)
                 && p.places.off.contains(&b)
                 && !here.contains(&b)
@@ -399,10 +431,8 @@ pub fn stuck(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
                 here.push(b);
             }
         }
-        if !here.is_empty() {
-            names.push(name.to_string());
-            fits.push(here);
-        }
+        names.push(name.to_string());
+        fits.push(here);
     }
     let mut left: Vec<usize> = (0..names.len()).collect();
     let mut boxes: Vec<&'static str> = Vec::new();

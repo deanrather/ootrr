@@ -16,11 +16,10 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 8] = [
+pub const SETTING_RULES: [(&str, Rule); 7] = [
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
     ("excluded locations", excluded),
-    ("places key items can appear", unticked),
     ("silver rupees", silver),
     ("adult trade items", adult_trade),
     ("skipped locations", skipped),
@@ -67,10 +66,6 @@ fn end_of_dungeons(s: &Spot) -> Option<bool> {
 
 fn excluded(s: &Spot) -> Option<bool> {
     (!s.p.excluded.is_empty() && s.p.excluded.iter().any(|e| *e == s.name) && !junk(s.d, s.item)).then_some(false)
-}
-
-fn unticked(s: &Spot) -> Option<bool> {
-    crate::progression_places::refuses(s.d, s.p, s.name, s.item).then_some(false)
 }
 
 pub const JUNK: [&str; 17] = [

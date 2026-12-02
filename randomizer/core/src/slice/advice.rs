@@ -17,9 +17,6 @@ pub fn changes(p: &Plan) -> Vec<&'static str> {
     if !p.excluded.is_empty() {
         out.push("exclude fewer locations");
     }
-    if !p.places.all() {
-        out.push("tick more places in Key Item Locations");
-    }
     if p.drops.any() || p.drops.remake != crate::slice::support::Mode::Off {
         out.push("shuffle fewer pots and crates");
     }
@@ -46,22 +43,6 @@ fn fill_failure(m: &str) -> bool {
     m.starts_with(SHORT) || m.starts_with("no spot for ") || m.starts_with(OVER) || m == "the game is not beatable after the fill"
 }
 
-pub fn explain_stuck(p: &Plan, e: E, stuck: &dyn Fn() -> Option<crate::progression_places::Stuck>) -> E {
-    let m: String = match &e {
-        E::Format(t) => t.to_string(),
-        other => other.to_string(),
-    };
-    if m.starts_with(SHORT) && !p.places.all() {
-        if let Some(s) = stuck() {
-            return E::Msg(format!(
-                "No seed can be made with these settings, {m}. Some of these items can only go to places that are not ticked in Key Item Locations. {}",
-                s.tick_text()
-            ));
-        }
-    }
-    explain(p, e)
-}
-
 pub fn explain(p: &Plan, e: E) -> E {
     let m: String = match &e {
         E::Format(t) => t.to_string(),
@@ -71,9 +52,8 @@ pub fn explain(p: &Plan, e: E) -> E {
         return e;
     }
     if m.starts_with(SHORT) {
-        let more: &str = if p.places.all() { "" } else { " Tick more places in Key Item Locations." };
         return E::Msg(format!(
-            "No seed can be made with these settings, {m}. Change the settings that decide where these items may go, or shuffle more locations.{more}"
+            "No seed can be made with these settings, {m}. Change the settings that decide where these items may go, or shuffle more locations."
         ));
     }
     let o: String = options(p);

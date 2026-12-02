@@ -206,7 +206,7 @@ pub fn places(d: &Data, s: &Settings, plando: &[Entry]) -> PagePlaces {
         .collect();
     let warning: String = got
         .filter(|r| !r.all)
-        .and_then(|r| short(&r.tally).or_else(|| r.stuck.as_ref().map(|s| format!("Some Key Items have nowhere to go: {}. {}", s.names_text(), s.tick_text()))))
+        .and_then(|r| short(&r.tally).or_else(|| r.stuck.as_ref().map(|s| s.text())))
         .unwrap_or_default();
     PagePlaces { boxes, warning }
 }

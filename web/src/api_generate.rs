@@ -134,7 +134,7 @@ pub fn places(b: &Json) -> Hr<Json> {
 }
 
 fn row(d: &Data, o: &Opts, l: &str, i: &str) -> Json {
-    Json::Arr(vec![l.into(), ootrr_core::spoiler::shown(i).into(), pp::place_label(d, l).into(), pp::item_kind(d, o, i).into()])
+    Json::Arr(vec![l.into(), ootrr_core::spoiler::shown(i).into(), pp::place_label(d, l).into(), pp::item_kind(o, l).into()])
 }
 
 fn spoiler(g: &Generated, wanted: bool) -> Hr<Json> {
