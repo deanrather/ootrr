@@ -375,14 +375,19 @@ pub fn kinds_csv(c: &Census) -> String {
     t
 }
 
-pub const ABOUT: &str = "Enemy randomizer replacement lookup for the All kinds mode, written by the census test. One entry per enemy placement, keyed by map file and placement hash. possible: the kinds the swap may put there. not_possible: every other enemy kind with the first rule that refuses it at that spot. A kept placement (changeable false) lists no kinds: kept_why says why nothing is placed there.";
+pub const ABOUT: &str = "Enemy randomizer replacement lookup for the All kinds mode, written by the census test. One entry per enemy placement, keyed by map file and placement hash. possible: the kinds the swap may put there. not_possible: every other enemy kind with the first rule that refuses it at that spot. A kept placement (changeable false) lists no kinds: kept_why says why nothing is placed there. The enemy gallery's entries (kinds named _Dictionary, _Dictionary_Undefeated or _Dictionary_Template) are not placeable enemies and are left out of kinds and not_possible.";
+pub const GALLERY: &str = "_Dictionary";
 
 pub fn key(r: &Row) -> String {
     format!("{}|{}", r.file, r.hash.map(|h| format!("{h:016x}")).unwrap_or_default())
 }
 
+pub fn gallery(k: &str) -> bool {
+    k.contains(GALLERY)
+}
+
 pub fn lookup(c: &Census) -> Js {
-    let kinds: BSet<&str> = c.kinds.iter().map(|k| k.kind.as_str()).collect();
+    let kinds: BSet<&str> = c.kinds.iter().map(|k| k.kind.as_str()).filter(|k| !gallery(k)).collect();
     let mut ps: Vec<(String, Js)> = Vec::new();
     let mut used: Map<String, usize> = Map::new();
     for r in &c.rows {
@@ -533,6 +538,9 @@ mod tests {
         let kinds: Vec<&str> = j.get("kinds").and_then(|k| k.as_arr()).unwrap().iter().filter_map(|k| k.as_str()).collect();
         let ps: &[(String, Js)] = j.get("placements").and_then(|p| p.as_obj()).unwrap();
         assert_eq!(ps.len(), c.rows.len());
+        let gone: usize = c.kinds.iter().filter(|k| gallery(&k.kind)).count();
+        eprintln!("lookup kinds: {} of {} (gallery entries left out: {gone})", kinds.len(), c.kinds.len());
+        assert!(gone > 0 && kinds.iter().all(|k| !gallery(k)) && kinds.len() + gone == c.kinds.len());
         let mut why: BTreeMap<String, usize> = BTreeMap::new();
         let mut sizes: BTreeMap<usize, usize> = BTreeMap::new();
         for ((_, e), r) in ps.iter().zip(c.rows.iter()) {
