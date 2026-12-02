@@ -11,7 +11,7 @@ pub const WALL: &str = "Enemy_Skullwalltula";
 pub const CEILING: &str = "Enemy_Wallmaster";
 
 pub const BOOT_KEY: &str = "Wallmaster_BootEventName";
-pub const BOOT_EVENT: &str = "Enemy_Wallmaster_ReturnToEntrance_No_instanceName";
+pub const BOOT_EVENT: &str = "Enemy_Wallmaster_ReturnToEntrance";
 
 pub fn bare() -> &'static Vec<(String, N)> {
     static B: Once<Vec<(String, N)>> = Once::new();
@@ -181,7 +181,48 @@ mod tests {
         let want: Vec<(String, N)> = vec![(ROOM.to_string(), N::I32(3)), (BOOT_KEY.to_string(), N::Str(BOOT_EVENT.to_string()))];
         assert_eq!(n.get("Dynamic"), Some(&N::Map(want)));
         assert!(n.get("Name").is_none());
-        assert_eq!(BOOT_EVENT, "Enemy_Wallmaster_ReturnToEntrance_No_instanceName");
+        assert_eq!(BOOT_EVENT, "Enemy_Wallmaster_ReturnToEntrance");
+    }
+
+    fn boot_names(list: &[N], out: &mut Set<String>) {
+        for a in list {
+            if let Some(s) = a.get("Dynamic").and_then(|d| d.get(BOOT_KEY)).and_then(|v| v.as_str()) {
+                out.insert(s.to_string());
+            }
+        }
+    }
+
+    #[test]
+    fn every_wallmaster_boot_event_name_a_build_writes_or_the_game_has_is_an_event_setting_row() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Rf = Rf::open(&root).unwrap();
+        let rows: Set<String> = crate::event_chests::resolve::table(&mut rf).unwrap().into_keys().collect();
+        let mut vanilla: Set<String> = Set::new();
+        for f in files(&rf).unwrap() {
+            if f.ends_with(EXT) {
+                let y: crate::byml::Byml = rf.read_byml(&f).unwrap();
+                boot_names(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]), &mut vanilla);
+            }
+        }
+        let mut built: Set<String> = Set::new();
+        let mut wrote: usize = 0;
+        for mode in [Md::Ground, Md::Any, Md::All] {
+            for i in 0..4 {
+                let all: Vec<(crate::staging::Out, Vec<Sw>)> = sp::made_as(&mut rf, &none, &format!("er-skull-{i}"), mode.share(), mode).unwrap();
+                wrote += all.iter().flat_map(|x| x.1.iter()).filter(|w| w.to == CEILING).count();
+                for (o, _) in &all {
+                    let y: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                    boot_names(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]), &mut built);
+                }
+            }
+        }
+        eprintln!("boot names: {} vanilla {vanilla:?}, {} built {built:?}, {wrote} Wallmasters placed", vanilla.len(), built.len());
+        let bad: Vec<&String> = vanilla.iter().chain(built.iter()).filter(|n| !rows.contains(*n)).collect();
+        assert!(bad.is_empty(), "not EventSetting rows: {bad:?}");
+        assert!(wrote > 0 && built.contains(BOOT_EVENT), "no built Wallmaster carried the name");
     }
 
     #[test]
