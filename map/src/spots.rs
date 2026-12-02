@@ -19,9 +19,9 @@ use crate::target::{self, Target, checks, hang, vec, yaw};
 
 const MOST_FILE: u64 = 1 << 20;
 const SPIDER: &str = "Enemy_Skullwalltula";
-const PASSED: [&str; 7] = ["ground", "slope", "head room", "clearance", "edge", "inside", "other actors"];
+const PASSED: [&str; 8] = ["ground", "slope", "head room", "clearance", "edge", "void", "inside", "other actors"];
 const DROP_PASSED: &str = "drop: the first floor within the drop is the one Link lands on, and nothing is in the way down";
-const WALL_PASSED: [&str; 11] = [
+const WALL_PASSED: [&str; 12] = [
     "wall: stops Link, is seen and doesn't move",
     "wall: upright and flat over the radius",
     "wall: other actors",
@@ -31,6 +31,7 @@ const WALL_PASSED: [&str; 11] = [
     "link: head room",
     "link: clearance",
     "link: edge",
+    "link: void",
     "link: inside",
     "link: other actors",
 ];
@@ -43,7 +44,7 @@ const NOT_CHECKED: [&str; 9] = [
     OTHER_BODIES,
     "what the game makes while it runs",
     "lava, quicksand and other ground that hurts or drags",
-    "void: only placed collision marked as void is read, not an area's void or the terrain's own tag",
+    "void: only what the collision file marks as void on placed collision and what a dark pit (Obj_Abyss_*) covers is read, not a pit made by a pack's Abyss shape preset, an area that voids, or the terrain's own tag",
     "parts of a map's collision that were not read (the notes name them)",
     "an actor with collision of its own crowds nobody, even when none of it stops Link or it lies on another tile",
     "whether Link can walk there from where he arrives",
@@ -63,8 +64,8 @@ fn not_checked(sized: bool, radius: f64, lines: &[String]) -> Vec<String> {
     all
 }
 
-fn wall_passed(moving: bool) -> [&'static str; 11] {
-    let mut all: [&'static str; 11] = WALL_PASSED;
+fn wall_passed(moving: bool) -> [&'static str; 12] {
+    let mut all: [&'static str; 12] = WALL_PASSED;
     if moving {
         all[0] = MOVING_WALL;
     }
@@ -800,6 +801,11 @@ mod tests {
     fn holds(sc: &Scene, b: &Body, at: V3, skip: u64, rule: &str) -> bool {
         match rule {
             "ground" | "slope" | "head room" | "clearance" | "edge" | "inside" => judge(sc.solid, sc.nav, b, at, SOON).is_ok(),
+            "void" => {
+                let reach: f64 = crate::rules::STEP + b.radius * b.slope.to_radians().tan();
+                let voided = |p: V3, span: Span| crate::rules::ground(sc.solid, p, span, skip).is_some_and(|h| h.flags & VOID != 0);
+                !voided(at, SOON) && !(0..crate::rules::RING).any(|k| voided(add(at, mul(crate::rules::around(k, crate::rules::RING), b.radius)), Span { up: reach, down: reach }))
+            }
             "other actors" => !seek::crowded(sc, b, at, skip),
             _ => panic!("no check of {rule}"),
         }
@@ -840,8 +846,7 @@ mod tests {
         let seen = |h: &Hit, never: u16| h.flags & YES != 0 && h.flags & never == 0;
         let flat = |h: &Hit| h.far >= 0.65 - 1e-3 && dot(h.normal, unit(w.normal)) >= 25.0f64.to_radians().cos() - 1e-3;
         match rule.split_once(": ") {
-            Some(("link", r)) => holds(sc, &Body { moving: w.moving, ..LINK }, w.stand, 0, r),
-            Some(("wall", "other actors")) => !seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, w.at, 0),
+            Some(("link", r)) => holds(sc, &Body { moving: w.moving, ..LINK }, w.stand, 0, r),            Some(("wall", "other actors")) => !seek::crowded(sc, &Body { radius: w.radius, height: w.radius, ..LINK }, w.at, 0),
             Some(("wall", "its height above Link's floor")) => (w.low - 1e-6..=w.high + 1e-6).contains(&(w.at[1] - w.stand[1])),
             Some(("wall", "stops Link, is seen and doesn't move")) => every(&|h| seen(h, HIDDEN | VOID | MOVES)),
             Some(("wall", "stops Link and is seen")) => every(&|h| seen(h, HIDDEN | VOID)),
@@ -915,6 +920,37 @@ mod tests {
         }
         println!("places {places}, walls {walls}, stands {stands}");
         assert!(places > 100 && walls > 5 && stands > 5);
+    }
+
+    #[test]
+    fn a_dark_pit_in_the_floor_is_never_a_place_and_every_place_beside_it_passes_the_void_rule() {
+        let mut s: Solid = Solid::default();
+        for x in -8..8 {
+            for z in -8..8 {
+                let (x, z): (f32, f32) = (x as f32, z as f32);
+                quad(&mut s, [[x, 0.0, z], [x, 0.0, z + 1.0], [x + 1.0, 0.0, z + 1.0], [x + 1.0, 0.0, z]], YES, 0);
+            }
+        }
+        let at: crate::body::Place = crate::body::Place { actor: "Obj_Abyss_A_01".into(), at: [0.0; 3], rotate: [0.0; 3], scale: [1.0; 3] };
+        s.add_pit(crate::pit::pit(&[[-3.0, -5.0, -3.0], [3.0, 1.0, 3.0]], 1, &at));
+        let sc: Scene = bare(&s);
+        assert!(seek::fits(&sc, &LINK, [0.0, 0.0, 0.0], false).is_err());
+        assert!(seek::fits(&sc, &LINK, [3.2, 0.0, 0.0], false).is_err());
+        assert!(seek::fits(&sc, &LINK, [4.5, 0.0, 0.0], false).is_ok());
+        assert!(!holds(&sc, &LINK, [0.0, 0.0, 0.0], 0, "void") && !holds(&sc, &LINK, [3.2, 0.0, 0.0], 0, "void") && holds(&sc, &LINK, [4.5, 0.0, 0.0], 0, "void"));
+        let (mut places, mut inside): (usize, usize) = (0, 0);
+        for i in 0..60 {
+            for k in 0..60 {
+                let p: V3 = [-7.0 + 0.23 * i as f64, 0.0, -7.0 + 0.23 * k as f64];
+                if let Ok(g) = seek::fits(&sc, &LINK, p, false) {
+                    places += 1;
+                    inside += usize::from(g.at[0].abs() < 3.0 && g.at[2].abs() < 3.0);
+                    assert!(PASSED.iter().all(|r| holds(&sc, &LINK, g.at, 0, r)), "{p:?}");
+                }
+            }
+        }
+        println!("places {places}, in the pit {inside}");
+        assert!(places > 200 && inside == 0);
     }
 
     fn xyz(j: &Json, k: &str) -> V3 {
@@ -1019,6 +1055,9 @@ mod tests {
             "wall KakarikoVillage_Child --seed 2 --count 25".to_string(),
             "wall ForestTemple --seed 2 --count 25".to_string(),
             "place ForestTemple --seed 5 --count 30".to_string(),
+            "place IceCavern --seed 5 --count 30".to_string(),
+            "place ShadowTemple --seed 5 --count 30".to_string(),
+            "place GerudoTrainingGround --seed 5 --count 30".to_string(),
             "place DeathMountainCrater_Adult --for Enemy_Keese --seed 5 --count 30".to_string(),
             "near KF Midos Top Left Chest --map KokiriForest_Child".to_string(),
             "tour KokiriForest_Child chests".to_string(),

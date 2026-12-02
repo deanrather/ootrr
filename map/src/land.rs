@@ -8,6 +8,7 @@ use crate::body::Ground;
 use crate::library::{Library, Open};
 use crate::maps::{Cell, Grid, TILE};
 use crate::mat::V3;
+use crate::pit::{self, Pits};
 use crate::shape::FAR;
 use crate::target::Target;
 use crate::solid::Solid;
@@ -25,6 +26,7 @@ pub struct Land {
     pub freed: BM<String, usize>,
     checks: Vec<V3>,
     have: BS<Option<Cell>>,
+    pitted: bool,
 }
 
 fn meets(g: &Grid, c: Cell, x: f64, z: f64, reach: f64) -> bool {
@@ -77,12 +79,27 @@ impl Land {
         if nav.is_none() {
             notes.push("no walk mesh of this map was read: no place was checked against one".to_string());
         }
-        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, boxed: BM::new(), unboxed: BM::new(), freed: BM::new(), checks: Vec::new(), have: BS::new() })
+        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, boxed: BM::new(), unboxed: BM::new(), freed: BM::new(), checks: Vec::new(), have: BS::new(), pitted: false })
+    }
+
+    fn pits(&mut self, lib: &mut Library) {
+        self.pitted = true;
+        let found: Pits = pit::dark(&self.open.places, &mut lib.fs, &mut lib.actors);
+        for p in found.rows {
+            self.solid.add_pit(p);
+        }
+        if !found.unread.is_empty() {
+            let all: Vec<String> = found.unread.iter().map(|(a, why)| format!("{a}: {why}")).collect();
+            self.notes.push(format!("{} ({})", pit::UNREAD, all.join("; ")));
+        }
     }
 
     fn take(&mut self, lib: &mut Library, c: Option<Cell>) {
         if !self.have.insert(c) {
             return;
+        }
+        if !self.pitted {
+            self.pits(lib);
         }
         let id: String = self.open.def.id(c);
         match self.open.ground(c, &mut lib.fs, &mut lib.actors, self.guess).and_then(sound) {

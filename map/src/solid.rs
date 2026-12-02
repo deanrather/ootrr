@@ -1,7 +1,8 @@
 use std::collections::{HashMap as Map, HashSet as Set};
 
-use crate::body::{Ground, MOVES, UNKNOWN, YES};
+use crate::body::{Ground, MOVES, UNKNOWN, VOID, YES};
 use crate::mat::{V3, add, cross, dot, len, mul, sub};
+use crate::pit::Pit;
 use crate::shape::{Tri, Tri64};
 
 const CELL: f64 = 8.0;
@@ -31,6 +32,7 @@ pub struct Solid {
     pub lost: Vec<Option<[f64; 4]>>,
     cells: Map<(i32, i32), Vec<u32>>,
     wide: Vec<u32>,
+    pits: Vec<Pit>,
 }
 
 pub struct Tube {
@@ -119,6 +121,14 @@ impl Solid {
         }
     }
 
+    pub fn add_pit(&mut self, p: Pit) {
+        self.pits.push(p);
+    }
+
+    fn marked(&self, at: V3, flags: u16) -> u16 {
+        if self.pits.iter().any(|p| p.holds(at)) { flags | VOID } else { flags }
+    }
+
     pub fn put(&mut self, t: Tri, flags: u16, of: u64) {
         if self.open && flags & MOVES != 0 {
             return;
@@ -197,7 +207,7 @@ impl Solid {
             let v: f64 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
             if u >= -ON_EDGE && v >= -ON_EDGE && u + v <= 1.0 + ON_EDGE {
                 let y: f64 = u * a[1] + v * b[1] + (1.0 - u - v) * c[1];
-                out.push(Hit { far: y, at: [x, y, z], normal: normal(&t), flags: self.flags[k], of: self.of[k] });
+                out.push(Hit { far: y, at: [x, y, z], normal: normal(&t), flags: self.marked([x, y, z], self.flags[k]), of: self.of[k] });
             }
         }
         out.sort_by(|a, b| a.far.total_cmp(&b.far));
@@ -224,7 +234,8 @@ impl Solid {
         if u < -ON_EDGE || v < -ON_EDGE || u + v > 1.0 + ON_EDGE || far < 0.0 || far > max {
             return None;
         }
-        Some(Hit { far, at: add(from, mul(dir, far)), normal: normal(&t), flags: self.flags[k], of: self.of[k] })
+        let at: V3 = add(from, mul(dir, far));
+        Some(Hit { far, at, normal: normal(&t), flags: self.marked(at, self.flags[k]), of: self.of[k] })
     }
 
     fn along(&self, from: V3, dir: V3, max: f64) -> impl Iterator<Item = usize> {

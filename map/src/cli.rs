@@ -352,7 +352,7 @@ mod tests {
         let maps: Vec<&str> = answers.iter().map(|x| x.get("map").and_then(Json::as_str).unwrap()).collect();
         assert_eq!((fits, maps), (vec![true, true, false], vec![m1, m2, m1]), "{j}");
         assert_eq!(xyz(&answers[2], "at"), up);
-        assert!(j.get("map").is_none() && j.get("drop").is_none() && rows(j, "passed").len() == 7, "{j}");
+        assert!(j.get("map").is_none() && j.get("drop").is_none() && rows(j, "passed").len() == 8, "{j}");
         for (x, (m, p)) in answers.iter().zip([(m1, a), (m2, b), (m1, up)]) {
             let [px, py, pz]: V3 = p;
             let one: Json = got(&format!("spot {m} {px} {py} {pz}"));

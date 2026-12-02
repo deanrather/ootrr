@@ -23,7 +23,7 @@ fn corner(row: &Node, k: &str) -> Option<[f64; 3]> {
     Some([at("X")?, at("Y")?, at("Z")?])
 }
 
-fn corners(row: &Node) -> Option<Corners> {
+pub(crate) fn corners(row: &Node) -> Option<Corners> {
     let (lo, hi): ([f64; 3], [f64; 3]) = (corner(row, "ModelAabbMin")?, corner(row, "ModelAabbMax")?);
     let sound: bool = (0..3).all(|i| lo[i] <= hi[i]) && (0..3).any(|i| lo[i] < hi[i]);
     sound.then_some([lo, hi])
@@ -46,7 +46,7 @@ fn boxes(table: &Node) -> Res<Json> {
     Ok(j)
 }
 
-fn table(fs: &Files) -> Res<String> {
+pub(crate) fn table(fs: &Files) -> Res<String> {
     let all: Vec<String> = fs.list(DIR)?;
     let newest: Option<(u32, String)> = all.into_iter().filter_map(|f| Some((version(&f)?, f))).max();
     newest.map(|n| n.1).ok_or_else(|| Error::Msg(format!("the game has no {DIR}/{START}*{END}, so the enemies' sizes are not known")))

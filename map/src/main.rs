@@ -30,6 +30,7 @@ mod opts;
 #[cfg(test)]
 mod oracle;
 mod page;
+mod pit;
 mod ray;
 mod rules;
 mod search;
