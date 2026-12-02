@@ -6,6 +6,7 @@ use crate::difficulty::extras::{gyaml, pos, room};
 use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
+use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
@@ -32,6 +33,7 @@ pub struct Site<'a> {
     pub locked: Set<i32>,
     pub locks: Vec<[f32; 3]>,
     pub lava: bool,
+    pub fit: Option<&'a sf::Table>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,7 +190,8 @@ pub fn target(g: &str, wide: bool) -> Option<&'static Kind> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> Option<W> {
-    swap::why_kept(map, a, n, vanilla, g, seen, held).or_else(|| s.shut_why(a, g))
+    let room: Option<W> = s.fit.zip(hash_of(a)).filter(|(t, h)| t.kept_room(map, *h)).map(|_| W::KeptRoom);
+    room.or_else(|| swap::why_kept(map, a, n, vanilla, g, seen, held)).or_else(|| s.shut_why(a, g))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -200,19 +203,26 @@ pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
     {
         opts.push((c, f));
     }
+    if let Some((t, sp)) = s.fit.and_then(|t| hash_of(a).and_then(|h| t.measured(map, h)).map(|sp| (t, sp))) {
+        opts.retain(|o| t.why(o.0.gyaml, sp).is_ok());
+    }
     opts
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let blade: bool = g.blade(a);
+    let spot: Option<&sf::Spot> = s.fit.and_then(|t| hash_of(a).and_then(|h| t.measured(map, h)));
     pool.kinds()
         .into_iter()
-        .filter_map(|o| target(o, wide))
+        .filter_map(|o| if s.fit.is_some() { sf::target(o).ok() } else { target(o, wide) })
         .filter(|o| !swap::NO_TARGET.contains(&o.gyaml) && o.gyaml != k.gyaml && !swap::kept(map, o.gyaml) && swap::fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml)))
-        .filter(|o| !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
+        .filter(|o| spot.is_some() || !matches!(o.class, Class::Water | Class::Sand | Class::Ceiling) || o.class == k.class)
         .filter(|o| o.gyaml != LIKE_LIKE || !TUNIC_MAPS.iter().any(|m| map.starts_with(m)))
-        .filter(|o| swap_rules::allowed(g, a, o.gyaml))
+        .filter(|o| match (s.fit, spot) {
+            (Some(t), Some(sp)) => t.why(o.gyaml, sp).is_ok(),
+            _ => swap_rules::allowed(g, a, o.gyaml),
+        })
         .filter_map(|o| s.fit(a, k, o, g.dungeon, placed).map(|f| (o, f)))
         .collect()
 }
@@ -222,6 +232,10 @@ pub fn wall_options(map: &str, a: &Node, pool: &Pool, g: &Guard, s: &Site) -> Ve
         return Vec::new();
     }
     sk::wall_options(map, a, pool, g).into_iter().map(|o| (o, Fit { y: None, big: false })).collect()
+}
+
+pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {
+    m.and_then(|m| m.get(g)).copied().unwrap_or(0)
 }
 
 pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
@@ -236,7 +250,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         };
         let n: String = gyaml(a).to_string();
-        let Ok(k) = swap::source(&n) else {
+        let Ok(k) = (if s.fit.is_some() { sf::source(&n) } else { swap::source(&n) }) else {
             continue;
         };
         if why_kept(map, a, &n, vanilla, g, s, seen, held).is_some() {
@@ -247,11 +261,14 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         }
         let on_wall: bool = n == sk::WALL;
-        let opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
+        let key: i64 = swap::spot(a, g.dungeon);
+        let mut opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
+        if let Some(t) = s.fit {
+            opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
+        }
         if opts.is_empty() {
             continue;
         }
-        let key: i64 = swap::spot(a, g.dungeon);
         let kinds: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
         let to: &Kind = swap::spread(&kinds, mixed.get(&key), &mut rng);
         let Some(fit) = opts.iter().find(|o| o.0.gyaml == to.gyaml).map(|o| o.1) else {

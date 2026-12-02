@@ -10,6 +10,7 @@ use crate::difficulty::ground::{self as gr, Ground as Gd};
 use crate::difficulty::horde as hz;
 use crate::difficulty::swap::{self as sp, Local as Lc, Mode as Md, Scan as Sc};
 use crate::difficulty::swap_any::{self as sa, Site as St};
+use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::Res;
 use crate::placement::hash_of as hof;
@@ -74,7 +75,7 @@ pub fn ground(map: &str, a: &Nd, l: &Lc, seen: &Map<u64, u32>) -> Result<Vec<&'s
 
 pub fn any(map: &str, a: &Nd, l: &Lc, s: &St, sc: &Sc) -> Result<Vec<&'static str>, W> {
     let n: &str = gy(a);
-    let k: &'static hz::Kind = sp::source(n)?;
+    let k: &'static hz::Kind = if s.fit.is_some() { sf::source(n)? } else { sp::source(n)? };
     let wide: bool = sc.wide;
     if let Some(w) = sa::why_kept(map, a, n, &l.vanilla, &l.guard, s, &sc.seen, sc.held.as_ref()) {
         return Err(w);
@@ -142,7 +143,8 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
         }
         let (l, floor): &(Lc, Option<Gd>) = &here[&map];
         let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let s: St = sa::site(van, floor.as_ref());
+        let mut s: St = sa::site(van, floor.as_ref());
+        s.fit = sc.fit.as_ref();
         for a in &acts {
             let v: (Result<Vec<&'static str>, W>, Option<W>) = match (mode, hof(a)) {
                 (_, None) => (Err(W::NoHash), None),
@@ -166,6 +168,7 @@ pub fn kinds_of(rf: &Rf, mode: Md, sc: &Sc, rows: &[Row]) -> Res<Vec<KindRow>> {
     for k in all {
         let t: Result<&'static hz::Kind, W> = match mode {
             Md::Ground | Md::Off => sp::sourced(&k),
+            Md::All => sf::target(&k).map_err(|w| if w == W::NotSource { sf::out_why(&k) } else { w }),
             _ => sa::target_why(&k, mode.gated()),
         };
         let pool: bool = pooled.contains(k.as_str()) || t.is_ok_and(|t| pooled.contains(t.gyaml));

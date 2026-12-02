@@ -35,6 +35,7 @@ pub mod swap;
 pub mod swap_any;
 pub mod swap_rules;
 pub mod swap_census;
+pub mod swap_fit;
 pub mod swap_refs;
 pub mod swap_skull;
 pub mod swap_why;

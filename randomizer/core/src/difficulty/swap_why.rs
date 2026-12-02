@@ -47,6 +47,17 @@ pub enum Why {
     RefLink,
     TiedEvent,
     TiedGameData,
+    Prop,
+    Hand,
+    EventKind,
+    FitMedium,
+    FitWide,
+    FitTall,
+    FitRoof,
+    FitNeighbour,
+    FitCap,
+    FitUnmeasured,
+    FitNoSize,
 }
 
 pub const ALL: &[Why] = &[
@@ -94,6 +105,17 @@ pub const ALL: &[Why] = &[
     Why::RefLink,
     Why::TiedEvent,
     Why::TiedGameData,
+    Why::Prop,
+    Why::Hand,
+    Why::EventKind,
+    Why::FitMedium,
+    Why::FitWide,
+    Why::FitTall,
+    Why::FitRoof,
+    Why::FitNeighbour,
+    Why::FitCap,
+    Why::FitUnmeasured,
+    Why::FitNoSize,
 ];
 
 impl Why {
@@ -143,6 +165,17 @@ impl Why {
             Why::RefLink => "not_free_other_link",
             Why::TiedEvent => "not_free_event_key",
             Why::TiedGameData => "not_free_game_data_key",
+            Why::Prop => "prop",
+            Why::Hand => "dead_hand_hand",
+            Why::EventKind => "event_kind",
+            Why::FitMedium => "fit_medium",
+            Why::FitWide => "fit_too_wide",
+            Why::FitTall => "fit_too_tall",
+            Why::FitRoof => "fit_no_roof",
+            Why::FitNeighbour => "fit_neighbour_close",
+            Why::FitCap => "fit_cap",
+            Why::FitUnmeasured => "fit_unmeasured",
+            Why::FitNoSize => "fit_no_size",
         }
     }
 
@@ -192,6 +225,17 @@ impl Why {
             Why::RefLink => "another actor links to it",
             Why::TiedEvent => "a Dynamic key names an event",
             Why::TiedGameData => "a Dynamic key ties it to saved game data",
+            Why::Prop => "a prop or manager, not a fighter (paintings, the Guay flock manager)",
+            Why::Hand => "one of Dead Hand's hands: they belong to his fight",
+            Why::EventKind => "an event or the logic names this kind (Big Poes, the Composer brothers, the Lost Woods Skull Kid)",
+            Why::FitMedium => "the kind moves in another medium than the spot (ground, air, wall, ceiling, water, sand)",
+            Why::FitWide => "the kind needs more clear radius or width than the spot has",
+            Why::FitTall => "the kind needs more height than the spot's ceiling",
+            Why::FitRoof => "a ceiling kind with no roof above the spot",
+            Why::FitNeighbour => "a big kind with another placed enemy too close for two big bodies",
+            Why::FitCap => "the kind's cap per room or map is reached (Dark Link, Flare Dancer, Dead Hand, Lizalfos; never Nabooru's Knuckle or the Poe sisters)",
+            Why::FitUnmeasured => "the spot's collision could not be measured: the old class rules apply",
+            Why::FitNoSize => "the kind has no size in the fit table",
         }
     }
 }

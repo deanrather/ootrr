@@ -10,6 +10,7 @@ use crate::difficulty::swap_rules::{self, Spots};
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
+use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::{Error, Res};
@@ -529,6 +530,7 @@ pub struct Scan {
     pub all: BTreeMap<&'static str, Vec<(String, Node)>>,
     pub wide: bool,
     pub held: Option<Map<u64, W>>,
+    pub fit: Option<sf::Table>,
 }
 
 pub struct Local {
@@ -541,11 +543,16 @@ pub fn pick(wide: bool) -> impl Fn(&str) -> Option<&'static str> {
     move |g: &str| -> Option<&'static str> { swap_any::target(g, wide).map(|k| k.gyaml) }
 }
 
+pub fn pick_all(g: &str) -> Option<&'static str> {
+    sf::target(g).ok().map(|k| k.gyaml)
+}
+
 impl Scan {
     pub fn local(&self, map: &str) -> Local {
         let van: &[Node] = self.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
         let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
-        let pool: Pool = Pool { here: donors_with(van, &self.seen, &pick(self.wide)), all: self.all.clone() };
+        let here: BTreeMap<&'static str, Vec<(String, Node)>> = if self.fit.is_some() { donors_with(van, &self.seen, &pick_all) } else { donors_with(van, &self.seen, &pick(self.wide)) };
+        let pool: Pool = Pool { here, all: self.all.clone() };
         Local { vanilla, pool, guard: guard(map, van, &self.seen) }
     }
 }
@@ -575,13 +582,13 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     }
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
     let wide: bool = mode.gated();
-    let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick(wide)));
+    let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = if mode == Mode::All { loose(donors_with(&every, &seen, &pick_all)) } else { loose(donors_with(&every, &seen, &pick(wide))) };
     swap_rules::add_gate(&mut all);
     if mode != Mode::All {
-        return Ok(Scan { seen, by, vans, all, wide, held: None });
+        return Ok(Scan { seen, by, vans, all, wide, held: None, fit: None });
     }
     let (seen, why): (Map<u64, u32>, Map<u64, W>) = sr::held(&seen, &refs, &sr::waited(&crate::difficulty::gate_data::catalog()?));
-    Ok(Scan { seen, by, vans, all, wide, held: Some(why) })
+    Ok(Scan { seen, by, vans, all, wide, held: Some(why), fit: Some(sf::table()?) })
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
@@ -595,7 +602,8 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
-        let site: Site = swap_any::site(van, floor.as_ref());
+        let mut site: Site = swap_any::site(van, floor.as_ref());
+        site.fit = sc.fit.as_ref();
         let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
