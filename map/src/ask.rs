@@ -145,7 +145,8 @@ pub fn floor(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         out.put("why", why.into());
     }
     let left: Option<&str> = o.open.then_some(LEFT_OUT);
-    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str).chain(left).chain([WATER]))), found)
+    let walls: Vec<String> = land.wall_lines();
+    said(out.with("notes", Json::strs(land.notes.iter().map(String::as_str).chain(left).chain(walls.iter().map(String::as_str)).chain([WATER]))), found)
 }
 
 pub fn round(x: f64) -> f64 {

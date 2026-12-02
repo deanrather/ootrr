@@ -3,6 +3,7 @@ use std::collections::BTreeMap as BM;
 use ootrr_core::json::Json;
 use ootrr_core::rng::Rng;
 
+use crate::air::OTHER_BODIES;
 use crate::ask::{every, round};
 use crate::audit::{Mapped, load, maps_with};
 use crate::boxes;
@@ -36,9 +37,10 @@ const WALL_PASSED: [&str; 11] = [
 const MOVING_WALL: &str = "wall: stops Link and is seen";
 pub const WATER: &str = "unsure: water, which is not read: a place in water, or over it, passes every rule";
 pub const LEFT_OUT: &str = "doors, boulders and moving or switched collision were left out (--open), so nothing was checked against them";
-const NOT_CHECKED: [&str; 8] = [
+const NOT_CHECKED: [&str; 9] = [
     "walked in the game",
     WATER,
+    OTHER_BODIES,
     "what the game makes while it runs",
     "lava, quicksand and other ground that hurts or drags",
     "void: only placed collision marked as void is read, not an area's void or the terrain's own tag",
@@ -51,12 +53,13 @@ const POINTED: &str = "the size of other actors: every actor, an enemy too, coun
 const RING: &str = "a hole between the eight points of the ring at the radius, or inside that ring: the radius is over 1";
 const NO_TURN: &str = "the turn about the wall's normal, which way its head points";
 
-fn not_checked(sized: bool, radius: f64) -> Vec<&'static str> {
-    let mut all: Vec<&'static str> = NOT_CHECKED.to_vec();
-    all.push(if sized { SIZED } else { POINTED });
+fn not_checked(sized: bool, radius: f64, lines: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = NOT_CHECKED.iter().map(|n| n.to_string()).collect();
+    all.push((if sized { SIZED } else { POINTED }).to_string());
     if radius > 1.0 {
-        all.push(RING);
+        all.push(RING.to_string());
     }
+    all.extend(lines.iter().cloned());
     all
 }
 
@@ -164,8 +167,8 @@ fn told(j: Json, sc: &Scene, b: &Body, p: V3, span: Span, why: &str) -> Json {
     j
 }
 
-fn head(map: &str, passed: &[&str], not: Vec<&str>) -> Json {
-    Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(passed.iter().copied())).with("not_checked", Json::strs(not))
+fn head(map: &str, passed: &[&str], not: Vec<String>) -> Json {
+    Json::obj().with("map", map.into()).with("walked", false.into()).with("passed", Json::strs(passed.iter().copied())).with("not_checked", Json::strs(not.iter().map(String::as_str)))
 }
 
 fn note_list(s: &Shelf, land: &Land) -> Vec<String> {
@@ -234,6 +237,7 @@ pub fn stand_in(land: &Land, o: &Opts, all: &[Target], t: &Target) -> Result<Sta
 pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Target) -> Ask<(Result<Stand, String>, Land)> {
     let mut land: Land = Land::of(lib, map)?;
     land.solid.open = o.open;
+    land.check_points(all);
     land.near(lib, t.at[0], t.at[2]);
     let play: Play = Play::of(land.nav.as_ref(), all);
     let mut got: Result<Stand, String> = stand(&within(&land, all, &play), &o.link(), t, o, None);
@@ -242,6 +246,7 @@ pub fn stand_of(lib: &mut Library, o: &Opts, map: &str, all: &[Target], t: &Targ
     {
         let mut free: Land = Land::of(lib, map)?;
         free.solid.open = true;
+        free.check_points(all);
         free.near(lib, t.at[0], t.at[2]);
         if stand(&within(&free, all, &play), &o.link(), t, o, None).is_ok() {
             got = Err(format!("{e}; it fits once what moves or is switched is out of the way (--open)"));
@@ -264,7 +269,7 @@ pub fn near(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(p) => (vec![stand_json(&p, t)], Vec::new()),
         Err(e) => (Vec::new(), vec![refused(t, &e)]),
     };
-    said(head(&map, &PASSED, not_checked(false, o.link().radius)).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
+    said(head(&map, &PASSED, not_checked(false, o.link().radius, &land.wall_lines())).with("body", body_json(&o.link(), "Link")).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
 fn route(from: Option<V3>, at: &[V3]) -> Vec<usize> {
@@ -280,6 +285,7 @@ pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let found: target::Found = s.rows(&all, &map, &text)?;
     let order: Vec<usize> = route(o.from, &found.rows.iter().map(|i| all[*i].at).collect::<Vec<V3>>()).into_iter().map(|k| found.rows[k]).collect();
     let mut land: Land = land(s, o, &map)?;
+    land.check_points(&all);
     let play: Play = Play::of(land.nav.as_ref(), &all);
     let mut last: Option<V3> = o.from;
     let (mut yes, mut no): (Vec<Json>, Vec<Json>) = (Vec::new(), Vec::new());
@@ -300,7 +306,7 @@ pub fn tour(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let ok: bool = !yes.is_empty();
     let sums: Json = Json::obj().with("targets", Json::Int(order.len() as i64)).with("stops", Json::Int(yes.len() as i64)).with("refused", Json::Int(lost as i64)).with("length", Json::Num(round(far)));
-    said(head(&map, &PASSED, not_checked(false, o.link().radius)).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("short", (yes.len() < order.len()).into()).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
+    said(head(&map, &PASSED, not_checked(false, o.link().radius, &land.wall_lines())).with("by", found.how.into()).with("body", body_json(&o.link(), "Link")).with("short", (yes.len() < order.len()).into()).with("sums", sums).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), ok)
 }
 
 fn seed(o: &Opts) -> String {
@@ -410,7 +416,7 @@ pub fn place(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         Ok(Fit { at: got.at, json: place_json(&got, f) })
     };
     let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * b.radius + 1.0), &mut rng, &one);
-    let (j, found): (Json, bool) = bag_json(head(&map, &PASSED, not_checked(true, b.radius)).with("body", body_json(&b, &who)), bag, &key);
+    let (j, found): (Json, bool) = bag_json(head(&map, &PASSED, not_checked(true, b.radius, &land.wall_lines())).with("body", body_json(&b, &who)), bag, &key);
     said(j.with("notes", notes(s, &land)), found)
 }
 
@@ -468,8 +474,8 @@ pub fn wall(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     };
     let bag: Bag = gather(s, o, &mut land, &from, o.apart.unwrap_or(2.0 * w.radius + 1.0), &mut rng, &one);
     let size: Json = Json::obj().with("who", z.name.as_str().into()).with("radius", Json::Num(round(w.radius))).with("low", Json::Num(w.low)).with("high", Json::Num(w.high));
-    let mut not: Vec<&str> = not_checked(true, w.radius);
-    not.push(NO_TURN);
+    let mut not: Vec<String> = not_checked(true, w.radius, &land.wall_lines());
+    not.push(NO_TURN.to_string());
     let (j, found): (Json, bool) = bag_json(head(&map, &wall_passed(w.moving), not).with("body", size), bag, &key);
     said(j.with("notes", notes(s, &land)), found)
 }
@@ -521,7 +527,7 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let all: Vec<Target> = s.sized(&map)?;
     let mut land: Land = land(s, o, &map)?;
     let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
-    let mut j: Json = head(&map, &spot_passed(o), not_checked(true, b.radius));
+    let mut j: Json = head(&map, &spot_passed(o), not_checked(true, b.radius, &land.wall_lines()));
     if let Some(d) = o.drop {
         j.put("drop", Json::Num(d));
     }
@@ -563,6 +569,7 @@ fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let mut answers: Vec<Option<Json>> = vec![None; list.len()];
     let mut said_so: Vec<String> = Vec::new();
+    let mut walls: Vec<String> = Vec::new();
     for (map, rows) in &by {
         let all: Vec<Target> = s.sized(map)?;
         let mut land: Land = land(s, o, map)?;
@@ -570,6 +577,11 @@ fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
             let p: V3 = list[*i].1;
             let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
             answers[*i] = Some(Json::obj().with("map", map.as_str().into()).with("at", vec(p)).with("fits", found.into()).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)));
+        }
+        for n in land.wall_lines() {
+            if !walls.contains(&n) {
+                walls.push(n);
+            }
         }
         for n in note_list(s, &land) {
             if !said_so.contains(&n) {
@@ -580,7 +592,7 @@ fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let answers: Vec<Json> = answers.into_iter().flatten().collect();
     let fit: usize = answers.iter().filter(|a| a.get("fits").and_then(Json::as_bool) == Some(true)).count();
     let sums: Json = Json::obj().with("points", Json::Int(answers.len() as i64)).with("fit", Json::Int(fit as i64)).with("refused", Json::Int((answers.len() - fit) as i64));
-    let mut j: Json = Json::obj().with("walked", false.into()).with("passed", Json::strs(spot_passed(o))).with("not_checked", Json::strs(not_checked(true, b.radius))).with("body", body_json(&b, &who));
+    let mut j: Json = Json::obj().with("walked", false.into()).with("passed", Json::strs(spot_passed(o))).with("not_checked", Json::strs(not_checked(true, b.radius, &walls).iter().map(String::as_str))).with("body", body_json(&b, &who));
     if let Some(d) = o.drop {
         j.put("drop", Json::Num(d));
     }
@@ -594,6 +606,7 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let text: String = o.tail(1);
     let rows: Vec<usize> = if text.is_empty() { (0..all.len()).filter(|i| ["Obj_TBox", "Npc_", boxes::ENEMY].iter().any(|k| all[*i].actor.starts_with(k))).collect() } else { s.rows(&all, &map, &text)?.rows };
     let mut land: Land = land(s, o, &map)?;
+    land.check_points(&all);
     let mut why: BM<&'static str, usize> = BM::new();
     let mut no: Vec<Json> = Vec::new();
     for t in rows.iter().map(|i| &all[*i]) {
@@ -607,7 +620,7 @@ pub fn all(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let by: Json = why.into_iter().fold(Json::obj(), |j, (k, n)| j.with(k, Json::Int(n as i64)));
     let sums: Json = Json::obj().with("actors", Json::Int(rows.len() as i64)).with("fit", Json::Int((rows.len() - no.len()) as i64)).with("reasons", by);
-    said(Json::obj().with("map", map.as_str().into()).with("body", body_json(&b, &who)).with("sums", sums).with("refused", Json::Arr(no)).with("notes", Json::strs(note_list(s, &land).iter().map(String::as_str).chain([WATER]))), !rows.is_empty())
+    said(Json::obj().with("map", map.as_str().into()).with("body", body_json(&b, &who)).with("sums", sums).with("refused", Json::Arr(no)).with("notes", Json::strs(note_list(s, &land).iter().map(String::as_str).chain(land.wall_lines().iter().map(String::as_str)).chain([WATER]))), !rows.is_empty())
 }
 
 #[cfg(test)]
@@ -1193,5 +1206,50 @@ mod tests {
             let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
             assert!(not.contains(&WATER), "{line}");
         }
+    }
+
+    fn boxed_line(j: &Json, k: &str, line: &str) {
+        let rows: Vec<&str> = j.get(k).and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        let said: Vec<&&str> = rows.iter().filter(|n| n.starts_with("air walls: ") && n.contains("boxed from their packs")).collect();
+        assert_eq!(said.len(), 1, "{line}: {rows:?}");
+        assert!(said[0].contains("PushAirWall_"), "{line}: {}", said[0]);
+        assert!(rows.contains(&OTHER_BODIES) || k == "notes", "{line}");
+    }
+
+    #[test]
+    fn every_command_says_which_air_walls_it_boxed_where_the_map_has_them() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let p: &str = "-19.016 100.019 -19.078";
+        for line in [
+            "place ForestTemple --count 1 --seed 1".to_string(),
+            "wall ForestTemple --count 1 --seed 1".to_string(),
+            format!("spot ForestTemple {p}"),
+            "near 5306318520835485827 --map ForestTemple --any-side".to_string(),
+            "tour ForestTemple enemies".to_string(),
+        ] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(&line);
+            boxed_line(&j, "not_checked", &line);
+        }
+        for line in ["judge ForestTemple".to_string(), format!("floor ForestTemple {p}")] {
+            let (_, _, j): (Shelf, Opts, Json) = ask(&line);
+            boxed_line(&j, "notes", &line);
+        }
+        let line: String = format!("ray ForestTemple {p} --dir 1,0,0 --length 10");
+        let v: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+        let o: Opts = Opts::parse(&v).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let j: Json = crate::ray::ray(&mut s, &o).unwrap_or_else(|n| panic!("{line}: {}", n.msg)).json;
+        boxed_line(&j, "not_checked", &line);
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-points-walls-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f: std::path::PathBuf = d.join("points.json");
+        std::fs::write(&f, "[{\"map\": \"ForestTemple\", \"x\": -19.016, \"y\": 100.019, \"z\": -19.078}]").unwrap();
+        let v: Vec<String> = ["spot", "--file", &f.to_string_lossy()].iter().map(|w| w.to_string()).collect();
+        let o: Opts = Opts::parse(&v).unwrap();
+        let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
+        let j: Json = spot(&mut s, &o).unwrap_or_else(|n| panic!("{}", n.msg)).json;
+        boxed_line(&j, "not_checked", "spot --file");
     }
 }

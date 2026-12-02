@@ -6,7 +6,7 @@ use ootrr_core::error::{Error, Res};
 use crate::actors::Actors;
 use crate::bin::{floats, i64_at, rel64, slice, u16_at, u32_at};
 use crate::files::Files;
-use crate::maps::vec3;
+use crate::maps::{num, vec3};
 use crate::mat::{M3, V3, add, by, det, euler, quat, stretch, times};
 use crate::shape::{self, COMPOUND, CONVEX, MESH, Mesh, Tri, Tri64};
 use crate::tag::Tag;
@@ -39,6 +39,8 @@ const VOID_TAG: u64 = 1 << 4;
 pub struct Place {
     pub actor: String,
     pub at: V3,
+    pub rotate: V3,
+    pub scale: V3,
 }
 
 pub type Places = Map<u64, Place>;
@@ -57,7 +59,11 @@ pub fn add_places(doc: &Node, out: &mut Places) {
             continue;
         };
         let actor: String = a.get("Gyaml").and_then(Node::as_str).unwrap_or("").to_string();
-        out.insert(*h, Place { actor, at: vec3(a.get("Translate")).unwrap_or([0.0; 3]) });
+        let scale: V3 = match a.get("Scale") {
+            Some(n) if num(n).is_some() => [num(n).unwrap_or(1.0); 3],
+            n => vec3(n).unwrap_or([1.0; 3]),
+        };
+        out.insert(*h, Place { actor, at: vec3(a.get("Translate")).unwrap_or([0.0; 3]), rotate: vec3(a.get("Rotate")).unwrap_or([0.0; 3]), scale });
     }
 }
 
@@ -336,6 +342,6 @@ mod tests {
         let a: Node = Node::Map(vec![("Gyaml".into(), Node::Str("A".into())), ("Hash".into(), Node::U64(7))]);
         let mut p: Places = Places::new();
         add_places(&Node::Map(vec![("Actors".into(), Node::Arr(vec![a]))]), &mut p);
-        assert_eq!(p[&7], Place { actor: "A".into(), at: [0.0; 3] });
+        assert_eq!(p[&7], Place { actor: "A".into(), at: [0.0; 3], rotate: [0.0; 3], scale: [1.0; 3] });
     }
 }

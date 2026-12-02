@@ -1,14 +1,18 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::difficulty::ground::{self, Ground as Nav, Mesh};
 use ootrr_core::error::{Error, Res};
 
+use crate::air::{self, Walls};
 use crate::body::Ground;
 use crate::library::{Library, Open};
 use crate::maps::{Cell, Grid, TILE};
 use crate::mat::V3;
 use crate::shape::FAR;
+use crate::target::Target;
 use crate::solid::Solid;
+
+const RAISED: [f64; 3] = [0.0, 0.35, 1.0];
 
 pub struct Land {
     pub open: Open,
@@ -16,6 +20,10 @@ pub struct Land {
     pub nav: Option<Nav>,
     pub notes: Vec<String>,
     pub guess: bool,
+    pub boxed: BM<String, usize>,
+    pub unboxed: BM<String, String>,
+    pub freed: BM<String, usize>,
+    checks: Vec<V3>,
     have: BS<Option<Cell>>,
 }
 
@@ -69,7 +77,7 @@ impl Land {
         if nav.is_none() {
             notes.push("no walk mesh of this map was read: no place was checked against one".to_string());
         }
-        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, have: BS::new() })
+        Ok(Land { open, solid: Solid::default(), nav, notes, guess: false, boxed: BM::new(), unboxed: BM::new(), freed: BM::new(), checks: Vec::new(), have: BS::new() })
     }
 
     fn take(&mut self, lib: &mut Library, c: Option<Cell>) {
@@ -78,12 +86,56 @@ impl Land {
         }
         let id: String = self.open.def.id(c);
         match self.open.ground(c, &mut lib.fs, &mut lib.actors, self.guess).and_then(sound) {
-            Ok(g) => self.add(&id, &g),
+            Ok(g) => {
+                self.add(&id, &g);
+                self.walls(lib, c);
+            }
             Err(e) => {
                 self.solid.lost.push(area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c));
                 self.notes.push(format!("the collision of {id} can't be read, so nothing of it was checked: {e}"));
             }
         }
+    }
+
+    fn walls(&mut self, lib: &mut Library, c: Option<Cell>) {
+        let at: Option<[f64; 4]> = area(self.open.grid.as_ref().ok().and_then(Option::as_ref), c);
+        let mut found: Walls = {
+            let held = |h: u64| self.solid.has(h);
+            air::lacking(&self.open.places, &held, at, &mut lib.fs, &mut lib.actors)
+        };
+        let (free, rows): (Vec<air::Wall>, Vec<air::Wall>) = found.rows.into_iter().partition(|w| self.checks.iter().any(|p| RAISED.iter().any(|d| w.holds([p[0], p[1] + d, p[2]]))));
+        found.rows = rows;
+        for w in &free {
+            *self.freed.entry(w.actor.clone()).or_default() += 1;
+        }
+        self.solid.add(&found.ground());
+        for w in &found.rows {
+            *self.boxed.entry(w.actor.clone()).or_default() += 1;
+        }
+        for (a, why) in found.unread {
+            self.unboxed.entry(a).or_insert(why);
+        }
+    }
+
+    pub fn wall_lines(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if !self.boxed.is_empty() {
+            let all: Vec<String> = self.boxed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
+            out.push(format!("air walls: {} the collision file lacks are boxed from their packs, each as one box that may be up or down, and count as invisible, moving collision ({})", self.boxed.values().sum::<usize>(), all.join(", ")));
+        }
+        if !self.unboxed.is_empty() {
+            let all: Vec<String> = self.unboxed.iter().map(|(a, why)| format!("{a}: {why}")).collect();
+            out.push(format!("air walls: the packs of {} placed actors could not give a box, so nothing of them was checked ({})", self.unboxed.len(), all.join("; ")));
+        }
+        if !self.freed.is_empty() {
+            let all: Vec<String> = self.freed.iter().map(|(a, n)| if *n > 1 { format!("{a} x {n}") } else { a.clone() }).collect();
+            out.push(format!("air walls: a check's own point inside an air wall box, judged without it ({} boxes: {})", self.freed.values().sum::<usize>(), all.join(", ")));
+        }
+        out
+    }
+
+    pub fn check_points<'a>(&mut self, all: impl IntoIterator<Item = &'a Target>) {
+        self.checks = all.into_iter().filter(|t| !t.checks.is_empty()).map(|t| t.at).collect();
     }
 
     fn add(&mut self, id: &str, g: &Ground) {

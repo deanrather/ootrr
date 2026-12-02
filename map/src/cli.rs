@@ -322,7 +322,7 @@ mod tests {
     fn with_file(text: &str, more: &[&str]) -> Ask<Said> {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-map-points-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let f: std::path::PathBuf = d.join("points.json");
+        let f: std::path::PathBuf = d.join(format!("points-{:?}.json", std::thread::current().id()));
         std::fs::write(&f, text).unwrap();
         let mut v: Vec<String> = vec!["spot".to_string(), "--file".to_string(), f.to_string_lossy().to_string()];
         v.extend(more.iter().map(|w| w.to_string()));
@@ -495,6 +495,9 @@ mod tests {
             let j: Json = got(&format!("near {hash} --map {map}"));
             assert_eq!(rows(&j, "places").first().and_then(|p| p.get("from_target")).and_then(Json::as_f64), Some(dist), "{j}");
         }
+        let j: Json = got("near 6859289214373847284 --map IceCavern");
+        let said: usize = rows(&j, "not_checked").iter().filter_map(Json::as_str).filter(|n| n.starts_with("air walls: ") && n.contains("inside an air wall box, judged without it") && n.contains("PushAirWall_Box")).count();
+        assert_eq!(said, 1, "{j}");
     }
 
     #[test]

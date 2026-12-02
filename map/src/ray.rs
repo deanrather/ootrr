@@ -1,5 +1,6 @@
 use ootrr_core::json::Json;
 
+use crate::air::OTHER_BODIES;
 use crate::ask::{made_of, round};
 use crate::body::MOVES;
 use crate::cli::{Ask, No, Said, Shelf, said};
@@ -21,7 +22,7 @@ const PASSED: [&str; 2] = [
 const NOT_CHECKED: [&str; 8] = [
     "collision the game doesn't read as stopping Link (sensors, areas and no-hit layers): the line passes through it",
     "water: the line passes through it",
-    "actor bodies the map's files lack (the air walls and ice that packs make): nothing is built from a pack",
+    OTHER_BODIES,
     "other actors: people, enemies, pots and anything with no collision of its own on the tile",
     "moving or switched collision is taken where the files put it, not where it moves to",
     "the width of what flies or looks: the line has none, an arrow and Link's reach do",
@@ -141,7 +142,7 @@ pub fn ray(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         notes.push(LEFT_OUT.to_string());
     }
     notes.dedup();
-    let j: Json = Json::obj().with("map", map.as_str().into()).with("walked", false.into()).with("passed", Json::strs(PASSED)).with("not_checked", Json::strs(NOT_CHECKED));
+    let j: Json = Json::obj().with("map", map.as_str().into()).with("walked", false.into()).with("passed", Json::strs(PASSED)).with("not_checked", Json::strs(NOT_CHECKED.iter().copied().chain(land.wall_lines().iter().map(String::as_str))));
     let mut out: Json = j;
     for (k, v) in found.as_obj().unwrap_or(&[]) {
         out.put(k, v.clone());
@@ -314,7 +315,9 @@ mod tests {
         let (j, found): (Json, bool) = asked(line);
         let passed: Vec<&str> = j.get("passed").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
         let not: Vec<&str> = j.get("not_checked").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
-        assert_eq!((passed, not), (PASSED.to_vec(), NOT_CHECKED.to_vec()), "{line}");
+        assert_eq!(passed, PASSED.to_vec(), "{line}");
+        assert_eq!(not[..NOT_CHECKED.len()].to_vec(), NOT_CHECKED.to_vec(), "{line}");
+        assert!(not[NOT_CHECKED.len()..].iter().all(|n| n.starts_with("air walls: ")), "{line}");
         let mut s: Shelf = Shelf::open(&o).unwrap_or_else(|n| panic!("{}", n.msg));
         let map: String = j.get("map").and_then(Json::as_str).unwrap().to_string();
         let l: Line = self::line(&o, o.at().unwrap()).unwrap_or_else(|n| panic!("{}", n.msg));

@@ -441,6 +441,7 @@ pub fn guessed(lib: &mut Library, land: &Land, m: &Mapped) -> Option<String> {
 pub fn land_of(lib: &mut Library, map: &str, m: &Mapped) -> Result<(Land, Option<String>), String> {
     let mut l: Land = Land::of(lib, map).map_err(|e| e.to_string())?;
     l.guess = true;
+    l.check_points(m.placed.iter().map(|p| &p.target));
     l.all(lib);
     let why: Option<String> = guessed(lib, &l, m);
     Ok((l, why))
@@ -1116,7 +1117,8 @@ mod tests {
         let Some(t) = said_for("audit WaterTemple") else {
             return;
         };
-        assert_eq!(t.code, Some(0));
+        let odd: Vec<String> = all_rows(&t).iter().filter(|r| stands(r)).flat_map(|r| FACTS.iter().filter(|k| answer(r, k) == NOT_READ).map(|k| format!("{} {k}: {}", g(r, "check"), r.get(k).map(Json::to_string).unwrap_or_default())).collect::<Vec<String>>()).collect();
+        assert_eq!(t.code, Some(0), "{odd:?}");
         assert!(all_rows(&t).len() > 40);
         assert!(all_rows(&t).iter().all(|r| answer(r, "floor") != NOT_READ));
     }

@@ -74,9 +74,10 @@ pub struct Actors {
     shared: Option<Vec<Entry>>,
     moves: Map<String, bool>,
     walls: Map<String, bool>,
+    pub(crate) boxes: Map<String, Result<Option<crate::air::Span>, String>>,
 }
 
-fn text<'a>(n: &'a Node, k: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(n: &'a Node, k: &str) -> Option<&'a str> {
     n.get(k).and_then(Node::as_str).filter(|s| !s.is_empty())
 }
 
@@ -89,26 +90,26 @@ fn door_logic(r: &str) -> bool {
     n.strip_prefix("ActorLogic").is_some_and(|x| x.contains("Door") || x.contains("Shutter") || x == "GanonCastleGate")
 }
 
-fn pack_of(actor: &str) -> String {
+pub(crate) fn pack_of(actor: &str) -> String {
     format!("Pack/Actor/{actor}.pack.zs")
 }
 
-fn uses_shape(body: &Node, entity: &Node, units: &[(String, String)], shape: &str) -> bool {
+pub(crate) fn uses_shape(body: &Node, entity: &Node, units: &[(String, String)], shape: &str) -> bool {
     let name: Option<&str> = text(entity, "Name");
     text(body, "ShapeName") == Some(shape) || name == Some(shape) || units.iter().any(|u| u.1 == shape && name == Some(&u.0))
 }
 
-fn says_air_wall(s: &str) -> bool {
+pub(crate) fn says_air_wall(s: &str) -> bool {
     s.to_lowercase().replace("air_wall", "airwall").contains("airwall")
 }
 
-fn stops_link(body: &Node) -> bool {
+pub(crate) fn stops_link(body: &Node) -> bool {
     let layer: bool = body.get("LayerEntity").and_then(Node::as_str).is_some_and(|l| !NO_STOP_LAYERS.contains(&l));
     let hit: bool = text(body, "EnableLayerHitMask").is_none_or(|m| !NO_STOP_HIT.contains(&m));
     layer && hit && text(body, "EnableSubLayerHitMask").is_none_or(|m| !NO_STOP_SUB.contains(&m))
 }
 
-fn preset_wall(shape: &Node) -> bool {
+pub(crate) fn preset_wall(shape: &Node) -> bool {
     let Node::Map(m) = shape else {
         return false;
     };
@@ -129,7 +130,7 @@ impl Actors {
         Ok(())
     }
 
-    fn file(&mut self, fs: &mut Files, pack: &[Entry], path: &str, depth: usize) -> Res<Node> {
+    pub(crate) fn file(&mut self, fs: &mut Files, pack: &[Entry], path: &str, depth: usize) -> Res<Node> {
         if depth > PARENTS {
             return Err(Error::Msg(format!("{path}: more than {PARENTS} parents")));
         }
