@@ -622,7 +622,7 @@ mod tests {
                         assert!(swap::beat(kt.gyaml) == swap::Beat::Blade || (kf.gyaml == sk::HANGING && kt.gyaml == sk::CEILING && !swap_rules::tight(&g, p)), "{map} got {}", kt.gyaml);
                     }
                     let q: &Node = b.iter().find(|x| hash_of(x) == Some(w.hash)).unwrap();
-                    assert_eq!(gyaml(q), kt.gyaml);
+                    assert_eq!(crate::difficulty::tektites::plain(gyaml(q)), kt.gyaml);
                     assert_eq!(room(p), room(q));
                     let (pp, pq): ([f32; 3], [f32; 3]) = (pos(p).unwrap(), pos(q).unwrap());
                     let slide: f32 = if horde::percher(kf.gyaml) && !horde::percher(kt.gyaml) { swap::WALL_OUT + 1e-3 } else { 0.0 };

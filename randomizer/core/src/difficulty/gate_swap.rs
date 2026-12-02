@@ -182,7 +182,7 @@ mod tests {
                         continue;
                     }
                     let c: &Change = changes.iter().find(|c| Some(c.hash) == hash_of(x)).unwrap();
-                    assert_eq!((gyaml(x), gyaml(y)), (c.from.as_str(), c.to.as_str()));
+                    assert_eq!((gyaml(x), crate::difficulty::tektites::plain(gyaml(y))), (c.from.as_str(), c.to.as_str()));
                     assert_eq!(y.get("Dynamic").and_then(|d| d.get(wake::KEY)).is_some(), c.to == horde::wake_kind(), "{c:?}");
                     assert_eq!((hash_of(x), room(x), x.get("Links"), x.get("Name"), x.get("Phive")), (hash_of(y), room(y), y.get("Links"), y.get("Name"), y.get("Phive")));
                     let (p, q): ([f32; 3], [f32; 3]) = (pos(x).unwrap(), pos(y).unwrap());

@@ -283,7 +283,7 @@ pub fn perch(a: &Node, from: &Kind, to: &Kind) -> Option<(Mount, f32)> {
 
 pub fn swapped(a: &Node, from: &Kind, to: &Kind, shape: &[(String, Node)], dungeon: bool) -> Node {
     let mut n: Node = a.clone();
-    n.set("Gyaml", Node::Str(to.gyaml.to_string()));
+    n.set("Gyaml", Node::Str(crate::difficulty::tektites::worn(to.gyaml).to_string()));
     let mut d: Vec<(String, Node)> = shape.iter().filter(|e| e.0 != ROOM).cloned().collect();
     if let Some(r) = room(a) {
         d.push((ROOM.to_string(), Node::I32(r)));

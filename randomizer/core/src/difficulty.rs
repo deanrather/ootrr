@@ -42,6 +42,7 @@ pub mod gate_plan;
 pub mod gate_rewire;
 pub mod gate_swap;
 pub mod target;
+pub mod tektites;
 pub mod timers;
 pub mod volvagia;
 pub mod wake;

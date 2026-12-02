@@ -697,6 +697,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
+    let tektite_clones: Vec<&str> = crate::difficulty::tektites::placed(&mut rf, &late)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -736,6 +737,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let leever_classes: Vec<&str> = crate::difficulty::leevers::classes(giant, swapped_leevers);
     extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
+    extra += crate::difficulty::tektites::write(&mut rf, &pk, &mut rst, &crate::difficulty::tektites::classes(&tektite_clones))?;
     if p.difficulty.encounters {
         extra += crate::difficulty::beamos::write(&mut rf, &pk, &mut rst)?;
     }
