@@ -6,6 +6,7 @@ use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{vec3, yaw_of};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
+use crate::difficulty::swap_ceiling;
 use crate::difficulty::swap_rules::{self, Spots};
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
@@ -710,7 +711,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec
     let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, mode.share(), mode)?;
     *gates |= gates_placed(&all);
     notes.push(summary(&all));
-    Ok(all.into_iter().map(|x| x.0).collect())
+    swap_ceiling::fix(rf, have, all)
 }
 
 #[cfg(test)]
@@ -1205,7 +1206,10 @@ mod tests {
         let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
-        assert_eq!(staged.len(), all.len());
+        let own: Set<&str> = all.iter().map(|x| x.0.path.as_str()).collect();
+        assert!(own.iter().all(|p| staged.iter().any(|s| s.path == *p)));
+        assert!(staged.iter().filter(|s| !own.contains(s.path.as_str())).all(|s| s.path.ends_with(".ainb") || s.path.contains("_Static")));
+        assert_eq!(staged.iter().filter(|s| s.path.ends_with(".ainb")).count(), all.iter().flat_map(|x| x.1.iter()).filter(|s| swap_ceiling::is_fix(s)).count());
         assert_eq!(notes, vec![summary(&all)]);
         let mut seen: Map<u64, u32> = Map::new();
         for f in files(&rf).unwrap() {
