@@ -1458,6 +1458,56 @@ mod tests {
         assert!(total > 0);
         eprintln!("{babas} Deku Babas placed, {total} swaps over 20 seeds, none of {kinds:?}");
     }
+
+    const LOGIC_MAPS: &[(&str, &str)] = &[("Deku Tree.json", "InsideTheDekuTree"), ("Forest Temple.json", "ForestTemple"), ("Kokiri Forest.json", "KokiriForest")];
+
+    #[test]
+    fn in_all_kinds_no_deku_baba_changes_on_a_map_whose_logic_counts_on_one_in_twenty_seeds() {
+        let found: Vec<(String, String, &'static str)> = foe_events().into_iter().filter(|x| x.2 == SOURCES[0]).collect();
+        let mut maps: Vec<&str> = Vec::new();
+        for (k, f, _) in &found {
+            let m: &str = LOGIC_MAPS.iter().find(|x| x.0 == f).map(|x| x.1).unwrap_or_else(|| panic!("{k} in {f}: no map for this logic file"));
+            maps.push(m);
+        }
+        maps.sort();
+        maps.dedup();
+        let mut want: Vec<&str> = SOURCE_MAPS.to_vec();
+        want.sort();
+        assert_eq!(maps, want, "the logic's Deku Baba maps and SOURCE_MAPS differ");
+        assert!(ALL_SOURCES.iter().all(|g| g.starts_with(SOURCES[0])));
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut babas: usize = 0;
+        for f in files(&rf).unwrap() {
+            if horde::map_of(&f).is_none_or(|m| !maps.iter().any(|p| m.starts_with(p))) {
+                continue;
+            }
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                babas += l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).count();
+            }
+        }
+        assert!(babas > 0);
+        let (mut total, mut rooms, mut there): (usize, usize, usize) = (0, 0, 0);
+        for i in 0..20 {
+            let seed: String = format!("logic-all-{i}");
+            let all: Vec<(Out, Vec<Swap>)> = made_as(&mut rf, &none, &seed, Mode::All.share(), Mode::All).unwrap();
+            for s in all.iter().flat_map(|x| x.1.iter()) {
+                total += 1;
+                let on: bool = maps.iter().any(|p| s.map.starts_with(p));
+                there += usize::from(on);
+                assert!(!on || !s.from.starts_with(SOURCES[0]), "seed {seed}: {} {} {:x} became {}", s.map, s.from, s.hash, s.to);
+            }
+            for c in crate::difficulty::gate_plan::plan_for(&seed, Mode::All).unwrap() {
+                rooms += 1;
+                assert!(!maps.iter().any(|p| c.map.starts_with(p)) || !c.from.starts_with(SOURCES[0]), "seed {seed}: kill room {} {:x} {} became {}", c.map, c.hash, c.from, c.to);
+            }
+        }
+        assert!(total > 0 && there > 0);
+        eprintln!("{babas} Deku Babas placed on {maps:?}; in All over 20 seeds {total} swaps ({there} on those maps) and {rooms} kill-room changes, no Deku Baba among them");
+    }
     #[test]
     fn the_staged_forest_temple_keeps_every_deku_baba() {
         let Some(root) = dump() else {

@@ -327,22 +327,26 @@ mod tests {
         eprintln!("indoor boxes in the Hyrule Field maps: {boxes}; vanilla fighting enemies inside a box: {cover}");
         assert!(boxes > 0);
         let mut placed: usize = 0;
-        for mode in [swap::Mode::Ground, swap::Mode::Any] {
+        let mut boxed: Vec<String> = Vec::new();
+        for mode in [swap::Mode::Ground, swap::Mode::Any, swap::Mode::All] {
             for i in 0..6 {
-                let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, &format!("tek-{i}"), swap::SHARE, mode).unwrap();
+                let all: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made_as(&mut rf, &none, &format!("tek-{i}"), mode.share(), mode).unwrap();
                 for (o, ss) in &all {
                     let now: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                     let list: &[Node] = now.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
                     for s in ss.iter().filter(|s| s.to.starts_with(SHY)) {
                         let z: Vec<Zone> = zones(&vans[&s.map]);
                         let a: &Node = list.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).unwrap();
-                        assert!(!z.iter().any(|x| x.holds(pos(a).unwrap())), "{mode:?} {}: a Tektite stands in an indoor box", s.file);
+                        if z.iter().any(|x| x.holds(pos(a).unwrap())) {
+                            boxed.push(format!("{mode:?} tek-{i} {} {:x} {}", s.map, s.hash, s.to));
+                        }
                         placed += 1;
                     }
                 }
             }
         }
-        eprintln!("Tektites placed over 12 builds: {placed}");
+        eprintln!("Tektites placed over 18 builds: {placed}, inside an indoor box: {}", boxed.len());
+        assert!(boxed.is_empty(), "{boxed:?}");
         assert!(placed > 0);
     }
 

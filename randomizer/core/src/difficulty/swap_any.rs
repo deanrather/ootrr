@@ -278,10 +278,11 @@ pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, p
     if let Some(w) = w {
         return Err(w);
     }
-    match (s.fit, spot) {
-        (Some(tb), Some(sp)) => tb.why(t.gyaml, sp)?,
-        _ if !swap_rules::allowed(g, a, t.gyaml) => return Err(W::RoomRule),
-        _ => {}
+    if let (Some(tb), Some(sp)) = (s.fit, spot) {
+        tb.why(t.gyaml, sp)?;
+    }
+    if !swap_rules::allowed(g, a, t.gyaml) {
+        return Err(W::RoomRule);
     }
     s.fit(a, k, t, g.dungeon, placed).map(|f| (t, f)).ok_or_else(|| stand_why(a, k, t, s))
 }
@@ -713,6 +714,31 @@ mod tests {
             liked += sw.iter().filter(|s| s.2 == LIKE_LIKE).count();
         }
         assert!(liked > 0, "the Spirit Temple can get a Like Like again");
+    }
+
+    #[test]
+    fn a_measured_spot_still_keeps_tektites_out_of_indoor_boxes_and_the_leever_gate_out_of_tight_rooms() {
+        let fl: Ground = floor();
+        let mut t: sf::Table = sf::table().unwrap();
+        let wide: sf::Body = t.body("Enemy_Wolfos").unwrap().clone();
+        t.bodies.insert(swap_rules::GATE.gyaml.to_string(), sf::Body { kind: swap_rules::GATE.gyaml.to_string(), ..wide });
+        let map: &str = "HyruleField_Adult";
+        let a: Node = foe("Enemy_Wolfos", 0x77, [0.0, 0.0, 0.0], Some(5), Vec::new());
+        let sp: sf::Spot = sf::Spot { map: map.to_string(), hash: 0x77, kind: "Enemy_Wolfos".to_string(), medium: "floor".to_string(), clear: Some(8.0), width: Some(20.0), ceiling: None, roof: None, nearest: None, measured: true };
+        t.spots.insert((map.to_string(), 0x77), sp);
+        let s: Site = Site { ground: Some(&fl), fit: Some(&t), ..Site::default() };
+        let k: &Kind = sf::source("Enemy_Wolfos").unwrap();
+        let open: Guard = Guard::default();
+        let mut indoor: Guard = Guard::default();
+        indoor.spots.zones.push(swap_rules::Zone { c: [0.0, 0.0, 0.0], half: [10.0, 10.0, 10.0], yaw: 0.0 });
+        let mut shut: Guard = Guard::default();
+        shut.spots.locked.insert(5);
+        assert!(measured(map, &a, &t).is_some());
+        for (to, g) in [("Enemy_Tektite_Red", &indoor), ("Enemy_Tektite_Blue", &indoor), (swap_rules::GATE.gyaml, &shut)] {
+            assert!(option_why(map, &a, k, to, &open, &s, &[], true).is_ok(), "{to} fits the open spot");
+            assert_eq!(option_why(map, &a, k, to, g, &s, &[], true).err(), Some(W::RoomRule), "{to}");
+            assert_eq!(choice_why(map, &a, k, to, g, &s, &[], true), Err(W::RoomRule), "{to}");
+        }
     }
 
     #[test]
