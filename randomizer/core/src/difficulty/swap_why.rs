@@ -266,7 +266,7 @@ impl Why {
             Why::Locked => "in a room that locks its doors, or near a locking door",
             Why::NoOption => "no kind in the pool passes the spot's rules",
             Why::BossGate => "a boss kill room",
-            Why::GateMech => "a kill room whose mechanism is not a counter or a simple node",
+            Why::GateMech => "a kill room whose mechanism is not a counter or a simple node (in All kinds a typed node counts too)",
             Why::KeptRoom => "a kill room in gate_kills::KEPT_ROOMS",
             Why::GateNode => "a kill room where a waited enemy stands on a node the swap cannot keep",
             Why::RuleBars => "a kill room whose reviewed rule row keeps its enemies",

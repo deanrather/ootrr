@@ -1,4 +1,4 @@
-use crate::difficulty::gate_data::{self, Foe, Gate, Rule, COUNTER};
+use crate::difficulty::gate_data::{self, Foe, Gate, Rule, BOTH, COUNTER, TYPED_MECH};
 use crate::difficulty::gate_kills::{self, Kill};
 use crate::difficulty::{gate_rewire, gate_scan, horde, swap, swap_refs};
 use crate::difficulty::swap_why::Why as W;
@@ -38,16 +38,24 @@ pub fn kept(id: &str) -> bool {
 }
 
 pub fn room_of<'a>(g: &'a Gate, rules: &'a [Rule]) -> Result<Room<'a>, W> {
+    room_in(g, rules, false)
+}
+
+pub fn typed_mech(g: &Gate) -> bool {
+    g.mech == TYPED_MECH || g.mech == BOTH
+}
+
+pub fn room_in<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>, W> {
     if g.boss {
         return Err(W::BossGate);
     }
-    if g.mech != COUNTER && g.mech != SIMPLE {
+    if g.mech != COUNTER && g.mech != SIMPLE && !(all && typed_mech(g)) {
         return Err(W::GateMech);
     }
     if kept(&g.id) {
         return Err(W::KeptRoom);
     }
-    if !safe(g) {
+    if !safe_in(g, all) {
         return Err(W::GateNode);
     }
     match rules.iter().find(|r| r.id == g.id) {
@@ -58,7 +66,11 @@ pub fn room_of<'a>(g: &'a Gate, rules: &'a [Rule]) -> Result<Room<'a>, W> {
 }
 
 pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
-    gates.iter().filter_map(|g| room_of(g, rules).ok()).collect()
+    open_in(gates, rules, false)
+}
+
+pub fn open_in<'a>(gates: &'a [Gate], rules: &'a [Rule], all: bool) -> Vec<Room<'a>> {
+    gates.iter().filter_map(|g| room_in(g, rules, all).ok()).collect()
 }
 
 pub fn mapped<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
@@ -74,17 +86,29 @@ pub fn waits_on(g: &Gate, f: &Foe) -> bool {
 }
 
 pub fn fit(g: &Gate, f: &Foe) -> bool {
-    f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node)
+    fit_in(g, f, false)
+}
+
+pub fn fit_in(g: &Gate, f: &Foe, all: bool) -> bool {
+    f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node) || (all && f.node.starts_with(gate_scan::TYPED) && f.safe)
 }
 
 pub fn safe(g: &Gate) -> bool {
-    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit(g, f))
+    safe_in(g, false)
+}
+
+pub fn safe_in(g: &Gate, all: bool) -> bool {
+    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit_in(g, f, all))
 }
 
 pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
+    foe_why_in(g, f, false)
+}
+
+pub fn foe_why_in(g: &Gate, f: &Foe, all: bool) -> Option<W> {
     if !waits_on(g, f) {
         Some(W::NotWaited)
-    } else if !fit(g, f) {
+    } else if !fit_in(g, f, all) {
         Some(W::GateNode)
     } else if swap::kept(&g.map, &f.kind) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
@@ -94,7 +118,11 @@ pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
 }
 
 pub fn changeable(g: &Gate, f: &Foe) -> bool {
-    foe_why(g, f).is_none()
+    changeable_in(g, f, false)
+}
+
+pub fn changeable_in(g: &Gate, f: &Foe, all: bool) -> bool {
+    foe_why_in(g, f, all).is_none()
 }
 
 pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Kill> {
@@ -119,8 +147,8 @@ pub fn verdict(g: &Gate, f: &Foe, rules: &[Rule]) -> Result<Vec<&'static str>, W
 }
 
 pub fn verdict_in(g: &Gate, f: &Foe, rules: &[Rule], all: bool) -> Result<Vec<&'static str>, W> {
-    let room: Room = room_of(g, rules)?;
-    if let Some(w) = foe_why(g, f) {
+    let room: Room = room_in(g, rules, all)?;
+    if let Some(w) = foe_why_in(g, f, all) {
         return Err(w);
     }
     let o: Vec<&'static str> = options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).collect();
@@ -138,10 +166,10 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
 pub fn plan_in(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
-    for room in open(gates, rules) {
+    for room in open_in(gates, rules, all) {
         let g: &Gate = room.gate;
         let mut grown: bool = false;
-        for f in g.foes.iter().filter(|f| changeable(g, f)) {
+        for f in g.foes.iter().filter(|f| changeable_in(g, f, all)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
             if rng.below(100) >= share {
                 continue;
@@ -224,7 +252,7 @@ mod tests {
     use super::*;
 
     fn foe(h: u64, kind: &str, counted: bool, options: &[&str]) -> Foe {
-        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), name: String::new(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect() }
+        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), name: String::new(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect(), reads: Vec::new(), safe: false }
     }
 
     fn gate(id: &str, mech: &str, locking: bool, foes: Vec<Foe>) -> Gate {
@@ -346,6 +374,51 @@ mod tests {
         assert!(kinds.contains_key(&("SpiritTemple/x".to_string(), "Enemy_ReDead".to_string())), "{kinds:?}");
         let t: Vec<Term> = terms_of(&rules, &[Change { gate: "open".to_string(), map: "Map".to_string(), room: Some(1), hash: 600, from: "Enemy_Wolfos".to_string(), to: "Enemy_Beamos".to_string() }]);
         assert_eq!(t[0].term, "kill_beamos");
+    }
+
+    const TYPED_ROOMS: &[&str] = &["Prefab_95d1", "Prefab_3238", "Prefab_3462", "Prefab_6cf3", "Prefab_2671", "Prefab_ff08", "Prefab_dd4b", "Prefab_0136", "RoyalFamilyTomb_Common_eea8", "Prefab_c5fb"];
+
+    #[test]
+    fn typed_kill_rooms_open_in_all_kinds_only_when_every_waited_node_is_safe_and_the_old_modes_never_see_them() {
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let ids = |all: bool| -> Vec<&str> { open_in(&gates, &rules, all).iter().map(|r| r.gate.id.as_str()).collect() };
+        let (old, all): (Vec<&str>, Vec<&str>) = (ids(false), ids(true));
+        assert_eq!(old, open(&gates, &rules).iter().map(|r| r.gate.id.as_str()).collect::<Vec<&str>>());
+        assert!(old.iter().all(|i| gates.iter().find(|g| g.id == *i).is_some_and(|g| g.mech == COUNTER || g.mech == SIMPLE)));
+        assert!(old.iter().all(|i| all.contains(i)));
+        let mut lines: Vec<String> = Vec::new();
+        for t in TYPED_ROOMS {
+            for g in gates.iter().filter(|g| g.id.ends_with(t)) {
+                assert!(typed_mech(g), "{}", g.id);
+                assert_eq!(room_in(g, &rules, false).err(), Some(W::GateMech), "{}", g.id);
+                assert!(all.contains(&g.id.as_str()), "{} stays shut in All kinds: {:?}", g.id, room_in(g, &rules, true).err());
+                assert!(!old.contains(&g.id.as_str()));
+                for f in &g.foes {
+                    lines.push(format!("{} {:x} {} {:?}", g.id, f.hash, f.kind, verdict_in(g, f, &rules, true)));
+                }
+            }
+        }
+        println!("{}", lines.join("\n"));
+        for g in gates.iter().filter(|g| g.id.ends_with("Prefab_2926")) {
+            assert_eq!(room_in(g, &rules, true).err(), Some(W::GateNode), "{}: the grotto module feeds IsDeadNotDelay to flag setters", g.id);
+        }
+        for g in gates.iter().filter(|g| g.mech == "other" || g.boss) {
+            assert!(room_in(g, &rules, true).is_err(), "{}", g.id);
+        }
+        for s in 0..20 {
+            let seed: String = format!("typed{s}");
+            let before: Vec<Change> = plan_in(&gates, &rules, &seed, SHARE, false);
+            assert_eq!(before, plan_of(&gates, &rules, &seed, SHARE));
+            assert!(before.iter().all(|c| old.contains(&c.gate.as_str())), "{seed}");
+            let after: Vec<Change> = plan_in(&gates, &rules, &seed, 100, true);
+            for c in &after {
+                let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
+                let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
+                let (o, n): (&Kill, &Kill) = (gate_kills::of(&c.from).unwrap(), gate_kills::of(&c.to).unwrap());
+                assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && gate_kills::covers(o, n), "{c:?}");
+            }
+        }
     }
 
     #[test]

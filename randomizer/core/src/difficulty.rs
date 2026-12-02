@@ -44,6 +44,7 @@ pub mod gate_data;
 pub mod gate_kills;
 pub mod gate_scan;
 pub mod gate_plan;
+pub mod gate_reads;
 pub mod gate_rewire;
 pub mod gate_swap;
 pub mod target;

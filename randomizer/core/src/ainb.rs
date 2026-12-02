@@ -6,6 +6,7 @@ mod node;
 mod param;
 mod pool;
 mod rd;
+mod readers;
 mod retype;
 pub mod show;
 pub mod start;
@@ -22,6 +23,7 @@ pub use param::{Param, Plug};
 pub use audit::audit;
 pub use graft::{graft, root, set_root};
 pub use pool::Pool;
+pub use readers::Reader;
 pub use view::Input;
 
 pub const VERSION: u32 = 0x408;

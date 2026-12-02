@@ -6,7 +6,7 @@ use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::extras::{files, gyaml, pos, room, tally, EXT};
 use crate::difficulty::gate_data::{Foe, Gate, COUNTER};
-use crate::difficulty::gate_kills;
+use crate::difficulty::{gate_kills, gate_reads};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
@@ -174,16 +174,25 @@ pub fn short(logic: &str) -> String {
     b.strip_suffix(".logic.module").or_else(|| b.strip_suffix(".logic.root")).unwrap_or(b).to_string()
 }
 
-pub fn nodes(rf: &Romfs, logic: &str) -> Res<Map<String, String>> {
+#[derive(Clone, Debug, Default)]
+pub struct Info {
+    pub class: String,
+    pub reads: Vec<String>,
+    pub safe: bool,
+}
+
+pub fn nodes(rf: &Romfs, logic: &str) -> Res<Map<String, Info>> {
     let rel: String = format!("{LOGIC_DIR}/{}b", base(logic));
-    let mut out: Map<String, String> = Map::new();
+    let mut out: Map<String, Info> = Map::new();
     if !base(logic).ends_with(".ain") || !rf.has(&rel)? {
         return Ok(out);
     }
     let a: Ainb = Ainb::parse(&rf.read(&rel)?)?;
     for i in 0..a.els.len() {
         if let Some(n) = a.prop_str(i, NAME_PROP) {
-            out.insert(n.to_string(), a.el_name(i).to_string());
+            let typed: bool = a.el_name(i).starts_with(TYPED);
+            let rs: Vec<crate::ainb::Reader> = if typed { a.readers(i) } else { Vec::new() };
+            out.insert(n.to_string(), Info { class: a.el_name(i).to_string(), reads: gate_reads::reads(&rs), safe: typed && gate_reads::safe_with(&rs, &|x| a.el_name(x).to_string()) });
         }
     }
     Ok(out)
@@ -249,7 +258,7 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> R
             continue;
         }
         let logic: &str = g.get("Logic").and_then(|l| l.as_str()).unwrap_or("");
-        let names: Map<String, String> = nodes(rf, logic)?;
+        let names: Map<String, Info> = nodes(rf, logic)?;
         let counters: Vec<&Node> = rs.iter().map(|r| r.1).filter(|a| gyaml(a).starts_with(COUNTER_ACTOR)).collect();
         let counted: Set<u64> = counters.iter().flat_map(|c| links(c)).collect();
         let boss: bool = foes.iter().any(|f| BOSSES.iter().any(|b| gyaml(f.1).contains(b)));
@@ -260,7 +269,8 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> R
             };
             let options: Vec<String> = if boss { Vec::new() } else { p.options(a) };
             let all: Vec<String> = if boss { Vec::new() } else { p.options_as(a, true) };
-            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: names.get(id).cloned().unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all });
+            let info: Option<&Info> = names.get(id);
+            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: info.map(|n| n.class.clone()).unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all, reads: info.map(|n| n.reads.clone()).unwrap_or_default(), safe: info.is_some_and(|n| n.safe) });
         }
         rows.sort_by_key(|f| f.hash);
         let typed: bool = rows.iter().any(|f| f.node.starts_with(TYPED));
@@ -381,6 +391,215 @@ mod tests {
         println!("{} AI groups name an enemy outside the gate catalog; {freed} of their enemies are of a kind All can change", got.len());
         assert!(!got.is_empty());
         crate::slice::pins::verify("enemy_groups_outside_catalog", &got);
+    }
+
+    #[test]
+    fn a_walker_offered_for_a_keese_spot_stands_on_floor_within_reach_and_the_perches_high_over_the_floor_take_none() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let t: Table = swap_fit::table().unwrap();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let mut walkers: usize = 0;
+        let mut fliers: usize = 0;
+        let mut spots: usize = 0;
+        let mut lines: Vec<String> = Vec::new();
+        let mut maps_done: BTreeMap<String, Option<Ground>> = BTreeMap::new();
+        for g in gates.iter().filter(|g| !g.boss && g.foes.iter().any(|f| f.node.starts_with(TYPED) && f.kind.starts_with("Enemy_Keese"))) {
+            if !maps_done.contains_key(&g.map) {
+                maps_done.insert(g.map.clone(), ground::load(&mut rf, &g.map).unwrap());
+            }
+            let mut p: Place = place(&m, &g.map, maps_done[&g.map].as_ref());
+            p.table = Some(&t);
+            let acts: &[Node] = m.acts.get(&g.map).map(|v| v.as_slice()).unwrap_or(&[]);
+            for f in g.foes.iter().filter(|f| f.kind.starts_with("Enemy_Keese")) {
+                let a: &Node = acts.iter().find(|a| hash_of(a) == Some(f.hash)).unwrap_or_else(|| panic!("{} {:x} {} {}", g.id, f.hash, g.map, acts.len()));
+                let Some(from) = source(&f.kind) else {
+                    continue;
+                };
+                let at: [f32; 3] = pos(a).unwrap();
+                let below: Option<f32> = p.site.ground.and_then(|gr| gr.floor_near(at[0], at[1], at[2], FLOOR_UP, 200.0)).map(|x| at[1] - x.0);
+                spots += 1;
+                let mut got: Vec<String> = Vec::new();
+                for o in p.options_as(a, true) {
+                    let k: Kind = target(&o).unwrap();
+                    let fit: Fit = p.fit_as(a, &k, true).unwrap();
+                    if k.class == Class::Fly {
+                        fliers += 1;
+                    } else {
+                        walkers += 1;
+                        let (y, _): (f32, u32) = p.floor(a, &from).unwrap();
+                        assert_eq!(fit.y, Some(y + lift_of(&k, p.guard.dungeon)), "{} {:x} {o}", g.id, f.hash);
+                        assert!(at[1] - lift_of(&from, p.guard.dungeon) - y < FLOOR_DROP + 0.01 && y - (at[1] - lift_of(&from, p.guard.dungeon)) < FLOOR_UP + 0.01, "{} {:x} {o}: the walker is placed off the floor", g.id, f.hash);
+                    }
+                    got.push(o);
+                }
+                lines.push(format!("{} {:x} {} height over the floor {:?}: {:?}", g.id, f.hash, f.kind, below.map(|b| (b * 10.0).round() / 10.0), got));
+            }
+        }
+        println!("{}", lines.join("\n"));
+        println!("{spots} Keese spots in typed kill rooms: {walkers} walker options, {fliers} flier options");
+        assert!(spots > 20);
+        let walk: Vec<&str> = gate_kills::pool().into_iter().filter(|g| target(g).is_some_and(|k| k.class != Class::Fly)).collect();
+        let shadow: &Gate = gates.iter().find(|g| g.id.ends_with("Prefab_95d1")).unwrap();
+        let mut p: Place = place(&m, &shadow.map, maps_done[&shadow.map].as_ref());
+        p.table = Some(&t);
+        let acts: &[Node] = m.acts.get(&shadow.map).map(|v| v.as_slice()).unwrap_or(&[]);
+        for f in shadow.foes.iter().filter(|f| f.kind == "Enemy_Keese") {
+            let a: &Node = acts.iter().find(|a| hash_of(a) == Some(f.hash)).unwrap();
+            assert!(walk.iter().all(|w| p.fit_as(a, &target(w).unwrap(), true).is_none()), "{:x}: a walker would hang in the air at the Keese spot", f.hash);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn the_first_rule_that_refuses_each_kind_at_every_foe_of_the_typed_rooms_all_opens() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let t: Table = swap_fit::table().unwrap();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = gate_data::rules().unwrap();
+        let cands: Vec<(Kind, &str)> = gate_kills::pool().into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
+        println!("candidate kinds in the All pool: {}", cands.len());
+        for (to, name) in &cands {
+            println!("  kind {name} class {:?} body {:?}", to.class, t.body(tektites::plain(name)).map(|b| (b.medium.clone(), b.min_radius, b.min_width, b.min_ceiling)));
+        }
+        let mut grounds: BTreeMap<String, Option<Ground>> = BTreeMap::new();
+        let mut total: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut kinds_ok: BTreeMap<String, usize> = BTreeMap::new();
+        let mut foes: usize = 0;
+        let mut freed: usize = 0;
+        for g in gates.iter().filter(|g| crate::difficulty::gate_plan::typed_mech(g) && !g.boss) {
+            if let Err(w) = crate::difficulty::gate_plan::room_in(g, &rules, true) {
+                println!("CLOSED {} mech {}: {w:?}", g.id, g.mech);
+                continue;
+            }
+            let room: crate::difficulty::gate_plan::Room = crate::difficulty::gate_plan::room_in(g, &rules, true).unwrap();
+            if !grounds.contains_key(&g.map) {
+                grounds.insert(g.map.clone(), ground::load(&mut rf, &g.map).unwrap());
+            }
+            let mut p: Place = place(&m, &g.map, grounds[&g.map].as_ref());
+            p.table = Some(&t);
+            let acts: &[Node] = m.acts.get(&g.map).map(|v| v.as_slice()).unwrap_or(&[]);
+            println!("ROOM {} mech {} rule {}", g.id, g.mech, room.rule.is_some());
+            for f in g.foes.iter().filter(|f| crate::difficulty::gate_plan::waits_on(g, f)) {
+                let a: &Node = acts.iter().find(|a| hash_of(a) == Some(f.hash)).unwrap();
+                let at: [f32; 3] = pos(a).unwrap_or([0.0; 3]);
+                let head: String = format!("  {:x} {} at ({:.0} {:.0} {:.0})", f.hash, f.kind, at[0], at[1], at[2]);
+                if let Some(w) = crate::difficulty::gate_plan::foe_why_in(g, f, true) {
+                    println!("{head}: foe refused: {w:?}");
+                    continue;
+                }
+                foes += 1;
+                let Some(from) = source(&f.kind) else {
+                    println!("{head}: no source kind");
+                    continue;
+                };
+                let old: Option<&'static gate_kills::Kill> = gate_kills::of(&f.kind);
+                let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+                let mut ok: Vec<&str> = Vec::new();
+                for (to, name) in &cands {
+                    let why: Option<&str> = why_not(&p, a, &from, to, name, g, room.rule.is_some(), old);
+                    match why {
+                        Some(w) => {
+                            *by.entry(w).or_insert(0) += 1;
+                            *total.entry(w).or_insert(0) += 1;
+                        }
+                        None => {
+                            ok.push(name);
+                            *kinds_ok.entry(name.to_string()).or_insert(0) += 1;
+                        }
+                    }
+                }
+                if !ok.is_empty() {
+                    freed += 1;
+                }
+                let sp: String = p.measured(&a).map(|(_, s)| format!("spot {} clear {:?} width {:?} ceiling {:?} roof {:?} nearest {:?}", s.medium, s.clear, s.width, s.ceiling, s.roof, s.nearest)).unwrap_or_else(|| "spot unmeasured".to_string());
+                println!("{head}: pass {ok:?}; refused by {by:?}\n      {sp}");
+            }
+        }
+        println!("TOTAL over {foes} changeable foes x {} kinds: {total:?}", cands.len());
+        println!("{freed} foes keep at least one kind; kinds passing: {kinds_ok:?}");
+    }
+
+    fn why_not(p: &Place, a: &Node, from: &Kind, to: &Kind, name: &str, g: &Gate, ruled: bool, old: Option<&'static gate_kills::Kill>) -> Option<&'static str> {
+        let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
+        let gd: &Guard = &p.guard;
+        let family: bool = gyaml(a).starts_with(to.gyaml) || to.gyaml.starts_with(gyaml(a));
+        if family {
+            return Some("01 same family");
+        }
+        let barred: bool = if gd.dungeon { room(a).is_none_or(|r| gd.banned.contains(&r)) } else { gd.barred(a) };
+        if barred {
+            return Some("02 spot barred by the guard");
+        }
+        if swap_why::map_as(p.map, true).is_some() {
+            return Some("03 map rule");
+        }
+        if gd.timed(a) && !gate_kills::blade(to.gyaml) {
+            return Some("04 timed room needs a blade");
+        }
+        if let Some(Err(w)) = p.measured(a).map(|(t, s)| t.why(tektites::plain(to.gyaml), s)) {
+            return Some(match w {
+                swap_why::Why::FitWide => "05a fit table: too wide for the measured spot",
+                swap_why::Why::FitTall => "05b fit table: too tall",
+                swap_why::Why::FitMedium => "05c fit table: medium (air, ground, ceiling) does not match the spot",
+                swap_why::Why::FitRoof => "05d fit table: no roof for a ceiling kind",
+                swap_why::Why::FitNeighbour => "05e fit table: a neighbour too close for a big kind",
+                swap_why::Why::FitCap => "05f fit table: kind capped at zero",
+                swap_why::Why::FitNoSize => "05g fit table: kind has no body size",
+                _ => "05h fit table: other",
+            });
+        }
+        if swap::NO_TARGET.contains(&to.gyaml) || swap::kept(p.map, to.gyaml) || !p.allowed(to) {
+            return Some("06 no-target, kept or knight rule");
+        }
+        if !swap::fits(p.map, &walk, gd) {
+            return Some("07 swap::fits (blaster, home-only, ceiling, rising)");
+        }
+        if horde::percher(to.gyaml) && !horde::percher(from.gyaml) {
+            return Some("08 percher");
+        }
+        if matches!(to.class, Class::Water | Class::Sand | Class::Ceiling) && to.class != from.class {
+            return Some("09 water, sand or ceiling class change");
+        }
+        if to.gyaml == swap_any::LIKE_LIKE && swap_any::TUNIC_MAPS.iter().any(|m| p.map.starts_with(m)) {
+            return Some("10 Like Like on a tunic map");
+        }
+        if p.pool.shape(to.gyaml).is_none() {
+            return Some("11 no shape in the pool");
+        }
+        if p.site.fit(a, from, &walk, gd.dungeon, &[]).is_none() {
+            return Some("12 open-space fit (site.fit)");
+        }
+        let Some((y, face)) = p.floor(a, from) else {
+            return Some("13 no floor within reach under the spot");
+        };
+        let at: [f32; 3] = pos(a)?;
+        if to.class != Class::Fly && !p.site.stands([at[0], y, at[2]], face, to) {
+            return Some("14 walker does not stand on the floor");
+        }
+        let Some(k) = gate_kills::of(name) else {
+            return Some("15 no kill-table row");
+        };
+        if gate_kills::needs_items(k) {
+            return Some("16 kind needs adult items");
+        }
+        if gate_kills::banned(&g.id, k.gyaml) {
+            return Some("17 banned in this room");
+        }
+        if !ruled && swap::child(&g.map) && gate_kills::mini(k.gyaml) {
+            return Some("18 mini in a child room");
+        }
+        if !(ruled || old.is_some_and(|o| gate_kills::covers(o, k))) {
+            return Some("19 does not cover the kill ways of the old kind");
+        }
+        None
     }
 
     #[test]

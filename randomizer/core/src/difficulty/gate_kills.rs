@@ -68,6 +68,8 @@ pub const KILLS: &[Kill] = &[
     row("Enemy_Floormaster", "kill_floormaster", &["Kokiri_Sword"], false),
     row("Enemy_Floormaster_Truth", "kill_unseen_floormaster", &["Kokiri_Sword"], false),
     row("Enemy_Freezard_Fixed", "kill_freezard", &["Bombs", "can_use(Dins_Fire)"], false),
+    row("Enemy_Keese_Fire", "kill_fire_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], false),
+    row("Enemy_Gibdo", "kill_gibdo", &["Kokiri_Sword", "can_use(Dins_Fire)"], false),
 ];
 
 pub const NEVER: &[(&str, &str)] = &[
@@ -329,6 +331,8 @@ mod tests {
         match k.helper {
             "kill_red_tektite" => "can_kill_tektite".to_string(),
             "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
+            "kill_fire_keese" => "can_kill_keese".to_string(),
+            "kill_gibdo" => "can_kill_redead".to_string(),
             h => format!("can_{h}"),
         }
     }
