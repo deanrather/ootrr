@@ -32,6 +32,10 @@ pub fn over_arrival(a: &N, g: &G) -> bool {
     pos(a).is_some_and(|p| sc::covers(&g.arrivals, p))
 }
 
+pub fn refused(a: &N, g: &G, from: &str, to: &str) -> bool {
+    from == HANGING && to == CEILING && over_arrival(a, g)
+}
+
 pub fn wall(g: &str) -> Option<&'static K> {
     if g == WALL { hz::kind(WALL) } else { None }
 }
@@ -188,6 +192,26 @@ mod tests {
         }
         assert!(ceiling("InsideTheDekuTree", &a, &base(), &[]).is_some());
         assert!(sa::ceiling_why("InsideTheDekuTree", &a, k, &base(), &site, &[]).is_ok());
+    }
+
+    #[test]
+    fn a_wallmaster_in_the_donor_pool_is_refused_over_an_arrival_point_by_every_route() {
+        let a: N = put(HANGING, 0x6_0000_0001, [0.0, 10.0, 0.0], Some(TILT), 3, Vec::new());
+        let k: &K = hz::kind(HANGING).unwrap();
+        let seen: Map<u64, u32> = Map::from([(0x6_0000_0001, OWN)]);
+        let pool: P = P { here: BTreeMap::new(), all: sp::donors(&donors(), &seen) };
+        assert!(pool.kinds().contains(&CEILING));
+        let site: St = sa::site(&[], None);
+        let mut g: G = sp::guard("InsideTheDekuTree", std::slice::from_ref(&a), &seen);
+        g.local.insert(CEILING.to_string());
+        let ground = |g: &G| -> bool { sp::options("InsideTheDekuTree", &a, k, &pool, g).iter().any(|o| o.gyaml == CEILING) };
+        let any = |g: &G| -> bool { sa::options("InsideTheDekuTree", &a, k, &pool, g, &site, &[], false).iter().any(|o| o.0.gyaml == CEILING) };
+        let why = |g: &G| -> Result<(&K, sa::Fit), W> { sa::option_why("InsideTheDekuTree", &a, k, CEILING, g, &site, &[], false) };
+        assert!(ground(&g) && any(&g) && why(&g).is_ok());
+        g.arrivals = vec![[1.0, 0.0, 0.0]];
+        assert!(!ground(&g) && !any(&g));
+        assert_eq!(why(&g).err(), Some(W::Arrival));
+        assert!(refused(&a, &g, HANGING, CEILING) && !refused(&a, &g, WALL, CEILING) && !refused(&a, &g, HANGING, "Enemy_Keese"));
     }
 
     #[test]

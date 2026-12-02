@@ -18,6 +18,7 @@ pub const SALT: &str = "enemy-randomizer-any";
 pub const LOCK_KEY: &str = "IsDisableSaveAndWarp";
 pub const LOCK_REACH: f32 = 30.0;
 pub const LAVA: &str = "Lava";
+pub const FALLING: &str = "FallingCeiling";
 pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
 pub const BIG_CLEAR: f32 = 4.0;
@@ -34,6 +35,7 @@ pub struct Site<'a> {
     pub locked: Set<i32>,
     pub locks: Vec<[f32; 3]>,
     pub lava: bool,
+    pub falling: Set<i32>,
     pub fit: Option<&'a sf::Table>,
 }
 
@@ -70,6 +72,11 @@ pub fn site<'a>(acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
     let mut s: Site = Site { ground, ..Site::default() };
     for a in acts {
         s.lava |= gyaml(a).contains(LAVA);
+        if gyaml(a).contains(FALLING)
+            && let Some(r) = room(a)
+        {
+            s.falling.insert(r);
+        }
         if let Some(p) = arrival(a) {
             s.arrivals.push(p);
         }
@@ -126,9 +133,13 @@ impl Site<'_> {
         }
     }
 
+    pub fn crushed(&self, a: &Node) -> bool {
+        room(a).is_some_and(|r| self.falling.contains(&r))
+    }
+
     pub fn below(&self, a: &Node, p: [f32; 3], to: &Kind) -> Option<f32> {
         let g: &Ground = self.ground?;
-        if !self.under(a) {
+        if !self.under(a) || self.crushed(a) {
             return None;
         }
         let (y, face): (f32, u32) = g.floor_near(p[0], p[1], p[2], 0.0, CEILING_REACH)?;
@@ -281,6 +292,8 @@ pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, p
         Some(W::SameKind)
     } else if swap::kept(map, t.gyaml) {
         Some(W::KeptKind)
+    } else if sk::refused(a, g, k.gyaml, t.gyaml) {
+        Some(W::Arrival)
     } else if !swap::fits_in(map, t, g, g.dungeon || hangs(k, t, spot)) {
         Some(W::MapRule)
     } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
@@ -483,6 +496,28 @@ mod tests {
         shut.locked.insert(3);
         assert!(!shut.under(&low));
         assert!(!Site::default().under(&low));
+    }
+
+    #[test]
+    fn a_hanging_spot_in_a_room_with_a_falling_ceiling_takes_no_walker_but_keeps_its_fliers() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let skull: &Kind = horde::kind(sk::HANGING).unwrap();
+        let bubble: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let wolfos: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        let low: Node = foe(sk::HANGING, 2, [0.0, 6.0, 0.0], Some(3), Vec::new());
+        let other: Node = foe(sk::HANGING, 3, [0.0, 6.0, 0.0], Some(4), Vec::new());
+        let ceil: Node = foe("Obj_ForestTemple_FallingCeiling_A_01", 4, [50.0, 9.0, 0.0], Some(3), Vec::new());
+        let bare: Node = foe("Obj_ForestTemple_FallingCeiling_A_01", 5, [50.0, 9.0, 0.0], None, Vec::new());
+        let mut s: Site = site(&[ceil, bare], Some(&g));
+        s.fit = Some(&t);
+        assert_eq!(s.falling, Set::from([3]));
+        assert!(s.crushed(&low) && !s.crushed(&other));
+        assert_eq!(s.fit(&low, skull, wolfos, false, &[]), None);
+        assert_eq!(s.below(&low, [0.0, 6.0, 0.0], wolfos), None);
+        assert!(s.fit(&low, skull, bubble, false, &[]).is_some());
+        assert_eq!(s.fit(&other, skull, wolfos, false, &[]), Some(Fit { y: Some(0.0), big: true }));
+        assert!(site(&[foe("Obj_Pot_A_02", 6, [0.0, 0.0, 0.0], Some(3), Vec::new())], Some(&g)).falling.is_empty());
     }
 
     #[test]

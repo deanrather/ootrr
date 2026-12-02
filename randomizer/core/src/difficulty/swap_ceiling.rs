@@ -7,7 +7,7 @@ use crate::difficulty::ambush::{actor, floats, fresh, link, vec3};
 use crate::difficulty::gates::{id_for, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, POINTER, RESPAWN, STR};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap::Swap as Sw;
-use crate::difficulty::swap_any::CEILING_REACH;
+use crate::difficulty::swap_any::{CEILING_REACH, FALLING as FALL};
 use crate::difficulty::swap_skull::{CEILING, HANGING};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -224,7 +224,7 @@ pub fn record(made: &mut Vec<Names>, n: Names) -> Res<()> {
     Ok(())
 }
 
-pub fn fix(rf:&mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>> {
+pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>> {
     let mut jobs: BMap<String, Vec<&Sw>> = BMap::new();
     for s in all.iter().flat_map(|x| x.1.iter()).filter(|s| is_fix(s)) {
         jobs.entry(s.map.clone()).or_default().push(s);
@@ -656,6 +656,37 @@ mod tests {
     }
 
     #[test]
+    fn the_falling_ceiling_actors_of_the_game_all_name_their_room_and_stand_in_two_maps() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut by: BMap<String, Vec<N>> = BMap::new();
+        for f in files(&rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && f.starts_with("Banc/")) {
+            let Some(m) = hz::map_of(&f) else {
+                continue;
+            };
+            let y: Byml = rf.read_byml(&f).unwrap();
+            by.entry(m).or_default().extend(acts(&y).iter().cloned());
+        }
+        let mut seen: BMap<String, Vec<i32>> = BMap::new();
+        for (m, all) in &by {
+            for a in all.iter().filter(|a| gyaml(a).contains(FALL)) {
+                let r: Option<i32> = crate::difficulty::extras::room(a);
+                assert!(r.is_some(), "{m}: a {} has no room", gyaml(a));
+                seen.entry(m.clone()).or_default().extend(r);
+            }
+        }
+        let maps: Vec<&str> = seen.keys().map(|m| m.as_str()).collect();
+        assert_eq!(maps, vec!["ForestTemple", "ShadowTemple"]);
+        assert_eq!(seen["ForestTemple"], vec![24]);
+        let hung: usize = by["ForestTemple"].iter().filter(|a| gyaml(a) == HANGING && crate::difficulty::extras::room(a) == Some(24)).count();
+        assert_eq!(hung, 3);
+        assert!(by["ShadowTemple"].iter().all(|a| gyaml(a) != HANGING || !seen["ShadowTemple"].contains(&crate::difficulty::extras::room(a).unwrap_or(-1))));
+    }
+
+    #[test]
     fn two_wallmasters_that_would_share_a_module_are_refused() {
         let mut made: Vec<Names> = Vec::new();
         let a: Names = names("Test", 1);
@@ -699,16 +730,15 @@ mod tests {
                 let p: [f32; 3] = acts(&y).iter().find(|a| hash_of(a) == Some(s.hash)).and_then(|a| vec3(a, "Translate")).unwrap();
                 let arr: &Vec<[f32; 3]> = by_map.entry(s.map.clone()).or_insert_with(|| arrivals_of(&mut rf, &s.map));
                 let near: f32 = hz::nearest_arrival(arr, p);
-                eprintln!("wallmaster|{mode:?}|{i}|{}|{:x}|nearest arrival {near:.1}|{} arrivals", s.map, s.hash, arr.len());
                 let area: Option<[f32; 3]> = acts(&y).iter().filter(|a| gyaml(a) == "Area").filter_map(|a| vec3(a, "Translate")).find(|c| c[0] == p[0] && c[2] == p[2]);
                 let c: [f32; 3] = area.unwrap();
-                if covers(arr, p) || arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]) {
+                let boxed: bool = arr.iter().any(|a| (a[0] - p[0]).abs() <= 3.2 + 10.0 && (a[2] - p[2]).abs() <= 10.29 + 10.0 && a[1] <= p[1] + 2.48 + 10.0 && a[1] >= p[1] - 11.0 - 2.48 - 10.0);
+                if boxed || covers(arr, p) || arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]) {
                     let d: Vec<[f32; 2]> = arr.iter().map(|a| [(a[0] - p[0]).abs(), (a[2] - p[2]).abs()]).filter(|d| d[0] <= SIZE[0] + MARGIN && d[1] <= SIZE[2] + MARGIN).collect();
                     bad.push(format!("{mode:?} {i} {} {:x}: nearest arrival {near:.1}, offsets x and z {d:?}", s.map, s.hash));
                 }
             }
         }
-        eprintln!("swapped Wallmasters per mode over 13 builds: {total:?}");
         assert!(bad.is_empty(), "{bad:#?}");
         assert!(total.values().sum::<usize>() > 0);
     }
@@ -730,7 +760,7 @@ mod tests {
         for f in listed.iter().filter(|f| f.ends_with(EXT) && f.contains(DYNAMIC) && listed.contains(&static_of(f))) {
             let y: Byml = rf.read_byml(f).unwrap();
             if acts(&y).iter().any(|a| gyaml(a) == HANGING) {
-                maps.insert(static_of(&f), ());
+                maps.insert(static_of(f), ());
             }
         }
         let mut bad: Vec<String> = Vec::new();
@@ -741,7 +771,6 @@ mod tests {
                 bad.push(format!("{p}: {} bytes in, {} out", raw.len(), back.len()));
             }
         }
-        eprintln!("static maps rewritten by the fix: {}", maps.len());
         assert!(!maps.is_empty());
         assert!(bad.is_empty(), "{bad:#?}");
     }

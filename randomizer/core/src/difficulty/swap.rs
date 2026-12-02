@@ -342,7 +342,7 @@ pub fn loose(pool: BTreeMap<&'static str, Vec<(String, Node)>>) -> BTreeMap<&'st
 
 pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard) -> Vec<&'static Kind> {
     let blade: bool = g.blade(a);
-    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml))).collect()
+    pool.kinds().into_iter().filter_map(class).filter(|o| !NO_TARGET.contains(&o.gyaml) && o.class == k.class && o.gyaml != k.gyaml && !kept(map, o.gyaml) && !sk::refused(a, g, k.gyaml, o.gyaml) && fits(map, o, g) && (!horde::percher(o.gyaml) || horde::percher(k.gyaml)) && (!blade || sk::beaten(g, a, k.gyaml, o.gyaml))).collect()
 }
 
 pub fn spot(a: &Node, dungeon: bool) -> i64 {
