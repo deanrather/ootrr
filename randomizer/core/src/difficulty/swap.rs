@@ -48,6 +48,7 @@ pub const MINIBOSS: &str = "Enemy_MiddleBoss";
 pub const BOSS_REACH: f32 = 40.0;
 pub const MINIBOSS_REACH: f32 = 25.0;
 pub const SHARE: u64 = 80;
+pub const ALL_SHARE: u64 = 100;
 pub const CELL: f32 = 40.0;
 pub const SPREAD: u32 = 12;
 pub const GUAY: &str = "Enemy_Guay_Fixed";
@@ -56,6 +57,7 @@ pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
 pub const NO_TARGET: &[&str] = &["Enemy_Bubble_Red"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+pub const ALL_NOTE: &str = "Enemy randomizer (all kinds): as Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -64,6 +66,7 @@ pub enum Mode {
     Ground,
     Any,
     Logic,
+    All,
 }
 
 impl Mode {
@@ -72,12 +75,21 @@ impl Mode {
             "ground" => Mode::Ground,
             "any" => Mode::Any,
             "logic" => Mode::Logic,
+            "all" => Mode::All,
             _ => Mode::Off,
         }
     }
 
     pub fn any_kind(self) -> bool {
-        matches!(self, Mode::Any | Mode::Logic)
+        matches!(self, Mode::Any | Mode::Logic | Mode::All)
+    }
+
+    pub fn gated(self) -> bool {
+        matches!(self, Mode::Logic | Mode::All)
+    }
+
+    pub fn share(self) -> u64 {
+        if self == Mode::All { ALL_SHARE } else { SHARE }
     }
 
     pub fn on(self) -> bool {
@@ -544,7 +556,7 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
         }
     }
     let every: Vec<Node> = vans.values().flatten().cloned().collect();
-    let wide: bool = mode == Mode::Logic;
+    let wide: bool = mode.gated();
     let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = loose(donors_with(&every, &seen, &pick(wide)));
     swap_rules::add_gate(&mut all);
     Ok(Scan { seen, by, vans, all, wide })
@@ -570,7 +582,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, &mut mixed, &mut placed, share, seed, wide),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, &mut mixed, &mut placed, share, seed, wide),
                 _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng),
             };
             if sw.is_empty() {
@@ -604,7 +616,7 @@ pub fn gates_placed(all: &[(Out, Vec<Swap>)]) -> bool {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, SHARE, mode)?;
+    let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, mode.share(), mode)?;
     *gates |= gates_placed(&all);
     notes.push(summary(&all));
     Ok(all.into_iter().map(|x| x.0).collect())

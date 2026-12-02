@@ -247,7 +247,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 }
 
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
-    if p.difficulty.randomizer != crate::difficulty::swap::Mode::Logic {
+    if !p.difficulty.randomizer.gated() {
         let w: World = match lay {
             Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
             None => world_with(d, &p.logic())?,
@@ -258,7 +258,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     if let Some(l) = lay {
         crate::shops::logic::patch(&mut s, l)?;
     }
-    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch(&mut s, seed)?;
+    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch_for(&mut s, seed, p.difficulty.randomizer)?;
     Ok((crate::slice::logic::world_from(s)?, changes))
 }
 
@@ -286,7 +286,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, &p, lay.as_ref(), seed)?;
-    if p.difficulty.randomizer == crate::difficulty::swap::Mode::Logic {
+    if p.difficulty.randomizer.gated() {
         p.notes.push(crate::difficulty::gate_plan::summary(&gate_changes));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());

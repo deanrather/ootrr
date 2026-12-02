@@ -19,7 +19,7 @@ use crate::romfs::Romfs as Rf;
 pub const PACKS: &str = "Pack/Actor";
 pub const PACK_EXT: &str = ".pack.zs";
 pub const ENEMY: &str = "Enemy_";
-pub const MODES: &[Md] = &[Md::Ground, Md::Any, Md::Logic];
+pub const MODES: &[Md] = &[Md::Ground, Md::Any, Md::Logic, Md::All];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -52,6 +52,7 @@ pub fn label(m: Md) -> &'static str {
         Md::Ground => "ground",
         Md::Any => "any",
         Md::Logic => "logic",
+        Md::All => "all",
     }
 }
 
@@ -117,7 +118,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
     let have: Hv = &none;
     sp::need_floor(rf, mode)?;
     let sc: Sc = sp::scan(rf, have, mode)?;
-    let (gates, rules): (Vec<Gt>, Vec<Ru>) = if mode == Md::Logic { (gd::catalog()?, gd::rules()?) } else { (Vec::new(), Vec::new()) };
+    let (gates, rules): (Vec<Gt>, Vec<Ru>) = if mode.gated() { (gd::catalog()?, gd::rules()?) } else { (Vec::new(), Vec::new()) };
     let mut rows: Vec<Row> = Vec::new();
     let mut here: BTreeMap<String, (Lc, Option<Gd>)> = BTreeMap::new();
     for f in banc(rf)?.into_iter().filter(|f| f.ends_with(BEXT) && f.starts_with(sp::SCENES)) {
@@ -146,7 +147,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
                 (_, None) => (Err(W::NoHash), None),
                 (Md::Ground | Md::Off, _) => (ground(&map, a, l, &sc.seen), None),
                 (Md::Any, _) => (any(&map, a, l, &s, &sc.seen, false), None),
-                (Md::Logic, Some(h)) => both(any(&map, a, l, &s, &sc.seen, true), foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules))),
+                (Md::Logic | Md::All, Some(h)) => both(any(&map, a, l, &s, &sc.seen, true), foe(&gates, &map, h).map(|(g, f)| gp::verdict(g, f, &rules))),
             };
             rows.push(row(&map, &f, a, v));
         }
@@ -164,7 +165,7 @@ pub fn kinds_of(rf: &Rf, mode: Md, sc: &Sc, rows: &[Row]) -> Res<Vec<KindRow>> {
     for k in all {
         let t: Result<&'static hz::Kind, W> = match mode {
             Md::Ground | Md::Off => sp::sourced(&k),
-            _ => sa::target_why(&k, mode == Md::Logic),
+            _ => sa::target_why(&k, mode.gated()),
         };
         let pool: bool = pooled.contains(k.as_str()) || t.is_ok_and(|t| pooled.contains(t.gyaml));
         let why: Option<W> = match (pool, t) {
@@ -326,10 +327,10 @@ mod tests {
             let by: Map<(String, u64), &Row> = c.rows.iter().filter_map(|r| r.hash.map(|h| ((r.map.clone(), h), r))).collect();
             for i in 0..2 {
                 let seed: String = format!("census-{i}");
-                let all: Vec<(crate::staging::Out, Vec<sp::Swap>)> = sp::made_as(&mut rf, &none, &seed, sp::SHARE, c.mode).unwrap();
+                let all: Vec<(crate::staging::Out, Vec<sp::Swap>)> = sp::made_as(&mut rf, &none, &seed, c.mode.share(), c.mode).unwrap();
                 let mut moved: Vec<(String, u64, String)> = all.iter().flat_map(|x| x.1.iter()).map(|w| (w.map.clone(), w.hash, w.to.clone())).collect();
-                if c.mode == Md::Logic {
-                    moved.extend(gp::plan(&seed).unwrap().into_iter().map(|g| (g.map, g.hash, g.to)));
+                if c.mode.gated() {
+                    moved.extend(gp::plan_for(&seed, c.mode).unwrap().into_iter().map(|g| (g.map, g.hash, g.to)));
                 }
                 for (map, h, to) in moved {
                     let r: &Row = by.get(&(map.clone(), h)).unwrap_or_else(|| panic!("{:?} {seed}: {map} {h:x} is not in the census", c.mode));

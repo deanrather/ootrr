@@ -103,8 +103,8 @@ pub fn woken(a: &mut Node) {
     a.set("Dynamic", Node::Map(d));
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let changes: Vec<Change> = gate_plan::plan(seed)?;
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let changes: Vec<Change> = gate_plan::plan_for(seed, mode)?;
     notes.push(gate_plan::summary(&changes));
     made(rf, have, &changes)
 }

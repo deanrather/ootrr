@@ -152,7 +152,15 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
 }
 
 pub fn plan(seed: &str) -> Res<Vec<Change>> {
-    Ok(plan_of(&gate_data::catalog()?, &gate_data::rules()?, seed, SHARE))
+    plan_for(seed, swap::Mode::Logic)
+}
+
+pub fn share(m: swap::Mode) -> u64 {
+    if m == swap::Mode::All { swap::ALL_SHARE } else { SHARE }
+}
+
+pub fn plan_for(seed: &str, m: swap::Mode) -> Res<Vec<Change>> {
+    Ok(plan_of(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m)))
 }
 
 pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {

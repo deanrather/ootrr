@@ -310,8 +310,11 @@ impl Opts {
         if self.randomizer == swap::Mode::Ground {
             out.push(swap::NOTE.to_string());
         }
-        if self.randomizer == swap::Mode::Logic {
+        if self.randomizer.gated() {
             out.push(gate_swap::NOTE.to_string());
+        }
+        if self.randomizer == swap::Mode::All {
+            out.push(swap::ALL_NOTE.to_string());
         }
         if self.randomizer.any_kind() {
             out.push(swap_any::NOTE.to_string());
@@ -613,8 +616,8 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
     if o.randomizer.on() {
         step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, notes, gates))?;
     }
-    if o.randomizer == swap::Mode::Logic {
-        step(rf, &mut outs, have, |rf, have| gate_swap::stage(rf, have, seed, notes))?;
+    if o.randomizer.gated() {
+        step(rf, &mut outs, have, |rf, have| gate_swap::stage(rf, have, seed, o.randomizer, notes))?;
     }
     if o.extra > horde::FROM {
         step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;
@@ -700,11 +703,21 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:?}");
         let c: &crate::settings::Setting = sch.get(RANDOMIZER).unwrap();
-        assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), vec!["off", "ground", "any", "logic"]);
+        assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), vec!["off", "ground", "any", "logic", "all"]);
         s.set(RANDOMIZER, Value::s("logic")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.randomizer == swap::Mode::Logic && o.randomizer.any_kind() && o.any());
         assert!(o.notes().iter().any(|n| n == gate_swap::NOTE) && o.notes().iter().any(|n| n == swap_any::NOTE));
+        assert!(!o.notes().iter().any(|n| n == swap::ALL_NOTE));
+        let logic: String = s.encode().unwrap();
+        s.set(RANDOMIZER, Value::s("all")).unwrap();
+        let all: String = s.encode().unwrap();
+        assert_ne!(all, logic);
+        let o: Opts = read(&Settings::decode(&all).unwrap().settings, &mut bad);
+        assert!(o.randomizer == swap::Mode::All && o.randomizer.any_kind() && o.randomizer.gated() && o.any());
+        assert!(o.notes().iter().any(|n| n == gate_swap::NOTE) && o.notes().iter().any(|n| n == swap_any::NOTE) && o.notes().iter().any(|n| n == swap::ALL_NOTE));
+        assert_eq!((swap::Mode::All.share(), swap::Mode::Logic.share(), swap::Mode::Any.share()), (100, swap::SHARE, swap::SHARE));
+        assert_eq!((gate_plan::share(swap::Mode::All), gate_plan::share(swap::Mode::Logic)), (100, gate_plan::SHARE));
         assert_eq!(swap::legacy(RANDOMIZER, Value::Bool(true)), Value::s("ground"));
         assert_eq!(swap::legacy(MORE, Value::Bool(true)), Value::Bool(true));
     }

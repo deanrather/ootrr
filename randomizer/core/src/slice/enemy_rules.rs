@@ -69,7 +69,11 @@ pub fn apply(files: &mut [Json], terms: &[Term]) -> Res<usize> {
 }
 
 pub fn patch(s: &mut Spec, seed: &str) -> Res<Vec<Change>> {
-    let changes: Vec<Change> = gate_plan::plan(seed)?;
+    patch_for(s, seed, crate::difficulty::swap::Mode::Logic)
+}
+
+pub fn patch_for(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode) -> Res<Vec<Change>> {
+    let changes: Vec<Change> = gate_plan::plan_for(seed, m)?;
     s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
     Ok(changes)
