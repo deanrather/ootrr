@@ -59,9 +59,8 @@ pub fn room_in<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>
         return Err(W::GateNode);
     }
     match rules.iter().find(|r| r.id == g.id) {
-        Some(r) if r.swap && (g.mech == COUNTER || all) => Ok(Room { gate: g, rule: Some(r) }),
-        Some(_) => Err(W::RuleBars),
-        None => Ok(Room { gate: g, rule: None }),
+        Some(r) if g.mech == COUNTER || all => if r.swap { Ok(Room { gate: g, rule: Some(r) }) } else { Err(W::RuleBars) },
+        _ => Ok(Room { gate: g, rule: None }),
     }
 }
 
@@ -217,8 +216,16 @@ pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {
     out
 }
 
+pub fn live(gates: &[Gate], rules: &[Rule], all: bool) -> Vec<Rule> {
+    rules.iter().filter(|r| all || gates.iter().find(|g| g.id == r.id).is_none_or(|g| g.mech == COUNTER)).cloned().collect()
+}
+
 pub fn terms(changes: &[Change]) -> Res<Vec<Term>> {
-    Ok(terms_of(&gate_data::rules()?, changes))
+    terms_in(changes, false)
+}
+
+pub fn terms_in(changes: &[Change], all: bool) -> Res<Vec<Term>> {
+    Ok(terms_of(&live(&gate_data::catalog()?, &gate_data::rules()?, all), changes))
 }
 
 fn plain(g: &str) -> &str {
@@ -226,7 +233,12 @@ fn plain(g: &str) -> &str {
 }
 
 pub fn summary(changes: &[Change]) -> String {
-    summary_of(&gate_data::rules().unwrap_or_default(), changes)
+    summary_in(changes, false)
+}
+
+pub fn summary_in(changes: &[Change], all: bool) -> String {
+    let rules: Vec<Rule> = live(&gate_data::catalog().unwrap_or_default(), &gate_data::rules().unwrap_or_default(), all);
+    summary_of(&rules, changes)
 }
 
 pub fn summary_of(rules: &[Rule], changes: &[Change]) -> String {
@@ -351,7 +363,8 @@ mod tests {
         assert_eq!(kinds, ["Enemy_Dinolfos", "Enemy_ReDead"].iter().map(|s| s.to_string()).collect());
         let s: String = summary_of(&[], &plan_of(&gates, &[], "u0", 100));
         assert!(s.contains("no logic change"), "{s}");
-        assert!(open(&gates, &[rule("s", false, &[])]).iter().all(|r| r.gate.id == "w"));
+        assert!(open(&gates, &[rule("s", false, &[])]).iter().any(|r| r.gate.id == "s"), "a row on a non-counter room is ignored by the old modes");
+        assert!(open_in(&gates, &[rule("s", false, &[])], true).iter().all(|r| r.gate.id == "w"), "in All kinds a row that says no keeps the room");
         let mut odd: Vec<Foe> = (0..3).map(|i| foe(800 + i, "Enemy_Stalfos", false, ALL)).collect();
         odd[2].node = "ActorLogicSimpleEnemy".to_string();
         assert!(open(&[gate("o", SIMPLE, false, odd)], &[]).is_empty(), "one enemy on another node class closes the room");
@@ -416,7 +429,8 @@ mod tests {
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
                 let (o, n): (&Kill, &Kill) = (gate_kills::of(&c.from).unwrap(), gate_kills::of(&c.to).unwrap());
-                assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && gate_kills::covers(o, n), "{c:?}");
+                let ruled: bool = rules.iter().any(|r| r.id == g.id && r.swap);
+                assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && (ruled || gate_kills::covers(o, n)), "{c:?}");
             }
         }
     }
@@ -452,13 +466,22 @@ mod tests {
                 for c in plan_in(std::slice::from_ref(&g), &bare, &seed, 100, true) {
                     tight += usize::from(!gate_kills::covers(old, gate_kills::of(&c.to).unwrap()));
                 }
-                kept += plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, false).len();
+                let old: Vec<Change> = plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, false);
+                assert_eq!(old, plan_in(std::slice::from_ref(&g), &bare, &seed, 100, false), "{mech}: the old modes plan the same with and without the row");
+                assert!(live(std::slice::from_ref(&g), &ruled, false).is_empty() && terms_of(&live(std::slice::from_ref(&g), &ruled, false), &old).is_empty(), "{mech}: no term in the old modes");
+                assert_eq!(live(std::slice::from_ref(&g), &ruled, true).len(), 1);
+                kept += old.len();
                 assert_eq!(plan_in(std::slice::from_ref(&g), &ruled, &seed, SHARE, false), plan_of(std::slice::from_ref(&g), &ruled, &seed, SHARE), "{mech}");
             }
             assert!(loose > 0, "{mech}: a ruled room never took a non-covering kind");
             assert_eq!(tight, 0, "{mech}: a room without a row took a non-covering kind");
-            assert_eq!(kept, 0, "{mech}: the old modes changed a room that has a row");
-            assert_eq!(room_in(&g, &ruled, false).err(), Some(if mech == SIMPLE { W::RuleBars } else { W::GateMech }), "{mech}");
+            assert_eq!(kept > 0, mech == SIMPLE, "{mech}: only a simple room changes in the old modes");
+            if mech == SIMPLE {
+                assert!(room_in(&g, &ruled, false).is_ok_and(|r| r.rule.is_none()));
+                assert!(room_in(&g, &[rule("g", false, &[])], false).is_ok_and(|r| r.rule.is_none()), "{mech}: a no row is ignored by the old modes");
+            } else {
+                assert_eq!(room_in(&g, &ruled, false).err(), Some(W::GateMech), "{mech}");
+            }
             assert!(room_in(&g, &ruled, true).is_ok_and(|r| r.rule.is_some()), "{mech}");
             assert_eq!(room_in(&g, &[rule("g", false, &[])], true).err(), Some(W::RuleBars), "{mech}: a row that says no keeps the room");
             assert!(room_in(&g, &bare, true).unwrap().rule.is_none(), "{mech}");
@@ -628,7 +651,7 @@ mod tests {
             }
             assert!(horde::wanted(&g.map) && !kept(&g.id), "{}", g.id);
         }
-        for r in rules.iter().filter(|r| r.swap) {
+        for r in rules.iter().filter(|r| r.swap && gates.iter().any(|g| g.id == r.id && g.mech == COUNTER)) {
             assert!(live.iter().any(|(_, x)| x.id == r.id), "{} is marked for swapping but is not a plain counter gate", r.id);
         }
         for r in &all {
@@ -650,7 +673,7 @@ mod tests {
                 assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && fit(g, f), "{c:?}");
                 assert!(f.node == gate_kills::SAFE_NODE || gate_rewire::of(&g.id).is_some(), "{c:?}");
                 assert!(!gate_kills::never(&c.to), "{c:?}");
-                let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap);
+                let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap && g.mech == COUNTER);
                 match r {
                     Some(r) if leavable(g, r) => {}
                     _ => assert!(gate_kills::covers(gate_kills::of(&c.from).unwrap(), k), "{c:?}"),
@@ -660,8 +683,9 @@ mod tests {
                 *rooms.entry(format!("{} {}", if r.is_some() { "reviewed" } else { "unmapped" }, g.mech)).or_insert(0) += 1;
                 seen.insert(c.gate.clone());
             }
-            let reviewed: usize = p.iter().filter(|c| rules.iter().any(|r| r.id == c.gate && r.swap)).map(|c| c.gate.as_str()).collect::<std::collections::BTreeSet<&str>>().len();
-            assert_eq!(terms_of(&rules, &p).len(), reviewed);
+            let lv: Vec<Rule> = super::live(&gates, &rules, false);
+            let reviewed: usize = p.iter().filter(|c| lv.iter().any(|r| r.id == c.gate && r.swap)).map(|c| c.gate.as_str()).collect::<std::collections::BTreeSet<&str>>().len();
+            assert_eq!(terms_of(&lv, &p).len(), reviewed);
             total += p.len();
         }
         let groups = |m: bool, mech: &str| -> usize { all.iter().filter(|r| r.gate.mech == mech && m == r.rule.is_some()).count() };

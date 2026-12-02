@@ -75,7 +75,7 @@ pub fn patch(s: &mut Spec, seed: &str) -> Res<Vec<Change>> {
 pub fn patch_for(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode) -> Res<Vec<Change>> {
     let changes: Vec<Change> = gate_plan::plan_for(seed, m)?;
     s.add_helpers(&gate_kills::helpers())?;
-    apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
+    apply(&mut s.regions, &gate_plan::terms_in(&changes, m == crate::difficulty::swap::Mode::All)?)?;
     Ok(changes)
 }
 
@@ -109,7 +109,7 @@ mod tests {
         let mut s: Spec = crate::slice::logic::spec(d, over)?;
         s.add_helpers(&gate_kills::helpers())?;
         let changes: Vec<Change> = kinds.iter().map(|k| Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: k.to_string() }).collect();
-        apply(&mut s.regions, &gate_plan::terms(&changes)?)?;
+        apply(&mut s.regions, &gate_plan::terms_in(&changes, true)?)?;
         crate::slice::logic::world_from(s)
     }
 
@@ -216,7 +216,7 @@ mod tests {
             let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
                 regions.iter().filter(|r| from.is_none_or(|x| r.get("region_name").and_then(|v| v.as_str()) == Some(x))).filter_map(|r| part.iter().find_map(|p| r.get(p).and_then(|m| m.get(name)))).next().and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            for t in gate_plan::terms_of(&rules, &changes) {
+            for t in gate_plan::terms_of(&gate_plan::live(&crate::difficulty::gate_data::catalog().unwrap(), &rules, false), &changes) {
                 rooms += 1;
                 for l in &t.locations {
                     assert!(rule(SPOTS, None, l).contains(&format!("({})", t.term)), "{} {l}", t.gate);
