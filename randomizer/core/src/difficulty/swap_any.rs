@@ -246,6 +246,10 @@ pub fn stand_why(a: &Node, k: &Kind, t: &Kind, s: &Site) -> W {
     }
 }
 
+pub fn hangs(k: &Kind, t: &Kind, spot: Option<&sf::Spot>) -> bool {
+    spot.is_some() && k.class == Class::Ceiling && t.class == Class::Ceiling && t.gyaml != sk::CEILING
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Result<(&'static Kind, Fit), W> {
     let spot: Option<&sf::Spot> = s.fit.and_then(|t| measured(map, a, t));
@@ -256,7 +260,7 @@ pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, p
         Some(W::SameKind)
     } else if swap::kept(map, t.gyaml) {
         Some(W::KeptKind)
-    } else if !swap::fits(map, t, g) {
+    } else if !swap::fits_in(map, t, g, g.dungeon || hangs(k, t, spot)) {
         Some(W::MapRule)
     } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
         Some(W::Percher)
@@ -678,6 +682,22 @@ mod tests {
             grown += sw.iter().filter(|s| horde::big(&s.2)).count();
         }
         assert!(grown > 0, "away from an arrival a small walker can still grow");
+    }
+
+    #[test]
+    fn an_outdoor_hanging_spot_takes_another_hanging_kind_but_never_a_wallmaster() {
+        let sp: sf::Spot = sf::Spot { map: "ZoraFountain_Child".to_string(), hash: 1, kind: "Enemy_Skulltula_Truth".to_string(), medium: "hanging".to_string(), clear: Some(3.0), width: Some(6.0), ceiling: Some(6.0), roof: Some(4.0), nearest: None, measured: true };
+        let truth: &Kind = sf::source("Enemy_Skulltula_Truth").unwrap();
+        let skull: &Kind = horde::kind(sk::HANGING).unwrap();
+        let wall: &Kind = horde::kind(sk::CEILING).unwrap();
+        let g: Guard = Guard::default();
+        assert!(!swap::fits("ZoraFountain_Child", skull, &g));
+        assert!(hangs(truth, skull, Some(&sp)));
+        assert!(swap::fits_in("ZoraFountain_Child", skull, &g, true));
+        assert!(!hangs(truth, wall, Some(&sp)));
+        assert!(!hangs(truth, skull, None));
+        let walker: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        assert!(!hangs(walker, skull, Some(&sp)));
     }
 
     #[test]

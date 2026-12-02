@@ -324,9 +324,13 @@ pub fn donors_with(acts: &[Node], seen: &Map<u64, u32>, pick: &dyn Fn(&str) -> O
 }
 
 pub fn fits(map: &str, o: &Kind, g: &Guard) -> bool {
+    fits_in(map, o, g, g.dungeon)
+}
+
+pub fn fits_in(map: &str, o: &Kind, g: &Guard, roofed: bool) -> bool {
     let home: bool = g.local.contains(o.gyaml);
     let blaster: bool = horde::BLASTERS.contains(&o.gyaml) && g.blastable && (!home || horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)));
-    let away: bool = (horde::HOME_ONLY.contains(&o.gyaml) && !home) || (o.gyaml == GUAY && g.dungeon) || (o.class == Class::Ceiling && !g.dungeon);
+    let away: bool = (horde::HOME_ONLY.contains(&o.gyaml) && !home) || (o.gyaml == GUAY && g.dungeon) || (o.class == Class::Ceiling && !roofed);
     !blaster && !away && !(g.rising && o.class != Class::Fly && !home)
 }
 

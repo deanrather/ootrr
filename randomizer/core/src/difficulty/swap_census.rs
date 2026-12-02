@@ -35,6 +35,7 @@ pub struct Row {
     pub why: Option<W>,
     pub also: Option<W>,
     pub out: Vec<(String, W, String)>,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,7 +85,25 @@ pub fn any(map: &str, a: &Nd, l: &Lc, s: &St, sc: &Sc) -> Result<Vec<&'static st
     if let Some(w) = sa::why_kept(map, a, n, &l.vanilla, &l.guard, s, &sc.seen, sc.held.as_ref()) {
         return Err(w);
     }
-    names(&sa::choices(map, a, k, &l.pool, &l.guard, s, &[], wide), |o| o.0.gyaml)
+    names(&sa::choices(map, a, k, &l.pool, &l.guard, s, &[], wide), |o| o.0.gyaml).map_err(|w| if s.fit.is_some() { W::NoFit } else { w })
+}
+
+pub fn no_fit(map: &str, a: &Nd, l: &Lc, s: &St, wide: bool) -> String {
+    let n: &str = gy(a);
+    let Ok(k) = sf::source(n) else {
+        return W::NoFit.text().to_string();
+    };
+    let cands: Vec<&'static str> = l.pool.kinds().into_iter().filter(|o| *o != n).collect();
+    let mut by: BTreeMap<W, usize> = BTreeMap::new();
+    for o in &cands {
+        if let Err(w) = sa::choice_why(map, a, k, o, &l.guard, s, &[], wide) {
+            *by.entry(w).or_insert(0) += 1;
+        }
+    }
+    let mut v: Vec<(W, usize)> = by.into_iter().collect();
+    v.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    let parts: Vec<String> = v.iter().map(|(w, c)| format!("{c} of {} {}", cands.len(), w.key().replace('_', " "))).collect();
+    format!("{}: {}", W::NoFit.text(), parts.join(", "))
 }
 
 pub fn foe<'a>(gates: &'a [Gt], map: &str, h: u64) -> Option<(&'a Gt, &'a Fe)> {
@@ -112,7 +131,7 @@ fn row(map: &str, file: &str, a: &Nd, v: (Result<Vec<&'static str>, W>, Option<W
         Ok(p) => (p, None),
         Err(w) => (Vec::new(), Some(w)),
     };
-    Row { map: map.to_string(), file: file.to_string(), hash: hof(a), kind: gy(a).to_string(), pool, why, also: v.1, out }
+    Row { map: map.to_string(), file: file.to_string(), hash: hof(a), kind: gy(a).to_string(), pool, why, also: v.1, out, note: String::new() }
 }
 
 pub fn untested(w: W) -> W {
@@ -257,7 +276,11 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
                     v
                 }
             };
-            rows.push(row(&map, &f, a, v, out));
+            let mut r: Row = row(&map, &f, a, v, out);
+            if r.why == Some(W::NoFit) {
+                r.note = no_fit(&map, a, l, &s, sc.wide);
+            }
+            rows.push(r);
         }
     }
     let kinds: Vec<KindRow> = kinds_of(rf, mode, &sc, &rows)?;
@@ -377,7 +400,7 @@ pub fn lookup(c: &Census) -> Js {
             .with("kind", Js::Str(r.kind.clone()))
             .with("changeable", Js::Bool(ch))
             .with("kept_why", Js::Str(r.why.map(|w| w.key()).unwrap_or("").to_string()))
-            .with("kept_text", Js::Str(r.why.map(|w| w.text()).unwrap_or("").to_string()))
+            .with("kept_text", Js::Str(if r.note.is_empty() { r.why.map(|w| w.text()).unwrap_or("").to_string() } else { r.note.clone() }))
             .with("possible", Js::strs(r.pool.iter().copied()))
             .with("not_possible", Js::Arr(not));
         ps.push((k, e));
@@ -516,6 +539,10 @@ mod tests {
             let pos: Vec<&str> = e.get("possible").and_then(|p| p.as_arr()).unwrap().iter().filter_map(|p| p.as_str()).collect();
             assert_eq!(pos, r.pool, "{} {}", r.file, r.kind);
             let not: &[Js] = e.get("not_possible").and_then(|p| p.as_arr()).unwrap();
+            if r.why == Some(W::NoFit) {
+                assert!(r.note.contains(" of "), "{} {}", r.file, r.kind);
+                eprintln!("no_fit|{}|{}|{}", r.map, r.kind, r.note);
+            }
             if r.why.is_some() {
                 assert!(pos.is_empty() && not.is_empty(), "{} {}", r.file, r.kind);
                 assert!(!e.get("kept_text").and_then(|t| t.as_str()).unwrap().is_empty());
