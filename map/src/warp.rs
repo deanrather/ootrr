@@ -292,6 +292,7 @@ impl Default for Finder {
 }
 
 impl Finder {
+    #[cfg(test)]
     pub fn asked(&self) -> usize {
         self.asked.load(Seq::SeqCst)
     }
