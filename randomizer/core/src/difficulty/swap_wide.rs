@@ -4,6 +4,7 @@ use std::sync::OnceLock as Once;
 use crate::byml::Node as Nd;
 use crate::difficulty::enemy_data::{self as ed, Data, Link, Placement};
 use crate::difficulty::gate_data::{self, Gate, Rule};
+use crate::difficulty::gate_kills as gk;
 use crate::difficulty::horde::{self, Class, Kind};
 use crate::difficulty::swap_fit::{self as sf, Table};
 use crate::difficulty::swap_plando::{self as sp, Entry};
@@ -15,7 +16,7 @@ use crate::romfs::Romfs as Rf;
 pub const EVERY: &str = "every";
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
-pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Kinds the Kokiri Sword alone may not beat are never added where the child must beat them. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
 
 pub fn generic(g: &str) -> bool {
     ps::target(g).is_none()
@@ -118,6 +119,10 @@ impl Wide {
         ws.is_empty() && out.is_empty()
     }
 
+    pub fn sword(&self, g: &str) -> bool {
+        self.data.kind(g).and_then(|k| k.can_kill.as_deref()).is_some_and(gk::blade_helper)
+    }
+
     pub fn shape(&self, g: &str) -> Option<&Vec<(String, Nd)>> {
         self.shapes.get(g)
     }
@@ -186,7 +191,32 @@ mod tests {
         assert!(!near.is_empty() && near.iter().all(|x| !horde::big(x.0.gyaml)));
         assert!(sa::wide_of(&p.map, &a, h, src, &g, &open, &[at], Some(&w)).iter().all(|x| !horde::big(x.0.gyaml)));
         let child: sw::Guard = sw::Guard { child: true, ..sw::Guard::default() };
-        assert!(sa::wide_of(&p.map, &a, h, src, &child, &open, &[], Some(&w)).is_empty());
+        let young: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &child, &open, &[], Some(&w));
+        assert!(young.len() < got.len() && young.iter().all(|x| w.sword(x.0.gyaml)));
+        assert!(young.iter().all(|x| d.kind(x.0.gyaml).and_then(|k| k.can_kill.as_deref()).is_some_and(gk::blade_helper)));
+        assert!(got.iter().filter(|x| w.sword(x.0.gyaml)).count() == young.len());
+        let timed: sw::Guard = sw::Guard { timed_map: true, ..sw::Guard::default() };
+        assert!(sa::wide_of(&p.map, &a, h, src, &timed, &open, &[], Some(&w)).is_empty());
+    }
+
+    #[test]
+    fn a_wide_kind_counts_as_sword_beaten_only_through_its_logic_kill_rule() {
+        let w: Wide = Wide::plan().unwrap();
+        let d: &Data = ed::data().unwrap();
+        let mut yes: Vec<&str> = Vec::new();
+        for k in &w.kinds {
+            let rule: Option<&str> = d.kind(k.gyaml).and_then(|x| x.can_kill.as_deref());
+            assert_eq!(w.sword(k.gyaml), rule.is_some_and(gk::blade_helper), "{}", k.gyaml);
+            if rule.is_none() {
+                assert!(!w.sword(k.gyaml), "{}", k.gyaml);
+            }
+            if w.sword(k.gyaml) {
+                yes.push(k.gyaml);
+            }
+        }
+        println!("WIDE SWORD {} of {} wide kinds: {yes:?}", yes.len(), w.kinds.len());
+        assert!(!yes.is_empty() && yes.len() < w.kinds.len());
+        assert!(!w.sword("Enemy_Freezard") && !w.sword("Enemy_Peahat") && !w.sword("Enemy_Tailpasaran"));
     }
 
     fn game() -> Option<Rf> {
@@ -206,6 +236,8 @@ mod tests {
         let d: &Data = ed::data().unwrap();
         let w: Wide = Wide::plan().unwrap();
         let foes: BS<u64> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let mut guards: Map<String, sw::Guard> = Map::new();
         let scoped: usize = d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy).count();
         let base: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, false).unwrap();
         let old: BS<&str> = base.iter().flat_map(|x| x.1.iter().map(|s| s.to.as_str())).collect();
@@ -216,6 +248,8 @@ mod tests {
             let swaps: Vec<&sw::Swap> = out.iter().flat_map(|x| x.1.iter()).collect();
             let mut kinds: BS<&str> = BS::new();
             let (mut wide, mut rank, mut linked): (usize, u64, usize) = (0, 0, 0);
+            let mut young: Tree<&str, usize> = Tree::new();
+            let mut child: usize = 0;
             let deal: Deal = Deal::new(Mix::Random).unwrap();
             for s in &swaps {
                 kinds.insert(s.to.as_str());
@@ -229,10 +263,20 @@ mod tests {
                 assert!(at.iter().all(|p| d.fits(&s.to, &p.id) && !shut(&w, p)), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
                 assert!(!foes.contains(&s.hash), "{name}: {} {:016x} is a kill-room foe and took {}", s.map, s.hash, s.to);
                 linked += usize::from(at.iter().any(|p| !p.attachments.is_empty()));
+                let van: &[Nd] = sc.vans.get(&s.map).map(|v| v.as_slice()).unwrap_or(&[]);
+                let g: &sw::Guard = guards.entry(s.map.clone()).or_insert_with(|| sc.local(&s.map).guard);
+                let a: &Nd = van.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).unwrap();
+                assert!(!g.timed(a), "{name}: {} {:016x} is in a timed room and took {}", s.map, s.hash, s.to);
+                if g.blade(a) {
+                    assert!(w.sword(&s.to), "{name}: {} {:016x} needs a sword-only kind and took {}", s.map, s.hash, s.to);
+                    *young.entry(s.to.as_str()).or_insert(0) += 1;
+                    child += usize::from(sw::child(&s.map));
+                }
             }
             total_wide += wide;
             let n: usize = swaps.len();
             println!("WIDE {name}: {n} changed of {scoped} enemy placements ({:.1}%), {wide} to a wide kind ({linked} at placements with links), {} kinds drawn ({} of them wide), mean rank {:.2}", 100.0 * n as f64 / scoped as f64, kinds.len(), kinds.iter().filter(|g| generic(g)).count(), rank as f64 / n.max(1) as f64);
+            println!("WIDE {name} sword-only spots: {} take a wide kind ({child} on child maps): {young:?}", young.values().sum::<usize>());
         }
         assert!(total_wide > 0);
     }

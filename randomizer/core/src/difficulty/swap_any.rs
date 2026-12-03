@@ -426,10 +426,11 @@ pub fn wide_of(map: &str, a: &Node, h: u64, k: &Kind, g: &Guard, s: &Site, place
     let (Some(w), Some(p)) = (bag, pos(a)) else {
         return Vec::new();
     };
-    if g.blade(a) {
+    if g.timed(a) {
         return Vec::new();
     }
-    w.cands(map, h).into_iter().filter_map(|t| wide_why(map, p, k, t, g, s, placed).ok().map(|f| (t, f))).collect()
+    let blade: bool = g.blade(a);
+    w.cands(map, h).into_iter().filter(|t| !blade || w.sword(t.gyaml)).filter_map(|t| wide_why(map, p, k, t, g, s, placed).ok().map(|f| (t, f))).collect()
 }
 
 #[allow(clippy::too_many_arguments)]

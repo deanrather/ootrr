@@ -147,6 +147,21 @@ pub fn blade(gyaml: &str) -> bool {
     of(gyaml).is_some_and(|k| !needs_items(k) && k.child.contains(&SWORD)) && !swap::TIMED_NOT.contains(&gyaml)
 }
 
+pub fn upstream(k: &Kill) -> String {
+    match k.helper {
+        "kill_red_tektite" | "kill_blue_tektite" => "can_kill_tektite".to_string(),
+        "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
+        "kill_fire_keese" => "can_kill_keese".to_string(),
+        "kill_gibdo" => "can_kill_redead".to_string(),
+        "kill_white_wolfos" => "can_kill_wolfos".to_string(),
+        h => format!("can_{h}"),
+    }
+}
+
+pub fn blade_helper(helper: &str) -> bool {
+    KILLS.iter().any(|k| blade(k.gyaml) && upstream(k) == helper)
+}
+
 pub fn mini(gyaml: &str) -> bool {
     MINIS.contains(&gyaml)
 }
@@ -343,17 +358,6 @@ mod tests {
         out
     }
 
-    fn upstream(k: &Kill) -> String {
-        match k.helper {
-            "kill_red_tektite" | "kill_blue_tektite" => "can_kill_tektite".to_string(),
-            "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
-            "kill_fire_keese" => "can_kill_keese".to_string(),
-            "kill_gibdo" => "can_kill_redead".to_string(),
-            "kill_white_wolfos" => "can_kill_wolfos".to_string(),
-            h => format!("can_{h}"),
-        }
-    }
-
     #[test]
     fn in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_200_plans() {
         use crate::difficulty::gate_plan;
@@ -393,6 +397,23 @@ mod tests {
             assert_eq!(room_cap(g), Some(*n));
         }
         assert_eq!(room_cap("Enemy_Stalfos"), None);
+    }
+
+    #[test]
+    fn a_kill_helper_counts_as_sword_only_when_a_sword_row_parallels_it_and_upstream_names_the_sword() {
+        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let yes: Vec<String> = KILLS.iter().map(upstream).filter(|h| blade_helper(h)).collect();
+        for h in &yes {
+            let rule: &str = old.get(h).and_then(|x| x.as_str()).unwrap();
+            assert!(top_terms(rule).iter().any(|t| t == SWORD), "{h}: {rule}");
+        }
+        for h in ["can_kill_stinger", "can_kill_wolfos", "can_kill_redead", "can_kill_tektite", "can_kill_keese"] {
+            assert!(blade_helper(h), "{h}");
+        }
+        for h in ["can_kill_freezard", "can_kill_beamos", "can_kill_peahat", "can_kill_lizalfos", "can_kill_octorok", "kill_wolfos", ""] {
+            assert!(!blade_helper(h), "{h}");
+        }
+        println!("sword-only helpers: {yes:?}");
     }
 
     #[test]
