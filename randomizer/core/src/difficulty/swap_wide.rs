@@ -18,6 +18,12 @@ pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
 pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
 
+pub const DEATH_READS: &[&str] = &["Dead", "IsDeadPerforming", "Logic_Alive", "IsDelete"];
+
+pub fn waited(p: &Placement) -> bool {
+    p.attachments.iter().any(|a| a.reads.iter().any(|r| DEATH_READS.contains(&r.as_str())))
+}
+
 pub fn generic(g: &str) -> bool {
     ps::target(g).is_none()
 }
@@ -90,7 +96,7 @@ impl Wide {
     }
 
     pub fn shut(&self, p: &Placement) -> bool {
-        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter))
+        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter)) || waited(p)
     }
 
     pub fn spot(&self, map: &str, h: u64) -> Option<&sf::Spot> {
@@ -140,7 +146,45 @@ mod tests {
     use crate::rng::Rng;
 
     fn shut(w: &Wide, p: &Placement) -> bool {
-        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter)
+        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter) || waited(p)
+    }
+
+    #[test]
+    fn no_placement_with_a_link_that_reads_its_death_gets_a_wide_kind() {
+        let w: Wide = Wide::plan().unwrap();
+        let d: &Data = ed::data().unwrap();
+        let (mut cut, mut cut_enemy, mut waits): (usize, usize, usize) = (0, 0, 0);
+        for p in d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld) {
+            if !waited(p) {
+                continue;
+            }
+            waits += 1;
+            let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
+            assert!(c.is_empty(), "{} {} reads its death and gets {c:?}", p.map, p.id);
+            let before: bool = !w.watched.contains(p.id.as_str()) && !w.foes.contains(&p.hash.unwrap()) && !p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter));
+            cut += usize::from(before);
+            cut_enemy += usize::from(before && p.scope == ed::Scope::Enemy);
+        }
+        println!("WIDE DEATH READS {waits} placements read a death, {cut} of them were open before ({cut_enemy} in the enemy scope)");
+        assert!(cut_enemy > 0);
+        let p: &Placement = d.placements.iter().find(|p| p.kind.starts_with("Enemy_Wolfos") && p.attachments.iter().any(|a| a.target.contains("Room_00_Prefab_6f65"))).unwrap();
+        println!("WIDE DEATH READS pinned {} {} {}", p.map, p.id, p.kind);
+        assert!(p.hash.is_some() && waited(p) && !w.foes.contains(&p.hash.unwrap()) && !w.watched.contains(p.id.as_str()));
+        assert!(w.shut(p) && w.cands(&p.map, p.hash.unwrap()).is_empty(), "{} {}", p.map, p.id);
+    }
+
+    #[test]
+    fn no_enemy_hash_sits_under_two_maps() {
+        let d: &Data = ed::data().unwrap();
+        let mut maps: Map<u64, BS<&str>> = Map::new();
+        for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
+            if let Some(h) = p.hash {
+                maps.entry(h).or_default().insert(p.map.as_str());
+            }
+        }
+        let two: Vec<(&u64, &BS<&str>)> = maps.iter().filter(|x| x.1.len() > 1).collect();
+        println!("WIDE HASHES {} enemy hashes, {} under two maps", maps.len(), two.len());
+        assert!(two.is_empty(), "{two:?}");
     }
 
     #[test]

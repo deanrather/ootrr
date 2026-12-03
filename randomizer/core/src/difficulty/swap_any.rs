@@ -408,7 +408,9 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
 
 pub fn wide_why(map: &str, p: [f32; 3], k: &Kind, t: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<Fit, W> {
     let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
-    if s.calm(p) {
+    if swap::kept(map, t.gyaml) {
+        Err(W::KeptKind)
+    } else if s.calm(p) {
         Err(W::Arrival)
     } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
         Err(W::Percher)
@@ -556,6 +558,20 @@ mod tests {
 
     fn row(g: &str, n: u64, room: Option<i32>, y: f32) -> Vec<Node> {
         (0..n).map(|i| foe(g, 0x9_0000_0000 + (i << 8), [i as f32 * 30.0, y, 0.0], room, Vec::new())).collect()
+    }
+
+    #[test]
+    fn a_wide_kind_the_map_keeps_only_where_the_game_put_it_is_refused_as_all_kinds_refuses_it() {
+        let k: Kind = Kind { gyaml: "Enemy_Keese", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
+        let g: Guard = Guard::default();
+        let s: Site = Site::default();
+        let at: [f32; 3] = [0.0, 0.0, 0.0];
+        for (map, t, other) in [("ShadowTemple", "Enemy_Gibdo", "BottomOfTheWell"), ("SacredForestMeadow", "Enemy_Wolfos_White", "HyruleField")] {
+            let tk: Kind = Kind { gyaml: t, class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
+            assert!(swap::kept(map, t), "{map} {t}");
+            assert!(matches!(wide_why(map, at, &k, &tk, &g, &s, &[]), Err(W::KeptKind)), "{map} {t}");
+            assert!(!matches!(wide_why(other, at, &k, &tk, &g, &s, &[]), Err(W::KeptKind)), "{other} {t}");
+        }
     }
 
     #[test]
