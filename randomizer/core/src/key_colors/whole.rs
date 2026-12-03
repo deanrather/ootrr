@@ -70,7 +70,7 @@ fn wide(small: &str, boss: &str) -> Settings {
         ("shuffle_freestanding_items", "all"),
         ("shuffle_pots", "all"),
         ("shuffle_crates", "all"),
-        ("shuffle_skulltulas", "matched"),
+        ("shuffle_skulltulas", "all"),
         ("shuffle_rewards", "supported"),
         ("shuffle_songs", "anywhere"),
         (crate::shops::plan::SETTING, "deals_4"),
@@ -265,7 +265,7 @@ fn the_freestanding_keys_at_home_are_coloured_too() {
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
     let homes: [(&str, &str); 2] = [("Bottom of the Well Freestanding Key", "Small Key (Bottom of the Well)"), ("Shadow Temple Freestanding Key", "Small Key (Shadow Temple)")];
-    let (mut m, g): (Mod, Generated) = build(&root, &d, &wide("keysanity", "keysanity"), "home spots", &homes);
+    let (mut m, g): (Mod, Generated) = build(&root, &d, &wide("keysanity", "keysanity"), "home spots 2", &homes);
     audit(&mut m, &d, &g);
     for (_, item) in homes {
         let n: String = crate::dungeon_packs::of(&d, item).unwrap().name();
@@ -280,7 +280,7 @@ fn the_freestanding_keys_at_home_are_coloured_too() {
 fn only_the_kind_that_can_leave_its_dungeon_is_coloured() {
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
-    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only", &[]);
+    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only 3", &[]);
     models(&mut m, Colors { small: false, boss: true });
     let y: Byml = m.table(ACTOR_INFO);
     for (p, _) in (Colors { small: true, boss: true }).painted() {
