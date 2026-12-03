@@ -539,6 +539,73 @@ mod tests {
         println!("{freed} foes keep at least one kind; kinds passing: {kinds_ok:?}");
     }
 
+    #[test]
+    fn the_kill_room_foes_with_no_all_kind_candidate_are_split_by_old_kind_and_the_rule_that_refuses_each_kind() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let t: Table = swap_fit::table().unwrap();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = gate_data::rules().unwrap();
+        let cands: Vec<(Kind, &str)> = gate_kills::pool().into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
+        let mut grounds: BTreeMap<String, Option<Ground>> = BTreeMap::new();
+        let mut by_old: BTreeMap<String, BTreeMap<&str, usize>> = BTreeMap::new();
+        let mut by_pair: BTreeMap<(String, &str), usize> = BTreeMap::new();
+        let mut every: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut total: usize = 0;
+        let mut boss_gate: BTreeMap<String, usize> = BTreeMap::new();
+        let mut no_source: BTreeMap<String, usize> = BTreeMap::new();
+        for g in gates.iter() {
+            let Ok(room) = crate::difficulty::gate_plan::room_in(g, &rules, true) else {
+                continue;
+            };
+            if !grounds.contains_key(&g.map) {
+                grounds.insert(g.map.clone(), ground::load(&mut rf, &g.map).unwrap());
+            }
+            let mut p: Place = place(&m, &g.map, grounds[&g.map].as_ref());
+            p.table = Some(&t);
+            let acts: &[Node] = m.acts.get(&g.map).map(|v| v.as_slice()).unwrap_or(&[]);
+            for f in g.foes.iter().filter(|f| crate::difficulty::gate_plan::waits_on(g, f) && f.all.is_empty() && crate::difficulty::gate_plan::foe_why_in(g, f, true).is_none()) {
+                if crate::difficulty::gate_refuse::cause(&room, f, true) != Some(crate::difficulty::gate_refuse::Cause::NoCandidate) {
+                    continue;
+                }
+                total += 1;
+                if g.boss {
+                    *boss_gate.entry(f.kind.clone()).or_insert(0) += 1;
+                    continue;
+                }
+                let a: &Node = acts.iter().find(|a| hash_of(a) == Some(f.hash)).unwrap();
+                let Some(from) = source(&f.kind) else {
+                    *no_source.entry(f.kind.clone()).or_insert(0) += 1;
+                    continue;
+                };
+                let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+                for (to, name) in &cands {
+                    let w: &str = why_not(&p, a, &from, to, name, g, room.rule.is_some(), gate_kills::of(&f.kind)).unwrap_or("00 passes");
+                    *by.entry(w).or_insert(0) += 1;
+                    *every.entry(w).or_insert(0) += 1;
+                }
+                let top: &str = by.iter().max_by_key(|(w, n)| (**n, std::cmp::Reverse(**w))).map(|x| *x.0).unwrap();
+                *by_pair.entry((f.kind.clone(), top)).or_insert(0) += 1;
+                let o: &mut BTreeMap<&str, usize> = by_old.entry(f.kind.clone()).or_default();
+                for w in by.keys() {
+                    *o.entry(w).or_insert(0) += 1;
+                }
+                println!("NOCAND {} {:x} {} class {:?} {by:?}", g.id, f.hash, f.kind, from.class);
+            }
+        }
+        println!("no-candidate foes: {total}; in a boss or miniboss gate, whose catalog lists no kinds at all: {boss_gate:?}; kind with no source row: {no_source:?}");
+        println!("by old kind and most common refusing rule: {by_pair:?}");
+        println!("foes each rule refuses at least one kind of, by old kind: {by_old:?}");
+        println!("kind refusals over all those foes: {every:?}");
+        assert_eq!(total, 66, "{every:?}");
+        assert!(boss_gate.is_empty(), "{boss_gate:?}");
+        assert_eq!(no_source.values().sum::<usize>(), 19, "{no_source:?}");
+        assert!(!every.contains_key("00 passes"), "{every:?}");
+    }
+
     fn why_not(p: &Place, a: &Node, from: &Kind, to: &Kind, name: &str, g: &Gate, ruled: bool, old: Option<&'static gate_kills::Kill>) -> Option<&'static str> {
         let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
         let gd: &Guard = &p.guard;
