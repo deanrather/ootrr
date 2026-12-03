@@ -341,10 +341,14 @@ pub fn look(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> 
     if p.places.all() {
         return Look { tally: Tally { open, need: 0 }, stuck: None };
     }
-    let Some(n) = need::estimate(w, base, free) else {
+    let ok = |i: ItemId, l: LocId| crate::slice::generate::allowed(d, w, p, i, l);
+    let (unlocks, caps): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.stays_split(base, &[]);
+    let (u_est, c_est): (&[(LocId, ItemId)], &[(LocId, ItemId)]) = if open == 0 { (&[], &[]) } else { (&unlocks, &caps) };
+    let Some(n) = need::estimate(d, w, p, base, free, u_est, c_est) else {
         return Look { tally: Tally { open, need: 0 }, stuck: None };
     };
-    let st: Vec<(LocId, ItemId)> = stays(d, w, p, free, base);
+    let mut st: Vec<(LocId, ItemId)> = unlocks;
+    st.extend(caps);
     let stay: Vec<LocId> = if open == 0 { Vec::new() } else { st.iter().map(|x| x.0).collect() };
     let need: usize = free
         .iter()
@@ -359,25 +363,7 @@ pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
 }
 
 pub fn warning(l: &Look) -> Option<String> {
-    let t: &Tally = &l.tally;
-    if t.open == 0 {
-        return short(t);
-    }
-    let stuck: Option<String> = l.stuck.as_ref().map(|s| s.text());
-    if t.need <= t.open {
-        return stuck;
-    }
-    let fit: String = fit_text(t);
-    Some(match stuck {
-        Some(s) => format!("{fit} {s}"),
-        None => fit,
-    })
-}
-
-pub fn fit_text(t: &Tally) -> String {
-    let rest: usize = t.need.saturating_sub(t.open);
-    let them: &str = if rest == 1 { "The other one stays in its usual place." } else { "The others stay in their usual places." };
-    format!("Only {} of the {} Key Items fit in the ticked places. {them}", t.open, t.need)
+    short(&l.tally).or_else(|| l.stuck.as_ref().map(|s| s.text()))
 }
 
 pub fn stays(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Vec<(LocId, ItemId)> {
@@ -490,7 +476,7 @@ pub fn check(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
         return Ok(());
     }
     let t: Tally = tally(d, w, p, free, base);
-    match short(&t).filter(|_| t.open == 0) {
+    match short(&t) {
         Some(m) => Err(E::Msg(format!("{m}. Tick more places in Key Item Locations or shuffle fewer items"))),
         None => Ok(()),
     }

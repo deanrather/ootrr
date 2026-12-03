@@ -432,7 +432,11 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
             let item: &str = &w.items.names[i];
             d.family(item).is_some_and(|f| crate::slice::tier_order::give_of(d, &placed, name, item, f) != crate::slice::tier_order::Give::Flow)
         };
-        let deny: Vec<ItemId> = kinds.iter().copied().filter(|i| !allowed(d, &w, &p, *i, *l) || fixed(*i)).collect();
+        let deny: Vec<ItemId> = kinds
+            .iter()
+            .copied()
+            .filter(|i| !allowed(d, &w, &p, *i, *l) || crate::progression_places::refuses(d, &p, name, &w.items.names[*i]) || fixed(*i))
+            .collect();
         if deny.is_empty() {
             loose += 1;
         }

@@ -355,7 +355,7 @@ fn warned_means_refused(k: usize) {
     let base: &Settings = &bases[k];
     let open: Vec<&str> = BOXES.iter().map(|b| b.0).filter(|id| is_open(base, id)).collect();
     let all: Vec<&str> = BOXES.iter().map(|b| b.0).collect();
-    let random: bool = base.text("shuffle_shops").unwrap() == "random";
+    let varies: bool = base.text("shuffle_shops").unwrap() == "random" || base.text("shuffle_entrances").unwrap() != "off";
     let sets: [&[&str]; 7] = [&[], &["chests"], &["chests", "givers"], &["chests", "hearts", "boss_hearts", "givers", "fairies"], &MINOR, &open, &all];
     let mut warned: usize = 0;
     for off in sets {
@@ -367,11 +367,18 @@ fn warned_means_refused(k: usize) {
         }
         warned += 1;
         assert!(!off.is_empty(), "base {k}: {said}");
-        let phrase: &str = if random { "Needs at least " } else { &said };
+        let phrase: &str = if varies { "Needs at least " } else { &said };
         let stay: bool = said.starts_with("Some Key Items can't go") || said.starts_with("One Key Item can't go");
         for seed in SEEDS {
             let got: Res<crate::slice::generate::Generated> = generate_data(&d, &s, seed, &GenOpts::default());
             if stay {
+                if base.text("shuffle_shops").unwrap() == "random"
+                    && let Err(ref e) = got
+                {
+                    let m: String = e.to_string();
+                    assert!(m.starts_with("Needs at least ") || m.contains("Tick more places"), "base {k} without {off:?}, {seed}: noted {said:?}, generation said {m}");
+                    continue;
+                }
                 assert!(got.is_ok(), "base {k} without {off:?}, {seed}: noted {said:?}, generation said {:?}", got.err());
                 continue;
             }

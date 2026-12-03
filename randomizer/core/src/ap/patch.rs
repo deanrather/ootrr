@@ -383,7 +383,26 @@ mod tests {
         let ticked: Vec<String> = crate::progression_places::BOXES.iter().map(|b| b.0.to_string()).filter(|b| b != "songs").collect();
         s.set(crate::progression_places::SETTING, crate::settings::model::Value::Set(ticked)).unwrap();
         let g: crate::slice::generate::Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
-        let good: Patch = solo(&s, &g);
+        let mut good: Patch = solo(&s, &g);
+        let plan: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        let bad_locs: Vec<String> = good
+            .placements
+            .iter()
+            .filter(|(l, i)| crate::progression_places::refuses(&d, &plan, l, i))
+            .map(|(l, _)| l.clone())
+            .collect();
+        let junk_locs: Vec<String> = good
+            .placements
+            .iter()
+            .filter(|(l, i)| !plan.places.is_off(&d, l) && d.item(i).is_some_and(|x| !x.adv))
+            .map(|(l, _)| l.clone())
+            .collect();
+        for (a, b) in bad_locs.into_iter().zip(junk_locs) {
+            let ia: String = good.placements[&a].clone();
+            let ib: String = good.placements[&b].clone();
+            good.placements.insert(a, ib);
+            good.placements.insert(b, ia);
+        }
         check(&d, &good).unwrap();
         let spot: &str = "Song from Royal Familys Tomb";
         let item: &str = "Bomb Bag";

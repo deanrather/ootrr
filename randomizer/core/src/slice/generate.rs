@@ -412,9 +412,35 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     }
     let lacs: Vec<(LocId, ItemId)> = crate::lacs_key::forced(&w, &p, &pk.free, &base, &plan)?;
     plan.extend(lacs);
-    let held: Vec<LocId> = plan.iter().map(|x| x.0).collect();
-    let stays: Vec<(LocId, ItemId)> = if p.places.all() { Vec::new() } else { KC { d, w: &w, p: &p, free: &pk.free, fixed: &held, ok: &ok }.stays(&base, &plan) };
-    plan.extend(stays.iter().copied());
+    let hearts_only: bool = pk.free.iter().all(|l| base.get(*l).is_some_and(|i| HEARTS.contains(&w.items.names[i].as_str())));
+    let mut stays_used: Vec<(LocId, ItemId)> = Vec::new();
+    let guided: Option<Placement> = if !pk.free.is_empty() && !hearts_only && !p.places.all() {
+        let held_plan: Vec<LocId> = plan.iter().map(|x| x.0).collect();
+        let c: KC = KC { d, w: &w, p: &p, free: &pk.free, fixed: &held_plan, ok: &ok };
+        let (unlocks, caps): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = c.stays_split(&base, &plan);
+        let skulls: bool = p.skulls != crate::slice::skulls::Mode::Off;
+        let check_fill = |g: &Placement| {
+            crate::search::explore(&w, g, &[]).won()
+                && (gt.is_some() || crate::slice::tier_order::fits(d, &w, g, &pk.free).unwrap_or(false))
+                && (!skulls || crate::slice::skulls::check_tokens(&w, &vanilla, g).is_ok())
+        };
+        let mut gr: Rng = Rng::from_text(&format!("{seed} guided key items"));
+        match c.fill(&base, &plan, &unlocks, &caps, &check_fill, &mut gr, &watch)? {
+            Some(gf) => {
+                stays_used = gf.stays;
+                Some(gf.place)
+            }
+            None => {
+                let mut stays_all: Vec<(LocId, ItemId)> = unlocks;
+                stays_all.extend(caps);
+                plan.extend(stays_all.iter().copied());
+                stays_used = stays_all;
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut rng: Rng = Rng::from_text(seed);
     let shelf = |it: ItemId, l: LocId| ok(it, l) && !(crate::shops::is_loc(&w.locs[l].name) && d.family(&w.items.names[it]).is_some());
     let mut run = |careful: bool, reach: bool| -> Res<Placement> {
@@ -470,13 +496,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             }
         }
     };
-    // Pieces of Heart on the ground are always shuffled. When they and the Heart Containers are
-    // all the pool holds (chests and NPC rewards off), they only trade places with each other,
-    // which changes nothing, and the assumed fill cannot place them since the logic counts
-    // hearts. They keep their own spots.
-    let hearts_only: bool = pk.free.iter().all(|l| base.get(*l).is_some_and(|i| HEARTS.contains(&w.items.names[i].as_str())));
     let got: Placement = if pk.free.is_empty() || hearts_only {
         base.clone()
+    } else if let Some(g) = guided {
+        g
     } else {
         let anywhere: bool = p.songs == Songs::Anywhere;
         match run(false, false) {
@@ -498,8 +521,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let mut stay_note: Option<String> = None;
     let mut need: Option<BS<LocId>> = None;
     if !p.places.all() {
-        let held: Vec<LocId> = plan.iter().map(|x| x.0).collect();
-        let stay: Vec<LocId> = stays.iter().map(|x| x.0).collect();
+        let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
+        let stay: Vec<LocId> = stays_used.iter().map(|x| x.0).collect();
         let c: KC = KC { d, w: &w, p: &p, free: &pk.free, fixed: &held, ok: &ok };
         let tiers: bool = gt.is_none() && crate::slice::tier_order::fits(d, &w, &got, &pk.free)?;
         let skulls: bool = p.skulls != crate::slice::skulls::Mode::Off;
@@ -515,7 +538,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             return Err(E::Msg(crate::progression_places::left_text(&left)));
         }
         let mut kept: Vec<String> = Vec::new();
-        for (l, i) in &stays {
+        for (l, i) in &stays_used {
             if n.contains(l) && !kept.contains(&w.items.names[*i]) {
                 kept.push(w.items.names[*i].clone());
             }

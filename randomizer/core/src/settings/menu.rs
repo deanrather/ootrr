@@ -695,7 +695,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_beehives"),
         ],
     ),
-    port_sub("Key Item Locations", "Key Items turn up only in the ticked places. Junk fills the rest.", &[Entry::Plain("progression_places")]),
+    port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
 ];
 
 pub const RANDOMIZER: &str = "Randomizer";
@@ -982,7 +982,7 @@ mod tests {
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
         assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Key Items turn up only in the ticked places. Junk fills the rest.")]);
+        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
