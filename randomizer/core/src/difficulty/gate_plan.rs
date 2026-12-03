@@ -160,11 +160,12 @@ pub fn foe_why_every(g: &Gate, f: &Foe) -> Option<W> {
 
 pub fn foe_why_at(g: &Gate, f: &Foe, all: bool, every: bool) -> Option<W> {
     let mini: bool = every && f.kind.starts_with(swap::MINIBOSS);
+    let kept: bool = if every { swap::kept_every(&g.map, &f.kind, f.hash) } else { swap::kept_in(&g.map, &f.kind, all) };
     if !waits_on(g, f) {
         Some(W::NotWaited)
     } else if !fit_at(g, f, all, every) {
         Some(W::GateNode)
-    } else if (swap::kept_in(&g.map, &f.kind, all) && !mini) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
+    } else if (kept && !mini) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
     } else {
         swap_refs::name_why(&f.name)
@@ -977,5 +978,38 @@ mod tests {
         }
         println!("waited kill-room foes that only Every enemy fits: {opened}");
         assert!(opened > 0);
+    }
+
+    #[test]
+    fn every_enemy_lifts_the_keep_rows_that_are_only_ship_of_harkinians_list_and_keeps_the_coffins() {
+        for (m, k) in swap::EVERY_LIFTED {
+            assert!(swap::kept_in(m, k, true) && !swap::kept_every(m, k, 1), "{m} {k}");
+        }
+        for h in swap::COFFIN_GIBDOS {
+            assert!(swap::kept_every("ShadowTemple", "Enemy_Gibdo", *h));
+        }
+        assert!(swap::kept_every("IceCavern", "Enemy_Dodongo", 1));
+        assert!(swap::kept_every("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle_Nabooru", 1));
+        let real: Vec<Gate> = gate_data::catalog().unwrap();
+        let mut coffins: usize = 0;
+        let mut freed: usize = 0;
+        for g in real.iter().filter(|g| !g.boss) {
+            for f in &g.foes {
+                let coffin: bool = swap::COFFIN_GIBDOS.contains(&f.hash);
+                coffins += usize::from(coffin);
+                if coffin || f.kind.starts_with("Enemy_DeadHand") {
+                    assert!(foe_why_every(g, f).is_none_or(|w| w == W::NeverFrom || w == W::NotWaited), "{} {:x}", g.id, f.hash);
+                    assert!(!changeable_at(g, f, true, true), "{} {:x}", g.id, f.hash);
+                }
+                if swap::EVERY_LIFTED.iter().any(|(m, k)| g.map.starts_with(m) && f.kind.starts_with(k)) && !coffin {
+                    assert_ne!(foe_why_every(g, f), Some(W::NeverFrom), "{} {:x}", g.id, f.hash);
+                    assert_eq!(foe_why_in(g, f, true) == Some(W::NeverFrom), waits_on(g, f) && fit_in(g, f, true), "{} {:x}: All kinds still keeps it", g.id, f.hash);
+                    freed += 1;
+                }
+            }
+        }
+        println!("kill-room foes freed from a KEEP row in Every enemy: {freed}; coffin Gibdos kept: {coffins}");
+        assert_eq!(coffins, 4);
+        assert!(freed > 0);
     }
 }

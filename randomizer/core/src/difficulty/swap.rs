@@ -224,6 +224,13 @@ pub fn kept_in(map: &str, g: &str, all: bool) -> bool {
     kept(map, g) && !(all && ALL_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
 }
 
+pub const EVERY_LIFTED: &[(&str, &str)] = &[("DodongoCavern", "Enemy_Lizalfos"), ("SacredForestMeadow", "Enemy_Wolfos"), ("ShadowTemple", "Enemy_Gibdo"), ("WaterTemple", "Enemy_ShellBlade"), ("WaterTemple", "Enemy_Spike"), ("LostWood", "Enemy_SkullKid")];
+pub const COFFIN_GIBDOS: &[u64] = &[0x4093cb0e670d2c01, 0x9e3d5b6579caa457, 0x9d5b52febbc87f14, 0xe212915b8d50fcc7];
+
+pub fn kept_every(map: &str, g: &str, h: u64) -> bool {
+    kept_in(map, g, true) && (COFFIN_GIBDOS.contains(&h) || !EVERY_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
+}
+
 pub fn kept_at(map: &str, a: &Node, g: &str) -> bool {
     let wet: bool = map.starts_with(UNDERWATER.0) && UNDERWATER.2.iter().any(|k| g.starts_with(k));
     let blaster: bool = horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)) && horde::BLASTERS.contains(&g);
