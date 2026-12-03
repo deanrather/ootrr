@@ -135,7 +135,7 @@ pub fn made(rf: &mut Romfs, have: Have, m: &Maps, changes: &[Change]) -> Res<Vec
 mod tests {
     use super::*;
     use crate::difficulty::gate_data;
-    use crate::difficulty::gate_plan;
+    use crate::difficulty::gate_plan as gp;
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -320,18 +320,18 @@ mod tests {
         let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
         for r in REWIRES.iter().filter(|r| r.only_all) {
             let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
-            assert!(g.foes.iter().filter(|f| gate_plan::waits_on(g, f)).all(|f| f.node == r.from || f.node == r.to), "{}", g.id);
-            assert!(!gate_plan::safe_in(g, false) && gate_plan::safe_in(g, true), "{}", g.id);
-            assert!(gate_plan::room_in(g, &rules, false).is_err(), "{}: the old modes keep the room shut", g.id);
-            assert!(gate_plan::room_in(g, &rules, true).is_ok(), "{}: All kinds opens it", g.id);
+            assert!(g.foes.iter().filter(|f| gp::waits_on(g, f)).all(|f| f.node == r.from || f.node == r.to), "{}", g.id);
+            assert!(!gp::safe_in(g, false) && gp::safe_in(g, true), "{}", g.id);
+            assert!(gp::room_in(g, &rules, false).is_err(), "{}: the old modes keep the room shut", g.id);
+            assert!(gp::room_in(g, &rules, true).is_ok(), "{}: All kinds opens it", g.id);
             for i in 0..50 {
-                let old: Vec<Change> = gate_plan::plan_in(&gates, &rules, &format!("old{i}"), 100, false);
+                let old: Vec<Change> = gp::plan_in(&gates, &rules, &format!("old{i}"), 100, false);
                 assert!(old.iter().all(|c| c.gate != r.gate), "{}", r.gate);
             }
         }
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for i in 0..200 {
-            for c in gate_plan::plan_in(&gates, &rules, &format!("seed{i}"), 100, true) {
+            for c in gp::plan_in(&gates, &rules, &format!("seed{i}"), 100, true) {
                 if REWIRES.iter().any(|r| r.gate == c.gate && r.only_all) {
                     *seen.entry(c.gate.clone()).or_insert(0) += 1;
                 }

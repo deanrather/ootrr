@@ -354,7 +354,7 @@
         ]
       ],
       "entries": [],
-      "evidence": "Room 1, four Stalfos and the counter; the group holds the counter, the shutters and the chest that appears (joined by placement hash). The logic puts the Stalfos kill (a sword) on that chest and on the one exit from the lobby that needs nothing else, the one to the Boulder Room; which of the two the shutter closes was not read, and listing both only guards more. The room does not lock Link in. Its four guards sit on ActorLogicSimpleEnemy, read only through their Dead outputs (one AND per pair into the counter), so the room has a rewire row that applies in All kinds only (difficulty/gate_rewire.rs)."
+      "evidence": "Room 1, four Stalfos and the counter; the group holds the counter, the shutters and the chest that appears (joined by placement hash). The logic puts the Stalfos kill (a sword) on that chest and on the one exit from the lobby that needs nothing else, the one to the Boulder Room; which of the two the shutter closes was not read, and listing both only guards more. The room has no door that disables saving or warping; two shutters and an air wall exist, so it may shut Link in; the guards need only a sword kill. Its four guards sit on ActorLogicSimpleEnemy, read only through their Dead outputs (one AND per pair into the counter), so the room has a rewire row that applies in All kinds only (difficulty/gate_rewire.rs)."
     }
   ]
 }

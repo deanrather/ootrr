@@ -713,3 +713,5 @@ mod tests {
         crate::slice::pins::verify("enemy_census", &got);
     }
 }
+        assert_eq!((doors, owned), (45, 42));
+        assert_eq!((freed, in_gate, stays), (87, 47, 7));
