@@ -75,6 +75,14 @@ impl Answer {
     }
 }
 
+fn own_origin(r: &Req) -> String {
+    format!("http://{}", r.head("host").unwrap_or(""))
+}
+
+fn probing(r: &Req) -> bool {
+    r.param("probe") == Some("1") && r.head("origin").is_none_or(|o| o == own_origin(r))
+}
+
 fn texts(j: &Json, k: &str) -> Vec<String> {
     j.get(k).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
 }
@@ -99,14 +107,18 @@ impl Api {
         Some(rows.and_then(|r| warp::pick(&r, pid, &warp::manifest_of)))
     }
 
-    fn live_state(&self) -> Res<Json> {
+    fn live_state(&self, probe: bool) -> Res<Json> {
         let mut j: Json = self.live()?.state();
-        if j.get("live").and_then(Json::as_bool) == Some(true) {
+        self.add_warp(&mut j, probe);
+        Ok(j)
+    }
+
+    fn add_warp(&self, j: &mut Json, probe: bool) {
+        if probe && j.get("live").and_then(Json::as_bool) == Some(true) {
             let pid: Option<u32> = j.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
             let why: Option<String> = warp::why_not(self.tools.is_some(), pid, self.warps.busy(), self.found(pid).as_ref());
             j.put("warp", Json::obj().with("ok", why.is_none().into()).with("why", why.unwrap_or_default().into()));
         }
-        Ok(j)
     }
 
     fn warp(&self, j: &Json) -> Hr<Json> {
@@ -242,7 +254,7 @@ impl Api {
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
             p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
-            "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state()?) },
+            "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state(probing(r))?) },
             "/api/warp" => {
                 let id: u64 = p("id")?.parse().map_err(|_| Fail::bad("id is not a number"))?;
                 Answer::json(&self.warps.json(id).ok_or_else(|| Fail::new(404, "no warp has that id (only the last few are kept)"))?)
@@ -265,6 +277,9 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
+        if r.path == "/api/warp" && r.head("origin") != Some(own_origin(r).as_str()) {
+            return Err(Fail::deny("a warp is sent from this program's own page only"));
+        }
         if !r.head("content-type").is_some_and(|t| t.starts_with("application/json")) {
             return Err(Fail::new(415, "a POST must be JSON"));
         }
@@ -400,8 +415,50 @@ mod tests {
     }
 
     fn warp_post(a: &Api, body: &str) -> (u16, String) {
-        let r: Answer = a.answer(&rq("POST", "/api/warp", &[("content-type", "application/json")], body));
+        let r: Answer = a.answer(&rq("POST", "/api/warp", &[("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")], body));
         (r.status, String::from_utf8(r.body).unwrap())
+    }
+
+    #[test]
+    fn a_warp_is_taken_only_from_a_request_that_names_this_program_as_its_origin() {
+        let a: Api = Api::new(false, false);
+        let post = |heads: &[(&str, &str)]| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let r: Answer = a.answer(&rq("POST", "/api/warp", &h, "{}"));
+            (r.status, String::from_utf8(r.body).unwrap())
+        };
+        assert_eq!(post(&[]).0, 403);
+        assert_eq!(post(&[("origin", "https://evil.example")]).0, 403);
+        assert_eq!(post(&[("origin", "http://127.0.0.1:1")]).0, 403);
+        let (st, t): (u16, String) = post(&[("origin", "http://127.0.0.1:47822")]);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+    }
+
+    #[test]
+    fn the_games_are_listed_only_when_the_page_asks_from_its_own_origin() {
+        let probe = |q: &str, o: Option<&str>| {
+            let mut r: Req = rq("GET", "/api/live", &o.map(|o| vec![("origin", o)]).unwrap_or_default(), "");
+            r.query = if q.is_empty() { Vec::new() } else { vec![("probe".to_string(), q.to_string())] };
+            probing(&r)
+        };
+        assert!(probe("1", None) && probe("1", Some("http://127.0.0.1:47822")));
+        assert!(!probe("", None) && !probe("0", None) && !probe("1", Some("https://evil.example")));
+        let d: PB = tools_dir("probe");
+        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let state = || Json::obj().with("live", true.into()).with("pid", Json::Int(5));
+        let mut j: Json = state();
+        a.add_warp(&mut j, false);
+        assert!(j.get("warp").is_none());
+        assert_eq!(a.finder.asked(), 0);
+        a.add_warp(&mut j, true);
+        assert!(j.get("warp").is_some());
+        assert_eq!(a.finder.asked(), 1);
+        let mut off: Json = Json::obj().with("live", false.into());
+        a.add_warp(&mut off, true);
+        assert!(off.get("warp").is_none());
+        assert_eq!(a.finder.asked(), 1);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn tools_dir(n: &str) -> PB {

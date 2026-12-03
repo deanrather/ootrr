@@ -61,7 +61,7 @@ async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const j = await liveGet("/api/live");
+    const j = await liveGet($("warpbox") && $("card").style.display !== "none" && !HOSTED ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if (j.live) {
       const before = S.foundChecks ? S.foundChecks.size : -1;
@@ -100,7 +100,7 @@ function warpWhy() {
   if (HOSTED) return "warping works from the program's own page, not the hosted one";
   if (L.off) return "this program was started with --no-live, so it doesn't look for a running game";
   if (!n) return "no running game is connected";
-  if (!n.warp) return "this program can't warp";
+  if (!n.warp) return "checking whether this game can be warped...";
   if (W.running) return "a warp is running";
   if (!n.warp.ok) return n.warp.why;
   if (!S.map || family(S.map.name) !== family(n.map)) return `the game is in ${n.map}, and this is ${S.map ? S.map.name : "no map"}: a warp works only inside the game's own map`;

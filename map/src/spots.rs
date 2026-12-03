@@ -534,7 +534,7 @@ pub fn floor_under(lib: &mut Library, names: &crate::names::Names, map: &str, p:
     let play: Play = Play::of(land.nav.as_ref(), &all);
     match seek::lands(&within(&land, &all, &play), &Opts::default().link(), p, true, FLOOR_DROP) {
         Ok(g) => Ok(g.place.at),
-        Err((e, _)) if e == NO_GROUND || e.contains("collision") => Err(NO_FLOOR.to_string()),
+        Err((e, _)) if e == NO_GROUND => Err(NO_FLOOR.to_string()),
         Err((e, _)) => Err(format!("Link can't stand there: {e}")),
     }
 }

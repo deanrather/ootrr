@@ -2,9 +2,10 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path as P, PathBuf as PB};
 use std::process::{Command as Cmd, Stdio};
+use std::sync::atomic::{AtomicUsize as Count, Ordering as Seq};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration as Dur, Instant as Inst};
 
 use ootrr_core::json::{self, Json};
 
@@ -15,9 +16,9 @@ pub const NEEDS_TOOLS: &str = "warp needs the playtest tools folder";
 const GOTO: [&str; 2] = ["panel", "goto.py"];
 const ATTACH: [&str; 2] = ["tools", "attach.py"];
 const PYTHON: &str = "python";
-const LIMIT: Duration = Duration::from_secs(240);
-const LOOK_LIMIT: Duration = Duration::from_secs(30);
-const STALE: Duration = Duration::from_secs(15);
+const LIMIT: Dur = Dur::from_secs(240);
+const LOOK_LIMIT: Dur = Dur::from_secs(30);
+const STALE: Dur = Dur::from_secs(15);
 const KEPT: usize = 8;
 const LINE: usize = 300;
 
@@ -134,14 +135,18 @@ pub fn manifest_of(run: &str) -> Option<Json> {
     json::parse(&fs::read_to_string(P::new(run).join("manifest.json")).ok()?).ok()
 }
 
+const HANDS_ON: &str = "the user's hands-on game";
+const OWN: [&str; 3] = ["USER-GAME marker", "not under the playtest folder", "no folder: the user's game"];
+const UNSURE: &str = "cannot tell";
+
+pub fn users(why: &str) -> bool {
+    !why.contains(UNSURE) && (why.starts_with(HANDS_ON) || OWN.iter().any(|s| why.contains(s)))
+}
+
 pub fn pick(rows: &[Row], pid: u32, manifest: &dyn Fn(&str) -> Option<Json>) -> Result<Row, String> {
     let r: &Row = rows.iter().find(|r| r.pid == pid).ok_or("no control pipe was found for this game: it was started without HOS_CONTROL")?;
-    if r.user.is_empty() {
-        let who: String = if r.owner.is_empty() { String::new() } else { format!(" ({})", r.owner) };
-        return Err(format!("this is a test game{who}: it isn't warped from here"));
-    }
-    if r.user.starts_with("cannot tell") {
-        return Err("can't tell whose game this is, so it isn't warped from here".to_string());
+    if !users(&r.user) {
+        return Err("this game isn't known to be the user's own, so it isn't warped from here".to_string());
     }
     if r.run.is_empty() {
         return Err("the playtest tools hold no run folder for this game, so goto can't reach it".to_string());
@@ -245,15 +250,15 @@ fn pump<R: Read + Send + 'static>(r: R, each: Arc<dyn Fn(&str) + Send + Sync>) -
     })
 }
 
-fn run(argv: &[String], limit: Duration, each: Arc<dyn Fn(&str) + Send + Sync>) -> Result<Option<i32>, String> {
+fn run(argv: &[String], limit: Dur, each: Arc<dyn Fn(&str) + Send + Sync>) -> Result<Option<i32>, String> {
     let (first, rest): (&String, &[String]) = argv.split_first().ok_or("no command")?;
     let mut c: std::process::Child = Cmd::new(first).args(rest).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("couldn't start {first}: {e}"))?;
     let readers: Vec<thread::JoinHandle<()>> = c.stdout.take().map(|o| pump(o, Arc::clone(&each))).into_iter().chain(c.stderr.take().map(|o| pump(o, Arc::clone(&each)))).collect();
-    let end: Instant = Instant::now() + limit;
+    let end: Inst = Inst::now() + limit;
     let code: Option<i32> = loop {
         match c.try_wait() {
             Ok(Some(s)) => break s.code(),
-            Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
+            Ok(None) if Inst::now() < end => thread::sleep(Dur::from_millis(200)),
             _ => {
                 let _ = c.kill();
                 let _ = c.wait();
@@ -269,7 +274,7 @@ fn run(argv: &[String], limit: Duration, each: Arc<dyn Fn(&str) + Send + Sync>) 
 
 struct Cache {
     pid: Option<u32>,
-    at: Option<Instant>,
+    at: Option<Inst>,
     out: Option<Result<Vec<Row>, String>>,
     looking: bool,
 }
@@ -277,16 +282,22 @@ struct Cache {
 #[derive(Clone)]
 pub struct Finder {
     cache: Arc<Mutex<Cache>>,
+    asked: Arc<Count>,
 }
 
 impl Default for Finder {
     fn default() -> Finder {
-        Finder { cache: Arc::new(Mutex::new(Cache { pid: None, at: None, out: None, looking: false })) }
+        Finder { cache: Arc::new(Mutex::new(Cache { pid: None, at: None, out: None, looking: false })), asked: Arc::new(Count::new(0)) }
     }
 }
 
 impl Finder {
+    pub fn asked(&self) -> usize {
+        self.asked.load(Seq::SeqCst)
+    }
+
     pub fn rows_for(&self, tools: &P, pid: u32) -> Option<Result<Vec<Row>, String>> {
+        self.asked.fetch_add(1, Seq::SeqCst);
         let mut c: MutexGuard<Cache> = lock(&self.cache);
         if c.pid != Some(pid) {
             c.pid = Some(pid);
@@ -307,7 +318,7 @@ impl Finder {
                 };
                 let mut c: MutexGuard<Cache> = lock(&cache);
                 c.out = Some(out);
-                c.at = Some(Instant::now());
+                c.at = Some(Inst::now());
                 c.looking = false;
             });
         }
@@ -319,7 +330,7 @@ impl Finder {
 mod tests {
     use super::*;
 
-    const LIST: &str = r#"[{"pid":10,"pipe":"\\\\.\\pipe\\longshot-control-aa","run":"R1","owner":"","user":"the user's game"},{"pid":11,"pipe":"\\\\.\\pipe\\longshot-control-bb","run":"R2","owner":"boss-souls","user":""},{"pid":12,"pipe":"p","run":"","owner":"","user":"cannot tell (X): treated as the user's"},{"pid":13,"pipe":"q","run":"","owner":"","user":"x"},{"nopid":1}]"#;
+    const LIST: &str = r#"[{"pid":10,"pipe":"\\\\.\\pipe\\longshot-control-aa","run":"R1","owner":"","user":"the user's hands-on game (h)"},{"pid":11,"pipe":"\\\\.\\pipe\\longshot-control-bb","run":"R2","owner":"boss-souls","user":""},{"pid":12,"pipe":"p","run":"","owner":"","user":"cannot tell (X): treated as the user's"},{"pid":13,"pipe":"q","run":"","owner":"","user":"no folder: the user's game"},{"nopid":1}]"#;
 
     fn manifest(pid: i64, sock: &str) -> Option<Json> {
         Some(Json::obj().with("pid", Json::Int(pid)).with("socket", sock.into()))
@@ -403,12 +414,31 @@ mod tests {
         assert_eq!(got.run, "R1");
         let no = |pid: u32| pick(&r, pid, &|_| ok("x")).unwrap_err();
         assert!(no(99).contains("no control pipe"));
-        assert!(no(11).contains("test game (boss-souls)"));
-        assert!(no(12).contains("can't tell whose game"));
+        assert!(no(11).contains("isn't known to be the user's own"));
+        assert!(no(12).contains("isn't known to be the user's own"));
         assert!(no(13).contains("no run folder"));
         assert!(pick(&r, 10, &|_| None).unwrap_err().contains("no readable manifest"));
         assert!(pick(&r, 10, &|_| ok("longshot-control-zz")).unwrap_err().contains("doesn't name"));
         assert!(pick(&r, 10, &|_| manifest(77, "longshot-control-aa")).unwrap_err().contains("doesn't name"));
+    }
+
+    #[test]
+    fn only_the_exact_words_governor_gives_the_user_s_game_count_and_everything_else_is_refused() {
+        for (t, yes) in [
+            ("the user's hands-on game (handson-1)", true),
+            ("USER-GAME marker in folder-x: the user's game", true),
+            ("not under the playtest folder: the user's own game", true),
+            ("no folder: the user's game", true),
+            ("", false),
+            ("cannot tell (OSError): treated as the user's", false),
+            ("relative folder 'x': cannot tell whose it is, treated as the user's", false),
+            ("the user's hands-on game (a): cannot tell", false),
+            ("a test game", false),
+            ("treated as the user's", false),
+            ("my the user's hands-on game", false),
+        ] {
+            assert_eq!(users(t), yes, "{t}");
+        }
     }
 
     #[test]
@@ -439,6 +469,6 @@ mod tests {
     #[test]
     fn a_command_that_can_not_start_has_no_exit_code() {
         let none: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(|_: &str| {});
-        assert!(run(&["ootrr-map-no-such-program".to_string()], Duration::from_secs(1), none).is_err());
+        assert!(run(&["ootrr-map-no-such-program".to_string()], Dur::from_secs(1), none).is_err());
     }
 }
