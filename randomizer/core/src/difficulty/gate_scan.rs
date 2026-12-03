@@ -742,4 +742,73 @@ mod tests {
         println!("{}", lines.join("; "));
         assert!(lines.iter().any(|l| l.starts_with("Enemy_Beamos")));
     }
+
+    #[test]
+    fn the_bake_says_why_an_open_kill_room_foe_has_no_every_kind() {
+        use crate::difficulty::enemy_data as ed;
+        use crate::difficulty::gate_plan as gp;
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
+        let mut want: Map<u64, &str> = Map::new();
+        for g in &gates {
+            if gp::room_in(g, &rules, true).is_err() {
+                continue;
+            }
+            for f in g.foes.iter().filter(|f| gp::changeable_in(g, f, true) && f.wide.is_empty()) {
+                want.insert(f.hash, g.map.as_str());
+            }
+        }
+        let m: Maps = maps(&mut rf).unwrap();
+        let w: Wd = Wd::plan().unwrap();
+        let kinds: Vec<Kind> = swd::kill_kinds().unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let mut foes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut pairs: BTreeMap<String, usize> = BTreeMap::new();
+        let maps_of: std::collections::BTreeSet<&str> = want.values().copied().collect();
+        for map in maps_of {
+            let floor: Option<Ground> = if swap_why::map_as(map, true).is_none() { ground::load(&mut rf, map).unwrap() } else { None };
+            let p: Place = place(&m, map, floor.as_ref());
+            for a in m.acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]) {
+                let Some(h) = hash_of(a).filter(|h| want.contains_key(h)) else {
+                    continue;
+                };
+                let why: String = if p.guard.timed(a) {
+                    "timed room".to_string()
+                } else if w.spot(map, h).is_none() {
+                    "no spot in the fit table".to_string()
+                } else {
+                    let at: Vec<&ed::Placement> = d.placements.iter().filter(|x| x.hash == Some(h)).collect();
+                    let k: Kind = sps::source(gyaml(a));
+                    let q: [f32; 3] = pos(a).unwrap_or_default();
+                    let mut by: BTreeMap<String, usize> = BTreeMap::new();
+                    for t in kinds.iter().filter(|t| t.gyaml != k.gyaml) {
+                        let r: String = if at.is_empty() {
+                            "no enemy-data placement".to_string()
+                        } else if !d.kind(t.gyaml).is_some_and(|dk| at.iter().all(|x| ed::fits(dk, x))) {
+                            "enemy data fits".to_string()
+                        } else if !w.fits_foe(map, h, t.gyaml) {
+                            "plando spot checks".to_string()
+                        } else {
+                            match swap_any::wide_why(map, q, &k, t, &p.guard, &p.site, &[]) {
+                                Err(e) => format!("spot rule {}", e.key()),
+                                Ok(_) => "allowed".to_string(),
+                            }
+                        };
+                        *pairs.entry(r.clone()).or_insert(0) += 1;
+                        *by.entry(r).or_insert(0) += 1;
+                    }
+                    by.into_iter().max_by_key(|x| x.1).map(|x| x.0).unwrap_or_default()
+                };
+                *foes.entry(why).or_insert(0) += 1;
+            }
+        }
+        println!("BAKE {} open changeable kill-room foes have no every_kind", want.len());
+        println!("BAKE per foe, the check that refuses most of its kinds: {foes:?}");
+        println!("BAKE (foe, kind) pairs by first refusing check: {pairs:?}");
+        assert!(!want.is_empty());
+    }
 }
