@@ -15,6 +15,7 @@ pub const WHY_NEVER: &str = "kill_room_kind_never";
 pub const WHY_NO_KILL: &str = "kill_room_no_can_kill";
 pub const WHY_NO_ADULT: &str = "kill_room_no_adult_way";
 pub const WHY_SWORD: &str = "kill_room_not_sword_only";
+pub const WHY_NARROWER: &str = "kill_room_untraced_narrower_kill";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -228,11 +229,15 @@ pub fn term_of(kinds: &[&str]) -> Option<String> {
     if hs.is_empty() { None } else { Some(hs.join(" and ")) }
 }
 
-pub fn wide_why(room: &Room, g: &str) -> Option<&'static str> {
+pub fn upstream_of(g: &str) -> Option<String> {
+    gate_kills::of(g).map(gate_kills::upstream).or_else(|| ed::data().ok()?.kind(g)?.can_kill.clone())
+}
+
+pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     let gate: &Gate = room.gate;
-    if room.rule.is_none() {
+    let Some(rule) = room.rule else {
         return Some(WHY_NO_RULE);
-    }
+    };
     if gate_kills::wide_never(g) || gate_kills::banned(&gate.id, g) {
         return Some(WHY_NEVER);
     }
@@ -245,12 +250,15 @@ pub fn wide_why(room: &Room, g: &str) -> Option<&'static str> {
     if swap::child(&gate.map) && !gate_kills::blade_helper(&h) {
         return Some(WHY_SWORD);
     }
+    if gate_derive::blank(rule) && !upstream_of(from).is_some_and(|o| gate_kills::wider(&o, &h)) {
+        return Some(WHY_NARROWER);
+    }
     None
 }
 
 pub fn wide_options<'a>(room: &Room, f: &'a Foe, grown: bool) -> Vec<&'a str> {
     let small: bool = !horde::big(&f.kind);
-    f.wide.iter().map(|s| s.as_str()).filter(|g| wide_why(room, g).is_none() && !(grown && small && horde::big(g))).collect()
+    f.wide.iter().map(|s| s.as_str()).filter(|g| wide_why(room, &f.kind, g).is_none() && !(grown && small && horde::big(g))).collect()
 }
 
 fn cap_of(g: &str) -> Option<u32> {
@@ -1011,5 +1019,33 @@ mod tests {
         println!("kill-room foes freed from a KEEP row in Every enemy: {freed}; coffin Gibdos kept: {coffins}");
         assert_eq!(coffins, 4);
         assert!(freed > 0);
+    }
+
+    #[test]
+    fn in_every_an_untraced_kill_room_never_takes_a_wide_kind_with_fewer_kills_than_the_old_kind_deku_room_a_in_200_seeds() {
+        let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
+        let deku: &str = "InsideTheDekuTree/InsideTheDekuTree_Level_Room_A_Prefab_66a2";
+        let skull: u64 = 0x0293_d137_329d_8d91;
+        let blank = |id: &str| -> bool { rules.iter().any(|r| r.id == id && gate_derive::blank(r)) };
+        assert!(blank(deku));
+        let (mut n, mut at, mut kinds): (usize, usize, Vec<String>) = (0, 0, Vec::new());
+        for i in 0..200 {
+            for c in plan_every(&format!("deku{i}"), swap::Mode::All, Mix::Random, true).unwrap() {
+                if !blank(&c.gate) || !(c.hash == skull || crate::difficulty::gate_swap::wide(&c.to)) {
+                    continue;
+                }
+                let (a, b): (Option<String>, Option<String>) = (upstream_of(&c.from), upstream_of(&c.to));
+                assert!(a.as_deref().zip(b.as_deref()).is_some_and(|(x, y)| gate_kills::wider(x, y)), "{c:?}: {b:?} lacks a way {a:?} has");
+                n += 1;
+                if c.hash == skull {
+                    at += 1;
+                    if !kinds.contains(&c.to) {
+                        kinds.push(c.to.clone());
+                    }
+                }
+            }
+        }
+        println!("{n} wide changes in untraced kill rooms over 200 seeds; the Deku Room A Skulltula changed {at} times, to {kinds:?}");
+        assert!(n > 0);
     }
 }
