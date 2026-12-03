@@ -31,6 +31,8 @@ pub const MORE: &[Kind] = &[
     k("Enemy_Moblin", Class::Flat, 0.0),
     k("Enemy_Moblin_Club", Class::Flat, 0.0),
     k("Enemy_Lizalfos", Class::Flat, 0.0),
+    k("Enemy_IronKnuckle_White", Class::Flat, 0.0),
+    k("Enemy_IronKnuckle_Black", Class::Flat, 0.0),
     k("Enemy_Floormaster_Truth", Class::Flat, 0.0),
     k("Enemy_TrickyDoor", Class::Flat, 0.0),
     k("Enemy_TrickyDoor_SpiritTemple", Class::Flat, 0.0),

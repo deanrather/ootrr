@@ -134,11 +134,23 @@
     },
     {
       "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066",
-      "swap": false,
-      "locations": [],
-      "exits": [],
-      "entries": [],
-      "evidence": "Room 24, the black and white Iron Knuckles on thrones (chair flags in the room module); kept."
+      "swap": true,
+      "locations": [
+        "Ganons Tower Boss Key Chest"
+      ],
+      "exits": [
+        [
+          "Ganons Castle Tower",
+          "Ganons Castle Tower Below Boss"
+        ]
+      ],
+      "entries": [
+        [
+          "Ganons Castle Main",
+          "Ganons Castle Tower"
+        ]
+      ],
+      "evidence": "Room 24, the black and white Iron Knuckles on thrones, the last fight of the tower climb; the counter opens the shutter and the Boss Key chest. Opened 3 Dec in All kinds only (difficulty/gate_rewire.rs, same node class as room 22): the room module reads each guard's Dead and Logic_Alive only (Logic_Alive sets the two chair-broken flags, which are set when the guard dies whatever its kind), never IsBattle. The tower's logic region holds the chest and the way up, and the way in is its only entrance from the castle, so the new kinds' kill ways are asked on all three. No kind fits yet: each knuckle stands 0.4 units from an Obj_InsideGanonCastle_IronKnuckle_Chair_A_01 (a static prop with collision, 0.6 above the spot, removed only when the room module sets the chair-broken flag as the guard dies), so the fit table refuses all six candidate kinds as too wide and too tall."
     },
     {
       "id": "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03",

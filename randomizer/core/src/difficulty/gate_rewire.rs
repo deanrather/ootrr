@@ -64,6 +64,16 @@ pub const REWIRES: &[Rewire] = &[
         like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
         only_all: true,
     },
+    Rewire {
+        gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066",
+        module: "Logic/InsideGanonCastle_Level_Room_24_Prefab_6066.logic.module.ainb",
+        from: "ActorLogicSimpleEnemy",
+        to: "ActorLogicSimpleActor",
+        ins: &["RequestPartyMemberClient"],
+        outs: &["IsBattle", "IsNotBattle"],
+        like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
+        only_all: true,
+    },
 ];
 
 pub fn of(gate: &str) -> Option<&'static Rewire> {
@@ -192,7 +202,8 @@ mod tests {
             assert_eq!(r.module, format!("{}/{}.logic.module.ainb", gate_scan::LOGIC_DIR, r.gate.rsplit('/').next().unwrap()));
             assert!(covers(r.gate, r.from, true) && !covers(r.gate, r.to, true) && covers(r.gate, r.from, false) == !r.only_all);
         }
-        assert!(!covers("InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", "ActorLogicSimpleEnemy", true));
+        let r24: &str = "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066";
+        assert!(covers(r24, "ActorLogicSimpleEnemy", true) && !covers(r24, "ActorLogicSimpleEnemy", false));
     }
 
     #[test]
@@ -276,6 +287,7 @@ mod tests {
     }
 
     const COLOSSUS: &str = "DesertColossus_";
+    const THRONES: &str = "InsideGanonCastle_Level_Room_24_Prefab_6066";
 
     #[test]
     fn two_ages_changing_one_shared_module_make_one_file_with_every_changed_guard_once() {
@@ -327,7 +339,7 @@ mod tests {
         }
         assert!(!REWIRES[0].only_all, "the precedent is kept as it was");
         assert!(REWIRES[1..].iter().all(|r| r.only_all));
-        assert_eq!(REWIRES.len(), 4);
+        assert_eq!(REWIRES.len(), 5);
     }
 
     #[test]
@@ -354,14 +366,23 @@ mod tests {
                 let out: Vec<u8> = bytes(&raw, r, &pick).unwrap();
                 let now: Ainb = Ainb::parse(&out).unwrap();
                 assert_eq!(now.els.len(), was.els.len());
-                assert_eq!(now.multi, was.multi);
+                let picked: Vec<usize> = (0..was.els.len()).filter(|&i| was.prop_str(i, NAME_PROP).is_some_and(|n| pick.iter().any(|p| p == n))).collect();
+                assert_eq!(now.multi.len(), was.multi.len());
+                for (x, y) in now.multi.chunks(8).zip(was.multi.chunks(8)) {
+                    let n: i16 = i16::from_le_bytes([x[0], x[1]]);
+                    assert!(x[..2] == y[..2] && x[4..] == y[4..] && (x[2..4] == y[2..4] || (n >= 0 && picked.contains(&(n as usize)))), "{}: a multi entry changed beyond the rewired guard's output numbers", r.gate);
+                }
                 assert!(crate::ainb::audit(&now).is_empty());
                 assert_eq!(now.write().unwrap(), out);
+                let mask = |links: Vec<Option<(i16, i16, u32)>>| -> Vec<Option<(i16, i16, u32)>> { links.into_iter().map(|l| l.map(|(s, p, f)| if s >= 0 && picked.contains(&(s as usize)) { (s, 0, f) } else { (s, p, f) })).collect() };
                 for i in 0..was.els.len() {
                     let n: Option<&str> = was.prop_str(i, NAME_PROP);
                     if n.is_some_and(|n| pick.iter().any(|p| p == n)) {
                         assert_eq!(now.el_name(i), r.to);
-                        assert_eq!(now.out_names(i, BOOL), want);
+                        let names: Vec<String> = now.out_names(i, BOOL).into_iter().map(|x| x.0).collect();
+                        assert_eq!(names, want.iter().map(|x| x.0.clone()).collect::<Vec<String>>());
+                        let old: Vec<(String, bool)> = was.out_names(i, BOOL);
+                        assert!(now.out_names(i, BOOL).iter().all(|x| old.iter().find(|o| o.0 == x.0).is_some_and(|o| o.1 == x.1)), "{} {n:?}: a kept output lost or gained its read bit", r.gate);
                         assert_eq!(now.in_names(i, BOOL), like.in_names(model, BOOL));
                         assert!(now.dropped_links(i).is_empty(), "{} {n:?}: {:?}", r.gate, now.dropped_links(i));
                         let a: Vec<(usize, usize, String)> = was.readers(i).into_iter().map(|x| (x.node, x.k, x.out)).collect();
@@ -369,7 +390,9 @@ mod tests {
                         assert_eq!(a, b, "{} {n:?}: the readers of the guard changed", r.gate);
                         assert!(!b.is_empty(), "{} {n:?}: nothing reads the guard", r.gate);
                     } else {
-                        assert_eq!(shape(&now, i), shape(&was, i), "{} element {i}", r.gate);
+                        let (c, ins, outs, links): (String, Vec<String>, Vec<(String, bool)>, Vec<Option<(i16, i16, u32)>>) = shape(&now, i);
+                        let (wc, wins, wouts, wlinks): (String, Vec<String>, Vec<(String, bool)>, Vec<Option<(i16, i16, u32)>>) = shape(&was, i);
+                        assert_eq!((c, ins, outs, mask(links)), (wc, wins, wouts, mask(wlinks)), "{} element {i}", r.gate);
                         assert_eq!(now.els[i][..0x14], was.els[i][..0x14]);
                     }
                     for k in 0..6 {
@@ -411,7 +434,7 @@ mod tests {
         println!("200 All seeds at share 100: {seen:?}");
         for r in REWIRES.iter().filter(|r| r.only_all) {
             let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
-            if r.gate.starts_with(COLOSSUS) {
+            if r.gate.starts_with(COLOSSUS) || r.gate.ends_with(THRONES) {
                 assert!(g.foes.iter().all(|f| f.all.is_empty()) && !seen.contains_key(r.gate), "{}: a kind now fits its crawl space, the room changes", r.gate);
             } else {
                 assert!(seen.get(r.gate).is_some_and(|n| *n > 0), "{} never changes in All kinds", r.gate);

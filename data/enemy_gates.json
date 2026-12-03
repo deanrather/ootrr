@@ -3619,14 +3619,22 @@
           "kind": "Enemy_IronKnuckle_White",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "b4a8518a39b22be6",
           "kind": "Enemy_IronKnuckle_Black",
           "counted": true,
           "node": "ActorLogicSimpleEnemy",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
+          ]
         }
       ]
     },

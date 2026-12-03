@@ -8,7 +8,7 @@ pub const WIDE: &str = "Bombs";
 pub const NUT_BOMB: &str = "(Nuts and Bombs)";
 pub const CHILD: &str = "is_child";
 pub const MINIS: &[&str] = &["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Silver"];
-pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss", "Enemy_Lizalfos", "Enemy_IronKnuckle_White", "Enemy_IronKnuckle_Black", "Enemy_DeadHand"];
+pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss", "Enemy_Lizalfos", "Enemy_DeadHand"];
 pub const SAFE_NODE: &str = "ActorLogicSimpleActor";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
