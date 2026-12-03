@@ -5,7 +5,8 @@
 Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (each only if it
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
-a gate watches placements that exist. Prints one line per error and a count. Exit 0 when the
+a gate watches placements that exist, a kind in the bag (may be drawn by the randomizer) has the
+anchors and needs the fit rule reads, and a kind out of the bag says why. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
 """
@@ -163,6 +164,15 @@ def main():
         for k, v in kinds.items():
             if isinstance(v, dict) and v.get("base") and v["base"] not in kinds:
                 errors.append("enemy_kinds.json %s: base %s is not a kind" % (k, v["base"]))
+            bag = v.get("bag") if isinstance(v, dict) else None
+            if isinstance(bag, dict) and bag.get("in") is True:
+                needs = v.get("needs") or {}
+                if not v.get("anchors") or needs.get("clear_radius") is None or needs.get("headroom") is None:
+                    errors.append("enemy_kinds.json %s: in the bag but has no anchors or needs, so it fits nowhere" % k)
+            if isinstance(bag, dict) and bag.get("in") is False and not str(bag.get("why") or "").strip():
+                errors.append("enemy_kinds.json %s: out of the bag with no why" % k)
+        drawn = [k for k, v in kinds.items() if isinstance(v, dict) and isinstance(v.get("bag"), dict) and v["bag"].get("in") is True]
+        print("bag: %d of %d kinds may be drawn" % (len(drawn), len(kinds)))
     ids = set()
     if places is not None:
         for p in places:

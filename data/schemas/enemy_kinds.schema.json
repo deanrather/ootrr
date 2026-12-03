@@ -10,7 +10,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops"],
+      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "bag"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "source": { "enum": ["vanilla", "custom"] },
@@ -41,7 +41,15 @@
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
         "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
-        "drops": { "type": ["string", "null"] }
+        "drops": { "type": ["string", "null"] },
+        "bag": {
+          "description": "May the randomizer draw this kind as a swapped-in enemy. Out needs a short why; in needs none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["in"],
+          "properties": { "in": { "type": "boolean" }, "why": { "type": "string", "minLength": 1 } },
+          "allOf": [{ "if": { "properties": { "in": { "const": false } } }, "then": { "required": ["why"] } }]
+        }
       },
       "allOf": [
         { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },
