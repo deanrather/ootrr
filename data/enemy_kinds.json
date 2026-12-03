@@ -7770,7 +7770,8 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": true
+   "in": false,
+   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
   }
  },
  "Enemy_Tentacle_Green": {
@@ -7799,7 +7800,8 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": true
+   "in": false,
+   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
   }
  },
  "Enemy_Tentacle_Red": {
@@ -7828,7 +7830,8 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": true
+   "in": false,
+   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
   }
  },
  "Enemy_TorchSlug": {

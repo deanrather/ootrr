@@ -13,7 +13,7 @@ use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::swap_why::Why as W;
-use crate::difficulty::swap_wide::Wide;
+use crate::difficulty::swap_wide::Wide as Wd;
 use crate::placement::hash_of;
 use crate::rng::Rng;
 
@@ -406,15 +406,34 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
     Rng::from_text(&format!("{seed}|{SALT}|{map}|{h:x}"))
 }
 
-pub fn wide_of(map: &str, a: &Node, h: u64, g: &Guard, bag: Option<&Wide>) -> Vec<(&'static Kind, Fit)> {
-    match bag {
-        Some(w) if !g.blade(a) => w.cands(map, h).into_iter().map(|k| (k, Fit { y: None, big: false })).collect(),
-        _ => Vec::new(),
+pub fn wide_why(map: &str, p: [f32; 3], k: &Kind, t: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<Fit, W> {
+    let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
+    if s.calm(p) {
+        Err(W::Arrival)
+    } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
+        Err(W::Percher)
+    } else if !swap::fits_in(map, t, g, g.dungeon) {
+        Err(W::MapRule)
+    } else if grow && s.crowded(p, placed) {
+        Err(W::FitNeighbour)
+    } else {
+        Ok(Fit { y: None, big: grow })
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool, deal: &mut Deal, bag: Option<&Wide>) -> Vec<(u64, String, String)> {
+pub fn wide_of(map: &str, a: &Node, h: u64, k: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]], bag: Option<&Wd>) -> Vec<(&'static Kind, Fit)> {
+    let (Some(w), Some(p)) = (bag, pos(a)) else {
+        return Vec::new();
+    };
+    if g.blade(a) {
+        return Vec::new();
+    }
+    w.cands(map, h).into_iter().filter_map(|t| wide_why(map, p, k, t, g, s, placed).ok().map(|f| (t, f))).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool, deal: &mut Deal, bag: Option<&Wd>) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -434,7 +453,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let on_wall: bool = n == sk::WALL;
         let key: i64 = swap::spot(a, g.dungeon);
         let mut opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
-        opts.extend(wide_of(map, a, h, g, bag));
+        opts.extend(wide_of(map, a, h, k, g, s, placed, bag));
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }

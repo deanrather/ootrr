@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as BS, HashMap as Map};
 use std::sync::OnceLock as Once;
 
-use crate::byml::Node;
+use crate::byml::Node as Nd;
 use crate::difficulty::enemy_data::{self as ed, Data, Placement};
 use crate::difficulty::gate_data::{self, Gate, Rule};
 use crate::difficulty::horde::{self, Class, Kind};
 use crate::difficulty::swap_fit::{self as sf, Table};
 use crate::difficulty::swap_plando::{self as sp, Entry};
 use crate::difficulty::swap_plando_stage as ps;
+use crate::difficulty::swap_why::Why as W;
 use crate::error::{Error as E, Res};
-use crate::romfs::Romfs;
+use crate::romfs::Romfs as Rf;
 
 pub const EVERY: &str = "every";
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
+pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
 pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each changeable enemy that no door, counter or link waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and placements with links keep the All kinds choices, so the item logic is the same as All kinds. Kinds the Kokiri Sword alone may not beat are never added where the child must beat them. Experimental, untested in the game.";
 
 pub fn generic(g: &str) -> bool {
@@ -33,9 +35,10 @@ pub fn kinds() -> Res<&'static [Kind]> {
 
 pub struct Wide {
     pub kinds: Vec<&'static Kind>,
-    pub shapes: Tree<&'static str, Vec<(String, Node)>>,
-    at: Map<(String, u64), Vec<&'static Placement>>,
+    pub shapes: Tree<&'static str, Vec<(String, Nd)>>,
+    at: Map<u64, Vec<&'static Placement>>,
     watched: BS<&'static str>,
+    names: Map<u64, String>,
     table: Table,
     gates: Vec<Gate>,
     rules: Vec<Rule>,
@@ -45,17 +48,19 @@ pub struct Wide {
 impl Wide {
     pub fn plan() -> Res<Wide> {
         let d: &'static Data = ed::data()?;
-        let mut at: Map<(String, u64), Vec<&'static Placement>> = Map::new();
-        for p in &d.placements {
+        let mut at: Map<u64, Vec<&'static Placement>> = Map::new();
+        for p in d.placements.iter().filter(|p| p.scope != ed::Scope::DreamWorld) {
             if let Some(h) = p.hash {
-                at.entry((p.map.clone(), h)).or_default().push(p);
+                at.entry(h).or_default().push(p);
             }
         }
         let watched: BS<&'static str> = d.gates.values().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
-        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, table: sf::table()?, gates: gate_data::catalog()?, rules: gate_data::rules()?, data: d })
+        let table: Table = sf::table()?;
+        let names: Map<u64, String> = table.spots.keys().map(|(m, h)| (*h, m.clone())).collect();
+        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, names, table, gates: gate_data::catalog()?, rules: gate_data::rules()?, data: d })
     }
 
-    pub fn built(rf: &Romfs, every: &[Node], seen: &Map<u64, u32>) -> Res<Wide> {
+    pub fn built(rf: &Rf, every: &[Nd], seen: &Map<u64, u32>) -> Res<Wide> {
         let mut w: Wide = Wide::plan()?;
         let mut keep: Vec<&'static Kind> = Vec::new();
         for k in kinds()? {
@@ -75,16 +80,20 @@ impl Wide {
         Ok(w)
     }
 
-    pub fn open(&self, map: &str, h: u64) -> Option<&[&'static Placement]> {
-        let v: &Vec<&'static Placement> = self.at.get(&(map.to_string(), h))?;
+    pub fn open(&self, h: u64) -> Option<&[&'static Placement]> {
+        let v: &Vec<&'static Placement> = self.at.get(&h)?;
         v.iter().all(|p| p.attachments.is_empty() && !self.watched.contains(p.id.as_str())).then_some(v.as_slice())
     }
 
+    pub fn spot(&self, map: &str, h: u64) -> Option<&sf::Spot> {
+        self.table.spot(map, h).or_else(|| self.names.get(&h).and_then(|m| self.table.spot(m, h)))
+    }
+
     pub fn cands(&self, map: &str, h: u64) -> Vec<&'static Kind> {
-        let Some(at) = self.open(map, h) else {
+        let Some(at) = self.open(h) else {
             return Vec::new();
         };
-        let Some(s) = self.table.spots.get(&(map.to_string(), h)) else {
+        let Some(s) = self.spot(map, h) else {
             return Vec::new();
         };
         self.kinds.iter().copied().filter(|k| self.takes(k.gyaml, at, s)).collect()
@@ -98,11 +107,11 @@ impl Wide {
             return false;
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
-        let (ws, out): (Vec<crate::difficulty::swap_why::Why>, Vec<String>) = sp::whys(&self.table, &self.gates, &self.rules, &e, s, true);
+        let (ws, out): (Vec<W>, Vec<String>) = sp::whys(&self.table, &self.gates, &self.rules, &e, s, true);
         ws.is_empty() && out.is_empty()
     }
 
-    pub fn shape(&self, g: &str) -> Option<&Vec<(String, Node)>> {
+    pub fn shape(&self, g: &str) -> Option<&Vec<(String, Nd)>> {
         self.shapes.get(g)
     }
 
@@ -127,7 +136,7 @@ mod tests {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();
         let (mut open, mut with, mut pairs): (usize, usize, usize) = (0, 0, 0);
-        for p in d.placements.iter().filter(|p| p.hash.is_some()) {
+        for p in d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld) {
             let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
             if shut(&w, p) {
                 assert!(c.is_empty(), "{} {} gets {c:?}", p.map, p.id);
@@ -146,12 +155,38 @@ mod tests {
         assert!(with > 0 && !w.kinds.is_empty());
     }
 
-    fn game() -> Option<Romfs> {
+    #[test]
+    fn a_spot_near_an_arrival_or_beside_a_big_enemy_gets_no_new_big_wide_kind() {
+        use crate::difficulty::swap_any::{self as sa, Site};
+        let w: Wide = Wide::plan().unwrap();
+        let d: &Data = ed::data().unwrap();
+        let src: &Kind = horde::KINDS.iter().find(|k| !horde::big(k.gyaml) && !horde::percher(k.gyaml)).unwrap();
+        let g: sw::Guard = sw::Guard::default();
+        let (p, c): (&Placement, Vec<&Kind>) = d.placements.iter().filter(|p| p.hash.is_some() && p.scope == ed::Scope::Enemy).map(|p| (p, w.cands(&p.map, p.hash.unwrap()))).find(|(_, c)| c.iter().any(|k| horde::big(k.gyaml)) && c.iter().any(|k| !horde::big(k.gyaml) && !horde::percher(k.gyaml))).unwrap();
+        let h: u64 = p.hash.unwrap();
+        let at: [f32; 3] = [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32];
+        let a: Nd = Nd::Map(vec![("Hash".to_string(), Nd::U64(h)), ("Translate".to_string(), Nd::Arr(at.iter().map(|v| Nd::F32(*v)).collect()))]);
+        let open: Site = Site::default();
+        let got: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &g, &open, &[], Some(&w));
+        println!("WIDE FIXTURE {} {}: {} of {} candidates on an open spot", p.map, p.id, got.len(), c.len());
+        assert!(got.iter().any(|x| horde::big(x.0.gyaml) && x.1.big));
+        assert!(got.iter().all(|x| !horde::percher(x.0.gyaml) && x.1.big == horde::big(x.0.gyaml)));
+        let calm: Site = Site { arrivals: vec![at], ..Site::default() };
+        assert!(sa::wide_of(&p.map, &a, h, src, &g, &calm, &[], Some(&w)).is_empty());
+        let crowded: Site = Site { bigs: vec![at], ..Site::default() };
+        let near: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &g, &crowded, &[], Some(&w));
+        assert!(!near.is_empty() && near.iter().all(|x| !horde::big(x.0.gyaml)));
+        assert!(sa::wide_of(&p.map, &a, h, src, &g, &open, &[at], Some(&w)).iter().all(|x| !horde::big(x.0.gyaml)));
+        let child: sw::Guard = sw::Guard { child: true, ..sw::Guard::default() };
+        assert!(sa::wide_of(&p.map, &a, h, src, &child, &open, &[], Some(&w)).is_empty());
+    }
+
+    fn game() -> Option<Rf> {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             eprintln!("OOTRR_ROMFS is not set: this game-file test is skipped");
             return None;
         };
-        Some(Romfs::open(std::path::Path::new(&root)).unwrap())
+        Some(Rf::open(std::path::Path::new(&root)).unwrap())
     }
 
     #[test]
@@ -181,7 +216,7 @@ mod tests {
                     continue;
                 }
                 wide += 1;
-                let at: &[&Placement] = w.open(&s.map, s.hash).unwrap_or_else(|| panic!("{name}: {} {:016x} took {} but is watched, linked or unknown", s.map, s.hash, s.to));
+                let at: &[&Placement] = w.open(s.hash).unwrap_or_else(|| panic!("{name}: {} {:016x} took {} but is watched, linked or unknown", s.map, s.hash, s.to));
                 assert!(at.iter().all(|p| d.fits(&s.to, &p.id)), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
             }
             total_wide += wide;
@@ -205,7 +240,7 @@ mod tests {
         let c: crate::difficulty::swap_census::Census = crate::difficulty::swap_census::census(&mut rf, sw::Mode::All).unwrap();
         let mut rows: Map<u64, &crate::difficulty::swap_census::Row> = Map::new();
         let mut names: BS<(String, String)> = BS::new();
-        for r in c.rows.iter().filter(|r| r.why != Some(crate::difficulty::swap_why::Why::DreamWorld)) {
+        for r in c.rows.iter().filter(|r| r.why != Some(W::DreamWorld)) {
             if let Some(h) = r.hash {
                 rows.entry(h).or_insert(r);
             }
@@ -263,7 +298,7 @@ mod tests {
     }
 
     fn held_back(g: &str) -> bool {
-        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g)
+        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.bag.why.as_deref()) == Some(BOOMERANG_WHY)
     }
 
     #[test]
@@ -273,7 +308,7 @@ mod tests {
         };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let sc: crate::difficulty::swap::Scan = crate::difficulty::swap::scan(&mut rf, &none, crate::difficulty::swap::Mode::All).unwrap();
-        let every: Vec<Node> = sc.vans.values().flatten().cloned().collect();
+        let every: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
         let pool: crate::difficulty::swap::Pool = crate::difficulty::swap::Pool { here: Tree::new(), all: sc.all.clone() };
         let t: Table = sf::table().unwrap();
         let d: &Data = ed::data().unwrap();
@@ -309,7 +344,7 @@ mod tests {
     fn every_mix_over_wide_candidates_draws_only_candidates_and_never_on_a_shut_placement() {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();
-        let spots: Vec<(&Placement, Vec<&str>)> = d.placements.iter().filter(|p| p.hash.is_some()).map(|p| (p, w.cands(&p.map, p.hash.unwrap()).iter().map(|k| k.gyaml).collect())).collect();
+        let spots: Vec<(&Placement, Vec<&str>)> = d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld).map(|p| (p, w.cands(&p.map, p.hash.unwrap()).iter().map(|k| k.gyaml).collect())).collect();
         for (_, mix) in MIXES {
             for seed in 0..200u64 {
                 let mut deal: Deal = Deal::new(*mix).unwrap();

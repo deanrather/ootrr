@@ -15,7 +15,7 @@ use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
-use crate::difficulty::swap_wide::{self, Wide};
+use crate::difficulty::swap_wide::{self as swd, Wide as Wd};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -103,7 +103,7 @@ impl Mode {
             "ground" => Mode::Ground,
             "any" => Mode::Any,
             "logic" => Mode::Logic,
-            "all" | swap_wide::EVERY => Mode::All,
+            "all" | swd::EVERY => Mode::All,
             _ => Mode::Off,
         }
     }
@@ -694,7 +694,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, wide: bool, deal: &Deal, bag: Option<&Wide>) -> Option<(u64, String, Vec<&'static str>)> {
+pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, wide: bool, deal: &Deal, bag: Option<&Wd>) -> Option<(u64, String, Vec<&'static str>)> {
     let h: u64 = hash_of(a)?;
     let n: String = gyaml(a).to_string();
     let cands: Vec<&'static str> = if any {
@@ -703,7 +703,7 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
             return None;
         }
         let mut c: Vec<&'static str> = swap_any::choices(map, a, k, &l.pool, &l.guard, s, &[], wide).into_iter().map(|o| o.0.gyaml).collect();
-        c.extend(swap_any::wide_of(map, a, h, &l.guard, bag).into_iter().map(|o| o.0.gyaml));
+        c.extend(swap_any::wide_of(map, a, h, k, &l.guard, s, &[], bag).into_iter().map(|o| o.0.gyaml));
         c
     } else {
         let k: &'static Kind = source(&n).ok()?;
@@ -722,9 +722,9 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
     let (seen, wide): (&Map<u64, u32>, bool) = (&sc.seen, sc.wide);
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     let mut deal: Deal = Deal::new(draw)?;
-    let bag: Option<Wide> = if every && mode == Mode::All {
+    let bag: Option<Wd> = if every && mode == Mode::All {
         let all: Vec<Node> = sc.vans.values().flatten().cloned().collect();
-        Some(Wide::built(rf, &all, &sc.seen)?)
+        Some(Wd::built(rf, &all, &sc.seen)?)
     } else {
         None
     };
