@@ -44,6 +44,52 @@ pub fn find(work: &P, root: &P) -> Option<Long> {
     Some(Long { count, longest, len })
 }
 
+pub const ZIP_PREFIX: usize = 60;
+pub const ADDED_MAX: usize = 121;
+pub const ZIP_ONLY: &str = ".zip-only";
+
+pub fn mark_zip_only(load: &P) -> std::io::Result<()> {
+    fs::write(load.join(ZIP_ONLY), b"")
+}
+
+pub fn zip_top(root: &P) -> Option<PB> {
+    let load: &P = root.ancestors().skip(1).take(2).find(|a: &&P| a.join(ZIP_ONLY).is_file())?;
+    root.strip_prefix(load).ok().map(|t: &P| t.to_path_buf())
+}
+
+pub fn zip_paths(work: &P, top: &P, prefix: usize, from: usize) -> Option<Long> {
+    let mut all: Vec<PB> = Vec::new();
+    walk(work, &mut all);
+    let long: Vec<(usize, PB)> = all
+        .iter()
+        .filter_map(|p: &PB| p.strip_prefix(work).ok())
+        .map(|r: &P| top.join(r))
+        .map(|p: PB| (prefix + units(&p), p))
+        .filter(|(n, _)| *n >= from)
+        .collect();
+    let count: usize = long.len();
+    let (len, longest): (usize, PB) = long.into_iter().max_by_key(|(n, _)| *n)?;
+    Some(Long { count, longest, len })
+}
+
+pub fn in_zip_message(l: &Long) -> String {
+    format!(
+        "The mod was not written: {} of its files would have paths of {} characters or more once installed, counting {} characters for the folder it is installed in. Longest ({} characters): {}\nThe mod name is too long to install. Shorten it and build again.",
+        l.count,
+        LIMIT,
+        ZIP_PREFIX,
+        l.len,
+        l.longest.display()
+    )
+}
+
+pub fn zip_note(longest: usize) -> String {
+    format!(
+        "Longest path inside the zip: {longest} characters. The mods folder you unpack it into may have a path of up to {} characters, counting its closing backslash.\n",
+        (LIMIT - 1).saturating_sub(longest)
+    )
+}
+
 pub fn message(l: &Long) -> String {
     format!(
         "The mod was not written: {} of its files would have paths of {} characters or more, and some emulators and Windows can't open them. Longest ({} characters): {}\nMove the mods folder nearer the drive root (for example C:\\mods) and build again.",

@@ -126,9 +126,11 @@ pub struct Place {
     pub install: bool,
 }
 
+const BUILD_OUT: &str = "build-out";
+
 fn out_dir() -> Hr<PB> {
     let base: PB = crate::datadir::base().ok_or_else(|| refuse("There is no app data folder to build the mod in. Set OOTRR_DATA_DIR."))?;
-    let all: PB = base.join("ootrr").join("build-out");
+    let all: PB = base.join("ootrr").join(BUILD_OUT);
     let keep: Option<PB> = LAST_ZIP.lock().ok().and_then(|g| g.clone());
     if let Ok(rd) = fs::read_dir(&all) {
         for e in rd.flatten() {
@@ -139,10 +141,22 @@ fn out_dir() -> Hr<PB> {
             }
         }
     }
-    let stamp: u128 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let d: PB = all.join(format!("b{stamp}"));
-    fs::create_dir_all(&d).map_err(|e| refuse(&format!("Could not make the build folder: {e}")))?;
-    Ok(d)
+    next_dir(&all)
+}
+
+fn next_dir(all: &PB) -> Hr<PB> {
+    fs::create_dir_all(all).map_err(|e| refuse(&format!("Could not make the build folder: {e}")))?;
+    for n in 1..100_000u32 {
+        let d: PB = all.join(format!("b{n}"));
+        if d.exists() || all.join(format!("b{n}.zip")).exists() {
+            continue;
+        }
+        if fs::create_dir(&d).is_ok() {
+            ootrr_core::long_paths::mark_zip_only(&d).map_err(|e| refuse(&format!("Could not make the build folder: {e}")))?;
+            return Ok(d);
+        }
+    }
+    Err(refuse("Could not make the build folder: every number is taken."))
 }
 
 static LAST_ZIP: std::sync::Mutex<Option<PB>> = std::sync::Mutex::new(None);
@@ -162,7 +176,13 @@ pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_
             if zip_only && let Ok(mut g) = LAST_ZIP.lock() {
                 *g = Some(zip.clone());
             }
-            format!("Zip of the mod ({:.1} MB): {}\n", n as f64 / 1_048_576.0, pathsafe::text(&zip))
+            let note: String = if zip_only {
+                let longest: usize = ootrr_core::long_paths::zip_paths(root, std::path::Path::new(&top), 0, 0).map(|l: ootrr_core::long_paths::Long| l.len).unwrap_or(0);
+                ootrr_core::long_paths::zip_note(longest)
+            } else {
+                String::new()
+            };
+            format!("Zip of the mod ({:.1} MB): {}\n{note}", n as f64 / 1_048_576.0, pathsafe::text(&zip))
         }
         Err(e) => format!("The mod is written, but its zip could not be: {e}\n"),
     }
@@ -538,6 +558,46 @@ mod tests {
 
     fn seed_text() -> String {
         SeedFile::new("s", &Settings::default(), "oot-remake:test", BTreeMap::new()).unwrap().to_text()
+    }
+
+    const FIXED_PARTS_MAX: usize = 62;
+
+    #[test]
+    fn the_fixed_folder_parts_of_a_zip_only_build_stay_within_their_budget() {
+        let name: String = ootrr_core::mod_out::fill_name(ootrr_core::mod_out::DEFAULT_NAME, "123456789012");
+        let parts: [&str; 5] = [BUILD_OUT, "b99999", TITLE_ID, name.as_str(), "romfs"];
+        let sum: usize = parts.iter().map(|p: &&str| p.len()).sum::<usize>() + parts.len() - 1;
+        eprintln!("fixed parts: {sum} characters of {FIXED_PARTS_MAX}");
+        assert!(sum <= FIXED_PARTS_MAX, "the fixed folder parts take {sum} characters, the budget is {FIXED_PARTS_MAX}");
+    }
+
+    #[test]
+    fn the_build_folder_number_skips_a_taken_folder_and_a_taken_zip_and_carries_the_marker() {
+        let all: PB = tmp("numbers").join("build-out");
+        fs::create_dir_all(all.join("b1")).unwrap();
+        fs::write(all.join("b2.zip"), b"z").unwrap();
+        let d: PB = next_dir(&all).unwrap();
+        assert_eq!(d, all.join("b3"));
+        assert!(d.join(ootrr_core::long_paths::ZIP_ONLY).is_file());
+        assert_eq!(next_dir(&all).unwrap(), all.join("b4"));
+        let _ = fs::remove_dir_all(all.parent().unwrap());
+    }
+
+    #[test]
+    fn the_zip_only_marker_is_not_in_the_zip() {
+        let all: PB = tmp("marker").join("build-out");
+        let load: PB = next_dir(&all).unwrap();
+        let root: PB = load.join(TITLE_ID).join("Marker Mod");
+        fs::create_dir_all(root.join("romfs")).unwrap();
+        fs::write(root.join("romfs").join("a.bin"), b"a").unwrap();
+        let note: String = pack_zip(&root, &load, "Marker Mod", true);
+        assert!(note.starts_with("Zip of the mod"), "{note}");
+        assert!(note.contains("Longest path inside the zip:"), "{note}");
+        let zip: Vec<u8> = fs::read(load.with_extension("zip")).unwrap();
+        let has = |w: &[u8]| zip.windows(w.len()).any(|x: &[u8]| x == w);
+        assert!(has(b"Marker Mod/romfs/a.bin"));
+        assert!(!has(ootrr_core::long_paths::ZIP_ONLY.as_bytes()));
+        let _ = fs::remove_dir_all(all.parent().unwrap());
     }
 
     fn files_under(p: &PB) -> usize {

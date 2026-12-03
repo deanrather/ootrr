@@ -207,3 +207,78 @@ pub fn zip_dir(root: &P, top: &str, out: &P) -> Res<u64> {
     fs::rename(&part, out)?;
     Ok(at + central.len() as u64 + 22)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet as BS;
+
+    use crate::difficulty::{respawn, volvagia};
+    use crate::long_paths::{ADDED_MAX, LIMIT, ZIP_PREFIX};
+    use crate::modpack::Host;
+    use crate::settings::presets::{self, Preset};
+    use crate::settings::{Settings, Value};
+    use crate::slice::data::Data;
+    use crate::slice::edit::Built;
+    use crate::slice::generate::{generate_data, GenOpts, Generated};
+
+    const ADDERS: [&str; 16] = [
+        "enemies_respawn_sooner",
+        "boss_minibosses",
+        "enemy_regen",
+        "boss_minions",
+        "fairy_helps_enemies",
+        "enemy_backup",
+        "enemy_gates",
+        "cucco_revenge",
+        "fireball_storms",
+        "unbreakable_bowling_grass",
+        "mega_like_likes",
+        "random_fuses",
+        "volvagia_roams",
+        "no_heart_drops",
+        "no_gossip_fairies",
+        "no_dupe_items",
+    ];
+
+    fn installed(name: &str, file: &str) -> usize {
+        ZIP_PREFIX + format!("{}/{name}/romfs/{file}", crate::TITLE_ID).len()
+    }
+
+    #[test]
+    fn the_longest_file_a_build_writes_fits_a_players_mods_folder() {
+        let mut all: Vec<String> = respawn::files();
+        all.push(volvagia::death_table());
+        let longest: String = all.into_iter().max_by_key(|f: &String| f.len()).unwrap();
+        assert!(longest.len() <= ADDED_MAX, "{longest}");
+        let n: usize = installed(&fill_name(DEFAULT_NAME, "123456789012"), &longest);
+        assert!(n < LIMIT, "{n} characters with the default mod name: {longest}");
+        assert_eq!(installed(&"m".repeat(NAME_MAX), &longest) - n, NAME_MAX - fill_name(DEFAULT_NAME, "123456789012").len());
+    }
+
+    #[test]
+    fn every_file_a_build_adds_to_the_game_has_a_short_path() {
+        let r: PB = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let p: Preset = presets::builtin().unwrap().into_iter().find(|p: &Preset| p.id == "full_shuffle").unwrap();
+        let mut s: Settings = p.apply(&Settings::default()).unwrap();
+        for a in ADDERS {
+            s.set(a, Value::Bool(true)).unwrap();
+        }
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &s, "short paths", &GenOpts::default()).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr_short_paths_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let b: Built = crate::slice::build_for(&g.seed_file, &r, &load, "m", Host::Longshot).unwrap();
+        let mut files: Vec<(String, PB)> = Vec::new();
+        walk(&b.root.join("romfs"), "", &mut files).unwrap();
+        let added: BS<String> = files.into_iter().map(|(f, _)| f).filter(|f: &String| !r.join(f).is_file()).collect();
+        let _ = fs::remove_dir_all(&load);
+        assert!(added.contains(&volvagia::death_table()) && added.len() > 200, "{} files added", added.len());
+        let long: Vec<&String> = added.iter().filter(|f: &&String| f.len() > ADDED_MAX).collect();
+        assert!(long.is_empty(), "added paths over {ADDED_MAX} characters: {long:?}");
+    }
+}

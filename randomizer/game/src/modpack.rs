@@ -128,9 +128,13 @@ impl Pack {
         if self.work == self.root {
             return Ok(());
         }
-        if let Some(l) = long_paths::find(&self.work, &self.root) {
+        let refused: Option<String> = match long_paths::zip_top(&self.root) {
+            Some(top) => long_paths::zip_paths(&self.work, &top, long_paths::ZIP_PREFIX, long_paths::LIMIT).map(|l: long_paths::Long| long_paths::in_zip_message(&l)),
+            None => long_paths::find(&self.work, &self.root).map(|l: long_paths::Long| long_paths::message(&l)),
+        };
+        if let Some(m) = refused {
             fs::remove_dir_all(&self.work)?;
-            return Err(Error::Msg(long_paths::message(&l)));
+            return Err(Error::Msg(m));
         }
         for d in ["romfs", "exefs"] {
             let old: PB = self.root.join(d);
@@ -220,6 +224,69 @@ mod tests {
         assert!(!old.root.join(WORK).exists());
         assert!(old.root.join("romfs").join("a".repeat(long_paths::LIMIT - base)).is_file());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    fn units_of(p: &P) -> usize {
+        p.as_os_str().to_string_lossy().encode_utf16().count()
+    }
+
+    fn staged(tag: &str, host: Host, marker: bool, pad: usize, in_zip: usize) -> (Result<(), String>, bool, bool) {
+        let mut d: PB = std::path::absolute(tmp(tag)).unwrap();
+        if pad > 0 {
+            d = d.join("p".repeat(pad));
+        }
+        fs::create_dir_all(&d).unwrap();
+        if marker {
+            long_paths::mark_zip_only(&d).unwrap();
+        }
+        let old: Pack = Pack::create_for(&d, "0400486024DEC000", "Zip Mod", host).unwrap();
+        old.write_romfs("Old/File.bin", b"old").unwrap();
+        let top: PB = if host.no_title() { PB::from("Zip Mod") } else { PB::from("0400486024DEC000").join("Zip Mod") };
+        let base: usize = long_paths::ZIP_PREFIX + units_of(&top.join("romfs").join("x"));
+        let new: Pack = Pack::begin_for(&d, "0400486024DEC000", "Zip Mod", host).unwrap();
+        new.write_romfs(&"n".repeat(in_zip - base + 1), b"new").unwrap();
+        let real: bool = long_paths::find(&new.work, &new.root).is_some();
+        let r: Result<(), String> = new.commit().map_err(|e: Error| e.to_string());
+        let kept: bool = old.root.join("romfs").join("Old").join("File.bin").is_file() && !new.work.exists();
+        let _ = fs::remove_dir_all(&d);
+        (r, kept, real)
+    }
+
+    #[test]
+    fn a_zip_only_build_is_judged_inside_the_zip_and_not_at_its_staging_folder() {
+        for host in [Host::Eden, Host::Longshot] {
+            let (r, kept, real): (Result<(), String>, bool, bool) = staged("zip_ok", host, true, 120, long_paths::LIMIT - 1);
+            assert!(real, "{host:?}: the staging path must be over the limit for this test to mean anything");
+            assert_eq!(r, Ok(()), "{host:?}");
+            assert!(!kept, "{host:?}: the new build replaced the old one");
+        }
+    }
+
+    #[test]
+    fn the_same_files_without_the_zip_only_marker_are_refused_and_the_old_mod_stays() {
+        for host in [Host::Eden, Host::Longshot] {
+            let (r, kept, real): (Result<(), String>, bool, bool) = staged("zip_no_marker", host, false, 120, long_paths::LIMIT - 1);
+            assert!(real, "{host:?}");
+            let e: String = r.unwrap_err();
+            assert!(e.starts_with("The mod was not written: 1 of its files"), "{e}");
+            assert!(e.contains("nearer the drive root"), "{e}");
+            assert!(kept, "{host:?}");
+        }
+    }
+
+    #[test]
+    fn a_zip_only_path_with_the_player_prefix_at_the_limit_is_refused_with_the_shorten_the_name_message() {
+        for host in [Host::Eden, Host::Longshot] {
+            let (r, kept, _): (Result<(), String>, bool, bool) = staged("zip_limit", host, true, 0, long_paths::LIMIT);
+            let e: String = r.unwrap_err();
+            assert!(e.starts_with("The mod was not written: 1 of its files"), "{e}");
+            assert!(e.contains(&format!("Longest ({} characters)", long_paths::LIMIT)), "{e}");
+            assert!(e.contains("Shorten it and build again."), "{e}");
+            assert!(kept, "{host:?}");
+            let (r, kept, _): (Result<(), String>, bool, bool) = staged("zip_below", host, true, 0, long_paths::LIMIT - 1);
+            assert_eq!(r, Ok(()), "{host:?}");
+            assert!(!kept, "{host:?}");
+        }
     }
 
     fn tmp(tag: &str) -> PB {
