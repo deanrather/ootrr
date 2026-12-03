@@ -1277,7 +1277,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -1359,7 +1358,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -1537,7 +1535,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -1691,7 +1688,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -1723,8 +1719,7 @@
             "Enemy_ShellBlade",
             "Enemy_Spike",
             "Enemy_Tailpasaran",
-            "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster"
+            "Enemy_Tektite_Blue"
           ]
         },
         {
@@ -2159,7 +2154,6 @@
             "Enemy_Spike",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         }
@@ -3946,7 +3940,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         }
@@ -4730,7 +4723,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -4795,7 +4787,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
@@ -4840,7 +4831,6 @@
             "Enemy_Stalfos_ForChild",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         }
@@ -6063,7 +6053,6 @@
             "Enemy_Spike",
             "Enemy_Tailpasaran",
             "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
             "Enemy_Wolfos_White"
           ]
         },
