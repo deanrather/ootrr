@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as BS, HashMap as Map};
 use std::sync::OnceLock as Once;
 
 use crate::byml::Node as Nd;
-use crate::difficulty::enemy_data::{self as ed, Data, Placement};
+use crate::difficulty::enemy_data::{self as ed, Data, Link, Placement};
 use crate::difficulty::gate_data::{self, Gate, Rule};
 use crate::difficulty::horde::{self, Class, Kind};
 use crate::difficulty::swap_fit::{self as sf, Table};
@@ -15,7 +15,7 @@ use crate::romfs::Romfs as Rf;
 pub const EVERY: &str = "every";
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
-pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each changeable enemy that no door, counter or link waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and placements with links keep the All kinds choices, so the item logic is the same as All kinds. Kinds the Kokiri Sword alone may not beat are never added where the child must beat them. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Kinds the Kokiri Sword alone may not beat are never added where the child must beat them. Experimental, untested in the game.";
 
 pub fn generic(g: &str) -> bool {
     ps::target(g).is_none()
@@ -39,6 +39,7 @@ pub struct Wide {
     at: Map<u64, Vec<&'static Placement>>,
     watched: BS<&'static str>,
     names: Map<u64, String>,
+    foes: BS<u64>,
     table: Table,
     gates: Vec<Gate>,
     rules: Vec<Rule>,
@@ -57,7 +58,9 @@ impl Wide {
         let watched: BS<&'static str> = d.gates.values().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
         let table: Table = sf::table()?;
         let names: Map<u64, String> = table.spots.keys().map(|(m, h)| (*h, m.clone())).collect();
-        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, names, table, gates: gate_data::catalog()?, rules: gate_data::rules()?, data: d })
+        let gates: Vec<Gate> = gate_data::catalog()?;
+        let foes: BS<u64> = gates.iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
+        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, names, foes, table, gates, rules: gate_data::rules()?, data: d })
     }
 
     pub fn built(rf: &Rf, every: &[Nd], seen: &Map<u64, u32>) -> Res<Wide> {
@@ -82,7 +85,11 @@ impl Wide {
 
     pub fn open(&self, h: u64) -> Option<&[&'static Placement]> {
         let v: &Vec<&'static Placement> = self.at.get(&h)?;
-        v.iter().all(|p| p.attachments.is_empty() && !self.watched.contains(p.id.as_str())).then_some(v.as_slice())
+        (!self.foes.contains(&h) && v.iter().all(|p| !self.shut(p))).then_some(v.as_slice())
+    }
+
+    pub fn shut(&self, p: &Placement) -> bool {
+        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter))
     }
 
     pub fn spot(&self, map: &str, h: u64) -> Option<&sf::Spot> {
@@ -128,14 +135,14 @@ mod tests {
     use crate::rng::Rng;
 
     fn shut(w: &Wide, p: &Placement) -> bool {
-        !p.attachments.is_empty() || w.watched.contains(p.id.as_str())
+        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter)
     }
 
     #[test]
-    fn no_watched_or_linked_placement_gets_a_wide_kind_and_every_wide_kind_fits() {
+    fn no_gate_watched_or_counted_placement_gets_a_wide_kind_and_every_wide_kind_fits() {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();
-        let (mut open, mut with, mut pairs): (usize, usize, usize) = (0, 0, 0);
+        let (mut open, mut with, mut pairs, mut linked): (usize, usize, usize, usize) = (0, 0, 0, 0);
         for p in d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld) {
             let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
             if shut(&w, p) {
@@ -144,6 +151,7 @@ mod tests {
             }
             open += 1;
             with += usize::from(!c.is_empty());
+            linked += usize::from(!c.is_empty() && !p.attachments.is_empty());
             pairs += c.len();
             for k in &c {
                 assert!(d.fits(k.gyaml, &p.id), "{} {} {}", p.map, p.id, k.gyaml);
@@ -151,8 +159,8 @@ mod tests {
                 assert!(d.in_bag(k.gyaml) && generic(k.gyaml), "{}", k.gyaml);
             }
         }
-        println!("WIDE PLAN kinds {} open placements {open} with a wide kind {with} pairs {pairs}", w.kinds.len());
-        assert!(with > 0 && !w.kinds.is_empty());
+        println!("WIDE PLAN kinds {} open placements {open} with a wide kind {with} (with links {linked}) pairs {pairs}", w.kinds.len());
+        assert!(with > 0 && linked > 0 && !w.kinds.is_empty());
     }
 
     #[test]
@@ -190,13 +198,14 @@ mod tests {
     }
 
     #[test]
-    fn every_mix_in_the_every_enemy_scope_builds_and_keeps_wide_kinds_off_watched_and_linked_placements() {
+    fn every_mix_in_the_every_enemy_scope_builds_and_keeps_wide_kinds_off_kill_rooms_and_counted_placements() {
         let Some(mut rf) = game() else {
             return;
         };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let d: &Data = ed::data().unwrap();
         let w: Wide = Wide::plan().unwrap();
+        let foes: BS<u64> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
         let scoped: usize = d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy).count();
         let base: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, false).unwrap();
         let old: BS<&str> = base.iter().flat_map(|x| x.1.iter().map(|s| s.to.as_str())).collect();
@@ -206,7 +215,7 @@ mod tests {
             let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, *mix, true).unwrap();
             let swaps: Vec<&sw::Swap> = out.iter().flat_map(|x| x.1.iter()).collect();
             let mut kinds: BS<&str> = BS::new();
-            let (mut wide, mut rank): (usize, u64) = (0, 0);
+            let (mut wide, mut rank, mut linked): (usize, u64, usize) = (0, 0, 0);
             let deal: Deal = Deal::new(Mix::Random).unwrap();
             for s in &swaps {
                 kinds.insert(s.to.as_str());
@@ -216,12 +225,14 @@ mod tests {
                     continue;
                 }
                 wide += 1;
-                let at: &[&Placement] = w.open(s.hash).unwrap_or_else(|| panic!("{name}: {} {:016x} took {} but is watched, linked or unknown", s.map, s.hash, s.to));
-                assert!(at.iter().all(|p| d.fits(&s.to, &p.id)), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+                let at: &[&Placement] = w.open(s.hash).unwrap_or_else(|| panic!("{name}: {} {:016x} took {} but is gate-watched, counted or unknown", s.map, s.hash, s.to));
+                assert!(at.iter().all(|p| d.fits(&s.to, &p.id) && !shut(&w, p)), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+                assert!(!foes.contains(&s.hash), "{name}: {} {:016x} is a kill-room foe and took {}", s.map, s.hash, s.to);
+                linked += usize::from(at.iter().any(|p| !p.attachments.is_empty()));
             }
             total_wide += wide;
             let n: usize = swaps.len();
-            println!("WIDE {name}: {n} changed of {scoped} enemy placements ({:.1}%), {wide} to a wide kind, {} kinds drawn ({} of them wide), mean rank {:.2}", 100.0 * n as f64 / scoped as f64, kinds.len(), kinds.iter().filter(|g| generic(g)).count(), rank as f64 / n.max(1) as f64);
+            println!("WIDE {name}: {n} changed of {scoped} enemy placements ({:.1}%), {wide} to a wide kind ({linked} at placements with links), {} kinds drawn ({} of them wide), mean rank {:.2}", 100.0 * n as f64 / scoped as f64, kinds.len(), kinds.iter().filter(|g| generic(g)).count(), rank as f64 / n.max(1) as f64);
         }
         assert!(total_wide > 0);
     }
