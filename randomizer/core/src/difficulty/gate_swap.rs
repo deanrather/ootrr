@@ -145,7 +145,7 @@ pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, pl
                     hit = true;
                     continue;
                 }
-                let from: Kind = gate_scan::source(&c.from).ok_or_else(|| stale(c, "the old kind is not known"))?;
+                let from: Kind = gate_scan::source_in(&c.from, all).ok_or_else(|| stale(c, "the old kind is not known"))?;
                 let to: Kind = gate_scan::target(&c.to).ok_or_else(|| stale(c, "the new kind is not in the pool"))?;
                 let fit: Fit = p.fit_as(a, &to, all).ok_or_else(|| stale(c, "the new kind no longer fits"))?;
                 let shape: &Vec<(String, Node)> = p.pool.shape(to.gyaml).ok_or_else(|| stale(c, "the new kind has no parameters"))?;
@@ -377,5 +377,59 @@ mod tests {
             }
         }
         println!("{same} plans checked");
+    }
+
+    #[test]
+    fn in_every_enemy_each_planned_kill_room_kind_is_built_and_the_logic_asks_for_the_planned_kills() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let m: Maps = gate_scan::maps(&mut rf).unwrap();
+        let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
+        let baked: std::collections::BTreeSet<String> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().flat_map(|f| f.wide.iter().cloned())).collect();
+        for g in &baked {
+            assert!(rf.has(&sps::pack(g)).unwrap(), "{g}: no pack");
+            let donor: Option<(Vec<(String, Node)>, Option<&Node>)> = sps::donor_for(&every, &m.seen, g);
+            assert!(donor.as_ref().is_some_and(|x| !x.1.is_some_and(sps::linked)), "{g}: the catalog offers it but its only copy has links or none has parameters");
+        }
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut p: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();
+        p.difficulty.randomizer = swap::Mode::All;
+        p.difficulty.every = true;
+        let (mut n, mut wides, mut puts): (usize, usize, usize) = (0, 0, 0);
+        for (name, mix) in crate::difficulty::swap_mix::MIXES.iter().filter(|m| ["random", "even", "nightmare"].contains(&m.0)) {
+            p.difficulty.mix = *mix;
+            for i in 0..20 {
+                let seed: String = format!("every-built-{i}");
+                let plan: Vec<Change> = gate_plan::plan_every(&seed, swap::Mode::All, *mix, true).unwrap();
+                let mut notes: Vec<String> = Vec::new();
+                let outs: Vec<Out> = stage_with(&mut rf, &none, &seed, swap::Mode::All, *mix, true, &[], &[], &mut notes).unwrap_or_else(|e| panic!("{name} {seed}: {e}"));
+                let mut at: std::collections::HashMap<u64, String> = std::collections::HashMap::new();
+                for o in outs.iter().filter(|o| o.path != wake::PACK && !o.path.ends_with(".ainb")) {
+                    let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                    for a in y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
+                        if let Some(h) = hash_of(a) {
+                            at.insert(h, crate::difficulty::tektites::plain(gyaml(a)).to_string());
+                        }
+                    }
+                }
+                for c in &plan {
+                    assert_eq!(at.get(&c.hash), Some(&c.to), "{name} {seed}: {c:?}");
+                    wides += usize::from(wide(&c.to));
+                }
+                n += plan.len();
+                let (_, made): (crate::world::World, Vec<Change>) = crate::slice::generate::world_for(&d, &p, None, &seed, &[]).unwrap();
+                assert_eq!(made, plan, "{name} {seed}");
+                let terms: Vec<gate_plan::Term> = gate_plan::terms_at(&plan, true, true).unwrap();
+                let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
+                let done: usize = crate::slice::enemy_rules::apply(&mut s.regions, &terms).unwrap();
+                assert_eq!(done, terms.iter().map(|t| t.locations.len() + t.exits.len()).sum::<usize>(), "{name} {seed}");
+                puts += done;
+            }
+        }
+        println!("60 every-enemy builds: {n} kill-room changes all found in the written maps ({wides} to a wide kind), {puts} logic rules carry the planned kills");
+        assert!(n > 0 && wides > 0);
     }
 }

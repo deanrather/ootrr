@@ -318,8 +318,8 @@ pub fn merged(base: Vec<Change>, forced: &[Change]) -> Vec<Change> {
     out
 }
 
-pub fn in_logic(changes: Vec<Change>, forced: &[Change]) -> Vec<Change> {
-    changes.into_iter().filter(|c| !forced.iter().any(|f| f.map == c.map && f.hash == c.hash) || gate_kills::of(&c.to).is_some()).collect()
+pub fn in_logic(changes: Vec<Change>, forced: &[Change], every: bool) -> Vec<Change> {
+    changes.into_iter().filter(|c| !forced.iter().any(|f| f.map == c.map && f.hash == c.hash) || if every { gate_plan::helper_of(&c.to).is_some() } else { gate_kills::of(&c.to).is_some() }).collect()
 }
 
 pub fn terms(changes: &[Change], all: bool, every: bool, forced: &[Change]) -> Res<Vec<Term>> {
@@ -478,8 +478,8 @@ mod tests {
         assert_eq!(oc.len(), 1);
         let base: Vec<Change> = vec![Change { to: "Enemy_Wolfos".to_string(), ..oc[0].clone() }];
         assert_eq!(merged(base.clone(), &oc), oc);
-        assert!(in_logic(merged(base, &oc), &oc).is_empty(), "the forced kind replaces the randomized one and stays out of the logic");
-        assert!(terms(&in_logic(oc.clone(), &oc), false, false, &oc).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
+        assert!(in_logic(merged(base, &oc), &oc, false).is_empty(), "the forced kind replaces the randomized one and stays out of the logic");
+        assert!(terms(&in_logic(oc.clone(), &oc, false), false, false, &oc).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let none: Vec<Rule> = Vec::new();
         assert!(checks(&t, &gates, &none, &e, &s).iter().any(|l| l.contains("no reviewed logic row")));
     }
@@ -550,7 +550,19 @@ mod tests {
         assert!(gate_changes(&[]).unwrap().is_empty());
         let base: Vec<Change> = vec![Change { gate: ID.to_string(), map: "m".to_string(), room: None, hash: 1, from: "a".to_string(), to: "b".to_string() }];
         assert_eq!(merged(base.clone(), &[]), base);
-        assert_eq!(in_logic(base.clone(), &[]), base);
+        assert_eq!(in_logic(base.clone(), &[], false), base);
+        assert_eq!(in_logic(base.clone(), &[], true), base);
         assert!(report(&[]).is_empty() && spoiler(&[]).is_empty());
+    }
+
+    #[test]
+    fn in_every_a_forced_wide_kind_with_a_kill_helper_in_the_enemy_data_stays_in_the_logic() {
+        let c: Change = Change { gate: ID.to_string(), map: "m".to_string(), room: None, hash: 1, from: "Enemy_Skulltula".to_string(), to: "Enemy_Stalfos_ForChild".to_string() };
+        assert!(gate_kills::of(&c.to).is_none() && gate_plan::helper_of(&c.to).is_some());
+        let forced: Vec<Change> = vec![c.clone()];
+        assert!(in_logic(forced.clone(), &forced, false).is_empty());
+        assert_eq!(in_logic(forced.clone(), &forced, true), forced);
+        let none: Change = Change { to: "Enemy_NoSuchKind".to_string(), ..c };
+        assert!(in_logic(vec![none.clone()], &[none], true).is_empty());
     }
 }

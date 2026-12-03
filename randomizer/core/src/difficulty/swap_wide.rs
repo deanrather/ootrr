@@ -195,7 +195,7 @@ impl Wide {
         let (Some(at), Some(s), Some(k)) = (self.at.get(&h), self.spot(map, h), self.data.kind(g)) else {
             return false;
         };
-        if !at.iter().all(|p| ed::fits(k, p)) {
+        if !at.iter().all(|p| ed::fits(k, p) && self.stands(k, p).is_ok()) {
             return false;
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
@@ -537,7 +537,8 @@ mod tests {
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let all: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
         let mut wd: Wide = Wide::built(&rf, &all, &sc.seen).unwrap();
-        let _left: (Map<u64, u32>, Map<u64, W>) = wd.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
+        let _left: (Map<u64, u32>, Map<u64, W>) = wd.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);
+        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
         let mut scoped: usize = 0;
         for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
             scoped += 1;
@@ -601,7 +602,7 @@ mod tests {
         }
         let mut by: Tree<&str, usize> = Tree::new();
         for k in &f.wide {
-            match gp::wide_why(r, k) {
+            match gp::wide_why(r, &f.kind, k) {
                 None => return "every_kind allowed, nothing drawn".to_string(),
                 Some(w) => *by.entry(w).or_insert(0) += 1,
             }
@@ -623,7 +624,7 @@ mod tests {
             for f in g.foes.iter().filter(|f| gp::changeable_at(g, f, true, true)) {
                 wide_foes += usize::from(!f.wide.is_empty());
                 for k in &f.wide {
-                    *refusals.entry(gp::wide_why(&r, k).unwrap_or("allowed")).or_insert(0) += 1;
+                    *refusals.entry(gp::wide_why(&r, &f.kind, k).unwrap_or("allowed")).or_insert(0) += 1;
                 }
             }
         }

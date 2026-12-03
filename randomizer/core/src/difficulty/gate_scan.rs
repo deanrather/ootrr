@@ -339,7 +339,13 @@ pub fn scan(rf: &mut Romfs) -> Res<Vec<Gate>> {
     let names: Vec<String> = m.acts.keys().cloned().collect();
     let t: Table = swap_fit::table()?;
     let w: Wd = Wd::plan()?;
-    let kinds: Vec<Kind> = swd::kill_kinds()?;
+    let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
+    let mut kinds: Vec<Kind> = Vec::new();
+    for k in swd::kill_kinds()? {
+        if rf.has(&sps::pack(k.gyaml))? && sps::donor_for(&every, &m.seen, k.gyaml).is_some_and(|x| !x.1.is_some_and(sps::linked)) {
+            kinds.push(k);
+        }
+    }
     for map in &names {
         let floor: Option<Ground> = if swap_why::map_as(map, true).is_none() { ground::load(rf, map)? } else { None };
         let mut p: Place = place(&m, map, floor.as_ref());

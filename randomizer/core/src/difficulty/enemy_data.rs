@@ -723,4 +723,18 @@ mod tests {
         let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M"}}"#, "{}").unwrap_err().to_string();
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
+
+    #[test]
+    fn every_kind_in_the_bag_gives_the_two_reads_a_safe_kill_room_node_takes() {
+        let d: &Data = data().unwrap();
+        let bag: Vec<&Kind> = d.bag();
+        for k in &bag {
+            let o: &[String] = k.outputs.as_deref().unwrap_or(&[]);
+            for r in [crate::difficulty::gate_reads::DEAD, crate::difficulty::gate_reads::ALIVE] {
+                assert!(o.iter().any(|x| x == r), "{} lacks {r}: {o:?}", k.id);
+            }
+        }
+        println!("{} bag kinds give Dead and Logic_Alive", bag.len());
+        assert!(!bag.is_empty());
+    }
 }

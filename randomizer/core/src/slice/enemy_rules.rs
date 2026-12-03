@@ -89,7 +89,7 @@ pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, dr
     let base: Vec<Change> = if m.gated() { gate_plan::plan_every(seed, m, draw, every)? } else { Vec::new() };
     let all: Vec<Change> = sp::merged(base, forced);
     s.add_helpers(&gate_kills::helpers())?;
-    apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced), m == crate::difficulty::swap::Mode::All, every, forced)?)?;
+    apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced, m == crate::difficulty::swap::Mode::All && every), m == crate::difficulty::swap::Mode::All, every, forced)?)?;
     Ok(all)
 }
 
