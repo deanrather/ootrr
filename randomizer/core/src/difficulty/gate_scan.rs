@@ -25,6 +25,7 @@ use crate::romfs::Romfs;
 pub const NOT_FOES: &[&str] = &["Gold", "Scrub", "_Dictionary", "Haribote", "Attention", "Manager", "Performer", "_Leaf"];
 pub const DRIVES: &[&str] = &["Shutter", "TBox", "EnemyCounter", "Lock", "Key", "Switch", "Lift", "Web", "Crack", "Wall", "Door", "Bars", "EventRequest", "Elevator", "Block", "Platform", "Ladder", "Torch", "Kakushi", "Hookshot", "HookShot", "Target", "Bridge", "Gate"];
 pub const BOSSES: &[&str] = &["DungeonBoss", "MiddleBoss"];
+pub const DUNGEON_BOSS: &str = "DungeonBoss";
 pub const COUNTER_ACTOR: &str = "Obj_EnemyCounter";
 pub const CHEST: &str = "Obj_TBox";
 pub const LOGIC_DIR: &str = "Logic";
@@ -302,14 +303,15 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>, kind
         let names: Map<String, Info> = nodes(rf, logic)?;
         let counters: Vec<&Node> = rs.iter().map(|r| r.1).filter(|a| gyaml(a).starts_with(COUNTER_ACTOR)).collect();
         let counted: Set<u64> = counters.iter().flat_map(|c| links(c)).collect();
-        let boss: bool = foes.iter().any(|f| BOSSES.iter().any(|b| gyaml(f.1).contains(b)));
+        let bossy: bool = foes.iter().any(|f| BOSSES.iter().any(|b| gyaml(f.1).contains(b)));
+        let boss: bool = foes.iter().any(|f| gyaml(f.1).contains(DUNGEON_BOSS));
         let mut rows: Vec<Foe> = Vec::new();
         for (id, a) in foes.iter().map(|f| (&f.0, f.1)) {
             let Some(h) = hash_of(a) else {
                 continue;
             };
-            let options: Vec<String> = if boss { Vec::new() } else { p.options(a) };
-            let all: Vec<String> = if boss { Vec::new() } else { p.options_as(a, true) };
+            let options: Vec<String> = if bossy { Vec::new() } else { p.options(a) };
+            let all: Vec<String> = if bossy { Vec::new() } else { p.options_as(a, true) };
             let wide: Vec<String> = if boss { Vec::new() } else { p.wide_at(a, kinds) };
             let info: Option<&Info> = names.get(id);
             rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: info.map(|n| n.class.clone()).unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all, reads: info.map(|n| n.reads.clone()).unwrap_or_default(), safe: info.is_some_and(|n| n.safe), wide });
@@ -755,10 +757,10 @@ mod tests {
         let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
         let mut want: Map<u64, &str> = Map::new();
         for g in &gates {
-            if gp::room_in(g, &rules, true).is_err() {
+            if gp::room_every(g, &rules, true).is_err() {
                 continue;
             }
-            for f in g.foes.iter().filter(|f| gp::changeable_in(g, f, true) && f.wide.is_empty()) {
+            for f in g.foes.iter().filter(|f| gp::changeable_at(g, f, true, true) && f.wide.is_empty()) {
                 want.insert(f.hash, g.map.as_str());
             }
         }

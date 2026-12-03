@@ -140,7 +140,7 @@ impl Wide {
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
         let (ws, out): (Vec<W>, Vec<String>) = sp::spot_whys(&self.table, &e, s, true);
-        ws.is_empty() && out.is_empty()
+        ws.iter().all(|w| *w == W::Miniboss) && out.is_empty()
     }
 
     pub fn sword(&self, g: &str) -> bool {
@@ -421,7 +421,7 @@ mod tests {
             Err(w) => return format!("room: {}", w.key()),
             Ok(r) => r,
         };
-        if let Some(w) = gp::foe_why_in(g, f, true) {
+        if let Some(w) = gp::foe_why_every(g, f) {
             return format!("foe: {}", w.key());
         }
         if f.wide.is_empty() {
@@ -445,10 +445,10 @@ mod tests {
         let mut refusals: Tree<&str, usize> = Tree::new();
         let mut wide_foes: usize = 0;
         for g in &gates {
-            let Ok(r) = gp::room_in(g, &rules, true) else {
+            let Ok(r) = gp::room_every(g, &rules, true) else {
                 continue;
             };
-            for f in g.foes.iter().filter(|f| gp::changeable_in(g, f, true)) {
+            for f in g.foes.iter().filter(|f| gp::changeable_at(g, f, true, true)) {
                 wide_foes += usize::from(!f.wide.is_empty());
                 for k in &f.wide {
                     *refusals.entry(gp::wide_why(&r, k).unwrap_or("allowed")).or_insert(0) += 1;
@@ -469,7 +469,7 @@ mod tests {
                 let mut kept: Tree<String, usize> = Tree::new();
                 let mut foes: usize = 0;
                 for g in &gates {
-                    let room: Result<gp::Room, W> = gp::room_in(g, &rules, true);
+                    let room: Result<gp::Room, W> = gp::room_every(g, &rules, true);
                     for f in &g.foes {
                         foes += 1;
                         if done.contains(&f.hash) {

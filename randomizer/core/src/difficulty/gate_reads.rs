@@ -86,7 +86,8 @@ mod tests {
         let mut lines: Vec<String> = Vec::new();
         let mut safe_ids: Vec<String> = Vec::new();
         let mut unsafe_ids: Vec<String> = Vec::new();
-        for g in gates.iter().filter(|g| !g.boss && g.foes.iter().any(|f| f.node.starts_with(TYPED))) {
+        let found: Vec<&Gate> = gates.iter().filter(|g| !g.boss && g.foes.iter().any(|f| f.node.starts_with(TYPED)) && rf.has(&module(g)).unwrap()).collect();
+        for g in found {
             let v: Vec<(u64, String, Vec<String>, bool)> = verdicts(&mut rf, &m, g);
             for (h, node, rd, ok) in &v {
                 let f: &gate_data::Foe = g.foes.iter().find(|f| f.hash == *h).unwrap();

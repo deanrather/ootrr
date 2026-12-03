@@ -52,7 +52,18 @@ pub fn typed_mech(g: &Gate) -> bool {
     g.mech == TYPED_MECH || g.mech == BOTH
 }
 
+pub fn mini_gate(g: &Gate) -> bool {
+    g.foes.iter().any(|f| f.kind.starts_with(swap::MINIBOSS))
+}
+
 pub fn room_in<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>, W> {
+    if mini_gate(g) {
+        return Err(W::BossGate);
+    }
+    room_every(g, rules, all)
+}
+
+pub fn room_every<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>, W> {
     if g.boss {
         return Err(W::BossGate);
     }
@@ -77,6 +88,10 @@ pub fn open<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<Room<'a>> {
 
 pub fn open_in<'a>(gates: &'a [Gate], rules: &'a [Rule], all: bool) -> Vec<Room<'a>> {
     gates.iter().filter_map(|g| room_in(g, rules, all).ok()).collect()
+}
+
+pub fn open_at<'a>(gates: &'a [Gate], rules: &'a [Rule], all: bool, every: bool) -> Vec<Room<'a>> {
+    gates.iter().filter_map(|g| if every { room_every(g, rules, all) } else { room_in(g, rules, all) }.ok()).collect()
 }
 
 pub fn mapped<'a>(gates: &'a [Gate], rules: &'a [Rule]) -> Vec<(&'a Gate, &'a Rule)> {
@@ -112,11 +127,20 @@ pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
 }
 
 pub fn foe_why_in(g: &Gate, f: &Foe, all: bool) -> Option<W> {
+    foe_why_at(g, f, all, false)
+}
+
+pub fn foe_why_every(g: &Gate, f: &Foe) -> Option<W> {
+    foe_why_at(g, f, true, true)
+}
+
+pub fn foe_why_at(g: &Gate, f: &Foe, all: bool, every: bool) -> Option<W> {
+    let mini: bool = every && f.kind.starts_with(swap::MINIBOSS);
     if !waits_on(g, f) {
         Some(W::NotWaited)
     } else if !fit_in(g, f, all) {
         Some(W::GateNode)
-    } else if swap::kept_in(&g.map, &f.kind, all) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
+    } else if (swap::kept_in(&g.map, &f.kind, all) && !mini) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
     } else {
         swap_refs::name_why(&f.name)
@@ -129,6 +153,10 @@ pub fn changeable(g: &Gate, f: &Foe) -> bool {
 
 pub fn changeable_in(g: &Gate, f: &Foe, all: bool) -> bool {
     foe_why_in(g, f, all).is_none()
+}
+
+pub fn changeable_at(g: &Gate, f: &Foe, all: bool, every: bool) -> bool {
+    foe_why_at(g, f, all, every).is_none()
 }
 
 pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Kill> {
@@ -224,7 +252,7 @@ pub fn plan_wide(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<
 pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool, wide: bool, deal: &mut Deal) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
-    for room in open_in(gates, rules, all) {
+    for room in open_at(gates, rules, all, wide) {
         let g: &Gate = room.gate;
         let mut grown: bool = false;
         if deal.mix == Mix::Shuffle {
@@ -239,10 +267,10 @@ pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: b
                     c.into_iter().filter(|k| deal.bagged(k)).collect()
                 })
                 .collect();
-            let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_in(g, f, all)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
+            let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_at(g, f, all, wide)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
             deal.shuffle(&spots, &mut Rng::from_text(&format!("{seed}|{SALT}|{}|shuffle", g.id)));
         }
-        for f in g.foes.iter().filter(|f| changeable_in(g, f, all)) {
+        for f in g.foes.iter().filter(|f| changeable_at(g, f, all, wide)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
             if deal.mix != Mix::Shuffle && rng.below(100) >= share {
                 continue;
@@ -659,9 +687,9 @@ mod tests {
     fn bosses_minibosses_and_fight_scene_kinds_are_never_changed_and_only_three_miniboss_kinds_are_placed_in_200_seeds() {
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<Rule> = gate_data::rules().unwrap();
-        let bosses: usize = gates.iter().filter(|g| g.boss).count();
+        let bosses: usize = gates.iter().filter(|g| g.boss || mini_gate(g)).count();
         assert!(bosses >= 30, "{bosses}");
-        assert!(open(&gates, &rules).iter().all(|r| !r.gate.boss));
+        assert!(open(&gates, &rules).iter().all(|r| !r.gate.boss && !mini_gate(r.gate)));
         let never: &[&str] = &[swap::BOSS, swap::MINIBOSS, "Enemy_Lizalfos", "Enemy_IronKnuckle_White", "Enemy_IronKnuckle_Black", "Enemy_DeadHand", "Enemy_Wolfos_White"];
         for g in gate_kills::pool() {
             assert!(!never.iter().any(|b| g.starts_with(b)), "{g} may be placed");
@@ -834,7 +862,7 @@ mod tests {
         assert!(!gate_kills::pool().contains(&LIZ) && gate_kills::pool_in(true).contains(&LIZ));
         assert!(gate_kills::pool_in(true).iter().filter(|k| !gate_kills::ALL_ONLY.contains(k)).eq(gate_kills::pool().iter()));
         assert!(gates.iter().flat_map(|g| g.foes.iter()).all(|f| !f.options.iter().any(|o| o == LIZ)));
-        assert!(gate_kills::NEVER_FROM.contains(&LIZ));
+        assert!(!gate_kills::NEVER_FROM.contains(&LIZ));
         assert!(gates.iter().flat_map(|g| g.foes.iter()).filter(|f| f.kind == LIZ).all(|f| !f.all.iter().any(|o| o == LIZ)));
         for i in 0..100 {
             for c in plan_in(&gates, &rules, &format!("liz-old{i}"), 100, false) {
@@ -862,5 +890,26 @@ mod tests {
         }
         println!("kill-room spots that gain a Lizalfos in All kinds: {}; placed in 300 seeds: {placed}\n{}", spots.len(), spots.join("\n"));
         assert!(!spots.is_empty() && placed > 0);
+    }
+
+    #[test]
+    fn every_enemy_opens_a_miniboss_room_like_any_other_and_keeps_dungeon_boss_rooms_shut() {
+        let mini: Gate = gate("m", COUNTER, true, vec![Foe { wide: vec!["Enemy_Gibdo".to_string()], ..foe(1, "Enemy_MiddleBoss_FlareDancer", true, &[]) }]);
+        let boss: Gate = Gate { boss: true, ..gate("b", COUNTER, false, vec![foe(2, "Enemy_DungeonBoss_Gohma", true, &[])]) };
+        let rules: Vec<Rule> = vec![rule("m", true, &[]), rule("b", true, &[])];
+        assert_eq!(room_in(&mini, &rules, true).err(), Some(W::BossGate));
+        assert_eq!(room_in(&mini, &rules, false).err(), Some(W::BossGate));
+        assert!(room_every(&mini, &rules, true).is_ok());
+        assert_eq!(room_every(&boss, &rules, true).err(), Some(W::BossGate));
+        assert!(foe_why_every(&mini, &mini.foes[0]).is_none());
+        assert_eq!(foe_why_every(&boss, &boss.foes[0]), Some(W::NeverFrom));
+        let nab: Gate = Gate { map: "SpiritTemple".to_string(), ..gate("n", COUNTER, false, vec![foe(3, "Enemy_MiddleBoss_IronKnuckle_Nabooru", true, &[])]) };
+        assert_eq!(foe_why_in(&nab, &nab.foes[0], true), Some(W::NeverFrom));
+        assert!(foe_why_every(&nab, &nab.foes[0]).is_none());
+        let real: Vec<Gate> = gate_data::catalog().unwrap();
+        let minis: Vec<&Gate> = real.iter().filter(|g| mini_gate(g)).collect();
+        assert!(minis.len() >= 19 && minis.iter().all(|g| !g.boss && room_in(g, &rules, true).err() == Some(W::BossGate)));
+        assert!(real.iter().filter(|g| g.foes.iter().any(|f| f.kind.starts_with(swap::BOSS))).all(|g| g.boss));
+        assert!(real.iter().filter(|g| g.boss).all(|g| room_every(g, &rules, true).err() == Some(W::BossGate)));
     }
 }

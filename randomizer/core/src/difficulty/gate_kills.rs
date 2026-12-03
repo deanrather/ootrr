@@ -8,7 +8,7 @@ pub const WIDE: &str = "Bombs";
 pub const NUT_BOMB: &str = "(Nuts and Bombs)";
 pub const CHILD: &str = "is_child";
 pub const MINIS: &[&str] = &["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Silver"];
-pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss", "Enemy_Lizalfos", "Enemy_DeadHand"];
+pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_DeadHand"];
 pub const SAFE_NODE: &str = "ActorLogicSimpleActor";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -409,7 +409,7 @@ mod tests {
         assert!(!blade(k.gyaml), "a Lizalfos takes too long for a timed room");
         assert!(covers(of("Enemy_Stalfos").unwrap(), k) && covers(of("Enemy_Dinolfos").unwrap(), k));
         assert!(!covers(of("Enemy_Wolfos").unwrap(), k) && !covers(of("Enemy_Tektite_Red").unwrap(), k) && !covers(of("Enemy_Keese").unwrap(), k));
-        assert!(NEVER_FROM.contains(&k.gyaml));
+        assert!(!NEVER_FROM.contains(&k.gyaml));
         let t: crate::difficulty::swap_fit::Table = crate::difficulty::swap_fit::table().unwrap();
         for (g, n) in CAPS {
             assert_eq!(t.body(g).unwrap().room_cap, Some(*n), "{g}");
