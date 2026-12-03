@@ -89,7 +89,7 @@ pub fn fit(g: &Gate, f: &Foe) -> bool {
 }
 
 pub fn fit_in(g: &Gate, f: &Foe, all: bool) -> bool {
-    f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node) || (all && f.node.starts_with(gate_scan::TYPED) && f.safe)
+    f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node, all) || (all && f.node.starts_with(gate_scan::TYPED) && f.safe)
 }
 
 pub fn safe(g: &Gate) -> bool {
@@ -308,7 +308,7 @@ mod tests {
         let rs: Vec<Rule> = gate_data::rules().unwrap();
         for r in open(&real, &rs) {
             let g: &Gate = r.gate;
-            assert!(g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node)), "{}", g.id);
+            assert!(g.foes.iter().filter(|f| waits_on(g, f)).all(|f| f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node, false)), "{}", g.id);
         }
         let g22: &Gate = real.iter().find(|g| g.id == "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8").unwrap();
         assert!(g22.foes.iter().any(|f| f.counted && f.node != gate_kills::SAFE_NODE), "room 22 is the case seen in the game");
@@ -672,7 +672,7 @@ mod tests {
             }
             assert!(horde::wanted(&g.map) && !kept(&g.id), "{}", g.id);
         }
-        for r in rules.iter().filter(|r| r.swap && gates.iter().any(|g| g.id == r.id && g.mech == COUNTER)) {
+        for r in rules.iter().filter(|r| r.swap && !gate_rewire::of(&r.id).is_some_and(|w| w.only_all) && gates.iter().any(|g| g.id == r.id && g.mech == COUNTER)) {
             assert!(live.iter().any(|(_, x)| x.id == r.id), "{} is marked for swapping but is not a plain counter gate", r.id);
         }
         for r in &all {

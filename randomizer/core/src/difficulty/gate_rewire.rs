@@ -20,24 +20,38 @@ pub struct Rewire {
     pub ins: &'static [&'static str],
     pub outs: &'static [&'static str],
     pub like: &'static str,
+    pub only_all: bool,
 }
 
-pub const REWIRES: &[Rewire] = &[Rewire {
-    gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
-    module: "Logic/InsideGanonCastle_Level_Room_22_Prefab_f5f8.logic.module.ainb",
-    from: "ActorLogicSimpleEnemy",
-    to: "ActorLogicSimpleActor",
-    ins: &["RequestPartyMemberClient"],
-    outs: &["IsBattle", "IsNotBattle"],
-    like: "Logic/InsideGanonCastle_Level_Room_20_Prefab_d2ed.logic.module.ainb",
-}];
+pub const REWIRES: &[Rewire] = &[
+    Rewire {
+        gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
+        module: "Logic/InsideGanonCastle_Level_Room_22_Prefab_f5f8.logic.module.ainb",
+        from: "ActorLogicSimpleEnemy",
+        to: "ActorLogicSimpleActor",
+        ins: &["RequestPartyMemberClient"],
+        outs: &["IsBattle", "IsNotBattle"],
+        like: "Logic/InsideGanonCastle_Level_Room_20_Prefab_d2ed.logic.module.ainb",
+        only_all: false,
+    },
+    Rewire {
+        gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b",
+        module: "Logic/GerudoTrainingGround_Level_Room_01_Prefab_dd8b.logic.module.ainb",
+        from: "ActorLogicSimpleEnemy",
+        to: "ActorLogicSimpleActor",
+        ins: &["RequestPartyMemberClient"],
+        outs: &["IsBattle", "IsNotBattle"],
+        like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
+        only_all: true,
+    },
+];
 
 pub fn of(gate: &str) -> Option<&'static Rewire> {
     REWIRES.iter().find(|r| r.gate == gate)
 }
 
-pub fn covers(gate: &str, node: &str) -> bool {
-    of(gate).is_some_and(|r| r.from == node)
+pub fn covers(gate: &str, node: &str, all: bool) -> bool {
+    of(gate).is_some_and(|r| r.from == node && (all || !r.only_all))
 }
 
 pub fn retype(a: &mut Ainb, r: &Rewire, names: &[String]) -> Res<()> {
@@ -121,6 +135,7 @@ pub fn made(rf: &mut Romfs, have: Have, m: &Maps, changes: &[Change]) -> Res<Vec
 mod tests {
     use super::*;
     use crate::difficulty::gate_data;
+    use crate::difficulty::gate_plan;
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -148,9 +163,9 @@ mod tests {
             let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
             assert!(g.foes.iter().filter(|f| f.counted).all(|f| f.node == r.from || f.node == r.to), "{}", r.gate);
             assert_eq!(r.module, format!("{}/{}.logic.module.ainb", gate_scan::LOGIC_DIR, r.gate.rsplit('/').next().unwrap()));
-            assert!(covers(r.gate, r.from) && !covers(r.gate, r.to));
+            assert!(covers(r.gate, r.from, true) && !covers(r.gate, r.to, true) && covers(r.gate, r.from, false) == !r.only_all);
         }
-        assert!(!covers("InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", "ActorLogicSimpleEnemy"));
+        assert!(!covers("InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", "ActorLogicSimpleEnemy", true));
     }
 
     #[test]
@@ -227,5 +242,117 @@ mod tests {
         assert!(made(&mut rf, &have, &m, &[again]).is_err(), "a second patch is refused");
         let bad: Change = Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: 7, from: f.kind.clone(), to: "Enemy_Wolfos".to_string() };
         assert!(made(&mut rf, &none, &m, &[bad]).is_err());
+    }
+
+    fn all_names(a: &Ainb, class: &str) -> Vec<String> {
+        a.find_els(class).iter().map(|&i| a.prop_str(i, NAME_PROP).unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn rows_of_one_module_agree_and_a_row_that_is_not_the_precedent_applies_in_all_kinds_only() {
+        for r in REWIRES {
+            let first: &Rewire = REWIRES.iter().find(|x| x.module == r.module).unwrap();
+            assert_eq!((first.from, first.to, first.ins, first.outs, first.like, first.only_all), (r.from, r.to, r.ins, r.outs, r.like, r.only_all), "{}", r.gate);
+        }
+        assert!(!REWIRES[0].only_all, "the precedent is kept as it was");
+        assert!(REWIRES[1..].iter().all(|r| r.only_all));
+        assert_eq!(REWIRES.len(), 2);
+    }
+
+    #[test]
+    fn every_new_row_rewires_only_unread_outputs_and_every_reader_of_a_guard_still_resolves() {
+        let Some(rf) = real() else { return };
+        for r in REWIRES.iter().filter(|r| r.only_all) {
+            let raw: Vec<u8> = rf.read(r.module).unwrap();
+            let was: Ainb = Ainb::parse(&raw).unwrap();
+            assert!(was.exb.is_none(), "{}", r.gate);
+            let like: Ainb = Ainb::parse(&rf.read(r.like).unwrap()).unwrap();
+            let model: usize = like.find_els(r.to)[0];
+            let guards: Vec<String> = all_names(&was, r.from);
+            assert!(!guards.is_empty(), "{}", r.gate);
+            let want: Vec<(String, bool)> = like.out_names(model, BOOL);
+            for &i in &was.find_els(r.from) {
+                for x in was.readers(i) {
+                    assert!(want.iter().any(|w| w.0 == x.out), "{} reads {} of a guard, which {} lacks", r.gate, x.out, r.to);
+                }
+                assert!(was.dropped_links(i).is_empty());
+            }
+            let mut picks: Vec<Vec<String>> = guards.iter().map(|g| vec![g.clone()]).collect();
+            picks.push(guards.clone());
+            for pick in picks {
+                let out: Vec<u8> = bytes(&raw, r, &pick).unwrap();
+                let now: Ainb = Ainb::parse(&out).unwrap();
+                assert_eq!(now.els.len(), was.els.len());
+                assert_eq!(now.multi, was.multi);
+                assert!(crate::ainb::audit(&now).is_empty());
+                assert_eq!(now.write().unwrap(), out);
+                for i in 0..was.els.len() {
+                    let n: Option<&str> = was.prop_str(i, NAME_PROP);
+                    if n.is_some_and(|n| pick.iter().any(|p| p == n)) {
+                        assert_eq!(now.el_name(i), r.to);
+                        assert_eq!(now.out_names(i, BOOL), want);
+                        assert_eq!(now.in_names(i, BOOL), like.in_names(model, BOOL));
+                        assert!(now.dropped_links(i).is_empty(), "{} {n:?}: {:?}", r.gate, now.dropped_links(i));
+                        let a: Vec<(usize, usize, String)> = was.readers(i).into_iter().map(|x| (x.node, x.k, x.out)).collect();
+                        let b: Vec<(usize, usize, String)> = now.readers(i).into_iter().map(|x| (x.node, x.k, x.out)).collect();
+                        assert_eq!(a, b, "{} {n:?}: the readers of the guard changed", r.gate);
+                        assert!(!b.is_empty(), "{} {n:?}: nothing reads the guard", r.gate);
+                    } else {
+                        assert_eq!(shape(&now, i), shape(&was, i), "{} element {i}", r.gate);
+                        assert_eq!(now.els[i][..0x14], was.els[i][..0x14]);
+                    }
+                    for k in 0..6 {
+                        assert_eq!(now.refs_to(i, k).len(), was.refs_to(i, k).len(), "{} element {i} type {k}", r.gate);
+                    }
+                }
+                assert!(bytes(&out, r, &pick).is_err(), "a second rewire is refused");
+                println!("{} {pick:?}: {} -> {} bytes", r.gate, raw.len(), out.len());
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_row_opens_its_room_in_all_kinds_only_and_a_build_rewires_the_changed_guards() {
+        let Some(mut rf) = real() else { return };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let m: Maps = gate_scan::maps(&mut rf).unwrap();
+        let gates: Vec<gate_data::Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
+        for r in REWIRES.iter().filter(|r| r.only_all) {
+            let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
+            assert!(g.foes.iter().filter(|f| gate_plan::waits_on(g, f)).all(|f| f.node == r.from || f.node == r.to), "{}", g.id);
+            assert!(!gate_plan::safe_in(g, false) && gate_plan::safe_in(g, true), "{}", g.id);
+            assert!(gate_plan::room_in(g, &rules, false).is_err(), "{}: the old modes keep the room shut", g.id);
+            assert!(gate_plan::room_in(g, &rules, true).is_ok(), "{}: All kinds opens it", g.id);
+            for i in 0..50 {
+                let old: Vec<Change> = gate_plan::plan_in(&gates, &rules, &format!("old{i}"), 100, false);
+                assert!(old.iter().all(|c| c.gate != r.gate), "{}", r.gate);
+            }
+        }
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        for i in 0..200 {
+            for c in gate_plan::plan_in(&gates, &rules, &format!("seed{i}"), 100, true) {
+                if REWIRES.iter().any(|r| r.gate == c.gate && r.only_all) {
+                    *seen.entry(c.gate.clone()).or_insert(0) += 1;
+                }
+            }
+        }
+        println!("200 All seeds at share 100: {seen:?}");
+        for r in REWIRES.iter().filter(|r| r.only_all) {
+            assert!(seen.get(r.gate).is_some_and(|n| *n > 0), "{} never changes in All kinds", r.gate);
+        }
+        let r: &Rewire = &REWIRES[1];
+        let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
+        let by: BTreeMap<u64, String> = ids(&m, &g.map, r.gate);
+        let one: Vec<Change> = g.foes.iter().take(2).map(|f| Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: "Enemy_TorchSlug".to_string() }).collect();
+        let outs: Vec<Out> = made(&mut rf, &none, &m, &one).unwrap();
+        assert_eq!(outs.len(), 1);
+        assert_eq!(outs[0].path, r.module);
+        let a: Ainb = Ainb::parse(&outs[0].z).unwrap();
+        for c in &one {
+            assert_eq!(a.el_name(node_of(&a, by.get(&c.hash).unwrap())), r.to);
+        }
+        assert_eq!(a.find_els(r.to).len(), 2);
+        assert_eq!(a.find_els(r.from).len(), 2);
     }
 }
