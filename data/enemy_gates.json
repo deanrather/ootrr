@@ -338,6 +338,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -347,6 +351,13 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
             "Enemy_Beamos"
@@ -377,6 +388,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -386,6 +401,13 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
             "Enemy_Beamos"
@@ -412,6 +434,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         },
         {
@@ -419,7 +445,10 @@
           "kind": "Enemy_BabyDodongo",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "b5d8ac55bcfb3dc3",
@@ -428,6 +457,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         },
         {
@@ -435,7 +468,10 @@
           "kind": "Enemy_BabyDodongo",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "f2c5c028fcf25e1e",
@@ -444,6 +480,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         }
       ]
@@ -467,6 +507,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         },
         {
@@ -476,6 +520,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         },
         {
@@ -483,7 +531,10 @@
           "kind": "Enemy_BabyDodongo",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "d18c6f15cb596020",
@@ -492,6 +543,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_TorchSlug"
+          ],
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
           ]
         },
         {
@@ -499,7 +554,10 @@
           "kind": "Enemy_BabyDodongo",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -642,6 +700,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -651,6 +713,14 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
@@ -954,7 +1024,10 @@
           "kind": "Enemy_TorchSlug",
           "counted": true,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "f8119818b5e22a95",
@@ -1430,7 +1503,10 @@
           "counted": false,
           "node": "ActorLogicWallmaster",
           "options": [],
-          "name": "ForestTemple_Room11"
+          "name": "ForestTemple_Room11",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -1975,7 +2051,10 @@
           "node": "ActorLogicEnemyShellBlade",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "c5a683a08b56c83b",
@@ -1984,7 +2063,10 @@
           "node": "ActorLogicEnemyShellBlade",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2069,21 +2151,30 @@
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "5eccc95f1d7647b5",
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "6e2c5ffef7abc5b6",
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2104,21 +2195,30 @@
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "a77085caa2baf052",
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "a7980793fddf48e6",
           "kind": "Enemy_Octorok",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2289,7 +2389,11 @@
             "Enemy_Tektite_Red"
           ],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2354,7 +2458,10 @@
           "node": "ActorLogicEnemySkulltula",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2377,7 +2484,10 @@
           "node": "ActorLogicEnemySkulltula",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2402,7 +2512,11 @@
             "Enemy_Tektite_Red"
           ],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2467,7 +2581,10 @@
           "node": "ActorLogicEnemySkulltula",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2490,7 +2607,10 @@
           "node": "ActorLogicEnemySkulltula",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2591,6 +2711,7 @@
             "Enemy_Beamos"
           ],
           "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_Beamos"
           ]
@@ -2620,6 +2741,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2628,6 +2753,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Beamos"
           ]
         }
@@ -2662,7 +2791,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "6c076e3bb1614d72",
@@ -2722,7 +2854,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster08InsideGanonCastle17"
+          "name": "Floormaster08InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "164b76c70f673f9b",
@@ -2730,7 +2865,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster07InsideGanonCastle17"
+          "name": "Floormaster07InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "216a1a0c23fe2a45",
@@ -2738,7 +2876,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster01InsideGanonCastle17"
+          "name": "Floormaster01InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "2a457ff51d695e73",
@@ -2756,7 +2897,11 @@
           "options": [
             "Enemy_Beamos"
           ],
-          "name": "Floormaster02InsideGanonCastle17"
+          "name": "Floormaster02InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "7a31decf81854833",
@@ -2764,7 +2909,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster04InsideGanonCastle17"
+          "name": "Floormaster04InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "7bbfd5f0fee1df36",
@@ -2788,7 +2936,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster06InsideGanonCastle17"
+          "name": "Floormaster06InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "d4983cde9534a161",
@@ -2796,7 +2947,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Floormaster03InsideGanonCastle17"
+          "name": "Floormaster03InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "f12b951fe45ab14a",
@@ -2806,7 +2960,11 @@
           "options": [
             "Enemy_Beamos"
           ],
-          "name": "Floormaster05InsideGanonCastle17"
+          "name": "Floormaster05InsideGanonCastle17",
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "fb671b27190cbe84",
@@ -2839,14 +2997,20 @@
           "kind": "Enemy_TorchSlug",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "2dbdca0357821c33",
           "kind": "Enemy_TorchSlug",
           "counted": false,
           "node": "ActorLogicSimpleActor",
-          "options": []
+          "options": [],
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -2876,6 +3040,13 @@
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -2885,6 +3056,13 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Wolfos",
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_Beamos"
@@ -3377,7 +3555,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "25e1714259d371a1",
@@ -3472,6 +3653,14 @@
           "node": "ActorLogicSimpleEnemy",
           "options": [
             "Enemy_Wolfos",
+            "Enemy_Dodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
@@ -3634,6 +3823,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -3642,6 +3835,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Beamos"
           ]
         }
@@ -3665,7 +3862,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [],
-          "name": "Default"
+          "name": "Default",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -3688,6 +3888,10 @@
           "counted": true,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Beamos"
           ]
         }
@@ -3716,6 +3920,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         },
         {
@@ -3724,6 +3932,10 @@
           "counted": false,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Beamos"
           ]
         }
@@ -3891,7 +4103,11 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "9e3d5b6579caa457",
@@ -3903,7 +4119,11 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4072,7 +4292,11 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "440a59367dbd98d3",
@@ -4086,7 +4310,11 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_TorchSlug",
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4122,7 +4350,10 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "e212915b8d50fcc7",
@@ -4134,7 +4365,10 @@
             "Dead",
             "IsDeadNotDelay"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4221,7 +4455,10 @@
           "node": "ActorLogicEnemyReDead",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "4461679699662532",
@@ -4230,7 +4467,10 @@
           "node": "ActorLogicEnemyReDead",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4313,7 +4553,14 @@
             "Dead",
             "IsSleep"
           ],
-          "safe": false
+          "safe": false,
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos"
+          ]
         },
         {
           "hash": "aebf6a6bacaad2bd",
@@ -4470,7 +4717,10 @@
           "counted": false,
           "node": "none",
           "options": [],
-          "name": "WallmasterSpritTemple19"
+          "name": "WallmasterSpritTemple19",
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4846,7 +5096,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "5eee4fec87940cc0",
@@ -4859,7 +5112,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "ae096987198c2824",
@@ -4872,7 +5128,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "c49f1804fd042fa4",
@@ -4882,7 +5141,10 @@
           "options": [],
           "name": "Room02_ShellBlade01",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -4925,7 +5187,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "87376287b68eff0b",
@@ -4937,7 +5202,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "c06bdc295c9c04ac",
@@ -4949,7 +5217,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "e01e13b2d518bb12",
@@ -4962,7 +5233,10 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "f7e48e7ca54be316",
@@ -5003,7 +5277,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "addb2f749646fa73",
@@ -5027,7 +5304,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -5053,7 +5333,10 @@
           "node": "ActorLogicEnemyStingerUnderWater",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "3dae107c456eb5b6",
@@ -5062,7 +5345,10 @@
           "node": "ActorLogicEnemyStingerUnderWater",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "6bf4ac4b4d48bcb9",
@@ -5071,7 +5357,10 @@
           "node": "ActorLogicEnemyStingerUnderWater",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "9ffbe1e3f2b37eb4",
@@ -5080,7 +5369,10 @@
           "node": "ActorLogicEnemyStingerUnderWater",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "c42439d58130197c",
@@ -5089,7 +5381,10 @@
           "node": "ActorLogicEnemyStingerUnderWater",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -5125,7 +5420,10 @@
           "options": [],
           "name": "OverRideHomePosTektiteBlue02",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "e793836a093ced12",
@@ -5137,7 +5435,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -5166,7 +5467,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "6a94d24eb4fdb673",
@@ -5177,7 +5481,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         },
         {
           "hash": "9aadac42596b8380",
@@ -5188,7 +5495,10 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "all_kinds": [
+            "Enemy_Bubble_Green"
+          ]
         }
       ]
     },
@@ -5261,6 +5571,10 @@
           "node": "ActorLogicSimpleActor",
           "options": [
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
+            "Enemy_Beamos"
           ]
         }
       ]
@@ -5288,6 +5602,10 @@
           "counted": true,
           "node": "ActorLogicSimpleActor",
           "options": [
+            "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Bubble_Green",
             "Enemy_Beamos"
           ]
         }

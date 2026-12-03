@@ -104,6 +104,10 @@ pub fn source(g: &str) -> Option<Kind> {
     STAND_INS.iter().find(|s| s.0 == g).map(|s| Kind { gyaml: s.0, class: s.1, fun: 0, lift: s.2, group: 0, away: false })
 }
 
+pub fn source_in(g: &str, all: bool) -> Option<Kind> {
+    source(g).or_else(|| if all { swap_fit::more(g).copied() } else { None })
+}
+
 impl Place<'_> {
     pub fn allowed(&self, to: &Kind) -> bool {
         let knight: bool = to.gyaml.starts_with(horde::KNIGHT_PREFIX);
@@ -115,7 +119,7 @@ impl Place<'_> {
     }
 
     pub fn fit_as(&self, a: &Node, to: &Kind, all: bool) -> Option<Fit> {
-        let from: Kind = source(gyaml(a))?;
+        let from: Kind = source_in(gyaml(a), all)?;
         let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
         let g: &Guard = &self.guard;
         let family: bool = gyaml(a).starts_with(to.gyaml) || to.gyaml.starts_with(gyaml(a));
@@ -136,7 +140,15 @@ impl Place<'_> {
         if !ok {
             return None;
         }
-        let f: Fit = self.site.fit(a, &from, &walk, g.dungeon, &[])?;
+        let lifted: Site;
+        let site: &Site = match self.table {
+            Some(t) if all => {
+                lifted = Site { fit: Some(t), ..self.site.clone() };
+                &lifted
+            }
+            _ => &self.site,
+        };
+        let f: Fit = site.fit(a, &from, &walk, g.dungeon, &[])?;
         let (y, face): (f32, u32) = self.floor(a, &from)?;
         let p: [f32; 3] = pos(a)?;
         if to.class != Class::Fly && !self.site.stands([p[0], y, p[2]], face, to) {
@@ -577,7 +589,7 @@ mod tests {
                     continue;
                 }
                 let a: &Node = acts.iter().find(|a| hash_of(a) == Some(f.hash)).unwrap();
-                let Some(from) = source(&f.kind) else {
+                let Some(from) = source_in(&f.kind, true) else {
                     *no_source.entry(f.kind.clone()).or_insert(0) += 1;
                     continue;
                 };
@@ -600,9 +612,8 @@ mod tests {
         println!("by old kind and most common refusing rule: {by_pair:?}");
         println!("foes each rule refuses at least one kind of, by old kind: {by_old:?}");
         println!("kind refusals over all those foes: {every:?}");
-        assert_eq!(total, 66, "{every:?}");
         assert!(boss_gate.is_empty(), "{boss_gate:?}");
-        assert_eq!(no_source.values().sum::<usize>(), 19, "{no_source:?}");
+        assert_eq!((total, no_source.values().sum::<usize>()), (33, 3), "{no_source:?}");
         assert!(!every.contains_key("00 passes"), "{every:?}");
     }
 
