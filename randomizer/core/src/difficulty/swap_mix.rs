@@ -275,11 +275,18 @@ mod tests {
     }
 
     #[test]
+    fn no_shipped_mix_has_a_zero_weight() {
+        for (m, row) in weights().unwrap() {
+            assert!(row.iter().all(|x| *x > 0), "{m:?} {row:?}");
+        }
+    }
+
+    #[test]
     fn the_shipped_weights_parse_and_a_bad_file_names_what_is_wrong() {
         let w: &Weights = weights().unwrap();
         assert_eq!(w[&Mix::Easier], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
         assert_eq!(w[&Mix::Harder], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-        assert_eq!(w[&Mix::Nightmare], [0, 0, 0, 1, 2, 4, 8, 16, 32, 64]);
+        assert_eq!(w[&Mix::Nightmare], [1, 1, 2, 3, 5, 8, 13, 21, 34, 55]);
         let e: String = parse_weights(r#"{"easier": {"1": 1}}"#).unwrap_err().to_string();
         assert!(e.contains(WEIGHTS_FILE) && e.contains("rank 2"), "{e}");
         let e: String = parse_weights(r#"{"shuffle": {}}"#).unwrap_err().to_string();
@@ -355,14 +362,15 @@ mod tests {
 
     #[test]
     fn all_zero_weights_take_the_highest_rank_and_no_rank_counts_as_five() {
-        let mut d: Deal = Deal::new(Mix::Nightmare).unwrap();
+        let mut d: Deal = Deal { row: [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], ..Deal::new(Mix::Nightmare).unwrap() };
         let mut rng: Rng = Rng::from_text("z");
         let data: &Data = ed::data().unwrap();
         let low: Vec<&str> = (1..=3u8).filter_map(|n| data.ranks.iter().find(|r| r.1.rank == n).map(|r| r.0.as_str())).collect();
         assert_eq!(low.len(), 3, "{low:?}");
         assert_eq!(d.pick(&low, 1, &mut rng), Some(2));
         assert_eq!(d.rank("Enemy_Nobody"), NO_RANK);
-        assert_eq!(d.weight("Enemy_Nobody"), 2);
+        let n: Deal = Deal::new(Mix::Nightmare).unwrap();
+        assert_eq!(n.weight("Enemy_Nobody"), weights().unwrap()[&Mix::Nightmare][(NO_RANK - RANK_MIN) as usize]);
         assert_eq!(d.pick(&[], 1, &mut rng), None);
     }
 
