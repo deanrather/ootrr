@@ -161,6 +161,7 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::prize_show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
@@ -646,6 +647,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.qol.one_race {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::dampe_race::FLOW, crate::qol::dampe_race::patch)?;
     }
+    if p.rewards.prize_text {
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::prize_text::FLOW, crate::prize_text::patch_race)?;
+    }
     if p.qol.fast_session {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::skull_kid_session::FLOW, crate::qol::skull_kid_session::patch)?;
     }
@@ -699,6 +703,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
+    if p.rewards.prize_text {
+        crate::prize_ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish, p.rewards.prize_reveal)?;
+        crate::prize_dig::stage(&mut rf, &mut late, &work, &d, seed, &order.assign)?;
+    }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -897,6 +905,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
+    }
+    if p.rewards.prize_text {
+        notes.push((if p.rewards.prize_reveal { crate::prize_text::NOTE_REVEAL } else { crate::prize_text::NOTE }).to_string());
+        notes.extend(crate::prize_dig::note(&d, seed, &order.assign));
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));

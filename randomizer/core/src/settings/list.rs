@@ -630,6 +630,15 @@ pub fn build() -> Schema {
             .when(crate::fairy_prices::SETTING, "fixed"),
     );
     s.push(
+        Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest Minigame Prizes", false)
+            .tip("Minigame hosts and a few others say a mystery item until you have earned the reward, then name it. Open Dampé's first chest for a second race."),
+    );
+    s.push(
+        Setting::toggle(crate::prize_text::REVEAL_NUM, crate::prize_text::REVEAL, "world", "Minigame Carnies Tell You the Reward", false)
+            .tip("Minigame hosts name the reward before you earn it. Untested in game.")
+            .when_on(crate::prize_text::SETTING),
+    );
+    s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
             .tip("Shuffled scrubs say what they really sell, not Mystery Item."),
     );
