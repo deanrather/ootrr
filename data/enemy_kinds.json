@@ -478,7 +478,7 @@
   "base": null,
   "family": "Biri",
   "soul": "Biri_and_Bari",
-  "can_kill": null,
+  "can_kill": "can_kill_biri",
   "movement": "flies",
   "anchors": [
    "air"
@@ -554,7 +554,7 @@
   "base": null,
   "family": "Bubble",
   "soul": "Bubble",
-  "can_kill": null,
+  "can_kill": "can_kill_blue_bubble",
   "movement": "flies",
   "anchors": [
    "air"
@@ -7975,7 +7975,7 @@
   "base": null,
   "family": "Tailpasaran",
   "soul": "Tailpasaran",
-  "can_kill": null,
+  "can_kill": "can_kill_tailsparan",
   "movement": null,
   "anchors": [
    "floor"
