@@ -687,6 +687,8 @@ mod tests {
         sp::need_floor(&mut rf, Md::All).unwrap();
         let sc: Sc = sp::scan(&mut rf, have, Md::All).unwrap();
         let named: BSet<u64> = gd::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
+        let wait: Map<u64, ()> = crate::difficulty::swap_refs::waited(&gd::catalog().unwrap()).into_iter().map(|h| (h, ())).collect();
+        let mut unheld: Vec<String> = Vec::new();
         let (mut freed, mut stays, mut doors, mut owned): (usize, usize, usize, usize) = (0, 0, 0, 0);
         let mut by_room: BTreeMap<String, usize> = BTreeMap::new();
         let mut in_gate: usize = 0;
@@ -724,10 +726,19 @@ mod tests {
                 } else {
                     in_gate += 1;
                     eprintln!("freed and in a gate's foe list: {map} {} {h:x} room {r:?}", gy(a));
+                    if wait.contains_key(&h) {
+                        let l: Lc = sc.local(map);
+                        let k: Option<W> = sa::why_kept(map, a, gy(a), &l.vanilla, &l.guard, &new, &sc.seen, sc.held.as_ref());
+                        eprintln!("freed and waited on: {map} {} {h:x} kept: {k:?}", gy(a));
+                        if k.is_none() {
+                            unheld.push(format!("{map} {} {h:x}", gy(a)));
+                        }
+                    }
                 }
             }
         }
         eprintln!("lock doors {doors}, counter-owned {owned}; enemies near a lock: freed {freed} (in a gate's foe list {in_gate}), still locked {stays}; by room {by_room:?}");
+        assert!(unheld.is_empty(), "freed and waited on, but not kept: {unheld:?}");
         assert!(owned > 0 && freed > 0);
         assert_eq!((doors, owned), (45, 42));
         assert_eq!((freed, in_gate, stays), (87, 47, 7));
