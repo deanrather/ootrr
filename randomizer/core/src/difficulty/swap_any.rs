@@ -198,11 +198,32 @@ impl Site<'_> {
         g.floor_near(p[0] + out[0], p[1], p[2] + out[1], FLOOR_BAND, PERCH_DROP).map(|(y, _)| y + lift_of(to, dungeon))
     }
 
+    pub fn off_wall(&self, a: &Node, p: [f32; 3], from: &Kind, to: &Kind, dungeon: bool, grow: bool) -> Option<Fit> {
+        if self.calm(p) && !self.aloft(from, to) {
+            return None;
+        }
+        if to.class == Class::Fly {
+            return Some(Fit { y: Some(p[1] - lift_of(from, dungeon) + lift_of(to, dungeon)), big: false });
+        }
+        rank(to.class)?;
+        let Some((swap::Mount::Wall, yaw)) = swap::perch(a, from, to) else {
+            return None;
+        };
+        let g: &Ground = self.ground?;
+        let out: [f32; 2] = swap::wall_out(yaw);
+        let at: [f32; 2] = [p[0] + out[0], p[2] + out[1]];
+        let (y, face): (f32, u32) = g.floor_near(at[0], p[1], at[1], FLOOR_BAND, PERCH_DROP)?;
+        self.stands([at[0], y, at[1]], face, to).then_some(Fit { y: Some(y), big: grow })
+    }
+
     pub fn fit(&self, a: &Node, from: &Kind, to: &Kind, dungeon: bool, placed: &[[f32; 3]]) -> Option<Fit> {
         let p: [f32; 3] = pos(a)?;
         let grow: bool = horde::big(to.gyaml) && !horde::big(from.gyaml);
         if grow && (self.crowded(p, placed) || self.calm(p)) {
             return None;
+        }
+        if self.fit.is_some() && walled(a, from) && to.gyaml != sk::WALL {
+            return self.off_wall(a, p, from, to, dungeon, grow);
         }
         if from.class == to.class {
             return Some(Fit { y: self.wall_floor(a, p, from, to, dungeon), big: grow });
@@ -230,6 +251,10 @@ impl Site<'_> {
 
 pub const BEAMOS: Kind = Kind { gyaml: "Enemy_Beamos", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
 
+pub fn walled(a: &Node, from: &Kind) -> bool {
+    from.gyaml == sk::WALL && matches!(swap::perch(a, from, &BEAMOS), Some((swap::Mount::Wall, _)))
+}
+
 pub fn target_why(g: &str, wide: bool) -> Result<&'static Kind, W> {
     if wide && g == BEAMOS.gyaml {
         return Ok(&BEAMOS);
@@ -250,6 +275,9 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, s: 
 #[allow(clippy::too_many_arguments)]
 pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Vec<(&'static Kind, Fit)> {
     let mut opts: Vec<(&'static Kind, Fit)> = if gyaml(a) == sk::WALL { wall_options(map, a, pool, g, s) } else { options(map, a, k, pool, g, s, placed, wide) };
+    if s.fit.is_some() && walled(a, k) {
+        opts.extend(options(map, a, k, pool, g, s, placed, wide));
+    }
     if !opts.iter().any(|o| o.0.gyaml == sk::CEILING)
         && let Ok(c) = ceiling_why(map, a, k, g, s, placed)
     {
@@ -336,10 +364,13 @@ pub fn options(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard, s: &Site, 
 }
 
 pub fn wall_why(map: &str, a: &Node, o: &str, g: &Guard, s: &Site) -> Result<&'static Kind, W> {
-    if pos(a).is_none_or(|p| s.calm(p) && s.fit.is_none()) {
+    let Some(p) = pos(a) else {
+        return Err(W::Arrival);
+    };
+    if s.calm(p) && s.fit.is_none() {
         return Err(W::Arrival);
     }
-    let up: bool = if s.fit.is_some() { !swap_rules::tight(g, a) } else { sk::open(g, a) };
+    let up: bool = if s.fit.is_some() { !s.no_save(room(a), p) } else { sk::open(g, a) };
     if !up {
         return Err(W::Tight);
     }
@@ -353,7 +384,7 @@ pub fn wall_options(map: &str, a: &Node, pool: &Pool, g: &Guard, s: &Site) -> Ve
 #[allow(clippy::too_many_arguments)]
 pub fn choice_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, placed: &[[f32; 3]], wide: bool) -> Result<(), W> {
     let r: Result<&'static Kind, W> = if gyaml(a) == sk::WALL {
-        wall_why(map, a, o, g, s)
+        wall_why(map, a, o, g, s).or_else(|e| if s.fit.is_some() && walled(a, k) && !horde::percher(o) { option_why(map, a, k, o, g, s, placed, wide).map(|x| x.0) } else { Err(e) })
     } else {
         option_why(map, a, k, o, g, s, placed, wide).map(|x| x.0).or_else(|e| if o == sk::CEILING { ceiling_why(map, a, k, g, s, placed).map(|x| x.0).map_err(|_| e) } else { Err(e) })
     };
@@ -412,7 +443,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        let mut new: Node = if on_wall { sk::onto_wall(a, k, to, sh, g.dungeon) } else { swap::swapped(a, k, to, sh, g.dungeon) };
+        let mut new: Node = if on_wall && horde::percher(to.gyaml) { sk::onto_wall(a, k, to, sh, g.dungeon) } else { swap::swapped(a, k, to, sh, g.dungeon) };
         swap::place(a, &mut new, fit.y, fit.y.is_some());
         if held.is_some() {
             sr::carry(a, &mut new);
@@ -1300,5 +1331,83 @@ mod tests {
         }
         println!("wall Keese {all}: over the walk mesh with clearance {MESH_CLEAR} before the push {before}, after {after}; with a floor at the pushed spot {moved} move, {stayed} stay");
         assert!(all >= 36 && before == 0 && after >= 25 && moved >= after && moved + stayed == all, "{all} {before} {after} {moved} {stayed}");
+    }
+
+    #[test]
+    fn a_wall_skullwalltula_takes_a_flier_off_the_wall_and_a_walker_only_onto_floor_within_reach_in_all_kinds() {
+        let g: Ground = floor();
+        let t: sf::Table = sf::Table::default();
+        let wk: &Kind = horde::kind(sk::WALL).unwrap();
+        let bubble: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let wolfos: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        let low: Node = tilted(sk::WALL, 0x7_0000_0011, [10.0, 4.0, 30.0], WALL_KEESE);
+        let high: Node = tilted(sk::WALL, 0x7_0000_0012, [10.0, 10.0, 30.0], WALL_KEESE);
+        let flat: Node = foe(sk::WALL, 0x7_0000_0013, [10.0, 4.0, 30.0], Some(3), Vec::new());
+        assert!(walled(&low, wk) && walled(&high, wk) && !walled(&flat, wk));
+        let all: Site = Site { ground: Some(&g), fit: Some(&t), ..Site::default() };
+        let old: Site = Site { ground: Some(&g), ..Site::default() };
+        let lifted: Option<Fit> = all.fit(&low, wk, bubble, false, &[]);
+        assert!(lifted.is_some_and(|f| f.y.is_some_and(|y| y >= 4.0) && !f.big), "{lifted:?}");
+        assert_eq!(all.fit(&low, wk, wolfos, false, &[]).map(|f| f.y), Some(Some(0.0)));
+        assert_eq!(all.fit(&high, wk, wolfos, false, &[]), None);
+        assert!(all.fit(&high, wk, bubble, false, &[]).is_some());
+        assert_eq!(old.fit(&low, wk, wolfos, false, &[]), None);
+        let gd: Guard = Guard::default();
+        assert_eq!(choice_why("Test", &low, wk, "Enemy_Bubble_Green", &gd, &all, &[], false), Ok(()));
+        assert!(choice_why("Test", &low, wk, "Enemy_Bubble_Green", &gd, &old, &[], false).is_err());
+        assert_eq!(choice_why("Test", &low, wk, "Enemy_Keese", &gd, &all, &[], false), Ok(()));
+        let moved: Node = swap::swapped(&low, wk, bubble, &[], false);
+        let (p, q): ([f32; 3], [f32; 3]) = (pos(&low).unwrap(), pos(&moved).unwrap());
+        assert!((q[2] - (p[2] - swap::WALL_OUT)).abs() < 1e-3 && (q[0] - p[0]).abs() < 1e-3);
+        let keese: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let to_keese: Node = sk::onto_wall(&low, wk, keese, &[], false);
+        assert_eq!(pos(&to_keese), Some(p));
+    }
+
+    #[test]
+    fn a_wall_skullwalltula_beside_a_counter_owned_lock_is_free_in_all_kinds_and_beside_any_other_lock_is_not() {
+        let t: sf::Table = sf::Table::default();
+        let lock: Vec<(&str, Node)> = vec![(LOCK_KEY, Node::Bool(true))];
+        let door: Node = foe("Obj_Door_Shutter", 10, [0.0, 0.0, 0.0], Some(3), lock);
+        let wall: Node = tilted(sk::WALL, 0x7_0000_0014, [10.0, 4.0, 30.0], WALL_KEESE);
+        let acts: Vec<Node> = vec![door, wall.clone()];
+        let gd: Guard = Guard::default();
+        let mut owned: Site = site_with(&acts, None, &Set::from([10]));
+        owned.fit = Some(&t);
+        let mut other: Site = site(&acts, None);
+        other.fit = Some(&t);
+        assert_eq!(wall_why("Test", &wall, "Enemy_Keese", &gd, &owned).map(|k| k.gyaml), Ok("Enemy_Keese"));
+        assert_eq!(wall_why("Test", &wall, "Enemy_Keese", &gd, &other).err(), Some(W::Tight));
+    }
+
+    #[test]
+    fn the_wall_skullwalltulas_in_the_games_maps_move_out_from_the_wall_like_the_wall_keese() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let m: crate::difficulty::gate_scan::Maps = crate::difficulty::gate_scan::maps(&mut rf).unwrap();
+        let from: &Kind = horde::kind(sk::WALL).unwrap();
+        let to: &Kind = horde::kind("Enemy_Bubble_Green").unwrap();
+        let (mut all, mut before, mut after, mut mapped): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        for (map, acts) in &m.acts {
+            let Some(g) = crate::difficulty::ground::load(&mut rf, map).unwrap() else {
+                continue;
+            };
+            mapped += 1;
+            for a in acts.iter().filter(|a| gyaml(a) == sk::WALL && walled(a, from)) {
+                let n: Node = swap::swapped(a, from, to, &[], true);
+                let (Some(p), Some(q)) = (pos(a), pos(&n)) else {
+                    continue;
+                };
+                all += 1;
+                let reach = |at: [f32; 3]| g.floor_near(at[0], p[1], at[2], 1.0, 8.0).is_some_and(|(y, _)| g.clear([at[0], y, at[2]]) >= MESH_CLEAR);
+                before += usize::from(reach(p));
+                after += usize::from(reach(q));
+            }
+        }
+        println!("wall Skullwalltulas {all} in {mapped} maps: over the walk mesh with clearance {MESH_CLEAR} before the push {before}, after {after}");
+        assert!(all >= 30 && before == 0 && after >= 10, "{all} {before} {after}");
     }
 }

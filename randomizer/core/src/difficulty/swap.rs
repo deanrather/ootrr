@@ -389,7 +389,7 @@ pub fn up_of(r: [f32; 3]) -> [f32; 3] {
 }
 
 pub fn perch(a: &Node, from: &Kind, to: &Kind) -> Option<(Mount, f32)> {
-    if !horde::percher(from.gyaml) || horde::percher(to.gyaml) {
+    if !(horde::percher(from.gyaml) || from.gyaml == sk::WALL) || horde::percher(to.gyaml) {
         return None;
     }
     let r: [f32; 3] = vec3(a, "Rotate")?;
