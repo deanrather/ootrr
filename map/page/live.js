@@ -1,6 +1,6 @@
 "use strict";
 const LOCAL = "http://127.0.0.1:47822";
-const L = { on: false, off: false, drawn: "", follow: true, now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null };
+const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null };
 const FLOOR = 4;
 const heading = n => ((n.yaw % 360) + 360) % 360;
 
@@ -20,7 +20,7 @@ function showLive() {
     out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
   } else {
     out.push(para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft"));
-    out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; }));
+    out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
     if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
     if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
