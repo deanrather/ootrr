@@ -108,7 +108,22 @@ fn sphere_of(w: &World, place: &Placement, free: &[LocId]) -> Vec<usize> {
     out
 }
 
-type Route = (Vec<usize>, Vec<usize>, Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>);
+type Route = (Vec<usize>, Vec<usize>, Vec<usize>, Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Core,
+    CoreChest,
+    Pinned,
+    Rest,
+}
+
+pub struct Fallbacks {
+    pub unlocks: Vec<(LocId, ItemId)>,
+    pub caps: Vec<(LocId, ItemId)>,
+    pub chest_counts: BM<ItemId, usize>,
+    pub vanilla_stays: Vec<(LocId, ItemId)>,
+}
 
 pub struct Ctx<'a> {
     pub d: &'a Data,
@@ -139,6 +154,11 @@ impl Ctx<'_> {
         !self.p.places.is_off(self.d, name) && !reserved(self.d, self.p, name) && !self.p.excluded.iter().any(|e| e == name)
     }
 
+    pub fn chest_open(&self, l: LocId) -> bool {
+        let name: &str = self.name(l);
+        super::box_of(self.d, name).is_ok_and(|b| b == "chests") && !reserved(self.d, self.p, name) && !self.p.excluded.iter().any(|e| e == name)
+    }
+
     pub fn stays(&self, base: &Placement, taken: &[(LocId, ItemId)]) -> Vec<(LocId, ItemId)> {
         let (mut unlocks, caps): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = self.stays_split(base, taken);
         unlocks.extend(caps);
@@ -147,6 +167,43 @@ impl Ctx<'_> {
 
     pub fn stays_split(&self, base: &Placement, taken: &[(LocId, ItemId)]) -> (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) {
         let open_locs: Vec<LocId> = self.free.iter().copied().filter(|l| self.open(*l) && !taken.iter().any(|(x, _)| x == l)).collect();
+        self.stays_for(base, taken, &open_locs)
+    }
+
+    pub fn fallbacks(&self, base: &Placement, taken: &[(LocId, ItemId)]) -> Fallbacks {
+        let open_locs: Vec<LocId> = self.free.iter().copied().filter(|l| self.open(*l) && !taken.iter().any(|(x, _)| x == l)).collect();
+        let (unlocks, caps): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = self.stays_for(base, taken, &open_locs);
+        let open_chests: Vec<LocId> = self.free.iter().copied().filter(|l| self.chest_open(*l) && !taken.iter().any(|(x, _)| x == l)).collect();
+        if self.p.places.off.contains(&"chests") && !open_chests.is_empty() && !(unlocks.is_empty() && caps.is_empty()) {
+            let mut open_plus: Vec<LocId> = open_locs;
+            open_plus.extend(open_chests);
+            let (u_van, c_van): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = self.stays_for(base, taken, &open_plus);
+            let mut need_fb: BM<ItemId, usize> = BM::new();
+            for (_, i) in unlocks.iter().chain(caps.iter()) {
+                *need_fb.entry(*i).or_insert(0) += 1;
+            }
+            let mut van_cnt: BM<ItemId, usize> = BM::new();
+            for (_, i) in u_van.iter().chain(c_van.iter()) {
+                *van_cnt.entry(*i).or_insert(0) += 1;
+            }
+            let mut chest_counts: BM<ItemId, usize> = BM::new();
+            for (i, m) in need_fb {
+                let v: usize = van_cnt.get(&i).copied().unwrap_or(0);
+                if m > v {
+                    chest_counts.insert(i, m - v);
+                }
+            }
+            let mut vanilla_stays: Vec<(LocId, ItemId)> = u_van;
+            vanilla_stays.extend(c_van);
+            Fallbacks { unlocks, caps, chest_counts, vanilla_stays }
+        } else {
+            let mut vanilla_stays: Vec<(LocId, ItemId)> = unlocks.clone();
+            vanilla_stays.extend(caps.iter().copied());
+            Fallbacks { unlocks, caps, chest_counts: BM::new(), vanilla_stays }
+        }
+    }
+
+    fn stays_for(&self, base: &Placement, taken: &[(LocId, ItemId)], open_locs: &[LocId]) -> (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) {
         let mut fixed_base: Placement = base.clone();
         let mut pool_adv: Vec<ItemId> = Vec::new();
         for l in self.free {
@@ -289,21 +346,36 @@ impl Ctx<'_> {
         (unlocks, caps)
     }
 
-    pub fn wrong(&self, got: &Placement, need: &BS<LocId>, stay: &[LocId]) -> Vec<LocId> {
-        self.free
-            .iter()
-            .copied()
-            .filter(|l| need.contains(l) && !self.fixed.contains(l) && !stay.contains(l))
-            .filter(|l| got.get(*l).is_some_and(|i| self.shut(*l, i)))
-            .collect()
+    pub fn wrong(&self, got: &Placement, need: &BS<LocId>, stay: &[LocId], chest_counts: &BM<ItemId, usize>) -> Vec<LocId> {
+        let mut rem: BM<ItemId, usize> = chest_counts.clone();
+        let mut out: Vec<LocId> = Vec::new();
+        for l in self.free.iter().copied() {
+            if !need.contains(&l) || self.fixed.contains(&l) || stay.contains(&l) {
+                continue;
+            }
+            let Some(i) = got.get(l) else {
+                continue;
+            };
+            if !self.shut(l, i) {
+                continue;
+            }
+            if self.chest_open(l)
+                && let Some(c) = rem.get_mut(&i)
+                && *c > 0
+            {
+                *c -= 1;
+                continue;
+            }
+            out.push(l);
+        }
+        out
     }
 
     fn pick_route(
         &self,
         base: &Placement,
         plan: &[(LocId, ItemId)],
-        unlocks: &[(LocId, ItemId)],
-        caps: &[(LocId, ItemId)],
+        fb: &Fallbacks,
         rng: &mut Rng,
         shuffle: bool,
     ) -> Option<Route> {
@@ -320,8 +392,9 @@ impl Ctx<'_> {
             }
             fixed0.put(*l, *i);
         }
-        let unlock_locs: BS<LocId> = unlocks.iter().map(|x| x.0).collect();
-        let cap_locs: BS<LocId> = caps.iter().map(|x| x.0).collect();
+        let unlock_locs: BS<LocId> = fb.unlocks.iter().map(|x| x.0).collect();
+        let cap_locs: BS<LocId> = fb.caps.iter().map(|x| x.0).collect();
+        let van_locs: BS<LocId> = fb.vanilla_stays.iter().map(|x| x.0).collect();
         let mut active: Vec<bool> = entries.iter().map(|(_, i)| self.w.items.adv[*i]).collect();
         let stays_place = |act: &[bool]| -> (Placement, Vec<ItemId>) {
             let mut pl: Placement = fixed0.clone();
@@ -330,7 +403,7 @@ impl Ctx<'_> {
                 if !act[k] {
                     continue;
                 }
-                if unlock_locs.contains(l) || cap_locs.contains(l) {
+                if van_locs.contains(l) {
                     pl.put(*l, *i);
                 } else {
                     bag.push(*i);
@@ -378,7 +451,9 @@ impl Ctx<'_> {
         }
         let mut stay_used: Vec<(LocId, ItemId)> = Vec::new();
         let mut core: Vec<usize> = Vec::new();
+        let mut core_chest: Vec<usize> = Vec::new();
         let mut pinned_used: Vec<usize> = Vec::new();
+        let mut rem_chest: BM<ItemId, usize> = fb.chest_counts.clone();
         for (k, (l, i)) in entries.iter().enumerate() {
             if !active[k] {
                 continue;
@@ -386,8 +461,13 @@ impl Ctx<'_> {
             let item: &str = &self.w.items.names[*i];
             if pinned_item(self.d, self.p, item) {
                 pinned_used.push(k);
-            } else if unlock_locs.contains(l) || cap_locs.contains(l) {
+            } else if van_locs.contains(l) {
                 stay_used.push((*l, *i));
+            } else if let Some(c) = rem_chest.get_mut(i)
+                && *c > 0
+            {
+                *c -= 1;
+                core_chest.push(k);
             } else {
                 core.push(k);
             }
@@ -402,9 +482,10 @@ impl Ctx<'_> {
             .copied()
             .filter(|l| self.open(*l) && !plan.iter().any(|x| x.0 == *l) && !stay_used.iter().any(|x| x.0 == *l))
             .collect();
-        let pinned_items: Vec<ItemId> = pinned_used.iter().map(|k| entries[*k].1).collect();
+        let mut extra_items: Vec<ItemId> = pinned_used.iter().map(|k| entries[*k].1).collect();
+        extra_items.extend(core_chest.iter().map(|k| entries[*k].1));
         let reach_with = |cr: &[usize]| -> usize {
-            let mut bag: Vec<ItemId> = pinned_items.clone();
+            let mut bag: Vec<ItemId> = extra_items.clone();
             bag.extend(cr.iter().map(|k| entries[*k].1));
             let s: Search = explore(self.w, &fixed1, &bag);
             open_ticked.iter().filter(|l| s.loc_access(**l)).count()
@@ -433,15 +514,14 @@ impl Ctx<'_> {
             core.push(k);
             reach_n = rn;
         }
-        Some((core, pinned_used, stay_used, entries))
+        Some((core, core_chest, pinned_used, stay_used, entries))
     }
 
     fn guided_once(
         &self,
         base: &Placement,
         plan: &[(LocId, ItemId)],
-        unlocks: &[(LocId, ItemId)],
-        caps: &[(LocId, ItemId)],
+        fb: &Fallbacks,
         rng: &mut Rng,
         shuffle_route: bool,
     ) -> Option<Filled> {
@@ -449,7 +529,7 @@ impl Ctx<'_> {
         let mut picked: Option<Route> = None;
         let tries: usize = if shuffle_route { ROUTE_TRIES } else { 1 };
         for t in 0..tries {
-            let cand: Route = self.pick_route(base, plan, unlocks, caps, rng, shuffle_route && t + 1 < tries)?;
+            let cand: Route = self.pick_route(base, plan, fb, rng, shuffle_route && t + 1 < tries)?;
             let fits: bool = cand.0.len() <= open_count;
             let better: bool = match &picked {
                 None => true,
@@ -462,8 +542,9 @@ impl Ctx<'_> {
                 break;
             }
         }
-        let (core_orig, pinned_orig, stay_used, entries): Route = picked?;
+        let (core_orig, core_chest_orig, pinned_orig, stay_used, entries): Route = picked?;
         let core_set: BS<usize> = core_orig.into_iter().collect();
+        let chest_set: BS<usize> = core_chest_orig.into_iter().collect();
         let pinned_set: BS<usize> = pinned_orig.into_iter().collect();
         let stay_set: BS<LocId> = stay_used.iter().map(|x| x.0).collect();
         let mut fixed: Placement = base.clone();
@@ -474,32 +555,56 @@ impl Ctx<'_> {
             fixed.put(*l, *i);
         }
         let open_all: Vec<LocId> = self.free.iter().copied().filter(|l| !plan.iter().any(|x| x.0 == *l) && !stay_set.contains(l)).collect();
-        let mut pool_rem: Vec<(ItemId, bool, bool)> = Vec::with_capacity(open_all.len());
+        let mut pool_rem: Vec<(ItemId, Role)> = Vec::with_capacity(open_all.len());
         let mut used_stay: Vec<LocId> = Vec::new();
         for (k, (l, i)) in entries.iter().enumerate() {
             if stay_set.contains(l) && !used_stay.contains(l) {
                 used_stay.push(*l);
                 continue;
             }
-            let is_core: bool = core_set.contains(&k);
-            let is_must: bool = is_core || pinned_set.contains(&k);
-            pool_rem.push((*i, is_core, is_must));
+            let role: Role = if core_set.contains(&k) {
+                Role::Core
+            } else if chest_set.contains(&k) {
+                Role::CoreChest
+            } else if pinned_set.contains(&k) {
+                Role::Pinned
+            } else {
+                Role::Rest
+            };
+            pool_rem.push((*i, role));
         }
         if pool_rem.len() != open_all.len() {
             return None;
         }
         let mut kinds: Vec<ItemId> = Vec::new();
-        let mut kind_keys: Vec<(ItemId, bool)> = Vec::new();
+        let mut kind_keys: Vec<(ItemId, Role)> = Vec::new();
         let mut kind_of: Vec<usize> = Vec::with_capacity(pool_rem.len());
         let mut ok_rows: Vec<Vec<bool>> = Vec::new();
-        for (it, is_core, _) in &pool_rem {
-            let key: (ItemId, bool) = (*it, *is_core);
+        for (it, role) in &pool_rem {
+            let eff: Role = match role {
+                Role::Core => Role::Core,
+                Role::CoreChest => Role::CoreChest,
+                Role::Pinned | Role::Rest => Role::Rest,
+            };
+            let key: (ItemId, Role) = (*it, eff);
             let k: usize = match kind_keys.iter().position(|x| *x == key) {
                 Some(k) => k,
                 None => {
                     kind_keys.push(key);
                     kinds.push(*it);
-                    ok_rows.push(open_all.iter().map(|l| (self.ok)(*it, *l) && (!*is_core || self.open(*l))).collect());
+                    ok_rows.push(
+                        open_all
+                            .iter()
+                            .map(|l| {
+                                (self.ok)(*it, *l)
+                                    && match eff {
+                                        Role::Core => self.open(*l),
+                                        Role::CoreChest => self.open(*l) || self.chest_open(*l),
+                                        Role::Pinned | Role::Rest => true,
+                                    }
+                            })
+                            .collect(),
+                    );
                     kinds.len() - 1
                 }
             };
@@ -510,9 +615,9 @@ impl Ctx<'_> {
         if !f.full() {
             return None;
         }
-        let mut must: Vec<usize> = (0..pool_rem.len()).filter(|p| pool_rem[*p].2).collect();
+        let mut must: Vec<usize> = (0..pool_rem.len()).filter(|p| pool_rem[*p].1 != Role::Rest).collect();
         rng.shuffle(&mut must);
-        must.sort_by_key(|p| g.room(*p));
+        must.sort_by_key(|p| (pool_rem[*p].1 == Role::CoreChest, g.room(*p)));
         let mut assumed: Search = Search::new(self.w);
         assumed.settle(&fixed, true);
         for p in &must {
@@ -664,8 +769,7 @@ impl Ctx<'_> {
         &self,
         base: &Placement,
         plan: &[(LocId, ItemId)],
-        unlocks: &[(LocId, ItemId)],
-        caps: &[(LocId, ItemId)],
+        fb: &Fallbacks,
         keep: &dyn Fn(&Placement) -> bool,
         rng: &mut Rng,
         watch: &Watch,
@@ -673,7 +777,7 @@ impl Ctx<'_> {
         for attempt in 0..FILL_TRIES {
             watch.tick()?;
             let shuffle_route: bool = attempt % 4 != 3;
-            let Some(mut got) = self.guided_once(base, plan, unlocks, caps, rng, shuffle_route) else {
+            let Some(mut got) = self.guided_once(base, plan, fb, rng, shuffle_route) else {
                 continue;
             };
             if keep(&got.place) {
@@ -696,12 +800,26 @@ impl Ctx<'_> {
         Ok(None)
     }
 
-    pub fn spread(&self, got: &mut Placement, stay: &[LocId], keep: &dyn Fn(&Placement) -> bool, rng: &mut Rng) -> Option<BS<LocId>> {
+    pub fn spread(&self, got: &mut Placement, stay: &[LocId], chest_counts: &BM<ItemId, usize>, keep: &dyn Fn(&Placement) -> bool, rng: &mut Rng) -> Option<BS<LocId>> {
         for _ in 0..ROUNDS {
             let need: BS<LocId> = needed(self.w, got)?;
-            let bad: Vec<LocId> = self.wrong(got, &need, stay);
+            let bad: Vec<LocId> = self.wrong(got, &need, stay, chest_counts);
             if bad.is_empty() {
                 return Some(need);
+            }
+            let mut rem_chest: BM<ItemId, usize> = chest_counts.clone();
+            for l in self.free.iter().copied() {
+                if need.contains(&l)
+                    && !self.fixed.contains(&l)
+                    && !stay.contains(&l)
+                    && self.chest_open(l)
+                    && let Some(i) = got.get(l)
+                    && self.shut(l, i)
+                    && let Some(c) = rem_chest.get_mut(&i)
+                    && *c > 0
+                {
+                    *c -= 1;
+                }
             }
             let mut took: Vec<LocId> = Vec::new();
             let mut moved: bool = false;
@@ -751,12 +869,17 @@ impl Ctx<'_> {
                 if done {
                     continue;
                 }
+                let allow_chest: bool = rem_chest.get(&i).copied().unwrap_or(0) > 0;
                 let mut r_light: Vec<LocId> = Vec::new();
                 let mut r_heavy: Vec<LocId> = Vec::new();
                 let mut o_light: Vec<LocId> = Vec::new();
                 let mut o_heavy: Vec<LocId> = Vec::new();
+                let mut c_light: Vec<LocId> = Vec::new();
+                let mut c_heavy: Vec<LocId> = Vec::new();
                 for b in self.free.iter().copied() {
-                    if need.contains(&b) || took.contains(&b) || self.fixed.contains(&b) || !self.open(b) || !(self.ok)(i, b) {
+                    let ok_open: bool = self.open(b);
+                    let ok_chest: bool = !ok_open && allow_chest && self.chest_open(b);
+                    if need.contains(&b) || took.contains(&b) || self.fixed.contains(&b) || (!ok_open && !ok_chest) || !(self.ok)(i, b) {
                         continue;
                     }
                     let Some(j) = got.get(b) else {
@@ -767,24 +890,40 @@ impl Ctx<'_> {
                     }
                     let reach: bool = sa.loc_access(b);
                     let adv: bool = self.w.items.adv[j];
-                    match (reach, adv) {
-                        (true, false) => r_light.push(b),
-                        (true, true) => r_heavy.push(b),
-                        (false, false) => o_light.push(b),
-                        (false, true) => o_heavy.push(b),
+                    if ok_open {
+                        match (reach, adv) {
+                            (true, false) => r_light.push(b),
+                            (true, true) => r_heavy.push(b),
+                            (false, false) => o_light.push(b),
+                            (false, true) => o_heavy.push(b),
+                        }
+                    } else if reach {
+                        if adv { c_heavy.push(b); } else { c_light.push(b); }
                     }
                 }
                 rng.shuffle(&mut r_light);
                 rng.shuffle(&mut r_heavy);
                 rng.shuffle(&mut o_light);
                 rng.shuffle(&mut o_heavy);
-                let cands = r_light.into_iter().chain(r_heavy).chain(o_light.into_iter().chain(o_heavy).take(TRIES));
+                rng.shuffle(&mut c_light);
+                rng.shuffle(&mut c_heavy);
+                let cands = r_light
+                    .into_iter()
+                    .chain(r_heavy)
+                    .chain(o_light.into_iter().chain(o_heavy).take(TRIES))
+                    .chain(c_light)
+                    .chain(c_heavy);
                 for b in cands {
                     let j: Option<ItemId> = got.item[b];
                     got.item[b] = Some(i);
                     got.item[a] = j;
                     if keep(got) {
                         took.push(b);
+                        if !self.open(b)
+                            && let Some(c) = rem_chest.get_mut(&i)
+                        {
+                            *c = c.saturating_sub(1);
+                        }
                         moved = true;
                         break;
                     }

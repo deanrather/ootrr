@@ -38,7 +38,7 @@ export function full_text(res, ctx) {
       for (const id of sec.ids) {
         const s = by_id.get(id);
         if (!s || !enabled(s, vals)) continue;
-        rows.push(`  ${s.label}: ${value_label(s, vals[id])}`);
+        rows.push(`  ${s.label}: ${value_label(s, vals[id], vals)}`);
       }
     }
     if (rows.length) out.push(`[${p.heading} › ${p.label}]`, ...rows, "");

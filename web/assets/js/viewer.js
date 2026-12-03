@@ -140,7 +140,7 @@ function used(res) {
   const schema = state.schema;
   const base = effective(schema, defaults(schema));
   const now = res.settings || {};
-  const rows = schema.settings.filter((s) => s.id in now && !same(now[s.id], base[s.id])).map((s) => [s.label, value_label(s, now[s.id])]);
+  const rows = schema.settings.filter((s) => s.id in now && !same(now[s.id], base[s.id])).map((s) => [s.label, value_label(s, now[s.id], now)]);
   if (rows.length === 0) return h("p", { class: "muted" }, "Every setting is at its default.");
   return sortable(["Setting", "Value"], rows);
 }

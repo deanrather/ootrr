@@ -342,20 +342,18 @@ pub fn look(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> 
         return Look { tally: Tally { open, need: 0 }, stuck: None };
     }
     let ok = |i: ItemId, l: LocId| crate::slice::generate::allowed(d, w, p, i, l);
-    let (unlocks, caps): (Vec<(LocId, ItemId)>, Vec<(LocId, ItemId)>) = need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.stays_split(base, &[]);
-    let (u_est, c_est): (&[(LocId, ItemId)], &[(LocId, ItemId)]) = if open == 0 { (&[], &[]) } else { (&unlocks, &caps) };
+    let fb: need::Fallbacks = need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.fallbacks(base, &[]);
+    let (u_est, c_est): (&[(LocId, ItemId)], &[(LocId, ItemId)]) = if open == 0 { (&[], &[]) } else { (&fb.unlocks, &fb.caps) };
     let Some(n) = need::estimate(d, w, p, base, free, u_est, c_est) else {
         return Look { tally: Tally { open, need: 0 }, stuck: None };
     };
-    let mut st: Vec<(LocId, ItemId)> = unlocks;
-    st.extend(caps);
-    let stay: Vec<LocId> = if open == 0 { Vec::new() } else { st.iter().map(|x| x.0).collect() };
+    let stay: Vec<LocId> = if open == 0 { Vec::new() } else { fb.unlocks.iter().chain(fb.caps.iter()).map(|x| x.0).collect() };
     let need: usize = free
         .iter()
         .filter(|l| n.contains(l) && !stay.contains(l))
         .filter(|l| base.get(**l).is_some_and(|i| !pinned_item(d, p, &w.items.names[i])))
         .count();
-    Look { tally: Tally { open, need }, stuck: stuck_of(d, w, p, free, &n, &st) }
+    Look { tally: Tally { open, need }, stuck: stuck_of(d, w, p, free, &n, &fb) }
 }
 
 pub fn tally(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Tally {
@@ -371,6 +369,11 @@ pub fn stays(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.stays(base, &[])
 }
 
+pub fn fallbacks(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> need::Fallbacks {
+    let ok = |i: ItemId, l: LocId| crate::slice::generate::allowed(d, w, p, i, l);
+    need::Ctx { d, w, p, free, fixed: &[], ok: &ok }.fallbacks(base, &[])
+}
+
 pub fn names_text(names: &[String]) -> String {
     match names {
         [one] => one.clone(),
@@ -378,6 +381,14 @@ pub fn names_text(names: &[String]) -> String {
         [a, b, c] => format!("{a}, {b} and {c}"),
         [a, b, c, ..] => format!("{a}, {b}, {c} and others"),
         [] => String::new(),
+    }
+}
+
+pub fn chest_note(names: &[String]) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(format!("One Key Item can't go in any ticked place, so it goes in a random chest instead: {one}.")),
+        many => Some(format!("Some Key Items can't go in any ticked place, so they go in random chests instead: {}.", names_text(many))),
     }
 }
 
@@ -402,6 +413,7 @@ pub fn short(t: &Tally) -> Option<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stuck {
+    pub chest: Vec<String>,
     pub names: Vec<String>,
     pub boxes: Vec<&'static str>,
 }
@@ -412,8 +424,17 @@ impl Stuck {
     }
 
     pub fn text(&self) -> String {
-        let note: String = stay_note(&self.names).unwrap_or_default();
-        if self.boxes.is_empty() { note } else { format!("{note} {}", self.tick_text()) }
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(c) = chest_note(&self.chest) {
+            parts.push(c);
+        }
+        if let Some(s) = stay_note(&self.names) {
+            parts.push(s);
+            if !self.boxes.is_empty() {
+                parts.push(self.tick_text());
+            }
+        }
+        parts.join(" ")
     }
 
     pub fn tick_text(&self) -> String {
@@ -430,11 +451,20 @@ pub fn stuck(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) ->
     look(d, w, p, free, base).stuck
 }
 
-fn stuck_of(d: &Data, w: &World, p: &Plan, free: &[LocId], need: &BS<LocId>, stays: &[(LocId, ItemId)]) -> Option<Stuck> {
+fn stuck_of(d: &Data, w: &World, p: &Plan, free: &[LocId], need: &BS<LocId>, fb: &need::Fallbacks) -> Option<Stuck> {
+    let mut chest_seen: Vec<ItemId> = Vec::new();
+    let mut chest: Vec<String> = Vec::new();
+    for (l, i) in fb.unlocks.iter().chain(fb.caps.iter()).copied() {
+        if chest_seen.contains(&i) || !need.contains(&l) || !fb.chest_counts.contains_key(&i) {
+            continue;
+        }
+        chest_seen.push(i);
+        chest.push(w.items.names[i].clone());
+    }
     let mut seen: Vec<ItemId> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut fits: Vec<Vec<&'static str>> = Vec::new();
-    for (l, i) in stays.iter().copied() {
+    for (l, i) in fb.vanilla_stays.iter().copied() {
         if seen.contains(&i) || !need.contains(&l) {
             continue;
         }
@@ -468,7 +498,7 @@ fn stuck_of(d: &Data, w: &World, p: &Plan, free: &[LocId], need: &BS<LocId>, sta
         boxes.push(b);
         left.retain(|k| !fits[*k].contains(&b));
     }
-    (!names.is_empty()).then_some(Stuck { names, boxes })
+    (!chest.is_empty() || !names.is_empty()).then_some(Stuck { chest, names, boxes })
 }
 
 pub fn check(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Placement) -> Res<()> {

@@ -78,7 +78,9 @@ fn faults(d: &Data, s: &Settings, seed: &str) -> Res<(Vec<String>, usize)> {
     let g: Generated = generate_data(d, s, seed, &GenOpts::default())?;
     let o: &Opts = &pr.p.places;
     let free: Vec<String> = names(&pr);
-    let stay: Vec<String> = stays(d2, &pr.w, &pr.p, &pr.pk.free, &pr.base).iter().map(|x| pr.w.locs[x.0].name.clone()).collect();
+    let fb: need::Fallbacks = fallbacks(d2, &pr.w, &pr.p, &pr.pk.free, &pr.base);
+    let stay: Vec<String> = fb.vanilla_stays.iter().map(|x| pr.w.locs[x.0].name.clone()).collect();
+    let mut chest_rem: BM<String, usize> = fb.chest_counts.iter().map(|(i, n)| (pr.w.items.names[*i].clone(), *n)).collect();
     let mut bad: Vec<String> = Vec::new();
     let mut kept: usize = 0;
     if !o.all() {
@@ -93,6 +95,16 @@ fn faults(d: &Data, s: &Settings, seed: &str) -> Res<(Vec<String>, usize)> {
             continue;
         }
         if stay.contains(loc) {
+            kept += 1;
+            continue;
+        }
+        if box_of(d2, loc).is_ok_and(|b| b == "chests")
+            && !reserved(d2, &pr.p, loc)
+            && !pr.p.excluded.iter().any(|e| e == loc)
+            && let Some(c) = chest_rem.get_mut(item)
+            && *c > 0
+        {
+            *c -= 1;
             kept += 1;
             continue;
         }
@@ -873,11 +885,26 @@ fn the_needed_places_are_the_playthrough_rows() {
 }
 
 #[test]
-fn the_places_note_names_key_items_that_stay_in_their_usual_place() {
+fn unplaceable_key_items_land_in_random_chests_instead_of_vanilla() {
+    let d: Data = Data::load().unwrap();
+    let s: Settings = only(&no_chests(&[]), &["pots"]);
+    let mut spots: BS<String> = BS::new();
+    for seed in ["rc-1", "rc-2", "rc-3", "rc-4"] {
+        let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        let loc: &str = g.seed_file.placements.iter().find(|(_, i)| i.as_str() == "Rutos Letter").unwrap().0;
+        assert_eq!(box_of(&d, loc).unwrap(), "chests", "{seed}: Rutos Letter landed at {loc}");
+        assert_ne!(loc, "LH Underwater Item", "{seed}: Rutos Letter stayed vanilla");
+        spots.insert(loc.to_string());
+    }
+    assert!(spots.len() >= 2, "Rutos Letter should move across random chests: {spots:?}");
+}
+
+#[test]
+fn the_places_note_names_key_items_that_go_in_random_chests() {
     let d: Data = Data::load().unwrap();
     let w: String = page::places(&d, &no_chests(&[]), &[]).warning;
     println!("{w}");
-    assert!(w.starts_with("Some Key Items can't go in any ticked place, so they stay in their usual places: ") || w.starts_with("One Key Item can't go"), "{w}");
+    assert!(w.starts_with("Some Key Items can't go in any ticked place, so they go in random chests instead: ") || w.starts_with("One Key Item can't go in any ticked place, so it goes in a random chest instead: "), "{w}");
     assert!(!w.contains("Needs at least"), "{w}");
     assert_eq!(page::places(&d, &no_chests(&["chests"]), &[]).warning, "");
     assert_eq!(page::places(&d, &Settings::default(), &[]).warning, "");
@@ -893,14 +920,16 @@ fn the_shortfall_text_says_how_many_more_locations_are_needed() {
 
 #[test]
 fn the_tick_advice_names_boxes_by_their_labels() {
-    let s: Stuck = Stuck { names: vec!["A".into(), "B".into(), "C".into(), "D".into()], boxes: vec!["chests", "givers"] };
+    let s: Stuck = Stuck { chest: Vec::new(), names: vec!["A".into(), "B".into(), "C".into(), "D".into()], boxes: vec!["chests", "givers"] };
     assert_eq!(s.names_text(), "A, B, C and others");
     assert_eq!(s.tick_text(), "Tick each of these in Key Item Locations to let them move: Chests, Quest givers and minigames.");
     assert_eq!(s.text(), "Some Key Items can't go in any ticked place, so they stay in their usual places: A, B, C and others. Tick each of these in Key Item Locations to let them move: Chests, Quest givers and minigames.");
-    let one: Stuck = Stuck { names: vec!["A".into()], boxes: vec!["givers"] };
+    let one: Stuck = Stuck { chest: Vec::new(), names: vec!["A".into()], boxes: vec!["givers"] };
     assert_eq!(one.names_text(), "A");
     assert_eq!(one.tick_text(), "Tick Quest givers and minigames in Key Item Locations to let it move.");
     assert_eq!(one.text(), "One Key Item can't go in any ticked place, so it stays in its usual place: A. Tick Quest givers and minigames in Key Item Locations to let it move.");
-    let none: Stuck = Stuck { names: vec!["A".into(), "B".into()], boxes: Vec::new() };
+    let none: Stuck = Stuck { chest: Vec::new(), names: vec!["A".into(), "B".into()], boxes: Vec::new() };
     assert_eq!(none.text(), "Some Key Items can't go in any ticked place, so they stay in their usual places: A and B.");
+    let ch: Stuck = Stuck { chest: vec!["Rutos Letter".into()], names: Vec::new(), boxes: Vec::new() };
+    assert_eq!(ch.text(), "One Key Item can't go in any ticked place, so it goes in a random chest instead: Rutos Letter.");
 }
