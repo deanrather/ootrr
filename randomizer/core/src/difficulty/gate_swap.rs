@@ -305,4 +305,77 @@ mod tests {
         let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
         assert!(g.foes.iter().any(|f| f.hash == c.hash));
     }
+
+    fn fold(h: u64, b: &[u8]) -> u64 {
+        b.iter().fold(h, |h, x| (h ^ *x as u64).wrapping_mul(0x0000_0100_0000_01B3))
+    }
+
+    #[test]
+    fn the_older_scopes_plan_and_build_the_kill_room_changes_they_made_before_every_enemy_kill_rooms() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut got: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
+        for m in [swap::Mode::Logic, swap::Mode::All] {
+            let all: bool = m == swap::Mode::All;
+            let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+            let mut n: usize = 0;
+            for i in 0..50 {
+                let p: Vec<Change> = gate_plan::plan_in(&gates, &rules, &format!("old-{i}"), gate_plan::share(m), all);
+                n += p.len();
+                h = fold(h, format!("{p:?}").as_bytes());
+            }
+            got.insert(format!("plain {m:?}"), format!("{n} {h:016x}"));
+            for (name, mix) in crate::difficulty::swap_mix::MIXES {
+                let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+                let mut n: usize = 0;
+                for i in 0..50 {
+                    let p: Vec<Change> = gate_plan::plan_with(&format!("old-{i}"), m, *mix).unwrap();
+                    n += p.len();
+                    h = fold(h, format!("{p:?}").as_bytes());
+                }
+                got.insert(format!("{name} {m:?}"), format!("{n} {h:016x}"));
+            }
+        }
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        for m in [swap::Mode::Logic, swap::Mode::All] {
+            for i in 0..4 {
+                let mut notes: Vec<String> = Vec::new();
+                let outs: Vec<Out> = stage(&mut rf, &none, &format!("old-{i}"), m, &mut notes).unwrap();
+                let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+                for o in &outs {
+                    h = fold(fold(h, o.path.as_bytes()), &o.z);
+                }
+                h = fold(h, notes.join("\n").as_bytes());
+                got.insert(format!("built {m:?} old-{i}"), format!("{} {h:016x}", outs.len()));
+            }
+        }
+        for (k, v) in &got {
+            println!("OLD SCOPE {k}: {v}");
+        }
+        crate::slice::pins::verify("kill_rooms_older_scopes", &got);
+    }
+
+    #[test]
+    fn without_every_enemy_the_kill_room_plan_is_the_one_each_older_scope_and_mix_made() {
+        let mut same: usize = 0;
+        for m in [swap::Mode::Logic, swap::Mode::All] {
+            for (name, mix) in crate::difficulty::swap_mix::MIXES {
+                for i in 0..50 {
+                    let s: String = format!("old-{i}");
+                    let p: Vec<Change> = gate_plan::plan_with(&s, m, *mix).unwrap();
+                    assert_eq!(p, gate_plan::plan_every(&s, m, *mix, false).unwrap(), "{m:?} {name} {s}");
+                    if m != swap::Mode::All {
+                        assert_eq!(p, gate_plan::plan_every(&s, m, *mix, true).unwrap(), "{m:?} {name} {s}");
+                    }
+                    assert!(p.iter().all(|c| !wide(&c.to)), "{m:?} {name} {s}");
+                    same += 1;
+                }
+            }
+        }
+        println!("{same} plans checked");
+    }
 }
