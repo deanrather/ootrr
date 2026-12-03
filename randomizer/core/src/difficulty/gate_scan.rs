@@ -70,7 +70,7 @@ pub fn maps(rf: &mut Romfs) -> Res<Maps> {
     }
     let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
     m.all = swap::loose(swap::donors_with(&every, &m.seen, &pick));
-    for k in gate_kills::MINIS {
+    for k in gate_kills::MINIS.iter().chain(gate_kills::ALL_ONLY.iter()) {
         m.all.entry(k).or_default();
     }
     Ok(m)
@@ -92,6 +92,9 @@ pub fn target(g: &str) -> Option<Kind> {
     }
     if gate_kills::mini(g) {
         return horde::kind(g).copied();
+    }
+    if gate_kills::ALL_ONLY.contains(&g) {
+        return swap_fit::more(g).copied();
     }
     gate_kills::of(g).filter(|k| gate_kills::needs_items(k)).and_then(|k| source(k.gyaml))
 }
@@ -172,7 +175,7 @@ impl Place<'_> {
     }
 
     pub fn options_as(&self, a: &Node, all: bool) -> Vec<String> {
-        gate_kills::pool().into_iter().filter_map(target).filter(|o| self.fit_as(a, o, all).is_some()).map(|o| o.gyaml.to_string()).collect()
+        gate_kills::pool_in(all).into_iter().filter_map(target).filter(|o| self.fit_as(a, o, all).is_some()).map(|o| o.gyaml.to_string()).collect()
     }
 }
 
@@ -488,7 +491,7 @@ mod tests {
         let t: Table = swap_fit::table().unwrap();
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<crate::difficulty::gate_data::Rule> = gate_data::rules().unwrap();
-        let cands: Vec<(Kind, &str)> = gate_kills::pool().into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
+        let cands: Vec<(Kind, &str)> = gate_kills::pool_in(true).into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
         println!("candidate kinds in the All pool: {}", cands.len());
         for (to, name) in &cands {
             println!("  kind {name} class {:?} body {:?}", to.class, t.body(tektites::plain(name)).map(|b| (b.medium.clone(), b.min_radius, b.min_width, b.min_ceiling)));
@@ -561,7 +564,7 @@ mod tests {
         let t: Table = swap_fit::table().unwrap();
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         let rules: Vec<crate::difficulty::gate_data::Rule> = gate_data::rules().unwrap();
-        let cands: Vec<(Kind, &str)> = gate_kills::pool().into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
+        let cands: Vec<(Kind, &str)> = gate_kills::pool_in(true).into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
         let mut grounds: BTreeMap<String, Option<Ground>> = BTreeMap::new();
         let mut by_old: BTreeMap<String, BTreeMap<&str, usize>> = BTreeMap::new();
         let mut by_pair: BTreeMap<(String, &str), usize> = BTreeMap::new();

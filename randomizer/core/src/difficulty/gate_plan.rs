@@ -137,7 +137,7 @@ pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> V
     f.kinds(all)
         .iter()
         .filter_map(|o| gate_kills::of(o))
-        .filter(|k| k.place && !gate_kills::needs_items(k) && !gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
+        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
         .collect()
 }
 
@@ -175,7 +175,8 @@ pub fn plan_in(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool
             }
             let small: bool = !horde::big(&f.kind);
             let busy: bool = knights.contains(&g.map);
-            let opts: Vec<&Kill> = options_in(&room, f, grown, busy, all);
+            let mut opts: Vec<&Kill> = options_in(&room, f, grown, busy, all);
+            opts.retain(|k| gate_kills::room_cap(k.gyaml).is_none_or(|c| (g.foes.iter().filter(|x| x.kind == k.gyaml).count() + out.iter().filter(|x| x.gate == g.id && x.to == k.gyaml).count()) < c as usize));
             if opts.is_empty() {
                 continue;
             }
@@ -733,5 +734,43 @@ mod tests {
                 assert!(foe_why_in(g, f, false).is_some(), "{} {:x}", g.id, f.hash);
             }
         }
+    }
+
+    #[test]
+    fn a_lizalfos_is_a_kill_room_replacement_in_all_kinds_only_and_never_more_than_twice_in_a_room() {
+        const LIZ: &str = "Enemy_Lizalfos";
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        assert!(!gate_kills::pool().contains(&LIZ) && gate_kills::pool_in(true).contains(&LIZ));
+        assert!(gate_kills::pool_in(true).iter().filter(|k| !gate_kills::ALL_ONLY.contains(k)).eq(gate_kills::pool().iter()));
+        assert!(gates.iter().flat_map(|g| g.foes.iter()).all(|f| !f.options.iter().any(|o| o == LIZ)));
+        assert!(gate_kills::NEVER_FROM.contains(&LIZ));
+        assert!(gates.iter().flat_map(|g| g.foes.iter()).filter(|f| f.kind == LIZ).all(|f| !f.all.iter().any(|o| o == LIZ)));
+        for i in 0..100 {
+            for c in plan_in(&gates, &rules, &format!("liz-old{i}"), 100, false) {
+                assert!(c.to != LIZ && c.from != LIZ, "{c:?}");
+            }
+        }
+        let mut placed: usize = 0;
+        for i in 0..300 {
+            let plan: Vec<Change> = plan_in(&gates, &rules, &format!("liz{i}"), 100, true);
+            for c in plan.iter().filter(|c| c.to == LIZ) {
+                let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
+                let here: usize = g.foes.iter().filter(|f| f.kind == LIZ).count() + plan.iter().filter(|x| x.gate == c.gate && x.to == LIZ).count();
+                assert!(here <= 2, "{c:?}");
+                assert!(!c.from.starts_with("Enemy_Lizalfos"), "{c:?}");
+                placed += 1;
+            }
+        }
+        let mut spots: Vec<String> = Vec::new();
+        for g in &gates {
+            for f in &g.foes {
+                if verdict_in(g, f, &rules, true).is_ok_and(|v| v.contains(&LIZ)) {
+                    spots.push(format!("{} {:x} {}", g.id, f.hash, f.kind));
+                }
+            }
+        }
+        println!("kill-room spots that gain a Lizalfos in All kinds: {}; placed in 300 seeds: {placed}\n{}", spots.len(), spots.join("\n"));
+        assert!(!spots.is_empty() && placed > 0);
     }
 }

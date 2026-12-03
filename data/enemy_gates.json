@@ -360,7 +360,8 @@
             "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -410,7 +411,8 @@
             "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -724,7 +726,8 @@
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_IronKnuckle_Silver",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -2119,7 +2122,8 @@
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {
@@ -2643,6 +2647,19 @@
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_BabyDodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {
@@ -2674,6 +2691,19 @@
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_BabyDodongo",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -3046,7 +3076,8 @@
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
             "Enemy_Stalfos",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {
@@ -3065,7 +3096,8 @@
             "Enemy_Bubble_Green",
             "Enemy_Dodongo",
             "Enemy_Stalfos",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -3101,6 +3133,18 @@
             "Enemy_BabyDodongo",
             "Enemy_Dinolfos",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Dodongo",
+            "Enemy_BabyDodongo",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {
@@ -3118,6 +3162,18 @@
             "Enemy_BabyDodongo",
             "Enemy_Dinolfos",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Dodongo",
+            "Enemy_BabyDodongo",
+            "Enemy_Dinolfos",
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -3672,7 +3728,8 @@
             "Enemy_Dodongo",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         }
       ]
@@ -4186,7 +4243,8 @@
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {
@@ -4578,7 +4636,8 @@
             "Enemy_Bubble_Green",
             "Enemy_Stalfos",
             "Enemy_Dinolfos",
-            "Enemy_Beamos"
+            "Enemy_Beamos",
+            "Enemy_Lizalfos"
           ]
         },
         {

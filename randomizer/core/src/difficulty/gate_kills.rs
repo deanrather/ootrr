@@ -72,7 +72,15 @@ pub const KILLS: &[Kill] = &[
     row("Enemy_Freezard_Fixed", "kill_freezard", &["Bombs", "can_use(Dins_Fire)"], false),
     row("Enemy_Keese_Fire", "kill_fire_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], false),
     row("Enemy_Gibdo", "kill_gibdo", &["Kokiri_Sword", "can_use(Dins_Fire)"], false),
+    row("Enemy_Lizalfos", "kill_lizalfos", &["Kokiri_Sword", "Slingshot"], true),
 ];
+
+pub const ALL_ONLY: &[&str] = &["Enemy_Lizalfos"];
+pub const CAPS: &[(&str, u32)] = &[("Enemy_Lizalfos", 2)];
+
+pub fn room_cap(gyaml: &str) -> Option<u32> {
+    CAPS.iter().find(|c| c.0 == gyaml).map(|c| c.1)
+}
 
 pub const NEVER: &[(&str, &str)] = &[
     ("Enemy_Floormaster", "its body cannot be hurt while it is split and it regrows from its hands: seen in the game, the room stayed shut"),
@@ -124,7 +132,11 @@ pub fn of(gyaml: &str) -> Option<&'static Kill> {
 }
 
 pub fn pool() -> Vec<&'static str> {
-    KILLS.iter().filter(|k| k.place && !never(k.gyaml)).map(|k| k.gyaml).collect()
+    pool_in(false)
+}
+
+pub fn pool_in(all: bool) -> Vec<&'static str> {
+    KILLS.iter().filter(|k| k.place && !never(k.gyaml) && (all || !ALL_ONLY.contains(&k.gyaml))).map(|k| k.gyaml).collect()
 }
 
 pub fn needs_items(k: &Kill) -> bool {
@@ -364,6 +376,23 @@ mod tests {
             }
         }
         println!("{n} changes in child-map rooms with no reviewed row checked against the upstream helpers");
+    }
+
+    #[test]
+    fn the_lizalfos_row_is_all_only_sword_or_slingshot_never_in_a_timed_room_and_capped_like_the_fit_table() {
+        let k: &Kill = of("Enemy_Lizalfos").unwrap();
+        assert!(k.place && !needs_items(k) && k.child == ["Kokiri_Sword", "Slingshot"]);
+        assert!(ALL_ONLY == ["Enemy_Lizalfos"] && !pool().contains(&k.gyaml) && pool_in(true).contains(&k.gyaml));
+        assert!(!blade(k.gyaml), "a Lizalfos takes too long for a timed room");
+        assert!(covers(of("Enemy_Stalfos").unwrap(), k) && covers(of("Enemy_Dinolfos").unwrap(), k));
+        assert!(!covers(of("Enemy_Wolfos").unwrap(), k) && !covers(of("Enemy_Tektite_Red").unwrap(), k) && !covers(of("Enemy_Keese").unwrap(), k));
+        assert!(NEVER_FROM.contains(&k.gyaml));
+        let t: crate::difficulty::swap_fit::Table = crate::difficulty::swap_fit::table().unwrap();
+        for (g, n) in CAPS {
+            assert_eq!(t.body(g).unwrap().room_cap, Some(*n), "{g}");
+            assert_eq!(room_cap(g), Some(*n));
+        }
+        assert_eq!(room_cap("Enemy_Stalfos"), None);
     }
 
     #[test]
