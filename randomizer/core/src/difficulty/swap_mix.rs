@@ -357,7 +357,9 @@ mod tests {
     fn all_zero_weights_take_the_highest_rank_and_no_rank_counts_as_five() {
         let mut d: Deal = Deal::new(Mix::Nightmare).unwrap();
         let mut rng: Rng = Rng::from_text("z");
-        let low: Vec<&str> = vec!["Enemy_Keese", "Enemy_Floormaster", "Enemy_Dodongo"];
+        let data: &Data = ed::data().unwrap();
+        let low: Vec<&str> = (1..=3u8).filter_map(|n| data.ranks.iter().find(|r| r.1.rank == n).map(|r| r.0.as_str())).collect();
+        assert_eq!(low.len(), 3, "{low:?}");
         assert_eq!(d.pick(&low, 1, &mut rng), Some(2));
         assert_eq!(d.rank("Enemy_Nobody"), NO_RANK);
         assert_eq!(d.weight("Enemy_Nobody"), 2);

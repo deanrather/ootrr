@@ -1,15 +1,15 @@
 {
  "Enemy_Amos": {
   "name": "Armos",
-  "rank": 1
+  "rank": 4
  },
  "Enemy_Amos_AlwaysRespawn": {
   "name": "Amos (Always Respawn)",
-  "rank": 1
+  "rank": 4
  },
  "Enemy_Anubis": {
   "name": "Anubis",
-  "rank": 1
+  "rank": 8
  },
  "Enemy_BabyDodongo": {
   "name": "Baby Dodongo",
@@ -21,11 +21,11 @@
  },
  "Enemy_Beamos": {
   "name": "Beamos",
-  "rank": 1
+  "rank": 3
  },
  "Enemy_Beamos_For_High_Place": {
   "name": "Beamos (For, High, Place)",
-  "rank": 1
+  "rank": 3
  },
  "Enemy_Beamos_Temple": {
   "name": "Temple Beamos",
@@ -89,7 +89,7 @@
  },
  "Enemy_Dodongo": {
   "name": "Dodongo",
-  "rank": 3
+  "rank": 4
  },
  "Enemy_FlockGuayManager": {
   "name": "Flock Guay Manager",
@@ -97,11 +97,11 @@
  },
  "Enemy_Floormaster": {
   "name": "Floormaster",
-  "rank": 2
+  "rank": 7
  },
  "Enemy_Floormaster_Truth": {
   "name": "Floormaster (Truth)",
-  "rank": 2
+  "rank": 7
  },
  "Enemy_FlyingPot_IceCavern": {
   "name": "Flying Pot (Ice Cavern)",
@@ -117,7 +117,7 @@
  },
  "Enemy_Freezard": {
   "name": "Freezard",
-  "rank": 3
+  "rank": 4
  },
  "Enemy_Freezard_Fixed": {
   "name": "Freezard (Fixed)",
@@ -217,7 +217,7 @@
  },
  "Enemy_LikeLike": {
   "name": "Like Like",
-  "rank": 6
+  "rank": 3
  },
  "Enemy_LikeLike_Mega": {
   "name": "Mega Like Like",
@@ -269,15 +269,15 @@
  },
  "Enemy_Moblin": {
   "name": "Moblin",
-  "rank": 1
+  "rank": 3
  },
  "Enemy_Moblin_Club": {
   "name": "Club Moblin (Great Moblin)",
-  "rank": 1
+  "rank": 3
  },
  "Enemy_Octorok": {
   "name": "Octorok",
-  "rank": 1
+  "rank": 3
  },
  "Enemy_Peahat": {
   "name": "Peahat",
@@ -285,7 +285,7 @@
  },
  "Enemy_Peahat_AircraftCarrier": {
   "name": "Peahat (Flying)",
-  "rank": 3
+  "rank": 5
  },
  "Enemy_Peahat_Larva_Independent": {
   "name": "Peahat (Larva, Independent)",
@@ -293,15 +293,15 @@
  },
  "Enemy_Poe": {
   "name": "Poe",
-  "rank": 2
+  "rank": 3
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
-  "rank": 6
+  "rank": 5
  },
  "Enemy_Poe_Beth": {
   "name": "Beth (third born)",
-  "rank": 6
+  "rank": 5
  },
  "Enemy_Poe_Big": {
   "name": "Big Poe",
@@ -313,11 +313,11 @@
  },
  "Enemy_Poe_Hyrule": {
   "name": "Poe (Hyrule Field, fire Poe)",
-  "rank": 2
+  "rank": 4
  },
  "Enemy_Poe_Joelle": {
   "name": "Joelle (Jo, second born)",
-  "rank": 6
+  "rank": 5
  },
  "Enemy_Poe_Sharp": {
   "name": "Sharp the Elder",
@@ -325,11 +325,11 @@
  },
  "Enemy_ReDead": {
   "name": "ReDead",
-  "rank": 6
+  "rank": 9
  },
  "Enemy_ReDead_AlwaysRespawn": {
   "name": "Re Dead (Always Respawn)",
-  "rank": 6
+  "rank": 9
  },
  "Enemy_ReDead_ClimaxOnly": {
   "name": "Re Dead (Climax Only)",
@@ -361,7 +361,7 @@
  },
  "Enemy_Scrub_Mad": {
   "name": "Mad Scrub",
-  "rank": 1
+  "rank": 2
  },
  "Enemy_Scrub_Mad_Leaf": {
   "name": "Scrub (Mad, Leaf)",
@@ -377,7 +377,7 @@
  },
  "Enemy_ShellBlade": {
   "name": "Shell Blade",
-  "rank": 1
+  "rank": 2
  },
  "Enemy_SkullKid": {
   "name": "Skull Kid",
@@ -397,7 +397,7 @@
  },
  "Enemy_Spike": {
   "name": "Spike",
-  "rank": 1
+  "rank": 2
  },
  "Enemy_Stalfos": {
   "name": "Stalfos (Shadow Temple)",
@@ -461,7 +461,7 @@
  },
  "Enemy_TorchSlug": {
   "name": "Torch Slug",
-  "rank": 4
+  "rank": 5
  },
  "Enemy_TrickyDoor": {
   "name": "False Door",
@@ -477,7 +477,7 @@
  },
  "Enemy_Wallmaster": {
   "name": "Wallmaster",
-  "rank": 2
+  "rank": 4
  },
  "Enemy_Wolfos": {
   "name": "Wolfos",

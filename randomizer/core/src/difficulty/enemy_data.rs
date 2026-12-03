@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn ranks_join_by_kind_id_and_a_kind_without_one_has_none() {
         let d: &Data = data().unwrap();
-        assert_eq!(d.rank("Enemy_Amos"), Some(1));
+        assert_eq!(d.rank("Enemy_Amos"), Some(4));
         let bare: &Kind = d.kinds.values().find(|k| !d.ranks.contains_key(&k.id)).unwrap();
         assert_eq!(d.rank(&bare.id), None);
         assert_eq!(d.rank("Enemy_Nobody"), None);
