@@ -524,6 +524,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -536,6 +541,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -551,6 +560,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -563,6 +577,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -578,6 +596,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -607,6 +630,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -622,6 +650,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -634,6 +667,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -649,6 +686,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -661,6 +703,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -1040,7 +1086,12 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "9cbd9c524b24df87",
@@ -1051,7 +1102,11 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -1393,6 +1448,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -1793,7 +1852,11 @@
           "kind": "Enemy_MiddleBoss_FlareDancer",
           "counted": true,
           "node": "none",
-          "options": []
+          "options": [],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -2128,7 +2191,11 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "ad0b4c3f79a8d2b5",
@@ -2322,7 +2389,12 @@
           "reads": [
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -2471,7 +2543,12 @@
           "reads": [
             "Logic_Alive"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -2492,7 +2569,12 @@
           "kind": "Enemy_Skulltula",
           "counted": false,
           "node": "none",
-          "options": []
+          "options": [],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -3206,6 +3288,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -3218,6 +3305,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -3230,6 +3322,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3256,6 +3353,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -3268,6 +3370,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -3280,6 +3387,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3342,7 +3454,11 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "872a90fd372ab15a",
@@ -3404,7 +3520,11 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "9b68efc6a861c030",
@@ -3455,6 +3575,11 @@
           "all_kinds": [
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3523,6 +3648,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3549,6 +3679,12 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3578,6 +3714,11 @@
           "all_kinds": [
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3646,6 +3787,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3672,6 +3818,12 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -3950,6 +4102,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -3967,6 +4123,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -4084,6 +4244,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4097,6 +4261,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4110,6 +4278,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4120,7 +4292,11 @@
           "options": [],
           "name": "Wallmaster01InsideGanonCastle17",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "5def27ea37279e39",
@@ -4136,6 +4312,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4149,6 +4329,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4159,7 +4343,11 @@
           "options": [],
           "name": "Floormaster09InsideGanonCastle17",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "9360737c9b818fbd",
@@ -4169,7 +4357,11 @@
           "options": [],
           "name": "Wallmaster02InsideGanonCastle17",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "98c0b68d138afa85",
@@ -4182,6 +4374,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4195,6 +4391,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4211,6 +4411,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4221,7 +4425,11 @@
           "options": [],
           "name": "Wallmaster03InsideGanonCastle17",
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -4253,6 +4461,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4267,6 +4479,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -4514,7 +4730,12 @@
           "kind": "Enemy_MiddleBoss_BigOcto",
           "counted": false,
           "node": "none",
-          "options": []
+          "options": [],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -4652,7 +4873,12 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "c496d4373a9d7f3e",
@@ -5180,7 +5406,11 @@
           "node": "ActorLogicSimpleEnemy",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "e098f6643e3f6005",
@@ -5485,6 +5715,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -5502,6 +5736,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -5531,6 +5769,12 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -5563,6 +5807,12 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Guay_Fixed",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -5598,6 +5848,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -5615,6 +5869,10 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -5812,6 +6070,10 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -5828,6 +6090,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -6140,6 +6407,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -6158,6 +6430,11 @@
           "all_kinds": [
             "Enemy_TorchSlug",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -6197,6 +6474,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -6212,6 +6494,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -6338,6 +6625,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -6350,6 +6642,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -6416,7 +6713,13 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Keese_Ice",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "1dd1b5f2fdfa4ebe",
@@ -6441,6 +6744,11 @@
             "Enemy_Dinolfos",
             "Enemy_Beamos",
             "Enemy_Lizalfos"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -6454,7 +6762,13 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Keese_Ice",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "b3c932fa61b390d5",
@@ -6500,7 +6814,11 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "3012e6a831bf64c5",
@@ -6509,7 +6827,11 @@
           "node": "ActorLogicEnemyBubbleBase",
           "options": [],
           "reads": [],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },
@@ -6607,6 +6929,11 @@
           "name": "WallmasterSpritTemple19",
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7098,6 +7425,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7149,6 +7480,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7164,6 +7500,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7179,6 +7520,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7195,6 +7541,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7244,6 +7595,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7256,7 +7611,12 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "bb20b521e933092a",
@@ -7271,6 +7631,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7300,6 +7665,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7344,6 +7713,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7356,6 +7729,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7382,7 +7759,12 @@
           "reads": [
             "Dead"
           ],
-          "safe": true
+          "safe": true,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         },
         {
           "hash": "ad38cd0218194092",
@@ -7395,6 +7777,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7410,6 +7796,11 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7516,7 +7907,12 @@
             "IsBattling",
             "IsDeathEventPlay"
           ],
-          "safe": false
+          "safe": false,
+          "every_kind": [
+            "Enemy_Biri",
+            "Enemy_Poe",
+            "Enemy_Shabom_AlwaysRespawn"
+          ]
         }
       ]
     },

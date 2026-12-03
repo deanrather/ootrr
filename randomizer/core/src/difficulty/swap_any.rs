@@ -407,10 +407,19 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
 }
 
 pub fn wide_why(map: &str, p: [f32; 3], k: &Kind, t: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]]) -> Result<Fit, W> {
+    wide_why_at(map, p, k, t, g, s, placed, false)
+}
+
+pub fn small_flier(t: &Kind) -> bool {
+    t.class == Class::Fly && !horde::big(t.gyaml)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn wide_why_at(map: &str, p: [f32; 3], k: &Kind, t: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]], fliers: bool) -> Result<Fit, W> {
     let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
     if swap::kept(map, t.gyaml) {
         Err(W::KeptKind)
-    } else if s.calm(p) {
+    } else if s.calm(p) && !(fliers && small_flier(t)) {
         Err(W::Arrival)
     } else if horde::percher(t.gyaml) && !horde::percher(k.gyaml) {
         Err(W::Percher)
@@ -990,6 +999,30 @@ mod tests {
             grown += sw.iter().filter(|s| horde::big(&s.2)).count();
         }
         assert!(grown > 0, "away from an arrival a small walker can still grow");
+    }
+
+    #[test]
+    fn near_an_arrival_a_kill_room_spot_takes_a_small_flier_and_no_other_kind() {
+        let g: Ground = floor();
+        let list: Vec<Node> = vec![foe("Enemy_Wolfos", 0x9_0000_0001, [25.0, 0.0, 0.0], Some(1), Vec::new()), foe("StartPos", 0x7_0000_0004, [25.0, 0.0, 0.0], Some(1), Vec::new())];
+        let mut seen: Map<u64, u32> = Map::new();
+        for a in &list {
+            tally(a, &mut seen);
+        }
+        let gd: Guard = swap::guard("ForestTemple", &list, &seen);
+        let s: Site = site(&list, Some(&g));
+        let p: [f32; 3] = [25.0, 0.0, 0.0];
+        assert!(s.calm(p));
+        let k: &Kind = horde::kind("Enemy_Wolfos").unwrap();
+        let keese: &Kind = horde::kind("Enemy_Keese").unwrap();
+        let walker: &Kind = horde::kind("Enemy_TorchSlug").unwrap();
+        assert!(small_flier(keese) && !small_flier(walker));
+        assert_eq!(wide_why("ForestTemple", p, k, keese, &gd, &s, &[]).err(), Some(W::Arrival), "outside kill rooms the arrival rule stands");
+        assert_eq!(wide_why_at("ForestTemple", p, k, walker, &gd, &s, &[], true).err(), Some(W::Arrival));
+        assert_eq!(wide_why_at("ForestTemple", p, k, keese, &gd, &s, &[], true).err(), Some(W::Percher), "a Keese still needs a perch");
+        let biri: &Kind = horde::kind("Enemy_Biri").unwrap();
+        assert_eq!(wide_why("ForestTemple", p, k, biri, &gd, &s, &[]).err(), Some(W::Arrival));
+        assert!(wide_why_at("ForestTemple", p, k, biri, &gd, &s, &[], true).is_ok());
     }
 
     #[test]

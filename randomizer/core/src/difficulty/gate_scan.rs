@@ -172,7 +172,7 @@ impl Place<'_> {
             return Vec::new();
         }
         let k: Kind = sps::source(gyaml(a));
-        kinds.iter().filter(|t| t.gyaml != k.gyaml && w.fits_foe(self.map, h, t.gyaml) && swap_any::wide_why(self.map, p, &k, t, &self.guard, &self.site, &[]).is_ok()).map(|t| t.gyaml.to_string()).collect()
+        kinds.iter().filter(|t| t.gyaml != k.gyaml && w.fits_foe(self.map, h, t.gyaml) && swap_any::wide_why_at(self.map, p, &k, t, &self.guard, &self.site, &[], true).is_ok()).map(|t| t.gyaml.to_string()).collect()
     }
 
     pub fn measured(&self, a: &Node) -> Option<(&Table, &Spot)> {
