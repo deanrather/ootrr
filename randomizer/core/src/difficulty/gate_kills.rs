@@ -57,6 +57,7 @@ pub const KILLS: &[Kill] = &[
     row("Enemy_TorchSlug", "kill_torch_slug", &["Kokiri_Sword", "Bombs"], true),
     row("Enemy_LikeLike", "kill_like_like", &["Kokiri_Sword", "Slingshot", "Bombs", "can_use(Dins_Fire)"], false),
     row("Enemy_Tektite_Red", "kill_red_tektite", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
+    row("Enemy_Tektite_Blue", "kill_blue_tektite", &["Kokiri_Sword", "Slingshot", "Bombs"], false),
     row("Enemy_Bubble_Green", "kill_green_bubble", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
     row("Enemy_Dodongo", "kill_dodongo", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
     row("Enemy_BabyDodongo", "kill_baby_dodongo", &["Kokiri_Sword", "Slingshot", "Boomerang", "Bombs"], true),
@@ -243,6 +244,8 @@ mod tests {
     fn a_replacement_covers_the_old_kind_only_when_every_way_to_kill_it_still_works() {
         let stinger: &Kill = of("Enemy_Stinger").unwrap();
         assert!(covers(stinger, of("Enemy_Tektite_Red").unwrap()));
+        let blue: &Kill = of("Enemy_Tektite_Blue").unwrap();
+        assert!(covers(stinger, blue) && covers(blue, stinger) && !covers(of("Enemy_Wolfos").unwrap(), blue) && !pool().contains(&blue.gyaml));
         assert!(!covers(stinger, of("Enemy_Keese").unwrap()));
         assert!(covers(of("Enemy_Keese").unwrap(), of("Enemy_BabyDodongo").unwrap()));
         assert!(!covers(stinger, of("Enemy_Wolfos").unwrap()));
@@ -330,7 +333,7 @@ mod tests {
 
     fn upstream(k: &Kill) -> String {
         match k.helper {
-            "kill_red_tektite" => "can_kill_tektite".to_string(),
+            "kill_red_tektite" | "kill_blue_tektite" => "can_kill_tektite".to_string(),
             "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
             "kill_fire_keese" => "can_kill_keese".to_string(),
             "kill_gibdo" => "can_kill_redead".to_string(),
