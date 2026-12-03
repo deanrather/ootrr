@@ -961,78 +961,14 @@
           "kind": "Enemy_MiddleBoss_Lizalfos",
           "counted": true,
           "node": "none",
-          "options": [],
-          "every_kind": [
-            "Enemy_Amos",
-            "Enemy_Beamos_For_High_Place",
-            "Enemy_Bubble_Blue",
-            "Enemy_Dekubaba",
-            "Enemy_Dekubaba_Withered",
-            "Enemy_Floormaster",
-            "Enemy_Floormaster_Truth",
-            "Enemy_FlyingPot_IceCavern",
-            "Enemy_FlyingPot_ShadowTemple",
-            "Enemy_FlyingPot_SpiritTemple",
-            "Enemy_Freezard",
-            "Enemy_Freezard_Fixed",
-            "Enemy_Gibdo",
-            "Enemy_Gohma_Egg",
-            "Enemy_Keese_Truth",
-            "Enemy_LikeLike",
-            "Enemy_Poe",
-            "Enemy_Poe_Hyrule",
-            "Enemy_ReDead_AlwaysRespawn",
-            "Enemy_ReDead_ClimaxOnly",
-            "Enemy_Shabom",
-            "Enemy_Shabom_AlwaysRespawn",
-            "Enemy_ShellBlade",
-            "Enemy_Spike",
-            "Enemy_Stalfos_ForChild",
-            "Enemy_Tailpasaran",
-            "Enemy_Tektite_Blue",
-            "Enemy_Wolfos_White"
-          ]
+          "options": []
         },
         {
           "hash": "23456e4b5b005315",
           "kind": "Enemy_MiddleBoss_Lizalfos",
           "counted": true,
           "node": "none",
-          "options": [],
-          "every_kind": [
-            "Enemy_Amos",
-            "Enemy_Beamos_For_High_Place",
-            "Enemy_Biri",
-            "Enemy_Bubble_Blue",
-            "Enemy_Dekubaba",
-            "Enemy_Dekubaba_Withered",
-            "Enemy_Floormaster",
-            "Enemy_Floormaster_Truth",
-            "Enemy_FlyingPot_IceCavern",
-            "Enemy_FlyingPot_ShadowTemple",
-            "Enemy_FlyingPot_SpiritTemple",
-            "Enemy_Freezard",
-            "Enemy_Freezard_Fixed",
-            "Enemy_Gibdo",
-            "Enemy_Gohma_Egg",
-            "Enemy_Keese_Truth",
-            "Enemy_LikeLike",
-            "Enemy_Peahat",
-            "Enemy_Peahat_AircraftCarrier",
-            "Enemy_Poe",
-            "Enemy_Poe_Hyrule",
-            "Enemy_ReDead_AlwaysRespawn",
-            "Enemy_ReDead_ClimaxOnly",
-            "Enemy_Shabom",
-            "Enemy_Shabom_AlwaysRespawn",
-            "Enemy_ShellBlade",
-            "Enemy_Spike",
-            "Enemy_Stalfos_ForChild",
-            "Enemy_Tailpasaran",
-            "Enemy_Tektite_Blue",
-            "Enemy_Wallmaster",
-            "Enemy_Wolfos_White"
-          ]
+          "options": []
         }
       ]
     },
@@ -1086,12 +1022,7 @@
           "reads": [
             "Dead"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "9cbd9c524b24df87",
@@ -1102,11 +1033,7 @@
           "reads": [
             "Dead"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         }
       ]
     },
@@ -1852,11 +1779,7 @@
           "kind": "Enemy_MiddleBoss_FlareDancer",
           "counted": true,
           "node": "none",
-          "options": [],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "options": []
         }
       ]
     },
@@ -2288,22 +2211,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Bubble_Blue",
-            "Enemy_FlyingPot_IceCavern",
-            "Enemy_FlyingPot_ShadowTemple",
-            "Enemy_FlyingPot_SpiritTemple",
-            "Enemy_Keese_Truth",
-            "Enemy_Peahat",
-            "Enemy_Peahat_AircraftCarrier",
-            "Enemy_Poe",
-            "Enemy_Poe_Hyrule",
-            "Enemy_Shabom",
-            "Enemy_Shabom_AlwaysRespawn",
-            "Enemy_Skulltula",
-            "Enemy_Skulltula_Truth"
           ]
         }
       ]
@@ -2389,12 +2296,7 @@
           "reads": [
             "Logic_Alive"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Guay_Fixed",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         }
       ]
     },
@@ -2421,41 +2323,7 @@
           "reads": [
             "Logic_Alive"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Amos",
-            "Enemy_Beamos_For_High_Place",
-            "Enemy_Biri",
-            "Enemy_Bubble_Blue",
-            "Enemy_Dekubaba",
-            "Enemy_Dekubaba_Withered",
-            "Enemy_Floormaster",
-            "Enemy_Floormaster_Truth",
-            "Enemy_FlyingPot_IceCavern",
-            "Enemy_FlyingPot_ShadowTemple",
-            "Enemy_FlyingPot_SpiritTemple",
-            "Enemy_Freezard",
-            "Enemy_Freezard_Fixed",
-            "Enemy_Gibdo",
-            "Enemy_Gohma_Egg",
-            "Enemy_Guay_Fixed",
-            "Enemy_Keese_Truth",
-            "Enemy_LikeLike",
-            "Enemy_Peahat",
-            "Enemy_Peahat_AircraftCarrier",
-            "Enemy_Poe",
-            "Enemy_Poe_Hyrule",
-            "Enemy_ReDead_AlwaysRespawn",
-            "Enemy_ReDead_ClimaxOnly",
-            "Enemy_Shabom",
-            "Enemy_Shabom_AlwaysRespawn",
-            "Enemy_ShellBlade",
-            "Enemy_Spike",
-            "Enemy_Stalfos_ForChild",
-            "Enemy_Tailpasaran",
-            "Enemy_Tektite_Blue",
-            "Enemy_Wolfos_White"
-          ]
+          "safe": true
         }
       ]
     },
@@ -2543,12 +2411,7 @@
           "reads": [
             "Logic_Alive"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         }
       ]
     },
@@ -4306,10 +4169,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4323,10 +4182,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4340,10 +4195,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4354,11 +4205,7 @@
           "options": [],
           "name": "Wallmaster01InsideGanonCastle17",
           "reads": [],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "5def27ea37279e39",
@@ -4374,10 +4221,6 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4391,10 +4234,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4405,11 +4244,7 @@
           "options": [],
           "name": "Floormaster09InsideGanonCastle17",
           "reads": [],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "9360737c9b818fbd",
@@ -4419,11 +4254,7 @@
           "options": [],
           "name": "Wallmaster02InsideGanonCastle17",
           "reads": [],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "98c0b68d138afa85",
@@ -4436,10 +4267,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4453,10 +4280,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4473,10 +4296,6 @@
           "all_kinds": [
             "Enemy_Bubble_Green",
             "Enemy_Beamos"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -4487,11 +4306,7 @@
           "options": [],
           "name": "Wallmaster03InsideGanonCastle17",
           "reads": [],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         }
       ]
     },
@@ -4792,12 +4607,7 @@
           "kind": "Enemy_MiddleBoss_BigOcto",
           "counted": false,
           "node": "none",
-          "options": [],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "options": []
         }
       ]
     },
@@ -5831,12 +5641,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Guay_Fixed",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -6991,11 +6795,6 @@
           "name": "WallmasterSpritTemple19",
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7487,10 +7286,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7542,11 +7337,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7603,11 +7393,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7623,12 +7408,7 @@
             "Dead",
             "Logic_Alive"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         }
       ]
     },
@@ -7657,10 +7437,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7673,12 +7449,7 @@
           "reads": [
             "Dead"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "bb20b521e933092a",
@@ -7693,11 +7464,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7821,12 +7587,7 @@
           "reads": [
             "Dead"
           ],
-          "safe": true,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": true
         },
         {
           "hash": "ad38cd0218194092",
@@ -7839,10 +7600,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         },
         {
@@ -7858,11 +7615,6 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
-          ],
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
           ]
         }
       ]
@@ -7969,12 +7721,7 @@
             "IsBattling",
             "IsDeathEventPlay"
           ],
-          "safe": false,
-          "every_kind": [
-            "Enemy_Biri",
-            "Enemy_Poe",
-            "Enemy_Shabom_AlwaysRespawn"
-          ]
+          "safe": false
         }
       ]
     },

@@ -195,7 +195,7 @@ impl Wide {
         let (Some(at), Some(s), Some(k)) = (self.at.get(&h), self.spot(map, h), self.data.kind(g)) else {
             return false;
         };
-        if !at.iter().all(|p| ed::fits(k, p)) {
+        if !at.iter().all(|p| ed::fits(k, p) && self.stands(k, p).is_ok()) {
             return false;
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
