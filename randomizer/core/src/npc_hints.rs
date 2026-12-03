@@ -679,6 +679,7 @@ mod tests {
             drops: BTreeMap::new(),
             kits: BTreeMap::new(),
             giver_test: None,
+            enemies: Vec::new(),
             cold: Default::default(),
         }
     }

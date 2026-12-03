@@ -4,6 +4,7 @@ use std::path::Path as P;
 
 use super::digest::sha256_hex;
 use super::{Loaded, Settings};
+use crate::difficulty::swap_plando as sp;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 
@@ -28,6 +29,7 @@ pub struct SeedFile {
     pub drops: Map<String, String>,
     pub kits: Map<String, String>,
     pub giver_test: Option<crate::giver_test::Mark>,
+    pub enemies: Vec<String>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -89,6 +91,7 @@ impl SeedFile {
             drops: Map::new(),
             kits: Map::new(),
             giver_test: None,
+            enemies: Vec::new(),
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -126,6 +129,15 @@ impl SeedFile {
                 return Err(bad(&format!("entrance {k:?} to {v:?} has an id that is empty, too long or has odd characters")));
             }
         }
+        if self.enemies.len() > sp::MAX {
+            return Err(bad("too many enemy plando entries"));
+        }
+        for e in &self.enemies {
+            if !ident_ok(e) {
+                return Err(bad(&format!("enemy plando entry {e:?} is empty, too long or has odd characters")));
+            }
+            sp::parse(e).map_err(|x| bad(&x.to_string()))?;
+        }
         Settings::decode(&self.settings_string)
             .map_err(|e| bad(&format!("the settings string is not usable: {e}")))?;
         Ok(())
@@ -155,6 +167,9 @@ impl SeedFile {
             for (k, v) in &g.copies {
                 t.push_str(&format!("G\t{k}\t{v}\n"));
             }
+        }
+        for e in &self.enemies {
+            t.push_str(&format!("N\t{e}\n"));
         }
         sha256_hex(t.as_bytes())
     }
@@ -192,6 +207,9 @@ impl SeedFile {
             let c: Vec<(String, Json)> = g.copies.iter().map(|(k, v)| (k.clone(), Json::Int(*v))).collect();
             j = j.with("giver_test", Json::obj().with("item", g.item.as_str().into()).with("copies", Json::Obj(c)));
         }
+        if !self.enemies.is_empty() {
+            j = j.with("enemies", Json::Arr(self.enemies.iter().map(|e| Json::Str(e.clone())).collect()));
+        }
         j.with("checksum", self.checksum().into())
     }
 
@@ -212,6 +230,17 @@ impl SeedFile {
             return Err(bad("giver_test.copies must only trade junk for copies of its item"));
         }
         Ok(Some(crate::giver_test::Mark { item: item.to_string(), copies }))
+    }
+
+    fn enemies_from(j: &Json) -> Res<Vec<String>> {
+        let Some(v) = j.get("enemies") else {
+            return Ok(Vec::new());
+        };
+        let a: &[Json] = v.as_arr().ok_or_else(|| bad("field enemies must be a list"))?;
+        if a.len() > sp::MAX {
+            return Err(bad("too many enemy plando entries"));
+        }
+        a.iter().map(|e| e.as_str().map(|s| s.to_string()).ok_or_else(|| bad("each enemies entry must be a string"))).collect()
     }
 
     fn shops_from(j: &Json) -> Res<Map<String, ShopEntry>> {
@@ -305,6 +334,7 @@ impl SeedFile {
             drops: Map::new(),
             kits: Map::new(),
             giver_test: SeedFile::giver_from(j)?,
+            enemies: SeedFile::enemies_from(j)?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -399,6 +429,28 @@ mod tests {
         let e: String = SeedFile::parse(&edit(&t, "\"Fire Temple\"", "\"Water Temple\"")).unwrap_err().to_string();
         assert!(e.contains("checksum"), "{e}");
         assert!(SeedFile::parse(&edit(&t, "\"Fire Temple\"", "7")).is_err());
+    }
+
+    #[test]
+    fn enemy_plando_entries_round_trip_and_stay_out_of_files_without_them() {
+        let mut f: SeedFile = sample();
+        let plain: String = f.to_text();
+        assert!(!plain.contains("enemies"));
+        f.enemies = vec!["BottomOfTheWell:155c6ed4b8a4b7b9=Enemy_Wallmaster @ 12.5, 3, -40, 90".to_string(), "HyruleField:0cd202c9be7130c3=Enemy_Wolfos".to_string()];
+        let t: String = f.to_text();
+        assert!(t.contains("\"enemies\""));
+        let back: SeedFile = SeedFile::parse(&t).unwrap();
+        assert_eq!(back, f);
+        assert_eq!(back.to_text(), t);
+        assert_ne!(back.checksum(), sample().checksum());
+        f.enemies.clear();
+        assert_eq!(f.to_text(), plain);
+        let e: String = SeedFile::parse(&edit(&t, "Enemy_Wolfos", "Enemy_Keese")).unwrap_err().to_string();
+        assert!(e.contains("checksum"), "{e}");
+        assert!(SeedFile::parse(&edit(&t, "\"HyruleField:0cd202c9be7130c3=Enemy_Wolfos\"", "7")).is_err());
+        let mut bad: SeedFile = sample();
+        bad.enemies = vec!["not an entry".to_string()];
+        assert!(SeedFile::parse(&bad.to_text()).unwrap_err().to_string().contains("must look like"));
     }
 
     #[test]

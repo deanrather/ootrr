@@ -4,6 +4,7 @@ use std::fmt::Write as W;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::difficulty::swap_plando as ep;
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::rng::Rng;
@@ -37,11 +38,12 @@ pub struct GenOpts {
     /// A race seed (crate::race): rolls with its own seed text, makes no spoiler log and leaves
     /// where items went out of the report.
     pub race: bool,
+    pub enemies: Vec<ep::Entry>,
 }
 
 impl Default for GenOpts {
     fn default() -> GenOpts {
-        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false }
+        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false, enemies: Vec::new() }
     }
 }
 
@@ -246,8 +248,9 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
-pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
-    if !p.difficulty.randomizer.gated() {
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
+    let forced: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(enemies)?;
+    if !p.difficulty.randomizer.gated() && forced.is_empty() {
         let w: World = match lay {
             Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
             None => world_with(d, &p.logic())?,
@@ -258,7 +261,11 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     if let Some(l) = lay {
         crate::shops::logic::patch(&mut s, l)?;
     }
-    let changes: Vec<crate::difficulty::gate_plan::Change> = crate::slice::enemy_rules::patch_for(&mut s, seed, p.difficulty.randomizer)?;
+    let changes: Vec<crate::difficulty::gate_plan::Change> = if forced.is_empty() {
+        crate::slice::enemy_rules::patch_for(&mut s, seed, p.difficulty.randomizer)?
+    } else {
+        crate::slice::enemy_rules::patch_with(&mut s, seed, p.difficulty.randomizer, &forced)?
+    };
     Ok((crate::slice::logic::world_from(s)?, changes))
 }
 
@@ -274,6 +281,10 @@ pub struct Prep {
 }
 
 pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep> {
+    prepare_with(d, s, seed, plando, &[])
+}
+
+pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemies: &[ep::Entry]) -> Res<Prep> {
     if d.scan.rows.is_empty() {
         return Err(E::Format("the chest list in data/slice.json is empty, run slice-scan first"));
     }
@@ -285,7 +296,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, &p, lay.as_ref(), seed)?;
+    let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, &p, lay.as_ref(), seed, enemies)?;
     if p.difficulty.randomizer.gated() {
         p.notes.push(crate::difficulty::gate_plan::summary_in(&gate_changes, p.difficulty.randomizer == crate::difficulty::swap::Mode::All));
     }
@@ -303,7 +314,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
         }
     }
     if settle_keys(d, &mut p, &w) {
-        w = world_for(d, &p, lay.as_ref(), seed)?.0;
+        w = world_for(d, &p, lay.as_ref(), seed, enemies)?.0;
     }
     crate::slice::starts::add(d, &p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
@@ -328,9 +339,11 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
 }
 
 pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Generated> {
-    if o.race && !o.plando.is_empty() {
+    if o.race && (!o.plando.is_empty() || !o.enemies.is_empty()) {
         return Err(E::Msg(crate::race::NO_PLANDO.to_string()));
     }
+    let foes: Vec<ep::Fixed> = ep::resolve(&o.enemies)?;
+    let enemies: Vec<ep::Entry> = foes.iter().map(|f| f.entry.clone()).collect();
     if !o.race && crate::race::reserved(seed) {
         return Err(E::Msg(crate::race::RESERVED.to_string()));
     }
@@ -345,7 +358,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
+    let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let seen: Vec<Cell<u8>> = vec![Cell::new(0); w.items.len() * w.locs.len()];
     let ok = |it: ItemId, l: LocId| {
@@ -537,6 +550,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                 let _ = writeln!(t, "  {loc}: {item}");
             }
         }
+        t.push_str(&ep::spoiler(&foes));
         if let Some(l) = &gates {
             t.insert_str(0, &crate::entr::text::spoiler(l));
         }
@@ -551,7 +565,11 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for n in &gt_notes {
         let _ = writeln!(rep, "{n}");
     }
+    for n in ep::report(&foes) {
+        let _ = writeln!(rep, "{n}");
+    }
     seed_file.giver_test = mark;
+    seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
     }
@@ -891,6 +909,54 @@ mod tests {
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         let e: String = generate_data(&d, &s, "x", &GenOpts::default()).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
+    }
+
+    #[test]
+    fn enemy_plando_entries_go_in_the_seed_file_report_and_spoiler() {
+        let d: Data = synthetic();
+        let plain: Generated = generate_data(&d, &all_chests(), "s", &GenOpts::default()).unwrap();
+        let foes: Vec<ep::Entry> = ["deathmountaintrail_child:2f912e65996ce773=keese", "BottomOfTheWell:174B4EE636F68A3B=Enemy_Keese @ 1, 2.5, -3, 90"].iter().map(|x| ep::parse(x).unwrap()).collect();
+        let o: GenOpts = GenOpts { spoiler: true, enemies: foes.clone(), ..GenOpts::default() };
+        let r: Res<Generated> = generate_data(&d, &all_chests(), "s", &o);
+        let bad: String = r.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(bad.contains("DeathMountainTrail_Child") || bad.contains("deathmountaintrail_child"), "{bad}");
+        let foes: Vec<ep::Entry> = ["DeathMountainTrail_Child:2f912e65996ce773=keese", "BottomOfTheWell:174B4EE636F68A3B=Enemy_Keese @ 1, 2.5, -3, 90"].iter().map(|x| ep::parse(x).unwrap()).collect();
+        let o: GenOpts = GenOpts { spoiler: true, enemies: foes, ..GenOpts::default() };
+        let g: Generated = generate_data(&d, &all_chests(), "s", &o).unwrap();
+        assert_eq!(g.seed_file.enemies, vec!["DeathMountainTrail_Child:2f912e65996ce773=Enemy_Keese".to_string(), "BottomOfTheWell:174b4ee636f68a3b=Enemy_Keese @ 1, 2.5, -3, 90".to_string()]);
+        assert_eq!(g.seed_file.placements, plain.seed_file.placements);
+        assert!(g.report.contains("Enemy plando: 2 enemy placements were fixed by hand."), "{}", g.report);
+        assert!(g.report.contains("BottomOfTheWell 174b4ee636f68a3b (Enemy_Keese -> Enemy_Keese) is forced past"), "{}", g.report);
+        let t: String = g.spoiler.unwrap();
+        assert!(t.contains("DeathMountainTrail_Child 2f912e65996ce773: Enemy_Skullwalltula -> Enemy_Keese at its own spot"), "{t}");
+        assert!(t.contains("at 1, 2.5, -3 facing 90 degrees"), "{t}");
+        let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        assert_eq!(back.enemies, g.seed_file.enemies);
+        assert!(!plain.seed_file.to_text().contains("enemies"));
+        let race: GenOpts = GenOpts { race: true, enemies: vec![ep::parse("BottomOfTheWell:174b4ee636f68a3b=Enemy_Wolfos").unwrap()], ..GenOpts::default() };
+        assert_eq!(generate_data(&d, &all_chests(), "s", &race).unwrap_err().to_string(), E::Msg(crate::race::NO_PLANDO.to_string()).to_string());
+        let unknown: GenOpts = GenOpts { enemies: vec![ep::parse("0123456789abcdef=Enemy_Wolfos").unwrap()], ..GenOpts::default() };
+        assert!(generate_data(&d, &all_chests(), "s", &unknown).unwrap_err().to_string().contains("0123456789abcdef"));
+    }
+
+    #[test]
+    fn enemy_plando_in_a_kill_room_changes_that_rooms_logic_with_the_randomizer_off() {
+        let d: Data = Data::load().unwrap();
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert!(!p.difficulty.randomizer.gated());
+        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let (g, f): (&crate::difficulty::gate_data::Gate, &crate::difficulty::gate_data::Foe) = gates
+            .iter()
+            .filter(|g| rules.iter().any(|r| r.id == g.id && r.swap))
+            .find_map(|g| g.foes.iter().find(|f| crate::difficulty::gate_plan::waits_on(g, f)).map(|f| (g, f)))
+            .unwrap();
+        let e: ep::Entry = ep::Entry { map: Some(g.map.clone()), hash: f.hash, kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        let (_, none): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", &[]).unwrap();
+        assert!(none.is_empty());
+        let (_, ch): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
+        assert_eq!(ch.len(), 1, "{ch:?}");
+        assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str()), (g.id.as_str(), "Enemy_Wolfos"));
     }
 
     #[test]
