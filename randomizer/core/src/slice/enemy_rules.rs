@@ -276,17 +276,18 @@ mod tests {
     }
 
     #[test]
-    fn fifty_seeds_in_all_kinds_never_change_the_one_room_of_mech_typed_because_its_gibdos_have_no_source_kind() {
+    fn fifty_seeds_in_all_kinds_never_change_the_one_room_of_mech_typed_because_swap_keep_names_its_shadow_temple_gibdos() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let typed: Vec<&crate::difficulty::gate_data::Gate> = gates.iter().filter(|g| g.mech == "typed" && g.id.ends_with("Prefab_ff08")).collect();
         assert_eq!(typed.len(), 1);
-        assert!(typed[0].foes.iter().all(|f| f.kind == "Enemy_Gibdo" && f.all.is_empty() && f.options.is_empty()));
+        assert!(typed[0].foes.iter().all(|f| f.kind == "Enemy_Gibdo" && f.options.is_empty()));
+        assert!(typed[0].id.contains("ShadowTemple") && crate::difficulty::swap::KEEP.contains(&("ShadowTemple", "Enemy_Gibdo")), "{}", typed[0].id);
         let mut n: usize = 0;
         for i in 0..50 {
             let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
             let changes: Vec<Change> = patch_for(&mut s, &format!("allterms{i}"), crate::difficulty::swap::Mode::All).unwrap();
-            n += changes.iter().filter(|c| gates.iter().any(|g| g.id == c.gate && g.mech == "typed")).count();
+            n += changes.iter().filter(|c| c.gate == typed[0].id).count();
         }
         assert_eq!(n, 0, "a Gibdo room was changed");
     }
