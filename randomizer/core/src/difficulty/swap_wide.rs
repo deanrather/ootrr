@@ -191,6 +191,77 @@ mod tests {
         assert!(total_wide > 0);
     }
 
+    fn link_key(l: ed::Link) -> &'static str {
+        ed::LINKS.iter().find(|x| x.1 == l).map(|x| x.0).unwrap_or("?")
+    }
+
+    #[test]
+    fn the_every_enemy_census_says_why_each_unchanged_enemy_placement_is_kept() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let d: &Data = ed::data().unwrap();
+        let c: crate::difficulty::swap_census::Census = crate::difficulty::swap_census::census(&mut rf, sw::Mode::All).unwrap();
+        let mut rows: Map<u64, &crate::difficulty::swap_census::Row> = Map::new();
+        let mut names: BS<(String, String)> = BS::new();
+        for r in c.rows.iter().filter(|r| r.why != Some(crate::difficulty::swap_why::Why::DreamWorld)) {
+            if let Some(h) = r.hash {
+                rows.entry(h).or_insert(r);
+            }
+        }
+        let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, true).unwrap();
+        let swapped: Map<u64, String> = out.iter().flat_map(|x| x.1.iter()).map(|s| (s.hash, s.to.clone())).collect();
+        let killed: BS<u64> = crate::difficulty::gate_plan::plan_for("wide-0", sw::Mode::All).unwrap().into_iter().map(|g| g.hash).collect();
+        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
+        let mut scoped: usize = 0;
+        for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
+            scoped += 1;
+            let key: Option<u64> = p.hash;
+            if let Some(r) = key.and_then(|h| rows.get(&h))
+                && r.map != p.map
+            {
+                names.insert((p.map.clone(), r.map.clone()));
+            }
+            let reason: String = match &key {
+                None => "no_hash".to_string(),
+                Some(k) if swapped.get(k).is_some_and(|g| generic(g)) => "changed: to a wide kind".to_string(),
+                Some(k) if swapped.contains_key(k) => "changed: to an All kinds kind".to_string(),
+                Some(k) if killed.contains(k) => "changed: kill-room plan".to_string(),
+                Some(k) => match rows.get(k) {
+                    None => "not_in_census".to_string(),
+                    Some(r) => match r.why {
+                        Some(w) => format!("kept: {}", w.key()),
+                        None => "kept: changeable, nothing drawn".to_string(),
+                    },
+                },
+            };
+            let e: &mut (usize, Tree<&str, usize>) = table.entry(reason).or_default();
+            e.0 += 1;
+            let links: BS<&str> = p.attachments.iter().map(|a| link_key(a.link)).collect();
+            if links.is_empty() {
+                *e.1.entry("none").or_insert(0) += 1;
+            }
+            for l in links {
+                *e.1.entry(l).or_insert(0) += 1;
+            }
+        }
+        let cols: Vec<&str> = std::iter::once("none").chain(ed::LINKS.iter().map(|x| x.0)).collect();
+        let mut v: Vec<(&String, &(usize, Tree<&str, usize>))> = table.iter().collect();
+        v.sort_by(|x, y| x.0.starts_with("kept").cmp(&y.0.starts_with("kept")).then(y.1.0.cmp(&x.1.0)).then(x.0.cmp(y.0)));
+        println!("CENSUS | Reason | Count | {} |", cols.join(" | "));
+        for (r, (n, by)) in &v {
+            let cells: Vec<String> = cols.iter().map(|k| by.get(k).copied().unwrap_or(0).to_string()).collect();
+            println!("CENSUS | {r} | {n} | {} |", cells.join(" | "));
+        }
+        let total: usize = table.values().map(|x| x.0).sum();
+        let changed: usize = table.iter().filter(|x| x.0.starts_with("changed")).map(|x| x.1.0).sum();
+        println!("CENSUS total {total} of {scoped} enemy placements, changed {changed}");
+        println!("CENSUS map names that differ between the data and the game files: {}: {names:?}", names.len());
+        assert_eq!(total, scoped);
+        assert!(changed > 0 && table.keys().any(|k| k.starts_with("kept")));
+    }
+
     fn held_back(g: &str) -> bool {
         ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g)
     }
