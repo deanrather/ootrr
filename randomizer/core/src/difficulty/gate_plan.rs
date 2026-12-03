@@ -1,6 +1,7 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, BOTH, COUNTER, TYPED_MECH};
 use crate::difficulty::gate_kills::{self, Kill};
 use crate::difficulty::{gate_rewire, gate_scan, horde, swap, swap_refs};
+use crate::difficulty::enemy_data as ed;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_why::Why as W;
 use crate::error::Res;
@@ -9,6 +10,12 @@ use crate::rng::Rng;
 pub const SALT: &str = "enemy-randomizer-gates";
 pub const SHARE: u64 = 80;
 pub const SIMPLE: &str = "simple";
+pub const WHY_NO_RULE: &str = "kill_room_no_rule";
+pub const WHY_NEVER: &str = "kill_room_kind_never";
+pub const WHY_NO_KILL: &str = "kill_room_no_can_kill";
+pub const WHY_NO_ADULT: &str = "kill_room_no_adult_way";
+pub const WHY_SWORD: &str = "kill_room_not_sword_only";
+pub const WHY_LOCKED: &str = "kill_room_locked_in";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -155,6 +162,54 @@ pub fn verdict_in(g: &Gate, f: &Foe, rules: &[Rule], all: bool) -> Result<Vec<&'
     if o.is_empty() { Err(W::GateNoOption) } else { Ok(o) }
 }
 
+pub fn helper_of(g: &str) -> Option<String> {
+    gate_kills::of(g).map(|k| k.helper.to_string()).or_else(|| ed::data().ok()?.kind(g)?.can_kill.clone())
+}
+
+pub fn term_of(kinds: &[&str]) -> Option<String> {
+    let mut hs: Vec<String> = Vec::new();
+    for g in kinds {
+        hs.push(helper_of(g)?);
+    }
+    hs.sort();
+    hs.dedup();
+    if hs.is_empty() { None } else { Some(hs.join(" and ")) }
+}
+
+pub fn wide_why(room: &Room, f: &Foe, g: &str) -> Option<&'static str> {
+    let gate: &Gate = room.gate;
+    let Some(r) = room.rule else {
+        return Some(WHY_NO_RULE);
+    };
+    if gate_kills::wide_never(g) || gate_kills::banned(&gate.id, g) {
+        return Some(WHY_NEVER);
+    }
+    let Some(h) = ed::data().ok().and_then(|d| d.kind(g)).and_then(|k| k.can_kill.clone()) else {
+        return Some(WHY_NO_KILL);
+    };
+    if !gate_kills::adult_way(&h) {
+        return Some(WHY_NO_ADULT);
+    }
+    let sword: bool = gate_kills::blade_helper(&h);
+    if (gate.locking || swap::child(&gate.map)) && !sword {
+        return Some(WHY_SWORD);
+    }
+    let old: Option<String> = ed::data().ok().and_then(|d| d.kind(&f.kind)).and_then(|k| k.can_kill.clone());
+    if gate.locking && !leavable(gate, r) && !old.is_some_and(|o| gate_kills::covers_helper(&o, &h)) {
+        return Some(WHY_LOCKED);
+    }
+    None
+}
+
+pub fn wide_options<'a>(room: &Room, f: &'a Foe, grown: bool) -> Vec<&'a str> {
+    let small: bool = !horde::big(&f.kind);
+    f.wide.iter().map(|s| s.as_str()).filter(|g| wide_why(room, f, g).is_none() && !(grown && small && horde::big(g))).collect()
+}
+
+fn cap_of(g: &str) -> Option<u32> {
+    gate_kills::room_cap(g).or_else(|| ed::data().ok()?.kind(g)?.max_per_room)
+}
+
 fn knight(g: &str) -> bool {
     g.starts_with(horde::KNIGHT_PREFIX)
 }
@@ -164,17 +219,32 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
 }
 
 pub fn plan_in(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool) -> Vec<Change> {
-    plan_dealt(gates, rules, seed, share, all, &mut Deal::plain())
+    plan_dealt(gates, rules, seed, share, all, false, &mut Deal::plain())
 }
 
-pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool, deal: &mut Deal) -> Vec<Change> {
+pub fn plan_wide(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Change> {
+    plan_dealt(gates, rules, seed, share, true, true, &mut Deal::plain())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool, wide: bool, deal: &mut Deal) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
     for room in open_in(gates, rules, all) {
         let g: &Gate = room.gate;
         let mut grown: bool = false;
         if deal.mix == Mix::Shuffle {
-            let cands: Vec<Vec<&str>> = g.foes.iter().map(|f| options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).filter(|k| deal.bagged(k)).collect()).collect();
+            let cands: Vec<Vec<&str>> = g
+                .foes
+                .iter()
+                .map(|f| {
+                    let mut c: Vec<&str> = options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).collect();
+                    if wide {
+                        c.extend(wide_options(&room, f, false));
+                    }
+                    c.into_iter().filter(|k| deal.bagged(k)).collect()
+                })
+                .collect();
             let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_in(g, f, all)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
             deal.shuffle(&spots, &mut Rng::from_text(&format!("{seed}|{SALT}|{}|shuffle", g.id)));
         }
@@ -185,22 +255,24 @@ pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: b
             }
             let small: bool = !horde::big(&f.kind);
             let busy: bool = knights.contains(&g.map);
-            let mut opts: Vec<&Kill> = options_in(&room, f, grown, busy, all);
-            opts.retain(|k| gate_kills::room_cap(k.gyaml).is_none_or(|c| (g.foes.iter().filter(|x| x.kind == k.gyaml).count() + out.iter().filter(|x| x.gate == g.id && x.to == k.gyaml).count()) < c as usize));
-            opts.retain(|k| deal.bagged(k.gyaml));
-            if opts.is_empty() {
+            let mut names: Vec<&str> = options_in(&room, f, grown, busy, all).into_iter().map(|k| k.gyaml).collect();
+            if wide {
+                names.extend(wide_options(&room, f, grown));
+            }
+            names.retain(|k| (if wide { cap_of(k) } else { gate_kills::room_cap(k) }).is_none_or(|c| (g.foes.iter().filter(|x| x.kind == *k).count() + out.iter().filter(|x| x.gate == g.id && x.to == *k).count()) < c as usize));
+            names.retain(|k| deal.bagged(k));
+            if names.is_empty() {
                 continue;
             }
-            let names: Vec<&str> = opts.iter().map(|k| k.gyaml).collect();
             let Some(i) = deal.pick(&names, f.hash, &mut rng) else {
                 continue;
             };
-            let to: &Kill = opts[i];
-            grown |= small && horde::big(to.gyaml);
-            if knight(to.gyaml) {
+            let to: &str = names[i];
+            grown |= small && horde::big(to);
+            if knight(to) {
                 knights.push(g.map.clone());
             }
-            out.push(Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: to.gyaml.to_string() });
+            out.push(Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: to.to_string() });
         }
     }
     out
@@ -219,14 +291,19 @@ pub fn plan_for(seed: &str, m: swap::Mode) -> Res<Vec<Change>> {
 }
 
 pub fn plan_with(seed: &str, m: swap::Mode, draw: Mix) -> Res<Vec<Change>> {
-    Ok(plan_dealt(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), m == swap::Mode::All, &mut Deal::new(draw)?))
+    plan_every(seed, m, draw, false)
+}
+
+pub fn plan_every(seed: &str, m: swap::Mode, draw: Mix, every: bool) -> Res<Vec<Change>> {
+    let all: bool = m == swap::Mode::All;
+    Ok(plan_dealt(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), all, all && every, &mut Deal::new(draw)?))
 }
 
 pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {
     let mut out: Vec<Term> = Vec::new();
     for r in rules {
         let kinds: Vec<&str> = changes.iter().filter(|c| c.gate == r.id).map(|c| c.to.as_str()).collect();
-        let Some(term) = gate_kills::term(&kinds) else {
+        let Some(term) = term_of(&kinds) else {
             continue;
         };
         let mut exits: Vec<(String, String)> = r.exits.clone();
@@ -270,7 +347,7 @@ pub fn summary_of(rules: &[Rule], changes: &[Change]) -> String {
             let list: Vec<String> = changes.iter().filter(|c| c.gate == *g).map(|c| format!("{} -> {}", plain(&c.from), plain(&c.to))).collect();
             let kinds: Vec<&str> = changes.iter().filter(|c| c.gate == *g).map(|c| c.to.as_str()).collect();
             if rules.iter().any(|r| r.id == *g && r.swap) {
-                format!("{g}: {} (the logic asks for {})", list.join(", "), gate_kills::term(&kinds).unwrap_or_default())
+                format!("{g}: {} (the logic asks for {})", list.join(", "), term_of(&kinds).unwrap_or_default())
             } else {
                 format!("{g}: {} (no logic change: whatever beats the old kinds beats these)", list.join(", "))
             }
@@ -284,7 +361,7 @@ mod tests {
     use super::*;
 
     fn foe(h: u64, kind: &str, counted: bool, options: &[&str]) -> Foe {
-        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), name: String::new(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect(), reads: Vec::new(), safe: false }
+        Foe { hash: h, kind: kind.to_string(), counted, node: "ActorLogicSimpleActor".to_string(), name: String::new(), options: options.iter().map(|s| s.to_string()).collect(), all: options.iter().map(|s| s.to_string()).collect(), reads: Vec::new(), safe: false, wide: Vec::new() }
     }
 
     fn gate(id: &str, mech: &str, locking: bool, foes: Vec<Foe>) -> Gate {

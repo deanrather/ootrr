@@ -13,6 +13,8 @@ use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_any::{self, Fit, Site};
 use crate::difficulty::swap_fit::{self, Spot, Table};
 use crate::difficulty::swap_refs;
+use crate::difficulty::swap_plando_stage as sps;
+use crate::difficulty::swap_wide::{self as swd, Wide as Wd};
 use crate::difficulty::swap_why;
 use crate::difficulty::tektites;
 use crate::error::{Error, Res};
@@ -50,6 +52,7 @@ pub struct Place<'a> {
     pub site: Site<'a>,
     pub knights: bool,
     pub table: Option<&'a Table>,
+    pub wide: Option<&'a Wd>,
 }
 
 pub fn foe(g: &str) -> bool {
@@ -79,7 +82,7 @@ pub fn maps(rf: &mut Romfs) -> Res<Maps> {
 pub fn place<'a>(m: &Maps, map: &'a str, floor: Option<&'a Ground>) -> Place<'a> {
     let acts: &[Node] = m.acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
     let knights: bool = acts.iter().any(|a| gyaml(a).starts_with(horde::KNIGHT_PREFIX));
-    Place { map, pool: Pool { here: swap::donors_with(acts, &m.seen, &pick), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor), knights, table: None }
+    Place { map, pool: Pool { here: swap::donors_with(acts, &m.seen, &pick), all: m.all.clone() }, guard: swap::guard(map, acts, &m.seen), site: swap_any::site(acts, floor), knights, table: None, wide: None }
 }
 
 fn pick(g: &str) -> Option<&'static str> {
@@ -158,6 +161,17 @@ impl Place<'_> {
             return None;
         }
         Some(Fit { y: Some(y + lift_of(to, g.dungeon)), big: f.big })
+    }
+
+    pub fn wide_at(&self, a: &Node, kinds: &[Kind]) -> Vec<String> {
+        let (Some(w), Some(h), Some(p)) = (self.wide, hash_of(a), pos(a)) else {
+            return Vec::new();
+        };
+        if self.guard.timed(a) {
+            return Vec::new();
+        }
+        let k: Kind = sps::source(gyaml(a));
+        kinds.iter().filter(|t| t.gyaml != k.gyaml && w.fits_foe(self.map, h, t.gyaml) && swap_any::wide_why(self.map, p, &k, t, &self.guard, &self.site, &[]).is_ok()).map(|t| t.gyaml.to_string()).collect()
     }
 
     pub fn measured(&self, a: &Node) -> Option<(&Table, &Spot)> {
@@ -271,7 +285,7 @@ fn links(a: &Node) -> Vec<u64> {
     }).collect()
 }
 
-pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> Res<Vec<Gate>> {
+pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>, kinds: &[Kind]) -> Res<Vec<Gate>> {
     let acts: &[Node] = m.acts.get(p.map).map(|v| v.as_slice()).unwrap_or(&[]);
     let by: Map<u64, &Node> = acts.iter().filter_map(|a| hash_of(a).map(|h| (h, a))).collect();
     let mut out: Vec<Gate> = Vec::new();
@@ -296,8 +310,9 @@ pub fn gates_of(rf: &Romfs, m: &Maps, p: &Place, chests: &Map<u64, String>) -> R
             };
             let options: Vec<String> = if boss { Vec::new() } else { p.options(a) };
             let all: Vec<String> = if boss { Vec::new() } else { p.options_as(a, true) };
+            let wide: Vec<String> = if boss { Vec::new() } else { p.wide_at(a, kinds) };
             let info: Option<&Info> = names.get(id);
-            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: info.map(|n| n.class.clone()).unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all, reads: info.map(|n| n.reads.clone()).unwrap_or_default(), safe: info.is_some_and(|n| n.safe) });
+            rows.push(Foe { hash: h, kind: gyaml(a).to_string(), counted: counted.contains(&h), node: info.map(|n| n.class.clone()).unwrap_or_else(|| NO_NODE.to_string()), name: a.get("Name").and_then(|n| n.as_str()).filter(|n| swap_refs::name_why(n).is_some()).unwrap_or("").to_string(), options, all, reads: info.map(|n| n.reads.clone()).unwrap_or_default(), safe: info.is_some_and(|n| n.safe), wide });
         }
         rows.sort_by_key(|f| f.hash);
         let typed: bool = rows.iter().any(|f| f.node.starts_with(TYPED));
@@ -324,11 +339,14 @@ pub fn scan(rf: &mut Romfs) -> Res<Vec<Gate>> {
     let mut out: Vec<Gate> = Vec::new();
     let names: Vec<String> = m.acts.keys().cloned().collect();
     let t: Table = swap_fit::table()?;
+    let w: Wd = Wd::plan()?;
+    let kinds: Vec<Kind> = swd::kill_kinds()?;
     for map in &names {
         let floor: Option<Ground> = if swap_why::map_as(map, true).is_none() { ground::load(rf, map)? } else { None };
         let mut p: Place = place(&m, map, floor.as_ref());
         p.table = Some(&t);
-        out.extend(gates_of(rf, &m, &p, &chests)?);
+        p.wide = Some(&w);
+        out.extend(gates_of(rf, &m, &p, &chests, &kinds)?);
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     for w in out.windows(2) {

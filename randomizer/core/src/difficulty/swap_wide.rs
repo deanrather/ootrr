@@ -40,6 +40,12 @@ pub fn kinds() -> Res<&'static [Kind]> {
     }
 }
 
+pub fn kill_kinds() -> Res<Vec<Kind>> {
+    let d: &'static Data = ed::data()?;
+    let pool: Vec<&str> = gk::pool_in(true);
+    Ok(d.bag().into_iter().filter(|k| !pool.contains(&k.id.as_str()) && k.id != horde::wake_kind()).map(|k| ps::target(&k.id).filter(|t| t.gyaml == k.id).unwrap_or(Kind { gyaml: k.id.as_str(), class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false })).collect())
+}
+
 pub struct Wide {
     pub kinds: Vec<&'static Kind>,
     pub shapes: Tree<&'static str, Vec<(String, Nd)>>,
@@ -122,6 +128,18 @@ impl Wide {
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
         let (ws, out): (Vec<W>, Vec<String>) = sp::whys(&self.table, &self.gates, &self.rules, &e, s, true);
+        ws.is_empty() && out.is_empty()
+    }
+
+    pub fn fits_foe(&self, map: &str, h: u64, g: &str) -> bool {
+        let (Some(at), Some(s), Some(k)) = (self.at.get(&h), self.spot(map, h), self.data.kind(g)) else {
+            return false;
+        };
+        if !at.iter().all(|p| ed::fits(k, p)) {
+            return false;
+        }
+        let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
+        let (ws, out): (Vec<W>, Vec<String>) = sp::spot_whys(&self.table, &e, s, true);
         ws.is_empty() && out.is_empty()
     }
 

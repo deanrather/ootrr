@@ -190,6 +190,54 @@ pub fn covers(old: &Kill, new: &Kill) -> bool {
     adult && old.child.iter().all(|a| has(new.child, a))
 }
 
+pub fn top_terms(rule: &str) -> Vec<String> {
+    let body: &str = rule.split_once(") and ").map(|x| x.1).unwrap_or(rule).trim();
+    let inner: &str = body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).unwrap_or(body);
+    let mut out: Vec<String> = Vec::new();
+    let mut depth: i32 = 0;
+    let mut cur: String = String::new();
+    let words: Vec<&str> = inner.split(' ').collect();
+    for w in words {
+        if depth == 0 && w == "or" {
+            out.push(cur.trim().to_string());
+            cur.clear();
+            continue;
+        }
+        depth += w.matches('(').count() as i32 - w.matches(')').count() as i32;
+        cur.push_str(w);
+        cur.push(' ');
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
+pub const WIDE_NEVER: &[(&str, &str)] = &[
+    ("AlwaysRespawn", "comes back after it dies"),
+    ("ClimaxOnly", "is made only while the castle collapses, so it may never stand in the room"),
+    ("_Egg", "hatches into another body"),
+];
+
+pub fn wide_never(gyaml: &str) -> bool {
+    never(gyaml) || NEVER_FROM.iter().any(|n| gyaml.starts_with(n)) || WIDE_NEVER.iter().any(|n| gyaml.contains(n.0))
+}
+
+pub fn logic_rule(helper: &str) -> Option<&'static str> {
+    static H: std::sync::OnceLock<Option<crate::logic_json::Json>> = std::sync::OnceLock::new();
+    H.get_or_init(|| crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).ok()).as_ref()?.get(helper)?.as_str()
+}
+
+pub fn adult_way(helper: &str) -> bool {
+    logic_rule(helper).is_some_and(|r| top_terms(r).iter().any(|t| t == ADULT))
+}
+
+pub fn covers_helper(old: &str, new: &str) -> bool {
+    let (Some(o), Some(n)) = (logic_rule(old), logic_rule(new)) else {
+        return false;
+    };
+    let ways: Vec<String> = top_terms(n);
+    top_terms(o).iter().all(|w| ways.contains(w))
+}
+
 pub fn term(kinds: &[&str]) -> Option<String> {
     let mut hs: Vec<&'static str> = Vec::new();
     for g in kinds {
@@ -335,27 +383,6 @@ mod tests {
         println!("{}", lines.join("
 "));
         assert_eq!(lines.len(), KILLS.len());
-    }
-
-    fn top_terms(rule: &str) -> Vec<String> {
-        let body: &str = rule.split_once(") and ").map(|x| x.1).unwrap_or(rule).trim();
-        let inner: &str = body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).unwrap_or(body);
-        let mut out: Vec<String> = Vec::new();
-        let mut depth: i32 = 0;
-        let mut cur: String = String::new();
-        let words: Vec<&str> = inner.split(' ').collect();
-        for w in words {
-            if depth == 0 && w == "or" {
-                out.push(cur.trim().to_string());
-                cur.clear();
-                continue;
-            }
-            depth += w.matches('(').count() as i32 - w.matches(')').count() as i32;
-            cur.push_str(w);
-            cur.push(' ');
-        }
-        out.push(cur.trim().to_string());
-        out
     }
 
     #[test]

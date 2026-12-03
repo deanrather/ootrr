@@ -655,7 +655,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     let forced: Vec<gate_plan::Change> = swap_plando::gate_changes(plando)?;
     if o.randomizer.gated() || !forced.is_empty() {
-        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, o.mix, &forced, plando, notes))?;
+        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, o.mix, o.every, &forced, plando, notes))?;
     }
     if !plando.is_empty() {
         step(rf, &mut outs, have, |rf, have| swap_plando_stage::stage(rf, have, plando, &forced, notes, gates))?;

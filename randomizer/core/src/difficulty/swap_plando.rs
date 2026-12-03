@@ -194,6 +194,29 @@ pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) ->
 }
 
 pub fn whys(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot, generic: bool) -> (Vec<W>, Vec<String>) {
+    let (mut ws, mut out): (Vec<W>, Vec<String>) = spot_whys(t, e, s, generic);
+    let (map, to, from): (&str, &str, &str) = (&s.map, &e.kind, &s.kind);
+    if let Some((g, f)) = waited(gates, map, e.hash) {
+        match gate_plan::room_in(g, rules, true) {
+            Err(w) => ws.push(w),
+            Ok(room) => {
+                if let Some(w) = gate_plan::foe_why_in(g, f, true) {
+                    ws.push(w);
+                } else if !gate_plan::options_in(&room, f, false, false, true).iter().any(|k| k.gyaml == to) {
+                    ws.push(W::GateNoOption);
+                }
+            }
+        }
+        if !rules.iter().any(|r| r.id == g.id) {
+            out.push(logic(e, from, &format!("the door of {} waits on this enemy and no reviewed logic row covers that room, so the item logic is not changed for it", g.id)));
+        } else if gate_kills::of(to).is_none() {
+            out.push(logic(e, from, &format!("the kill table has no entry for {to}, so the item logic of {} is not changed for it", g.id)));
+        }
+    }
+    (ws, out)
+}
+
+pub fn spot_whys(t: &Table, e: &Entry, s: &Spot, generic: bool) -> (Vec<W>, Vec<String>) {
     let (map, to, from): (&str, &str, &str) = (&s.map, &e.kind, &s.kind);
     let mut ws: Vec<W> = Vec::new();
     if let Some(w) = wy::map_as(map, true) {
@@ -230,23 +253,6 @@ pub fn whys(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot, gene
     }
     if swap::ALL_SOURCES.contains(&from) && swap::SOURCE_MAPS.iter().any(|m| map.starts_with(m)) {
         out.push(logic(e, from, "the item logic counts on this Deku Baba for Deku Sticks and Deku Nuts and still does"));
-    }
-    if let Some((g, f)) = waited(gates, map, e.hash) {
-        match gate_plan::room_in(g, rules, true) {
-            Err(w) => ws.push(w),
-            Ok(room) => {
-                if let Some(w) = gate_plan::foe_why_in(g, f, true) {
-                    ws.push(w);
-                } else if !gate_plan::options_in(&room, f, false, false, true).iter().any(|k| k.gyaml == to) {
-                    ws.push(W::GateNoOption);
-                }
-            }
-        }
-        if !rules.iter().any(|r| r.id == g.id) {
-            out.push(logic(e, from, &format!("the door of {} waits on this enemy and no reviewed logic row covers that room, so the item logic is not changed for it", g.id)));
-        } else if gate_kills::of(to).is_none() {
-            out.push(logic(e, from, &format!("the kill table has no entry for {to}, so the item logic of {} is not changed for it", g.id)));
-        }
     }
     (ws, out)
 }

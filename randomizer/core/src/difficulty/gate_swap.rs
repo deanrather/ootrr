@@ -1,7 +1,7 @@
 use crate::byml::{Byml, Node};
 use crate::difficulty::extras::{gyaml, raw};
 use crate::difficulty::gate_plan::{self, Change};
-use crate::difficulty::gate_rewire;
+use crate::difficulty::{gate_kills, gate_rewire};
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, Kind};
@@ -20,6 +20,10 @@ use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
 pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, at most one Iron Knuckle a map, and no Stalfos in a Spirit Temple room. Beamos (explosives only) never go into such a room; elsewhere they can replace ordinary enemies. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
+
+pub fn wide(g: &str) -> bool {
+    !gate_kills::pool_in(true).contains(&g)
+}
 
 fn stale(c: &Change, why: &str) -> Error {
     Error::Msg(format!("enemy randomizer: the game files do not match the gate catalog at {} {:x} ({why}); the seed was made for other game files", c.map, c.hash))
@@ -94,7 +98,7 @@ pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, pl
         return Ok(out);
     }
     let m: Maps = gate_scan::maps(rf)?;
-    let every: Vec<Node> = if plando.is_empty() { Vec::new() } else { m.acts.values().flatten().cloned().collect() };
+    let every: Vec<Node> = if plando.is_empty() && !changes.iter().any(|c| wide(&c.to)) { Vec::new() } else { m.acts.values().flatten().cloned().collect() };
     let t: Option<Table> = if all { Some(swap_fit::table()?) } else { None };
     let mut names: Vec<&str> = changes.iter().map(|c| c.map.as_str()).collect();
     names.sort();
@@ -130,6 +134,16 @@ pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, pl
                 }
                 if gyaml(a) != c.from {
                     return Err(stale(c, "another kind stands there"));
+                }
+                if wide(&c.to) {
+                    let (n, ln): (Node, bool) = sps::generic_checked(rf, a, &c.to, &every, &m.seen, p.guard.dungeon, &format!("{} {:016x}", c.map, c.hash))?;
+                    if ln {
+                        return Err(stale(c, "the only copy of the new kind has links"));
+                    }
+                    *a = n;
+                    left.retain(|x| x.hash != c.hash);
+                    hit = true;
+                    continue;
                 }
                 let from: Kind = gate_scan::source(&c.from).ok_or_else(|| stale(c, "the old kind is not known"))?;
                 let to: Kind = gate_scan::target(&c.to).ok_or_else(|| stale(c, "the new kind is not in the pool"))?;
@@ -169,12 +183,12 @@ pub fn woken(a: &mut Node) {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    stage_with(rf, have, seed, mode, Mix::Random, &[], &[], notes)
+    stage_with(rf, have, seed, mode, Mix::Random, false, &[], &[], notes)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, draw: Mix, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let base: Vec<Change> = if mode.gated() { gate_plan::plan_with(seed, mode, draw)? } else { Vec::new() };
+pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, draw: Mix, every: bool, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let base: Vec<Change> = if mode.gated() { gate_plan::plan_every(seed, mode, draw, every)? } else { Vec::new() };
     if mode.gated() {
         notes.push(gate_plan::summary_in(&base, mode == swap::Mode::All));
     }
