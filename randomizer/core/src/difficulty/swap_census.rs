@@ -7,6 +7,7 @@ use crate::difficulty::extras::{files as banc, gyaml as gy, EXT as BEXT, SKIP_DI
 use crate::difficulty::gate_data::{self as gd, Foe as Fe, Gate as Gt, Rule as Ru};
 use crate::difficulty::gate_kills as gk;
 use crate::difficulty::gate_plan as gp;
+use crate::difficulty::gate_refuse as gf;
 use crate::difficulty::ground::{self as gr, Ground as Gd};
 use crate::difficulty::horde::{self as hz, Kind as Kd};
 use crate::difficulty::swap::{self as sp, Local as Lc, Mode as Md, Scan as Sc};
@@ -278,6 +279,9 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
             let mut r: Row = row(&map, &f, a, v, out);
             if r.why == Some(W::NoFit) {
                 r.note = no_fit(&map, a, l, &s, sc.wide);
+            }
+            if full && r.why == Some(W::GateNoOption) && let Some((g, fo)) = hof(a).and_then(|h| foe(&gates, &map, h)) && let Ok(room) = gp::room_in(g, &rules, true) {
+                r.note = gf::note(&room, fo, true);
             }
             rows.push(r);
         }
@@ -634,6 +638,44 @@ mod tests {
     }
 
     #[test]
+    fn every_kill_room_placement_without_an_option_says_why_in_all_kinds_only() {
+        let Some(cs) = all() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let gates: Vec<Gt> = gd::catalog().unwrap();
+        let rules: Vec<Ru> = gd::rules().unwrap();
+        let mut first: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut cand: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut by_kind: BTreeMap<(&str, String), usize> = BTreeMap::new();
+        for c in cs {
+            let none: usize = c.rows.iter().filter(|r| r.why == Some(W::GateNoOption)).count();
+            if c.mode != Md::All {
+                assert!(c.rows.iter().filter(|r| r.why == Some(W::GateNoOption)).all(|r| r.note.is_empty()), "{:?}", c.mode);
+                continue;
+            }
+            let mut said: usize = 0;
+            for r in c.rows.iter().filter(|r| r.why == Some(W::GateNoOption)) {
+                let (g, f): (&Gt, &Fe) = foe(&gates, &r.map, r.hash.unwrap()).unwrap();
+                let room: gp::Room = gp::room_in(g, &rules, true).unwrap();
+                let w: gf::Cause = gf::cause(&room, f, true).unwrap();
+                assert!(r.note.starts_with(w.text()), "{}", r.note);
+                said += 1;
+                *first.entry(w.key()).or_insert(0) += 1;
+                *by_kind.entry((w.key(), f.kind.clone())).or_insert(0) += 1;
+                for x in gf::refusals(&room, f, true) {
+                    if let Some(k) = x.1 {
+                        *cand.entry(k.key()).or_insert(0) += 1;
+                    }
+                }
+            }
+            assert_eq!(said, none);
+            eprintln!("kill_room_no_option {none}: by first cause {first:?}; candidate refusals {cand:?}");
+            eprintln!("by cause and old kind {by_kind:?}");
+        }
+    }
+
+    #[test]
     fn counter_owned_lock_doors_free_only_enemies_that_no_gate_names() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -687,6 +729,8 @@ mod tests {
         }
         eprintln!("lock doors {doors}, counter-owned {owned}; enemies near a lock: freed {freed} (in a gate's foe list {in_gate}), still locked {stays}; by room {by_room:?}");
         assert!(owned > 0 && freed > 0);
+        assert_eq!((doors, owned), (45, 42));
+        assert_eq!((freed, in_gate, stays), (87, 47, 7));
     }
 
     #[test]
@@ -713,5 +757,3 @@ mod tests {
         crate::slice::pins::verify("enemy_census", &got);
     }
 }
-        assert_eq!((doors, owned), (45, 42));
-        assert_eq!((freed, in_gate, stays), (87, 47, 7));
