@@ -80,6 +80,7 @@ pub enum Why {
     NoFit,
     PointRoom,
     PointUnchecked,
+    Keep,
 }
 
 pub const ALL: &[Why] = &[
@@ -160,6 +161,7 @@ pub const ALL: &[Why] = &[
     Why::NoFit,
     Why::PointRoom,
     Why::PointUnchecked,
+    Why::Keep,
 ];
 
 impl Why {
@@ -242,6 +244,7 @@ impl Why {
             Why::NoFit => "no_fit",
             Why::PointRoom => "point_room",
             Why::PointUnchecked => "point_unchecked",
+            Why::Keep => "keep_field",
         }
     }
 
@@ -324,6 +327,7 @@ impl Why {
             Why::NoFit => "no candidate kind fits this spot",
             Why::PointRoom => "the placed actor nearest the point belongs to another room than this placement, so the point may be outside its room",
             Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
+            Why::Keep => "the enemy data keeps this placement as it is in every scope and mix: its keep field says why",
         }
     }
 }

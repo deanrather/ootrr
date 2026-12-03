@@ -499,7 +499,7 @@ mod tests {
                 assert!(r.kind.starts_with("Enemy_Gibdo"), "{:?} {h:x}: {}", c.mode, r.kind);
                 assert!(r.pool.is_empty(), "{:?} {h:x}: {:?}", c.mode, r.pool);
                 if c.mode == Md::All {
-                    assert_eq!(r.why, Some(W::NeverFrom), "{h:x}");
+                    assert_eq!(r.why, Some(W::Keep), "{h:x}");
                 }
             }
         }

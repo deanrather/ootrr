@@ -726,4 +726,68 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_kept_placement_stays_its_own_kind_over_fifty_seeds_and_every_mix_in_the_every_enemy_scope() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let d: &Data = ed::data().unwrap();
+        let kept: BS<u64> = d.kept().iter().filter_map(|p| p.hash).collect();
+        let mut sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let vans: &Tree<String, Vec<Nd>> = &sc.vans;
+        let held = |m: &String| -> bool { vans.get(m).is_some_and(|v| v.iter().any(|a| crate::placement::hash_of(a).is_some_and(|h| kept.contains(&h)))) };
+        let maps: BS<String> = sc.by.keys().filter(|m| held(m)).cloned().collect();
+        let reached: BS<u64> = maps.iter().flat_map(|m| sc.vans[m].iter().filter_map(crate::placement::hash_of)).filter(|h| kept.contains(h)).collect();
+        sc.by.retain(|m, _| maps.contains(m));
+        let all: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
+        let mut w: Wide = Wide::built(&rf, &all, &sc.seen).unwrap();
+        let foes: BS<u64> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).filter(|h| kept.contains(h)).collect();
+        println!("KEEP {} kept placements, {} in {} swappable maps {maps:?}, {} kill-room foes", kept.len(), reached.len(), maps.len(), foes.len());
+        let mut bad: Tree<u64, BS<String>> = Tree::new();
+        let (mut runs, mut swaps, mut kills): (usize, usize, usize) = (0, 0, 0);
+        for n in 0..50 {
+            let seed: String = format!("keep{n}");
+            for (name, mix) in MIXES {
+                let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_scanned(&mut rf, &none, &sc, Some(&mut w), &seed, sw::Mode::All.share(), sw::Mode::All, *mix).unwrap();
+                for s in out.iter().flat_map(|x| x.1.iter()) {
+                    swaps += 1;
+                    if kept.contains(&s.hash) {
+                        bad.entry(s.hash).or_default().insert(format!("{name} {} -> {}", s.from, s.to));
+                    }
+                }
+                for c in gp::plan_every(&seed, sw::Mode::All, *mix, true).unwrap() {
+                    kills += 1;
+                    if kept.contains(&c.hash) {
+                        bad.entry(c.hash).or_default().insert(format!("{name} kill room {} -> {}", c.from, c.to));
+                    }
+                }
+                runs += 1;
+            }
+        }
+        for (h, how) in &bad {
+            println!("KEEP CHANGED {h:016x} {:?}", how);
+        }
+        println!("KEEP {runs} runs: {swaps} changes outside kill rooms, {kills} in kill rooms, {} kept placements changed", bad.len());
+        assert_eq!(runs, 300);
+        assert!(swaps > 0 && kills > 0 && !reached.is_empty());
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn the_older_scopes_change_no_kept_placement_either() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let kept: BS<u64> = ed::data().unwrap().kept().iter().filter_map(|p| p.hash).collect();
+        for m in [sw::Mode::Ground, sw::Mode::Any, sw::Mode::Logic, sw::Mode::All] {
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "keep0", m.share(), m, Mix::Random, false).unwrap();
+            let plan: Vec<gp::Change> = gp::plan_every("keep0", m, Mix::Random, false).unwrap();
+            let hit: Vec<u64> = out.iter().flat_map(|x| x.1.iter().map(|s| s.hash)).chain(plan.iter().map(|c| c.hash)).filter(|h| kept.contains(h)).collect();
+            println!("KEEP {m:?}: {} changes, {} kept placements changed", out.iter().map(|x| x.1.len()).sum::<usize>() + plan.len(), hit.len());
+            assert!(hit.is_empty(), "{m:?}: {hit:x?}");
+        }
+    }
 }
