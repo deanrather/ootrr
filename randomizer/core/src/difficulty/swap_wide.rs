@@ -429,7 +429,7 @@ mod tests {
         }
         let mut by: Tree<&str, usize> = Tree::new();
         for k in &f.wide {
-            match gp::wide_why(r, f, k) {
+            match gp::wide_why(r, k) {
                 None => return "every_kind allowed, nothing drawn".to_string(),
                 Some(w) => *by.entry(w).or_insert(0) += 1,
             }
@@ -451,7 +451,7 @@ mod tests {
             for f in g.foes.iter().filter(|f| gp::changeable_in(g, f, true)) {
                 wide_foes += usize::from(!f.wide.is_empty());
                 for k in &f.wide {
-                    *refusals.entry(gp::wide_why(&r, f, k).unwrap_or("allowed")).or_insert(0) += 1;
+                    *refusals.entry(gp::wide_why(&r, k).unwrap_or("allowed")).or_insert(0) += 1;
                 }
             }
         }

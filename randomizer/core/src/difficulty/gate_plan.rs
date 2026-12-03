@@ -15,7 +15,6 @@ pub const WHY_NEVER: &str = "kill_room_kind_never";
 pub const WHY_NO_KILL: &str = "kill_room_no_can_kill";
 pub const WHY_NO_ADULT: &str = "kill_room_no_adult_way";
 pub const WHY_SWORD: &str = "kill_room_not_sword_only";
-pub const WHY_LOCKED: &str = "kill_room_locked_in";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -176,11 +175,11 @@ pub fn term_of(kinds: &[&str]) -> Option<String> {
     if hs.is_empty() { None } else { Some(hs.join(" and ")) }
 }
 
-pub fn wide_why(room: &Room, f: &Foe, g: &str) -> Option<&'static str> {
+pub fn wide_why(room: &Room, g: &str) -> Option<&'static str> {
     let gate: &Gate = room.gate;
-    let Some(r) = room.rule else {
+    if room.rule.is_none() {
         return Some(WHY_NO_RULE);
-    };
+    }
     if gate_kills::wide_never(g) || gate_kills::banned(&gate.id, g) {
         return Some(WHY_NEVER);
     }
@@ -190,20 +189,15 @@ pub fn wide_why(room: &Room, f: &Foe, g: &str) -> Option<&'static str> {
     if !gate_kills::adult_way(&h) {
         return Some(WHY_NO_ADULT);
     }
-    let sword: bool = gate_kills::blade_helper(&h);
-    if (gate.locking || swap::child(&gate.map)) && !sword {
+    if swap::child(&gate.map) && !gate_kills::blade_helper(&h) {
         return Some(WHY_SWORD);
-    }
-    let old: Option<String> = ed::data().ok().and_then(|d| d.kind(&f.kind)).and_then(|k| k.can_kill.clone());
-    if gate.locking && !leavable(gate, r) && !old.is_some_and(|o| gate_kills::covers_helper(&o, &h)) {
-        return Some(WHY_LOCKED);
     }
     None
 }
 
 pub fn wide_options<'a>(room: &Room, f: &'a Foe, grown: bool) -> Vec<&'a str> {
     let small: bool = !horde::big(&f.kind);
-    f.wide.iter().map(|s| s.as_str()).filter(|g| wide_why(room, f, g).is_none() && !(grown && small && horde::big(g))).collect()
+    f.wide.iter().map(|s| s.as_str()).filter(|g| wide_why(room, g).is_none() && !(grown && small && horde::big(g))).collect()
 }
 
 fn cap_of(g: &str) -> Option<u32> {

@@ -230,14 +230,6 @@ pub fn adult_way(helper: &str) -> bool {
     logic_rule(helper).is_some_and(|r| top_terms(r).iter().any(|t| t == ADULT))
 }
 
-pub fn covers_helper(old: &str, new: &str) -> bool {
-    let (Some(o), Some(n)) = (logic_rule(old), logic_rule(new)) else {
-        return false;
-    };
-    let ways: Vec<String> = top_terms(n);
-    top_terms(o).iter().all(|w| ways.contains(w))
-}
-
 pub fn term(kinds: &[&str]) -> Option<String> {
     let mut hs: Vec<&'static str> = Vec::new();
     for g in kinds {
