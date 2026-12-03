@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy kinds",
+  "description": "One entry per enemy kind, keyed by kind id: what the kind is and what it needs from a spot. Kill rules and souls stay in logic/LogicHelpers.json and are named here, never repeated.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[A-Za-z0-9_]+$" },
+  "additionalProperties": { "$ref": "#/$defs/kind" },
+  "$defs": {
+    "anchor": { "enum": ["floor", "ceiling", "wall", "air", "water_surface", "underwater", "sand"] },
+    "kind": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["vanilla", "custom"] },
+        "base": { "type": ["string", "null"] },
+        "family": { "type": "string", "minLength": 1 },
+        "soul": { "type": ["string", "null"] },
+        "can_kill": { "type": ["string", "null"], "pattern": "^can_kill_[a-z0-9_]+$" },
+        "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null] },
+        "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
+        "body": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["radius", "height"],
+          "properties": { "radius": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 } }
+        },
+        "scale": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": { "min": { "type": "number", "exclusiveMinimum": 0 }, "max": { "type": "number", "exclusiveMinimum": 0 } }
+        },
+        "needs": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["clear_radius", "headroom"],
+          "properties": { "clear_radius": { "type": ["number", "null"], "minimum": 0 }, "headroom": { "type": ["number", "null"], "minimum": 0 } }
+        },
+        "spawns_alone": { "type": ["boolean", "null"] },
+        "companions": { "type": "array", "items": { "type": "string" } },
+        "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
+        "drops": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },
+        { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "base": { "type": "null" } } } }
+      ]
+    }
+  }
+}

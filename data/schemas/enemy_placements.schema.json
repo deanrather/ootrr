@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy placements",
+  "description": "One entry per enemy placement: the game's own (with their actor hash) and the ones this project adds (no hash). Where it is, what the spot offers and what is attached to it.",
+  "type": "array",
+  "items": { "$ref": "#/$defs/placement" },
+  "$defs": {
+    "anchor": { "enum": ["floor", "ceiling", "wall", "air", "water_surface", "underwater", "sand"] },
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "hash", "source", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "attachments", "drop"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{1,16}$" },
+        "source": { "enum": ["vanilla", "extra"] },
+        "setting": { "type": ["string", "null"] },
+        "shuffle": { "type": "boolean" },
+        "map": { "type": "string", "minLength": 1 },
+        "room": { "type": ["integer", "null"] },
+        "age": { "enum": ["child", "adult", "both"] },
+        "kind": { "type": "string", "minLength": 1 },
+        "scale": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "scope": { "enum": ["enemy", "boss", "scrub", "gold_skulltula", "dream_world"] },
+        "pos": { "$ref": "#/$defs/vec3" },
+        "rot_y": { "type": "number" },
+        "spot": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["offers", "floor_drop", "water_depth", "nearest_open"],
+          "properties": {
+            "offers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["anchor", "clear_radius", "headroom"],
+                "properties": {
+                  "anchor": { "$ref": "#/$defs/anchor" },
+                  "clear_radius": { "type": ["number", "null"], "minimum": 0 },
+                  "headroom": { "type": ["number", "null"], "minimum": 0 }
+                }
+              }
+            },
+            "floor_drop": { "type": ["number", "null"], "minimum": 0 },
+            "water_depth": { "type": ["number", "null"], "minimum": 0 },
+            "nearest_open": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["pos", "anchor", "distance", "clear_radius", "headroom"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/vec3" },
+                "anchor": { "$ref": "#/$defs/anchor" },
+                "distance": { "type": "number", "minimum": 0 },
+                "clear_radius": { "type": ["number", "null"], "minimum": 0 },
+                "headroom": { "type": ["number", "null"], "minimum": 0 }
+              }
+            }
+          }
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "ref", "reads"],
+            "properties": {
+              "type": { "enum": ["gate", "counter", "flow_name", "save_flag", "actor_link", "event"] },
+              "ref": { "type": "string", "minLength": 1 },
+              "reads": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+            }
+          }
+        },
+        "drop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["location"],
+          "properties": { "location": { "type": ["string", "null"] } }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "hash": { "type": "string" }, "setting": { "type": "null" } } } },
+        { "if": { "properties": { "source": { "const": "extra" } } }, "then": { "properties": { "hash": { "type": "null" }, "id": { "pattern": "^extra/" }, "setting": { "type": "string", "minLength": 1 } } } }
+      ]
+    }
+  }
+}

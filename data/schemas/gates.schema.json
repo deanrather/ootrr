@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Gates",
+  "description": "One entry per gate, keyed by gate id: what it opens and which placements it watches. The kill rule of a watched placement is derived from its kind (logic/LogicHelpers.json), never stored here.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+$" },
+  "additionalProperties": { "$ref": "#/$defs/gate" },
+  "$defs": {
+    "names": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern"],
+      "properties": {
+        "map": { "type": "string", "minLength": 1 },
+        "room": { "type": ["integer", "null"] },
+        "type": { "enum": ["kill_all", "counter", "timed", "event", "silver_rupees"] },
+        "module": { "type": ["string", "null"] },
+        "locks_player_in": { "type": ["boolean", "null"] },
+        "timed": { "type": "boolean" },
+        "opens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["locations", "exits", "entries"],
+          "properties": {
+            "locations": { "$ref": "#/$defs/names" },
+            "exits": { "$ref": "#/$defs/names" },
+            "entries": { "$ref": "#/$defs/names" }
+          }
+        },
+        "watches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["placement", "reads", "counted"],
+            "properties": {
+              "placement": { "type": "string", "minLength": 1 },
+              "reads": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+              "counted": { "type": "boolean" }
+            }
+          }
+        },
+        "requires": { "type": ["string", "null"] },
+        "pattern": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
