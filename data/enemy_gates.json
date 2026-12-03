@@ -2737,6 +2737,14 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Stalfos"
+          ],
+          "every_kind": [
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue"
           ]
         },
         {
@@ -2755,6 +2763,14 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Stalfos"
+          ],
+          "every_kind": [
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue"
           ]
         },
         {
@@ -2809,6 +2825,14 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Stalfos"
+          ],
+          "every_kind": [
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue"
           ]
         },
         {
@@ -2845,6 +2869,14 @@
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green",
             "Enemy_Stalfos"
+          ],
+          "every_kind": [
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue"
           ]
         }
       ]
@@ -2886,6 +2918,17 @@
           "all_kinds": [
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Floormaster",
+            "Enemy_Floormaster_Truth",
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue",
+            "Enemy_Wolfos_White"
           ]
         },
         {
@@ -2900,6 +2943,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Keese_Ice",
+            "Enemy_Keese_Truth"
           ]
         },
         {
@@ -2915,6 +2962,17 @@
           "all_kinds": [
             "Enemy_Tektite_Red",
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Floormaster",
+            "Enemy_Floormaster_Truth",
+            "Enemy_Gibdo",
+            "Enemy_Keese_Truth",
+            "Enemy_ReDead_AlwaysRespawn",
+            "Enemy_ReDead_ClimaxOnly",
+            "Enemy_Stalfos_ForChild",
+            "Enemy_Tektite_Blue",
+            "Enemy_Wolfos_White"
           ]
         },
         {
@@ -2929,6 +2987,10 @@
           "safe": true,
           "all_kinds": [
             "Enemy_Bubble_Green"
+          ],
+          "every_kind": [
+            "Enemy_Keese_Ice",
+            "Enemy_Keese_Truth"
           ]
         }
       ]

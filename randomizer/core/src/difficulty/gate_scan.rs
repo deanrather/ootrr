@@ -168,11 +168,9 @@ impl Place<'_> {
         let (Some(w), Some(h), Some(p)) = (self.wide, hash_of(a), pos(a)) else {
             return Vec::new();
         };
-        if self.guard.timed(a) {
-            return Vec::new();
-        }
+        let timed: bool = self.guard.timed(a);
         let k: Kind = sps::source(gyaml(a));
-        kinds.iter().filter(|t| t.gyaml != k.gyaml && w.fits_foe(self.map, h, t.gyaml) && swap_any::wide_why_at(self.map, p, &k, t, &self.guard, &self.site, &[], true).is_ok()).map(|t| t.gyaml.to_string()).collect()
+        kinds.iter().filter(|t| t.gyaml != k.gyaml && (!timed || (w.sword(t.gyaml) && !swap::TIMED_NOT.contains(&t.gyaml))) && w.fits_foe(self.map, h, t.gyaml) && swap_any::wide_why_at(self.map, p, &k, t, &self.guard, &self.site, &[], true).is_ok()).map(|t| t.gyaml.to_string()).collect()
     }
 
     pub fn measured(&self, a: &Node) -> Option<(&Table, &Spot)> {
@@ -403,6 +401,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_timed_kill_room_takes_only_wide_kinds_a_sword_beats_in_time() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let m: Maps = maps(&mut rf).unwrap();
+        let w: Wd = Wd::plan().unwrap();
+        let mut timed: usize = 0;
+        let mut given: usize = 0;
+        for g in gate_data::catalog().unwrap().iter().filter(|g| !g.boss) {
+            let p: Place = place(&m, &g.map, None);
+            let acts: &[Node] = m.acts.get(&g.map).map(|v| v.as_slice()).unwrap_or(&[]);
+            for f in &g.foes {
+                let Some(a) = acts.iter().find(|a| hash_of(a) == Some(f.hash)) else {
+                    continue;
+                };
+                if !p.guard.timed(a) {
+                    continue;
+                }
+                timed += 1;
+                given += usize::from(!f.wide.is_empty());
+                for k in &f.wide {
+                    assert!(w.sword(k) && !swap::TIMED_NOT.contains(&k.as_str()), "{} {:x}: {k}", g.id, f.hash);
+                }
+            }
+        }
+        println!("kill-room foes in timed rooms {timed}, with a wide kind {given}");
+        assert!(timed > 0 && given > 0);
     }
 
     #[test]
