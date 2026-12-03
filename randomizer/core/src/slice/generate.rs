@@ -957,6 +957,27 @@ mod tests {
         let (_, ch): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
         assert_eq!(ch.len(), 1, "{ch:?}");
         assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str()), (g.id.as_str(), "Enemy_Wolfos"));
+        let helper: &str = crate::difficulty::gate_kills::of("Enemy_Wolfos").unwrap().helper;
+        let rules_with = |forced: &[ep::Entry]| -> usize {
+            let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
+            let c: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(forced).unwrap();
+            crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, &c).unwrap();
+            s.regions.iter().map(|r| texts_with(r, helper)).sum()
+        };
+        let odd: ep::Entry = ep::Entry { kind: "Enemy_Octorok".to_string(), ..e.clone() };
+        let (n0, n1, n2): (usize, usize, usize) = (rules_with(&[]), rules_with(std::slice::from_ref(&e)), rules_with(std::slice::from_ref(&odd)));
+        println!("logic rules naming {helper}: {n0} with no entry, {n1} with a forced Wolfos, {n2} with a forced Octorok");
+        assert_eq!(n0, n2, "a forced kind with no kill row adds nothing to the logic");
+        assert!(n1 > n0, "the forced Wolfos adds its kill helper to the room's rule");
+    }
+
+    fn texts_with(j: &crate::logic_json::Json, t: &str) -> usize {
+        match j {
+            crate::logic_json::Json::Str(s) => usize::from(s.contains(t)),
+            crate::logic_json::Json::Arr(v) => v.iter().map(|x| texts_with(x, t)).sum(),
+            crate::logic_json::Json::Obj(v) => v.iter().map(|x| texts_with(&x.1, t)).sum(),
+            _ => 0,
+        }
     }
 
     #[test]

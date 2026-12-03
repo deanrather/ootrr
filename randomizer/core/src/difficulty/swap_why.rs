@@ -78,6 +78,8 @@ pub enum Why {
     GateList,
     Timed,
     NoFit,
+    PointRoom,
+    PointUnchecked,
 }
 
 pub const ALL: &[Why] = &[
@@ -156,6 +158,8 @@ pub const ALL: &[Why] = &[
     Why::GateList,
     Why::Timed,
     Why::NoFit,
+    Why::PointRoom,
+    Why::PointUnchecked,
 ];
 
 impl Why {
@@ -236,6 +240,8 @@ impl Why {
             Why::GateList => "kill_room_list",
             Why::Timed => "timed_room",
             Why::NoFit => "no_fit",
+            Why::PointRoom => "point_room",
+            Why::PointUnchecked => "point_unchecked",
         }
     }
 
@@ -316,6 +322,8 @@ impl Why {
             Why::GateList => "this kill room only takes kinds from its reviewed kill table, and this kind isn't one of them here",
             Why::Timed => "a timed room: never a Bari or a Lizalfos, they take too long to beat",
             Why::NoFit => "no candidate kind fits this spot",
+            Why::PointRoom => "the placed actor nearest the point belongs to another room than this placement, so the point may be outside its room",
+            Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
         }
     }
 }

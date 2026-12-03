@@ -10,6 +10,7 @@ use crate::difficulty::swap_plando::Entry;
 use crate::difficulty::swap_plando_stage as sps;
 use crate::difficulty::swap_any::Fit;
 use crate::difficulty::swap_fit::{self, Table};
+use crate::difficulty::swap_why::Why as W;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -35,18 +36,36 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
 }
 
 pub fn made_in(rf: &mut Romfs, have: Have, changes: &[Change], all: bool) -> Res<Vec<Out>> {
-    made_forced(rf, have, changes, all, &[])
+    made_forced(rf, have, changes, all, &[], &mut Vec::new())
 }
 
-fn forced_node(rf: &Romfs, p: &Place, every: &[Node], seen: &std::collections::HashMap<u64, u32>, a: &Node, c: &Change, all: bool) -> Res<Node> {
+#[allow(clippy::too_many_arguments)]
+fn forced_node(rf: &Romfs, p: &Place, van: &[Node], every: &[Node], seen: &std::collections::HashMap<u64, u32>, a: &Node, c: &Change, e: &Entry, all: bool, notes: &mut Vec<String>) -> Res<Node> {
     let from: Kind = gate_scan::source_in(&c.from, true).unwrap_or(sps::NEUTRAL);
     let Some(to) = gate_scan::target(&c.to).or_else(|| swap_fit::target(&c.to).ok().copied()) else {
-        return sps::generic_checked(rf, a, &c.to, every, seen, p.guard.dungeon, &format!("{} {:016x}", c.map, c.hash));
+        let (n, ln): (Node, bool) = sps::generic_checked(rf, a, &c.to, every, seen, p.guard.dungeon, &format!("{} {:016x}", c.map, c.hash))?;
+        forced_notes(notes, &sps::moved_why(p.map, van, &p.site, &p.guard, a, e, None), c, e, ln);
+        return Ok(n);
     };
-    let fit: Fit = p.fit_as(a, &to, all).unwrap_or(Fit { y: None, big: false });
+    let fit: Fit = if e.at.is_some() {
+        forced_notes(notes, &sps::moved_why(p.map, van, &p.site, &p.guard, a, e, Some(&to)), c, e, false);
+        Fit { y: None, big: false }
+    } else {
+        match p.fit_as(a, &to, all) {
+            Some(f) => f,
+            None => {
+                notes.push(format!("{}: {}", sps::line(&c.map, e, &c.from), sps::FIT));
+                Fit { y: None, big: false }
+            }
+        }
+    };
     let shape: Vec<(String, Node)> = match p.pool.shape(to.gyaml) {
         Some(s) => s.clone(),
-        None => sps::shape_for(every, seen, to.gyaml).ok_or_else(|| sps::no_shape(to.gyaml, &format!("{} {:016x}", c.map, c.hash)))?,
+        None => {
+            let (s, d): (Vec<(String, Node)>, Option<&Node>) = sps::donor_for(every, seen, to.gyaml).ok_or_else(|| sps::no_shape(to.gyaml, &format!("{} {:016x}", c.map, c.hash)))?;
+            forced_notes(notes, &[], c, e, d.is_some_and(sps::linked));
+            s
+        }
     };
     let mut n: Node = rekind(a, &from, &to, &shape, p.guard.dungeon, fit);
     if to.gyaml == horde::wake_kind() {
@@ -55,7 +74,20 @@ fn forced_node(rf: &Romfs, p: &Place, every: &[Node], seen: &std::collections::H
     Ok(n)
 }
 
-pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, plando: &[Entry]) -> Res<Vec<Out>> {
+fn forced_notes(notes: &mut Vec<String>, ws: &[W], c: &Change, e: &Entry, ln: bool) {
+    let mut seen: Vec<W> = Vec::new();
+    for w in ws {
+        if !seen.contains(w) {
+            notes.push(sps::past(&c.map, e, &c.from, *w));
+            seen.push(*w);
+        }
+    }
+    if ln {
+        notes.push(format!("{}: {}", sps::line(&c.map, e, &c.from), sps::LINKED));
+    }
+}
+
+pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
     let mut out: Vec<Out> = Vec::new();
     if changes.is_empty() {
         return Ok(out);
@@ -87,7 +119,8 @@ pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, pl
                     if gyaml(v) != c.from {
                         return Err(stale(c, "another kind stands there"));
                     }
-                    let mut n: Node = forced_node(rf, &p, &every, &m.seen, v, c, all)?;
+                    let van: &[Node] = m.acts.get(map).map(|l| l.as_slice()).unwrap_or(&[]);
+                    let mut n: Node = forced_node(rf, &p, van, &every, &m.seen, v, c, e, all, notes)?;
                     sps::moved(&mut n, e);
                     *a = n;
                     left.retain(|x| x.hash != c.hash);
@@ -144,7 +177,7 @@ pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, forc
         notes.push(gate_plan::summary_in(&base, mode == swap::Mode::All));
     }
     notes.extend(forced.iter().map(|c| format!("Enemy plando: {} {:016x}: {} -> {} (an enemy the door of {} waits on)", c.map, c.hash, c.from, c.to, c.gate)));
-    made_forced(rf, have, &swap_plando::merged(base, forced), mode == swap::Mode::All || !mode.gated(), plando)
+    made_forced(rf, have, &swap_plando::merged(base, forced), mode == swap::Mode::All || !mode.gated(), plando, notes)
 }
 
 #[cfg(test)]

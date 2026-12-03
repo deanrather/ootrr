@@ -54,7 +54,7 @@ fn plain_text_ok(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && !s.chars().any(|c| c.is_control())
 }
 
-fn ident_ok(s: &str) -> bool {
+pub fn ident_ok(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= MAX_ID_BYTES
         && s.trim() == s

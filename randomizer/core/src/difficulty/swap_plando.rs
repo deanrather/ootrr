@@ -12,6 +12,7 @@ use crate::difficulty::swap_fit::{self as sf, Spot, Table};
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::{Error as E, Res};
+use crate::settings::seed;
 
 pub const MAX: usize = 200;
 pub const SECTION: &str = "[enemies]";
@@ -19,7 +20,8 @@ pub const ITEMS: &str = "[items]";
 pub const FLAG: &str = "--plando-enemy";
 pub const PREFIX: &str = "Enemy_";
 pub const SUGGEST: usize = 5;
-pub const SHAPE: &str = "hash=Kind, Map:hash=Kind, or either followed by @ x, y, z or @ x, y, z, yaw";
+pub const POINT: &str = "the point is checked at build, against the walk mesh and the placements of its room";
+pub const SHAPE: &str ="hash=Kind, Map:hash=Kind, or either followed by @ x, y, z or @ x, y, z, yaw";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -174,6 +176,14 @@ fn logic(e: &Entry, from: &str, why: &str) -> String {
     format!("enemy plando: {} {:016x} ({from} -> {}) is not in logic: {why}", e.map(), e.hash, e.kind)
 }
 
+fn point(e: &Entry, from: &str) -> String {
+    format!("enemy plando: {} {:016x} ({from} -> {}): {POINT}", e.map(), e.hash, e.kind)
+}
+
+pub fn placeable(t: &Table, g: &str) -> bool {
+    writable(g) || t.spots.values().any(|s| s.kind == g)
+}
+
 pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) -> Vec<String> {
     let (map, to, from): (&str, &str, &str) = (&s.map, &e.kind, &s.kind);
     let mut ws: Vec<W> = Vec::new();
@@ -201,10 +211,15 @@ pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) ->
     if to == swap_any::LIKE_LIKE && swap_any::TUNIC_MAPS.iter().any(|m| map.starts_with(m)) {
         ws.push(W::Tunic);
     }
-    if let Err(w) = t.why(crate::difficulty::tektites::plain(to), s) {
+    let mut out: Vec<String> = Vec::new();
+    if e.at.is_some() {
+        out.push(point(e, from));
+    } else if let Err(w) = t.why(crate::difficulty::tektites::plain(to), s) {
         ws.push(w);
     }
-    let mut out: Vec<String> = Vec::new();
+    if swap::ALL_SOURCES.contains(&from) && swap::SOURCE_MAPS.iter().any(|m| map.starts_with(m)) {
+        out.push(logic(e, from, "the item logic counts on this Deku Baba for Deku Sticks and Deku Nuts and still does"));
+    }
     if let Some((g, f)) = waited(gates, map, e.hash) {
         match gate_plan::room_in(g, rules, true) {
             Err(w) => ws.push(w),
@@ -256,10 +271,16 @@ pub fn resolve(entries: &[Entry]) -> Res<Vec<Fixed>> {
             }
         };
         let kind: String = kind_of(&list, &e.kind)?;
+        if !placeable(&t, &kind) {
+            return Err(E::Msg(format!("enemy plando: {kind} cannot be placed, the enemy randomizer has no kind data for it and no enemy placement in its fit table is one")));
+        }
         if out.iter().any(|x| x.entry.hash == e.hash && x.entry.map() == s.map) {
             return Err(E::Msg(format!("enemy plando: {} {:016x} is given more than once", s.map, e.hash)));
         }
         let entry: Entry = Entry { map: Some(s.map.clone()), hash: e.hash, kind, at: e.at, yaw: e.yaw };
+        if !seed::ident_ok(&entry.to_string()) {
+            return Err(E::Msg(format!("enemy plando: the entry {entry} is longer than {} bytes once written to the seed file", seed::MAX_ID_BYTES)));
+        }
         let warns: Vec<String> = checks(&t, &gates, &rules, &entry, s);
         out.push(Fixed { entry, from: s.kind.clone(), warns });
     }
@@ -435,15 +456,78 @@ mod tests {
         assert!(terms(&ch, false, &[]).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let s: Spot = t.spot(&g.map, f.hash).cloned().unwrap_or_else(|| spot(&g.map, f.hash, &f.kind, "floor", Some(10.0)));
         assert!(!checks(&t, &gates, &rules, &e, &s).iter().any(|l| l.contains("is not in logic")));
-        let odd: Entry = Entry { kind: "Enemy_Keese".to_string(), ..e.clone() };
-        if gate_kills::of("Enemy_Keese").is_none() {
-            assert!(checks(&t, &gates, &rules, &odd, &s).iter().any(|l| l.contains("is not in logic") && l.contains("kill table")));
-            let oc: Vec<Change> = gate_changes(std::slice::from_ref(&odd)).unwrap();
-            let base: Vec<Change> = vec![Change { to: "Enemy_Wolfos".to_string(), ..oc[0].clone() }];
-            assert!(in_logic(merged(base, &oc), &oc).is_empty(), "the forced kind replaces the randomized one and stays out of the logic");
-        }
+        assert!(gate_kills::of("Enemy_Octorok").is_none(), "the Octorok needs no kill row for this test");
+        let odd: Entry = Entry { kind: "Enemy_Octorok".to_string(), ..e.clone() };
+        let ow: Vec<String> = checks(&t, &gates, &rules, &odd, &s);
+        assert!(ow.iter().any(|l| l.contains("is not in logic") && l.contains("kill table has no entry for Enemy_Octorok")), "{ow:?}");
+        let oc: Vec<Change> = gate_changes(std::slice::from_ref(&odd)).unwrap();
+        assert_eq!(oc.len(), 1);
+        let base: Vec<Change> = vec![Change { to: "Enemy_Wolfos".to_string(), ..oc[0].clone() }];
+        assert_eq!(merged(base.clone(), &oc), oc);
+        assert!(in_logic(merged(base, &oc), &oc).is_empty(), "the forced kind replaces the randomized one and stays out of the logic");
+        assert!(terms(&in_logic(oc.clone(), &oc), false, &oc).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let none: Vec<Rule> = Vec::new();
         assert!(checks(&t, &gates, &none, &e, &s).iter().any(|l| l.contains("no reviewed logic row")));
+    }
+
+    #[test]
+    fn a_point_leaves_the_fit_of_the_old_spot_unjudged_and_says_it_is_checked_at_build() {
+        let t: Table = sf::table().unwrap();
+        let dry: Spot = spot("HyruleField", 9, "Enemy_Keese", "floor", Some(10.0));
+        let here: Entry = Entry { map: Some("HyruleField".to_string()), hash: 9, kind: "Enemy_Octorok".to_string(), at: None, yaw: None };
+        let there: Entry = Entry { at: Some([1.0, 2.0, 3.0]), ..here.clone() };
+        let a: Vec<String> = checks(&t, &[], &[], &here, &dry);
+        let b: Vec<String> = checks(&t, &[], &[], &there, &dry);
+        println!("own spot: {a:?}\nmoved: {b:?}");
+        assert!(a.iter().any(|l| l.contains(W::FitMedium.key())) && !a.iter().any(|l| l.contains(POINT)), "{a:?}");
+        assert!(!b.iter().any(|l| l.contains(W::FitMedium.key())), "{b:?}");
+        assert_eq!(b.iter().filter(|l| l.contains(POINT)).count(), 1, "{b:?}");
+        let same: Entry = Entry { kind: "Enemy_Keese".to_string(), ..there };
+        assert!(checks(&t, &[], &[], &same, &dry).iter().any(|l| l.contains(W::SameKind.key())));
+    }
+
+    #[test]
+    fn a_forced_deku_baba_that_the_logic_counts_on_is_said_to_be_still_in_logic() {
+        let t: Table = sf::table().unwrap();
+        let e: Entry = Entry { map: Some("InsideTheDekuTree".to_string()), hash: 9, kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        for from in swap::ALL_SOURCES {
+            let s: Spot = spot("InsideTheDekuTree", 9, from, "floor", Some(10.0));
+            let w: Vec<String> = checks(&t, &[], &[], &e, &s);
+            assert!(w.iter().any(|l| l.contains("is not in logic") && l.contains("Deku Sticks and Deku Nuts")), "{from}: {w:?}");
+        }
+        let field: Spot = spot("HyruleField", 9, "Enemy_Dekubaba", "floor", Some(10.0));
+        let e: Entry = Entry { map: Some("HyruleField".to_string()), ..e };
+        assert!(!checks(&t, &[], &[], &e, &field).iter().any(|l| l.contains("Deku Sticks")));
+    }
+
+    #[test]
+    fn a_kind_with_no_data_and_no_spot_in_the_fit_table_is_refused_at_generate_by_name() {
+        let t: Table = sf::table().unwrap();
+        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese").unwrap();
+        let bad: Vec<String> = kinds(&t).into_iter().filter(|g| !placeable(&t, g)).collect();
+        println!("{} kinds are refused at generate: {}", bad.len(), bad.join(", "));
+        assert!(!bad.is_empty());
+        for g in &bad {
+            let e: String = resolve(&[parse(&format!("{}:{:016x}={g}", s.map, s.hash)).unwrap()]).unwrap_err().to_string();
+            assert!(e.contains(g.as_str()) && e.contains("cannot be placed"), "{e}");
+        }
+        assert!(placeable(&t, "Enemy_Wolfos") && placeable(&t, "Enemy_Skullwalltula"));
+        assert!(resolve(&[parse(&format!("{}:{:016x}=Enemy_Wolfos", s.map, s.hash)).unwrap()]).is_ok());
+    }
+
+    #[test]
+    fn an_entry_too_long_for_the_seed_file_stops_generation() {
+        let t: Table = sf::table().unwrap();
+        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese").unwrap();
+        let tiny: f32 = 1e-30;
+        let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: "Enemy_Wolfos".to_string(), at: Some([tiny, tiny, tiny]), yaw: Some(tiny) };
+        assert!(e.to_string().len() > seed::MAX_ID_BYTES, "{e}");
+        assert_eq!(parse(&e.to_string()).unwrap(), e);
+        let err: String = resolve(std::slice::from_ref(&e)).unwrap_err().to_string();
+        assert!(err.contains("longer than") && err.contains(&format!("{:016x}", s.hash)), "{err}");
+        let short: Entry = Entry { at: Some([1.0, 2.0, 3.0]), yaw: None, ..e };
+        let ok: Vec<Fixed> = resolve(std::slice::from_ref(&short)).unwrap();
+        assert!(seed::ident_ok(&ok[0].entry.to_string()));
     }
 
     #[test]

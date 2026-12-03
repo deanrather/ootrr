@@ -1,7 +1,7 @@
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml, Node};
-use crate::difficulty::extras::{files, gyaml, raw, EXT};
+use crate::difficulty::extras::{files, gyaml, pos, raw, room, EXT};
 use crate::difficulty::gate_plan::Change;
 use crate::difficulty::gate_scan;
 use crate::difficulty::gate_swap;
@@ -27,6 +27,9 @@ use crate::zs;
 
 pub const NEUTRAL: Kind = Kind { gyaml: "", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false };
 const ONE: &str = "one";
+pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
+pub const LINKED: &str = "copied from a linked placement without its links (unproven)";
+pub const FIT: &str = "forced past fit: the kill room's fit rules refuse this kind at this spot";
 
 pub fn target(g: &str) -> Option<Kind> {
     sf::target(g).ok().copied().or_else(|| gate_scan::target(g))
@@ -56,27 +59,53 @@ pub fn extra_keys(a: &Node) -> usize {
 }
 
 pub fn shape_for(every: &[Node], seen: &Map<u64, u32>, g: &str) -> Option<Vec<(String, Node)>> {
-    if let Some(s) = swap::loose(swap::donors_with(every, seen, &|x: &str| (x == g).then_some(ONE))).remove(ONE) {
-        return Some(s);
+    donor_for(every, seen, g).map(|x| x.0)
+}
+
+pub fn donor_for<'a>(every: &'a [Node], seen: &Map<u64, u32>, g: &str) -> Option<(Vec<(String, Node)>, Option<&'a Node>)> {
+    let mut first: Option<((u8, usize), &Node, Vec<(String, Node)>)> = None;
+    for a in every.iter().filter(|a| gyaml(a) == g) {
+        let Some(s) = swap::shape(a) else {
+            continue;
+        };
+        let rank: (u8, usize) = (if swap::free(a, seen) { 0 } else { 1 }, s.len());
+        if first.as_ref().is_none_or(|b| rank < b.0) {
+            first = Some((rank, a, s));
+        }
+    }
+    if let Some((_, a, s)) = first {
+        return swap::loose([(ONE, s)].into_iter().collect()).remove(ONE).map(|s| (s, Some(a)));
     }
     if gate_kills::MINIS.iter().chain(gate_kills::ALL_ONLY.iter()).any(|k| *k == g) {
-        return Some(Vec::new());
+        return Some((Vec::new(), None));
     }
-    let mut best: Option<((u8, usize, usize), Vec<(String, Node)>)> = None;
+    let mut best: Option<((u8, usize, usize), &Node, Vec<(String, Node)>)> = None;
     for a in every.iter().filter(|a| gyaml(a) == g) {
         let Some(s) = params(a) else {
             continue;
         };
         let rank: (u8, usize, usize) = (if swap::free(a, seen) { 0 } else { 1 }, extra_keys(a), s.len());
         if best.as_ref().is_none_or(|b| rank < b.0) {
-            best = Some((rank, s));
+            best = Some((rank, a, s));
         }
     }
-    best.map(|b| b.1)
+    best.map(|b| (b.2, Some(b.1)))
+}
+
+pub fn linked(a: &Node) -> bool {
+    LINK_KEYS.iter().any(|k| match a.get(k) {
+        None => false,
+        Some(Node::Arr(v)) => !v.is_empty(),
+        Some(_) => true,
+    })
 }
 
 pub fn shape_in(pool: &Pool, every: &[Node], seen: &Map<u64, u32>, g: &str) -> Option<Vec<(String, Node)>> {
     pool.shape(g).cloned().or_else(|| shape_for(every, seen, g))
+}
+
+pub fn copied_linked(pool: &Pool, every: &[Node], seen: &Map<u64, u32>, g: &str) -> bool {
+    pool.shape(g).is_none() && donor_for(every, seen, g).and_then(|x| x.1).is_some_and(linked)
 }
 
 pub fn no_shape(g: &str, at: &str) -> E {
@@ -90,16 +119,70 @@ pub fn generic(a: &Node, g: &str, shape: &[(String, Node)], dungeon: bool) -> No
     n
 }
 
-pub fn generic_checked(rf: &Romfs, a: &Node, g: &str, every: &[Node], seen: &Map<u64, u32>, dungeon: bool, at: &str) -> Res<Node> {
+pub fn generic_checked(rf: &Romfs, a: &Node, g: &str, every: &[Node], seen: &Map<u64, u32>, dungeon: bool, at: &str) -> Res<(Node, bool)> {
     if !rf.has(&pack(g))? {
         return Err(E::Msg(format!("enemy plando: {at}: {g} cannot be placed, the game files have no {}", pack(g))));
     }
-    let s: Vec<(String, Node)> = shape_for(every, seen, g).ok_or_else(|| no_shape(g, at))?;
+    let (s, d): (Vec<(String, Node)>, Option<&Node>) = donor_for(every, seen, g).ok_or_else(|| no_shape(g, at))?;
     let mut n: Node = generic(a, g, &s, dungeon);
     if g == horde::wake_kind() {
         gate_swap::woken(&mut n);
     }
-    Ok(n)
+    Ok((n, d.is_some_and(linked)))
+}
+
+fn gap(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
+}
+
+pub fn room_near(van: &[Node], h: Option<u64>, p: [f32; 3]) -> Option<i32> {
+    van.iter().filter(|x| hash_of(x) != h).filter_map(|x| Some((room(x)?, gap(pos(x)?, p)))).min_by(|x, y| x.1.total_cmp(&y.1)).map(|x| x.0)
+}
+
+pub fn moved_why(map: &str, van: &[Node], s: &Site, g: &swap::Guard, a: &Node, e: &Entry, to: Option<&Kind>) -> Vec<W> {
+    let mut m: Node = a.clone();
+    moved(&mut m, e);
+    let mut ws: Vec<W> = Vec::new();
+    let Some(p) = pos(&m).filter(|_| e.at.is_some()) else {
+        return ws;
+    };
+    if let Some(r) = room(a)
+        && room_near(van, hash_of(a), p) != Some(r)
+    {
+        ws.push(W::PointRoom);
+    }
+    let Some(t) = to else {
+        return ws;
+    };
+    let from: &str = gyaml(a);
+    let kinds: [(bool, W); 8] = [
+        (swap::NO_TARGET.contains(&t.gyaml), W::NoTarget),
+        (t.gyaml == from, W::SameKind),
+        (swap::kept(map, t.gyaml), W::KeptKind),
+        (!swap::fits_in(map, t, g, g.dungeon), W::MapRule),
+        (g.blade(&m) && !sk::beaten(g, &m, from, t.gyaml), W::Blade),
+        (g.timed(&m) && swap::TIMED_NOT.contains(&t.gyaml), W::Timed),
+        (t.gyaml == sa::LIKE_LIKE && sa::TUNIC_MAPS.iter().any(|x| map.starts_with(x)), W::Tunic),
+        (!swap_rules::allowed(g, &m, t.gyaml), W::RoomRule),
+    ];
+    ws.extend(kinds.iter().filter(|k| k.0).map(|k| k.1));
+    if sa::rank(t.class).is_some() {
+        match s.ground {
+            None => ws.push(W::PointUnchecked),
+            Some(gr) => {
+                if !gr.floor_near(p[0], p[1], p[2], sa::FLOOR_BAND, sa::FLOOR_BAND).is_some_and(|(y, f)| s.stands([p[0], y, p[2]], f, t)) {
+                    ws.push(W::NoFloor);
+                }
+            }
+        }
+    }
+    if horde::big(t.gyaml) && s.crowded(p, &[]) {
+        ws.push(W::FitNeighbour);
+    }
+    if horde::big(t.gyaml) && s.calm(p) {
+        ws.push(W::Arrival);
+    }
+    ws
 }
 
 pub fn moved(n: &mut Node, e: &Entry) {
@@ -125,9 +208,10 @@ pub struct Ctx<'a> {
     pub site: &'a Site<'a>,
     pub sc: &'a Scan,
     pub every: &'a [Node],
+    pub van: &'a [Node],
 }
 
-pub fn node(rf: &Romfs, c: &Ctx, a: &Node, e: &Entry) -> Res<(Node, Vec<W>)> {
+pub fn node(rf: &Romfs, c: &Ctx, a: &Node, e: &Entry) -> Res<(Node, Vec<W>, bool)> {
     let from: &str = gyaml(a);
     let k: Kind = source(from);
     let g: &swap::Guard = &c.local.guard;
@@ -137,14 +221,21 @@ pub fn node(rf: &Romfs, c: &Ctx, a: &Node, e: &Entry) -> Res<(Node, Vec<W>)> {
         why.push(w);
     }
     let Some(to) = target(&e.kind) else {
-        let mut n: Node = generic_checked(rf, a, &e.kind, c.every, &c.sc.seen, g.dungeon, &at)?;
+        let (mut n, ln): (Node, bool) = generic_checked(rf, a, &e.kind, c.every, &c.sc.seen, g.dungeon, &at)?;
+        why.extend(moved_why(c.map, c.van, c.site, g, a, e, None));
         moved(&mut n, e);
-        return Ok((n, why));
+        return Ok((n, why, ln));
     };
-    if let Err(w) = sa::choice_why(c.map, a, &k, &e.kind, g, c.site, &[], true) {
-        why.push(w);
-    }
-    let fit: Fit = sa::option_why(c.map, a, &k, &e.kind, g, c.site, &[], true).map(|x| x.1).unwrap_or(Fit { y: None, big: false });
+    let fit: Fit = if e.at.is_some() {
+        why.extend(moved_why(c.map, c.van, c.site, g, a, e, Some(&to)));
+        Fit { y: None, big: false }
+    } else {
+        if let Err(w) = sa::choice_why(c.map, a, &k, &e.kind, g, c.site, &[], true) {
+            why.push(w);
+        }
+        sa::option_why(c.map, a, &k, &e.kind, g, c.site, &[], true).map(|x| x.1).unwrap_or(Fit { y: None, big: false })
+    };
+    let ln: bool = copied_linked(&c.local.pool, c.every, &c.sc.seen, to.gyaml);
     let shape: Vec<(String, Node)> = shape_in(&c.local.pool, c.every, &c.sc.seen, to.gyaml).ok_or_else(|| no_shape(to.gyaml, &at))?;
     let mut n: Node = if from == sk::WALL && horde::percher(to.gyaml) { sk::onto_wall(a, &k, &to, &shape, g.dungeon) } else { swap::swapped(a, &k, &to, &shape, g.dungeon) };
     swap::place(a, &mut n, fit.y, fit.y.is_some());
@@ -153,7 +244,7 @@ pub fn node(rf: &Romfs, c: &Ctx, a: &Node, e: &Entry) -> Res<(Node, Vec<W>)> {
         gate_swap::woken(&mut n);
     }
     moved(&mut n, e);
-    Ok((n, why))
+    Ok((n, why, ln))
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, plando: &[Entry], forced: &[Change], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
@@ -178,13 +269,16 @@ pub fn stage(rf: &mut Romfs, have: Have, plando: &[Entry], forced: &[Change], no
         let floor: Option<Ground> = ground::load(rf, map)?;
         let local: Local = sc.local(map);
         let site: Site = sc.site(map, &van, floor.as_ref());
-        let c: Ctx = Ctx { map, local: &local, site: &site, sc: &sc, every: &every };
+        let c: Ctx = Ctx { map, local: &local, site: &site, sc: &sc, every: &every, van: &van };
         let mut built: Vec<(u64, Node, String, String)> = Vec::new();
         for e in left.iter().filter(|e| e.map() == map) {
             let a: &Node = van.iter().find(|a| hash_of(a) == Some(e.hash)).ok_or_else(|| E::Msg(format!("enemy plando: {map} has no enemy placement with the hash {:016x} in these game files", e.hash)))?;
-            let (n, why): (Node, Vec<W>) = node(rf, &c, a, e)?;
+            let (n, why, ln): (Node, Vec<W>, bool) = node(rf, &c, a, e)?;
             let from: String = gyaml(a).to_string();
             notes.push(line(map, e, &from));
+            if ln {
+                notes.push(format!("{}: {LINKED}", line(map, e, &from)));
+            }
             let mut seen: Vec<W> = Vec::new();
             for w in why {
                 if !seen.contains(&w) {
@@ -231,13 +325,23 @@ pub fn stage(rf: &mut Romfs, have: Have, plando: &[Entry], forced: &[Change], no
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::extras::pos;
     use crate::difficulty::swap_plando::{self as sp, parse};
     use crate::difficulty::{self as d, Opts};
 
     fn game() -> Option<Romfs> {
-        let root: String = std::env::var("OOTRR_ROMFS").ok()?;
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            eprintln!("OOTRR_ROMFS is not set: this game-file test is skipped");
+            return None;
+        };
         Some(Romfs::open(std::path::Path::new(&root)).unwrap())
+    }
+
+    fn noted(rf: &mut Romfs, e: &Entry) -> Vec<String> {
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
+        stage(rf, &none, std::slice::from_ref(e), &[], &mut notes, &mut gates).unwrap();
+        let head: String = format!("Enemy plando: {} {:016x}: ", e.map(), e.hash);
+        notes.into_iter().filter(|n| n.starts_with(&head)).collect()
     }
 
     fn found(rf: &mut Romfs,outs: &[Out], h: u64) -> Vec<Node> {
@@ -315,6 +419,11 @@ mod tests {
             rows.push(format!("| {g} | {} | {n} | {c} | {res} | {} |", if generic { "generic" } else { "randomizer" }, keys.join(" ")));
         }
         println!("{} kinds, {} plando-only, {} refused\n{}", rows.len() - 2, only.len(), bad.len(), rows.join("\n"));
+        let at_generate: Vec<String> = sp::kinds(&t).into_iter().filter(|g| !sp::placeable(&t, g)).collect();
+        println!("refused at generate: {}", at_generate.join(", "));
+        assert_eq!(bad, at_generate, "the kinds the build refuses must be the kinds generation refuses");
+        let left: Vec<&String> = bad.iter().filter(|g| sp::placeable(&t, g)).collect();
+        assert!(left.is_empty(), "accepted at generate, refused at build: {left:?}");
         for g in ["Enemy_Skullwalltula", "Enemy_Octorok", "Enemy_Moblin", "Enemy_IronKnuckle_Black", "Enemy_IronKnuckle_White", "Enemy_Wallmaster", "Enemy_Skulltula", "Enemy_Stalfos", "Enemy_Lizalfos", "Enemy_Keese"] {
             assert!(!bad.iter().any(|b| b == g), "{g} is refused");
         }
@@ -348,6 +457,102 @@ mod tests {
         assert_eq!(shape_for(&[linked.clone()], &Map::new(), "Enemy_Moblin"), Some(vec![("Own".to_string(), Node::I32(7))]));
         assert_eq!(shape_for(&[linked, donor], &Map::new(), "Enemy_Moblin"), Some(vec![("Own".to_string(), Node::I32(1))]));
         assert_eq!(shape_for(&[], &Map::new(), "Enemy_Stalfos"), Some(Vec::new()));
+    }
+
+    #[test]
+    fn a_donor_with_links_rails_a_name_or_presence_is_marked_linked() {
+        let plain: Node = Node::Map(vec![("Dynamic".to_string(), Node::Map(vec![("Own".to_string(), Node::I32(1))])), ("Gyaml".to_string(), Node::Str("Enemy_Moblin".to_string())), ("Hash".to_string(), Node::U64(5))]);
+        assert!(!linked(&plain));
+        let mut empty: Node = plain.clone();
+        empty.set("Links", Node::Arr(Vec::new()));
+        assert!(!linked(&empty));
+        for k in LINK_KEYS {
+            let mut x: Node = plain.clone();
+            x.set(k, if *k == "Name" { Node::Str("n".to_string()) } else { Node::Arr(vec![Node::I32(1)]) });
+            assert!(linked(&x), "{k}");
+            let (_, d): (Vec<(String, Node)>, Option<&Node>) = donor_for(std::slice::from_ref(&x), &Map::new(), "Enemy_Moblin").unwrap();
+            assert!(d.is_some_and(linked), "{k}");
+            let both: Vec<Node> = vec![x.clone(), plain.clone()];
+            let (_, d): (Vec<(String, Node)>, Option<&Node>) = donor_for(&both, &Map::new(), "Enemy_Moblin").unwrap();
+            assert!(!d.is_some_and(linked), "{k}: an unlinked placement is copied first");
+        }
+        let (s, d): (Vec<(String, Node)>, Option<&Node>) = donor_for(&[], &Map::new(), "Enemy_Stalfos").unwrap();
+        assert!(s.is_empty() && d.is_none());
+    }
+
+    #[test]
+    fn a_point_is_judged_at_the_point_and_not_at_the_old_spot() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let sc: Scan = swap::scan(&mut rf, &none, Mode::All).unwrap();
+        let t: sf::Table = sf::table().unwrap();
+        let to: Kind = target("Enemy_BabyDodongo").unwrap();
+        let spot: [W; 5] = [W::NoFloor, W::PointRoom, W::PointUnchecked, W::FitNeighbour, W::Arrival];
+        let of_spot = |l: &Vec<String>| -> Vec<String> { l.iter().filter(|x| spot.iter().any(|w| x.contains(&format!("forced past {}:", w.key())))).cloned().collect() };
+        let mut found: Option<(String, u64, [f32; 3])> = None;
+        for (map, acts) in &sc.vans {
+            let Some(gr) = ground::load(&mut rf, map).unwrap() else {
+                continue;
+            };
+            let local: Local = sc.local(map);
+            let site: Site = sc.site(map, acts, Some(&gr));
+            for a in acts.iter().filter(|a| gyaml(a) == "Enemy_Keese" && room(a).is_some()) {
+                let Some(h) = hash_of(a).filter(|h| t.spot(map, *h).is_some()) else {
+                    continue;
+                };
+                let e: Entry = parse(&format!("{map}:{h:016x}=Enemy_BabyDodongo")).unwrap();
+                let good: Option<[f32; 3]> = acts
+                    .iter()
+                    .filter(|x| room(x) == room(a) && hash_of(x) != Some(h))
+                    .filter_map(pos)
+                    .filter_map(|p| gr.floor_near(p[0], p[1], p[2], 1.0, 30.0).map(|(y, _)| [p[0], y, p[2]]))
+                    .find(|p| moved_why(map, acts, &site, &local.guard, a, &Entry { at: Some(*p), ..e.clone() }, Some(&to)).iter().all(|w| !spot.contains(w)));
+                if let Some(p) = good {
+                    found = Some((map.clone(), h, p));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let (wm, wh, good): (String, u64, [f32; 3]) = found.expect("no Keese room has floor for a Baby Dodongo under one of its placements");
+        let van: Vec<Node> = sc.vans.get(&wm).cloned().unwrap();
+        let a: Node = van.iter().find(|x| hash_of(x) == Some(wh)).cloned().unwrap();
+        let here: Entry = parse(&format!("{wm}:{wh:016x}=Enemy_BabyDodongo")).unwrap();
+        let at = |p: [f32; 3]| -> Entry { Entry { at: Some(p), ..here.clone() } };
+        let own: Vec<String> = noted(&mut rf, &here);
+        let open: Vec<String> = noted(&mut rf, &at(good));
+        println!("{wm} {wh:016x} room {:?}\nown spot: {own:#?}\nmoved to {good:?}: {open:#?}", room(&a));
+        let dropped: Vec<&String> = own.iter().filter(|l| !open.contains(l)).collect();
+        assert!(dropped.iter().any(|l| l.contains("forced past fit_") || l.contains(W::NoFloor.key())), "a fit or floor warning of the old spot goes with the point: {dropped:?}");
+        assert!(of_spot(&open).is_empty(), "{open:?}");
+        let air: Vec<String> = noted(&mut rf, &at([good[0], good[1] + 500.0, good[2]]));
+        println!("in the air: {air:#?}");
+        assert!(air.iter().any(|l| l.contains(W::NoFloor.key())), "{air:?}");
+        if let Some(r) = room(&a) {
+            let other: [f32; 3] = van.iter().filter(|x| room(x).is_some_and(|q| q != r)).filter_map(pos).next().expect("a placement in another room");
+            let away: Vec<String> = noted(&mut rf, &at(other));
+            println!("in another room at {other:?}: {away:#?}");
+            assert!(away.iter().any(|l| l.contains(W::PointRoom.key())), "{away:?}");
+            assert!(!open.iter().any(|l| l.contains(W::PointRoom.key())));
+        }
+        let moblin: Entry = parse(&format!("{wm}:{wh:016x}=Enemy_Moblin")).unwrap();
+        let mo: Vec<String> = noted(&mut rf, &moblin);
+        println!("Moblin: {mo:#?}");
+        assert!(mo.iter().any(|l| l.ends_with(LINKED)), "every Moblin placement has rails: {mo:?}");
+        assert!(!own.iter().any(|l| l.ends_with(LINKED)));
+        let o: Opts = Opts { randomizer: Mode::Off, ..Opts::default() };
+        for (p, fit) in [("", true), (" @ 0, -1000, 0", false)] {
+            let kill: Entry = parse(&format!("ForestTemple:d43b64999c272d7c=Enemy_Stalfos{p}")).unwrap();
+            let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
+            d::stage_planned(&mut rf, &o, &none, "plando", std::slice::from_ref(&kill), &mut notes, &mut gates).unwrap();
+            println!("kill room{p}: {notes:#?}");
+            assert_eq!(notes.iter().any(|l| l.ends_with(FIT)), fit, "{notes:?}");
+            assert_eq!(notes.iter().any(|l| l.contains(W::PointRoom.key())), !fit, "{notes:?}");
+        }
     }
 
     #[test]
