@@ -159,6 +159,7 @@ impl Wide {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::gate_plan as gp;
     use crate::difficulty::swap as sw;
     use crate::difficulty::swap_mix::{Deal, Mix, MIXES};
     use crate::rng::Rng;
@@ -364,7 +365,7 @@ mod tests {
         }
         let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, true).unwrap();
         let swapped: Map<u64, String> = out.iter().flat_map(|x| x.1.iter()).map(|s| (s.hash, s.to.clone())).collect();
-        let killed: BS<u64> = crate::difficulty::gate_plan::plan_for("wide-0", sw::Mode::All).unwrap().into_iter().map(|g| g.hash).collect();
+        let killed: BS<u64> = gp::plan_every("wide-0", sw::Mode::All, Mix::Random, true).unwrap().into_iter().map(|g| g.hash).collect();
         let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
         let mut scoped: usize = 0;
         for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
@@ -412,6 +413,77 @@ mod tests {
         println!("CENSUS map names that differ between the data and the game files: {}: {names:?}", names.len());
         assert_eq!(total, scoped);
         assert!(changed > 0 && table.keys().any(|k| k.starts_with("kept")));
+        kill_census(&mut rf);
+    }
+
+    fn kept_why(room: Result<&gp::Room, W>, g: &Gate, f: &gate_data::Foe) -> String {
+        let r: &gp::Room = match room {
+            Err(w) => return format!("room: {}", w.key()),
+            Ok(r) => r,
+        };
+        if let Some(w) = gp::foe_why_in(g, f, true) {
+            return format!("foe: {}", w.key());
+        }
+        if f.wide.is_empty() {
+            return "no every_kind baked".to_string();
+        }
+        let mut by: Tree<&str, usize> = Tree::new();
+        for k in &f.wide {
+            match gp::wide_why(r, f, k) {
+                None => return "every_kind allowed, nothing drawn".to_string(),
+                Some(w) => *by.entry(w).or_insert(0) += 1,
+            }
+        }
+        let top: (&str, usize) = by.iter().max_by_key(|x| *x.1).map(|x| (*x.0, *x.1)).unwrap_or(("?", 0));
+        format!("rule: {}", top.0)
+    }
+
+    fn kill_census(rf: &mut Rf) {
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let mut refusals: Tree<&str, usize> = Tree::new();
+        let mut wide_foes: usize = 0;
+        for g in &gates {
+            let Ok(r) = gp::room_in(g, &rules, true) else {
+                continue;
+            };
+            for f in g.foes.iter().filter(|f| gp::changeable_in(g, f, true)) {
+                wide_foes += usize::from(!f.wide.is_empty());
+                for k in &f.wide {
+                    *refusals.entry(gp::wide_why(&r, f, k).unwrap_or("allowed")).or_insert(0) += 1;
+                }
+            }
+        }
+        println!("KILL changeable kill-room foes with an every_kind list: {wide_foes}; (foe, kind) pairs by wide_why: {refusals:?}");
+        for seed in ["wide-0", "every1"] {
+            for (name, mix) in MIXES.iter().filter(|m| ["random", "even", "nightmare"].contains(&m.0)) {
+                let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(rf, &none, seed, sw::Mode::All.share(), sw::Mode::All, *mix, true).unwrap();
+                let swaps: usize = out.iter().map(|x| x.1.len()).sum();
+                let plan: Vec<gp::Change> = gp::plan_every(seed, sw::Mode::All, *mix, true).unwrap();
+                let old: Vec<gp::Change> = gp::plan_every(seed, sw::Mode::All, *mix, false).unwrap();
+                let wide: Vec<&gp::Change> = plan.iter().filter(|c| crate::difficulty::gate_swap::wide(&c.to)).collect();
+                let kinds: BS<&str> = plan.iter().map(|c| c.to.as_str()).collect();
+                let wk: BS<&str> = wide.iter().map(|c| c.to.as_str()).collect();
+                let done: BS<u64> = plan.iter().map(|c| c.hash).collect();
+                let mut kept: Tree<String, usize> = Tree::new();
+                let mut foes: usize = 0;
+                for g in &gates {
+                    let room: Result<gp::Room, W> = gp::room_in(g, &rules, true);
+                    for f in &g.foes {
+                        foes += 1;
+                        if done.contains(&f.hash) {
+                            continue;
+                        }
+                        *kept.entry(kept_why(room.as_ref().map_err(|w| *w), g, f)).or_insert(0) += 1;
+                    }
+                }
+                println!("KILL {seed} {name}: changed in all {} ({swaps} outside kill rooms, {} in kill rooms of {foes} kill-room foes, {} to a wide kind, All kinds alone would change {}), {} kinds drawn in kill rooms ({} wide: {wk:?})", swaps + plan.len(), plan.len(), wide.len(), old.len(), kinds.len(), wk.len());
+                for (k, n) in &kept {
+                    println!("KILL {seed} {name} kept | {k} | {n} |");
+                }
+            }
+        }
     }
 
     fn held_back(g: &str) -> bool {
