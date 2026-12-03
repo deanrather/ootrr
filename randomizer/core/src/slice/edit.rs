@@ -556,7 +556,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let mut late: Vec<crate::staging::Out> = if p.qol.any() || p.qol.gear_cycle { crate::qol::worked(&mut rf, &pk, &p.qol)? } else { Vec::new() };
     late.extend(crate::open_world::worked(&mut rf, &pk, &p.open)?);
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::difficulty::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;

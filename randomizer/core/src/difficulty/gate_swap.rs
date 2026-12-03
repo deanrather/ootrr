@@ -5,7 +5,9 @@ use crate::difficulty::gate_rewire;
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, Kind};
-use crate::difficulty::{swap, swap_refs, wake};
+use crate::difficulty::{swap, swap_plando, swap_refs, wake};
+use crate::difficulty::swap_plando::Entry;
+use crate::difficulty::swap_plando_stage as sps;
 use crate::difficulty::swap_any::Fit;
 use crate::difficulty::swap_fit::{self, Table};
 use crate::error::{Error, Res};
@@ -33,11 +35,33 @@ pub fn made(rf: &mut Romfs, have: Have, changes: &[Change]) -> Res<Vec<Out>> {
 }
 
 pub fn made_in(rf: &mut Romfs, have: Have, changes: &[Change], all: bool) -> Res<Vec<Out>> {
+    made_forced(rf, have, changes, all, &[])
+}
+
+fn forced_node(rf: &Romfs, p: &Place, every: &[Node], seen: &std::collections::HashMap<u64, u32>, a: &Node, c: &Change, all: bool) -> Res<Node> {
+    let from: Kind = gate_scan::source_in(&c.from, true).unwrap_or(sps::NEUTRAL);
+    let Some(to) = gate_scan::target(&c.to).or_else(|| swap_fit::target(&c.to).ok().copied()) else {
+        return sps::generic_checked(rf, a, &c.to, every, seen, p.guard.dungeon, &format!("{} {:016x}", c.map, c.hash));
+    };
+    let fit: Fit = p.fit_as(a, &to, all).unwrap_or(Fit { y: None, big: false });
+    let shape: Vec<(String, Node)> = match p.pool.shape(to.gyaml) {
+        Some(s) => s.clone(),
+        None => sps::shape_for(every, seen, to.gyaml).ok_or_else(|| sps::no_shape(to.gyaml, &format!("{} {:016x}", c.map, c.hash)))?,
+    };
+    let mut n: Node = rekind(a, &from, &to, &shape, p.guard.dungeon, fit);
+    if to.gyaml == horde::wake_kind() {
+        woken(&mut n);
+    }
+    Ok(n)
+}
+
+pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, plando: &[Entry]) -> Res<Vec<Out>> {
     let mut out: Vec<Out> = Vec::new();
     if changes.is_empty() {
         return Ok(out);
     }
     let m: Maps = gate_scan::maps(rf)?;
+    let every: Vec<Node> = if plando.is_empty() { Vec::new() } else { m.acts.values().flatten().cloned().collect() };
     let t: Option<Table> = if all { Some(swap_fit::table()?) } else { None };
     let mut names: Vec<&str> = changes.iter().map(|c| c.map.as_str()).collect();
     names.sort();
@@ -58,6 +82,18 @@ pub fn made_in(rf: &mut Romfs, have: Have, changes: &[Change], all: bool) -> Res
                 let Some(c) = hash_of(a).and_then(|h| left.iter().find(|c| c.hash == h).copied()) else {
                     continue;
                 };
+                if let Some(e) = plando.iter().find(|e| e.map() == c.map && e.hash == c.hash) {
+                    let v: &Node = m.acts.get(map).and_then(|l| l.iter().find(|x| hash_of(x) == Some(c.hash))).unwrap_or(&*a);
+                    if gyaml(v) != c.from {
+                        return Err(stale(c, "another kind stands there"));
+                    }
+                    let mut n: Node = forced_node(rf, &p, &every, &m.seen, v, c, all)?;
+                    sps::moved(&mut n, e);
+                    *a = n;
+                    left.retain(|x| x.hash != c.hash);
+                    hit = true;
+                    continue;
+                }
                 if gyaml(a) != c.from {
                     return Err(stale(c, "another kind stands there"));
                 }
@@ -99,9 +135,16 @@ pub fn woken(a: &mut Node) {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let changes: Vec<Change> = gate_plan::plan_for(seed, mode)?;
-    notes.push(gate_plan::summary_in(&changes, mode == swap::Mode::All));
-    made_in(rf, have, &changes, mode == swap::Mode::All)
+    stage_with(rf, have, seed, mode, &[], &[], notes)
+}
+
+pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let base: Vec<Change> = if mode.gated() { gate_plan::plan_for(seed, mode)? } else { Vec::new() };
+    if mode.gated() {
+        notes.push(gate_plan::summary_in(&base, mode == swap::Mode::All));
+    }
+    notes.extend(forced.iter().map(|c| format!("Enemy plando: {} {:016x}: {} -> {} (an enemy the door of {} waits on)", c.map, c.hash, c.from, c.to, c.gate)));
+    made_forced(rf, have, &swap_plando::merged(base, forced), mode == swap::Mode::All || !mode.gated(), plando)
 }
 
 #[cfg(test)]

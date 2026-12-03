@@ -38,6 +38,7 @@ pub mod swap_census;
 pub mod swap_ceiling;
 pub mod swap_fit;
 pub mod swap_plando;
+pub mod swap_plando_stage;
 pub mod swap_refs;
 pub mod swap_skull;
 pub mod swap_why;
@@ -520,6 +521,10 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
 }
 
 pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+    stage_planned(rf, o, have, seed, &[], notes, gates)
+}
+
+pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -622,8 +627,12 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
     if o.randomizer.on() {
         step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, notes, gates))?;
     }
-    if o.randomizer.gated() {
-        step(rf, &mut outs, have, |rf, have| gate_swap::stage(rf, have, seed, o.randomizer, notes))?;
+    let forced: Vec<gate_plan::Change> = swap_plando::gate_changes(plando)?;
+    if o.randomizer.gated() || !forced.is_empty() {
+        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, &forced, plando, notes))?;
+    }
+    if !plando.is_empty() {
+        step(rf, &mut outs, have, |rf, have| swap_plando_stage::stage(rf, have, plando, &forced, notes, gates))?;
     }
     if o.extra > horde::FROM {
         step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;
@@ -635,16 +644,16 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
     Ok(outs)
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() {
+    if !o.any() && plando.is_empty() {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_flagged(rf, o, &have, seed, &mut notes, &mut gates)?
+        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates)?
     };
     merge(late, outs);
     Ok((notes, gates))
