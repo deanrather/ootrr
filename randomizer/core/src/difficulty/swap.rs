@@ -4,6 +4,7 @@ use std::collections::HashSet as Set;
 
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{vec3, yaw_of};
+use crate::difficulty::enemy_data as ed;
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::swap_any::{self, Site};
 use crate::difficulty::swap_ceiling;
@@ -226,10 +227,13 @@ pub fn kept_in(map: &str, g: &str, all: bool) -> bool {
 }
 
 pub const EVERY_LIFTED: &[(&str, &str)] = &[("DodongoCavern", "Enemy_Lizalfos"), ("SacredForestMeadow", "Enemy_Wolfos"), ("ShadowTemple", "Enemy_Gibdo"), ("WaterTemple", "Enemy_ShellBlade"), ("WaterTemple", "Enemy_Spike"), ("LostWood", "Enemy_SkullKid")];
-pub const COFFIN_GIBDOS: &[u64] = &[0x4093cb0e670d2c01, 0x9e3d5b6579caa457, 0x9d5b52febbc87f14, 0xe212915b8d50fcc7];
+
+pub fn keep(h: u64) -> Option<&'static ed::Keep> {
+    ed::data().ok()?.keep(h)
+}
 
 pub fn kept_every(map: &str, g: &str, h: u64) -> bool {
-    kept_in(map, g, true) && (COFFIN_GIBDOS.contains(&h) || !EVERY_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
+    keep(h).is_some() || (kept_in(map, g, true) && !EVERY_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
 }
 
 pub fn kept_at(map: &str, a: &Node, g: &str, every: bool) -> bool {
@@ -297,6 +301,9 @@ pub fn unfree_in(a: &Node, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> 
 pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> Option<W> {
     if hash_of(a).is_none_or(|h| !vanilla.contains(&h)) {
         return Some(W::Added);
+    }
+    if hash_of(a).and_then(keep).is_some() {
+        return Some(W::Keep);
     }
     if let Some(w) = unfree_in(a, seen, held) {
         return Some(w);
@@ -735,16 +742,21 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
 pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode, draw: Mix, every: bool) -> Res<Vec<(Out, Vec<Swap>)>> {
     need_floor(rf, mode)?;
     let sc: Scan = scan(rf, have, mode)?;
-    let wide: bool = sc.wide;
-    let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
-    let mut deal: Deal = Deal::new(draw)?;
     let mut bag: Option<Wd> = if every && mode == Mode::All {
         let all: Vec<Node> = sc.vans.values().flatten().cloned().collect();
         Some(Wd::built(rf, &all, &sc.seen)?)
     } else {
         None
     };
-    let lifted: Option<(Map<u64, u32>, Map<u64, W>)> = match (bag.as_mut(), sc.held.as_ref()) {
+    made_scanned(rf, have, &sc, bag.as_mut(), seed, share, mode, draw)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn made_scanned(rf: &mut Romfs, have: Have, sc: &Scan, mut bag: Option<&mut Wd>, seed: &str, share: u64, mode: Mode, draw: Mix) -> Res<Vec<(Out, Vec<Swap>)>> {
+    let wide: bool = sc.wide;
+    let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
+    let mut deal: Deal = Deal::new(draw)?;
+    let lifted: Option<(Map<u64, u32>, Map<u64, W>)> = match (bag.as_deref_mut(), sc.held.as_ref()) {
         (Some(w), Some(h)) => Some(w.lift(&sc.seen, h, &sc.links)),
         _ => None,
     };
@@ -764,7 +776,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
             let mut spots: Vec<(u64, String, Vec<&'static str>)> = Vec::new();
             for f in fs {
                 let y: Byml = Byml::parse(&raw(rf, have, f)?.0)?;
-                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, held, wide, &deal, bag.as_ref())));
+                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, held, wide, &deal, bag.as_deref())));
             }
             let sp: Vec<mx::Spot> = spots.iter().map(|(h, f, c)| mx::Spot { hash: *h, from: f, cands: c.clone() }).collect();
             deal.shuffle(&sp, &mut Rng::from_text(&format!("{seed}|{SALT}|{map}|shuffle")));
@@ -778,7 +790,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, held, &mut mixed, &mut placed, share, seed, wide, &mut deal, bag.as_ref()),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, held, &mut mixed, &mut placed, share, seed, wide, &mut deal, bag.as_deref()),
                 _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng, &mut deal),
             };
             if sw.is_empty() {

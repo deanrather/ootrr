@@ -162,7 +162,9 @@ pub fn foe_why_every(g: &Gate, f: &Foe) -> Option<W> {
 pub fn foe_why_at(g: &Gate, f: &Foe, all: bool, every: bool) -> Option<W> {
     let mini: bool = every && f.kind.starts_with(swap::MINIBOSS);
     let kept: bool = if every { swap::kept_every(&g.map, &f.kind, f.hash) } else { swap::kept_in(&g.map, &f.kind, all) };
-    if !waits_on(g, f) {
+    if swap::keep(f.hash).is_some() {
+        Some(W::Keep)
+    } else if !waits_on(g, f) {
         Some(W::NotWaited)
     } else if !fit_at(g, f, all, every) {
         Some(W::GateNode)
@@ -988,13 +990,16 @@ mod tests {
         assert!(opened > 0);
     }
 
+    const COFFINS: &[u64] = &[0x4093cb0e670d2c01, 0x9e3d5b6579caa457, 0x9d5b52febbc87f14, 0xe212915b8d50fcc7];
+
     #[test]
     fn every_enemy_lifts_the_keep_rows_that_are_only_ship_of_harkinians_list_and_keeps_the_coffins() {
         for (m, k) in swap::EVERY_LIFTED {
             assert!(swap::kept_in(m, k, true) && !swap::kept_every(m, k, 1), "{m} {k}");
         }
-        for h in swap::COFFIN_GIBDOS {
+        for h in COFFINS {
             assert!(swap::kept_every("ShadowTemple", "Enemy_Gibdo", *h));
+            assert!(swap::keep(*h).is_some_and(|k| k.why.contains("coffin")), "{h:x}");
         }
         assert!(swap::kept_every("IceCavern", "Enemy_Dodongo", 1));
         assert!(swap::kept_every("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle_Nabooru", 1));
@@ -1003,10 +1008,13 @@ mod tests {
         let mut freed: usize = 0;
         for g in real.iter().filter(|g| !g.boss) {
             for f in &g.foes {
-                let coffin: bool = swap::COFFIN_GIBDOS.contains(&f.hash);
+                let coffin: bool = COFFINS.contains(&f.hash);
                 coffins += usize::from(coffin);
+                if coffin {
+                    assert_eq!(foe_why_every(g, f), Some(W::Keep), "{} {:x}", g.id, f.hash);
+                }
                 if coffin || f.kind.starts_with("Enemy_DeadHand") {
-                    assert!(foe_why_every(g, f).is_none_or(|w| w == W::NeverFrom || w == W::NotWaited), "{} {:x}", g.id, f.hash);
+                    assert!(foe_why_every(g, f).is_none_or(|w| w == W::NeverFrom || w == W::NotWaited || w == W::Keep), "{} {:x}", g.id, f.hash);
                     assert!(!changeable_at(g, f, true, true), "{} {:x}", g.id, f.hash);
                 }
                 if swap::EVERY_LIFTED.iter().any(|(m, k)| g.map.starts_with(m) && f.kind.starts_with(k)) && !coffin {
