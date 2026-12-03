@@ -277,6 +277,15 @@ fn difficulty() -> Vec<Setting> {
             .opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies. Experimental, untested in the game.")
             .opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too. The seed's logic then asks for what beats them. Experimental, not yet played in the game.")
             .opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game."),
+        Setting::choice(crate::difficulty::swap_mix::NUM, crate::difficulty::swap_mix::SETTING, "difficulty", "Enemy mix", "random")
+            .tip("Which new enemies you meet, and how often each kind turns up. Experimental.")
+            .opt("random", "Random", "Any kind that fits, with a mix of kinds in each room.")
+            .opt("shuffle", "Shuffle", "The enemies of each place trade spots with one another.")
+            .opt("even", "Even", "Every kind turns up about as often as every other.")
+            .opt("easier", "Easier", "Weaker enemies turn up often and the strongest seldom.")
+            .opt("harder", "Harder", "Strong enemies turn up often and the weakest seldom.")
+            .opt("nightmare", "Nightmare", "Mostly the strongest enemies, and hardly ever a weak one.")
+            .when_not(d::RANDOMIZER, "off"),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")

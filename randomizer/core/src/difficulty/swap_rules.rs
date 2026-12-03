@@ -203,7 +203,7 @@ mod tests {
         let vanilla: Set<u64> = list.iter().filter_map(crate::placement::hash_of).collect();
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
-        swap::swap_list(map, &mut out, &vanilla, &pool, &g, &seen, &mut mixed, 100, &mut crate::rng::Rng::from_text(seed))
+        swap::swap_list(map, &mut out, &vanilla, &pool, &g, &seen, &mut mixed, 100, &mut crate::rng::Rng::from_text(seed), &mut crate::difficulty::swap_mix::Deal::plain())
     }
 
     fn pooled_any(map: &str, list: &[Node], seed: &str) -> Vec<(u64, String, String)> {
@@ -221,7 +221,7 @@ mod tests {
         let vanilla: Set<u64> = list.iter().filter_map(crate::placement::hash_of).collect();
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
-        swap_any::swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut Vec::new(), 100, seed, false)
+        swap_any::swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut Vec::new(), 100, seed, false, &mut crate::difficulty::swap_mix::Deal::plain())
     }
 
     #[test]

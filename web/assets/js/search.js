@@ -18,6 +18,7 @@ const ALIASES = {
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
   enemy_randomizer: "enemy rando shuffle swap mixed kinds all every",
+  enemy_mix: "enemy rando mix shuffle even easier harder nightmare random kinds",
 };
 
 function hay(label, tip, choices, extra) {

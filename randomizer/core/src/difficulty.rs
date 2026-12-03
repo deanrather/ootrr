@@ -38,6 +38,7 @@ pub mod swap_rules;
 pub mod swap_census;
 pub mod swap_ceiling;
 pub mod swap_fit;
+pub mod swap_mix;
 pub mod swap_plando;
 pub mod swap_plando_stage;
 pub mod swap_refs;
@@ -182,6 +183,7 @@ pub struct Opts {
     pub volvagia: bool,
     pub mega_like: bool,
     pub randomizer: swap::Mode,
+    pub mix: swap_mix::Mix,
     pub sizes: sizes::Range,
     pub sized_health: bool,
     pub one_hit: bool,
@@ -194,7 +196,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, randomizer: swap::Mode::Off, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, randomizer: swap::Mode::Off, mix: swap_mix::Mix::Random, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
     }
 }
 
@@ -333,6 +335,9 @@ impl Opts {
         if self.randomizer.any_kind() {
             out.push(swap_any::NOTE.to_string());
         }
+        if self.randomizer.on() {
+            out.push(swap_mix::note(self.mix));
+        }
         if self.sizes.on() {
             out.push(sizes::NOTE.to_string());
             if self.sized_health {
@@ -395,16 +400,17 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), randomizer: swap::Mode::Off, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), randomizer: swap::Mode::Off, mix: swap_mix::Mix::Random, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
     let closed: bool = s.text(FOREST).map(|t| t == "closed").unwrap_or(true);
     let mido_gone: bool = !closed && s.flag(KAKARIKO).unwrap_or(false);
     let randomizer: swap::Mode = chosen(s.text(RANDOMIZER), bad).map(swap::Mode::from_setting).unwrap_or_default();
+    let mix: swap_mix::Mix = chosen(s.text(swap_mix::SETTING), bad).map(swap_mix::Mix::from_setting).unwrap_or_default();
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, randomizer, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    Opts { extra, sizes, randomizer, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
 
 }
 
@@ -638,11 +644,11 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, |rf, have| gates::stage(rf, have, &gl))?;
     }
     if o.randomizer.on() {
-        step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, notes, gates))?;
+        step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, o.mix, notes, gates))?;
     }
     let forced: Vec<gate_plan::Change> = swap_plando::gate_changes(plando)?;
     if o.randomizer.gated() || !forced.is_empty() {
-        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, &forced, plando, notes))?;
+        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, o.mix, &forced, plando, notes))?;
     }
     if !plando.is_empty() {
         step(rf, &mut outs, have, |rf, have| swap_plando_stage::stage(rf, have, plando, &forced, notes, gates))?;
@@ -723,7 +729,7 @@ mod tests {
         assert_ne!(any, was);
         let o: Opts = read(&Settings::decode(&any).unwrap().settings, &mut bad);
         assert!(o.randomizer == swap::Mode::Any && o.any() && !o.packs());
-        assert_eq!(o.notes(), vec![swap_any::NOTE.to_string()]);
+        assert_eq!(o.notes(), vec![swap_any::NOTE.to_string(), swap_mix::note(swap_mix::Mix::Random)]);
         for (v, want) in [(true, "ground"), (false, "off")] {
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
@@ -748,6 +754,29 @@ mod tests {
         assert_eq!((gate_plan::share(swap::Mode::All), gate_plan::share(swap::Mode::Logic)), (100, gate_plan::SHARE));
         assert_eq!(swap::legacy(RANDOMIZER, Value::Bool(true)), Value::s("ground"));
         assert_eq!(swap::legacy(MORE, Value::Bool(true)), Value::Bool(true));
+    }
+
+    #[test]
+    fn the_enemy_mix_reads_every_choice_and_an_old_string_reads_random() {
+        let mut bad: Vec<String> = Vec::new();
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        let c: &crate::settings::Setting = sch.get(swap_mix::SETTING).unwrap();
+        assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), swap_mix::MIXES.iter().map(|m| m.0).collect::<Vec<&str>>());
+        let mut s: Settings = Settings::default();
+        s.set(RANDOMIZER, Value::s("ground")).unwrap();
+        let old: String = s.encode().unwrap();
+        let o: Opts = read(&Settings::decode(&old).unwrap().settings, &mut bad);
+        assert_eq!((o.randomizer, o.mix), (swap::Mode::Ground, swap_mix::Mix::Random));
+        for (n, m) in swap_mix::MIXES {
+            s.set(swap_mix::SETTING, Value::s(n)).unwrap();
+            let o: Opts = read(&Settings::decode(&s.encode().unwrap()).unwrap().settings, &mut bad);
+            assert_eq!(o.mix, *m);
+            assert!(o.notes().contains(&swap_mix::note(*m)));
+        }
+        s.set(RANDOMIZER, Value::s("off")).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(!o.any() && o.notes().is_empty());
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]

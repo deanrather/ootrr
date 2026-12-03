@@ -262,9 +262,9 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         crate::shops::logic::patch(&mut s, l)?;
     }
     let changes: Vec<crate::difficulty::gate_plan::Change> = if forced.is_empty() {
-        crate::slice::enemy_rules::patch_for(&mut s, seed, p.difficulty.randomizer)?
+        crate::slice::enemy_rules::patch_mixed(&mut s, seed, p.difficulty.randomizer, p.difficulty.mix)?
     } else {
-        crate::slice::enemy_rules::patch_with(&mut s, seed, p.difficulty.randomizer, &forced)?
+        crate::slice::enemy_rules::patch_with(&mut s, seed, p.difficulty.randomizer, p.difficulty.mix, &forced)?
     };
     Ok((crate::slice::logic::world_from(s)?, changes))
 }
@@ -967,7 +967,7 @@ mod tests {
         let rules_with = |forced: &[ep::Entry]| -> usize {
             let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
             let c: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(forced).unwrap();
-            crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, &c).unwrap();
+            crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, p.difficulty.mix, &c).unwrap();
             s.regions.iter().map(|r| texts_with(r, helper)).sum()
         };
         let odd: ep::Entry = ep::Entry { kind: "Enemy_Octorok".to_string(), ..e.clone() };

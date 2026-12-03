@@ -538,6 +538,37 @@ mod tests {
     use crate::difficulty::{gate_kills as gk, gate_scan as gs};
 
     const USER_WHY: &str = "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)";
+    const BAG: &[&str] = &[
+        "Enemy_Amos",
+        "Enemy_BabyDodongo",
+        "Enemy_Beamos",
+        "Enemy_Biri",
+        "Enemy_Bubble_Green",
+        "Enemy_Bubble_Red",
+        "Enemy_Dekubaba",
+        "Enemy_Dinolfos",
+        "Enemy_Dodongo",
+        "Enemy_Floormaster",
+        "Enemy_Guay_Fixed",
+        "Enemy_Keese",
+        "Enemy_Keese_Fire",
+        "Enemy_Keese_Ice",
+        "Enemy_Leever_Fixed",
+        "Enemy_Leever_Gate",
+        "Enemy_LikeLike",
+        "Enemy_Lizalfos",
+        "Enemy_Octorok",
+        "Enemy_Poe",
+        "Enemy_ReDead",
+        "Enemy_Shabom_AlwaysRespawn",
+        "Enemy_Skulltula",
+        "Enemy_Stalfos",
+        "Enemy_Tektite_Blue",
+        "Enemy_Tektite_Red",
+        "Enemy_TorchSlug",
+        "Enemy_Wallmaster",
+        "Enemy_Wolfos",
+    ];
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "bag": BAG}"#;
 
     fn one_kind(bag: &str) -> String {
@@ -605,24 +636,19 @@ mod tests {
     }
 
     #[test]
-    fn the_bag_is_what_the_randomizer_draws_today_less_moblins_and_iron_knuckles() {
+    fn the_bag_names_the_kinds_the_user_put_in_it_and_keeps_moblins_and_iron_knuckles_out() {
         let d: &Data = data().unwrap();
-        assert!(!d.in_bag("Enemy_Moblin") && !d.in_bag("Enemy_Moblin_Club"));
-        assert!(!d.in_bag("Enemy_IronKnuckle_Silver") && !d.in_bag("Enemy_IronKnuckle_Black"));
-        assert!(d.in_bag("Enemy_Keese"));
+        let names: Vec<&str> = d.bag().iter().map(|k| k.id.as_str()).collect();
+        assert_eq!(names, BAG);
         assert!(!d.in_bag("Enemy_Nobody"));
         for k in d.kinds.values() {
-            let linked: bool = k.id.contains("Moblin") || k.id.contains("IronKnuckle");
-            assert_eq!(k.bag.is_in, drawn_today(&k.id) && !linked, "{}", k.id);
-            if linked {
+            if k.id.contains("Moblin") || k.id.contains("IronKnuckle") {
+                assert!(!k.bag.is_in, "{}", k.id);
                 assert_eq!(k.bag.why.as_deref(), Some(USER_WHY), "{}", k.id);
             }
             assert!(k.bag.is_in || k.bag.why.is_some(), "{}", k.id);
         }
-        assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the Iron Knuckle rule no longer takes anything out");
-        let names: Vec<&str> = d.bag().iter().map(|k| k.id.as_str()).collect();
-        println!("BAG {} {}", names.len(), names.join(" "));
-        assert_eq!(names.len(), 29);
+        assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the bag no longer takes anything out the code could draw");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, BOTH, COUNTER, TYPED_MECH};
 use crate::difficulty::gate_kills::{self, Kill};
 use crate::difficulty::{gate_rewire, gate_scan, horde, swap, swap_refs};
+use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_why::Why as W;
 use crate::error::Res;
 use crate::rng::Rng;
@@ -163,24 +164,38 @@ pub fn plan_of(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<Ch
 }
 
 pub fn plan_in(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool) -> Vec<Change> {
+    plan_dealt(gates, rules, seed, share, all, &mut Deal::plain())
+}
+
+pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool, deal: &mut Deal) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
     for room in open_in(gates, rules, all) {
         let g: &Gate = room.gate;
         let mut grown: bool = false;
+        if deal.mix == Mix::Shuffle {
+            let cands: Vec<Vec<&str>> = g.foes.iter().map(|f| options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).filter(|k| deal.bagged(k)).collect()).collect();
+            let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_in(g, f, all)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
+            deal.shuffle(&spots, &mut Rng::from_text(&format!("{seed}|{SALT}|{}|shuffle", g.id)));
+        }
         for f in g.foes.iter().filter(|f| changeable_in(g, f, all)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
-            if rng.below(100) >= share {
+            if deal.mix != Mix::Shuffle && rng.below(100) >= share {
                 continue;
             }
             let small: bool = !horde::big(&f.kind);
             let busy: bool = knights.contains(&g.map);
             let mut opts: Vec<&Kill> = options_in(&room, f, grown, busy, all);
             opts.retain(|k| gate_kills::room_cap(k.gyaml).is_none_or(|c| (g.foes.iter().filter(|x| x.kind == k.gyaml).count() + out.iter().filter(|x| x.gate == g.id && x.to == k.gyaml).count()) < c as usize));
+            opts.retain(|k| deal.bagged(k.gyaml));
             if opts.is_empty() {
                 continue;
             }
-            let to: &Kill = opts[rng.below(opts.len() as u64) as usize];
+            let names: Vec<&str> = opts.iter().map(|k| k.gyaml).collect();
+            let Some(i) = deal.pick(&names, f.hash, &mut rng) else {
+                continue;
+            };
+            let to: &Kill = opts[i];
             grown |= small && horde::big(to.gyaml);
             if knight(to.gyaml) {
                 knights.push(g.map.clone());
@@ -200,7 +215,11 @@ pub fn share(m: swap::Mode) -> u64 {
 }
 
 pub fn plan_for(seed: &str, m: swap::Mode) -> Res<Vec<Change>> {
-    Ok(plan_in(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), m == swap::Mode::All))
+    plan_with(seed, m, Mix::Random)
+}
+
+pub fn plan_with(seed: &str, m: swap::Mode, draw: Mix) -> Res<Vec<Change>> {
+    Ok(plan_dealt(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), m == swap::Mode::All, &mut Deal::new(draw)?))
 }
 
 pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {

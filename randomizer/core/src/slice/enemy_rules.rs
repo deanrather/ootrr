@@ -1,5 +1,6 @@
 use crate::difficulty::gate_kills;
 use crate::difficulty::gate_plan::{self, Change, Term};
+use crate::difficulty::swap_mix::Mix;
 use crate::difficulty::swap_plando as sp;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
@@ -74,14 +75,18 @@ pub fn patch(s: &mut Spec, seed: &str) -> Res<Vec<Change>> {
 }
 
 pub fn patch_for(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode) -> Res<Vec<Change>> {
-    let changes: Vec<Change> = gate_plan::plan_for(seed, m)?;
+    patch_mixed(s, seed, m, Mix::Random)
+}
+
+pub fn patch_mixed(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, draw: Mix) -> Res<Vec<Change>> {
+    let changes: Vec<Change> = gate_plan::plan_with(seed, m, draw)?;
     s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &gate_plan::terms_in(&changes, m == crate::difficulty::swap::Mode::All)?)?;
     Ok(changes)
 }
 
-pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, forced: &[Change]) -> Res<Vec<Change>> {
-    let base: Vec<Change> = if m.gated() { gate_plan::plan_for(seed, m)? } else { Vec::new() };
+pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, draw: Mix, forced: &[Change]) -> Res<Vec<Change>> {
+    let base: Vec<Change> = if m.gated() { gate_plan::plan_with(seed, m, draw)? } else { Vec::new() };
     let all: Vec<Change> = sp::merged(base, forced);
     s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced), m == crate::difficulty::swap::Mode::All, forced)?)?;

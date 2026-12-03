@@ -12,6 +12,7 @@ use crate::difficulty::swap_skull as sk;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR};
 use crate::difficulty::horde::{self, lift_of, Class, Kind};
 use crate::difficulty::swap_fit as sf;
+use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
 use crate::error::{Error, Res};
@@ -380,6 +381,14 @@ pub fn spread(opts: &[&'static Kind], here: Option<&Map<String, u32>>, rng: &mut
     opts[opts.len() - 1]
 }
 
+pub fn drawn(opts: &[&'static Kind], h: u64, here: Option<&Map<String, u32>>, rng: &mut Rng, deal: &mut Deal) -> Option<&'static Kind> {
+    if deal.mix == Mix::Random {
+        return (!opts.is_empty()).then(|| spread(opts, here, rng));
+    }
+    let names: Vec<&str> = opts.iter().map(|o| o.gyaml).collect();
+    deal.pick(&names, h, rng).map(|i| opts[i])
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mount {
     Wall,
@@ -545,7 +554,7 @@ pub fn choices(map: &str, a: &Node, k: &Kind, pool: &Pool, g: &Guard) -> Vec<&'s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, share: u64, rng: &mut Rng) -> Vec<(u64, String, String)> {
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, seen: &Map<u64, u32>, mixed: &mut Map<i64, Map<String, u32>>, share: u64, rng: &mut Rng, deal: &mut Deal) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -559,12 +568,15 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         }
         let on_wall: bool = n == sk::WALL;
-        let opts: Vec<&'static Kind> = choices(map, a, k, pool, g);
-        if opts.is_empty() || rng.below(100) >= share {
+        let mut opts: Vec<&'static Kind> = choices(map, a, k, pool, g);
+        opts.retain(|o| deal.bagged(o.gyaml));
+        if opts.is_empty() || (deal.mix != Mix::Shuffle && rng.below(100) >= share) {
             continue;
         }
         let key: i64 = spot(a, g.dungeon);
-        let to: &Kind = spread(&opts, mixed.get(&key), rng);
+        let Some(to) = drawn(&opts, h, mixed.get(&key), rng, deal) else {
+            continue;
+        };
         let Some(s) = pool.shape(to.gyaml) else {
             continue;
         };
@@ -677,17 +689,52 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
+    made_mixed(rf, have, seed, share, mode, Mix::Random)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, wide: bool, deal: &Deal) -> Option<(u64, String, Vec<&'static str>)> {
+    let h: u64 = hash_of(a)?;
+    let n: String = gyaml(a).to_string();
+    let cands: Vec<&'static str> = if any {
+        let k: &'static Kind = (if s.fit.is_some() { sf::source(&n) } else { source(&n) }).ok()?;
+        if swap_any::why_kept(map, a, &n, &l.vanilla, &l.guard, s, seen, held).is_some() {
+            return None;
+        }
+        swap_any::choices(map, a, k, &l.pool, &l.guard, s, &[], wide).into_iter().map(|o| o.0.gyaml).collect()
+    } else {
+        let k: &'static Kind = source(&n).ok()?;
+        if why_kept(map, a, &n, &l.vanilla, &l.guard, seen, None).is_some() {
+            return None;
+        }
+        choices(map, a, k, &l.pool, &l.guard).into_iter().map(|o| o.gyaml).collect()
+    };
+    Some((h, n, cands.into_iter().filter(|c| deal.bagged(c)).collect()))
+}
+
+pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode, draw: Mix) -> Res<Vec<(Out, Vec<Swap>)>> {
     need_floor(rf, mode)?;
     let sc: Scan = scan(rf, have, mode)?;
     let (seen, wide): (&Map<u64, u32>, bool) = (&sc.seen, sc.wide);
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
+    let mut deal: Deal = Deal::new(draw)?;
     for (map, fs) in &sc.by {
         let van: &[Node] = sc.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let Local { vanilla, pool, guard: g } = sc.local(map);
-        let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
+        let l: Local = sc.local(map);
+        let mut mixed: Map<i64, Map<String, u32>> = mix(van, l.guard.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
         let site: Site = sc.site(map, van, floor.as_ref());
+        if deal.mix == Mix::Shuffle {
+            let mut spots: Vec<(u64, String, Vec<&'static str>)> = Vec::new();
+            for f in fs {
+                let y: Byml = Byml::parse(&raw(rf, have, f)?.0)?;
+                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, sc.held.as_ref(), wide, &deal)));
+            }
+            let sp: Vec<mx::Spot> = spots.iter().map(|(h, f, c)| mx::Spot { hash: *h, from: f, cands: c.clone() }).collect();
+            deal.shuffle(&sp, &mut Rng::from_text(&format!("{seed}|{SALT}|{map}|shuffle")));
+        }
+        let Local { vanilla, pool, guard: g } = l;
         let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
@@ -696,8 +743,8 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide),
-                _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide, &mut deal),
+                _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng, &mut deal),
             };
             if sw.is_empty() {
                 continue;
@@ -729,8 +776,8 @@ pub fn gates_placed(all: &[(Out, Vec<Swap>)]) -> bool {
     all.iter().flat_map(|x| x.1.iter()).any(|s| s.to == swap_rules::GATE.gyaml)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    let all: Vec<(Out, Vec<Swap>)> = made_as(rf, have, seed, mode.share(), mode)?;
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, draw: Mix, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+    let all: Vec<(Out, Vec<Swap>)> = made_mixed(rf, have, seed, mode.share(), mode, draw)?;
     *gates |= gates_placed(&all);
     notes.push(summary(&all));
     swap_ceiling::fix(rf, have, all)
@@ -775,7 +822,7 @@ mod tests {
         let vanilla: Set<u64> = list.iter().filter_map(hash_of).collect();
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = mix(list, g.dungeon);
-        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &mut mixed, share, &mut Rng::from_text(seed));
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &mut mixed, share, &mut Rng::from_text(seed), &mut Deal::plain());
         (out, sw)
     }
 
@@ -1618,5 +1665,42 @@ mod tests {
         }
         assert_eq!(KEEP.iter().filter(|r| ALL_LIFTED.contains(r)).count(), 2);
         assert_eq!(kept_in("FireTemple", "Enemy_Stalfos", true), kept("FireTemple", "Enemy_Stalfos"));
+    }
+
+    #[test]
+    fn every_enemy_mix_builds_on_the_game_draws_from_the_bag_and_ranks_in_order() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let rank = |g: &str| -> f64 { d.rank(g).unwrap_or(mx::NO_RANK) as f64 };
+        let mut means: Vec<(Mix, f64)> = Vec::new();
+        for (name, m) in mx::MIXES {
+            let (mut n, mut sum, mut off_by): (usize, f64, usize) = (0, 0.0, 0);
+            for mode in [Mode::Ground, Mode::All] {
+                let all: Vec<(Out, Vec<Swap>)> = made_mixed(&mut rf, &none, "mix-0", mode.share(), mode, *m).unwrap();
+                let plan: Vec<crate::difficulty::gate_plan::Change> = if mode.gated() { crate::difficulty::gate_plan::plan_with("mix-0", mode, *m).unwrap() } else { Vec::new() };
+                let mut per: BTreeMap<String, Map<String, i64>> = BTreeMap::new();
+                for (from, to, map) in all.iter().flat_map(|x| x.1.iter()).map(|s| (&s.from, &s.to, &s.map)).chain(plan.iter().map(|c| (&c.from, &c.to, &c.map))) {
+                    assert!(d.in_bag(to), "{name} {mode:?}: drew {to} on {map}");
+                    n += 1;
+                    sum += rank(to);
+                    let e: &mut Map<String, i64> = per.entry(map.clone()).or_default();
+                    *e.entry(from.clone()).or_insert(0) += 1;
+                    *e.entry(to.clone()).or_insert(0) -= 1;
+                }
+                off_by += per.values().flat_map(|e| e.values()).map(|v| v.unsigned_abs() as usize).sum::<usize>();
+            }
+            println!("MIX {name}: {n} changed, mean rank {:.2}, kinds out of balance {off_by}", sum / n.max(1) as f64);
+            assert!(n > 0, "{name}");
+            if *m == Mix::Shuffle {
+                assert!(off_by * 10 <= n, "{name}: {off_by} of {n} out of balance");
+            }
+            means.push((*m, sum / n.max(1) as f64));
+        }
+        let at = |m: Mix| -> f64 { means.iter().find(|x| x.0 == m).map(|x| x.1).unwrap_or(0.0) };
+        assert!(at(Mix::Easier) < at(Mix::Random) && at(Mix::Random) < at(Mix::Harder) && at(Mix::Harder) < at(Mix::Nightmare), "{means:?}");
     }
 }

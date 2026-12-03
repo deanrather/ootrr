@@ -137,12 +137,12 @@ mod tests {
         let vanilla: Set<u64> = list.iter().filter_map(hash_of).collect();
         let mut same: Vec<N> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = sp::mix(list, g.dungeon);
-        let a: Vec<(u64, String, String)> = sp::swap_list(map, &mut same, &vanilla, &pool, &g, &seen, &mut mixed, 100, &mut Rg::from_text(seed));
+        let a: Vec<(u64, String, String)> = sp::swap_list(map, &mut same, &vanilla, &pool, &g, &seen, &mut mixed, 100, &mut Rg::from_text(seed), &mut crate::difficulty::swap_mix::Deal::plain());
         let s: St = sa::site(list, None);
         let mut any: Vec<N> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = sp::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let b: Vec<(u64, String, String)> = sa::swap_list(map, &mut any, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false);
+        let b: Vec<(u64, String, String)> = sa::swap_list(map, &mut any, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut crate::difficulty::swap_mix::Deal::plain());
         [(same, a), (any, b)]
     }
 

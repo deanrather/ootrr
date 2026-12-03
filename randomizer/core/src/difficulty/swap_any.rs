@@ -7,6 +7,7 @@ use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_fit as sf;
+use crate::difficulty::swap_mix::{Deal, Mix};
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
@@ -404,7 +405,7 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool) -> Vec<(u64, String, String)> {
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool, deal: &mut Deal) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -418,7 +419,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             continue;
         }
         let mut rng: Rng = rng_for(seed, map, h);
-        if rng.below(100) >= share {
+        if deal.mix != Mix::Shuffle && rng.below(100) >= share {
             continue;
         }
         let on_wall: bool = n == sk::WALL;
@@ -427,11 +428,14 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }
+        opts.retain(|o| deal.bagged(o.0.gyaml));
         if opts.is_empty() {
             continue;
         }
         let kinds: Vec<&'static Kind> = opts.iter().map(|o| o.0).collect();
-        let to: &Kind = swap::spread(&kinds, mixed.get(&key), &mut rng);
+        let Some(to) = swap::drawn(&kinds, h, mixed.get(&key), &mut rng, deal) else {
+            continue;
+        };
         let Some(fit) = opts.iter().find(|o| o.0.gyaml == to.gyaml).map(|o| o.1) else {
             continue;
         };
@@ -509,7 +513,7 @@ mod tests {
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false);
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut Deal::plain());
         (out, sw)
     }
 

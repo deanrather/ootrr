@@ -10,6 +10,7 @@ use crate::difficulty::swap_plando::Entry;
 use crate::difficulty::swap_plando_stage as sps;
 use crate::difficulty::swap_any::Fit;
 use crate::difficulty::swap_fit::{self, Table};
+use crate::difficulty::swap_mix::Mix;
 use crate::difficulty::swap_why::Why as W;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
@@ -168,11 +169,12 @@ pub fn woken(a: &mut Node) {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    stage_with(rf, have, seed, mode, &[], &[], notes)
+    stage_with(rf, have, seed, mode, Mix::Random, &[], &[], notes)
 }
 
-pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let base: Vec<Change> = if mode.gated() { gate_plan::plan_for(seed, mode)? } else { Vec::new() };
+#[allow(clippy::too_many_arguments)]
+pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, draw: Mix, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
+    let base: Vec<Change> = if mode.gated() { gate_plan::plan_with(seed, mode, draw)? } else { Vec::new() };
     if mode.gated() {
         notes.push(gate_plan::summary_in(&base, mode == swap::Mode::All));
     }
