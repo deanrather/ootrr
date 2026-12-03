@@ -328,7 +328,7 @@ pub fn option_why(map: &str, a: &Node, k: &Kind, o: &str, g: &Guard, s: &Site, p
         Some(W::NoTarget)
     } else if t.gyaml == k.gyaml {
         Some(W::SameKind)
-    } else if swap::kept(map, t.gyaml) {
+    } else if swap::kept_target(map, t.gyaml, g.every) {
         Some(W::KeptKind)
     } else if sk::refused(a, g, k.gyaml, t.gyaml) {
         Some(W::Arrival)
@@ -417,7 +417,7 @@ pub fn small_flier(t: &Kind) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub fn wide_why_at(map: &str, p: [f32; 3], k: &Kind, t: &Kind, g: &Guard, s: &Site, placed: &[[f32; 3]], fliers: bool) -> Result<Fit, W> {
     let grow: bool = horde::big(t.gyaml) && !horde::big(k.gyaml);
-    if swap::kept(map, t.gyaml) {
+    if swap::kept_target(map, t.gyaml, g.every) {
         Err(W::KeptKind)
     } else if s.calm(p) && !(fliers && small_flier(t)) {
         Err(W::Arrival)
@@ -466,6 +466,9 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let key: i64 = swap::spot(a, g.dungeon);
         let mut opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
         opts.extend(wide_of(map, a, h, k, g, s, placed, bag));
+        if let Some(w) = bag {
+            opts.retain(|o| w.allows(h, o.0.gyaml));
+        }
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }

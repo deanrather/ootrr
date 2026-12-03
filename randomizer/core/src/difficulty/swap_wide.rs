@@ -3,6 +3,7 @@ use std::sync::OnceLock as Once;
 
 use crate::byml::Node as Nd;
 use crate::difficulty::enemy_data::{self as ed, Data, Link, Placement};
+use crate::difficulty::extras::OWN;
 use crate::difficulty::gate_data::{self, Gate, Rule};
 use crate::difficulty::gate_kills as gk;
 use crate::difficulty::horde::{self, Class, Kind};
@@ -22,6 +23,26 @@ pub const DEATH_READS: &[&str] = &["Dead", "IsDeadPerforming", "Logic_Alive", "I
 
 pub fn waited(p: &Placement) -> bool {
     p.attachments.iter().any(|a| a.reads.iter().any(|r| DEATH_READS.contains(&r.as_str())))
+}
+
+pub const HELD_LINKERS: &[&str] = &["Event", "Scrub", "Manager", "Npc_", "Obj_EnemyCounter", "System", "Enemy_DeadHand"];
+
+pub fn lifts(w: W, linkers: &[String]) -> bool {
+    match w {
+        W::RefLink => !linkers.is_empty() && linkers.iter().all(|l| !HELD_LINKERS.iter().any(|x| l.contains(x))),
+        _ => false,
+    }
+}
+
+pub fn presence(every: &[Nd]) -> Map<u64, BS<String>> {
+    let mut m: Map<u64, BS<String>> = Map::new();
+    for a in every {
+        let f: Option<&str> = a.get("Presence").and_then(|p| p.get("FlagName")).and_then(|f| f.as_str());
+        if let (Some(h), Some(f)) = (crate::placement::hash_of(a), f) {
+            m.entry(h).or_default().insert(f.to_string());
+        }
+    }
+    m
 }
 
 pub fn generic(g: &str) -> bool {
@@ -57,6 +78,8 @@ pub struct Wide {
     gates: Vec<Gate>,
     rules: Vec<Rule>,
     data: &'static Data,
+    presence: Map<u64, BS<String>>,
+    pub lifted: BS<u64>,
 }
 
 impl Wide {
@@ -73,11 +96,12 @@ impl Wide {
         let names: Map<u64, String> = table.spots.keys().map(|(m, h)| (*h, m.clone())).collect();
         let gates: Vec<Gate> = gate_data::catalog()?;
         let foes: BS<u64> = gates.iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
-        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, names, foes, table, gates, rules: gate_data::rules()?, data: d })
+        Ok(Wide { kinds: kinds()?.iter().collect(), shapes: Tree::new(), at, watched, names, foes, table, gates, rules: gate_data::rules()?, data: d, presence: Map::new(), lifted: BS::new() })
     }
 
     pub fn built(rf: &Rf, every: &[Nd], seen: &Map<u64, u32>) -> Res<Wide> {
         let mut w: Wide = Wide::plan()?;
+        w.presence = presence(every);
         let mut keep: Vec<&'static Kind> = Vec::new();
         for k in kinds()? {
             if !rf.has(&ps::pack(k.gyaml))? {
@@ -102,7 +126,42 @@ impl Wide {
     }
 
     pub fn shut(&self, p: &Placement) -> bool {
-        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter)) || waited(p)
+        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter))
+    }
+
+    pub fn lift(&mut self, seen: &Map<u64, u32>, held: &Map<u64, W>, links: &Map<u64, Vec<String>>) -> (Map<u64, u32>, Map<u64, W>) {
+        let (mut s, mut h): (Map<u64, u32>, Map<u64, W>) = (seen.clone(), held.clone());
+        for (k, w) in held {
+            let Some(at) = self.at.get(k) else {
+                continue;
+            };
+            let managed: bool = at.iter().any(|p| HELD_LINKERS.iter().any(|x| p.kind.contains(x)));
+            if self.foes.contains(k) || managed || at.iter().any(|p| self.shut(p)) || !lifts(*w, links.get(k).map(|v| v.as_slice()).unwrap_or(&[])) {
+                continue;
+            }
+            h.remove(k);
+            if *w == W::RefLink {
+                s.insert(*k, OWN);
+            }
+            self.lifted.insert(*k);
+        }
+        (s, h)
+    }
+
+    pub fn stands(&self, k: &ed::Kind, p: &Placement) -> Result<(), String> {
+        let flags: Option<&BS<String>> = p.hash.and_then(|h| self.presence.get(&h));
+        ed::stands_in_with(k, p, &|f: &str| flags.is_some_and(|s| s.contains(f)))
+    }
+
+    pub fn allows(&self, h: u64, g: &str) -> bool {
+        let (Some(at), Some(k)) = (self.at.get(&h), self.data.kind(g)) else {
+            return !self.lifted.contains(&h);
+        };
+        if self.lifted.contains(&h) {
+            at.iter().all(|p| !self.shut(p) && self.stands(k, p).is_ok())
+        } else {
+            at.iter().all(|p| ed::reads_met(k, p).is_ok())
+        }
     }
 
     pub fn spot(&self, map: &str, h: u64) -> Option<&sf::Spot> {
@@ -123,7 +182,7 @@ impl Wide {
         let Some(k) = self.data.kind(g) else {
             return false;
         };
-        if !at.iter().all(|p| ed::fits(k, p)) {
+        if !at.iter().all(|p| ed::fits(k, p) && self.stands(k, p).is_ok()) {
             return false;
         }
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: g.to_string(), at: None, yaw: None };
@@ -165,31 +224,74 @@ mod tests {
     use crate::rng::Rng;
 
     fn shut(w: &Wide, p: &Placement) -> bool {
-        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter) || waited(p)
+        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter)
+    }
+
+    fn own(p: &Placement) -> bool {
+        own_in(&Map::new(), p)
+    }
+
+    fn own_in(presence: &Map<u64, BS<String>>, p: &Placement) -> bool {
+        let shown = |f: &str| -> bool { p.hash.and_then(|h| presence.get(&h)).is_some_and(|s| s.contains(f)) };
+        p.attachments.iter().any(|a| a.link == Link::FlowName || (a.reads.is_empty() && !a.target.contains('/') && (a.link == Link::Event || (a.link == Link::SaveFlag && !shown(&a.target)))))
     }
 
     #[test]
-    fn no_placement_with_a_link_that_reads_its_death_gets_a_wide_kind() {
+    fn a_placement_whose_attachments_read_its_death_takes_only_wide_kinds_that_give_every_read() {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();
-        let (mut cut, mut cut_enemy, mut waits): (usize, usize, usize) = (0, 0, 0);
+        let (mut waits, mut opened, mut opened_enemy, mut pairs): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        let mut why: Tree<String, usize> = Tree::new();
         for p in d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld) {
-            if !waited(p) {
+            let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
+            for k in &c {
+                let kd: &ed::Kind = d.kind(k.gyaml).unwrap();
+                assert!(ed::stands_in(kd, p).is_ok(), "{} {} took {}: {:?}", p.map, p.id, k.gyaml, ed::stands_in(kd, p));
+                let has: &[String] = kd.outputs.as_deref().unwrap_or(&[]);
+                assert!(p.attachments.iter().filter(|a| matches!(a.link, Link::Event | Link::SaveFlag | Link::ActorLink)).all(|a| a.reads.iter().all(|r| has.contains(r))), "{} {} {}", p.map, p.id, k.gyaml);
+                assert!(!own(p), "{} {} has a flow name or an own key and took {}", p.map, p.id, k.gyaml);
+            }
+            if !waited(p) || shut(&w, p) {
                 continue;
             }
             waits += 1;
-            let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
-            assert!(c.is_empty(), "{} {} reads its death and gets {c:?}", p.map, p.id);
-            let before: bool = !w.watched.contains(p.id.as_str()) && !w.foes.contains(&p.hash.unwrap()) && !p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter));
-            cut += usize::from(before);
-            cut_enemy += usize::from(before && p.scope == ed::Scope::Enemy);
+            pairs += c.len();
+            opened += usize::from(!c.is_empty());
+            opened_enemy += usize::from(!c.is_empty() && p.scope == ed::Scope::Enemy);
+            if c.is_empty() {
+                let r: String = w.kinds.iter().find_map(|k| d.kind(k.gyaml).and_then(|kd| ed::stands_in(kd, p).err())).map(|e| e.split(": ").last().unwrap_or("").to_string()).unwrap_or_else(|| "a spot or plando rule".to_string());
+                *why.entry(r).or_insert(0) += 1;
+            }
         }
-        println!("WIDE DEATH READS {waits} placements read a death, {cut} of them were open before ({cut_enemy} in the enemy scope)");
-        assert!(cut_enemy > 0);
+        println!("WIDE DEATH READS {waits} placements outside kill rooms read a death; {opened} take a wide kind ({opened_enemy} in the enemy scope), {pairs} pairs; the rest by first reason: {why:?}");
+        assert!(opened_enemy > 0);
         let p: &Placement = d.placements.iter().find(|p| p.kind.starts_with("Enemy_Wolfos") && p.attachments.iter().any(|a| a.target.contains("Room_00_Prefab_6f65"))).unwrap();
-        println!("WIDE DEATH READS pinned {} {} {}", p.map, p.id, p.kind);
-        assert!(p.hash.is_some() && waited(p) && !w.foes.contains(&p.hash.unwrap()) && !w.watched.contains(p.id.as_str()));
-        assert!(w.shut(p) && w.cands(&p.map, p.hash.unwrap()).is_empty(), "{} {}", p.map, p.id);
+        let c: Vec<&str> = w.cands(&p.map, p.hash.unwrap()).iter().map(|k| k.gyaml).collect();
+        println!("WIDE DEATH READS pinned {} {} {} takes {c:?}", p.map, p.id, p.kind);
+        assert!(waited(p) && !w.shut(p));
+        assert!(c.iter().all(|g| ed::stands_in(d.kind(g).unwrap(), p).is_ok()));
+    }
+
+    #[test]
+    fn stands_in_refuses_a_flow_name_an_own_key_and_a_missing_read_and_takes_a_presence_flag() {
+        let d: &Data = ed::data().unwrap();
+        let keese: &ed::Kind = d.kind("Enemy_Keese").unwrap();
+        let base: &Placement = d.placements.iter().find(|p| p.attachments.is_empty()).unwrap();
+        let with = |a: ed::Attachment| -> Placement { Placement { attachments: vec![a], ..base.clone() } };
+        let att = |l: Link, t: &str, r: &[&str]| -> ed::Attachment { ed::Attachment { link: l, target: t.to_string(), reads: r.iter().map(|s| s.to_string()).collect() } };
+        assert!(ed::stands_in(keese, base).is_ok());
+        assert!(ed::stands_in(keese, &with(att(Link::FlowName, "SomeFlow", &[]))).is_err());
+        assert!(ed::stands_in(keese, &with(att(Link::Event, "Enemy_Wallmaster_ReturnToEntrance_X", &[]))).is_err());
+        assert!(ed::stands_in(keese, &with(att(Link::Event, "Map/Map_Prefab_1", &[]))).is_ok());
+        assert!(ed::stands_in(keese, &with(att(Link::Event, "Map_WipedOut", &["Dead"]))).is_ok());
+        assert!(ed::stands_in(keese, &with(att(Link::SaveFlag, "Some_Flag", &["IsDeadNotDelay"]))).is_err());
+        assert!(ed::stands_in(keese, &with(att(Link::SaveFlag, "Some_Flag", &["IsDelete"]))).is_err());
+        assert!(ed::stands_in(d.kind("Enemy_Guay_Fixed").unwrap(), &with(att(Link::SaveFlag, "Some_Flag", &["IsDelete"]))).is_ok());
+        let flag: Placement = with(att(Link::SaveFlag, "Presence_Flag", &[]));
+        assert!(ed::stands_in(keese, &flag).is_err());
+        assert!(ed::stands_in_with(keese, &flag, &|f: &str| f == "Presence_Flag").is_ok());
+        assert!(ed::stands_in(keese, &with(att(Link::ActorLink, "0123", &[]))).is_ok());
+        assert!(ed::stands_in(keese, &with(att(Link::Gate, "Map/Map_Prefab_1", &["IsWaitState"]))).is_ok());
     }
 
     #[test]
@@ -344,6 +446,60 @@ mod tests {
         assert!(total_wide > 0);
     }
 
+    #[test]
+    fn every_change_in_the_every_scope_gives_each_read_its_attachments_wait_on_and_flow_names_and_own_keys_change_only_as_in_all_kinds() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let d: &Data = ed::data().unwrap();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let every: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
+        let mut w: Wide = Wide::built(&rf, &every, &sc.seen).unwrap();
+        let _left: (Map<u64, u32>, Map<u64, W>) = w.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);
+        let mut lifted_by: Tree<&str, usize> = Tree::new();
+        for h in &w.lifted {
+            *lifted_by.entry(sc.held.as_ref().unwrap().get(h).map(|x| x.key()).unwrap_or("?")).or_insert(0) += 1;
+        }
+        println!("EVERY lifted {} held placements: {lifted_by:?}", w.lifted.len());
+        let flagged: Vec<&Placement> = d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy && p.attachments.iter().any(|a| a.link == Link::SaveFlag && a.reads.is_empty())).collect();
+        let keyed: usize = flagged.iter().filter(|p| p.attachments.iter().any(|a| a.link == Link::SaveFlag && a.reads.is_empty() && !p.hash.and_then(|h| w.presence.get(&h)).is_some_and(|s| s.contains(&a.target)))).count();
+        println!("EVERY enemy placements with a saved flag and no read: {}, {} with only Presence flags, {keyed} with an own key", flagged.len(), flagged.len() - keyed);
+        assert!(flagged.iter().any(|p| !own_in(&w.presence, p)));
+        let (mut checked, mut flows): (usize, usize) = (0, 0);
+        for seed in ["wide-0", "every1"] {
+            for (name, mix) in MIXES.iter().filter(|m| ["random", "even", "nightmare"].contains(&m.0)) {
+                let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, seed, sw::Mode::All.share(), sw::Mode::All, *mix, true).unwrap();
+                let swaps: Vec<&sw::Swap> = out.iter().flat_map(|x| x.1.iter()).collect();
+                let (mut wide, mut lifted, mut attached): (usize, usize, usize) = (0, 0, 0);
+                let mut kinds: BS<&str> = BS::new();
+                for s in &swaps {
+                    kinds.insert(s.to.as_str());
+                    wide += usize::from(generic(&s.to));
+                    lifted += usize::from(w.lifted.contains(&s.hash));
+                    let Some(at) = w.at.get(&s.hash) else {
+                        continue;
+                    };
+                    let Some(k) = d.kind(&s.to) else {
+                        continue;
+                    };
+                    for p in at {
+                        checked += 1;
+                        attached += usize::from(!p.attachments.is_empty());
+                        assert!(ed::reads_met(k, p).is_ok(), "{seed} {name}: {} {:016x} became {}: {:?}", s.map, s.hash, s.to, ed::reads_met(k, p));
+                        if own_in(&w.presence, p) {
+                            flows += 1;
+                            assert!(w.cands(&p.map, s.hash).is_empty() && !w.lifted.contains(&s.hash), "{seed} {name}: {} {:016x} has a flow name or own key and became {} beyond All kinds", s.map, s.hash, s.to);
+                        }
+                    }
+                }
+                println!("EVERY {seed} {name}: {} changed outside kill rooms, {wide} to a wide kind, {lifted} at lifted placements, {attached} with attachments, {} kinds drawn ({} wide)", swaps.len(), kinds.len(), kinds.iter().filter(|g| generic(g)).count());
+            }
+        }
+        println!("EVERY checked {checked} changed placements, {flows} with a flow name or own key changed as All kinds does");
+        assert!(checked > 0);
+    }
+
     fn link_key(l: ed::Link) -> &'static str {
         ed::LINKS.iter().find(|x| x.1 == l).map(|x| x.0).unwrap_or("?")
     }
@@ -366,7 +522,10 @@ mod tests {
         let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, true).unwrap();
         let swapped: Map<u64, String> = out.iter().flat_map(|x| x.1.iter()).map(|s| (s.hash, s.to.clone())).collect();
         let killed: BS<u64> = gp::plan_every("wide-0", sw::Mode::All, Mix::Random, true).unwrap().into_iter().map(|g| g.hash).collect();
-        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let all: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
+        let mut wd: Wide = Wide::built(&rf, &all, &sc.seen).unwrap();
+        let _left: (Map<u64, u32>, Map<u64, W>) = wd.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
         let mut scoped: usize = 0;
         for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
             scoped += 1;
@@ -384,6 +543,7 @@ mod tests {
                 Some(k) => match rows.get(k) {
                     None => "not_in_census".to_string(),
                     Some(r) => match r.why {
+                        Some(w) if wd.lifted.contains(k) => format!("kept: {} (its link reason lifted)", w.key()),
                         Some(w) => format!("kept: {}", w.key()),
                         None => "kept: changeable, nothing drawn".to_string(),
                     },
@@ -548,6 +708,7 @@ mod tests {
                     };
                     assert!(!shut(&w, p), "{mix:?} {} got {}", p.id, c[i]);
                     assert!(d.fits(c[i], &p.id) && !c[i].contains("Moblin") && !c[i].contains("IronKnuckle"), "{mix:?} {} {}", p.id, c[i]);
+                    assert!(ed::stands_in(d.kind(c[i]).unwrap(), p).is_ok() && !own(p), "{mix:?} seed {seed}: {} took {} that does not stand in", p.id, c[i]);
                 }
             }
         }

@@ -449,6 +449,41 @@ pub fn fits(k: &Kind, p: &Placement) -> bool {
     fits_at(k, p.spot.as_ref(), 1.0)
 }
 
+pub const FLOW_WHY: &str = "an event flow or a logic module names the old kind or its placed name";
+pub const OWN_EVENT_WHY: &str = "a key of the old kind's own starts an event";
+pub const OWN_FLAG_WHY: &str = "a saved flag with no read: the old kind's own key or the placement's Presence, and nothing says it is the Presence";
+
+pub fn reads_met(k: &Kind, p: &Placement) -> Result<(), String> {
+    let has: &[String] = k.outputs.as_deref().unwrap_or(&[]);
+    for a in p.attachments.iter().filter(|a| matches!(a.link, Link::Event | Link::SaveFlag | Link::ActorLink)) {
+        let miss: Vec<&str> = a.reads.iter().filter(|r| !has.contains(r)).map(|r| r.as_str()).collect();
+        if !miss.is_empty() {
+            return Err(format!("{} reads {} from {}, which {} does not give", a.target, miss.join(", "), p.kind, k.id));
+        }
+    }
+    Ok(())
+}
+
+pub fn stands_in(k: &Kind, p: &Placement) -> Result<(), String> {
+    stands_in_with(k, p, &|_: &str| false)
+}
+
+pub fn stands_in_with(k: &Kind, p: &Placement, presence: &dyn Fn(&str) -> bool) -> Result<(), String> {
+    for a in &p.attachments {
+        let plain: bool = a.reads.is_empty() && !a.target.contains('/');
+        let why: Option<&str> = match a.link {
+            Link::FlowName => Some(FLOW_WHY),
+            Link::Event if plain => Some(OWN_EVENT_WHY),
+            Link::SaveFlag if a.reads.is_empty() && !presence(&a.target) => Some(OWN_FLAG_WHY),
+            _ => None,
+        };
+        if let Some(w) = why {
+            return Err(format!("{}: {w}", a.target));
+        }
+    }
+    reads_met(k, p)
+}
+
 pub fn data() -> Res<&'static Data> {
     static D: Once<Result<Data, String>> = Once::new();
     match D.get_or_init(|| Data::parse(KINDS, PLACEMENTS, GATES, RANKS).map_err(|e| e.to_string())) {

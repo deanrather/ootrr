@@ -162,6 +162,7 @@ pub struct Guard {
     pub timed: Vec<i32>,
     pub timed_map: bool,
     pub arrivals: Vec<[f32; 3]>,
+    pub every: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -231,14 +232,20 @@ pub fn kept_every(map: &str, g: &str, h: u64) -> bool {
     kept_in(map, g, true) && (COFFIN_GIBDOS.contains(&h) || !EVERY_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
 }
 
-pub fn kept_at(map: &str, a: &Node, g: &str) -> bool {
+pub fn kept_at(map: &str, a: &Node, g: &str, every: bool) -> bool {
     let wet: bool = map.starts_with(UNDERWATER.0) && UNDERWATER.2.iter().any(|k| g.starts_with(k));
     let blaster: bool = horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)) && horde::BLASTERS.contains(&g);
     if wet {
         room(a) == Some(UNDERWATER.1)
+    } else if every {
+        !blaster && kept_every(map, g, hash_of(a).unwrap_or(0))
     } else {
         !blaster && kept_in(map, g, true)
     }
+}
+
+pub fn kept_target(map: &str, g: &str, every: bool) -> bool {
+    if every { kept_every(map, g, 0) } else { kept(map, g) }
 }
 
 pub fn extra(a: &Node) -> Option<W> {
@@ -295,7 +302,7 @@ pub fn why_kept(map: &str, a: &Node, n: &str, vanilla: &Set<u64>, g: &Guard, see
         return Some(w);
     }
     let all: bool = held.is_some();
-    if (if all { kept_at(map, a, n) } else { kept(map, n) }) && n != BABY {
+    if (if all { kept_at(map, a, n, g.every) } else { kept(map, n) }) && n != BABY {
         Some(W::Kept)
     } else if if all { g.boss_room(a) } else { g.barred(a) } {
         Some(W::NearBoss)
@@ -625,6 +632,7 @@ pub struct Scan {
     pub held: Option<Map<u64, W>>,
     pub fit: Option<sf::Table>,
     pub owned: BTreeMap<String, Set<u64>>,
+    pub links: Map<u64, Vec<String>>,
 }
 
 pub struct Local {
@@ -689,11 +697,11 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = if mode == Mode::All { loose(donors_with(&every, &seen, &pick_all)) } else { loose(donors_with(&every, &seen, &pick(wide))) };
     swap_rules::add_gate(&mut all);
     if mode != Mode::All {
-        return Ok(Scan { seen, by, vans, all, wide, held: None, fit: None, owned: BTreeMap::new() });
+        return Ok(Scan { seen, by, vans, all, wide, held: None, fit: None, owned: BTreeMap::new(), links: Map::new() });
     }
     let (seen, why): (Map<u64, u32>, Map<u64, W>) = sr::held(&seen, &refs, &sr::waited(&crate::difficulty::gate_data::catalog()?));
     let owned: BTreeMap<String, Set<u64>> = groups.iter().map(|(m, g)| (m.clone(), crate::difficulty::gate_scan::counter_doors(vans.get(m).map(|v| v.as_slice()).unwrap_or(&[]), g))).collect();
-    Ok(Scan { seen, by, vans, all, wide, held: Some(why), fit: Some(sf::table()?), owned })
+    Ok(Scan { seen, by, vans, all, wide, held: Some(why), fit: Some(sf::table()?), owned, links: refs.links })
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
@@ -711,6 +719,7 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
         }
         let mut c: Vec<&'static str> = swap_any::choices(map, a, k, &l.pool, &l.guard, s, &[], wide).into_iter().map(|o| o.0.gyaml).collect();
         c.extend(swap_any::wide_of(map, a, h, k, &l.guard, s, &[], bag).into_iter().map(|o| o.0.gyaml));
+        c.retain(|g| bag.is_none_or(|w| w.allows(h, g)));
         c
     } else {
         let k: &'static Kind = source(&n).ok()?;
@@ -726,18 +735,27 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
 pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode, draw: Mix, every: bool) -> Res<Vec<(Out, Vec<Swap>)>> {
     need_floor(rf, mode)?;
     let sc: Scan = scan(rf, have, mode)?;
-    let (seen, wide): (&Map<u64, u32>, bool) = (&sc.seen, sc.wide);
+    let wide: bool = sc.wide;
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     let mut deal: Deal = Deal::new(draw)?;
-    let bag: Option<Wd> = if every && mode == Mode::All {
+    let mut bag: Option<Wd> = if every && mode == Mode::All {
         let all: Vec<Node> = sc.vans.values().flatten().cloned().collect();
         Some(Wd::built(rf, &all, &sc.seen)?)
     } else {
         None
     };
+    let lifted: Option<(Map<u64, u32>, Map<u64, W>)> = match (bag.as_mut(), sc.held.as_ref()) {
+        (Some(w), Some(h)) => Some(w.lift(&sc.seen, h, &sc.links)),
+        _ => None,
+    };
+    let (seen, held): (&Map<u64, u32>, Option<&Map<u64, W>>) = match &lifted {
+        Some((s, h)) => (s, Some(h)),
+        None => (&sc.seen, sc.held.as_ref()),
+    };
     for (map, fs) in &sc.by {
         let van: &[Node] = sc.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let l: Local = sc.local(map);
+        let mut l: Local = sc.local(map);
+        l.guard.every = bag.is_some();
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, l.guard.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
@@ -746,7 +764,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
             let mut spots: Vec<(u64, String, Vec<&'static str>)> = Vec::new();
             for f in fs {
                 let y: Byml = Byml::parse(&raw(rf, have, f)?.0)?;
-                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, sc.held.as_ref(), wide, &deal, bag.as_ref())));
+                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, held, wide, &deal, bag.as_ref())));
             }
             let sp: Vec<mx::Spot> = spots.iter().map(|(h, f, c)| mx::Spot { hash: *h, from: f, cands: c.clone() }).collect();
             deal.shuffle(&sp, &mut Rng::from_text(&format!("{seed}|{SALT}|{map}|shuffle")));
@@ -760,7 +778,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide, &mut deal, bag.as_ref()),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, held, &mut mixed, &mut placed, share, seed, wide, &mut deal, bag.as_ref()),
                 _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng, &mut deal),
             };
             if sw.is_empty() {
