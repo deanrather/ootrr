@@ -1,6 +1,6 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, BOTH, COUNTER, TYPED_MECH};
 use crate::difficulty::gate_kills::{self, Kill};
-use crate::difficulty::{gate_rewire, gate_scan, horde, swap, swap_refs};
+use crate::difficulty::{gate_derive, gate_rewire, gate_scan, horde, swap, swap_refs};
 use crate::difficulty::enemy_data as ed;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_why::Why as W;
@@ -165,8 +165,8 @@ pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Ki
 
 pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> Vec<&'static Kill> {
     let g: &Gate = room.gate;
-    let free: bool = room.rule.is_some_and(|r| leavable(g, r));
-    let young: bool = room.rule.is_none() && swap::child(&g.map);
+    let free: bool = room.rule.is_some_and(|r| leavable(g, r) && !gate_derive::blank(r));
+    let young: bool = room.rule.is_none_or(gate_derive::blank) && swap::child(&g.map);
     let old: Option<&Kill> = gate_kills::of(&f.kind);
     let small: bool = !horde::big(&f.kind);
     f.kinds(all)
@@ -318,7 +318,16 @@ pub fn plan_with(seed: &str, m: swap::Mode, draw: Mix) -> Res<Vec<Change>> {
 
 pub fn plan_every(seed: &str, m: swap::Mode, draw: Mix, every: bool) -> Res<Vec<Change>> {
     let all: bool = m == swap::Mode::All;
-    Ok(plan_dealt(&gate_data::catalog()?, &gate_data::rules()?, seed, share(m), all, all && every, &mut Deal::new(draw)?))
+    Ok(plan_dealt(&gate_data::catalog()?, &gate_derive::rules_for(all && every)?, seed, share(m), all, all && every, &mut Deal::new(draw)?))
+}
+
+pub fn terms_at(changes: &[Change], all: bool, every: bool) -> Res<Vec<Term>> {
+    Ok(terms_of(&live(&gate_data::catalog()?, &gate_derive::rules_for(all && every)?, all), changes))
+}
+
+pub fn summary_at(changes: &[Change], all: bool, every: bool) -> String {
+    let rules: Vec<Rule> = live(&gate_data::catalog().unwrap_or_default(), &gate_derive::rules_for(all && every).unwrap_or_default(), all);
+    summary_of(&rules, changes)
 }
 
 pub fn terms_of(rules: &[Rule], changes: &[Change]) -> Vec<Term> {

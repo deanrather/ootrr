@@ -190,7 +190,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &m
 pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, draw: Mix, every: bool, forced: &[Change], plando: &[Entry], notes: &mut Vec<String>) -> Res<Vec<Out>> {
     let base: Vec<Change> = if mode.gated() { gate_plan::plan_every(seed, mode, draw, every)? } else { Vec::new() };
     if mode.gated() {
-        notes.push(gate_plan::summary_in(&base, mode == swap::Mode::All));
+        notes.push(gate_plan::summary_at(&base, mode == swap::Mode::All, every));
     }
     notes.extend(forced.iter().map(|c| format!("Enemy plando: {} {:016x}: {} -> {} (an enemy the door of {} waits on)", c.map, c.hash, c.from, c.to, c.gate)));
     made_forced(rf, have, &swap_plando::merged(base, forced), mode == swap::Mode::All || !mode.gated(), plando, notes)

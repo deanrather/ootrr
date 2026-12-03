@@ -441,7 +441,7 @@ mod tests {
     fn kill_census(rf: &mut Rf) {
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
-        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let rules: Vec<Rule> = crate::difficulty::gate_derive::rules_for(true).unwrap();
         let mut refusals: Tree<&str, usize> = Tree::new();
         let mut wide_foes: usize = 0;
         for g in &gates {

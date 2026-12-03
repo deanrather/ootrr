@@ -322,9 +322,9 @@ pub fn in_logic(changes: Vec<Change>, forced: &[Change]) -> Vec<Change> {
     changes.into_iter().filter(|c| !forced.iter().any(|f| f.map == c.map && f.hash == c.hash) || gate_kills::of(&c.to).is_some()).collect()
 }
 
-pub fn terms(changes: &[Change], all: bool, forced: &[Change]) -> Res<Vec<Term>> {
+pub fn terms(changes: &[Change], all: bool, every: bool, forced: &[Change]) -> Res<Vec<Term>> {
     let gates: Vec<Gate> = gate_data::catalog()?;
-    let rules: Vec<Rule> = gate_data::rules()?;
+    let rules: Vec<Rule> = crate::difficulty::gate_derive::rules_for(all && every)?;
     let mut live: Vec<Rule> = gate_plan::live(&gates, &rules, all);
     let more: Vec<Rule> = rules.iter().filter(|r| forced.iter().any(|f| f.gate == r.id) && !live.iter().any(|x| x.id == r.id)).cloned().collect();
     live.extend(more);
@@ -465,9 +465,9 @@ mod tests {
         let ch: Vec<Change> = gate_changes(std::slice::from_ref(&e)).unwrap();
         assert_eq!(ch.len(), 1);
         assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str(), ch[0].from.as_str()), (g.id.as_str(), "Enemy_Wolfos", f.kind.as_str()));
-        let ts: Vec<Term> = terms(&ch, false, &ch).unwrap();
+        let ts: Vec<Term> = terms(&ch, false, false, &ch).unwrap();
         assert!(ts.iter().any(|x| x.gate == g.id && x.term.contains(gate_kills::of("Enemy_Wolfos").unwrap().helper)), "{ts:?}");
-        assert!(terms(&ch, false, &[]).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
+        assert!(terms(&ch, false, false, &[]).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let s: Spot = t.spot(&g.map, f.hash).cloned().unwrap_or_else(|| spot(&g.map, f.hash, &f.kind, "floor", Some(10.0)));
         assert!(!checks(&t, &gates, &rules, &e, &s).iter().any(|l| l.contains("is not in logic")));
         assert!(gate_kills::of("Enemy_Octorok").is_none(), "the Octorok needs no kill row for this test");
@@ -479,7 +479,7 @@ mod tests {
         let base: Vec<Change> = vec![Change { to: "Enemy_Wolfos".to_string(), ..oc[0].clone() }];
         assert_eq!(merged(base.clone(), &oc), oc);
         assert!(in_logic(merged(base, &oc), &oc).is_empty(), "the forced kind replaces the randomized one and stays out of the logic");
-        assert!(terms(&in_logic(oc.clone(), &oc), false, &oc).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
+        assert!(terms(&in_logic(oc.clone(), &oc), false, false, &oc).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let none: Vec<Rule> = Vec::new();
         assert!(checks(&t, &gates, &none, &e, &s).iter().any(|l| l.contains("no reviewed logic row")));
     }

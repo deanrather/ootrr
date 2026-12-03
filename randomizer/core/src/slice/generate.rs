@@ -298,7 +298,7 @@ pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemie
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, &p, lay.as_ref(), seed, enemies)?;
     if p.difficulty.randomizer.gated() {
-        p.notes.push(crate::difficulty::gate_plan::summary_in(&gate_changes, p.difficulty.randomizer == crate::difficulty::swap::Mode::All));
+        p.notes.push(crate::difficulty::gate_plan::summary_at(&gate_changes, p.difficulty.randomizer == crate::difficulty::swap::Mode::All, p.difficulty.every));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {

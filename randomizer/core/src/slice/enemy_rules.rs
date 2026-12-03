@@ -81,7 +81,7 @@ pub fn patch_for(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode) -> 
 pub fn patch_mixed(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, draw: Mix, every: bool) -> Res<Vec<Change>> {
     let changes: Vec<Change> = gate_plan::plan_every(seed, m, draw, every)?;
     s.add_helpers(&gate_kills::helpers())?;
-    apply(&mut s.regions, &gate_plan::terms_in(&changes, m == crate::difficulty::swap::Mode::All)?)?;
+    apply(&mut s.regions, &gate_plan::terms_at(&changes, m == crate::difficulty::swap::Mode::All, every)?)?;
     Ok(changes)
 }
 
@@ -89,7 +89,7 @@ pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, dr
     let base: Vec<Change> = if m.gated() { gate_plan::plan_every(seed, m, draw, every)? } else { Vec::new() };
     let all: Vec<Change> = sp::merged(base, forced);
     s.add_helpers(&gate_kills::helpers())?;
-    apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced), m == crate::difficulty::swap::Mode::All, forced)?)?;
+    apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced), m == crate::difficulty::swap::Mode::All, every, forced)?)?;
     Ok(all)
 }
 
@@ -154,6 +154,26 @@ mod tests {
         }
         println!("reviewed gates open to swaps: {}, logic spots they guard: {spots}", rules.iter().filter(|r| r.swap).count());
         assert!(spots >= 8);
+    }
+
+    #[test]
+    fn every_row_derived_from_the_gates_data_finds_each_of_its_logic_spots_once_and_the_world_still_builds() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_derive::rules_for(true).unwrap();
+        let mut spots: usize = 0;
+        for r in rules.iter().filter(|r| r.evidence == crate::difficulty::gate_derive::EVIDENCE && !crate::difficulty::gate_derive::guards_nothing(r)) {
+            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            s.add_helpers(&gate_kills::helpers()).unwrap();
+            let changes: Vec<Change> = vec![Change { gate: r.id.clone(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Gibdo".to_string() }];
+            let n: usize = apply(&mut s.regions, &gate_plan::terms_at(&changes, true, true).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", r.id));
+            assert_eq!(n, r.locations.len() + r.exits.len() + r.entries.len(), "{}", r.id);
+            crate::slice::logic::world_from(s).unwrap_or_else(|e| panic!("{}: {e}", r.id));
+            spots += n;
+        }
+        println!("rows derived from the gates data that name a logic spot: spots {spots}");
+        assert!(spots >= 10);
+        let old: Vec<Term> = gate_plan::terms_at(&[Change { gate: "GerudoFortress_Adult/GerudoFortress_Common_Level_CarpenterSet_01_7087".to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Gibdo".to_string() }], true, false).unwrap();
+        assert!(old.is_empty(), "the older scopes read the hand rows only");
     }
 
     #[test]

@@ -754,7 +754,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
-        let rules: Vec<gate_data::Rule> = gate_data::rules().unwrap();
+        let rules: Vec<gate_data::Rule> = crate::difficulty::gate_derive::rules_for(true).unwrap();
         let mut want: Map<u64, &str> = Map::new();
         for g in &gates {
             if gp::room_every(g, &rules, true).is_err() {
