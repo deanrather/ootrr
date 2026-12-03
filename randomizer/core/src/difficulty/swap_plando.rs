@@ -185,6 +185,15 @@ pub fn placeable(t: &Table, g: &str) -> bool {
 }
 
 pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) -> Vec<String> {
+    let (ws, out): (Vec<W>, Vec<String>) = whys(t, gates, rules, e, s, false);
+    let from: &str = &s.kind;
+    let mut seen: BS<W> = BS::new();
+    let mut lines: Vec<String> = ws.into_iter().filter(|w| seen.insert(*w)).map(|w| warn(e, from, w)).collect();
+    lines.extend(out);
+    lines
+}
+
+pub fn whys(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot, generic: bool) -> (Vec<W>, Vec<String>) {
     let (map, to, from): (&str, &str, &str) = (&s.map, &e.kind, &s.kind);
     let mut ws: Vec<W> = Vec::new();
     if let Some(w) = wy::map_as(map, true) {
@@ -196,7 +205,9 @@ pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) ->
     if t.kept_room(map, e.hash) {
         ws.push(W::KeptRoom);
     }
-    if let Err(w) = sf::target(to) {
+    if !generic
+        && let Err(w) = sf::target(to)
+    {
         ws.push(w);
     }
     if swap::NO_TARGET.contains(&to) {
@@ -237,10 +248,7 @@ pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) ->
             out.push(logic(e, from, &format!("the kill table has no entry for {to}, so the item logic of {} is not changed for it", g.id)));
         }
     }
-    let mut seen: BS<W> = BS::new();
-    let mut lines: Vec<String> = ws.into_iter().filter(|w| seen.insert(*w)).map(|w| warn(e, from, w)).collect();
-    lines.extend(out);
-    lines
+    (ws, out)
 }
 
 pub fn resolve(entries: &[Entry]) -> Res<Vec<Fixed>> {

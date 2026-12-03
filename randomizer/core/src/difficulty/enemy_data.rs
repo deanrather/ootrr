@@ -636,16 +636,20 @@ mod tests {
     }
 
     #[test]
-    fn the_bag_names_the_kinds_the_user_put_in_it_and_keeps_moblins_and_iron_knuckles_out() {
+    fn the_bag_keeps_moblins_iron_knuckles_bosses_scrubs_and_gold_skulltulas_out_and_holds_the_first_kinds() {
         let d: &Data = data().unwrap();
         let names: Vec<&str> = d.bag().iter().map(|k| k.id.as_str()).collect();
-        assert_eq!(names, BAG);
+        let linked: usize = d.kinds.values().filter(|k| k.bag.why.as_deref() == Some(crate::difficulty::swap_wide::LINKED_WHY)).count();
+        println!("BAG {} in, {} out, {linked} out for their linked parts", names.len(), d.kinds.len() - names.len());
+        assert!(BAG.iter().all(|g| names.contains(g)), "{names:?}");
         assert!(!d.in_bag("Enemy_Nobody"));
         for k in d.kinds.values() {
             if k.id.contains("Moblin") || k.id.contains("IronKnuckle") {
                 assert!(!k.bag.is_in, "{}", k.id);
                 assert_eq!(k.bag.why.as_deref(), Some(USER_WHY), "{}", k.id);
             }
+            let held: bool = ["Scrub", "Skulltula_Gold", "Enemy_DungeonBoss", "Enemy_MiddleBoss"].iter().any(|x| k.id.contains(x));
+            assert!(!(held && k.bag.is_in), "{}", k.id);
             assert!(k.bag.is_in || k.bag.why.is_some(), "{}", k.id);
         }
         assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the bag no longer takes anything out the code could draw");

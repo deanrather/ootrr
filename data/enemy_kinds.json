@@ -53,7 +53,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Amos_Dictionary": {
@@ -124,7 +124,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Anubis_Dictionary": {
@@ -268,7 +268,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Bari_Dictionary": {
@@ -408,8 +408,7 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Beamos_Temple": {
@@ -536,8 +535,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Bubble_Blue_Dictionary": {
@@ -636,7 +634,7 @@
   "drops": "Drop_HighLevelEnemy_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
@@ -749,7 +747,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Bubble_Red": {
@@ -848,7 +846,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Bubble_White_Dictionary": {
@@ -992,7 +990,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_DeadHand_Dictionary": {
@@ -1213,8 +1211,7 @@
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_Withered",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
@@ -1342,7 +1339,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Dodongo": {
@@ -2487,8 +2484,7 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_00",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_FlyingPot": {
@@ -2587,8 +2583,7 @@
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_FlyingPot_ShadowTemple": {
@@ -2616,8 +2611,7 @@
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_FlyingPot_SpiritTemple": {
@@ -2645,8 +2639,7 @@
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Freezard": {
@@ -2674,8 +2667,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Freezard_Dictionary": {
@@ -2745,8 +2737,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Gerudo_Fighter": {
@@ -3039,8 +3030,7 @@
   "max_per_room": null,
   "drops": "Enemy_Gibdo",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Gibdo_Dictionary": {
@@ -3110,8 +3100,7 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Gohma_Egg_Dictionary": {
@@ -3769,8 +3758,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_KotakeKoumeBattleManager": {
@@ -4970,8 +4958,7 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Peahat_AircraftCarrier": {
@@ -4999,8 +4986,7 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Peahat_Dictionary": {
@@ -5142,7 +5128,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_PhantomGanonHorse": {
@@ -5249,7 +5235,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Poe_Amy_Dictionary": {
@@ -5349,7 +5335,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Poe_Beth_Dictionary": {
@@ -5603,8 +5589,7 @@
   "max_per_room": null,
   "drops": "Enemy_Poe_Hyrule",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Poe_Hyrule_Dictionary": {
@@ -5675,7 +5660,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Poe_Joelle_Dictionary": {
@@ -5873,8 +5858,7 @@
   "max_per_room": null,
   "drops": "Enemy_ReDead",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_ReDead_ClimaxOnly": {
@@ -5902,8 +5886,7 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_ReDead_Dictionary": {
@@ -6510,8 +6493,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Shabom_AlwaysRespawn": {
@@ -6638,8 +6620,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_ShellBlade_Dictionary": {
@@ -6921,8 +6902,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Skullwalltula": {
@@ -6951,8 +6931,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
   "bag": {
-   "in": false,
-   "why": "keeps its own kind (its placement is turned onto a wall)"
+   "in": true
   }
  },
  "Enemy_Skullwalltula_Dictionary": {
@@ -7022,8 +7001,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Spike_Dictionary": {
@@ -7267,7 +7245,7 @@
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Stalfos_Dictionary": {
@@ -7316,8 +7294,7 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Stalfos_Haribote": {
@@ -7346,7 +7323,7 @@
   "drops": null,
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Stalfos_Weak": {
@@ -7375,7 +7352,7 @@
   "drops": "Drop_MiddleLevelEnemy_00",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Stalfos_Weak_Dictionary": {
@@ -7424,8 +7401,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Stinger_Dictionary": {
@@ -7496,7 +7472,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "bag": {
    "in": false,
-   "why": "not in the randomizer's draw tables"
+   "why": "needs its linked parts, not carried yet"
   }
  },
  "Enemy_Tailpasaran": {
@@ -7524,8 +7500,7 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Tailpasaran_Dictionary": {
@@ -7795,8 +7770,7 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Tentacle_Green": {
@@ -7825,8 +7799,7 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_Tentacle_Red": {
@@ -7855,8 +7828,7 @@
   "max_per_room": null,
   "drops": null,
   "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
+   "in": true
   }
  },
  "Enemy_TorchSlug": {
@@ -8245,8 +8217,7 @@
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
   "bag": {
-   "in": false,
-   "why": "a miniboss-class enemy that is not drawn (only Stalfos and Dinolfos go into kill rooms)"
+   "in": true
   }
  },
  "Enemy_Wolfos_White_Dictionary": {
