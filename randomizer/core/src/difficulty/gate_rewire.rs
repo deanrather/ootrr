@@ -44,6 +44,26 @@ pub const REWIRES: &[Rewire] = &[
         like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
         only_all: true,
     },
+    Rewire {
+        gate: "DesertColossus_Adult/HidingHole_Level_Hole_34_Prefab_05de",
+        module: "Logic/HidingHole_Level_Hole_34_Prefab_05de.logic.module.ainb",
+        from: "ActorLogicSimpleEnemy",
+        to: "ActorLogicSimpleActor",
+        ins: &["RequestPartyMemberClient"],
+        outs: &["IsBattle", "IsNotBattle"],
+        like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
+        only_all: true,
+    },
+    Rewire {
+        gate: "DesertColossus_Child/HidingHole_Level_Hole_34_Prefab_05de",
+        module: "Logic/HidingHole_Level_Hole_34_Prefab_05de.logic.module.ainb",
+        from: "ActorLogicSimpleEnemy",
+        to: "ActorLogicSimpleActor",
+        ins: &["RequestPartyMemberClient"],
+        outs: &["IsBattle", "IsNotBattle"],
+        like: "Logic/GerudoTrainingGround_Level_Room_07_Prefab_13f4.logic.module.ainb",
+        only_all: true,
+    },
 ];
 
 pub fn of(gate: &str) -> Option<&'static Rewire> {
@@ -111,15 +131,22 @@ pub fn ids(m: &Maps, map: &str, gate: &str) -> BTreeMap<u64, String> {
 
 pub fn made(rf: &mut Romfs, have: Have, m: &Maps, changes: &[Change]) -> Res<Vec<Out>> {
     let mut out: Vec<Out> = Vec::new();
-    for r in REWIRES {
-        let hit: Vec<&Change> = changes.iter().filter(|c| c.gate == r.gate).collect();
-        let Some(first) = hit.first() else {
+    for (i, r) in REWIRES.iter().enumerate() {
+        if REWIRES[..i].iter().any(|x| x.module == r.module) {
             continue;
-        };
-        let by: BTreeMap<u64, String> = ids(m, &first.map, r.gate);
+        }
         let mut names: Vec<String> = Vec::new();
-        for c in &hit {
-            names.push(by.get(&c.hash).cloned().ok_or_else(|| Error::Msg(format!("enemy randomizer: {} names no enemy {:x}", r.gate, c.hash)))?);
+        for x in REWIRES.iter().filter(|x| x.module == r.module) {
+            for c in changes.iter().filter(|c| c.gate == x.gate) {
+                let by: BTreeMap<u64, String> = ids(m, &c.map, x.gate);
+                let n: String = by.get(&c.hash).cloned().ok_or_else(|| Error::Msg(format!("enemy randomizer: {} names no enemy {:x}", x.gate, c.hash)))?;
+                if !names.contains(&n) {
+                    names.push(n);
+                }
+            }
+        }
+        if names.is_empty() {
+            continue;
         }
         let raw: Vec<u8> = match have(r.module) {
             Some(b) => b,
@@ -248,6 +275,50 @@ mod tests {
         a.find_els(class).iter().map(|&i| a.prop_str(i, NAME_PROP).unwrap().to_string()).collect()
     }
 
+    const COLOSSUS: &str = "DesertColossus_";
+
+    #[test]
+    fn two_ages_changing_one_shared_module_make_one_file_with_every_changed_guard_once() {
+        let Some(mut rf) = real() else { return };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let m: Maps = gate_scan::maps(&mut rf).unwrap();
+        let gates: Vec<gate_data::Gate> = gate_data::catalog().unwrap();
+        let rows: Vec<&Rewire> = REWIRES.iter().filter(|r| r.gate.starts_with(COLOSSUS)).collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].module, rows[1].module);
+        let adult: &gate_data::Gate = gates.iter().find(|g| g.id == rows[0].gate).unwrap();
+        let child: &gate_data::Gate = gates.iter().find(|g| g.id == rows[1].gate).unwrap();
+        let by_a: BTreeMap<u64, String> = ids(&m, &adult.map, rows[0].gate);
+        let by_c: BTreeMap<u64, String> = ids(&m, &child.map, rows[1].gate);
+        fn skulls<'a>(g: &'a gate_data::Gate, from: &str) -> Vec<&'a gate_data::Foe> {
+            g.foes.iter().filter(|f| f.node == from).collect()
+        }
+        let from: &str = rows[0].from;
+        assert_eq!((skulls(adult, from).len(), skulls(child, from).len()), (5, 5));
+        let change = |g: &gate_data::Gate, f: &gate_data::Foe| -> Change { Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: "Enemy_TorchSlug".to_string() } };
+        let a0: &gate_data::Foe = skulls(adult, from)[0];
+        let same: &gate_data::Foe = skulls(child, from).into_iter().find(|f| by_c[&f.hash] == by_a[&a0.hash]).unwrap();
+        let other: &gate_data::Foe = skulls(child, from).into_iter().find(|f| by_c[&f.hash] != by_a[&a0.hash]).unwrap();
+        let raw: Vec<u8> = rf.read(rows[0].module).unwrap();
+        let was: Ainb = Ainb::parse(&raw).unwrap();
+        assert_eq!(was.find_els(rows[0].from).len(), 5, "the module holds five guards for both ages");
+        let one: Vec<Out> = made(&mut rf, &none, &m, &[change(adult, a0), change(child, same)]).unwrap();
+        assert_eq!(one.len(), 1);
+        let a: Ainb = Ainb::parse(&one[0].z).unwrap();
+        assert_eq!((a.find_els(rows[0].from).len(), a.find_els(rows[0].to).len()), (4, 2));
+        let two: Vec<Out> = made(&mut rf, &none, &m, &[change(adult, a0), change(child, other)]).unwrap();
+        assert_eq!(two.len(), 1);
+        let b: Ainb = Ainb::parse(&two[0].z).unwrap();
+        assert_eq!(b.find_els(rows[0].to).len(), 3);
+        assert_eq!(b.find_els(rows[0].from).len(), 3);
+        let all: Vec<Change> = skulls(adult, from).into_iter().map(|f| change(adult, f)).chain(skulls(child, from).into_iter().map(|f| change(child, f))).collect();
+        let every: Vec<Out> = made(&mut rf, &none, &m, &all).unwrap();
+        assert_eq!(every.len(), 1);
+        let c: Ainb = Ainb::parse(&every[0].z).unwrap();
+        assert_eq!((c.find_els(rows[0].from).len(), c.find_els(rows[0].to).len()), (0, 6));
+        assert!(crate::ainb::audit(&c).is_empty());
+    }
+
     #[test]
     fn rows_of_one_module_agree_and_a_row_that_is_not_the_precedent_applies_in_all_kinds_only() {
         for r in REWIRES {
@@ -256,7 +327,7 @@ mod tests {
         }
         assert!(!REWIRES[0].only_all, "the precedent is kept as it was");
         assert!(REWIRES[1..].iter().all(|r| r.only_all));
-        assert_eq!(REWIRES.len(), 2);
+        assert_eq!(REWIRES.len(), 4);
     }
 
     #[test]
@@ -339,7 +410,12 @@ mod tests {
         }
         println!("200 All seeds at share 100: {seen:?}");
         for r in REWIRES.iter().filter(|r| r.only_all) {
-            assert!(seen.get(r.gate).is_some_and(|n| *n > 0), "{} never changes in All kinds", r.gate);
+            let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
+            if r.gate.starts_with(COLOSSUS) {
+                assert!(g.foes.iter().all(|f| f.all.is_empty()) && !seen.contains_key(r.gate), "{}: a kind now fits its crawl space, the room changes", r.gate);
+            } else {
+                assert!(seen.get(r.gate).is_some_and(|n| *n > 0), "{} never changes in All kinds", r.gate);
+            }
         }
         let r: &Rewire = &REWIRES[1];
         let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();

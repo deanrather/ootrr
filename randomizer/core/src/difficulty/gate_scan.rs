@@ -613,7 +613,7 @@ mod tests {
         println!("foes each rule refuses at least one kind of, by old kind: {by_old:?}");
         println!("kind refusals over all those foes: {every:?}");
         assert!(boss_gate.is_empty(), "{boss_gate:?}");
-        assert_eq!((total, no_source.values().sum::<usize>()), (33, 3), "{no_source:?}");
+        assert_eq!((total, no_source.values().sum::<usize>()), (45, 3), "{no_source:?}");
         assert!(!every.contains_key("00 passes"), "{every:?}");
     }
 

@@ -355,6 +355,26 @@
       ],
       "entries": [],
       "evidence": "Room 1, four Stalfos and the counter; the group holds the counter, the shutters and the chest that appears (joined by placement hash). The logic puts the Stalfos kill (a sword) on that chest and on the one exit from the lobby that needs nothing else, the one to the Boulder Room; which of the two the shutter closes was not read, and listing both only guards more. The room has no door that disables saving or warping; two shutters and an air wall exist, so it may shut Link in; the guards need only a sword kill. Its four guards sit on ActorLogicSimpleEnemy, read only through their Dead outputs (one AND per pair into the counter), so the room has a rewire row that applies in All kinds only (difficulty/gate_rewire.rs)."
+    },
+    {
+      "id": "DesertColossus_Adult/HidingHole_Level_Hole_34_Prefab_05de",
+      "swap": true,
+      "locations": [
+        "Colossus Grotto Beamos Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "The grotto under the Colossus, adult map: five Skullwalltulas and a Beamos, no counter and no shutter; one AND over their Dead outputs sets DesertColossus_IsSecretHole_TreasureBoxAppear, which opens the chest that appears (joined by placement hash). The logic's own rule for that chest is the Beamos kill alone. The Skullwalltulas sit on ActorLogicSimpleEnemy and are read only through Dead, so the room has a rewire row that applies in All kinds only (difficulty/gate_rewire.rs), shared with the child map's room, which uses the same module."
+    },
+    {
+      "id": "DesertColossus_Child/HidingHole_Level_Hole_34_Prefab_05de",
+      "swap": true,
+      "locations": [
+        "Colossus Grotto Beamos Chest"
+      ],
+      "exits": [],
+      "entries": [],
+      "evidence": "The grotto under the Colossus, child map: the same module and the same five Skullwalltulas and Beamos as the adult map (see its row); the chest is one logic location for both ages, so both rooms put their kill on it."
     }
   ]
 }
