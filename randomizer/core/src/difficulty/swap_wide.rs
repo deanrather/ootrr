@@ -537,7 +537,8 @@ mod tests {
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let all: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
         let mut wd: Wide = Wide::built(&rf, &all, &sc.seen).unwrap();
-        let _left: (Map<u64, u32>, Map<u64, W>) = wd.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
+        let _left: (Map<u64, u32>, Map<u64, W>) = wd.lift(&sc.seen, sc.held.as_ref().unwrap(), &sc.links);
+        let mut table: Tree<String, (usize, Tree<&str, usize>)> = Tree::new();
         let mut scoped: usize = 0;
         for p in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy) {
             scoped += 1;
