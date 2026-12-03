@@ -278,7 +278,7 @@ fn difficulty() -> Vec<Setting> {
             .opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too. The seed's logic then asks for what beats them. Experimental, not yet played in the game.")
             .opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game."),
         Setting::choice(crate::difficulty::swap_mix::NUM, crate::difficulty::swap_mix::SETTING, "difficulty", "Enemy mix", "random")
-            .tip("Which new enemies you meet, and how often each kind turns up. Experimental.")
+            .tip("Which new enemies you meet, and how often each kind turns up. Untested in game.")
             .opt("random", "Random", "Any kind that fits, with a mix of kinds in each room.")
             .opt("shuffle", "Shuffle", "The enemies of each place trade spots with one another.")
             .opt("even", "Even", "Every kind turns up about as often as every other.")

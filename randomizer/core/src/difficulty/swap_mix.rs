@@ -43,7 +43,7 @@ impl Mix {
 pub fn note(m: Mix) -> String {
     let how: &str = match m {
         Mix::Random => "each new kind is drawn at random from the kinds that fit, spread so a room gets a mix",
-        Mix::Shuffle => "each place's own changeable enemies are dealt back onto its spots, each only where it fits; one with no spot to trade stays where it was",
+        Mix::Shuffle => "each place's own changeable enemies are dealt back onto its spots, each only where it fits, and one with no spot to trade stays where it was",
         Mix::Even => "each new kind is the one placed least often so far in the seed among those that fit",
         Mix::Easier | Mix::Harder | Mix::Nightmare => "each new kind is drawn with a weight by its difficulty rank",
     };
