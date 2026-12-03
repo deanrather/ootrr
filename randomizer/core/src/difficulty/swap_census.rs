@@ -487,6 +487,25 @@ mod tests {
     }
 
     #[test]
+    fn the_four_shadow_temple_gibdos_in_their_coffins_stay_gibdos_in_every_mode() {
+        let Some(cs) = all() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let hashes: [u64; 4] = [0x4093cb0e670d2c01, 0x9e3d5b6579caa457, 0x9d5b52febbc87f14, 0xe212915b8d50fcc7];
+        for c in cs {
+            for h in hashes {
+                let r: &Row = c.rows.iter().find(|r| r.hash == Some(h) && r.map.starts_with("ShadowTemple")).unwrap();
+                assert!(r.kind.starts_with("Enemy_Gibdo"), "{:?} {h:x}: {}", c.mode, r.kind);
+                assert!(r.pool.is_empty(), "{:?} {h:x}: {:?}", c.mode, r.pool);
+                if c.mode == Md::All {
+                    assert_eq!(r.why, Some(W::NeverFrom), "{h:x}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_kind_is_in_the_pool_or_has_a_reason() {
         let Some(cs) = all() else {
             eprintln!("skipped: set OOTRR_ROMFS");

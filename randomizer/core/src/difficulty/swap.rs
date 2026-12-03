@@ -33,6 +33,7 @@ pub const KEEP: &[(&str, &str)] = &[
     ("SacredForestMeadow", "Enemy_Wolfos"),
     ("ForestTemple", "Enemy_Stalfos"),
     ("ShadowTemple", "Enemy_Stalfos"),
+    ("ShadowTemple", "Enemy_Gibdo"),
     ("WaterTemple", "Enemy_ShellBlade"),
     ("WaterTemple", "Enemy_Spike"),
     ("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle"),
