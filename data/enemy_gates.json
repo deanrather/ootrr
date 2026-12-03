@@ -4176,6 +4176,17 @@
             "Enemy_Dinolfos",
             "Enemy_IronKnuckle_Silver",
             "Enemy_Beamos"
+          ],
+          "all_kinds": [
+            "Enemy_Wolfos",
+            "Enemy_ReDead",
+            "Enemy_TorchSlug",
+            "Enemy_Tektite_Red",
+            "Enemy_Bubble_Green",
+            "Enemy_Stalfos",
+            "Enemy_Dinolfos",
+            "Enemy_IronKnuckle_Silver",
+            "Enemy_Beamos"
           ]
         },
         {

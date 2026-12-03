@@ -216,13 +216,19 @@ pub fn kept(map: &str, g: &str) -> bool {
     blaster || KEEP.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k))
 }
 
+pub const ALL_LIFTED: &[(&str, &str)] = &[("ForestTemple", "Enemy_Stalfos"), ("ShadowTemple", "Enemy_Stalfos")];
+
+pub fn kept_in(map: &str, g: &str, all: bool) -> bool {
+    kept(map, g) && !(all && ALL_LIFTED.iter().any(|(m, k)| map.starts_with(m) && g.starts_with(k)))
+}
+
 pub fn kept_at(map: &str, a: &Node, g: &str) -> bool {
     let wet: bool = map.starts_with(UNDERWATER.0) && UNDERWATER.2.iter().any(|k| g.starts_with(k));
     let blaster: bool = horde::NO_BLASTERS.iter().any(|m| map.starts_with(m)) && horde::BLASTERS.contains(&g);
     if wet {
         room(a) == Some(UNDERWATER.1)
     } else {
-        !blaster && kept(map, g)
+        !blaster && kept_in(map, g, true)
     }
 }
 
@@ -1598,5 +1604,19 @@ mod tests {
             got.insert(seed, format!("{} {} {h:016x}", all.len(), all.iter().map(|x| x.1.len()).sum::<usize>()));
         }
         crate::slice::pins::verify("enemy_randomizer_same_ground", &got);
+    }
+
+    #[test]
+    fn all_kinds_lifts_the_two_stalfos_rows_and_nothing_else_of_the_keep_list() {
+        for m in ["ForestTemple", "ShadowTemple_Level_Room_B3FB4F_J"] {
+            assert!(kept_in(m, "Enemy_Stalfos", false) && kept(m, "Enemy_Stalfos"));
+            assert!(!kept_in(m, "Enemy_Stalfos", true));
+        }
+        assert!(kept_in("ShadowTemple", "Enemy_Gibdo", false) && kept_in("ShadowTemple", "Enemy_Gibdo", true));
+        for (m, k) in KEEP.iter().filter(|r| !ALL_LIFTED.contains(r)) {
+            assert!(kept_in(m, k, true) && kept_in(m, k, false), "{m} {k}");
+        }
+        assert_eq!(KEEP.iter().filter(|r| ALL_LIFTED.contains(r)).count(), 2);
+        assert_eq!(kept_in("FireTemple", "Enemy_Stalfos", true), kept("FireTemple", "Enemy_Stalfos"));
     }
 }

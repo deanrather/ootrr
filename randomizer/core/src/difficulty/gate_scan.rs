@@ -130,7 +130,7 @@ impl Place<'_> {
             && !(g.timed(a) && !gate_kills::blade(to.gyaml))
             && !(all && self.measured(a).is_some_and(|(t, s)| t.why(tektites::plain(to.gyaml), s).is_err()))
             && !swap::NO_TARGET.contains(&to.gyaml)
-            && !swap::kept(self.map, to.gyaml)
+            && !swap::kept_in(self.map, to.gyaml, all)
             && self.allowed(to)
             && swap::fits(self.map, &walk, g)
             && (!horde::percher(to.gyaml) || horde::percher(from.gyaml))
@@ -646,7 +646,7 @@ mod tests {
                 _ => "05h fit table: other",
             });
         }
-        if swap::NO_TARGET.contains(&to.gyaml) || swap::kept(p.map, to.gyaml) || !p.allowed(to) {
+        if swap::NO_TARGET.contains(&to.gyaml) || swap::kept_in(p.map, to.gyaml, true) || !p.allowed(to) {
             return Some("06 no-target, kept or knight rule");
         }
         if !swap::fits(p.map, &walk, gd) {

@@ -109,7 +109,7 @@ pub fn foe_why_in(g: &Gate, f: &Foe, all: bool) -> Option<W> {
         Some(W::NotWaited)
     } else if !fit_in(g, f, all) {
         Some(W::GateNode)
-    } else if swap::kept(&g.map, &f.kind) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
+    } else if swap::kept_in(&g.map, &f.kind, all) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
     } else {
         swap_refs::name_why(&f.name)
@@ -714,5 +714,24 @@ mod tests {
         println!("open rooms: reviewed counter {}, unmapped counter {}, unmapped simple {}; {} with an enemy that has an option, {} changed at least once: {seen:?}; 200 seeds: {total} enemies changed, by room group {rooms:?}, kinds {kinds:?}", groups(true, COUNTER), groups(false, COUNTER), groups(false, SIMPLE), can.len(), seen.len());
         assert!(total > 200);
         assert!(seen.iter().any(|g| g.ends_with("InsideGanonCastle_Level_Room_22_Prefab_f5f8")), "room 22 changes through its rewire row");
+    }
+
+    #[test]
+    fn the_old_modes_plans_for_the_forest_and_shadow_temples_never_touch_a_stalfos() {
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_data::rules().unwrap();
+        let mut n: usize = 0;
+        for i in 0..200 {
+            for c in plan_in(&gates, &rules, &format!("stal{i}"), 100, false).iter().filter(|c| c.map.starts_with("ForestTemple") || c.map.starts_with("ShadowTemple")) {
+                assert!(!c.from.starts_with("Enemy_Stalfos") && !c.to.starts_with("Enemy_Stalfos"), "{c:?}");
+                n += 1;
+            }
+        }
+        assert!(n > 0);
+        for g in gates.iter().filter(|g| g.map.starts_with("ForestTemple") || g.map.starts_with("ShadowTemple")) {
+            for f in g.foes.iter().filter(|f| f.kind.starts_with("Enemy_Stalfos")) {
+                assert!(foe_why_in(g, f, false).is_some(), "{} {:x}", g.id, f.hash);
+            }
+        }
     }
 }
