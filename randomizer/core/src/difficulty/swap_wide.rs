@@ -114,6 +114,7 @@ impl Wide {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::swap as sw;
     use crate::difficulty::swap_mix::{Deal, Mix, MIXES};
     use crate::rng::Rng;
 
@@ -151,6 +152,43 @@ mod tests {
             return None;
         };
         Some(Romfs::open(std::path::Path::new(&root)).unwrap())
+    }
+
+    #[test]
+    fn every_mix_in_the_every_enemy_scope_builds_and_keeps_wide_kinds_off_watched_and_linked_placements() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let d: &Data = ed::data().unwrap();
+        let w: Wide = Wide::plan().unwrap();
+        let scoped: usize = d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy).count();
+        let base: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, false).unwrap();
+        let old: BS<&str> = base.iter().flat_map(|x| x.1.iter().map(|s| s.to.as_str())).collect();
+        println!("WIDE all kinds (Random, no wide bag): {} changed, {} kinds drawn", base.iter().map(|x| x.1.len()).sum::<usize>(), old.len());
+        let mut total_wide: usize = 0;
+        for (name, mix) in MIXES {
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, *mix, true).unwrap();
+            let swaps: Vec<&sw::Swap> = out.iter().flat_map(|x| x.1.iter()).collect();
+            let mut kinds: BS<&str> = BS::new();
+            let (mut wide, mut rank): (usize, u64) = (0, 0);
+            let deal: Deal = Deal::new(Mix::Random).unwrap();
+            for s in &swaps {
+                kinds.insert(s.to.as_str());
+                rank += deal.rank(&s.to) as u64;
+                assert!(!s.to.contains("Moblin") && !s.to.contains("IronKnuckle"), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+                if !generic(&s.to) {
+                    continue;
+                }
+                wide += 1;
+                let at: &[&Placement] = w.open(&s.map, s.hash).unwrap_or_else(|| panic!("{name}: {} {:016x} took {} but is watched, linked or unknown", s.map, s.hash, s.to));
+                assert!(at.iter().all(|p| d.fits(&s.to, &p.id)), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+            }
+            total_wide += wide;
+            let n: usize = swaps.len();
+            println!("WIDE {name}: {n} changed of {scoped} enemy placements ({:.1}%), {wide} to a wide kind, {} kinds drawn ({} of them wide), mean rank {:.2}", 100.0 * n as f64 / scoped as f64, kinds.len(), kinds.iter().filter(|g| generic(g)).count(), rank as f64 / n.max(1) as f64);
+        }
+        assert!(total_wide > 0);
     }
 
     fn held_back(g: &str) -> bool {

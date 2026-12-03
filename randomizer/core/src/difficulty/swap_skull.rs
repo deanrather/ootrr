@@ -142,7 +142,7 @@ mod tests {
         let mut any: Vec<N> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = sp::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let b: Vec<(u64, String, String)> = sa::swap_list(map, &mut any, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut crate::difficulty::swap_mix::Deal::plain());
+        let b: Vec<(u64, String, String)> = sa::swap_list(map, &mut any, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut crate::difficulty::swap_mix::Deal::plain(), None);
         [(same, a), (any, b)]
     }
 

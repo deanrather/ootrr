@@ -8,10 +8,12 @@ use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
 use crate::difficulty::swap::{self, Guard, Pool};
 use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_mix::{Deal, Mix};
+use crate::difficulty::swap_plando_stage as ps;
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_rules;
 use crate::difficulty::swap_skull as sk;
 use crate::difficulty::swap_why::Why as W;
+use crate::difficulty::swap_wide::Wide;
 use crate::placement::hash_of;
 use crate::rng::Rng;
 
@@ -404,8 +406,15 @@ pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
     Rng::from_text(&format!("{seed}|{SALT}|{map}|{h:x}"))
 }
 
+pub fn wide_of(map: &str, a: &Node, h: u64, g: &Guard, bag: Option<&Wide>) -> Vec<(&'static Kind, Fit)> {
+    match bag {
+        Some(w) if !g.blade(a) => w.cands(map, h).into_iter().map(|k| (k, Fit { y: None, big: false })).collect(),
+        _ => Vec::new(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool, deal: &mut Deal) -> Vec<(u64, String, String)> {
+pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, g: &Guard, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, mixed: &mut Map<i64, Map<String, u32>>, placed: &mut Vec<[f32; 3]>, share: u64, seed: &str, wide: bool, deal: &mut Deal, bag: Option<&Wide>) -> Vec<(u64, String, String)> {
     let mut out: Vec<(u64, String, String)> = Vec::new();
     for a in list.iter_mut() {
         let Some(h) = hash_of(a) else {
@@ -425,6 +434,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let on_wall: bool = n == sk::WALL;
         let key: i64 = swap::spot(a, g.dungeon);
         let mut opts: Vec<(&'static Kind, Fit)> = choices(map, a, k, pool, g, s, placed, wide);
+        opts.extend(wide_of(map, a, h, g, bag));
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }
@@ -439,7 +449,8 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let Some(fit) = opts.iter().find(|o| o.0.gyaml == to.gyaml).map(|o| o.1) else {
             continue;
         };
-        let Some(sh) = pool.shape(to.gyaml) else {
+        let far: Option<&Vec<(String, Node)>> = bag.and_then(|w| w.shape(to.gyaml));
+        let Some(sh) = pool.shape(to.gyaml).or(far) else {
             continue;
         };
         let here: &mut Map<String, u32> = mixed.entry(key).or_default();
@@ -447,7 +458,13 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
             *c = c.saturating_sub(1);
         }
         *here.entry(to.gyaml.to_string()).or_insert(0) += 1;
-        let mut new: Node = if on_wall && horde::percher(to.gyaml) { sk::onto_wall(a, k, to, sh, g.dungeon) } else { swap::swapped(a, k, to, sh, g.dungeon) };
+        let mut new: Node = if far.is_some() && pool.shape(to.gyaml).is_none() {
+            ps::generic(a, to.gyaml, sh, g.dungeon)
+        } else if on_wall && horde::percher(to.gyaml) {
+            sk::onto_wall(a, k, to, sh, g.dungeon)
+        } else {
+            swap::swapped(a, k, to, sh, g.dungeon)
+        };
         swap::place(a, &mut new, fit.y, fit.y.is_some());
         if held.is_some() {
             sr::carry(a, &mut new);
@@ -513,7 +530,7 @@ mod tests {
         let mut out: Vec<Node> = list.to_vec();
         let mut mixed: Map<i64, Map<String, u32>> = swap::mix(list, g.dungeon);
         let mut placed: Vec<[f32; 3]> = Vec::new();
-        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut Deal::plain());
+        let sw: Vec<(u64, String, String)> = swap_list(map, &mut out, &vanilla, &pool, &g, &s, &seen, None, &mut mixed, &mut placed, 100, seed, false, &mut Deal::plain(), None);
         (out, sw)
     }
 

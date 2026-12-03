@@ -276,7 +276,8 @@ fn difficulty() -> Vec<Setting> {
             .opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
             .opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies. Experimental, untested in the game.")
             .opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too. The seed's logic then asks for what beats them. Experimental, not yet played in the game.")
-            .opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game."),
+            .opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game.")
+            .opt("every", "Every enemy", "As All kinds, and almost any enemy in the land may take a spot where it fits, not only the common ones. Rooms that open on beaten enemies keep the All kinds choices. Untested in game."),
         Setting::choice(crate::difficulty::swap_mix::NUM, crate::difficulty::swap_mix::SETTING, "difficulty", "Enemy mix", "random")
             .tip("Which new enemies you meet, and how often each kind turns up. Untested in game.")
             .opt("random", "Random", "Any kind that fits, with a mix of kinds in each room.")

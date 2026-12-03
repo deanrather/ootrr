@@ -15,6 +15,7 @@ use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
+use crate::difficulty::swap_wide::{self, Wide};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -102,7 +103,7 @@ impl Mode {
             "ground" => Mode::Ground,
             "any" => Mode::Any,
             "logic" => Mode::Logic,
-            "all" => Mode::All,
+            "all" | swap_wide::EVERY => Mode::All,
             _ => Mode::Off,
         }
     }
@@ -689,11 +690,11 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
-    made_mixed(rf, have, seed, share, mode, Mix::Random)
+    made_mixed(rf, have, seed, share, mode, Mix::Random, false)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, wide: bool, deal: &Deal) -> Option<(u64, String, Vec<&'static str>)> {
+pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>, wide: bool, deal: &Deal, bag: Option<&Wide>) -> Option<(u64, String, Vec<&'static str>)> {
     let h: u64 = hash_of(a)?;
     let n: String = gyaml(a).to_string();
     let cands: Vec<&'static str> = if any {
@@ -701,7 +702,9 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
         if swap_any::why_kept(map, a, &n, &l.vanilla, &l.guard, s, seen, held).is_some() {
             return None;
         }
-        swap_any::choices(map, a, k, &l.pool, &l.guard, s, &[], wide).into_iter().map(|o| o.0.gyaml).collect()
+        let mut c: Vec<&'static str> = swap_any::choices(map, a, k, &l.pool, &l.guard, s, &[], wide).into_iter().map(|o| o.0.gyaml).collect();
+        c.extend(swap_any::wide_of(map, a, h, &l.guard, bag).into_iter().map(|o| o.0.gyaml));
+        c
     } else {
         let k: &'static Kind = source(&n).ok()?;
         if why_kept(map, a, &n, &l.vanilla, &l.guard, seen, None).is_some() {
@@ -712,12 +715,19 @@ pub fn dealable(map: &str, a: &Node, any: bool, l: &Local, s: &Site, seen: &Map<
     Some((h, n, cands.into_iter().filter(|c| deal.bagged(c)).collect()))
 }
 
-pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode, draw: Mix) -> Res<Vec<(Out, Vec<Swap>)>> {
+#[allow(clippy::too_many_arguments)]
+pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode, draw: Mix, every: bool) -> Res<Vec<(Out, Vec<Swap>)>> {
     need_floor(rf, mode)?;
     let sc: Scan = scan(rf, have, mode)?;
     let (seen, wide): (&Map<u64, u32>, bool) = (&sc.seen, sc.wide);
     let mut out: Vec<(Out, Vec<Swap>)> = Vec::new();
     let mut deal: Deal = Deal::new(draw)?;
+    let bag: Option<Wide> = if every && mode == Mode::All {
+        let all: Vec<Node> = sc.vans.values().flatten().cloned().collect();
+        Some(Wide::built(rf, &all, &sc.seen)?)
+    } else {
+        None
+    };
     for (map, fs) in &sc.by {
         let van: &[Node] = sc.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
         let l: Local = sc.local(map);
@@ -729,7 +739,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
             let mut spots: Vec<(u64, String, Vec<&'static str>)> = Vec::new();
             for f in fs {
                 let y: Byml = Byml::parse(&raw(rf, have, f)?.0)?;
-                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, sc.held.as_ref(), wide, &deal)));
+                spots.extend(y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().filter_map(|a| dealable(map, a, mode.any_kind(), &l, &site, seen, sc.held.as_ref(), wide, &deal, bag.as_ref())));
             }
             let sp: Vec<mx::Spot> = spots.iter().map(|(h, f, c)| mx::Spot { hash: *h, from: f, cands: c.clone() }).collect();
             deal.shuffle(&sp, &mut Rng::from_text(&format!("{seed}|{SALT}|{map}|shuffle")));
@@ -743,7 +753,7 @@ pub fn made_mixed(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode
                 continue;
             };
             let sw: Vec<(u64, String, String)> = match mode {
-                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide, &mut deal),
+                Mode::Any | Mode::Logic | Mode::All => swap_any::swap_list(map, list, &vanilla, &pool, &g, &site, seen, sc.held.as_ref(), &mut mixed, &mut placed, share, seed, wide, &mut deal, bag.as_ref()),
                 _ => swap_list(map, list, &vanilla, &pool, &g, seen, &mut mixed, share, &mut rng, &mut deal),
             };
             if sw.is_empty() {
@@ -776,8 +786,9 @@ pub fn gates_placed(all: &[(Out, Vec<Swap>)]) -> bool {
     all.iter().flat_map(|x| x.1.iter()).any(|s| s.to == swap_rules::GATE.gyaml)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, draw: Mix, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    let all: Vec<(Out, Vec<Swap>)> = made_mixed(rf, have, seed, mode.share(), mode, draw)?;
+#[allow(clippy::too_many_arguments)]
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, draw: Mix, every: bool, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+    let all: Vec<(Out, Vec<Swap>)> = made_mixed(rf, have, seed, mode.share(), mode, draw, every)?;
     *gates |= gates_placed(&all);
     notes.push(summary(&all));
     swap_ceiling::fix(rf, have, all)
@@ -1680,7 +1691,7 @@ mod tests {
         for (name, m) in mx::MIXES {
             let (mut n, mut sum, mut off_by): (usize, f64, usize) = (0, 0.0, 0);
             for mode in [Mode::Ground, Mode::All] {
-                let all: Vec<(Out, Vec<Swap>)> = made_mixed(&mut rf, &none, "mix-0", mode.share(), mode, *m).unwrap();
+                let all: Vec<(Out, Vec<Swap>)> = made_mixed(&mut rf, &none, "mix-0", mode.share(), mode, *m, false).unwrap();
                 let plan: Vec<crate::difficulty::gate_plan::Change> = if mode.gated() { crate::difficulty::gate_plan::plan_with("mix-0", mode, *m).unwrap() } else { Vec::new() };
                 let mut per: BTreeMap<String, Map<String, i64>> = BTreeMap::new();
                 for (from, to, map) in all.iter().flat_map(|x| x.1.iter()).map(|s| (&s.from, &s.to, &s.map)).chain(plan.iter().map(|c| (&c.from, &c.to, &c.map))) {
