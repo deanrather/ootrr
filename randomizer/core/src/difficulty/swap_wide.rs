@@ -25,11 +25,12 @@ pub fn waited(p: &Placement) -> bool {
     p.attachments.iter().any(|a| a.reads.iter().any(|r| DEATH_READS.contains(&r.as_str())))
 }
 
+pub const PARTNER: &str = "Enemy_";
 pub const HELD_LINKERS: &[&str] = &["Event", "Scrub", "Manager", "Npc_", "Obj_EnemyCounter", "System", "Enemy_DeadHand"];
 
 pub fn lifts(w: W, linkers: &[String]) -> bool {
     match w {
-        W::RefLink => !linkers.is_empty() && linkers.iter().all(|l| !HELD_LINKERS.iter().any(|x| l.contains(x))),
+        W::RefLink => !linkers.is_empty() && linkers.iter().all(|l| !l.starts_with(PARTNER) && !HELD_LINKERS.iter().any(|x| l.contains(x))),
         _ => false,
     }
 }
@@ -292,6 +293,12 @@ mod tests {
         assert!(ed::stands_in_with(keese, &flag, &|f: &str| f == "Presence_Flag").is_ok());
         assert!(ed::stands_in(keese, &with(att(Link::ActorLink, "0123", &[]))).is_ok());
         assert!(ed::stands_in(keese, &with(att(Link::Gate, "Map/Map_Prefab_1", &["IsWaitState"]))).is_ok());
+        let l = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert!(lifts(W::RefLink, &l(&["Obj_Switch_A"])));
+        for held in ["Enemy_Lizalfos", "Enemy_CrazyFloorTile", "Enemy_DeadHand", "FieldAndDungeonEntranceEventRequestActor", "EventProxyRequestActor", "SupplyItemResetSystemActor", "Enemy_Scrub_Mad_Leaf", "Npc_Hylia", "Obj_EnemyCounter"] {
+            assert!(!lifts(W::RefLink, &l(&["Obj_Switch_A", held])), "{held}");
+        }
+        assert!(!lifts(W::RefLink, &[]) && !lifts(W::LinkEnemy, &[]) && !lifts(W::LinkObject, &[]) && !lifts(W::Rails, &[]) && !lifts(W::RefEvent, &[]) && !lifts(W::TiedGameData, &[]));
     }
 
     #[test]
@@ -484,6 +491,11 @@ mod tests {
                         continue;
                     };
                     for p in at {
+                        let read: bool = p.attachments.iter().any(|a| matches!(a.link, Link::Event | Link::SaveFlag) && !a.reads.is_empty());
+                        if (read || w.lifted.contains(&s.hash)) && p.scope == ed::Scope::Enemy {
+                            let what: Vec<String> = p.attachments.iter().map(|a| format!("{} {} {:?}", link_key(a.link), a.target, a.reads)).collect();
+                            println!("EVERY LOOK {seed} {name} | {} | room {:?} | {:016x} | {} -> {} | lifted {} | {}", p.map, p.room, s.hash, p.kind, s.to, w.lifted.contains(&s.hash), what.join("; "));
+                        }
                         checked += 1;
                         attached += usize::from(!p.attachments.is_empty());
                         assert!(ed::reads_met(k, p).is_ok(), "{seed} {name}: {} {:016x} became {}: {:?}", s.map, s.hash, s.to, ed::reads_met(k, p));
