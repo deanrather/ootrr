@@ -7,7 +7,7 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 ## How it works
 
 - `map/` is its own workspace member with its own program. The packages copy only `ootrr`.
-- `ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live]` serves 127.0.0.1 only. `--no-live` never looks for a running game.
+- `ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live] [--playtest <folder>]` serves 127.0.0.1 only. `--no-live` never looks for a running game. `--playtest` names the playtest tools for "Warp here" (below).
 - `/api/info` says in `live` whether the program looks for a running game. The page of a program started with `--no-live` doesn't ask `/api/live`, and says so. The hosted page doesn't use that field: it asks after Connect.
 - The page asks `/api/live` once a second and redraws only what an answer changes. The same answer twice rebuilds nothing.
 - Collision is read from the game's body files: `bin`, `tag`, `shape`, `body`, `tile`. Placements: `maps`, `actors`. Names, logic text and mod comparison: `names`, `need`, `words`, `diff`, `mods`. Search and the mismatch page: `search`. Settings, seeds and reach: `seeds`. Running game: `live`, on `randomizer/mem`.
@@ -42,6 +42,17 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - A climbing surface is a shape whose filter holds the climb bit and nothing else but the body bit. Whether Link's body stops at it is not known. An invisible wall is an actor all of whose bodies that stop Link are air walls by the game's data. The Python viewer takes an actor with any such body, so the two differ, and the mark has not been compared with it. An actor that has no pack, or whose pack can't be understood, is judged by its name alone. A pack that can't be read, its own or the shared one, refuses the tile. A wall the collision files lack is boxed from its pack by the commands that read a map's collision (next section). `show` and `cut` draw such a box dash-dotted, as hidden and moving collision, and carry the `air walls:` lines in their notes.
 - The list "Named by the data, not placed on this map" is a numbered list, one row for each data row of the open map that has no actor on it. Under it a closed "Not on any map (N)" holds the rows no map has, which are the same on every map, in a numbered list of their own, split by kind when there is more than one kind.
 - The web build: `site/README.md`.
+
+### Warp here
+
+With the viewer connected to a running game, a click on the ground gives the Ground card a "Warp here" button. It asks "Warp to <map> x y z?" and, on yes, sends the game there. It is sent only by that click, one warp at a time, never on page load, hover or retry, and never again by itself.
+
+- It needs the folder of the project's playtest tools (`panel/goto.py` and `tools/attach.py` in it): the environment variable `OOTRR_PLAYTEST_DIR`, or `--playtest <folder>`, which wins. With neither the button is greyed with "warp needs the playtest tools folder". The program asks `attach.py list --json` for the games that answer the bridge at most every 15 seconds while a game is connected, and runs `python -I panel/goto.py RUN MAP X Y Z` for a warp, in the background, with a limit of 4 minutes. `python` must be on the path.
+- The game is found by its process id (the one the Running game section shows), never as "the only pipe". Its run folder's `manifest.json` must name that pid and pipe.
+- The button is greyed, with the reason as its title and as text under it, when: no game is connected, no control pipe is found for it (the game was started without `HOS_CONTROL`), the playtest tools hold no run folder for it, the game is a test game or its owner can't be told (only a game that is the user's is warped from here), a warp is running (also one started from another page), the open map isn't the game's own map (the child and adult versions of one map count as the same, and an age switch is asked of the tool for them), or the page is the hosted one.
+- The server refuses with its reason, and sends nothing, when the point has no floor under it within 3 units ("no floor under this point"), when Link can't stand there by the `spot` rules (walk mesh, head room, clearance, edge, void, other actors), or when the map isn't one of the open game. The height sent is the floor's, not the clicked point's: the standing place `spot` gives. The warp checks no ground itself.
+- `POST /api/warp` takes `map`, `x`, `y`, `z` and answers a job `id` and the place sent, or a 409 whose `error` is the reason. `GET /api/warp?id=` answers `running`, or `done` with the exit code, its meaning in words and the tool's last line. Only the last 8 jobs are kept. The exit codes: 0 Link was seen at the spot, 1 never reached the map, 2 in the map but not at the spot, 3 the game isn't answering, 4 the load hung, 5 the game never became ready, 6 the game logic stalled. Only 0 is "arrived". The two endpoints are closed to other sites, unlike `/api/live`.
+- `/api/live` carries `warp: {ok, why}` while a game is read.
 
 ## Command line
 

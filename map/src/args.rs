@@ -4,7 +4,7 @@ use ootrr_core::error::{Error, Res};
 
 use crate::serve::PORT;
 
-pub const USAGE: &str = "usage: ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live]";
+pub const USAGE: &str = "usage: ootrr-map [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--port <number>] [--no-browser] [--no-live] [--playtest <folder>]";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -15,6 +15,7 @@ pub struct Args {
     pub quiet: bool,
     pub stdio: bool,
     pub no_live: bool,
+    pub playtest: Option<PB>,
 }
 
 impl Args {
@@ -30,6 +31,7 @@ impl Args {
                 "--no-browser" => a.quiet = true,
                 "--stdio" => a.stdio = true,
                 "--no-live" => a.no_live = true,
+                "--playtest" => a.playtest = Some(PB::from(value()?)),
                 g if !g.starts_with("--") && a.game.is_none() => a.game = Some(PB::from(g)),
                 _ => return Err(Error::Format(USAGE)),
             }
@@ -49,7 +51,9 @@ mod tests {
     #[test]
     fn the_game_the_update_and_the_mods_are_told_apart() {
         let a: Args = parse("g --mod a --mod b --update u --port 5 --no-browser").unwrap();
-        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], port: 5, quiet: true, stdio: false, no_live: false });
+        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], port: 5, quiet: true, stdio: false, no_live: false, playtest: None });
+        assert_eq!(parse("--playtest t").unwrap().playtest, Some("t".into()));
+        assert!(parse("--playtest").is_err());
         assert_eq!(parse("").unwrap(), Args { port: PORT, ..Args::default() });
     }
 

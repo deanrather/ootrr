@@ -627,12 +627,12 @@ function needsOf(r) {
   else out.push(el("div", { className: "soft", textContent: "How to get to the area has rules of its own, not shown here." }));
   return el("div", { id: "needs" }, ...out);
 }
-function card(title, rows, pos, needs) {
+function card(title, rows, pos, needs, warp) {
   const dl = el("dl"); for (const [k, v] of rows) if (v !== "" && v !== undefined) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   const b = el("button", { textContent: "Copy position", id: "copypos" }); b.addEventListener("click", () => copy(two(pos), b));
   const g = el("button", { textContent: "Go there" }); g.addEventListener("click", () => { if (S.mode === "fly") { S.t = add(pos, fwd(), -8); } else { S.t = pos.slice(); S.d = Math.min(S.d, 20); } changed(); });
   const c = el("button", { textContent: "Close" }); c.addEventListener("click", () => { S.sel = -1; S.ground = null; S.check = ""; $("card").style.display = "none"; changed(); });
-  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
+  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED ? [warpBox(pos)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
 }
 function select(i) {
   S.sel = i; S.ground = null; const r = S.rows[i];
@@ -652,7 +652,7 @@ function click(x, y) {
   const i = pickActor(x, y);
   if (i >= 0) return select(i);
   const g = pickGround(x, y); S.sel = -1; S.ground = g;
-  if (g) card("Ground", [["position", two(g)]], g); else $("card").style.display = "none";
+  if (g) card("Ground", [["position", two(g)]], g, null, true); else $("card").style.display = "none";
   touch();
 }
 

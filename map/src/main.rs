@@ -48,6 +48,7 @@ mod told;
 mod tree;
 mod version_flag;
 mod versions;
+mod warp;
 mod words;
 
 use std::net::TcpListener;
@@ -60,7 +61,8 @@ use crate::api::Api;
 use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live);
+    let tools: Option<std::path::PathBuf> = a.playtest.clone().or_else(|| std::env::var_os(warp::ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from));
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_tools(tools);
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {

@@ -491,8 +491,8 @@ fn spot_passed(o: &Opts) -> Vec<&'static str> {
     passed
 }
 
-fn spot_one(s: &mut Shelf, o: &Opts, land: &mut Land, all: &[Target], b: &Body, p: V3) -> Result<Json, Json> {
-    land.near(&mut s.lib, p[0], p[2]);
+fn spot_one(lib: &mut Library, o: &Opts, land: &mut Land, all: &[Target], b: &Body, p: V3) -> Result<Json, Json> {
+    land.near(lib, p[0], p[2]);
     let play: Play = Play::of(land.nav.as_ref(), all);
     let got: Result<Landing, (&'static str, V3)> = seek::lands(&within(land, all, &play), b, p, !o.any_floor, o.drop.unwrap_or(0.0));
     match got {
@@ -520,6 +520,25 @@ fn split(got: Result<Json, Json>) -> (bool, Vec<Json>, Vec<Json>) {
     }
 }
 
+pub const NO_FLOOR: &str = "no floor under this point";
+const NO_GROUND: &str = "no ground there";
+const FLOOR_DROP: f64 = 3.0;
+
+pub fn floor_under(lib: &mut Library, names: &crate::names::Names, map: &str, p: V3) -> Result<V3, String> {
+    let said = |e: ootrr_core::error::Error| e.to_string();
+    let mut all: Vec<Target> = target::targets(lib, names, map).map_err(said)?;
+    let boxes: Json = lib.boxes().map_err(said)?;
+    reach(&boxes, &mut all);
+    let mut land: Land = crate::audit::land_for(lib, names, map).map_err(said)?;
+    land.near(lib, p[0], p[2]);
+    let play: Play = Play::of(land.nav.as_ref(), &all);
+    match seek::lands(&within(&land, &all, &play), &Opts::default().link(), p, true, FLOOR_DROP) {
+        Ok(g) => Ok(g.place.at),
+        Err((e, _)) if e == NO_GROUND || e.contains("collision") => Err(NO_FLOOR.to_string()),
+        Err((e, _)) => Err(format!("Link can't stand there: {e}")),
+    }
+}
+
 pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     if o.file.is_some() {
         return spots(s, o);
@@ -529,7 +548,7 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let (b, who): (Body, String) = body(s, o)?;
     let all: Vec<Target> = s.sized(&map)?;
     let mut land: Land = land(s, o, &map)?;
-    let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
+    let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(&mut s.lib, o, &mut land, &all, &b, p));
     let mut j: Json = head(&map, &spot_passed(o), not_checked(true, b.radius, &land.wall_lines()));
     if let Some(d) = o.drop {
         j.put("drop", Json::Num(d));
@@ -578,7 +597,7 @@ fn spots(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         let mut land: Land = land(s, o, map)?;
         for i in rows {
             let p: V3 = list[*i].1;
-            let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(s, o, &mut land, &all, &b, p));
+            let (found, yes, no): (bool, Vec<Json>, Vec<Json>) = split(spot_one(&mut s.lib, o, &mut land, &all, &b, p));
             answers[*i] = Some(Json::obj().with("map", map.as_str().into()).with("at", vec(p)).with("fits", found.into()).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)));
         }
         for n in land.wall_lines().into_iter().map(|n| format!("{map}: {n}")) {
@@ -646,6 +665,35 @@ mod tests {
         let got: Vec<String> = n.choices.iter().map(|c| c.get("map").and_then(Json::as_str).unwrap_or("").to_string()).collect();
         println!("{got:?}");
         assert!(got.iter().any(|m| m == "KakarikoVillage_Child") && got.iter().any(|m| m.ends_with("Adult")) && got.iter().any(|m| m.ends_with("Adult_Alternative")), "{got:?}");
+    }
+
+    #[test]
+    fn the_floor_under_a_point_is_the_collision_floor_and_the_sky_has_none() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: crate::opts::Opts = crate::opts::Opts::parse(&["find".to_string(), "x".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        let map: &str = "KokiriForest_Child";
+        let all: Vec<Target> = target::targets(&mut s.lib, &s.names, map).ok().unwrap();
+        let mut found: usize = 0;
+        let from: V3 = all[0].at;
+        for k in 0..16 {
+            let p: V3 = [from[0] + 3.0 * (k % 4) as f64, from[1] + 1.0, from[2] + 3.0 * (k / 4) as f64];
+            match floor_under(&mut s.lib, &s.names, map, p) {
+                Ok(f) => {
+                    assert_eq!((f[0], f[2]), (p[0], p[2]));
+                    assert!(f[1] <= p[1] + 0.5 && f[1] >= p[1] - FLOOR_DROP - 1e-6, "{p:?} {f:?}");
+                    found += 1;
+                }
+                Err(e) => println!("{p:?}: {e}"),
+            }
+        }
+        println!("{found} of 16 points have a floor under them");
+        assert!(found > 0);
+        let up: V3 = [all[0].at[0], 5000.0, all[0].at[2]];
+        assert_eq!(floor_under(&mut s.lib, &s.names, map, up), Err(NO_FLOOR.to_string()));
+        assert!(floor_under(&mut s.lib, &s.names, map, [1e7, 0.0, 1e7]).is_err());
     }
 
     #[test]

@@ -14,7 +14,10 @@ use crate::live::Live;
 use crate::mods;
 use crate::names::Names;
 use crate::page;
+use crate::mat::V3;
 use crate::seeds;
+use crate::spots;
+use crate::warp::{self, Finder, Row, Warps};
 use crate::words::Words;
 
 pub const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
@@ -41,6 +44,9 @@ pub struct Api {
     why: Mutex<String>,
     desktop: bool,
     look: bool,
+    tools: Option<PB>,
+    warps: Warps,
+    finder: Finder,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -79,7 +85,68 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, warps: Warps::default(), finder: Finder::default() }
+    }
+
+    pub fn with_tools(mut self, tools: Option<PB>) -> Api {
+        self.tools = tools.filter(|t| warp::tools_ok(t));
+        self
+    }
+
+    fn found(&self, pid: Option<u32>) -> Option<Result<Row, String>> {
+        let (tools, pid): (&P, u32) = (self.tools.as_deref()?, pid?);
+        let rows: Result<Vec<Row>, String> = self.finder.rows_for(tools, pid)?;
+        Some(rows.and_then(|r| warp::pick(&r, pid, &warp::manifest_of)))
+    }
+
+    fn live_state(&self) -> Res<Json> {
+        let mut j: Json = self.live()?.state();
+        if j.get("live").and_then(Json::as_bool) == Some(true) {
+            let pid: Option<u32> = j.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
+            let why: Option<String> = warp::why_not(self.tools.is_some(), pid, self.warps.busy(), self.found(pid).as_ref());
+            j.put("warp", Json::obj().with("ok", why.is_none().into()).with("why", why.unwrap_or_default().into()));
+        }
+        Ok(j)
+    }
+
+    fn warp(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        let map: &str = body::text(j, "map")?;
+        let num = |k: &str| j.get(k).and_then(Json::as_f64).filter(|v| v.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be a number")));
+        let at: V3 = [num("x")?, num("y")?, num("z")?];
+        if !warp::plain_name(map) {
+            return Err(Fail::bad("that is not a map name"));
+        }
+        let state: Json = self.live()?.state();
+        if state.get("live").and_then(Json::as_bool) != Some(true) {
+            return Err(no("no running game is connected"));
+        }
+        let pid: Option<u32> = state.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
+        let here: &str = state.get("map").and_then(Json::as_str).unwrap_or("");
+        let found: Option<Result<Row, String>> = self.found(pid);
+        if let Some(why) = warp::why_not(true, pid, self.warps.busy(), found.as_ref()) {
+            return Err(no(&why));
+        }
+        if warp::family(here) != warp::family(map) {
+            return Err(no(&format!("the game is in {here}; a warp works inside the game's own map, and this is {map}")));
+        }
+        let floor: Result<V3, String> = self.with(|s| {
+            if !s.lib.defs.iter().any(|d| d.base == map) {
+                return Ok(Err(format!("{map} is no map of the open game")));
+            }
+            Ok(spots::floor_under(&mut s.lib, self.names()?, map, at))
+        })?;
+        let floor: V3 = floor.map_err(|m| no(&m))?;
+        let Some(Ok(row)) = found else {
+            return Err(no("no control pipe was found for this game"));
+        };
+        let id: u64 = self.warps.begin(map, floor).map_err(|m| no(&m))?;
+        self.warps.start(id, warp::warp_command("python", tools, &row.run, map, floor));
+        Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
     }
 
     fn names(&self) -> Res<&Names> {
@@ -175,7 +242,11 @@ impl Api {
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
             p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
-            "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live()?.state()) },
+            "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state()?) },
+            "/api/warp" => {
+                let id: u64 = p("id")?.parse().map_err(|_| Fail::bad("id is not a number"))?;
+                Answer::json(&self.warps.json(id).ok_or_else(|| Fail::new(404, "no warp has that id (only the last few are kept)"))?)
+            }
             "/api/live/seed" if self.desktop => Answer { open: true, ..Answer::json(&self.live()?.seed()) },
             "/api/live/save" if self.desktop => Answer { open: true, ..Answer::json(&self.live()?.save()) },
             "/api/mod-seed" => {
@@ -206,6 +277,7 @@ impl Api {
                 let n: usize = self.open(&game, update.as_deref(), &folders)?;
                 Answer::json(&Json::obj().with("maps", Json::Int(n as i64)))
             }
+            "/api/warp" => Answer::json(&self.warp(&j)?),
             "/api/pick" if self.desktop => Answer::json(&ootrr_web::native_pick::api(false, &j)?),
             "/api/settings" => Answer::json(&seeds::chosen(&j)?.json(self.data()?)?),
             "/api/reach" => {
@@ -325,6 +397,62 @@ mod tests {
         assert_eq!(l, ["Graveyard Dampe Race Hookshot Chest", "Water Temple Longshot Chest"]);
         let none: Answer = a.answer(&rq("POST", "/api/deps", &[("content-type", "application/json")], "{}"));
         assert_eq!(none.status, 400);
+    }
+
+    fn warp_post(a: &Api, body: &str) -> (u16, String) {
+        let r: Answer = a.answer(&rq("POST", "/api/warp", &[("content-type", "application/json")], body));
+        (r.status, String::from_utf8(r.body).unwrap())
+    }
+
+    fn tools_dir(n: &str) -> PB {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in [crate::warp::goto_of(&d), crate::warp::attach_of(&d)] {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "x").unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn a_warp_is_refused_with_its_reason_before_anything_is_read_or_run() {
+        let (st, t): (u16, String) = warp_post(&Api::new(false, false), "{}");
+        assert!(st == 409 && t.contains("isn't looking for a running game"), "{st} {t}");
+        let (st, t): (u16, String) = warp_post(&Api::new(true, true), "{\"map\":\"A\",\"x\":1,\"y\":2,\"z\":3}");
+        assert!(st == 409 && t.contains("warp needs the playtest tools folder"), "{st} {t}");
+        let d: PB = tools_dir("refuse");
+        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        for (b, why) in [("{\"x\":1,\"y\":2,\"z\":3}", "map"), ("{\"map\":\"A\",\"x\":\"1\",\"y\":2,\"z\":3}", "x must be a number"), ("{\"map\":\"A\",\"x\":1,\"y\":2}", "z must be a number"), ("{\"map\":\"--age\",\"x\":1,\"y\":2,\"z\":3}", "not a map name")] {
+            let (st, t): (u16, String) = warp_post(&a, b);
+            assert!(st == 400 && t.contains(why), "{b}: {st} {t}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_folder_without_the_tools_leaves_warping_off() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-none-{}", std::process::id()));
+        assert!(Api::new(true, true).with_tools(Some(d)).tools.is_none());
+        let e: PB = tools_dir("some");
+        assert!(Api::new(true, true).with_tools(Some(e.clone())).tools.is_some());
+        std::fs::remove_dir_all(&e).unwrap();
+    }
+
+    #[test]
+    fn a_warp_nobody_started_is_told_unknown_and_a_bad_id_is_refused() {
+        let a: Api = Api::new(false, false);
+        let get = |id: &str| {
+            let mut r: Req = rq("GET", "/api/warp", &[], "");
+            r.query = vec![("id".to_string(), id.to_string())];
+            let o: Answer = a.answer(&r);
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let (st, t): (u16, String) = get("41");
+        assert!(st == 404 && t.contains("no warp has that id"), "{st} {t}");
+        assert_eq!(get("x").0, 400);
+        let id: u64 = a.warps.begin("A", [1.0, 2.0, 3.0]).unwrap();
+        let (st, t): (u16, String) = get(&id.to_string());
+        assert!(st == 200 && t.contains("\"state\":\"running\""), "{st} {t}");
     }
 
     #[test]

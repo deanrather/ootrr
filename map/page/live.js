@@ -77,6 +77,7 @@ async function poll(first = false) {
     if (HOSTED && (first || e instanceof TypeError)) { L.on = false; L.refused = true; }
   } finally { L.busy = false; }
   if (liveKey() !== L.drawn) { showLive(); touch(); }
+  warpShow();
 }
 function drawLink(F) {
   const n = L.now;
@@ -91,5 +92,57 @@ function drawLink(F) {
     if (d > 1) { l2.beginPath(); l2.moveTo(p[0], p[1]); l2.lineTo(p[0] + (q[0] - p[0]) / d * 22 * k, p[1] + (q[1] - p[1]) / d * 22 * k); l2.stroke(); }
   }
   l2.font = `${13 * k}px system-ui, sans-serif`; l2.fillText("Link", p[0] + 10 * k, p[1] - 8 * k);
+}
+const W = { running: false, text: "", drawn: "" };
+const family = n => (n || "").replace(/_(Child|Adult)$/, "");
+function warpWhy() {
+  const n = L.now;
+  if (HOSTED) return "warping works from the program's own page, not the hosted one";
+  if (L.off) return "this program was started with --no-live, so it doesn't look for a running game";
+  if (!n) return "no running game is connected";
+  if (!n.warp) return "this program can't warp";
+  if (W.running) return "a warp is running";
+  if (!n.warp.ok) return n.warp.why;
+  if (!S.map || family(S.map.name) !== family(n.map)) return `the game is in ${n.map}, and this is ${S.map ? S.map.name : "no map"}: a warp works only inside the game's own map`;
+  return "";
+}
+function warpShow() {
+  const box = $("warpbox");
+  if (!box) return;
+  const why = warpWhy(), key = why + "|" + W.text;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const [b, reason, result] = box.children;
+  b.disabled = !!why; b.title = why;
+  reason.textContent = why; result.textContent = W.text;
+}
+function warpBox(pos) {
+  const b = el("button", { textContent: "Warp here" });
+  b.addEventListener("click", () => warpAsk(pos));
+  const box = el("div", { id: "warpbox" }, b, el("div", { className: "soft" }), el("div", { className: "soft" }));
+  queueMicrotask(warpShow);
+  return box;
+}
+async function warpAsk(pos) {
+  if (warpWhy()) return;
+  const map = S.map.name;
+  if (!confirm(`Warp to ${map} ${two(pos)}? The height is taken from the floor under the point.`)) return;
+  W.running = true; W.text = "Asking the program..."; warpShow();
+  try {
+    const j = await post("/api/warp", { map, x: pos[0], y: pos[1], z: pos[2] });
+    W.text = `Warp started to ${two(j.at)}. Waiting for the game...`; warpShow();
+    await warpWatch(j.id);
+  } catch (e) { W.text = "Not warped: " + e.message; }
+  W.running = false; warpShow();
+}
+async function warpWatch(id) {
+  for (let i = 0; i < 200; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const j = await get("/api/warp?id=" + id);
+    if (j.state === "running") { W.text = j.line ? `Warping: ${j.line}` : "Warping..."; warpShow(); continue; }
+    W.text = `${j.ok ? "Arrived" : "Not arrived"}: ${j.meaning}${j.line ? ` (${j.line})` : ""}`;
+    return;
+  }
+  W.text = "The warp is still running after 5 minutes; the program stopped waiting for it.";
 }
 setInterval(poll, 1000);
