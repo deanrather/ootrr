@@ -190,25 +190,86 @@ pub fn covers(old: &Kill, new: &Kill) -> bool {
     adult && old.child.iter().all(|a| has(new.child, a))
 }
 
-pub fn top_terms(rule: &str) -> Vec<String> {
-    let body: &str = rule.split_once(") and ").map(|x| x.1).unwrap_or(rule).trim();
-    let inner: &str = body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).unwrap_or(body);
+fn split_top(s: &str, sep: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut depth: i32 = 0;
-    let mut cur: String = String::new();
-    let words: Vec<&str> = inner.split(' ').collect();
-    for w in words {
-        if depth == 0 && w == "or" {
-            out.push(cur.trim().to_string());
-            cur.clear();
+    let mut start: usize = 0;
+    let mut i: usize = 0;
+    while i < s.len() {
+        match s.as_bytes()[i] {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && s.is_char_boundary(i) && s[i..].starts_with(sep) {
+            out.push(s[start..i].trim().to_string());
+            i += sep.len();
+            start = i;
             continue;
         }
-        depth += w.matches('(').count() as i32 - w.matches(')').count() as i32;
-        cur.push_str(w);
-        cur.push(' ');
+        i += 1;
     }
-    out.push(cur.trim().to_string());
+    out.push(s[start..].trim().to_string());
     out
+}
+
+fn unwrap_outer(s: &str) -> &str {
+    if !s.starts_with('(') || !s.ends_with(')') {
+        return s;
+    }
+    let mut depth: i32 = 0;
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return if i == s.len() - 1 { s[1..i].trim() } else { s };
+        }
+    }
+    s
+}
+
+pub fn top_terms(rule: &str) -> Vec<String> {
+    let flat: String = rule.split_whitespace().collect::<Vec<&str>>().join(" ").replace("( ", "(").replace(" )", ")");
+    let parts: Vec<String> = split_top(&flat, " and ").into_iter().filter(|p| !p.starts_with("has_soul(")).collect();
+    match parts.as_slice() {
+        [] => Vec::new(),
+        [one] => split_top(unwrap_outer(one), " or "),
+        many => vec![many.join(" and ")],
+    }
+}
+
+fn child_ways(w: &str) -> Option<Vec<String>> {
+    let inner: Vec<String> = top_terms(logic_rule(w)?);
+    match inner.as_slice() {
+        [one] => one.strip_prefix("is_child and ").map(|b| split_top(unwrap_outer(b), " or ")),
+        _ => None,
+    }
+}
+
+pub fn helper_ways(helper: &str) -> Option<Vec<String>> {
+    let terms: Vec<String> = logic_rule(helper).map(top_terms).filter(|t| !t.is_empty())?;
+    if !terms.iter().any(|t| t == ADULT) {
+        return Some(terms);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for w in terms {
+        for x in child_ways(&w).unwrap_or_else(|| vec![w.clone()]) {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+    }
+    Some(out)
+}
+
+pub fn wider(old: &str, new: &str) -> bool {
+    match (helper_ways(old), helper_ways(new)) {
+        (Some(a), Some(b)) => a.iter().all(|w| b.contains(w)),
+        _ => false,
+    }
 }
 
 pub const WIDE_NEVER: &[(&str, &str)] = &[
@@ -454,5 +515,42 @@ mod tests {
         println!("{}", lines.join("
 "));
         assert_eq!(lines.len(), KILLS.len());
+    }
+
+    #[test]
+    fn every_can_kill_helper_splits_into_balanced_ways_that_rebuild_it_and_only_a_bare_is_adult_way_counts_as_adult() {
+        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let no_adult: &[&str] = &["can_kill_armos", "can_kill_octorok", "can_kill_octorok_with_bombs", "can_kill_octorok_with_bombs_or_magic", "can_kill_octorok_with_explosives_or_magic", "can_kill_beamos", "can_kill_beamos_with_bomb_flower", "can_kill_biri", "can_kill_bari", "can_kill_tailsparan", "can_kill_blue_bubble", "can_kill_deku_baba", "can_kill_peahat", "can_kill_flying_peahat", "can_kill_flare_dancer"];
+        let mut n: usize = 0;
+        for (h, v) in old.as_obj().unwrap().iter().filter(|x| x.0.starts_with("can_kill_")) {
+            let rule: &str = v.as_str().unwrap();
+            let terms: Vec<String> = top_terms(rule);
+            assert!(!terms.is_empty() && terms.iter().all(|t| !t.is_empty()), "{h}: {terms:?}");
+            for t in &terms {
+                let mut depth: i32 = 0;
+                for c in t.chars() {
+                    depth += i32::from(c == '(') - i32::from(c == ')');
+                    assert!(depth >= 0, "{h}: {t}");
+                }
+                assert_eq!(depth, 0, "{h}: {t}");
+            }
+            let flat: String = rule.split_whitespace().collect::<Vec<&str>>().join(" ").replace("( ", "(").replace(" )", ")");
+            let body: &str = flat.split_once(") and ").unwrap().1;
+            let joined: String = terms.join(" or ");
+            assert!(body == joined || body == format!("({joined})"), "{h}: {body} rebuilt as {joined}");
+            assert_eq!(adult_way(h), !no_adult.contains(&h.as_str()), "{h}: {terms:?}");
+            let w: Vec<String> = helper_ways(h).unwrap();
+            assert!(terms.iter().all(|t| w.contains(t) || (adult_way(h) && logic_rule(t).is_some())), "{h}: {w:?}");
+            n += 1;
+        }
+        assert_eq!(top_terms("has_soul(Flare_Dancer) and (Bombs or Hookshot) and (is_adult or Sticks)"), vec!["(Bombs or Hookshot) and (is_adult or Sticks)"]);
+        assert_eq!(top_terms("has_soul(Peahat) and is_child and (Sticks or Slingshot)"), vec!["is_child and (Sticks or Slingshot)"]);
+        assert_eq!(top_terms("has_soul(Beamos) and Bombs"), vec!["Bombs"]);
+        assert_eq!(helper_ways("can_kill_skulltula").unwrap(), ["is_adult", "Slingshot", "Boomerang", "Sticks", "Kokiri_Sword", "Bombs", "can_use(Dins_Fire)", "can_use(Megaton_Hammer)"]);
+        assert!(wider("can_kill_skulltula", "can_kill_gohma_larva") && wider("can_kill_gohma_larva", "can_kill_skulltula"));
+        assert!(wider("can_kill_skulltula", "can_kill_wallmaster") && !wider("can_kill_skulltula", "can_kill_stalfos") && wider("can_kill_stalfos", "can_kill_wolfos") && !wider("can_kill_wolfos", "can_kill_stalfos"));
+        assert!(!wider("can_kill_skulltula", "") && !wider("", "can_kill_wolfos"));
+        println!("{n} can_kill helpers parsed");
+        assert!(n >= 40, "{n}");
     }
 }

@@ -189,4 +189,27 @@ mod tests {
             assert!(!r.evidence.is_empty(), "{}", r.id);
         }
     }
+
+    #[test]
+    fn every_baked_every_kind_stands_where_its_kill_room_foe_stands() {
+        use crate::difficulty::enemy_data as ed;
+        let d: &ed::Data = ed::data().unwrap();
+        let (mut pairs, mut foes): (usize, usize) = (0, 0);
+        for g in catalog().unwrap() {
+            for f in g.foes.iter().filter(|f| !f.wide.is_empty()) {
+                let at: Vec<&ed::Placement> = d.placements.iter().filter(|p| p.hash == Some(f.hash) && p.scope != ed::Scope::DreamWorld).collect();
+                assert!(!at.is_empty(), "{} {:016x}", g.id, f.hash);
+                for k in &f.wide {
+                    let kind: &ed::Kind = d.kind(k).unwrap_or_else(|| panic!("{k}: no kind"));
+                    for p in &at {
+                        assert!(ed::stands_in(kind, p).is_ok(), "{} {:016x} -> {k}: {:?}", g.id, f.hash, ed::stands_in(kind, p));
+                    }
+                    pairs += 1;
+                }
+                foes += 1;
+            }
+        }
+        println!("{foes} kill-room foes, {pairs} baked every_kind pairs stand");
+        assert!(pairs > 0);
+    }
 }
