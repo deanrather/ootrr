@@ -1118,7 +1118,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Fire Temple Flame Maze Far Side -> Fire Temple Upper"
+   ],
    "entries": []
   },
   "watches": [
@@ -1194,7 +1196,9 @@
   "locks_player_in": false,
   "timed": false,
   "opens": {
-   "locations": [],
+   "locations": [
+    "Forest Temple Amy and Meg"
+   ],
    "exits": [],
    "entries": []
   },
@@ -1357,7 +1361,9 @@
   "locks_player_in": null,
   "timed": false,
   "opens": {
-   "locations": [],
+   "locations": [
+    "Forest Temple Amy and Meg"
+   ],
    "exits": [],
    "entries": []
   },
@@ -2467,7 +2473,9 @@
   "locks_player_in": false,
   "timed": false,
   "opens": {
-   "locations": [],
+   "locations": [
+    "HF GS Grotto South of LLR Tower"
+   ],
    "exits": [],
    "entries": []
   },
@@ -2886,7 +2894,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Jabu Jabus Belly Depths -> Jabu Jabus Belly Past Big Octo"
+   ],
    "entries": []
   },
   "watches": [
@@ -2912,7 +2922,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Jabu Jabus Belly Depths -> Jabu Jabus Belly Past Big Octo"
+   ],
    "entries": []
   },
   "watches": [
@@ -2998,7 +3010,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Jabu Jabus Belly Main -> Jabu Jabus Belly Depths"
+   ],
    "entries": []
   },
   "watches": [
@@ -3023,7 +3037,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Jabu Jabus Belly Main -> Jabu Jabus Belly Depths"
+   ],
    "entries": []
   },
   "watches": [
@@ -3639,7 +3655,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "SFM Entryway -> Sacred Forest Meadow"
+   ],
    "entries": []
   },
   "watches": [
@@ -3877,7 +3895,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Shadow Temple Invisible Spikes -> Shadow Temple Wind Tunnel"
+   ],
    "entries": []
   },
   "watches": [
@@ -3922,7 +3942,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Shadow Temple Wind Tunnel -> Shadow Temple After Wind"
+   ],
    "entries": []
   },
   "watches": [
@@ -4115,7 +4137,10 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Spirit Temple Lobby -> Child Spirit Temple Beyond Metal Bridges",
+    "Spirit Temple Lobby -> Child Spirit Before Locked Door"
+   ],
    "entries": []
   },
   "watches": [
@@ -4219,8 +4244,12 @@
   "locks_player_in": true,
   "timed": false,
   "opens": {
-   "locations": [],
-   "exits": [],
+   "locations": [
+    "Spirit Temple Silver Gauntlets Chest"
+   ],
+   "exits": [
+    "Spirit Temple Central Chamber -> Desert Colossus Hands"
+   ],
    "entries": []
   },
   "watches": [
@@ -4268,7 +4297,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
+   ],
    "entries": []
   },
   "watches": [
@@ -4357,7 +4388,9 @@
   "locks_player_in": true,
   "timed": false,
   "opens": {
-   "locations": [],
+   "locations": [
+    "Spirit Temple Mirror Shield Chest"
+   ],
    "exits": [],
    "entries": []
   },
@@ -4383,7 +4416,9 @@
   "locks_player_in": null,
   "timed": false,
   "opens": {
-   "locations": [],
+   "locations": [
+    "Spirit Temple Boss Key Chest"
+   ],
    "exits": [],
    "entries": []
   },
@@ -4409,7 +4444,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Spirit Temple Big Mirror Room -> Spirit Temple Before Boss"
+   ],
    "entries": []
   },
   "watches": [
@@ -4878,7 +4915,9 @@
   "timed": false,
   "opens": {
    "locations": [],
-   "exits": [],
+   "exits": [
+    "Water Temple Falling Platform Room -> Water Temple Dark Link Region"
+   ],
    "entries": []
   },
   "watches": [
