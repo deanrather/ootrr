@@ -137,7 +137,19 @@ impl Api {
             "/api/maps" => Answer::json(&self.with(|s| Ok(s.lib.list(self.names()?)))?),
             "/api/map" => {
                 let n: &str = p("name")?;
-                Answer::json(&self.with(|s| s.lib.page(n, self.names()?))?)
+                Answer::json(&self.with(|s| {
+                    let mut page: Json = s.lib.page(n, self.names()?)?;
+                    if let Some(note) = crate::audit::viewer_guess(&mut s.lib, self.names()?, n).ok().flatten() {
+                        if let Json::Obj(v) = &mut page {
+                            if let Some(e) = v.iter_mut().find(|e| e.0 == "notes") {
+                                if let Json::Arr(a) = &mut e.1 {
+                                    a.push(note.as_str().into());
+                                }
+                            }
+                        }
+                    }
+                    Ok(page)
+                })?)
             }
             "/api/tiles" => {
                 let (n, ids): (&str, &str) = (p("map")?, p("ids")?);
@@ -145,7 +157,7 @@ impl Api {
                 if ids.len() > MAX_TILES {
                     return Err(Fail::bad(&format!("more than {MAX_TILES} tiles in one request")));
                 }
-                Answer::bytes("application/octet-stream", self.with(|s| s.lib.tiles(n, &ids))?)
+                Answer::bytes("application/octet-stream", self.with(|s| s.lib.tiles(n, &ids, self.names()?))?)
             }
             "/api/search" => Answer::json(&crate::search::all(self.names()?)),
             "/api/mismatch" => Answer::json(&self.with(|s| crate::search::mismatch(&mut s.lib, self.names()?))?),

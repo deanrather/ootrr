@@ -258,7 +258,7 @@ mod tests {
         let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
         let open: Open = lib.map("FireTemple").unwrap();
         assert!(matches!(open.grid, Ok(None)));
-        assert!(open.tile(None, &mut lib.fs, &mut lib.actors).is_err());
+        assert!(open.tile(None, &mut lib.fs, &mut lib.actors, false).is_err());
         assert!(open.ground(None, &mut lib.fs, &mut lib.actors, false).is_err());
         assert!(open.ground(None, &mut lib.fs, &mut lib.actors, true).is_ok());
         let mut plain: Land = Land::of(&mut lib, "FireTemple").unwrap();
@@ -292,10 +292,71 @@ mod tests {
         let open: Open = lib.map("KokiriForest_Child").unwrap();
         assert!(matches!(open.grid, Ok(Some(_))));
         let cell: Option<Cell> = open.def.cells()[0];
-        let plain: Vec<u8> = open.tile(cell, &mut lib.fs, &mut lib.actors).unwrap();
+        let plain: Vec<u8> = open.tile(cell, &mut lib.fs, &mut lib.actors, false).unwrap();
         let guess: Vec<u8> = crate::tile::pack(&open.ground(cell, &mut lib.fs, &mut lib.actors, true).unwrap());
         assert!(!plain.is_empty());
         assert_eq!(plain, guess);
+    }
+
+    fn answer(lib: &mut Library, names: &crate::names::Names, map: &str, id: &str) -> (u32, Vec<u8>) {
+        let a: Vec<u8> = lib.tiles(map, &[id], names).unwrap();
+        let n: usize = u32::from_le_bytes(a[0..4].try_into().unwrap()) as usize;
+        let ok: u32 = u32::from_le_bytes(a[4..8].try_into().unwrap());
+        (ok, a[12 + n..].to_vec())
+    }
+
+    #[test]
+    fn the_tiles_answer_takes_the_origin_guess_only_where_land_for_finds_it_supported() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let names: crate::names::Names = crate::names::Names::load().ok().unwrap();
+        let (ok, body): (u32, Vec<u8>) = answer(&mut lib, &names, "FireTemple", "FireTemple");
+        assert_eq!(ok, 1, "{}", String::from_utf8_lossy(&body));
+        let open: Open = lib.map("FireTemple").unwrap();
+        let want: Vec<u8> = crate::tile::pack(&open.ground(None, &mut lib.fs, &mut lib.actors, true).unwrap());
+        assert!(!body.is_empty());
+        assert_eq!(body, want);
+        assert!(crate::audit::viewer_guess(&mut lib, &names, "FireTemple").unwrap().unwrap().starts_with("terrain origin guessed at 0 0 0, supported by "));
+        let mut refused: usize = 0;
+        for m in ["DarkLinkStage", "FlareDancerStage", "GerudoThiefStage", "LizalfosStage", "MorphaStage", "VolvagiaStage", "WaterTemple"] {
+            let Ok(o) = lib.map(m) else {
+                continue;
+            };
+            let Some(c) = o.def.cells().first().copied() else {
+                continue;
+            };
+            let id: String = o.def.id(c);
+            let (ok, body): (u32, Vec<u8>) = answer(&mut lib, &names, m, &id);
+            let guessed: bool = crate::audit::viewer_guess(&mut lib, &names, m).unwrap().is_some();
+            println!("{m}: ok {ok}, guessed {guessed}, {} bytes", body.len());
+            if !guessed && matches!(o.grid, Ok(None)) && o.tile(None, &mut lib.fs, &mut lib.actors, false).is_err() {
+                refused += 1;
+                assert_eq!(ok, 0, "{m}");
+                assert_eq!(String::from_utf8_lossy(&body), "format: a terrain mesh and no tile grid, so its origin has no source", "{m}");
+            }
+        }
+        println!("refused: {refused}");
+        assert!(refused > 0);
+    }
+
+    #[test]
+    fn the_tiles_answer_of_a_grid_map_is_the_tile_without_the_guess() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let fs: crate::files::Files = crate::files::Files::folder(std::path::Path::new(&root)).unwrap();
+        let mut lib: Library = Library::open(fs, Vec::new()).unwrap();
+        let names: crate::names::Names = crate::names::Names::load().ok().unwrap();
+        let open: Open = lib.map("KokiriForest_Child").unwrap();
+        let cell: Option<Cell> = open.def.cells()[0];
+        let want: Vec<u8> = open.tile(cell, &mut lib.fs, &mut lib.actors, false).unwrap();
+        let (ok, body): (u32, Vec<u8>) = answer(&mut lib, &names, "KokiriForest_Child", &open.def.id(cell));
+        assert_eq!(ok, 1);
+        assert_eq!(body, want);
+        assert!(crate::audit::viewer_guess(&mut lib, &names, "KokiriForest_Child").unwrap().is_none());
     }
 
     #[test]

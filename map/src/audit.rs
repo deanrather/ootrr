@@ -497,6 +497,14 @@ pub fn land_at(lib: &mut Library, names: &Names, map: &str, least: f64, gap: f64
     Ok(land)
 }
 
+pub fn viewer_guess(lib: &mut Library, names: &Names, map: &str) -> Res<Option<String>> {
+    if !matches!(lib.map(map)?.grid, Ok(None)) {
+        return Ok(None);
+    }
+    let land: Land = land_for(lib, names, map)?;
+    Ok(if land.guess { land.notes.last().cloned() } else { None })
+}
+
 pub fn land_of(lib: &mut Library, map: &str, m: &Mapped) -> Result<(Land, Option<String>), String> {
     let mut l: Land = Land::of(lib, map).map_err(|e| e.to_string())?;
     l.guess = true;

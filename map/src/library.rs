@@ -157,12 +157,13 @@ impl Library {
         boxes::all(&mut self.fs, &self.mods)
     }
 
-    pub fn tiles(&mut self, base: &str, ids: &[&str]) -> Res<Vec<u8>> {
+    pub fn tiles(&mut self, base: &str, ids: &[&str], names: &Names) -> Res<Vec<u8>> {
         let map: Open = self.map(base)?;
+        let guess: bool = matches!(map.grid, Ok(None)) && crate::audit::viewer_guess(self, names, base).ok().flatten().is_some();
         let mut out: Vec<u8> = Vec::new();
         for id in ids {
             let cell: Option<Cell> = map.def.cells().into_iter().find(|c| map.def.id(*c) == *id).ok_or_else(|| Error::Msg(format!("{id} is not a tile of {base}")))?;
-            let (ok, b): (u32, Vec<u8>) = match map.tile(cell, &mut self.fs, &mut self.actors) {
+            let (ok, b): (u32, Vec<u8>) = match map.tile(cell, &mut self.fs, &mut self.actors, guess) {
                 Ok(b) => (1, b),
                 Err(e) => (0, e.to_string().into_bytes()),
             };
@@ -188,7 +189,7 @@ impl Open {
         World { places: &self.places, origin, fs, actors }.read(&b)
     }
 
-    pub fn tile(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors) -> Res<Vec<u8>> {
-        Ok(tile::pack(&self.ground(cell, fs, actors, false)?))
+    pub fn tile(&self, cell: Option<Cell>, fs: &mut Files, actors: &mut Actors, guess: bool) -> Res<Vec<u8>> {
+        Ok(tile::pack(&self.ground(cell, fs, actors, guess)?))
     }
 }
