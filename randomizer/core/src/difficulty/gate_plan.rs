@@ -60,10 +60,14 @@ pub fn room_in<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>
     if mini_gate(g) {
         return Err(W::BossGate);
     }
-    room_every(g, rules, all)
+    room_at(g, rules, all, false)
 }
 
 pub fn room_every<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<'a>, W> {
+    room_at(g, rules, all, true)
+}
+
+fn room_at<'a>(g: &'a Gate, rules: &'a [Rule], all: bool, every: bool) -> Result<Room<'a>, W> {
     if g.boss {
         return Err(W::BossGate);
     }
@@ -73,7 +77,7 @@ pub fn room_every<'a>(g: &'a Gate, rules: &'a [Rule], all: bool) -> Result<Room<
     if kept(&g.id) {
         return Err(W::KeptRoom);
     }
-    if !safe_in(g, all) {
+    if !safe_at(g, all, every) {
         return Err(W::GateNode);
     }
     match rules.iter().find(|r| r.id == g.id) {
@@ -114,12 +118,32 @@ pub fn fit_in(g: &Gate, f: &Foe, all: bool) -> bool {
     f.node == gate_kills::SAFE_NODE || gate_rewire::covers(&g.id, &f.node, all) || (all && f.node.starts_with(gate_scan::TYPED) && f.safe)
 }
 
+pub fn gives(f: &Foe, to: &str) -> bool {
+    f.safe || ed::data().ok().and_then(|d| d.kind(to)).and_then(|k| k.outputs.as_ref()).is_some_and(|o| f.reads.iter().all(|r| o.contains(r)))
+}
+
+pub fn node_fits(f: &Foe) -> bool {
+    f.node != gate_scan::NO_NODE && (f.safe || ed::data().ok().is_some_and(|d| d.bag().iter().any(|k| gives(f, &k.id))))
+}
+
+pub fn fit_at(g: &Gate, f: &Foe, all: bool, every: bool) -> bool {
+    fit_in(g, f, all) || (every && node_fits(f))
+}
+
+pub fn takes(g: &Gate, f: &Foe, all: bool, every: bool, to: &str) -> bool {
+    fit_in(g, f, all) || (every && f.node != gate_scan::NO_NODE && gives(f, to))
+}
+
 pub fn safe(g: &Gate) -> bool {
     safe_in(g, false)
 }
 
 pub fn safe_in(g: &Gate, all: bool) -> bool {
-    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit_in(g, f, all))
+    safe_at(g, all, false)
+}
+
+pub fn safe_at(g: &Gate, all: bool, every: bool) -> bool {
+    g.foes.iter().filter(|f| waits_on(g, f)).all(|f| fit_at(g, f, all, every))
 }
 
 pub fn foe_why(g: &Gate, f: &Foe) -> Option<W> {
@@ -138,7 +162,7 @@ pub fn foe_why_at(g: &Gate, f: &Foe, all: bool, every: bool) -> Option<W> {
     let mini: bool = every && f.kind.starts_with(swap::MINIBOSS);
     if !waits_on(g, f) {
         Some(W::NotWaited)
-    } else if !fit_in(g, f, all) {
+    } else if !fit_at(g, f, all, every) {
         Some(W::GateNode)
     } else if (swap::kept_in(&g.map, &f.kind, all) && !mini) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
         Some(W::NeverFrom)
@@ -264,7 +288,7 @@ pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: b
                     if wide {
                         c.extend(wide_options(&room, f, false));
                     }
-                    c.into_iter().filter(|k| deal.bagged(k)).collect()
+                    c.into_iter().filter(|k| deal.bagged(k) && takes(g, f, all, wide, k)).collect()
                 })
                 .collect();
             let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_at(g, f, all, wide)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
@@ -282,7 +306,7 @@ pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: b
                 names.extend(wide_options(&room, f, grown));
             }
             names.retain(|k| (if wide { cap_of(k) } else { gate_kills::room_cap(k) }).is_none_or(|c| (g.foes.iter().filter(|x| x.kind == *k).count() + out.iter().filter(|x| x.gate == g.id && x.to == *k).count()) < c as usize));
-            names.retain(|k| deal.bagged(k));
+            names.retain(|k| deal.bagged(k) && takes(g, f, all, wide, k));
             if names.is_empty() {
                 continue;
             }
@@ -920,5 +944,38 @@ mod tests {
         assert!(minis.len() >= 19 && minis.iter().all(|g| !g.boss && room_in(g, &rules, true).err() == Some(W::BossGate)));
         assert!(real.iter().filter(|g| g.foes.iter().any(|f| f.kind.starts_with(swap::BOSS))).all(|g| g.boss));
         assert!(real.iter().filter(|g| g.boss).all(|g| room_every(g, &rules, true).err() == Some(W::BossGate)));
+    }
+
+    #[test]
+    fn every_enemy_opens_a_node_of_any_class_when_the_new_kind_gives_all_it_reads() {
+        let on = |h: u64, node: &str, reads: &[&str], safe: bool| -> Foe { Foe { node: node.to_string(), reads: reads.iter().map(|s| s.to_string()).collect(), safe, ..foe(h, "Enemy_Stalfos", true, &[]) } };
+        let dead: Gate = gate("d", COUNTER, false, vec![on(1, "ActorLogicSimpleEnemy", &["Dead"], true)]);
+        let battle: Gate = gate("b", COUNTER, false, vec![on(2, "ActorLogicSimpleEnemy", &["Dead", "IsBattle", "Logic_Alive"], false)]);
+        let wait: Gate = gate("w", COUNTER, false, vec![on(3, "ActorLogicEnemyJabuTentacle", &["Dead", "IsWaitState"], false)]);
+        let rules: Vec<Rule> = vec![rule("d", true, &[]), rule("b", true, &[]), rule("w", true, &[])];
+        for g in [&dead, &battle, &wait] {
+            assert_eq!(room_in(g, &rules, true).err(), Some(W::GateNode), "{}: older scopes keep it shut", g.id);
+            assert_eq!(foe_why_in(g, &g.foes[0], true), Some(W::GateNode), "{}", g.id);
+        }
+        assert!(room_every(&dead, &rules, true).is_ok() && foe_why_every(&dead, &dead.foes[0]).is_none());
+        assert!(takes(&dead, &dead.foes[0], true, true, "Enemy_Biri") && !takes(&dead, &dead.foes[0], true, false, "Enemy_Biri"));
+        assert!(room_every(&battle, &rules, true).is_ok() && foe_why_every(&battle, &battle.foes[0]).is_none());
+        assert!(takes(&battle, &battle.foes[0], true, true, "Enemy_Bubble_Blue"), "a Bubble gives IsBattle");
+        assert!(!takes(&battle, &battle.foes[0], true, true, "Enemy_Biri"), "a Biri gives no IsBattle");
+        assert!(!takes(&battle, &battle.foes[0], true, true, "Enemy_NoSuchKind"));
+        assert_eq!(room_every(&wait, &rules, true).err(), Some(W::GateNode), "no bag kind gives IsWaitState");
+        assert!(!node_fits(&Foe { node: gate_scan::NO_NODE.to_string(), ..dead.foes[0].clone() }));
+        let real: Vec<Gate> = gate_data::catalog().unwrap();
+        let mut opened: usize = 0;
+        for g in real.iter().filter(|g| !g.boss) {
+            for f in g.foes.iter().filter(|f| waits_on(g, f) && !fit_in(g, f, true)) {
+                if fit_at(g, f, true, true) {
+                    opened += 1;
+                    assert!(f.node != gate_scan::NO_NODE && (f.safe || f.reads.iter().any(|r| r != crate::difficulty::gate_reads::DEAD && r != crate::difficulty::gate_reads::ALIVE)), "{} {:x}", g.id, f.hash);
+                }
+            }
+        }
+        println!("waited kill-room foes that only Every enemy fits: {opened}");
+        assert!(opened > 0);
     }
 }

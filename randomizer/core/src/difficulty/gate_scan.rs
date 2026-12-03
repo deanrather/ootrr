@@ -220,9 +220,8 @@ pub fn nodes(rf: &Romfs, logic: &str) -> Res<Map<String, Info>> {
     let a: Ainb = Ainb::parse(&rf.read(&rel)?)?;
     for i in 0..a.els.len() {
         if let Some(n) = a.prop_str(i, NAME_PROP) {
-            let typed: bool = a.el_name(i).starts_with(TYPED);
-            let rs: Vec<crate::ainb::Reader> = if typed { a.readers(i) } else { Vec::new() };
-            out.insert(n.to_string(), Info { class: a.el_name(i).to_string(), reads: gate_reads::reads(&rs), safe: typed && gate_reads::safe_with(&rs, &|x| a.el_name(x).to_string()) });
+            let rs: Vec<crate::ainb::Reader> = a.readers(i);
+            out.insert(n.to_string(), Info { class: a.el_name(i).to_string(), reads: gate_reads::reads(&rs), safe: gate_reads::safe_with(&rs, &|x| a.el_name(x).to_string()) });
         }
     }
     Ok(out)

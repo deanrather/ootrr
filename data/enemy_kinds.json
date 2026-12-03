@@ -23,6 +23,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
+  "outputs": [
+   "Dead",
+   "IsPreDeath",
+   "IsSleep",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -51,6 +57,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -72,6 +79,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -93,6 +101,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -122,6 +131,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -143,6 +153,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -164,6 +175,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -196,6 +208,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -216,6 +232,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -237,6 +254,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -266,6 +284,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -287,6 +306,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -308,6 +328,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -337,6 +358,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -357,6 +382,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -378,6 +404,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -407,6 +434,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -435,6 +466,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -464,6 +496,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -484,6 +520,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -505,6 +542,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -534,6 +572,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -554,6 +599,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -575,6 +621,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -604,6 +651,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -632,6 +686,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -653,6 +708,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -674,6 +730,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -695,6 +752,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -716,6 +774,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -745,6 +804,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -774,6 +834,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -794,6 +861,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -815,6 +883,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -844,6 +913,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -865,6 +935,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -886,6 +957,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -915,6 +987,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -936,6 +1009,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -957,6 +1031,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -988,6 +1063,7 @@
   ],
   "max_per_room": 1,
   "drops": "Drop_Enemy_MagicJar_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -1009,6 +1085,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1040,6 +1117,7 @@
   ],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1061,6 +1139,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1082,6 +1161,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1111,6 +1191,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Dekubaba",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -1139,6 +1225,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_DekuStickDrop",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1160,6 +1247,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1181,6 +1269,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1210,6 +1299,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_Withered",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -1238,6 +1333,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_DekuStickDrop",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1259,6 +1355,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1288,6 +1385,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -1308,6 +1409,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1337,6 +1439,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -1366,6 +1469,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -1386,6 +1493,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1407,6 +1515,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -1436,6 +1545,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1457,6 +1567,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1486,6 +1597,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1507,6 +1619,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1536,6 +1649,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1557,6 +1671,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1586,6 +1701,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_DungeonBoss_BongoBongo_RightHand",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1607,6 +1723,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1636,6 +1753,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_DungeonBoss_BongoBongo_RightHand",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1657,6 +1775,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1686,6 +1805,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1707,6 +1827,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1736,6 +1857,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1757,6 +1879,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1778,6 +1901,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1799,6 +1923,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1828,6 +1953,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1849,6 +1975,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1878,6 +2005,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1899,6 +2027,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1928,6 +2057,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1957,6 +2087,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -1978,6 +2109,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2007,6 +2139,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2028,6 +2161,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2057,6 +2191,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2078,6 +2213,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2107,6 +2243,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2128,6 +2265,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2157,6 +2295,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2178,6 +2317,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2207,6 +2347,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2228,6 +2369,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2257,6 +2399,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2278,6 +2421,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
@@ -2305,6 +2449,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2334,6 +2479,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2354,6 +2503,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2375,6 +2525,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2404,6 +2555,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2425,6 +2577,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2454,6 +2607,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2483,6 +2637,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2511,6 +2669,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2532,6 +2691,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2553,6 +2713,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2582,6 +2743,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2610,6 +2775,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2638,6 +2807,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2666,6 +2839,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2686,6 +2863,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2707,6 +2885,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2736,6 +2915,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -2764,6 +2947,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2793,6 +2977,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2822,6 +3007,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2851,6 +3037,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2880,6 +3067,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2910,6 +3098,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2940,6 +3129,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -2970,6 +3160,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3000,6 +3191,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3029,6 +3221,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Gibdo",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadNotDelay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3049,6 +3248,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3070,6 +3270,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3099,6 +3300,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3119,6 +3326,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3148,6 +3356,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3169,6 +3378,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3190,6 +3400,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3219,6 +3430,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3248,6 +3460,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3269,6 +3482,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3290,6 +3504,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3311,6 +3526,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3340,6 +3556,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDelete",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3368,6 +3591,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3397,6 +3621,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3418,6 +3643,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3447,6 +3673,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3468,6 +3695,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3497,6 +3725,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3518,6 +3747,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -3547,6 +3777,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3567,6 +3803,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3588,6 +3825,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3617,6 +3855,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3637,6 +3881,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3658,6 +3903,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3687,6 +3933,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3707,6 +3959,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3728,6 +3981,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3757,6 +4011,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3783,6 +4043,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3812,6 +4073,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3841,6 +4103,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3862,6 +4125,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3883,6 +4147,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3904,6 +4169,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3925,6 +4191,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -3955,6 +4222,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -3983,6 +4254,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -4011,6 +4286,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4043,6 +4319,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_LikeLike",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -4063,6 +4343,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4084,6 +4365,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4113,6 +4395,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_LikeLike",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4142,6 +4425,10 @@
   "companions": [],
   "max_per_room": 2,
   "drops": "Drop_MiddleLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -4170,6 +4457,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4191,6 +4479,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4220,6 +4509,7 @@
   "companions": [],
   "max_per_room": 1,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4241,6 +4531,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4270,6 +4561,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4299,6 +4591,7 @@
   "companions": [],
   "max_per_room": 1,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4320,6 +4613,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4349,6 +4643,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4370,6 +4665,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4399,6 +4695,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4428,6 +4725,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4457,6 +4755,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_03",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4486,6 +4785,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_04",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4507,6 +4807,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4536,6 +4837,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4557,6 +4859,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4586,6 +4889,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4607,6 +4911,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4636,6 +4941,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4657,6 +4963,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4686,6 +4993,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
@@ -4715,6 +5023,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_03",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4744,6 +5053,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4773,6 +5083,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Moblin_Club",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4794,6 +5105,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4815,6 +5127,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4836,6 +5149,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4857,6 +5171,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
@@ -4887,6 +5202,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -4907,6 +5226,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4928,6 +5248,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -4957,6 +5278,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -4985,6 +5310,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5005,6 +5334,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5026,6 +5356,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5055,6 +5386,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5076,6 +5408,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5097,6 +5430,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5126,6 +5460,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -5155,6 +5490,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5176,6 +5512,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5205,6 +5542,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Poe",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5233,6 +5574,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -5254,6 +5596,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5275,6 +5618,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5304,6 +5648,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5333,6 +5678,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -5354,6 +5700,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5375,6 +5722,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5404,6 +5752,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Poe_Big",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5425,6 +5774,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5446,6 +5796,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5467,6 +5818,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5488,6 +5840,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5517,6 +5870,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5538,6 +5892,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5559,6 +5914,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5588,6 +5944,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Poe_Hyrule",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5608,6 +5970,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5629,6 +5992,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5658,6 +6022,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -5679,6 +6044,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5700,6 +6066,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5729,6 +6096,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5750,6 +6118,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5771,6 +6140,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5800,6 +6170,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5829,6 +6200,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_ReDead",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadNotDelay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5857,6 +6235,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_ReDead",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadNotDelay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5885,6 +6270,13 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadNotDelay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -5905,6 +6297,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5926,6 +6319,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -5955,6 +6349,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -5976,6 +6371,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -5997,6 +6393,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6026,6 +6423,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6047,6 +6445,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6076,6 +6475,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6105,6 +6505,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6134,6 +6535,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6155,6 +6557,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6176,6 +6579,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6205,6 +6609,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6226,6 +6631,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6255,6 +6661,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Scrub_ForestStage",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6284,6 +6691,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Scrub_ForestStage",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6313,6 +6721,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6342,6 +6751,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6371,6 +6781,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6392,6 +6803,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6413,6 +6825,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6442,6 +6855,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6463,6 +6877,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
@@ -6492,6 +6907,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6520,6 +6939,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6548,6 +6971,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6569,6 +6993,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6590,6 +7015,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6619,6 +7045,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6639,6 +7071,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6660,6 +7093,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6689,6 +7123,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_SkullKid",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6710,6 +7145,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6731,6 +7167,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6760,6 +7197,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6780,6 +7221,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6801,6 +7243,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6830,6 +7273,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Skulltula_Gold",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
@@ -6851,6 +7295,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
@@ -6872,6 +7317,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
@@ -6901,6 +7347,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6930,6 +7380,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -6950,6 +7406,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -6971,6 +7428,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7000,6 +7458,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7020,6 +7482,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7041,6 +7504,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7062,6 +7526,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7091,6 +7556,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7120,6 +7586,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Enemy_Stalchild_Big",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7141,6 +7608,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7162,6 +7630,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7183,6 +7652,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7215,6 +7685,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7243,6 +7719,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -7264,6 +7741,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7293,6 +7771,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7321,6 +7805,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -7350,6 +7835,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -7371,6 +7857,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7400,6 +7887,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7420,6 +7911,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7441,6 +7933,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7470,6 +7963,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
@@ -7499,6 +7993,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7519,6 +8017,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7540,6 +8039,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7570,6 +8070,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7590,6 +8094,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7611,6 +8116,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7640,6 +8146,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "placed as Enemy_Tektite_Blue: the randomizer draws the plain kind"
@@ -7669,6 +8176,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7689,6 +8200,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7710,6 +8222,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7739,6 +8252,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "placed as Enemy_Tektite_Red: the randomizer draws the plain kind"
@@ -7769,6 +8283,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
@@ -7799,6 +8314,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
@@ -7829,6 +8345,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
@@ -7858,6 +8375,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -7878,6 +8399,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7899,6 +8421,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7928,6 +8451,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7949,6 +8473,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7970,6 +8495,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -7999,6 +8525,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8020,6 +8547,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8041,6 +8569,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8070,6 +8599,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8100,6 +8630,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -8120,6 +8654,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8141,6 +8676,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8170,6 +8706,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -8190,6 +8730,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
@@ -8219,6 +8760,10 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "bag": {
    "in": true
   }
@@ -8239,6 +8784,7 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
+  "outputs": null,
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"

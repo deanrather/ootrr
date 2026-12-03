@@ -165,6 +165,7 @@ pub struct Kind {
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
     pub drops: Option<String>,
+    pub outputs: Option<Vec<String>>,
     pub bag: Bag,
 }
 
@@ -376,6 +377,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         drops: maybe(j, w, "drops", text, "text")?,
+        outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         bag,
     })
 }
@@ -569,7 +571,7 @@ mod tests {
         "Enemy_Wallmaster",
         "Enemy_Wolfos",
     ];
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "bag": BAG}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "bag": BAG}"#;
 
     fn one_kind(bag: &str) -> String {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("BAG", bag))
