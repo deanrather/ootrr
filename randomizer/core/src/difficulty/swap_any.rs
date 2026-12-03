@@ -69,6 +69,10 @@ pub fn locking(a: &Node) -> bool {
 }
 
 pub fn site<'a>(acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
+    site_with(acts, ground, &Set::new())
+}
+
+pub fn site_with<'a>(acts: &[Node], ground: Option<&'a Ground>, free: &Set<u64>) -> Site<'a> {
     let mut s: Site = Site { ground, ..Site::default() };
     for a in acts {
         s.lava |= gyaml(a).contains(LAVA);
@@ -85,7 +89,7 @@ pub fn site<'a>(acts: &[Node], ground: Option<&'a Ground>) -> Site<'a> {
         {
             s.bigs.push(p);
         }
-        if locking(a) {
+        if locking(a) && !hash_of(a).is_some_and(|h| free.contains(&h)) {
             match (room(a), pos(a)) {
                 (Some(r), _) => {
                     s.locked.insert(r);
@@ -665,6 +669,39 @@ mod tests {
         all.locked.insert(7);
         assert_eq!(all.shut_why(&held, &g), Some(W::Locked));
         assert!(g.blade(&free));
+    }
+
+    fn group(refs: &[u64]) -> Node {
+        let r: Vec<Node> = refs.iter().map(|h| Node::Map(vec![("Id".to_string(), Node::Str("x".to_string())), ("Reference".to_string(), Node::U64(*h))])).collect();
+        Node::Map(vec![("References".to_string(), Node::Arr(r))])
+    }
+
+    #[test]
+    fn a_locking_door_owned_by_a_counter_group_frees_its_neighbours_in_all_kinds_only() {
+        let t: sf::Table = sf::Table::default();
+        let lock: Vec<(&str, Node)> = vec![(LOCK_KEY, Node::Bool(true))];
+        let owned: Node = foe("Obj_Door_Shutter", 10, [0.0, 0.0, 0.0], None, lock.clone());
+        let plain: Node = foe("Obj_Door_Shutter", 11, [500.0, 0.0, 0.0], None, lock);
+        let counter: Node = foe("Obj_EnemyCounter", 12, [0.0, 0.0, 0.0], None, Vec::new());
+        let near_owned: Node = foe("Enemy_Keese", 13, [10.0, 0.0, 0.0], Some(4), Vec::new());
+        let near_plain: Node = foe("Enemy_Keese", 14, [510.0, 0.0, 0.0], Some(4), Vec::new());
+        let acts: Vec<Node> = vec![owned, plain, counter, near_owned.clone(), near_plain.clone()];
+        let got: Set<u64> = crate::difficulty::gate_scan::counter_doors(&acts, &[group(&[10, 12, 13]), group(&[11, 14])]);
+        assert_eq!(got, Set::from([10]));
+        let g: Guard = Guard::default();
+        let old: Site = site(&acts, None);
+        assert_eq!(old.shut_why(&near_owned, &g), Some(W::Locked));
+        assert_eq!(old.shut_why(&near_plain, &g), Some(W::Locked));
+        let mut all: Site = site_with(&acts, None, &got);
+        all.fit = Some(&t);
+        assert_eq!(all.shut_why(&near_owned, &g), None);
+        assert_eq!(all.shut_why(&near_plain, &g), Some(W::Locked));
+        assert!(all.locks.len() == 1 && old.locks.len() == 2);
+        let room_door: Node = foe("Obj_Door_Shutter", 20, [0.0, 0.0, 0.0], Some(9), vec![(LOCK_KEY, Node::Bool(true))]);
+        let inside: Node = foe("Enemy_Keese", 21, [300.0, 0.0, 0.0], Some(9), Vec::new());
+        let by_room: Site = site_with(&[room_door.clone(), inside.clone()], None, &Set::from([20]));
+        assert!(by_room.locked.is_empty());
+        assert!(site(&[room_door, inside], None).locked.contains(&9));
     }
 
     #[test]

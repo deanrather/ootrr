@@ -236,6 +236,18 @@ fn refs<'a>(g: &Node, by: &Map<u64, &'a Node>) -> Vec<(String, &'a Node)> {
     out
 }
 
+pub fn counter_doors(acts: &[Node], groups: &[Node]) -> Set<u64> {
+    let by: Map<u64, &Node> = acts.iter().filter_map(|a| hash_of(a).map(|h| (h, a))).collect();
+    let mut out: Set<u64> = Set::new();
+    for g in groups {
+        let rs: Vec<(String, &Node)> = refs(g, &by);
+        if rs.iter().any(|r| gyaml(r.1).starts_with(COUNTER_ACTOR)) {
+            out.extend(rs.iter().filter(|r| swap_any::locking(r.1)).filter_map(|r| hash_of(r.1)));
+        }
+    }
+    out
+}
+
 fn links(a: &Node) -> Vec<u64> {
     a.get("Links").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter_map(|l| match l.get("Dst") {
         Some(Node::U64(x)) => Some(*x),

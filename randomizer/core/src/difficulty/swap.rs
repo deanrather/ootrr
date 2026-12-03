@@ -597,6 +597,7 @@ pub struct Scan {
     pub wide: bool,
     pub held: Option<Map<u64, W>>,
     pub fit: Option<sf::Table>,
+    pub owned: BTreeMap<String, Set<u64>>,
 }
 
 pub struct Local {
@@ -614,6 +615,12 @@ pub fn pick_all(g: &str) -> Option<&'static str> {
 }
 
 impl Scan {
+    pub fn site<'a>(&'a self, map: &str, van: &[Node], floor: Option<&'a Ground>) -> Site<'a> {
+        let mut s: Site = swap_any::site_with(van, floor, self.owned.get(map).unwrap_or(&Set::new()));
+        s.fit = self.fit.as_ref();
+        s
+    }
+
     pub fn local(&self, map: &str) -> Local {
         let van: &[Node] = self.vans.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
         let vanilla: Set<u64> = van.iter().filter_map(hash_of).collect();
@@ -628,6 +635,7 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut vans: BTreeMap<String, Vec<Node>> = BTreeMap::new();
     let mut refs: sr::Refs = sr::Refs::default();
+    let mut groups: BTreeMap<String, Vec<Node>> = BTreeMap::new();
     for f in files(rf)? {
         let y: Byml = Byml::parse(&raw(rf, have, &f)?.0)?;
         tally(&y.root, &mut seen);
@@ -641,6 +649,9 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
             continue;
         };
         let v: Byml = rf.read_byml(&f)?;
+        if mode == Mode::All {
+            groups.entry(m.clone()).or_default().extend(v.root.get("AiGroups").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
+        }
         vans.entry(m.clone()).or_default().extend(v.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
         if wy::map_as(&m, mode == Mode::All).is_none() {
             by.entry(m).or_default().push(f);
@@ -651,10 +662,11 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
     let mut all: BTreeMap<&'static str, Vec<(String, Node)>> = if mode == Mode::All { loose(donors_with(&every, &seen, &pick_all)) } else { loose(donors_with(&every, &seen, &pick(wide))) };
     swap_rules::add_gate(&mut all);
     if mode != Mode::All {
-        return Ok(Scan { seen, by, vans, all, wide, held: None, fit: None });
+        return Ok(Scan { seen, by, vans, all, wide, held: None, fit: None, owned: BTreeMap::new() });
     }
     let (seen, why): (Map<u64, u32>, Map<u64, W>) = sr::held(&seen, &refs, &sr::waited(&crate::difficulty::gate_data::catalog()?));
-    Ok(Scan { seen, by, vans, all, wide, held: Some(why), fit: Some(sf::table()?) })
+    let owned: BTreeMap<String, Set<u64>> = groups.iter().map(|(m, g)| (m.clone(), crate::difficulty::gate_scan::counter_doors(vans.get(m).map(|v| v.as_slice()).unwrap_or(&[]), g))).collect();
+    Ok(Scan { seen, by, vans, all, wide, held: Some(why), fit: Some(sf::table()?), owned })
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
@@ -668,8 +680,7 @@ pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -
         let mut mixed: Map<i64, Map<String, u32>> = mix(van, g.dungeon);
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{map}"));
         let floor: Option<Ground> = if mode.any_kind() { ground::load(rf, map)? } else { None };
-        let mut site: Site = swap_any::site(van, floor.as_ref());
-        site.fit = sc.fit.as_ref();
+        let site: Site = sc.site(map, van, floor.as_ref());
         let mut placed: Vec<[f32; 3]> = Vec::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;

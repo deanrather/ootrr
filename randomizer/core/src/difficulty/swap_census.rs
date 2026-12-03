@@ -258,8 +258,7 @@ pub fn census(rf: &mut Rf, mode: Md) -> Res<Census> {
         }
         let (l, floor): &(Lc, Option<Gd>) = &here[&map];
         let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let mut s: St = sa::site(van, floor.as_ref());
-        s.fit = sc.fit.as_ref();
+        let s: St = sc.site(&map, van, floor.as_ref());
         for a in &acts {
             let mut out: Vec<(String, W, String)> = Vec::new();
             let v: (Result<Vec<&'static str>, W>, Option<W>) = match (mode, hof(a)) {
@@ -610,8 +609,7 @@ mod tests {
             }
             let l: Lc = sc.local(&map);
             let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
-            let mut s: St = sa::site(van, floors[&map].as_ref());
-            s.fit = sc.fit.as_ref();
+            let s: St = sc.site(&map, van, floors[&map].as_ref());
             let here: Vec<&'static str> = l.pool.kinds();
             for a in acts.iter().filter(|a| hof(a).is_some()) {
                 let Ok(p) = any(&map, a, &l, &s, &sc) else {
@@ -633,6 +631,62 @@ mod tests {
         assert_eq!(untested(W::Boss), W::Boss);
         assert_eq!(untested(W::GoldSkulltula), W::GoldSkulltula);
         assert_eq!(untested(W::FitWide), W::FitWide);
+    }
+
+    #[test]
+    fn counter_owned_lock_doors_free_only_enemies_that_no_gate_names() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Rf = Rf::open(&root).unwrap();
+        let none = |_p: &str| -> Option<Vec<u8>> { None };
+        let have: Hv = &none;
+        sp::need_floor(&mut rf, Md::All).unwrap();
+        let sc: Sc = sp::scan(&mut rf, have, Md::All).unwrap();
+        let named: BSet<u64> = gd::catalog().unwrap().iter().flat_map(|g| g.foes.iter().map(|f| f.hash)).collect();
+        let (mut freed, mut stays, mut doors, mut owned): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        let mut by_room: BTreeMap<String, usize> = BTreeMap::new();
+        let mut in_gate: usize = 0;
+        for (map, van) in &sc.vans {
+            if wy::map_as(map, true).is_some() {
+                continue;
+            }
+            let old: St = sa::site(van, None);
+            let new: St = sc.site(map, van, None);
+            for d in van.iter().filter(|a| sa::locking(a)) {
+                doors += 1;
+                let h: u64 = hof(d).unwrap_or(0);
+                let own: bool = sc.owned.get(map).is_some_and(|s| s.contains(&h));
+                owned += own as usize;
+                if !own {
+                    eprintln!("lock door kept: {map} {} {h:x} room {:?} at {:?}", gy(d), crate::difficulty::extras::room(d), crate::difficulty::extras::pos(d));
+                }
+            }
+            for a in van.iter().filter(|a| gy(a).starts_with(ENEMY)) {
+                let (Some(p), Some(h)) = (crate::difficulty::extras::pos(a), hof(a)) else {
+                    continue;
+                };
+                let r: Option<i32> = crate::difficulty::extras::room(a);
+                if !old.no_save(r, p) {
+                    continue;
+                }
+                if new.no_save(r, p) {
+                    stays += 1;
+                    continue;
+                }
+                freed += 1;
+                *by_room.entry(format!("{map} room {r:?}")).or_insert(0) += 1;
+                if !named.contains(&h) {
+                    eprintln!("freed: {map} {} {h:x} room {r:?} at {p:?}", gy(a));
+                } else {
+                    in_gate += 1;
+                    eprintln!("freed and in a gate's foe list: {map} {} {h:x} room {r:?}", gy(a));
+                }
+            }
+        }
+        eprintln!("lock doors {doors}, counter-owned {owned}; enemies near a lock: freed {freed} (in a gate's foe list {in_gate}), still locked {stays}; by room {by_room:?}");
+        assert!(owned > 0 && freed > 0);
     }
 
     #[test]
