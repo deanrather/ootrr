@@ -91,6 +91,7 @@ pub struct Choice {
     pub id: String,
     pub label: String,
     pub tip: String,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -216,13 +217,18 @@ impl Setting {
     }
 
     pub fn opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string() });
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: false });
+        self
+    }
+
+    pub fn old_opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: true });
         self
     }
 
     pub fn opts(mut self, items: &[(&str, &str)]) -> Setting {
         for (id, label) in items {
-            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new() });
+            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), hidden: false });
         }
         self
     }

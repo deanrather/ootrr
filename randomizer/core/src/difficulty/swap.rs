@@ -16,7 +16,7 @@ use crate::difficulty::swap_fit as sf;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_refs as sr;
 use crate::difficulty::swap_why::{self as wy, Why as W};
-use crate::difficulty::swap_wide::{self as swd, Wide as Wd};
+use crate::difficulty::swap_wide::Wide as Wd;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -104,7 +104,8 @@ impl Mode {
             "ground" => Mode::Ground,
             "any" => Mode::Any,
             "logic" => Mode::Logic,
-            "all" | swd::EVERY => Mode::All,
+            "all" => Mode::All,
+            x if crate::difficulty::swap_mix::of(x).is_some() => Mode::All,
             _ => Mode::Off,
         }
     }

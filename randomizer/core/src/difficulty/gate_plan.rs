@@ -6,6 +6,7 @@ use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
 use crate::difficulty::swap_why::Why as W;
 use crate::error::Res;
 use crate::rng::Rng;
+use std::collections::{BTreeMap as Tree, HashMap as Hm};
 
 pub const SALT: &str = "enemy-randomizer-gates";
 pub const SHARE: u64 = 80;
@@ -283,28 +284,42 @@ pub fn plan_wide(gates: &[Gate], rules: &[Rule], seed: &str, share: u64) -> Vec<
     plan_dealt(gates, rules, seed, share, true, true, &mut Deal::plain())
 }
 
+fn deal_maps(rooms: &[Room], seed: &str, all: bool, wide: bool, deal: &mut Deal) {
+    let mut by: Tree<&str, Vec<&Room>> = Tree::new();
+    for r in rooms {
+        by.entry(if wide { r.gate.map.as_str() } else { r.gate.id.as_str() }).or_default().push(r);
+    }
+    let mut dealt: Hm<u64, String> = Hm::new();
+    for (map, rs) in by {
+        let mut spots: Vec<mx::Spot> = Vec::new();
+        for room in rs {
+            let g: &Gate = room.gate;
+            for f in g.foes.iter().filter(|f| changeable_at(g, f, all, wide)) {
+                let mut c: Vec<&str> = options_in(room, f, false, false, all).into_iter().map(|k| k.gyaml).collect();
+                if wide {
+                    c.extend(wide_options(room, f, false));
+                }
+                c.retain(|k| deal.bagged(k) && takes(g, f, all, wide, k));
+                spots.push(mx::Spot { hash: f.hash, from: &f.kind, cands: c });
+            }
+        }
+        deal.shuffle(&spots, &mut Rng::from_text(&format!("{seed}|{SALT}|{map}|shuffle")));
+        dealt.extend(deal.dealt.drain());
+    }
+    deal.dealt = dealt;
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn plan_dealt(gates: &[Gate], rules: &[Rule], seed: &str, share: u64, all: bool, wide: bool, deal: &mut Deal) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mut knights: Vec<String> = Vec::new();
-    for room in open_at(gates, rules, all, wide) {
+    let rooms: Vec<Room> = open_at(gates, rules, all, wide);
+    if deal.mix == Mix::Shuffle {
+        deal_maps(&rooms, seed, all, wide, deal);
+    }
+    for room in rooms {
         let g: &Gate = room.gate;
         let mut grown: bool = false;
-        if deal.mix == Mix::Shuffle {
-            let cands: Vec<Vec<&str>> = g
-                .foes
-                .iter()
-                .map(|f| {
-                    let mut c: Vec<&str> = options_in(&room, f, false, false, all).into_iter().map(|k| k.gyaml).collect();
-                    if wide {
-                        c.extend(wide_options(&room, f, false));
-                    }
-                    c.into_iter().filter(|k| deal.bagged(k) && takes(g, f, all, wide, k)).collect()
-                })
-                .collect();
-            let spots: Vec<mx::Spot> = g.foes.iter().zip(cands).filter(|(f, _)| changeable_at(g, f, all, wide)).map(|(f, c)| mx::Spot { hash: f.hash, from: &f.kind, cands: c }).collect();
-            deal.shuffle(&spots, &mut Rng::from_text(&format!("{seed}|{SALT}|{}|shuffle", g.id)));
-        }
         for f in g.foes.iter().filter(|f| changeable_at(g, f, all, wide)) {
             let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{:x}", g.map, f.hash));
             if deal.mix != Mix::Shuffle && rng.below(100) >= share {
@@ -1086,5 +1101,46 @@ mod tests {
         let ch: Vec<Change> = vec![Change { gate: "Map/G".to_string(), map: "Map".to_string(), room: Some(1), hash: 1, from: f.kind.clone(), to: narrower[0].to_string() }];
         let t: Vec<Term> = terms_of(std::slice::from_ref(&nothing), &ch);
         assert!(t.iter().all(|t| t.locations.is_empty() && t.exits.is_empty()), "{t:?}");
+    }
+
+    #[test]
+    fn shuffle_in_every_enemy_trades_kill_room_enemies_across_the_rooms_of_a_map() {
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
+        let rooms: Vec<Room> = open_at(&gates, &rules, true, true);
+        let mut on: Tree<&str, Vec<&str>> = Tree::new();
+        for room in &rooms {
+            let g: &Gate = room.gate;
+            on.entry(g.map.as_str()).or_default().extend(g.foes.iter().filter(|f| changeable_at(g, f, true, true)).map(|f| f.kind.as_str()));
+        }
+        let deal: Deal = Deal::new(Mix::Shuffle).unwrap();
+        let mut inside: usize = 0;
+        for room in &rooms {
+            let g: &Gate = room.gate;
+            let ch: Vec<&Foe> = g.foes.iter().filter(|f| changeable_at(g, f, true, true)).collect();
+            let cands: Vec<Vec<&str>> = ch
+                .iter()
+                .map(|f| {
+                    let mut c: Vec<&str> = options_in(room, f, false, false, true).into_iter().map(|k| k.gyaml).collect();
+                    c.extend(wide_options(room, f, false));
+                    c.into_iter().filter(|k| deal.bagged(k) && takes(g, f, true, true, k)).collect()
+                })
+                .collect();
+            for (i, f) in ch.iter().enumerate() {
+                inside += ch.iter().enumerate().filter(|(j, e)| i != *j && f.kind != e.kind && cands[i].contains(&e.kind.as_str()) && cands[*j].contains(&f.kind.as_str())).count();
+            }
+        }
+        let mut total: usize = 0;
+        for i in 0..20 {
+            let seed: String = if i == 0 { "wide-0".to_string() } else { format!("shuffle-{i}") };
+            let plan: Vec<Change> = plan_every(&seed, swap::Mode::All, Mix::Shuffle, true).unwrap();
+            for c in &plan {
+                assert!(c.to != c.from && on.get(c.map.as_str()).is_some_and(|k| k.contains(&c.to.as_str())), "{seed}: {c:?} is no kind of the map's own kill rooms");
+            }
+            total += plan.len();
+        }
+        println!("SHUFFLE kill-room trades inside one room: {inside}; kill-room changes over 20 seeds: {total}");
+        assert_eq!(inside, 0);
+        assert!(total > 0);
     }
 }
