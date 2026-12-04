@@ -28,8 +28,10 @@
         "spot": {
           "type": ["object", "null"],
           "additionalProperties": false,
-          "required": ["offers", "floor_drop", "water_depth", "nearest_open"],
+          "required": ["offers", "floor_drop", "water_depth", "nearest_open", "has_voids", "offers_from"],
           "properties": {
+            "has_voids": { "type": ["boolean", "null"], "description": "true: the 3 m region round the spot, or its room, holds a gap with no floor; null: not measured" },
+            "offers_from": { "enum": ["region", "region, water from the kind", "point"], "description": "region: offers measured over the 3 m region round the spot; water from the kind: water assumed because the placed kind lives in water; point: the region has no floor, the offers measured at the spot itself are kept" },
             "offers": {
               "type": "array",
               "items": {

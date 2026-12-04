@@ -203,7 +203,12 @@ pub struct Spot {
     pub floor_drop: Option<f64>,
     pub water_depth: Option<f64>,
     pub nearest_open: Option<Open>,
+    pub has_voids: Option<bool>,
+    pub offers_from: String,
 }
+
+pub const REGION: f64 = 3.0;
+pub const OFFERS_FROM: &[&str] = &["region", "region, water from the kind", "point"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Attachment {
@@ -341,7 +346,8 @@ fn open(v: &J) -> Option<Open> {
 
 fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
-    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)? })
+    let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
+    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from })
 }
 
 fn attachment(v: &J) -> Option<Attachment> {
@@ -514,7 +520,7 @@ pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
         return false;
     };
     let takes = |a: Anchor, sp: &Space| -> bool { k.anchors.contains(&a) && roomy(sp, n, scale) };
-    s.offers.iter().any(|o| takes(o.anchor, &o.space)) || s.nearest_open.as_ref().is_some_and(|o| takes(o.anchor, &o.space))
+    s.offers.iter().any(|o| takes(o.anchor, &o.space)) || s.nearest_open.as_ref().is_some_and(|o| o.distance <= REGION + SLACK && takes(o.anchor, &o.space))
 }
 
 pub fn fits(k: &Kind, p: &Placement) -> bool {
@@ -667,7 +673,7 @@ mod tests {
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
-        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near }
+        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string() }
     }
 
     fn drawn_today(id: &str) -> bool {
@@ -708,7 +714,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (981, 104));
+        assert_eq!((scoped, misfits.len()), (981, 60));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -727,6 +733,8 @@ mod tests {
         assert!(!fits_at(k, None, 1.0));
         let near: Open = Open { pos: [0.0; 3], anchor: Anchor::Floor, distance: 2.0, space: Space { clear_radius: Some(3.0), headroom: Some(3.0) } };
         assert!(fits_at(k, Some(&spot_of(Anchor::Air, Some(9.0), Some(9.0), Some(near))), 1.0));
+        let far: Open = Open { distance: REGION + 0.5, ..near };
+        assert!(!fits_at(k, Some(&spot_of(Anchor::Air, Some(9.0), Some(9.0), Some(far))), 1.0), "a floor more than 3 m away is not the spot's");
         let blind: Kind = Kind { needs: None, ..k.clone() };
         assert!(!fits_at(&blind, Some(&spot_of(Anchor::Floor, Some(9.0), Some(9.0), None)), 1.0));
     }

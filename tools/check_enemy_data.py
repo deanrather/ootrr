@@ -123,11 +123,13 @@ def fits(kind, spot, scale=1.0):
     """The fit rule: an offered anchor of the kind's with enough space, or else the nearest open place."""
     if not isinstance(spot, dict) or not kind.get("needs") or not kind.get("anchors"):
         return False
+    if kind.get("enters_voids") is True and spot.get("has_voids") is True:
+        return False
     for o in spot.get("offers") or []:
         if o.get("anchor") in kind["anchors"] and roomy(o, kind["needs"], scale):
             return True
-    n = spot.get("nearest_open")
-    return bool(n) and n.get("anchor") in kind["anchors"] and roomy(n, kind["needs"], scale)
+    n =spot.get("nearest_open")
+    return bool(n) and n.get("distance", 0) <= 3.0 and n.get("anchor") in kind["anchors"] and roomy(n, kind["needs"], scale)
 
 
 def self_fit(kinds, places):
