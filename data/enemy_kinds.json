@@ -6853,7 +6853,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times)"
+  "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times). Its AI (Lizalfos.action.Flee, MiddleBoss_Lizalfos.action.ReturnToSafePosition and both InaccessibleToTarget sequences) runs QueryActorCalcNearestScaffoldForMiddleBossLizalfos over its Scaffold links with no check that any is linked, and every game placement has 7 or 8 Scaffold DestinationAnchors; its partner link only picks a battle ally. A copy needs Scaffold anchors written and linked with it"
  },
  "Enemy_MiddleBoss_Lizalfos_Dictionary": {
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",

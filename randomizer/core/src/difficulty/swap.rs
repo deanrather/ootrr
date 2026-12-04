@@ -53,12 +53,12 @@ pub const COUNTED_REACH: f32 = 30.0;
 pub const BOSS: &str = "Enemy_DungeonBoss";
 pub const MINIBOSS: &str = "Enemy_MiddleBoss";
 pub const NOT_READY: &[(&str, &str)] = &[
-    ("Enemy_MiddleBoss_Lizalfos", "crashes the game without its partner and platform links; waits for a Lizalfos pair kind"),
-    ("Enemy_MiddleBoss_Poe_Meg", "the only placement of her in the game files is linked to other actors, and copying her without those links is not done yet"),
-    ("Enemy_MiddleBoss_BigOcto", "the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"),
+    ("Enemy_MiddleBoss_Lizalfos", "crashes the game without its Scaffold anchors: its AI looks for the nearest one with no check that any is linked; a copy needs Scaffold anchors written and linked with it"),
+    ("Enemy_MiddleBoss_Poe_Meg", "whether her fight starts away from the Forest Temple scene her placement links to is not traced"),
+    ("Enemy_MiddleBoss_BigOcto", "its only placement waits for an event to appear and turns Jabu-Jabu's room; a copy needs its own way to appear"),
     ("Enemy_MiddleBoss_GerudoThief", "its death waits on a cutscene signal; the Gerudo fighter copy is used instead"),
     ("Enemy_MiddleBoss_IronKnuckle_Nabooru", "needs its rail and chair links, and her death starts the story scene SageOfSpirit_MiddleBossEnd"),
-    ("Enemy_MiddleBoss_FlareDancer", "the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"),
+    ("Enemy_MiddleBoss_FlareDancer", "jumps toward its linked anchor AvoidTargetAnchor with no check that it is linked; a copy needs that anchor placed in its room"),
     ("Enemy_MiddleBoss_DarkLink_", "a part that only appears with Dark Link"),
 ];
 
