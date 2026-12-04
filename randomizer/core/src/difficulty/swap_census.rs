@@ -183,6 +183,7 @@ pub fn fit_text(tb: &sf::Table, g: &str, s: &sf::Spot, w: W) -> String {
         W::FitNeighbour => s.nearest.map(|n| format!("a big kind needs {:.2} m to the nearest enemy and the nearest one here is {n:.2} m away", 2.0 * sf::radius(b))),
         W::FitMedium => Some(format!("it stands on {} and this spot offers {}", words(b.anchors.iter()), words(s.at.iter().flat_map(|a| a.offers.iter().map(|o| &o.anchor))))),
         W::FitVoid => Some("it falls or jumps into voids and there is one within 3 m of this spot or in its room".to_string()),
+        W::FitAir => s.at.as_ref().and_then(|a| a.floor_drop).map(|d| format!("this spot is {d:.2} m above the floor and the kind neither flies nor is known to fall")),
         W::FitCap => Some("this kind is never placed as a replacement (its cap is zero)".to_string()),
         _ => None,
     };

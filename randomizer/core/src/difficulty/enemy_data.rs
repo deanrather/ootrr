@@ -212,6 +212,7 @@ pub struct Spot {
 }
 
 pub const REGION: f64 = 3.0;
+pub const AIR_DROP: f64 = 0.6;
 pub const OFFERS_FROM: &[&str] = &["region", "region, water from the kind", "point"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -542,7 +543,19 @@ pub fn offered(s: &Spot) -> Vec<Offer> {
     s.offers.iter().copied().chain(near).collect()
 }
 
-pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, s: Option<&Spot>, scale: f64) -> Result<(), W> {
+pub fn lands(m: Option<Movement>) -> bool {
+    matches!(m, Some(Movement::Flies | Movement::Walks | Movement::Hops | Movement::Hangs | Movement::Swims))
+}
+
+pub fn wet(s: &Spot) -> bool {
+    s.offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater))
+}
+
+pub fn aloft(s: &Spot) -> bool {
+    s.floor_drop.is_some_and(|d| d > AIR_DROP) && !wet(s)
+}
+
+pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, moves: Option<Movement>, s: Option<&Spot>, scale: f64) -> Result<(), W> {
     let Some(n) = needs else {
         return Err(W::FitNoSize);
     };
@@ -557,6 +570,8 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, s:
         Err(W::FitWide)
     } else if !wide.iter().any(|o| at_least(o.space.headroom, n.headroom, scale)) {
         Err(W::FitTall)
+    } else if aloft(s) && !lands(moves) {
+        Err(W::FitAir)
     } else if voids == Some(true) && s.has_voids == Some(true) {
         Err(W::FitVoid)
     } else {
@@ -565,7 +580,7 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, s:
 }
 
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, s, scale)
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.movement, s, scale)
 }
 
 pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {

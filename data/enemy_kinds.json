@@ -164,7 +164,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor"
   ],
@@ -3326,7 +3326,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -3999,7 +3999,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -4202,7 +4202,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -4243,7 +4243,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -4284,7 +4284,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -4325,7 +4325,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -4948,7 +4948,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -5065,7 +5065,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -5182,7 +5182,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -5624,7 +5624,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "flies",
   "anchors": [
    "floor",
    "air"
@@ -10668,7 +10668,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -10717,7 +10717,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -10789,7 +10789,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -10874,7 +10874,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -11198,7 +11198,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hops",
   "anchors": [
    "floor",
    "water_surface"
@@ -11304,7 +11304,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hops",
   "anchors": [
    "floor"
   ],
@@ -11347,7 +11347,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hops",
   "anchors": [
    "floor"
   ],
@@ -11453,7 +11453,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hops",
   "anchors": [
    "floor"
   ],
@@ -11497,7 +11497,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hangs",
   "anchors": [
    "floor",
    "air"
@@ -11538,7 +11538,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hangs",
   "anchors": [
    "floor",
    "air"
@@ -11579,7 +11579,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "hangs",
   "anchors": [
    "floor",
    "air"
@@ -12077,7 +12077,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -12151,7 +12151,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],

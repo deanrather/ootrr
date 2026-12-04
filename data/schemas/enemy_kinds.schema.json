@@ -31,7 +31,7 @@
         "dies_by_shield": { "$ref": "#/$defs/dies" },
         "dies_by_bow": { "$ref": "#/$defs/dies" },
         "dies_by_combo": { "type": "array", "description": "Optional. Pairs of weapons that kill the kind only when used together (each pair needs both). The kill helper gets one term per pair beside the single-weapon terms.", "items": { "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": { "enum": ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"] } } },
-        "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null] },
+        "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null], "description": "How the kind moves. A spot in the air (over 0.6 m above the floor, no water) takes only a kind that flies, hangs, swims, or walks or hops and so falls to the floor: set walks or hops only where the kind was seen landing from such a spot or the game itself places it in the air. Fixed (rooted), burrows and null are refused there." },
         "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
         "body": {
           "type": ["object", "null"],

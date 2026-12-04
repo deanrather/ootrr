@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
-use crate::difficulty::enemy_data::{self as ed, Anchor, Space};
+use crate::difficulty::enemy_data::{self as ed, Anchor, Movement, Space};
 use crate::difficulty::gate_data;
 use crate::difficulty::gate_kills;
 use crate::difficulty::horde::{self, Class, Kind};
@@ -72,6 +72,7 @@ pub struct Body {
     pub anchors: Vec<Anchor>,
     pub needs: Option<Space>,
     pub enters_voids: Option<bool>,
+    pub moves: Option<Movement>,
     pub room_cap: Option<u32>,
     pub map_cap: Option<u32>,
 }
@@ -98,7 +99,7 @@ fn capped_at(caps: &[(&str, u32)], g: &str) -> Option<u32> {
 }
 
 pub fn body_of(k: &ed::Kind) -> Body {
-    Body { kind: k.id.clone(), anchors: k.anchors.clone(), needs: k.needs, enters_voids: k.enters_voids, room_cap: capped_at(ROOM_CAPS, &k.id), map_cap: capped_at(MAP_CAPS, &k.id) }
+    Body { kind: k.id.clone(), anchors: k.anchors.clone(), needs: k.needs, enters_voids: k.enters_voids, moves: k.movement, room_cap: capped_at(ROOM_CAPS, &k.id), map_cap: capped_at(MAP_CAPS, &k.id) }
 }
 
 fn bad(what: &str) -> Error {
@@ -141,7 +142,7 @@ pub fn table() -> Res<Table> {
 
 impl Table {
     pub fn body(&self, g: &str) -> Option<&Body> {
-        self.bodies.get(crate::difficulty::tektites::plain(g)).or_else(|| self.bodies.get(g)).or_else(|| self.bodies.get(crate::difficulty::copies::origin(g)))
+        self.bodies.get(g).or_else(|| self.bodies.get(crate::difficulty::tektites::plain(g))).or_else(|| self.bodies.get(crate::difficulty::copies::origin(g)))
     }
 
     pub fn kept_room(&self, map: &str, h: u64) -> bool {
@@ -180,7 +181,7 @@ pub fn fits(b: &Body, s: &Spot) -> Result<(), W> {
     } else if b.room_cap == Some(0) || b.map_cap == Some(0) {
         Err(W::FitCap)
     } else {
-        ed::why_at(&b.anchors, b.needs.as_ref(), b.enters_voids, s.at.as_ref(), 1.0)?;
+        ed::why_at(&b.anchors, b.needs.as_ref(), b.enters_voids, b.moves, s.at.as_ref(), 1.0)?;
         if radius(b) >= BIG && s.nearest.is_some_and(|n| n < 2.0 * radius(b)) { Err(W::FitNeighbour) } else { Ok(()) }
     }
 }
@@ -277,7 +278,7 @@ mod tests {
     fn each_reason_fires_on_its_own_measure() {
         let s: Spot = spot_of(Anchor::Floor, 3.0, 4.0, Some(true));
         let n: Space = Space { clear_radius: Some(1.0), headroom: Some(2.0) };
-        let b: Body = Body { kind: "K".to_string(), anchors: vec![Anchor::Floor], needs: Some(n), enters_voids: None, room_cap: None, map_cap: None };
+        let b: Body = Body { kind: "K".to_string(), anchors: vec![Anchor::Floor], needs: Some(n), enters_voids: None, moves: None, room_cap: None, map_cap: None };
         assert_eq!(fits(&b, &s), Ok(()));
         assert_eq!(fits(&b, &Spot { measured: false, ..s.clone() }), Err(W::FitUnmeasured));
         assert_eq!(fits(&b, &spot_of(Anchor::WaterSurface, 3.0, 4.0, None)), Err(W::FitMedium));
@@ -345,6 +346,20 @@ mod tests {
         assert_eq!(t.body("Enemy_MiddleBoss_DarkLink").and_then(|b| b.enters_voids), Some(true));
         assert_eq!(t.why("Enemy_MiddleBoss_DarkLink", s), Err(W::FitVoid));
         assert_eq!(t.why("Enemy_Stalfos", s), Ok(()));
+    }
+
+    #[test]
+    fn a_rooted_kind_is_refused_at_the_hyrule_field_guay_spot_in_the_air_and_the_kinds_seen_landing_are_not() {
+        let t: Table = table().unwrap();
+        let s: &Spot = at(&t, 0x9e5c_61dc_d64f_5e7c);
+        assert_eq!((s.map.as_str(), s.kind.as_str()), ("HyruleField_Adult", "Enemy_Guay_Fixed"));
+        assert!(s.at.as_ref().and_then(|a| a.floor_drop).is_some_and(|d| d > ed::AIR_DROP));
+        for g in ["Enemy_Dekubaba_Withered", "Enemy_Dekubaba", "Enemy_Tailpasaran", "Enemy_Beamos"] {
+            assert_eq!(t.why(g, s), Err(W::FitAir), "{g}");
+        }
+        for g in ["Enemy_IronKnuckle_Silver_Awake", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Gerudo_Fighter", "Enemy_Biri", "Enemy_Keese"] {
+            assert_ne!(t.why(g, s), Err(W::FitAir), "{g}");
+        }
     }
 
     #[test]
