@@ -139,6 +139,20 @@ pub struct Sizes {
     pub max: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dies {
+    pub sword: Option<bool>,
+    pub bomb: Option<bool>,
+    pub boomerang: Option<bool>,
+    pub stick: Option<bool>,
+    pub slingshot: Option<bool>,
+    pub hammer: Option<bool>,
+    pub dins_fire: Option<bool>,
+    pub hookshot: Option<bool>,
+    pub shield: Option<bool>,
+    pub bow: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kind {
     pub id: String,
@@ -149,6 +163,7 @@ pub struct Kind {
     pub family: String,
     pub soul: Option<String>,
     pub can_kill: Option<String>,
+    pub dies_by: Dies,
     pub movement: Option<Movement>,
     pub anchors: Vec<Anchor>,
     pub body: Option<Body>,
@@ -349,6 +364,22 @@ fn parsed(t: &str, file: &str) -> Res<J> {
     js::parse(t).map_err(|e| E::Msg(format!("enemy data: {file}: {e}")))
 }
 
+fn dies(j: &J, w: &str) -> Res<Dies> {
+    let f = |n: &str| maybe(j, w, n, J::as_bool, "true, false or null");
+    Ok(Dies {
+        sword: f("dies_by_sword")?,
+        bomb: f("dies_by_bomb")?,
+        boomerang: f("dies_by_boomerang")?,
+        stick: f("dies_by_stick")?,
+        slingshot: f("dies_by_slingshot")?,
+        hammer: f("dies_by_hammer")?,
+        dins_fire: f("dies_by_dins_fire")?,
+        hookshot: f("dies_by_hookshot")?,
+        shield: f("dies_by_shield")?,
+        bow: f("dies_by_bow")?,
+    })
+}
+
 fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: String = format!("{KINDS_FILE} {id}");
     let w: &str = &w;
@@ -363,6 +394,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         family: must(j, w, "family", text, "text")?,
         soul: maybe(j, w, "soul", text, "text")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
+        dies_by: dies(j, w)?,
         movement: maybe(j, w, "movement", word(MOVES), "a movement")?,
         anchors: must(j, w, "anchors", |v: &J| v.as_arr()?.iter().map(word(ANCHORS)).collect(), "a list of anchors")?,
         body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()? }), "an object with radius and height")?,
@@ -586,7 +618,7 @@ mod tests {
 
     use crate::difficulty::{gate_kills as gk, gate_scan as gs};
 
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     fn one_kind(can: &str) -> String {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
@@ -777,5 +809,27 @@ mod tests {
         }
         println!("{} placeable kinds give Dead and Logic_Alive", bag.len());
         assert!(!bag.is_empty());
+    }
+
+    #[test]
+    fn every_kind_carries_the_ten_dies_by_fields_as_true_false_or_null() {
+        const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
+        let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
+        let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
+        assert_eq!(all.len(), 331);
+        for (id, k) in all {
+            for w in WAYS {
+                let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
+                assert!(matches!(v, J::Null) || v.as_bool().is_some(), "{id} dies_by_{w} is not true, false or null");
+            }
+            let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_")).count();
+            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the ten");
+        }
+        let d: &Data = data().unwrap();
+        let keese: Dies = d.kinds["Enemy_Keese"].dies_by;
+        assert_eq!((keese.bomb, keese.sword), (Some(false), Some(true)));
+        let known: usize = d.kinds.values().filter(|k| k.dies_by.sword.is_some()).count();
+        println!("{known} kinds know whether a sword kills them");
+        assert!(known > 0);
     }
 }

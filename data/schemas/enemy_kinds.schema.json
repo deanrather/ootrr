@@ -6,11 +6,12 @@
   "propertyNames": { "pattern": "^[A-Za-z0-9_]+$" },
   "additionalProperties": { "$ref": "#/$defs/kind" },
   "$defs": {
+    "dies": { "type": ["boolean", "null"], "description": "True: this weapon kills the kind. False: seen to survive it. Null: not known." },
     "anchor": { "enum": ["floor", "ceiling", "wall", "air", "water_surface", "underwater", "sand"] },
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
+      "required": ["name", "source", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
@@ -19,6 +20,16 @@
         "family": { "type": "string", "minLength": 1 },
         "soul": { "type": ["string", "null"] },
         "can_kill": { "type": ["string", "null"], "pattern": "^can_kill_[a-z0-9_]+$" },
+        "dies_by_sword": { "$ref": "#/$defs/dies", "description": "Any of the three swords." },
+        "dies_by_bomb": { "$ref": "#/$defs/dies", "description": "Bombs and Bombchus." },
+        "dies_by_boomerang": { "$ref": "#/$defs/dies" },
+        "dies_by_stick": { "$ref": "#/$defs/dies" },
+        "dies_by_slingshot": { "$ref": "#/$defs/dies" },
+        "dies_by_hammer": { "$ref": "#/$defs/dies" },
+        "dies_by_dins_fire": { "$ref": "#/$defs/dies" },
+        "dies_by_hookshot": { "$ref": "#/$defs/dies" },
+        "dies_by_shield": { "$ref": "#/$defs/dies" },
+        "dies_by_bow": { "$ref": "#/$defs/dies" },
         "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null] },
         "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
         "body": {
