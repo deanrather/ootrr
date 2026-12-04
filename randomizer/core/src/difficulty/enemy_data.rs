@@ -841,6 +841,13 @@ mod tests {
             }
         }
         assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the data no longer takes anything out the code could draw");
+        for m in ["Enemy_MiddleBoss_DarkLink", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
+            assert!(d.can_be_placed(m), "{m}");
+        }
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_Anubis", "Enemy_Poe_Hyrule", "Enemy_Wallmaster", "Enemy_Bubble_Blue"] {
+            let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
+            assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
+        }
     }
 
     #[test]

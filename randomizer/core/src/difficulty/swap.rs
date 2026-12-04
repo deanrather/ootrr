@@ -54,11 +54,11 @@ pub const BOSS: &str = "Enemy_DungeonBoss";
 pub const MINIBOSS: &str = "Enemy_MiddleBoss";
 pub const NOT_READY: &[(&str, &str)] = &[
     ("Enemy_MiddleBoss_Lizalfos", "crashes the game without its partner and platform links; waits for a Lizalfos pair kind"),
-    ("Enemy_MiddleBoss_Poe_Meg", "a Poe sister whose fight runs on the sisters' shared event graph; the hammer does not kill her"),
-    ("Enemy_MiddleBoss_BigOcto", "driven by Ruto's story events and needs water; the hammer does not kill it"),
+    ("Enemy_MiddleBoss_Poe_Meg", "the only placement of her in the game files is linked to other actors, and copying her without those links is not done yet"),
+    ("Enemy_MiddleBoss_BigOcto", "the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"),
     ("Enemy_MiddleBoss_GerudoThief", "its death waits on a cutscene signal; the Gerudo fighter copy is used instead"),
     ("Enemy_MiddleBoss_IronKnuckle_Nabooru", "needs its rail and chair links, and her death starts the story scene SageOfSpirit_MiddleBossEnd"),
-    ("Enemy_MiddleBoss_FlareDancer", "tied to an anchor in its room, the sword does not hurt it and its death is not yet seen to complete"),
+    ("Enemy_MiddleBoss_FlareDancer", "the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"),
     ("Enemy_MiddleBoss_DarkLink_", "a part that only appears with Dark Link"),
 ];
 

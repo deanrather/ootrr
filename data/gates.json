@@ -237,7 +237,16 @@
      "node": "ActorLogicEnemyReDead",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Tailpasaran"
+     ]
     },
     {
      "hash": "567c65bed3f241c5",
@@ -249,10 +258,26 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -265,10 +290,26 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -278,7 +319,16 @@
      "node": "ActorLogicEnemyReDead",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Tailpasaran"
+     ]
     },
     {
      "hash": "b6f3d31562590b92",
@@ -290,10 +340,26 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -306,10 +372,26 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -1127,7 +1209,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1142,7 +1226,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1160,7 +1246,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1175,7 +1263,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1193,7 +1283,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -1271,7 +1363,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1289,7 +1383,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1304,7 +1400,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1322,7 +1420,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1337,7 +1437,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -1432,7 +1534,11 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
+     ]
     },
     {
      "hash": "3aa7a8ebe1bed714",
@@ -1445,7 +1551,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1459,7 +1567,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1471,7 +1581,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "6cb11fd96af0346f",
@@ -1482,7 +1595,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "e323e21b0d9e20ba",
@@ -1498,7 +1614,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -1593,7 +1712,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "6488303da2d99fa0",
@@ -1604,7 +1726,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "67ba1fe3d1b31bfe",
@@ -1617,7 +1742,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1634,7 +1761,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1646,7 +1776,11 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
+     ]
     },
     {
      "hash": "d33baec4f0c793b5",
@@ -1659,7 +1793,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -2189,10 +2325,27 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2208,10 +2361,27 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2227,8 +2397,18 @@
      "all_kinds": [],
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
       "Enemy_Gibdo",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran"
      ]
     },
     {
@@ -2244,10 +2424,27 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -2353,15 +2550,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2380,15 +2596,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2406,15 +2641,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2431,7 +2685,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -2449,15 +2705,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2474,10 +2749,24 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -2574,7 +2863,20 @@
      "options": [],
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Gerudo_Fighter"
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2586,11 +2888,29 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2602,14 +2922,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2621,11 +2962,29 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2637,14 +2996,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2656,11 +3036,29 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2672,11 +3070,29 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2688,13 +3104,33 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -2705,9 +3141,25 @@
      "options": [],
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -2719,11 +3171,29 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -3460,7 +3930,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -3476,14 +3948,33 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -3901,14 +4392,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Guay_Fixed",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -4015,7 +4527,10 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -4337,12 +4852,29 @@
       "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -4364,12 +4896,29 @@
       "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -4429,12 +4978,29 @@
       "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -4475,12 +5041,29 @@
       "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -4580,13 +5163,31 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Peahat",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -4603,15 +5204,35 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -4629,13 +5250,31 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Peahat",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -4652,15 +5291,35 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -4746,9 +5405,22 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skullwalltula"
+      "Enemy_Peahat",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -4842,14 +5514,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -4866,14 +5558,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -4965,14 +5677,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -4999,14 +5732,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -5025,14 +5779,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -5344,7 +6119,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "7fdbd27c11f2e642",
@@ -5368,7 +6146,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5382,7 +6164,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5468,7 +6254,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5491,7 +6281,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     },
     {
      "hash": "b8a209d8a2f24c4d",
@@ -5504,7 +6297,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5592,7 +6389,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5728,7 +6528,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5783,7 +6586,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5870,7 +6676,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6006,7 +6815,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6061,7 +6873,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6191,14 +7006,33 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -6220,16 +7054,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -6269,16 +7123,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -6430,7 +7304,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -6450,7 +7326,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6541,8 +7419,21 @@
      ],
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -6897,7 +7788,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -6914,7 +7807,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -7231,15 +8126,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -7263,15 +8177,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -7937,16 +8870,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -7961,7 +8914,11 @@
       "Dead"
      ],
      "safe": true,
-     "all_kinds": []
+     "all_kinds": [],
+     "every_kind": [
+      "Enemy_Octorok",
+      "Enemy_Tektite_Blue"
+     ]
     },
     {
      "hash": "3716f5d5afc4aee3",
@@ -7975,7 +8932,11 @@
       "Dead"
      ],
      "safe": true,
-     "all_kinds": []
+     "all_kinds": [],
+     "every_kind": [
+      "Enemy_Octorok",
+      "Enemy_Tektite_Blue"
+     ]
     },
     {
      "hash": "3fd610e2262b5ab9",
@@ -7990,16 +8951,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -8014,7 +8995,11 @@
       "Dead"
      ],
      "safe": true,
-     "all_kinds": []
+     "all_kinds": [],
+     "every_kind": [
+      "Enemy_Octorok",
+      "Enemy_Tektite_Blue"
+     ]
     },
     {
      "hash": "6793e7a54ec99307",
@@ -8025,7 +9010,11 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Octorok",
+      "Enemy_Tektite_Blue"
+     ]
     },
     {
      "hash": "b4b11a85bb200f01",
@@ -8039,7 +9028,11 @@
       "Dead"
      ],
      "safe": true,
-     "all_kinds": []
+     "all_kinds": [],
+     "every_kind": [
+      "Enemy_Octorok",
+      "Enemy_Tektite_Blue"
+     ]
     },
     {
      "hash": "cdaa8e29999a2b15",
@@ -8057,16 +9050,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -8084,16 +9097,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -8219,14 +9252,33 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
+      "Enemy_Skulltula_Truth",
       "Enemy_Skullwalltula",
-      "Enemy_Stalfos_ForChild"
+      "Enemy_Spike",
+      "Enemy_Stalfos_ForChild",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -8238,7 +9290,9 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -8248,7 +9302,10 @@
      "node": "ActorLogicSimpleEnemy",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Poe"
+     ]
     }
    ]
   }
@@ -8960,7 +10017,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -8980,7 +10039,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9102,7 +10163,10 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Guay_Fixed",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9177,7 +10241,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -9197,7 +10263,9 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9279,9 +10347,27 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -9308,13 +10394,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -9329,9 +10436,27 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -9558,7 +10683,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -9577,7 +10704,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9663,10 +10792,27 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -9703,13 +10849,34 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -9726,10 +10893,27 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -9746,10 +10930,27 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -9834,13 +11035,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -9856,13 +11080,36 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -9880,13 +11127,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     },
     {
@@ -9904,13 +11173,35 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Floormaster_Truth",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Ice",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -9988,7 +11279,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10009,7 +11302,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -10091,7 +11386,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10109,7 +11406,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -10251,14 +11550,32 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Floormaster",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
+      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Poe",
+      "Enemy_ReDead_AlwaysRespawn",
+      "Enemy_ReDead_ClimaxOnly",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue",
+      "Enemy_Wolfos_White"
      ]
     }
    ]
@@ -10322,7 +11639,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10337,7 +11656,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -10508,7 +11829,10 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10536,7 +11860,9 @@
       "Enemy_Lizalfos"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10552,7 +11878,10 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10566,7 +11895,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10580,7 +11913,11 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Keese_Fire",
+      "Enemy_Keese_Ice",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -10638,7 +11975,9 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -10650,7 +11989,9 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -10950,9 +12291,25 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Dekubaba",
+      "Enemy_Dekubaba_Withered",
+      "Enemy_Freezard",
+      "Enemy_Freezard_Fixed",
       "Enemy_Gerudo_Fighter",
+      "Enemy_Gohma_Egg",
+      "Enemy_Keese_Truth",
+      "Enemy_Peahat",
+      "Enemy_Peahat_AircraftCarrier",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_ShellBlade",
       "Enemy_Skulltula",
-      "Enemy_Skullwalltula"
+      "Enemy_Skulltula_Truth",
+      "Enemy_Skullwalltula",
+      "Enemy_Spike",
+      "Enemy_Tailpasaran",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]
@@ -11187,6 +12544,10 @@
      "safe": false,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Keese_Truth",
+      "Enemy_Poe",
+      "Enemy_Shabom",
+      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skullwalltula"
      ]
     }
@@ -11684,7 +13045,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -11703,7 +13067,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -11722,7 +13089,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -11834,7 +13204,9 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -11868,7 +13240,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -11886,7 +13260,9 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -12296,7 +13672,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -12313,7 +13692,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -12330,7 +13712,10 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri"
+      "Enemy_Biri",
+      "Enemy_Poe",
+      "Enemy_Shabom_AlwaysRespawn",
+      "Enemy_Tektite_Blue"
      ]
     }
    ]

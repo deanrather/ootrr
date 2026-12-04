@@ -185,7 +185,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: does not work when spawned; hammer does not kill it"
+  "cannot_be_placed_reason": "needs fixing: does not work when spawned; the hammer does not kill it"
  },
  "Enemy_Anubis_Dictionary": {
   "name": "Anubis",
@@ -293,8 +293,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_BabyDodongo_Dictionary": {
   "name": "Baby Dodongo",
@@ -397,7 +396,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -502,8 +501,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Beamos_Dictionary": {
   "name": "Beamos",
@@ -801,7 +799,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "seen in a game: it hangs 1.6 m below the air spot it was placed at, so the air placement is wrong"
+  "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at"
  },
  "Enemy_Bubble_Blue_Dictionary": {
   "name": "Blue Bubble",
@@ -909,8 +907,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Bubble_Green_Big": {
   "name": "Green Bubble (Big)",
@@ -951,7 +948,7 @@
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
@@ -1161,8 +1158,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Bubble_Red_Dictionary": {
   "name": "Red Bubble",
@@ -1265,7 +1261,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
@@ -1472,7 +1468,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
@@ -1546,7 +1542,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "only ever appears with Dead Hand"
+  "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
   "name": "Dead Hand's hand",
@@ -1653,8 +1649,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Dekubaba_DekuStickDrop": {
   "name": "Dekubaba Deku Stick Drop",
@@ -1800,8 +1795,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
   "name": "Dekubaba Withered Deku Stick Drop",
@@ -3392,8 +3386,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Floormaster_Dictionary": {
   "name": "Floormaster",
@@ -3607,8 +3600,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_FlyingPot": {
   "name": "Flying Pot",
@@ -3881,8 +3873,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Freezard_Dictionary": {
   "name": "Freezard",
@@ -3987,8 +3978,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Gerudo_Fighter": {
   "name": "Gerudo fighter",
@@ -4508,8 +4498,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Gohma_Egg_Dictionary": {
   "name": "Gohma Egg",
@@ -4858,8 +4847,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Guay_Flock": {
   "name": "Guay Flock",
@@ -4939,7 +4927,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "linked parts (rail, chair) are not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Black_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Black_Awake": {
   "name": "Iron Knuckle, black (stands up)",
@@ -5056,7 +5044,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "linked parts (rail, chair) are not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Silver_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Silver_Awake": {
   "name": "Iron Knuckle, silver (stands up)",
@@ -5173,7 +5161,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "linked parts (rail, chair) are not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_White_Awake is placed instead"
  },
  "Enemy_IronKnuckle_White_Awake": {
   "name": "Iron Knuckle, white (stands up)",
@@ -5401,8 +5389,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Keese_Fire_Dictionary": {
   "name": "Fire Keese",
@@ -5509,8 +5496,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Keese_Ice_Dictionary": {
   "name": "Ice Keese",
@@ -5617,8 +5603,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_KotakeKoumeBattleManager": {
   "name": "Kotake Koume Battle Manager",
@@ -5902,7 +5887,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "seen in a game: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only"
+  "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only"
  },
  "Enemy_Leever_Gate": {
   "name": "Ranch guard Leever",
@@ -5945,8 +5930,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: the Leever with the sand test cut out, meant for floors, never placed in a game"
+  "can_be_placed": true
  },
  "Enemy_Leever_Gate_Giant": {
   "name": "Giant ranch guard Leever",
@@ -5987,7 +5971,7 @@
   "drops": "Drop_Enemy_MagicJar_02",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: the giant Leever with the sand test cut out, never placed in a game"
+  "cannot_be_placed_reason": "needs fixing: the giant Leever with the sand test cut out is not built into the randomizer's draw tables yet"
  },
  "Enemy_LikeLike": {
   "name": "Like Like",
@@ -6136,7 +6120,7 @@
   "drops": "Enemy_LikeLike",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "still in development: a bigger Like Like, never placed in a game"
+  "cannot_be_placed_reason": "needs fixing: the bigger Like Like is not built into the randomizer's draw tables yet"
  },
  "Enemy_Lizalfos": {
   "name": "Lizalfos",
@@ -6179,8 +6163,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_MiddleBoss_BigOcto": {
   "name": "Big Octo",
@@ -6229,7 +6212,7 @@
    "Rotate"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "driven by story events; the hammer does not kill it"
+  "cannot_be_placed_reason": "needs fixing: the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"
  },
  "Enemy_MiddleBoss_BigOcto_Dictionary": {
   "name": "Big Octo",
@@ -6428,7 +6411,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "tied to an anchor in its room; the sword does not hurt it; death not yet seen to complete"
+  "cannot_be_placed_reason": "needs fixing: the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"
  },
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
@@ -6943,7 +6926,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "driven by story events; the hammer does not kill it"
+  "cannot_be_placed_reason": "needs fixing: the only placement of her in the game files is linked to other actors, and copying her without those links is not done yet"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
   "name": "Meg (firstborn)",
@@ -7057,7 +7040,7 @@
   "drops": "Drop_Enemy_Rupee_03",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "linked parts (rail, chair) are not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: its rail and other linked parts are not carried yet"
  },
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
@@ -7137,7 +7120,7 @@
   "drops": "Enemy_Moblin_Club",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "linked parts (rail, chair) are not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: its rail and other linked parts are not carried yet"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
@@ -7304,8 +7287,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Octorok_Dictionary": {
   "name": "Octorok",
@@ -7410,8 +7392,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Peahat_AircraftCarrier": {
   "name": "Peahat (Flying)",
@@ -7454,8 +7435,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Peahat_Dictionary": {
   "name": "Peahat",
@@ -7660,7 +7640,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_PhantomGanonHorse": {
   "name": "Phantom Ganon Horse",
@@ -7773,8 +7753,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
@@ -7815,7 +7794,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -7957,7 +7936,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -8434,7 +8413,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
@@ -8683,8 +8662,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_ReDead_AlwaysRespawn": {
   "name": "Re Dead (Always Respawn)",
@@ -8730,8 +8708,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_ReDead_ClimaxOnly": {
   "name": "Re Dead (Climax Only)",
@@ -8777,8 +8754,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_ReDead_Dictionary": {
   "name": "ReDead",
@@ -9462,7 +9438,7 @@
   "drops": "Drop_LowLevelEnemy_04",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a Deku Scrub: scrubs are left alone; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: a placed Deku Scrub needs its leaf, which is not carried yet"
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
@@ -9637,8 +9613,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Shabom_AlwaysRespawn": {
   "name": "Shabom (Always Respawn)",
@@ -9681,8 +9656,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Shabom_BigOctoChild": {
   "name": "Shabom Big Octo Child",
@@ -9828,8 +9802,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_ShellBlade_Dictionary": {
   "name": "Shell Blade",
@@ -9932,7 +9905,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: not in the randomizer's draw tables yet"
  },
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
@@ -10243,8 +10216,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Skullwalltula": {
   "name": "Skullwalltula",
@@ -10395,8 +10367,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Spike_Dictionary": {
   "name": "Spike",
@@ -10750,7 +10721,7 @@
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Stalfos_Dictionary": {
   "name": "Stalfos (Shadow Temple)",
@@ -10907,7 +10878,7 @@
   "drops": "Drop_MiddleLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
   "name": "Stalfos (Forest Temple)",
@@ -11084,7 +11055,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
  },
  "Enemy_Tailpasaran": {
   "name": "Tailpasaran",
@@ -11127,8 +11098,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Tailpasaran_Dictionary": {
   "name": "Tailpasaran",
@@ -11234,8 +11204,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
@@ -11336,9 +11305,11 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: the indoor copy of the blue Tektite; it stood at its own Water Temple spot, but that run had the water level unset"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
  },
  "Enemy_Tektite_Red": {
   "name": "Red Tektite",
@@ -11382,8 +11353,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
@@ -11485,9 +11455,11 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: the indoor copy of the red Tektite, never placed in a game"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
  },
  "Enemy_Tentacle_Blue": {
   "name": "\"Tentacle\" (Blue)",
@@ -11653,8 +11625,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_TorchSlug_Dictionary": {
   "name": "Torch Slug",
@@ -11961,7 +11932,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "still in development: a roaming Volvagia, never placed in a game"
+  "cannot_be_placed_reason": "needs fixing: the roaming Volvagia is still in development and not built into the draw tables yet"
  },
  "Enemy_Wallmaster": {
   "name": "Wallmaster",
@@ -12185,8 +12156,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_Wolfos_White_Dictionary": {
   "name": "White Wolfos",
