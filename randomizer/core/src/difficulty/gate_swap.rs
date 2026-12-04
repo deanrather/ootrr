@@ -137,7 +137,7 @@ pub fn made_forced(rf: &mut Romfs, have: Have, changes: &[Change], all: bool, pl
                 }
                 if wide(&c.to) {
                     let (n, ln): (Node, bool) = sps::generic_checked(rf, a, &c.to, &every, &m.seen, p.guard.dungeon, &format!("{} {:016x}", c.map, c.hash))?;
-                    if ln {
+                    if ln && !crate::difficulty::enemy_data::data()?.links_not_needed(&c.to) {
                         return Err(stale(c, "the only copy of the new kind has links"));
                     }
                     *a = n;
@@ -390,9 +390,9 @@ mod tests {
         let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
         let baked: std::collections::BTreeSet<String> = gate_data::catalog().unwrap().iter().flat_map(|g| g.foes.iter().flat_map(|f| f.wide.iter().cloned())).collect();
         for g in &baked {
-            assert!(rf.has(&sps::pack(g)).unwrap(), "{g}: no pack");
+            assert!(rf.has(&sps::pack(crate::difficulty::copies::origin(g))).unwrap(), "{g}: no pack");
             let donor: Option<(Vec<(String, Node)>, Option<&Node>)> = sps::donor_for(&every, &m.seen, g);
-            assert!(donor.as_ref().is_some_and(|x| !x.1.is_some_and(sps::linked)), "{g}: the catalog offers it but its only copy has links or none has parameters");
+            assert!(donor.as_ref().is_some_and(|x| !sps::blocked(x.1, g)), "{g}: the catalog offers it but its only copy has links or none has parameters");
         }
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let mut p: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();

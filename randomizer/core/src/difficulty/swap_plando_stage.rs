@@ -127,8 +127,9 @@ pub fn generic(a: &Node, g: &str, shape: &[(String, Node)], dungeon: bool) -> No
 }
 
 pub fn generic_checked(rf: &Romfs, a: &Node, g: &str, every: &[Node], seen: &Map<u64, u32>, dungeon: bool, at: &str) -> Res<(Node, bool)> {
-    if !rf.has(&pack(g))? {
-        return Err(E::Msg(format!("enemy plando: {at}: {g} cannot be placed, the game files have no {}", pack(g))));
+    let o: &str = crate::difficulty::copies::origin(g);
+    if !rf.has(&pack(o))? {
+        return Err(E::Msg(format!("enemy plando: {at}: {g} cannot be placed, the game files have no {}", pack(o))));
     }
     let (s, d): (Vec<(String, Node)>, Option<&Node>) = donor_for(every, seen, g).ok_or_else(|| no_shape(g, at))?;
     let mut n: Node = generic(a, g, &s, dungeon);
