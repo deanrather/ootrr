@@ -7,8 +7,6 @@ use crate::json::Json;
 pub const PREFIX: &str = "can_kill_";
 pub const SHIELD: &str = "((is_child and Deku_Shield) or Hylian_Shield or (is_adult and Mirror_Shield))";
 
-pub const MELEE: &str = "(has_sword and can_take_damage)";
-
 type Pick = fn(&Dies) -> Option<bool>;
 
 pub const WEAPONS: &[(&str, Pick, &str)] = &[
@@ -43,8 +41,7 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
     if let Some(k) = kinds.iter().find(|k| k.soul.as_ref() != soul) {
         return Err(E::Msg(format!("kill helpers: {family}: {} has soul {:?}, the family has {soul:?}", k.id, k.soul)));
     }
-    let hurts: bool = kinds.iter().any(|k| k.hurts_on_melee);
-    let ways: Vec<&str> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| if hurts && w.0 == "sword" { MELEE } else { w.2 }).collect();
+    let ways: Vec<&str> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| w.2).collect();
     if ways.is_empty() {
         return Ok("False".to_string());
     }
@@ -123,10 +120,11 @@ mod tests {
 
     const ALLOWED: &[(&str, Dir, &str)] = &[
         ("can_kill_baby_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_biri", Dir::Narrower, "adult counts with a sword, weapons age-aware; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
+        ("can_kill_beamos", Dir::Broader, "the hammer and Din's Fire are in, seen in the remake, 4 Dec 2026"),
+        ("can_kill_biri", Dir::Narrower, "the sword is out, since it hurts the player: Biri is beaten with the boomerang and other weapons; adults count by age; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
         ("can_kill_blue_bubble", Dir::Both, "Nuts way gone; the kind's booleans give any age the sword, the Boomerang and the shield ways, which upstream gave one age only"),
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the hammer is in on a sighting; adults count with a sword"),
-        ("can_kill_dinolfos", Dir::Narrower, "the Slingshot-with-Nuts way is gone; the hammer is out on the Dinolfos_Haribote sighting that it survives it; adults count with a sword"),
+        ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone and adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_flare_dancer", Dir::Narrower, "the stun-then-hit pair is one set (Bombs, hammer), and Bombs are not yet seen to kill it, so only the hammer counts; the Hookshot way is gone"),
         ("can_kill_floormaster", Dir::Narrower, "adult counts with a sword, weapons age-aware; the bombchus way is gone"),
@@ -144,9 +142,9 @@ mod tests {
         ("can_kill_redead", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
         ("can_kill_skulltula", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_stalfos", Dir::Narrower, "the hammer is out on the Stalfos_Haribote sighting that it survives it; adults count with a sword"),
+        ("can_kill_stalfos", Dir::Both, "adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_stinger", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_tailsparan", Dir::Narrower, "adult counts with a sword, weapons age-aware; the Magic_Meter and can_take_damage ways are gone (not weapons)"),
+        ("can_kill_tailsparan", Dir::Narrower, "the sword is out, since it hurts the player: it is beaten with the boomerang and other weapons; adults count by age; the Magic_Meter and can_take_damage ways are gone (not weapons)"),
         ("can_kill_tektite", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_torch_slug", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_wallmaster", Dir::Narrower, "adult counts with a sword, weapons age-aware (can_child_damage expanded)"),
@@ -165,9 +163,7 @@ mod tests {
         "can_kill_lizalfos",
         "can_kill_redead",
         "can_kill_skulltula",
-        "can_kill_stalfos",
         "can_kill_stinger",
-        "can_kill_tailsparan",
         "can_kill_tektite",
         "can_kill_torch_slug",
         "can_kill_wallmaster",
@@ -309,15 +305,9 @@ mod tests {
     fn a_helper_is_generated_from_the_weapons_every_kind_of_its_family_takes() {
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs)");
+        assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
-        for f in ["can_kill_biri", "can_kill_tailsparan"] {
-            let text: String = rule(f, &fams[f]).unwrap();
-            assert!(text.contains(MELEE), "{f}: {text}");
-            assert!(!text.replace(MELEE, "").contains("has_sword"), "{f}: {text}");
-        }
-        assert!(fams.values().flatten().filter(|k| k.hurts_on_melee).all(|k| k.id == "Enemy_Biri" || k.id == "Enemy_Tailpasaran"));
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
         assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![None]);
         for (f, ks) in &fams {

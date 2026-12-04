@@ -79,7 +79,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Amos_Dictionary": {
   "name": "Armos",
@@ -178,7 +178,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "needs fixing: does not work when spawned; hammer does not kill it"
  },
  "Enemy_Anubis_Dictionary": {
   "name": "Anubis",
@@ -283,7 +283,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_BabyDodongo_Dictionary": {
   "name": "Baby Dodongo",
@@ -382,7 +382,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -484,7 +484,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Beamos_Dictionary": {
   "name": "Beamos",
@@ -586,7 +586,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Beamos_Temple": {
   "name": "Temple Beamos",
@@ -595,7 +595,7 @@
   "base": "Enemy_Beamos",
   "family": "Beamos",
   "soul": "Beamos",
-  "can_kill": "can_kill_beamos",
+  "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
@@ -635,7 +635,7 @@
   "family": "Biri",
   "soul": "Biri_and_Bari",
   "can_kill": "can_kill_biri",
-  "dies_by_sword": true,
+  "dies_by_sword": false,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
   "dies_by_stick": true,
@@ -645,7 +645,6 @@
   "dies_by_hookshot": true,
   "dies_by_shield": null,
   "dies_by_bow": true,
-  "hurts_on_melee": true,
   "movement": "flies",
   "anchors": [
    "air"
@@ -877,7 +876,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Bubble_Green_Big": {
   "name": "Green Bubble (Big)",
@@ -916,7 +915,7 @@
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
@@ -1120,7 +1119,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Bubble_Red_Dictionary": {
   "name": "Red Bubble",
@@ -1219,7 +1218,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
@@ -1318,7 +1317,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned"
  },
  "Enemy_CrazyFloorTile_Dictionary": {
   "name": "Flying Tile",
@@ -1419,7 +1418,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
@@ -1490,7 +1489,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "only ever appears with Dead Hand"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
   "name": "Dead Hand's hand",
@@ -1594,7 +1593,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Dekubaba_DekuStickDrop": {
   "name": "Dekubaba Deku Stick Drop",
@@ -1736,7 +1735,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
   "name": "Dekubaba Withered Deku Stick Drop",
@@ -1884,7 +1883,7 @@
   "base": null,
   "family": "Dinolfos",
   "soul": "Lizalfos_and_Dinalfos",
-  "can_kill": "can_kill_dinolfos",
+  "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
@@ -3280,7 +3279,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Floormaster_Dictionary": {
   "name": "Floormaster",
@@ -3378,7 +3377,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Floormaster_Little_Dictionary": {
   "name": "Floormaster (Little)",
@@ -3488,7 +3487,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_FlyingPot": {
   "name": "Flying Pot",
@@ -3526,7 +3525,7 @@
   "drops": "Enemy_FlyingPot",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_FlyingPot_Dictionary": {
   "name": "Flying Pot",
@@ -3628,7 +3627,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_FlyingPot_ShadowTemple": {
   "name": "Flying Pot (Shadow Temple)",
@@ -3670,7 +3669,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_FlyingPot_SpiritTemple": {
   "name": "Flying Pot (Spirit Temple)",
@@ -3754,7 +3753,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Freezard_Dictionary": {
   "name": "Freezard",
@@ -3856,7 +3855,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Gerudo_Fighter": {
   "name": "Gerudo fighter",
@@ -4359,7 +4358,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Gohma_Egg_Dictionary": {
   "name": "Gohma Egg",
@@ -4427,7 +4426,7 @@
   "drops": "Drop_Enemy_RangedWeapon_02",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -4525,7 +4524,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
@@ -4698,7 +4697,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Guay_Flock": {
   "name": "Guay Flock",
@@ -4775,7 +4774,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_IronKnuckle_Black_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -4844,7 +4843,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_IronKnuckle_Silver_Dictionary": {
   "name": "Iron Knuckle",
@@ -4913,7 +4912,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_IronKnuckle_White_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -5090,7 +5089,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Keese_Fire_Dictionary": {
   "name": "Fire Keese",
@@ -5194,7 +5193,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Keese_Ice_Dictionary": {
   "name": "Ice Keese",
@@ -5298,7 +5297,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_KotakeKoumeBattleManager": {
   "name": "Kotake Koume Battle Manager",
@@ -5839,7 +5838,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MiddleBoss_BigOcto": {
   "name": "Big Octo",
@@ -5947,7 +5946,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",
@@ -6054,7 +6053,7 @@
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: the user wants it placeable (4 Dec), but three guards still refuse it: the held list in the enemy_data test, no outputs recorded, and the MiddleBoss prefix in plando and the wide bag"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
@@ -6191,7 +6190,7 @@
   "drops": "Enemy_MiddleBoss_GerudoThief",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MiddleBoss_GerudoThief_02": {
   "name": "Gerudo Thief (2)",
@@ -6230,7 +6229,7 @@
   "drops": "Enemy_MiddleBoss_GerudoThief_02",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MiddleBoss_GerudoThief_03": {
   "name": "Gerudo Thief (3)",
@@ -6622,7 +6621,7 @@
   "drops": "Drop_Enemy_Rupee_03",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
@@ -6699,7 +6698,7 @@
   "drops": "Enemy_Moblin_Club",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
@@ -6862,7 +6861,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Octorok_Dictionary": {
   "name": "Octorok",
@@ -6964,7 +6963,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Peahat_AircraftCarrier": {
   "name": "Peahat (Flying)",
@@ -7006,7 +7005,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Peahat_Dictionary": {
   "name": "Peahat",
@@ -7104,7 +7103,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Peahat_Larva_Dictionary": {
   "name": "Peahat Larva",
@@ -7203,7 +7202,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_PhantomGanonHorse": {
   "name": "Phantom Ganon Horse",
@@ -7313,7 +7312,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
@@ -7352,7 +7351,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -7489,7 +7488,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -7747,7 +7746,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Flat_Dictionary": {
   "name": "Flat the Younger",
@@ -7851,7 +7850,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "needs fixing: immune to the hammer and probably more"
  },
  "Enemy_Poe_Hyrule_Dictionary": {
   "name": "Poe (Hyrule Field, fire Poe)",
@@ -7950,7 +7949,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
@@ -8049,7 +8048,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Poe_Sharp_Dictionary": {
   "name": "Sharp the Elder",
@@ -8192,7 +8191,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_ReDead_AlwaysRespawn": {
   "name": "Re Dead (Always Respawn)",
@@ -8237,7 +8236,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_ReDead_ClimaxOnly": {
   "name": "Re Dead (Climax Only)",
@@ -8282,7 +8281,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_ReDead_Dictionary": {
   "name": "ReDead",
@@ -8946,7 +8945,7 @@
   "drops": "Drop_LowLevelEnemy_04",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
@@ -9116,7 +9115,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Shabom_AlwaysRespawn": {
   "name": "Shabom (Always Respawn)",
@@ -9158,7 +9157,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Shabom_BigOctoChild": {
   "name": "Shabom Big Octo Child",
@@ -9300,7 +9299,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_ShellBlade_Dictionary": {
   "name": "Shell Blade",
@@ -9399,7 +9398,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
@@ -9700,7 +9699,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Skullwalltula": {
   "name": "Skullwalltula",
@@ -9846,7 +9845,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Spike_Dictionary": {
   "name": "Spike",
@@ -9974,7 +9973,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Stalchild_Big": {
   "name": "Stalchild (Boss)",
@@ -10012,7 +10011,7 @@
   "drops": "Enemy_Stalchild_Big",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Stalchild_Big_Dictionary": {
   "name": "Stalchild (Boss)",
@@ -10187,7 +10186,7 @@
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Stalfos_Dictionary": {
   "name": "Stalfos (Shadow Temple)",
@@ -10269,7 +10268,7 @@
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
-  "can_kill": "can_kill_stalfos",
+  "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
@@ -10338,7 +10337,7 @@
   "drops": "Drop_MiddleLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
   "name": "Stalfos (Forest Temple)",
@@ -10508,7 +10507,7 @@
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Tailpasaran": {
   "name": "Tailpasaran",
@@ -10518,7 +10517,7 @@
   "family": "Tailpasaran",
   "soul": "Tailpasaran",
   "can_kill": "can_kill_tailsparan",
-  "dies_by_sword": true,
+  "dies_by_sword": false,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
   "dies_by_stick": true,
@@ -10528,7 +10527,6 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "hurts_on_melee": true,
   "movement": null,
   "anchors": [
    "floor"
@@ -10551,7 +10549,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Tailpasaran_Dictionary": {
   "name": "Tailpasaran",
@@ -10654,7 +10652,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
@@ -10795,7 +10793,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
@@ -11056,7 +11054,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_TorchSlug_Dictionary": {
   "name": "Torch Slug",
@@ -11126,16 +11124,16 @@
   "family": "TrickyDoor",
   "soul": null,
   "can_kill": null,
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": true,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
+  "dies_by_sword": null,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
   "dies_by_hammer": true,
-  "dies_by_dins_fire": true,
-  "dies_by_hookshot": true,
-  "dies_by_shield": true,
-  "dies_by_bow": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
   "movement": null,
   "anchors": [
    "wall"
@@ -11155,7 +11153,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_TrickyDoor_Dictionary": {
   "name": "False Door",
@@ -11225,16 +11223,16 @@
   "family": "TrickyDoor",
   "soul": null,
   "can_kill": null,
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": true,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
+  "dies_by_sword": null,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
   "dies_by_hammer": true,
-  "dies_by_dins_fire": true,
-  "dies_by_hookshot": true,
-  "dies_by_shield": true,
-  "dies_by_bow": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
   "movement": null,
   "anchors": [
    "wall"
@@ -11254,7 +11252,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
   "name": "False Door (Spirit Temple)",
@@ -11425,7 +11423,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: mostly does not work where spawned"
  },
  "Enemy_Wallmaster_Dictionary_Undefeated": {
   "name": "Wallmaster",
@@ -11455,7 +11453,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: mostly does not work where spawned"
  },
  "Enemy_Wolfos": {
   "name": "Wolfos",
@@ -11568,7 +11566,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested"
+  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
  },
  "Enemy_Wolfos_White_Dictionary": {
   "name": "White Wolfos",
