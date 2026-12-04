@@ -44,8 +44,10 @@
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
+      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
       "allOf": [
+        { "if": { "properties": { "is_gate": { "const": true } } }, "then": { "properties": { "not_a_gate_reason": { "type": "null" } } } },
+        { "if": { "properties": { "is_gate": { "const": false } } }, "then": { "properties": { "not_a_gate_reason": { "type": "string" } } } },
         { "if": { "properties": { "guards_can_be_swapped": { "const": true } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "null" } } } },
         { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } }
       ],
@@ -82,6 +84,14 @@
         },
         "requires": { "type": ["string", "null"] },
         "pattern": { "type": ["string", "null"] },
+        "is_gate": {
+          "description": "False where nothing in the game files reads the enemies' deaths, or the kill only sets a flag nothing is seen to read: the randomizer treats the group's enemies as ordinary placements.",
+          "type": "boolean"
+        },
+        "not_a_gate_reason": {
+          "description": "Why the group is no gate, when is_gate is false; null when it is true.",
+          "type": ["string", "null"], "minLength": 1
+        },
         "guards_can_be_swapped": {
           "description": "True only where the room was seen to work in the game with another enemy in a guard's place.",
           "type": "boolean"

@@ -394,7 +394,7 @@ mod tests {
             let out: String = if file.contains("\r\n") { text.replace('\n', "\r\n") } else { text.clone() };
             std::fs::write(&path, out).unwrap();
         }
-        let want: Vec<Gate> = gate_data::catalog().unwrap();
+        let want: Vec<Gate> = gate_data::scanned().unwrap();
         let shipped: String = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         assert!(shipped == text || want == got, "the scan part of data/gates.json no longer matches the game files: run this test with {}=1 and review the change", crate::slice::pins::UPDATE);
         let kill: Vec<&Gate> = got.iter().filter(|g| !g.boss).collect();

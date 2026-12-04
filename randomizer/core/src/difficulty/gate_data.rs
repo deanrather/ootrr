@@ -11,6 +11,7 @@ pub const SAFE_KEY: &str = "safe";
 pub const WIDE_KEY: &str = "every_kind";
 pub const BOTH: &str = "counter+typed";
 pub const TYPED_MECH: &str = "typed";
+pub const NOT_READ: &str = "not a gate: nothing reads these enemies' deaths";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Foe {
@@ -152,8 +153,13 @@ pub fn from_json(j: &Json) -> Res<Vec<Gate>> {
     Ok(out)
 }
 
-pub fn catalog() -> Res<Vec<Gate>> {
+pub fn scanned() -> Res<Vec<Gate>> {
     from_json(&json::parse(crate::difficulty::enemy_data::GATES)?)
+}
+
+pub fn catalog() -> Res<Vec<Gate>> {
+    let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data()?;
+    Ok(scanned()?.into_iter().filter(|g| d.is_gate(&g.id)).collect())
 }
 
 pub fn rules_from(j: &Json) -> Res<Vec<Rule>> {
@@ -209,6 +215,34 @@ mod tests {
             assert_eq!(rs.iter().filter(|x| x.id == r.id).count(), 1, "{}", r.id);
             assert!(!r.evidence.is_empty(), "{}", r.id);
         }
+    }
+
+    #[test]
+    fn a_group_whose_enemies_nothing_reads_is_no_gate_and_its_enemies_are_ordinary() {
+        use crate::difficulty::enemy_data as ed;
+        let d: &ed::Data = ed::data().unwrap();
+        let all: Vec<Gate> = scanned().unwrap();
+        let live: Vec<Gate> = catalog().unwrap();
+        let freed: Vec<&ed::Gate> = d.gates.values().filter(|g| g.not_a_gate_reason.as_deref().is_some_and(|r| r.starts_with(NOT_READ))).collect();
+        let waited: std::collections::HashSet<u64> = crate::difficulty::swap_refs::waited(&live);
+        let w: crate::difficulty::swap_wide::Wide = crate::difficulty::swap_wide::Wide::plan().unwrap();
+        let (mut foes, mut open, mut swappable): (usize, usize, usize) = (0, 0, 0);
+        for g in &freed {
+            assert!(!g.is_gate && all.iter().any(|x| x.id == g.id) && !live.iter().any(|x| x.id == g.id), "{}", g.id);
+            for m in &g.watches {
+                let h: u64 = d.placement(&m.placement).and_then(|p| p.hash).unwrap();
+                assert!(!waited.contains(&h), "{} {h:016x}", g.id);
+                foes += 1;
+                open += usize::from(w.open(h).is_some());
+                swappable += usize::from(d.keep(h).is_none());
+            }
+        }
+        println!("NOT READ {} groups, {foes} enemies: {open} open to the ordinary draw, {swappable} not kept by their own placement", freed.len());
+        assert_eq!(freed.len(), 22);
+        assert_eq!(open, foes);
+        assert!(swappable + 2 >= foes, "{swappable} of {foes}");
+        let ganon: &ed::Gate = d.gate("InsideGanonCastle/InsideGanonCastle_Level_Room_17_Prefab_396d").unwrap();
+        assert!(!ganon.is_gate && ganon.not_a_gate_reason.as_deref().is_some_and(|r| r.contains("Defeat_Ganon")));
     }
 
     #[test]

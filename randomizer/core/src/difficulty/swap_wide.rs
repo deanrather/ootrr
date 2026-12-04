@@ -92,7 +92,7 @@ impl Wide {
                 at.entry(h).or_default().push(p);
             }
         }
-        let watched: BS<&'static str> = d.gates.values().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
+        let watched: BS<&'static str> = d.gates.values().filter(|g| g.is_gate).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
         let table: Table = sf::table()?;
         let names: Map<u64, String> = table.spots.keys().map(|(m, h)| (*h, m.clone())).collect();
         let gates: Vec<Gate> = gate_data::catalog()?;
@@ -127,7 +127,7 @@ impl Wide {
     }
 
     pub fn shut(&self, p: &Placement) -> bool {
-        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| matches!(a.link, Link::Gate | Link::Counter))
+        self.watched.contains(p.id.as_str()) || p.attachments.iter().any(|a| a.link == Link::Counter || (a.link == Link::Gate && self.data.is_gate(&a.target)))
     }
 
     pub fn lift(&mut self, seen: &Map<u64, u32>, held: &Map<u64, W>, links: &Map<u64, Vec<String>>) -> (Map<u64, u32>, Map<u64, W>) {
@@ -225,7 +225,7 @@ mod tests {
     use crate::rng::Rng;
 
     fn shut(w: &Wide, p: &Placement) -> bool {
-        w.watched.contains(p.id.as_str()) || p.hash.is_some_and(|h| w.foes.contains(&h)) || p.attachments.iter().any(|a| a.link == Link::Gate || a.link == Link::Counter)
+        p.hash.is_some_and(|h| w.foes.contains(&h)) || w.shut(p)
     }
 
     fn own(p: &Placement) -> bool {

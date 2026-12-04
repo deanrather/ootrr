@@ -261,6 +261,8 @@ pub struct Gate {
     pub watches: Vec<Watch>,
     pub requires: Option<String>,
     pub pattern: Option<String>,
+    pub is_gate: bool,
+    pub not_a_gate_reason: Option<String>,
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
 }
@@ -471,6 +473,8 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: &str = &w;
     let can: bool = must(j, w, "guards_can_be_swapped", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
+    let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
+    let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
     Ok(Gate {
         id: id.to_string(),
         map: must(j, w, "map", text, "text")?,
@@ -483,6 +487,8 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
         requires: maybe(j, w, "requires", text, "text")?,
         pattern: maybe(j, w, "pattern", text, "text")?,
+        is_gate: is,
+        not_a_gate_reason: not,
         guards_can_be_swapped: can,
         guards_cannot_be_swapped_reason: why,
     })
@@ -608,6 +614,10 @@ impl Data {
 
     pub fn gate(&self, id: &str) -> Option<&Gate> {
         self.gates.get(id)
+    }
+
+    pub fn is_gate(&self, gate: &str) -> bool {
+        self.gate(gate).is_none_or(|g| g.is_gate)
     }
 
     pub fn guards_can_be_swapped(&self, gate: &str) -> bool {
@@ -829,7 +839,7 @@ mod tests {
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
 
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
