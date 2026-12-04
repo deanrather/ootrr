@@ -76,6 +76,7 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
     s.add_helpers(HELPERS)?;
+    s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
         files.push(parse(t)?);

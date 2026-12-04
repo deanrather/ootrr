@@ -49,6 +49,7 @@ pub mod swap_wide;
 pub mod gate_data;
 pub mod gate_derive;
 pub mod gate_kills;
+pub mod kill_gen;
 pub mod gate_scan;
 pub mod gate_plan;
 pub mod gate_refuse;

@@ -282,9 +282,13 @@ pub fn wide_never(gyaml: &str) -> bool {
     never(gyaml) || NEVER_FROM.iter().any(|n| gyaml.starts_with(n)) || WIDE_NEVER.iter().any(|n| gyaml.contains(n.0))
 }
 
+pub const OLD_TEXT: &str = include_str!("../../../../data/logic/OLD_can_kill_text_removed_in_job3.json");
+
 pub fn logic_rule(helper: &str) -> Option<&'static str> {
     static H: std::sync::OnceLock<Option<crate::logic_json::Json>> = std::sync::OnceLock::new();
-    H.get_or_init(|| crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).ok()).as_ref()?.get(helper)?.as_str()
+    static O: std::sync::OnceLock<Option<crate::logic_json::Json>> = std::sync::OnceLock::new();
+    let old: Option<&'static str> = O.get_or_init(|| crate::logic_json::parse(OLD_TEXT).ok()).as_ref().and_then(|j| j.get(helper)).and_then(|x| x.as_str());
+    old.or_else(|| H.get_or_init(|| crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).ok()).as_ref()?.get(helper)?.as_str())
 }
 
 pub fn adult_way(helper: &str) -> bool {
@@ -357,6 +361,8 @@ mod tests {
             assert!(KILLS.iter().skip(i + 1).all(|o| o.helper != k.helper && o.gyaml != k.gyaml), "{}", k.helper);
             assert!(k.helper.starts_with("kill_") && !k.child.is_empty());
         }
+        let generated: Vec<String> = crate::difficulty::kill_gen::families(crate::difficulty::enemy_data::data().unwrap()).unwrap().into_keys().collect();
+        assert!(generated.iter().all(|g| g.starts_with("can_kill_") && !old.contains(&format!("\"{g}\"")) && KILLS.iter().all(|k| k.helper != g)), "{generated:?}");
         let j: crate::json::Json = crate::json::parse(&helpers()).unwrap();
         assert_eq!(j.get("kill_wolfos").and_then(|x| x.as_str()), Some("is_adult or Kokiri_Sword or Slingshot or can_use(Dins_Fire)"));
         assert_eq!(j.get("kill_beamos").and_then(|x| x.as_str()), Some("(is_adult and (Bombs)) or (is_child and (Bombs))"));
@@ -441,7 +447,7 @@ mod tests {
     #[test]
     fn in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_200_plans() {
         use crate::difficulty::gate_plan;
-        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let ways_of = |k: &Kill| -> Vec<String> { top_terms(old.get(&upstream(k)).and_then(|x| x.as_str()).unwrap()) };
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
@@ -481,7 +487,7 @@ mod tests {
 
     #[test]
     fn a_kill_helper_counts_as_sword_only_when_a_sword_row_parallels_it_and_upstream_names_the_sword() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let yes: Vec<String> = KILLS.iter().map(upstream).filter(|h| blade_helper(h)).collect();
         for h in &yes {
             let rule: &str = old.get(h).and_then(|x| x.as_str()).unwrap();
@@ -498,7 +504,7 @@ mod tests {
 
     #[test]
     fn no_kill_row_is_broader_than_the_upstream_helper_it_parallels() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let mut lines: Vec<String> = Vec::new();
         for k in KILLS {
             let up: String = upstream(k);
@@ -519,7 +525,7 @@ mod tests {
 
     #[test]
     fn every_can_kill_helper_splits_into_balanced_ways_that_rebuild_it_and_only_a_bare_is_adult_way_counts_as_adult() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let no_adult: &[&str] = &["can_kill_armos", "can_kill_octorok", "can_kill_octorok_with_bombs", "can_kill_octorok_with_bombs_or_magic", "can_kill_octorok_with_explosives_or_magic", "can_kill_beamos", "can_kill_beamos_with_bomb_flower", "can_kill_biri", "can_kill_bari", "can_kill_tailsparan", "can_kill_blue_bubble", "can_kill_deku_baba", "can_kill_peahat", "can_kill_flying_peahat", "can_kill_flare_dancer"];
         let mut n: usize = 0;
         for (h, v) in old.as_obj().unwrap().iter().filter(|x| x.0.starts_with("can_kill_")) {

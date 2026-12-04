@@ -290,8 +290,7 @@ mod tests {
 
     #[test]
     fn upstream_kills_a_wallmaster_as_it_kills_a_skulltula_and_also_with_the_boomerang_and_a_keese_with_the_kokiri_sword() {
-        let j: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
-        let rule = |k: &str| -> String { j.get(k).and_then(|x| x.as_str()).unwrap().to_string() };
+        let rule = |k: &str| -> String { crate::difficulty::gate_kills::logic_rule(k).unwrap().to_string() };
         let damage: String = rule("can_child_damage");
         let child: &str = damage.strip_prefix("is_child and (").and_then(|x| x.strip_suffix(')')).unwrap();
         assert!(child.contains("Boomerang or "));
