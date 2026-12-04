@@ -416,8 +416,9 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mido_gone: bool = !closed && s.flag(KAKARIKO).unwrap_or(false);
     let scope: Option<&str> = chosen(s.text(RANDOMIZER), bad);
     let randomizer: swap::Mode = scope.map(swap::Mode::from_setting).unwrap_or_default();
-    let every: bool = scope == Some(swap_wide::EVERY);
-    let mix: swap_mix::Mix = chosen(s.text(swap_mix::SETTING), bad).map(swap_mix::Mix::from_setting).unwrap_or_default();
+    let mixed: Option<swap_mix::Mix> = scope.and_then(swap_mix::of);
+    let every: bool = mixed.is_some();
+    let mix: swap_mix::Mix = mixed.unwrap_or_default();
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     Opts { extra, sizes, randomizer, every, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
@@ -751,7 +752,9 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:?}");
         let c: &crate::settings::Setting = sch.get(RANDOMIZER).unwrap();
-        assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), vec!["off", "ground", "any", "logic", "all", swap_wide::EVERY]);
+        let old: Vec<&str> = vec!["off", "ground", "any", "logic", "all", swap_wide::EVERY];
+        assert_eq!(c.choices.iter().take(old.len()).map(|x| x.id.as_str()).collect::<Vec<&str>>(), old);
+        assert!(c.choices.iter().skip(1).take(old.len() - 1).all(|x| x.hidden));
         s.set(RANDOMIZER, Value::s("logic")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.randomizer == swap::Mode::Logic && o.randomizer.any_kind() && o.any());
@@ -780,26 +783,67 @@ mod tests {
     }
 
     #[test]
-    fn the_enemy_mix_reads_every_choice_and_an_old_string_reads_random() {
+    fn each_enemy_mode_reads_as_every_enemy_with_its_mix_and_an_old_string_reads_as_before() {
         let mut bad: Vec<String> = Vec::new();
-        let sch: &crate::settings::Schema = crate::settings::schema();
-        let c: &crate::settings::Setting = sch.get(swap_mix::SETTING).unwrap();
-        assert_eq!(c.choices.iter().map(|x| x.id.as_str()).collect::<Vec<&str>>(), swap_mix::MIXES.iter().map(|m| m.0).collect::<Vec<&str>>());
         let mut s: Settings = Settings::default();
         s.set(RANDOMIZER, Value::s("ground")).unwrap();
         let old: String = s.encode().unwrap();
         let o: Opts = read(&Settings::decode(&old).unwrap().settings, &mut bad);
-        assert_eq!((o.randomizer, o.mix), (swap::Mode::Ground, swap_mix::Mix::Random));
+        assert_eq!((o.randomizer, o.mix, o.every), (swap::Mode::Ground, swap_mix::Mix::Random, false));
+        let mut seen: Vec<String> = Vec::new();
         for (n, m) in swap_mix::MIXES {
-            s.set(swap_mix::SETTING, Value::s(n)).unwrap();
-            let o: Opts = read(&Settings::decode(&s.encode().unwrap()).unwrap().settings, &mut bad);
-            assert_eq!(o.mix, *m);
-            assert!(o.notes().contains(&swap_mix::note(*m)));
+            s.set(RANDOMIZER, Value::s(n)).unwrap();
+            let t: String = s.encode().unwrap();
+            assert!(!seen.contains(&t) && t != old);
+            seen.push(t.clone());
+            let back: Settings = Settings::decode(&t).unwrap().settings;
+            assert_eq!(back.text(RANDOMIZER).unwrap(), *n);
+            let o: Opts = read(&back, &mut bad);
+            assert_eq!((o.randomizer, o.mix, o.every), (swap::Mode::All, *m, true));
+            assert!(o.notes().contains(&swap_mix::note(*m)) && o.notes().iter().any(|x| x == swap_wide::NOTE));
         }
+        s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
+        let every: Opts = read(&s, &mut bad);
+        s.set(RANDOMIZER, Value::s("random")).unwrap();
+        assert_eq!(every, read(&s, &mut bad));
         s.set(RANDOMIZER, Value::s("off")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(!o.any() && o.notes().is_empty());
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn an_old_string_or_file_with_every_enemy_and_its_mix_reads_as_that_mode() {
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        let mut old: crate::settings::Schema = sch.clone();
+        let mut mix: crate::settings::Setting = crate::settings::Setting::choice(swap_mix::OLD.0, swap_mix::OLD.1, "difficulty", "Enemy mix", "random");
+        for (n, _) in swap_mix::MIXES {
+            mix = mix.opt(n, n, "");
+        }
+        old.settings.push(mix);
+        for (scope, n, want) in [(swap_wide::EVERY, "shuffle", "shuffle"), (swap_wide::EVERY, "random", "random"), (swap_wide::EVERY, "nightmare", "nightmare"), ("ground", "harder", "ground"), ("all", "even", "all")] {
+            let mut v: crate::settings::Vals = old.defaults();
+            v.insert(RANDOMIZER.to_string(), Value::s(scope));
+            v.insert(swap_mix::OLD.1.to_string(), Value::s(n));
+            let t: String = old.encode(&v).unwrap();
+            let (got, w) = sch.decode(&t).unwrap();
+            assert_eq!(got.get(RANDOMIZER), Some(&Value::s(want)), "{scope} {n}");
+            assert_eq!(w.len(), usize::from(scope != swap_wide::EVERY && n != "random"), "{scope} {n}: {w:?}");
+            let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Str(scope.to_string())).with(swap_mix::OLD.1, crate::json::Json::Str(n.to_string()));
+            let l: Settings = Settings::from_json(&j).unwrap().settings;
+            assert_eq!(l.text(RANDOMIZER).unwrap(), want, "json {scope} {n}");
+        }
+    }
+
+    #[test]
+    fn the_settings_page_shows_one_enemy_choice_of_off_and_the_six_modes() {
+        let j: crate::json::Json = crate::settings::export::schema_json(crate::settings::schema(), &[]);
+        let all: &[crate::json::Json] = j.get("settings").and_then(|x| x.as_arr()).unwrap();
+        let ids: Vec<&str> = all.iter().filter_map(|x| x.get("id").and_then(|i| i.as_str())).collect();
+        assert!(!ids.iter().any(|i| *i == "enemy_mix"));
+        let r: &crate::json::Json = all.iter().find(|x| x.get("id").and_then(|i| i.as_str()) == Some(RANDOMIZER)).unwrap();
+        let shown: Vec<&str> = r.get("choices").and_then(|x| x.as_arr()).unwrap().iter().filter(|c| c.get("hidden").is_none()).filter_map(|c| c.get("id").and_then(|i| i.as_str())).collect();
+        assert_eq!(shown, vec!["off", "random", "shuffle", "even", "easier", "harder", "nightmare"]);
     }
 
     #[test]
