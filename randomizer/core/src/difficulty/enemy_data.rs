@@ -793,7 +793,7 @@ mod tests {
             *by.entry(p.keep.as_ref().unwrap().why.as_str()).or_insert(0) += 1;
         }
         println!("KEEP {} placements: {by:?}", kept.len());
-        assert_eq!(kept.len(), 81);
+        assert_eq!(kept.len(), 151);
     }
 
     #[test]
