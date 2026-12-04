@@ -963,12 +963,12 @@ mod tests {
         let (_, ch): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
         assert_eq!(ch.len(), 1, "{ch:?}");
         assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str()), (g.id.as_str(), "Enemy_Wolfos"));
-        let helper: &str = crate::difficulty::gate_kills::of("Enemy_Wolfos").unwrap().helper;
+        let helper: String = crate::difficulty::gate_plan::helper_of("Enemy_Wolfos").unwrap();
         let rules_with = |forced: &[ep::Entry]| -> usize {
             let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
             let c: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(forced).unwrap();
             crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, p.difficulty.mix, p.difficulty.every, &c).unwrap();
-            s.regions.iter().map(|r| texts_with(r, helper)).sum()
+            s.regions.iter().map(|r| texts_with(r, &helper)).sum()
         };
         let odd: ep::Entry = ep::Entry { kind: "Enemy_Octorok".to_string(), ..e.clone() };
         let (n0, n1, n2): (usize, usize, usize) = (rules_with(&[]), rules_with(std::slice::from_ref(&e)), rules_with(std::slice::from_ref(&odd)));

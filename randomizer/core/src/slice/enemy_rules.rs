@@ -1,4 +1,3 @@
-use crate::difficulty::gate_kills;
 use crate::difficulty::gate_plan::{self, Change, Term};
 use crate::difficulty::swap_mix::Mix;
 use crate::difficulty::swap_plando as sp;
@@ -80,7 +79,6 @@ pub fn patch_for(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode) -> 
 
 pub fn patch_mixed(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, draw: Mix, every: bool) -> Res<Vec<Change>> {
     let changes: Vec<Change> = gate_plan::plan_every(seed, m, draw, every)?;
-    s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &gate_plan::terms_at(&changes, m == crate::difficulty::swap::Mode::All, every)?)?;
     Ok(changes)
 }
@@ -88,7 +86,6 @@ pub fn patch_mixed(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, d
 pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, draw: Mix, every: bool, forced: &[Change]) -> Res<Vec<Change>> {
     let base: Vec<Change> = if m.gated() { gate_plan::plan_every(seed, m, draw, every)? } else { Vec::new() };
     let all: Vec<Change> = sp::merged(base, forced);
-    s.add_helpers(&gate_kills::helpers())?;
     apply(&mut s.regions, &sp::terms(&sp::in_logic(all.clone(), forced, m == crate::difficulty::swap::Mode::All && every), m == crate::difficulty::swap::Mode::All, every, forced)?)?;
     Ok(all)
 }
@@ -96,6 +93,7 @@ pub fn patch_with(s: &mut Spec, seed: &str, m: crate::difficulty::swap::Mode, dr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::gate_kills;
     use crate::logic_json::parse;
 
     fn files() -> Vec<Json> {
@@ -121,7 +119,6 @@ mod tests {
 
     fn forced(d: &crate::slice::data::Data, over: &[(&str, &str)], gate: &str, kinds: &[&str]) -> Res<crate::world::World> {
         let mut s: Spec = crate::slice::logic::spec(d, over)?;
-        s.add_helpers(&gate_kills::helpers())?;
         let changes: Vec<Change> = kinds.iter().map(|k| Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: k.to_string() }).collect();
         apply(&mut s.regions, &gate_plan::terms_in(&changes, true)?)?;
         crate::slice::logic::world_from(s)
@@ -163,7 +160,6 @@ mod tests {
         let mut spots: usize = 0;
         for r in rules.iter().filter(|r| r.evidence == crate::difficulty::gate_derive::EVIDENCE && !crate::difficulty::gate_derive::guards_nothing(r)) {
             let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
-            s.add_helpers(&gate_kills::helpers()).unwrap();
             let changes: Vec<Change> = vec![Change { gate: r.id.clone(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Gibdo".to_string() }];
             let n: usize = apply(&mut s.regions, &gate_plan::terms_at(&changes, true, true).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", r.id));
             assert_eq!(n, r.locations.len() + r.exits.len() + r.entries.len(), "{}", r.id);
@@ -184,26 +180,35 @@ mod tests {
         let chest: &str = "Jabu Jabus Belly Boomerang Chest";
         let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
         let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        let stalfos: crate::world::World = forced(&d, open, gate, &["Enemy_Stalfos"]).unwrap();
         let redead: crate::world::World = forced(&d, open, gate, &["Enemy_ReDead"]).unwrap();
         let unarmed: &[&str] = &["Kokiri Sword", "Dins Fire", "Song of Time"];
+        let ways: Vec<&str> = gate_kills::ways("Enemy_Stalfos");
+        assert!(ways.contains(&"sword") && !["stick", "slingshot", "boomerang", "bomb"].iter().any(|w| ways.contains(w)), "{ways:?}");
         assert!(reach(&plain, unarmed), "the unchanged room needs none of these");
-        assert!(!reach(&redead, unarmed), "a ReDead in the room needs the sword or fire");
-        assert!(reach(&redead, &["Dins Fire", "Song of Time"]), "the sword alone is enough");
-        assert!(reach(&redead, &["Kokiri Sword", "Song of Time"]), "fire alone is enough");
+        assert!(!reach(&stalfos, unarmed), "a Stalfos in the room needs the sword");
+        assert!(reach(&stalfos, &["Dins Fire", "Song of Time"]), "the sword is enough");
+        assert!(gate_kills::ways("Enemy_ReDead").contains(&"stick"));
+        assert!(reach(&redead, unarmed), "a ReDead also dies by sticks");
     }
 
     #[test]
-    fn a_kind_only_explosives_or_fire_beat_makes_the_logic_ask_for_them() {
+    fn a_kind_the_sword_does_not_kill_makes_the_logic_ask_a_child_for_what_does() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let open: &[(&str, &str)] = &[("open_forest", "open")];
         let gate: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
         let chest: &str = "Jabu Jabus Belly Boomerang Chest";
         let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
+        assert!(!gate_kills::sword("Enemy_Beamos") && gate_kills::ways("Enemy_Beamos").contains(&"bomb"));
+        let beamos: crate::world::World = forced(&d, open, gate, &["Enemy_Beamos"]).unwrap();
+        assert!(!reach(&beamos, &["Bomb Bag"]), "the Kokiri Sword alone does not beat it as a child");
+        assert!(reach(&beamos, &["Kokiri Sword"]), "bombs are enough");
+        assert!(gate_kills::sword("Enemy_Freezard_Fixed") && !gate_kills::of("Enemy_Freezard_Fixed").unwrap().place);
+        let fams: std::collections::BTreeMap<String, Vec<&crate::difficulty::enemy_data::Kind>> = crate::difficulty::kill_gen::families(crate::difficulty::enemy_data::data().unwrap()).unwrap();
+        let f: String = gate_plan::helper_of("Enemy_Freezard_Fixed").unwrap();
+        assert!(crate::difficulty::kill_gen::rule(&f, &fams[&f]).unwrap().contains("has_sword"), "its sword boolean is true, so the Kokiri Sword is enough");
         let freezard: crate::world::World = forced(&d, open, gate, &["Enemy_Freezard_Fixed"]).unwrap();
-        assert!(!reach(&freezard, &["Bomb Bag", "Dins Fire", "Song of Time"]), "the Kokiri Sword alone does not beat it as a child");
-        assert!(reach(&freezard, &["Dins Fire", "Song of Time"]), "bombs are enough");
-        assert!(gate_kills::rule(gate_kills::of("Enemy_Freezard_Fixed").unwrap()).contains(gate_kills::WIDE));
-        assert!(!gate_kills::of("Enemy_Freezard_Fixed").unwrap().place, "not placed yet: the rule is ready for kinds that need items");
+        assert!(reach(&freezard, &["Dins Fire", "Song of Time"]));
     }
 
     #[test]
@@ -228,14 +233,13 @@ mod tests {
         let gate: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
         let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
         let before: String = format!("{:?}", s.regions);
-        s.add_helpers(&gate_kills::helpers()).unwrap();
         let ch: Change = Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Wolfos".to_string() };
         apply(&mut s.regions, &gate_plan::terms(&[ch]).unwrap()).unwrap();
         let after: String = format!("{:?}", s.regions);
-        assert_eq!(after.matches("(kill_wolfos)").count(), 4, "three checks and the way in");
-        assert!(!before.contains("(kill_wolfos)"));
+        assert_eq!(after.matches("(can_kill_wolfos)").count(), 4, "three checks and the way in");
+        assert!(!before.contains("(can_kill_wolfos)"));
         let lower: &Json = s.regions.iter().filter_map(|f| f.as_arr()).flatten().find(|r| r.get("region_name").and_then(|x| x.as_str()) == Some("Fire Temple Lower")).unwrap();
-        assert!(lower.get("exits").unwrap().get("Fire Temple Lower Locked Door").unwrap().as_str().unwrap().ends_with("and (kill_wolfos)"));
+        assert!(lower.get("exits").unwrap().get("Fire Temple Lower Locked Door").unwrap().as_str().unwrap().ends_with("and (can_kill_wolfos)"));
     }
 
     #[test]
@@ -292,7 +296,7 @@ mod tests {
                 }
                 let waited: Vec<u64> = g.foes.iter().filter(|f| gate_plan::waits_on(g, f)).map(|f| f.hash).collect();
                 assert!(changes.iter().filter(|c| c.gate == t.gate).all(|c| waited.contains(&c.hash)), "{}: a change outside the foes the door waits on", t.gate);
-                loose += changes.iter().filter(|c| c.gate == t.gate && !gate_kills::of(&c.from).zip(gate_kills::of(&c.to)).is_some_and(|(o, n)| gate_kills::covers(o, n))).count();
+                loose += changes.iter().filter(|c| c.gate == t.gate && !(gate_kills::of(&c.from).is_some() && gate_kills::of(&c.to).is_some() && gate_kills::covers(&c.from, &c.to))).count();
             }
             let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
             let plain: crate::world::World = crate::slice::logic::world_with(&d, &[]).unwrap();

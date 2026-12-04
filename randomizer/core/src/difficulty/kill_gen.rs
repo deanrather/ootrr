@@ -63,7 +63,6 @@ pub fn helpers() -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::gate_kills;
     use crate::logic_items::ItemId;
     use crate::rules::{eval, Age, Ctx};
     use crate::slice::data::Data;
@@ -75,6 +74,49 @@ mod tests {
         Broader,
         Both,
     }
+
+    const OLD_TEXT: &str = r#"{
+    "can_kill_armos": "has_soul(Armos) and (Bombs or can_use(Megaton_Hammer))",
+    "can_kill_octorok": "has_soul(Octorok) and ((is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
+    "can_kill_octorok_with_bombs": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
+    "can_kill_octorok_with_bombs_or_magic": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Magic_Meter or Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
+    "can_kill_octorok_with_explosives_or_magic": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Magic_Meter or Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
+    "can_kill_beamos": "has_soul(Beamos) and Bombs",
+    "can_kill_beamos_with_bomb_flower": "has_soul(Beamos) and (Bombs or Progressive_Strength_Upgrade)",
+    "can_kill_biri": "has_soul(Biri_and_Bari) and ((is_child and ((Kokiri_Sword and (can_take_damage or Nuts or Magic_Meter)) or Sticks or Boomerang or can_use(Megaton_Hammer))) or (is_adult and (can_take_damage or Nuts or Hookshot or Bow or Megaton_Hammer or Magic_Meter or can_use(Sticks))) or Bombs or (Nuts and has_bombchus) or can_use(Dins_Fire))",
+    "can_kill_bari": "has_soul(Biri_and_Bari) and ((is_child and ((Kokiri_Sword and (can_take_damage or Nuts or Magic_Meter or Boomerang)) or Sticks or can_use(Megaton_Hammer))) or (is_adult and (can_take_damage or Nuts or Hookshot or Bow or Megaton_Hammer or Magic_Meter or can_use(Sticks))) or Bombs or ((Nuts or can_use(Boomerang)) and has_bombchus) or can_use(Dins_Fire))",
+    "can_kill_tailsparan": "has_soul(Tailpasaran) and ((is_child and ((Kokiri_Sword and (Magic_Meter or can_take_damage)) or Sticks or Boomerang or can_use(Megaton_Hammer))) or (is_adult and (Magic_Meter or can_take_damage or Megaton_Hammer or can_use(Sticks) or can_use(Boomerang))))",
+    "can_kill_stinger": "has_soul(Stinger) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_tektite": "has_soul(Tektite) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_skulltula": "has_soul(Skulltula) and (is_adult or Slingshot or Sticks or Kokiri_Sword or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_wolfos": "has_soul(Wolfos) and (is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_redead": "has_soul(Redead_and_Gibdo) and (is_adult or Sticks or Kokiri_Sword or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_keese": "has_soul(Keese) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or (Nuts and Bombs) or can_use(Megaton_Hammer))",
+    "can_kill_keese_stationary": "has_soul(Keese) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_scrub": "has_soul(Deku_Scrub) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or can_use(Dins_Fire) or (Nuts and Bombs) or can_use(Megaton_Hammer))",
+    "can_kill_blue_bubble": "has_soul(Bubble) and (Bombs or (is_adult and (Nuts or Hylian_Shield or Mirror_Shield or Hookshot or Megaton_Hammer or Bow or can_use(Boomerang))) or (is_child and (can_use(Megaton_Hammer) or Sticks or Kokiri_Sword or Slingshot)))",
+    "can_kill_green_bubble": "has_soul(Bubble) and (is_adult or Bombs or Sticks or Kokiri_Sword or Slingshot or can_use(Megaton_Hammer))",
+    "can_kill_floormaster": "has_soul(Floormaster) and (is_adult or Slingshot or Sticks or Kokiri_Sword or Bombs or has_bombchus or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_wallmaster": "has_soul(Wallmaster) and (is_adult or can_child_damage)",
+    "can_kill_like_like": "has_soul(Like_Like) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_lizalfos": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_lizalfos_with_bombs": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_dinolfos": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or (Slingshot and Nuts) or can_use(Megaton_Hammer))",
+    "can_kill_deku_baba": "has_soul(Deku_Baba) and (Kokiri_Sword or can_use(Fire_Arrows) or can_use(Ice_Arrows) or can_use(Light_Arrows) or (blue_fire_arrows and can_use(Blue_Fire_Arrows)))",
+    "can_kill_withered_deku_baba": "has_soul(Deku_Baba) and (is_adult or Kokiri_Sword or Boomerang)",
+    "can_kill_dodongo": "has_soul(Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_dodongo_with_bomb_flower": "has_soul(Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or Progressive_Strength_Upgrade or can_use(Megaton_Hammer))",
+    "can_kill_gohma_larva": "has_soul(Gohma_Larvae) and (is_adult or can_child_attack)",
+    "can_kill_baby_dodongo": "has_soul(Baby_Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_stalfos": "has_soul(Stalfos) and (is_adult or Kokiri_Sword or can_use(Megaton_Hammer))",
+    "can_kill_peahat": "has_soul(Peahat) and is_child and (Sticks or Kokiri_Sword or Slingshot or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_flying_peahat": "has_soul(Peahat) and is_child and (Slingshot or can_use(Dins_Fire))",
+    "can_kill_iron_knuckle": "has_soul(Iron_Knuckle) and (is_adult or Bombs or Kokiri_Sword or (Sticks and Slingshot) or can_use(Megaton_Hammer))",
+    "can_kill_guay": "has_soul(Guay) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+    "can_kill_flare_dancer": "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)) and (is_adult or Sticks or Kokiri_Sword or can_use(Megaton_Hammer))",
+    "can_kill_torch_slug": "has_soul(Torch_Slug) and (is_adult or Sticks or Kokiri_Sword or Bombs or can_use(Megaton_Hammer))",
+    "can_kill_freezard": "has_soul(Freezard) and (is_adult or Kokiri_Sword or Sticks or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))"
+}"#;
 
     const ALLOWED: &[(&str, Dir, &str)] = &[
         ("can_kill_baby_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
@@ -158,7 +200,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
         s.settings.set_bool("shuffle_master_sword", shuffle);
-        s.add_helpers(&gate_kills::OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
+        s.add_helpers(&OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
         let mut rows: Vec<String> = Vec::new();
         for (f, _) in families(ed::data().unwrap()).unwrap() {
             rows.push(format!("\"new {f}\": \"{f}\", \"old {f}\": \"old_{f}\""));
@@ -189,7 +231,7 @@ mod tests {
 
     #[test]
     fn every_generated_can_kill_helper_matches_the_old_text_except_where_the_allow_list_says_why() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(gate_kills::OLD_TEXT).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
         assert_eq!(fams.len(), 32);

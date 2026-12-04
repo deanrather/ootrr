@@ -584,7 +584,7 @@ mod tests {
                     println!("{head}: no source kind");
                     continue;
                 };
-                let old: Option<&'static gate_kills::Kill> = gate_kills::of(&f.kind);
+                let old: Option<&'static gate_kills::RoomKind> = gate_kills::of(&f.kind);
                 let mut by: BTreeMap<&str, usize> = BTreeMap::new();
                 let mut ok: Vec<&str> = Vec::new();
                 for (to, name) in &cands {
@@ -677,7 +677,7 @@ mod tests {
         assert!(!every.contains_key("00 passes"), "{every:?}");
     }
 
-    fn why_not(p: &Place, a: &Node, from: &Kind, to: &Kind, name: &str, g: &Gate, ruled: bool, old: Option<&'static gate_kills::Kill>) -> Option<&'static str> {
+    fn why_not(p: &Place, a: &Node, from: &Kind, to: &Kind, name: &str, g: &Gate, ruled: bool, old: Option<&'static gate_kills::RoomKind>) -> Option<&'static str> {
         let walk: Kind = if to.class == Class::Mini { Kind { class: Class::Flat, ..*to } } else { *to };
         let gd: &Guard = &p.guard;
         let family: bool = gyaml(a).starts_with(to.gyaml) || to.gyaml.starts_with(gyaml(a));
@@ -746,7 +746,7 @@ mod tests {
         if !ruled && swap::child(&g.map) && gate_kills::mini(k.gyaml) {
             return Some("18 mini in a child room");
         }
-        if !(ruled || old.is_some_and(|o| gate_kills::covers(o, k))) {
+        if !(ruled || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) {
             return Some("19 does not cover the kill ways of the old kind");
         }
         None

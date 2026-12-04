@@ -136,7 +136,7 @@ pub fn kinds(t: &Table) -> Vec<String> {
     v.extend(t.spots.values().map(|s| s.kind.clone()));
     v.extend(horde::KINDS.iter().map(|k| k.gyaml.to_string()));
     v.extend(sf::MORE.iter().map(|k| k.gyaml.to_string()));
-    v.extend(gate_kills::KILLS.iter().map(|k| k.gyaml.to_string()));
+    v.extend(gate_kills::ROOM_KINDS.iter().map(|k| k.gyaml.to_string()));
     v.extend(gate_scan::STAND_INS.iter().map(|k| k.0.to_string()));
     v.push(swap_rules::GATE.gyaml.to_string());
     v.push(swap_any::BEAMOS.gyaml.to_string());
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(ch.len(), 1);
         assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str(), ch[0].from.as_str()), (g.id.as_str(), "Enemy_Wolfos", f.kind.as_str()));
         let ts: Vec<Term> = terms(&ch, false, false, &ch).unwrap();
-        assert!(ts.iter().any(|x| x.gate == g.id && x.term.contains(gate_kills::of("Enemy_Wolfos").unwrap().helper)), "{ts:?}");
+        assert!(ts.iter().any(|x| x.gate == g.id && x.term.split(" and ").any(|h| Some(h.to_string()) == gate_plan::helper_of("Enemy_Wolfos"))), "{ts:?}");
         assert!(terms(&ch, false, false, &[]).unwrap().iter().all(|x| x.gate != g.id) || g.mech == gate_data::COUNTER);
         let s: Spot = t.spot(&g.map, f.hash).cloned().unwrap_or_else(|| spot(&g.map, f.hash, &f.kind, "floor", Some(10.0)));
         assert!(!checks(&t, &gates, &rules, &e, &s).iter().any(|l| l.contains("is not in logic")));

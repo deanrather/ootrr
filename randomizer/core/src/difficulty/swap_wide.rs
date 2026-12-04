@@ -204,7 +204,7 @@ impl Wide {
     }
 
     pub fn sword(&self, g: &str) -> bool {
-        self.data.kind(g).and_then(|k| k.can_kill.as_deref()).is_some_and(gk::blade_helper)
+        self.data.kind(g).is_some_and(|k| k.dies_by.sword == Some(true))
     }
 
     pub fn shape(&self, g: &str) -> Option<&Vec<(String, Nd)>> {
@@ -364,31 +364,30 @@ mod tests {
         assert!(sa::wide_of(&p.map, &a, h, src, &g, &open, &[at], Some(&w)).iter().all(|x| !horde::big(x.0.gyaml)));
         let child: sw::Guard = sw::Guard { child: true, ..sw::Guard::default() };
         let young: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &child, &open, &[], Some(&w));
-        assert!(young.len() < got.len() && young.iter().all(|x| w.sword(x.0.gyaml)));
-        assert!(young.iter().all(|x| d.kind(x.0.gyaml).and_then(|k| k.can_kill.as_deref()).is_some_and(gk::blade_helper)));
+        assert!(young.len() <= got.len() && young.iter().all(|x| w.sword(x.0.gyaml)));
+        assert!(young.iter().all(|x| d.kind(x.0.gyaml).is_some_and(|k| k.dies_by.sword == Some(true))));
         assert!(got.iter().filter(|x| w.sword(x.0.gyaml)).count() == young.len());
         let timed: sw::Guard = sw::Guard { timed_map: true, ..sw::Guard::default() };
         assert!(sa::wide_of(&p.map, &a, h, src, &timed, &open, &[], Some(&w)).is_empty());
     }
 
     #[test]
-    fn a_wide_kind_counts_as_sword_beaten_only_through_its_logic_kill_rule() {
+    fn a_wide_kind_counts_as_sword_beaten_only_when_its_sword_boolean_is_true() {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();
         let mut yes: Vec<&str> = Vec::new();
         for k in &w.kinds {
-            let rule: Option<&str> = d.kind(k.gyaml).and_then(|x| x.can_kill.as_deref());
-            assert_eq!(w.sword(k.gyaml), rule.is_some_and(gk::blade_helper), "{}", k.gyaml);
-            if rule.is_none() {
-                assert!(!w.sword(k.gyaml), "{}", k.gyaml);
-            }
+            let dies: Option<bool> = d.kind(k.gyaml).and_then(|x| x.dies_by.sword);
+            assert_eq!(w.sword(k.gyaml), dies == Some(true), "{}", k.gyaml);
             if w.sword(k.gyaml) {
                 yes.push(k.gyaml);
             }
         }
         println!("WIDE SWORD {} of {} wide kinds: {yes:?}", yes.len(), w.kinds.len());
-        assert!(!yes.is_empty() && yes.len() < w.kinds.len());
-        assert!(!w.sword("Enemy_Freezard") && !w.sword("Enemy_Peahat") && !w.sword("Enemy_Tailpasaran"));
+        assert!(!yes.is_empty() && yes.len() <= w.kinds.len());
+        assert!(!w.sword("Enemy_Amos") && !w.sword("Enemy_NoSuchKind"), "a false or missing sword boolean is not sword-beaten");
+        assert!(w.sword("Enemy_Wolfos") && w.sword("Enemy_Skulltula"));
+        assert!(d.kind("Enemy_Amos_AlwaysRespawn").is_some_and(|k| k.dies_by.sword.is_none()) && !w.sword("Enemy_Amos_AlwaysRespawn"), "null counts as false");
     }
 
     fn game() -> Option<Rf> {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap as BM;
 
 use crate::difficulty::gate_data::{Foe, Gate};
-use crate::difficulty::gate_kills::{self, Kill};
+use crate::difficulty::gate_kills::{self, RoomKind};
 use crate::difficulty::gate_plan::{leavable, Room};
 use crate::difficulty::swap;
 
@@ -51,7 +51,7 @@ pub fn refusals(room: &Room, f: &Foe, all: bool) -> Vec<(String, Option<Cause>)>
     let g: &Gate = room.gate;
     let free: bool = room.rule.is_some_and(|r| leavable(g, r));
     let young: bool = room.rule.is_none() && swap::child(&g.map);
-    let old: Option<&Kill> = gate_kills::of(&f.kind);
+    let old: Option<&RoomKind> = gate_kills::of(&f.kind);
     let mut out: Vec<(String, Option<Cause>)> = Vec::new();
     for o in f.kinds(all) {
         let Some(k) = gate_kills::of(o) else {
@@ -66,7 +66,7 @@ pub fn refusals(room: &Room, f: &Foe, all: bool) -> Vec<(String, Option<Cause>)>
             Some(Cause::Banned)
         } else if young && gate_kills::mini(k.gyaml) {
             Some(Cause::Young)
-        } else if free || old.is_some_and(|o| gate_kills::covers(o, k)) {
+        } else if free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml)) {
             None
         } else if old.is_none() {
             Some(Cause::NoOldRow)

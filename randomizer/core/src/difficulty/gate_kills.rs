@@ -1,78 +1,44 @@
+use crate::difficulty::enemy_data as ed;
+use crate::difficulty::kill_gen;
 use crate::difficulty::swap;
-use crate::json::Json;
 
-pub const SWORD: &str = "Kokiri_Sword";
-
-pub const ADULT: &str = "is_adult";
-pub const WIDE: &str = "Bombs";
-pub const NUT_BOMB: &str = "(Nuts and Bombs)";
-pub const CHILD: &str = "is_child";
 pub const MINIS: &[&str] = &["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Silver"];
 pub const NEVER_FROM: &[&str] = &["Enemy_DungeonBoss", "Enemy_DeadHand"];
 pub const SAFE_NODE: &str = "ActorLogicSimpleActor";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    Files,
-    Research,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Kill {
+pub struct RoomKind {
     pub gyaml: &'static str,
-    pub helper: &'static str,
-    pub adult: &'static [&'static str],
-    pub child: &'static [&'static str],
-    pub source: Source,
     pub place: bool,
 }
 
-const fn row(gyaml: &'static str, helper: &'static str, child: &'static [&'static str], place: bool) -> Kill {
-    Kill { gyaml, helper, adult: &[], child, source: Source::Files, place }
+const fn row(gyaml: &'static str, place: bool) -> RoomKind {
+    RoomKind { gyaml, place }
 }
 
-const fn needs(gyaml: &'static str, helper: &'static str, adult: &'static [&'static str], child: &'static [&'static str], place: bool) -> Kill {
-    Kill { gyaml, helper, adult, child, source: Source::Files, place }
-}
-
-pub const RATE_NAMES: &[(&str, &str)] = &[
-    ("Kokiri_Sword", "SmallWeapon"),
-    (ADULT, "SmallWeapon"),
-    ("Slingshot", "SlingshotBullet"),
-    ("Boomerang", "Boomerang"),
-    ("Bombs", "Bomb"),
-    (WIDE, "Bomb"),
-    (NUT_BOMB, "Bomb"),
-    ("can_use(Dins_Fire)", "Fire"),
-];
-
-pub fn rate_name(alt: &str) -> Option<&'static str> {
-    RATE_NAMES.iter().find(|r| r.0 == alt).map(|r| r.1)
-}
-
-pub const KILLS: &[Kill] = &[
-    row("Enemy_Wolfos", "kill_wolfos", &["Kokiri_Sword", "Slingshot", "can_use(Dins_Fire)"], true),
-    row("Enemy_Wolfos_White", "kill_white_wolfos", &["Kokiri_Sword", "Slingshot", "can_use(Dins_Fire)"], false),
-    row("Enemy_ReDead", "kill_redead", &["Kokiri_Sword", "can_use(Dins_Fire)"], true),
-    row("Enemy_TorchSlug", "kill_torch_slug", &["Kokiri_Sword", "Bombs"], true),
-    row("Enemy_LikeLike", "kill_like_like", &["Kokiri_Sword", "Slingshot", "Bombs", "can_use(Dins_Fire)"], false),
-    row("Enemy_Tektite_Red", "kill_red_tektite", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
-    row("Enemy_Tektite_Blue", "kill_blue_tektite", &["Kokiri_Sword", "Slingshot", "Bombs"], false),
-    row("Enemy_Bubble_Green", "kill_green_bubble", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
-    row("Enemy_Dodongo", "kill_dodongo", &["Kokiri_Sword", "Slingshot", "Bombs"], true),
-    row("Enemy_BabyDodongo", "kill_baby_dodongo", &["Kokiri_Sword", "Slingshot", "Boomerang", "Bombs"], true),
-    row("Enemy_Keese", "kill_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], true),
-    row("Enemy_Stinger", "kill_stinger", &["Kokiri_Sword", "Slingshot", "Bombs"], false),
-    row("Enemy_Stalfos", "kill_stalfos", &["Kokiri_Sword"], true),
-    row("Enemy_Dinolfos", "kill_dinolfos", &["Kokiri_Sword"], true),
-    row("Enemy_IronKnuckle_Silver", "kill_iron_knuckle", &["Kokiri_Sword"], true),
-    needs("Enemy_Beamos", "kill_beamos", &[WIDE], &[WIDE], true),
-    row("Enemy_Floormaster", "kill_floormaster", &["Kokiri_Sword"], false),
-    row("Enemy_Floormaster_Truth", "kill_unseen_floormaster", &["Kokiri_Sword"], false),
-    row("Enemy_Freezard_Fixed", "kill_freezard", &["Bombs", "can_use(Dins_Fire)"], false),
-    row("Enemy_Keese_Fire", "kill_fire_keese", &["Kokiri_Sword", "Slingshot", "Boomerang", NUT_BOMB], false),
-    row("Enemy_Gibdo", "kill_gibdo", &["Kokiri_Sword", "can_use(Dins_Fire)"], false),
-    row("Enemy_Lizalfos", "kill_lizalfos", &["Kokiri_Sword", "Slingshot"], true),
+pub const ROOM_KINDS: &[RoomKind] = &[
+    row("Enemy_Wolfos", true),
+    row("Enemy_Wolfos_White", false),
+    row("Enemy_ReDead", true),
+    row("Enemy_TorchSlug", true),
+    row("Enemy_LikeLike", false),
+    row("Enemy_Tektite_Red", true),
+    row("Enemy_Tektite_Blue", false),
+    row("Enemy_Bubble_Green", true),
+    row("Enemy_Dodongo", true),
+    row("Enemy_BabyDodongo", true),
+    row("Enemy_Keese", true),
+    row("Enemy_Stinger", false),
+    row("Enemy_Stalfos", true),
+    row("Enemy_Dinolfos", true),
+    row("Enemy_IronKnuckle_Silver", true),
+    row("Enemy_Beamos", true),
+    row("Enemy_Floormaster", false),
+    row("Enemy_Floormaster_Truth", false),
+    row("Enemy_Freezard_Fixed", false),
+    row("Enemy_Keese_Fire", false),
+    row("Enemy_Gibdo", false),
+    row("Enemy_Lizalfos", true),
 ];
 
 pub const ALL_ONLY: &[&str] = &["Enemy_Lizalfos"];
@@ -127,8 +93,8 @@ pub fn never(gyaml: &str) -> bool {
     NEVER.iter().any(|n| gyaml.starts_with(n.0))
 }
 
-pub fn of(gyaml: &str) -> Option<&'static Kill> {
-    KILLS.iter().find(|k| k.gyaml == gyaml)
+pub fn of(gyaml: &str) -> Option<&'static RoomKind> {
+    ROOM_KINDS.iter().find(|k| k.gyaml == gyaml)
 }
 
 pub fn pool() -> Vec<&'static str> {
@@ -136,140 +102,35 @@ pub fn pool() -> Vec<&'static str> {
 }
 
 pub fn pool_in(all: bool) -> Vec<&'static str> {
-    KILLS.iter().filter(|k| k.place && !never(k.gyaml) && (all || !ALL_ONLY.contains(&k.gyaml))).map(|k| k.gyaml).collect()
+    ROOM_KINDS.iter().filter(|k| k.place && !never(k.gyaml) && (all || !ALL_ONLY.contains(&k.gyaml))).map(|k| k.gyaml).collect()
 }
 
-pub fn needs_items(k: &Kill) -> bool {
-    !k.adult.is_empty()
+pub fn ways(gyaml: &str) -> Vec<&'static str> {
+    let Some(k) = ed::data().ok().and_then(|d| d.kind(gyaml)) else {
+        return Vec::new();
+    };
+    kill_gen::WEAPONS.iter().filter(|w| w.1(&k.dies_by) == Some(true)).map(|w| w.0).collect()
+}
+
+pub fn sword(gyaml: &str) -> bool {
+    ed::data().ok().and_then(|d| d.kind(gyaml)).is_some_and(|k| k.dies_by.sword == Some(true))
+}
+
+pub fn covers(old: &str, new: &str) -> bool {
+    let (a, b): (Vec<&str>, Vec<&str>) = (ways(old), ways(new));
+    !a.is_empty() && a.iter().all(|w| b.contains(w))
+}
+
+pub fn needs_items(k: &RoomKind) -> bool {
+    !sword(k.gyaml)
 }
 
 pub fn blade(gyaml: &str) -> bool {
-    of(gyaml).is_some_and(|k| !needs_items(k) && k.child.contains(&SWORD)) && !swap::TIMED_NOT.contains(&gyaml)
-}
-
-pub fn upstream(k: &Kill) -> String {
-    match k.helper {
-        "kill_red_tektite" | "kill_blue_tektite" => "can_kill_tektite".to_string(),
-        "kill_unseen_floormaster" => "can_kill_floormaster".to_string(),
-        "kill_fire_keese" => "can_kill_keese".to_string(),
-        "kill_gibdo" => "can_kill_redead".to_string(),
-        "kill_white_wolfos" => "can_kill_wolfos".to_string(),
-        h => format!("can_{h}"),
-    }
-}
-
-pub fn blade_helper(helper: &str) -> bool {
-    KILLS.iter().any(|k| blade(k.gyaml) && upstream(k) == helper)
+    of(gyaml).is_some() && sword(gyaml) && !swap::TIMED_NOT.contains(&gyaml)
 }
 
 pub fn mini(gyaml: &str) -> bool {
     MINIS.contains(&gyaml)
-}
-
-pub fn rule(k: &Kill) -> String {
-    if needs_items(k) {
-        return format!("({ADULT} and ({})) or ({CHILD} and ({}))", k.adult.join(" or "), k.child.join(" or "));
-    }
-    format!("{ADULT} or {}", k.child.join(" or "))
-}
-
-pub fn helpers() -> String {
-    let mut j: Json = Json::obj();
-    for k in KILLS {
-        j.put(k.helper, Json::from(rule(k).as_str()));
-    }
-    j.pretty()
-}
-
-fn has(ways: &[&str], alt: &str) -> bool {
-    ways.contains(&alt) || (alt == NUT_BOMB && ways.contains(&WIDE))
-}
-
-pub fn covers(old: &Kill, new: &Kill) -> bool {
-    let adult: bool = !needs_items(new) || (needs_items(old) && old.adult.iter().all(|a| has(new.adult, a)));
-    adult && old.child.iter().all(|a| has(new.child, a))
-}
-
-fn split_top(s: &str, sep: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut depth: i32 = 0;
-    let mut start: usize = 0;
-    let mut i: usize = 0;
-    while i < s.len() {
-        match s.as_bytes()[i] {
-            b'(' => depth += 1,
-            b')' => depth -= 1,
-            _ => {}
-        }
-        if depth == 0 && s.is_char_boundary(i) && s[i..].starts_with(sep) {
-            out.push(s[start..i].trim().to_string());
-            i += sep.len();
-            start = i;
-            continue;
-        }
-        i += 1;
-    }
-    out.push(s[start..].trim().to_string());
-    out
-}
-
-fn unwrap_outer(s: &str) -> &str {
-    if !s.starts_with('(') || !s.ends_with(')') {
-        return s;
-    }
-    let mut depth: i32 = 0;
-    for (i, c) in s.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            _ => {}
-        }
-        if depth == 0 {
-            return if i == s.len() - 1 { s[1..i].trim() } else { s };
-        }
-    }
-    s
-}
-
-pub fn top_terms(rule: &str) -> Vec<String> {
-    let flat: String = rule.split_whitespace().collect::<Vec<&str>>().join(" ").replace("( ", "(").replace(" )", ")");
-    let parts: Vec<String> = split_top(&flat, " and ").into_iter().filter(|p| !p.starts_with("has_soul(")).collect();
-    match parts.as_slice() {
-        [] => Vec::new(),
-        [one] => split_top(unwrap_outer(one), " or "),
-        many => vec![many.join(" and ")],
-    }
-}
-
-fn child_ways(w: &str) -> Option<Vec<String>> {
-    let inner: Vec<String> = top_terms(logic_rule(w)?);
-    match inner.as_slice() {
-        [one] => one.strip_prefix("is_child and ").map(|b| split_top(unwrap_outer(b), " or ")),
-        _ => None,
-    }
-}
-
-pub fn helper_ways(helper: &str) -> Option<Vec<String>> {
-    let terms: Vec<String> = logic_rule(helper).map(top_terms).filter(|t| !t.is_empty())?;
-    if !terms.iter().any(|t| t == ADULT) {
-        return Some(terms);
-    }
-    let mut out: Vec<String> = Vec::new();
-    for w in terms {
-        for x in child_ways(&w).unwrap_or_else(|| vec![w.clone()]) {
-            if !out.contains(&x) {
-                out.push(x);
-            }
-        }
-    }
-    Some(out)
-}
-
-pub fn wider(old: &str, new: &str) -> bool {
-    match (helper_ways(old), helper_ways(new)) {
-        (Some(a), Some(b)) => a.iter().all(|w| b.contains(w)),
-        _ => false,
-    }
 }
 
 pub const WIDE_NEVER: &[(&str, &str)] = &[
@@ -282,35 +143,20 @@ pub fn wide_never(gyaml: &str) -> bool {
     never(gyaml) || NEVER_FROM.iter().any(|n| gyaml.starts_with(n)) || WIDE_NEVER.iter().any(|n| gyaml.contains(n.0))
 }
 
-pub const OLD_TEXT: &str = include_str!("../../../../data/logic/OLD_can_kill_text_removed_in_job3.json");
-
-pub fn logic_rule(helper: &str) -> Option<&'static str> {
-    static H: std::sync::OnceLock<Option<crate::logic_json::Json>> = std::sync::OnceLock::new();
-    static O: std::sync::OnceLock<Option<crate::logic_json::Json>> = std::sync::OnceLock::new();
-    let old: Option<&'static str> = O.get_or_init(|| crate::logic_json::parse(OLD_TEXT).ok()).as_ref().and_then(|j| j.get(helper)).and_then(|x| x.as_str());
-    old.or_else(|| H.get_or_init(|| crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).ok()).as_ref()?.get(helper)?.as_str())
-}
-
-pub fn adult_way(helper: &str) -> bool {
-    logic_rule(helper).is_some_and(|r| top_terms(r).iter().any(|t| t == ADULT))
-}
-
-pub fn term(kinds: &[&str]) -> Option<String> {
-    let mut hs: Vec<&'static str> = Vec::new();
-    for g in kinds {
-        hs.push(of(g)?.helper);
-    }
-    hs.sort();
-    hs.dedup();
-    if hs.is_empty() { None } else { Some(hs.join(" and ")) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::difficulty::lottery::{find, Doc, Slot};
     use crate::difficulty::{horde, hurt, swap};
     use crate::murmur::murmur3_32;
+    use std::collections::BTreeMap as Tree;
+
+    const RATES: &[(&str, &str)] = &[("sword", "SmallWeapon"), ("slingshot", "SlingshotBullet"), ("boomerang", "Boomerang"), ("bomb", "Bomb"), ("dins_fire", "Fire")];
+
+    fn dies(g: &str) -> Vec<&'static str> {
+        let k: &ed::Kind = ed::data().unwrap().kind(g).unwrap_or_else(|| panic!("{g}"));
+        kill_gen::WEAPONS.iter().filter(|w| w.1(&k.dies_by) == Some(true)).map(|w| w.0).collect()
+    }
 
     #[test]
     fn the_ice_cavern_bans_the_dodongo_and_only_there() {
@@ -330,18 +176,18 @@ mod tests {
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let mut items: Vec<&str> = Vec::new();
         for g in &p {
-            let k: &Kill = of(g).unwrap();
+            let k: &RoomKind = of(g).unwrap();
             assert!(crate::difficulty::gate_scan::target(g).is_some(), "{g}");
             assert!(!g.contains("AlwaysRespawn") && !NEVER_FROM.iter().any(|n| g.starts_with(n)), "{g}");
             assert!(!never(g) && !["Enemy_Dekubaba", "Enemy_Biri", "Enemy_Poe"].contains(g), "{g}");
             if needs_items(k) {
                 let counted: usize = gates.iter().filter(|x| !x.boss && x.mech == crate::difficulty::gate_data::COUNTER).flat_map(|x| x.foes.iter()).filter(|f| f.counted && f.kind == *g).count();
                 assert!(counted >= 2, "{g}: the game itself counts it in a kill room only {counted} times");
-                assert!(!k.child.contains(&"Kokiri_Sword") && !k.adult.contains(&ADULT), "{g}");
+                assert!(!sword(g) && !ways(g).is_empty(), "{g}");
                 items.push(g);
                 continue;
             }
-            assert_eq!(k.child[0], "Kokiri_Sword", "{g}");
+            assert!(sword(g), "{g}");
             assert_eq!(swap::beat(g), swap::Beat::Blade, "{g}");
             assert!(mini(g) || swap::class(g).is_some(), "{g}");
             assert!(mini(g) || !horde::NEVER.iter().any(|n| g.starts_with(n)), "{g}");
@@ -353,66 +199,64 @@ mod tests {
     }
 
     #[test]
-    fn helper_names_are_new_and_unique() {
-        let old: &str = include_str!("../../../../data/logic/LogicHelpers.json");
+    fn room_kinds_are_listed_once_and_each_names_a_generated_kill_helper_no_logic_file_defines() {
+        let helpers: &str = include_str!("../../../../data/logic/LogicHelpers.json");
         let shims: &str = include_str!("../../../../data/logic/shims.json");
-        for (i, k) in KILLS.iter().enumerate() {
-            assert!(!old.contains(&format!("\"{}\"", k.helper)) && !shims.contains(&format!("\"{}\"", k.helper)), "{}", k.helper);
-            assert!(KILLS.iter().skip(i + 1).all(|o| o.helper != k.helper && o.gyaml != k.gyaml), "{}", k.helper);
-            assert!(k.helper.starts_with("kill_") && !k.child.is_empty());
+        let d: &ed::Data = ed::data().unwrap();
+        let fams: Tree<String, Vec<&ed::Kind>> = kill_gen::families(d).unwrap();
+        for (i, k) in ROOM_KINDS.iter().enumerate() {
+            assert!(ROOM_KINDS.iter().skip(i + 1).all(|o| o.gyaml != k.gyaml), "{}", k.gyaml);
+            let f: &String = d.kind(k.gyaml).and_then(|x| x.can_kill.as_ref()).unwrap_or_else(|| panic!("{}: no can_kill", k.gyaml));
+            assert!(fams.contains_key(f), "{}: {f}", k.gyaml);
+            assert_eq!(crate::difficulty::gate_plan::helper_of(k.gyaml).as_ref(), Some(f));
         }
-        let generated: Vec<String> = crate::difficulty::kill_gen::families(crate::difficulty::enemy_data::data().unwrap()).unwrap().into_keys().collect();
-        assert!(generated.iter().all(|g| g.starts_with("can_kill_") && !old.contains(&format!("\"{g}\"")) && KILLS.iter().all(|k| k.helper != g)), "{generated:?}");
-        let j: crate::json::Json = crate::json::parse(&helpers()).unwrap();
-        assert_eq!(j.get("kill_wolfos").and_then(|x| x.as_str()), Some("is_adult or Kokiri_Sword or Slingshot or can_use(Dins_Fire)"));
-        assert_eq!(j.get("kill_beamos").and_then(|x| x.as_str()), Some("(is_adult and (Bombs)) or (is_child and (Bombs))"));
-    }
-
-    fn ways(k: &Kill) -> Vec<&'static str> {
-        let mut out: Vec<&'static str> = if needs_items(k) { k.adult.to_vec() } else { vec![ADULT] };
-        out.extend(k.child.iter().copied().filter(|c| !k.adult.contains(c)));
-        out
+        for g in fams.keys() {
+            assert!(g.starts_with(kill_gen::PREFIX) && !helpers.contains(&format!("\"{g}\"")) && !shims.contains(&format!("\"{g}\"")), "{g}");
+        }
     }
 
     #[test]
-    fn a_replacement_covers_the_old_kind_only_when_every_way_to_kill_it_still_works() {
-        let stinger: &Kill = of("Enemy_Stinger").unwrap();
-        assert!(covers(stinger, of("Enemy_Tektite_Red").unwrap()));
-        let blue: &Kill = of("Enemy_Tektite_Blue").unwrap();
-        assert!(covers(stinger, blue) && covers(blue, stinger) && !covers(of("Enemy_Wolfos").unwrap(), blue) && !pool().contains(&blue.gyaml));
-        assert!(!covers(stinger, of("Enemy_Keese").unwrap()));
-        assert!(covers(of("Enemy_Keese").unwrap(), of("Enemy_BabyDodongo").unwrap()));
-        assert!(!covers(stinger, of("Enemy_Wolfos").unwrap()));
-        assert!(covers(stinger, of("Enemy_LikeLike").unwrap()));
+    fn a_replacement_covers_the_old_kind_only_when_every_weapon_that_kills_the_old_kind_kills_it() {
+        assert!(covers("Enemy_Stinger", "Enemy_Tektite_Red"));
+        assert!(covers("Enemy_Stinger", "Enemy_Tektite_Blue") && covers("Enemy_Tektite_Blue", "Enemy_Stinger") && !covers("Enemy_Wolfos", "Enemy_Tektite_Blue") && !pool().contains(&"Enemy_Tektite_Blue"));
+        assert!(!covers("Enemy_Stinger", "Enemy_Keese"));
+        assert!(covers("Enemy_Keese", "Enemy_BabyDodongo"));
+        assert!(!covers("Enemy_Stinger", "Enemy_Wolfos"));
+        assert!(covers("Enemy_Stinger", "Enemy_LikeLike"));
         assert!(never("Enemy_Floormaster_Truth") && never("Enemy_Leever_Fixed") && never("Enemy_LikeLike") && !never("Enemy_Wolfos"));
-        assert!(KILLS.iter().all(|k| !k.place || !never(k.gyaml)));
-        assert!(covers(of("Enemy_TorchSlug").unwrap(), of("Enemy_Dodongo").unwrap()));
-        assert!(!covers(of("Enemy_Freezard_Fixed").unwrap(), of("Enemy_Wolfos").unwrap()));
-        for g in pool() {
-            let k: &Kill = of(g).unwrap();
-            assert_eq!(covers(of("Enemy_Stalfos").unwrap(), k), !needs_items(k), "{g}");
+        assert!(ROOM_KINDS.iter().all(|k| !k.place || !never(k.gyaml)));
+        assert!(covers("Enemy_TorchSlug", "Enemy_Dodongo"));
+        assert!(!covers("Enemy_Freezard_Fixed", "Enemy_Wolfos"));
+        assert!(covers("Enemy_Beamos", "Enemy_Beamos") && !covers("Enemy_Stinger", "Enemy_Beamos") && !covers("Enemy_Freezard_Fixed", "Enemy_Beamos"));
+        assert!(covers("Enemy_Beamos", "Enemy_Tektite_Red") && !covers("Enemy_Beamos", "Enemy_Wolfos"));
+        assert!(!covers("Enemy_Dinolfos", "Enemy_IronKnuckle_Silver") && covers("Enemy_Dinolfos", "Enemy_Wolfos") && !covers("Enemy_Stinger", "Enemy_Stalfos"));
+        assert!(!covers("Enemy_NoSuchKind", "Enemy_Wolfos") && !covers("Enemy_Wolfos", "Enemy_NoSuchKind"));
+        let mut pairs: usize = 0;
+        for o in ROOM_KINDS {
+            for n in ROOM_KINDS {
+                let (a, b): (Vec<&str>, Vec<&str>) = (dies(o.gyaml), dies(n.gyaml));
+                assert_eq!(covers(o.gyaml, n.gyaml), !a.is_empty() && a.iter().all(|w| b.contains(w)), "{} -> {}", o.gyaml, n.gyaml);
+                pairs += usize::from(covers(o.gyaml, n.gyaml));
+            }
         }
-        let beamos: &Kill = of("Enemy_Beamos").unwrap();
-        assert!(covers(beamos, beamos) && !covers(stinger, beamos) && !covers(of("Enemy_Freezard_Fixed").unwrap(), beamos));
-        assert!(covers(beamos, of("Enemy_Tektite_Red").unwrap()) && !covers(beamos, of("Enemy_Wolfos").unwrap()));
-        assert!(covers(of("Enemy_Dinolfos").unwrap(), of("Enemy_IronKnuckle_Silver").unwrap()) && !covers(stinger, of("Enemy_Stalfos").unwrap()));
-        assert_eq!(term(&["Enemy_Wolfos", "Enemy_ReDead", "Enemy_Wolfos"]).as_deref(), Some("kill_redead and kill_wolfos"));
-        assert_eq!(term(&["Enemy_Anubis"]), None);
-        assert_eq!(term(&[]), None);
+        println!("{pairs} of {} room-kind pairs cover", ROOM_KINDS.len() * ROOM_KINDS.len());
+        assert_eq!(crate::difficulty::gate_plan::term_of(&["Enemy_Wolfos", "Enemy_ReDead", "Enemy_Wolfos"]).as_deref(), Some("can_kill_redead and can_kill_wolfos"));
+        assert_eq!(crate::difficulty::gate_plan::term_of(&["Enemy_Anubis"]), None);
+        assert_eq!(crate::difficulty::gate_plan::term_of(&[]), None);
     }
 
     #[test]
-    fn every_way_the_table_names_hurts_the_kind_in_the_games_damage_files() {
+    fn every_weapon_a_room_kind_dies_by_that_has_a_damage_name_hurts_it_in_the_games_damage_files() {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             return;
         };
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(std::path::Path::new(&root)).unwrap();
         let mut lines: Vec<String> = Vec::new();
-        for k in KILLS {
+        for k in ROOM_KINDS {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&format!("Pack/Actor/{}.pack.zs", k.gyaml)).unwrap()).unwrap();
             let files: Vec<&crate::sarc::Entry> = es.iter().filter(|e| e.name.starts_with("Life/DamageParameters/")).collect();
             assert!(!files.is_empty(), "{}: no damage file in its pack", k.gyaml);
-            let ways: Vec<&str> = ways(k);
+            let named: Vec<(&str, &str)> = RATES.iter().filter(|r| dies(k.gyaml).contains(&r.0)).copied().collect();
             let mut zero: Vec<&str> = Vec::new();
             for f in &files {
                 let d: Doc = Doc::open(&f.data).unwrap();
@@ -421,61 +265,59 @@ mod tests {
                 let rates: Vec<(u32, Slot)> = d.hash(find(&d.map(ext).unwrap(), hurt::RATES).unwrap()).unwrap();
                 for (h, s) in &rates {
                     if f32::from_bits(s.val) == 0.0
-                        && let Some(n) = RATE_NAMES.iter().map(|r| r.1).find(|n| murmur3_32(n.as_bytes(), 0) == *h)
+                        && let Some(n) = RATES.iter().map(|r| r.1).find(|n| murmur3_32(n.as_bytes(), 0) == *h)
                         && !zero.contains(&n)
                     {
                         zero.push(n);
                     }
                 }
-                for w in &ways {
-                    let n: &str = rate_name(w).unwrap_or_else(|| panic!("{}: {w} has no damage name", k.gyaml));
+                for (w, n) in &named {
                     let r: Option<&(u32, Slot)> = rates.iter().find(|e| e.0 == murmur3_32(n.as_bytes(), 0));
                     let v: f32 = r.map(|e| f32::from_bits(e.1.val)).unwrap_or_else(|| panic!("{}: {n} missing in {}", k.gyaml, f.name));
-                    assert!(v > 0.0, "{}: the table counts {w}, but {} gives {n} the rate {v}", k.gyaml, f.name);
+                    assert!(v > 0.0, "{}: dies_by_{w} is true, but {} gives {n} the rate {v}", k.gyaml, f.name);
                 }
             }
-            assert_eq!(k.source, Source::Files, "{}", k.gyaml);
             zero.sort();
-            let more: &str = if needs_items(k) && !zero.contains(&"SmallWeapon") { "; the row asks an adult for more than a sword, as the upstream helper does, though the file lets a sword hurt it" } else { "" };
-            lines.push(format!("{} ({} file(s)): every listed way hurts it; immune to {:?}{more}", k.gyaml, files.len(), zero));
+            lines.push(format!("{} ({} file(s)): {} named weapon(s) hurt it; immune to {:?}", k.gyaml, files.len(), named.len(), zero));
         }
-        println!("{}", lines.join("
-"));
-        assert_eq!(lines.len(), KILLS.len());
+        println!("{}", lines.join("\n"));
+        assert_eq!(lines.len(), ROOM_KINDS.len());
     }
 
     #[test]
-    fn in_a_room_with_no_reviewed_row_on_a_child_map_every_way_upstream_lets_a_child_kill_the_old_kind_kills_the_new_one_in_200_plans() {
-        use crate::difficulty::gate_plan;
-        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
-        let ways_of = |k: &Kill| -> Vec<String> { top_terms(old.get(&upstream(k)).and_then(|x| x.as_str()).unwrap()) };
+    fn in_a_room_with_no_reviewed_row_on_a_child_map_every_weapon_that_kills_the_old_kind_kills_the_new_one_in_200_plans() {
+        use crate::difficulty::{gate_derive, gate_plan};
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
-        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let rules: Vec<crate::difficulty::gate_data::Rule> = gate_derive::rules_for(false).unwrap();
         let mut n: usize = 0;
-        for i in 0..200 {
-            for c in gate_plan::plan_of(&gates, &rules, &format!("up{i}"), gate_plan::SHARE) {
-                if rules.iter().any(|r| r.id == c.gate && r.swap) || !swap::child(&c.map) {
-                    continue;
+        for (m, all) in [(swap::Mode::Logic, false), (swap::Mode::All, true)] {
+            let rooms: Vec<gate_plan::Room> = gate_plan::open_at(&gates, &rules, all, false);
+            for i in 0..200 {
+                for c in gate_plan::plan_every(&format!("up{i}"), m, crate::difficulty::swap_mix::Mix::Random, false).unwrap() {
+                    let room: &gate_plan::Room = rooms.iter().find(|r| r.gate.id == c.gate).unwrap();
+                    if room.rule.is_some_and(|r| gate_plan::leavable(room.gate, r) && !gate_derive::blank(r)) || !swap::child(&c.map) {
+                        continue;
+                    }
+                    let (a, b): (Vec<&str>, Vec<&str>) = (dies(&c.from), dies(&c.to));
+                    assert!(!a.is_empty(), "{c:?}: the old kind dies by no weapon the data names");
+                    for w in &a {
+                        assert!(b.contains(w), "{c:?}: {w} kills the old kind but not the new one");
+                    }
+                    n += 1;
                 }
-                let (a, b): (Vec<String>, Vec<String>) = (ways_of(of(&c.from).unwrap()), ways_of(of(&c.to).unwrap()));
-                for w in &a {
-                    let parts: Vec<&str> = w.trim_start_matches('(').trim_end_matches(')').split(" and ").collect();
-                    assert!(b.contains(w) || parts.iter().any(|p| b.iter().any(|x| x == p)), "{c:?}: upstream lets {w} kill the old kind but not the new one");
-                }
-                n += 1;
             }
         }
-        println!("{n} changes in child-map rooms with no reviewed row checked against the upstream helpers");
+        println!("{n} changes in child-map rooms with no reviewed row checked against the kinds' booleans");
     }
 
     #[test]
-    fn the_lizalfos_row_is_all_only_sword_or_slingshot_never_in_a_timed_room_and_capped_like_the_fit_table() {
-        let k: &Kill = of("Enemy_Lizalfos").unwrap();
-        assert!(k.place && !needs_items(k) && k.child == ["Kokiri_Sword", "Slingshot"]);
+    fn the_lizalfos_row_is_all_only_sword_beaten_never_in_a_timed_room_and_capped_like_the_fit_table() {
+        let k: &RoomKind = of("Enemy_Lizalfos").unwrap();
+        assert!(k.place && !needs_items(k) && sword(k.gyaml));
         assert!(ALL_ONLY == ["Enemy_Lizalfos"] && !pool().contains(&k.gyaml) && pool_in(true).contains(&k.gyaml));
         assert!(!blade(k.gyaml), "a Lizalfos takes too long for a timed room");
-        assert!(covers(of("Enemy_Stalfos").unwrap(), k) && covers(of("Enemy_Dinolfos").unwrap(), k));
-        assert!(!covers(of("Enemy_Wolfos").unwrap(), k) && !covers(of("Enemy_Tektite_Red").unwrap(), k) && !covers(of("Enemy_Keese").unwrap(), k));
+        assert!(covers("Enemy_Stinger", k.gyaml) && covers("Enemy_Dodongo", k.gyaml) && !covers("Enemy_Stalfos", k.gyaml));
+        assert!(!covers("Enemy_Wolfos", k.gyaml) && !covers(k.gyaml, "Enemy_Wolfos") && !covers(k.gyaml, "Enemy_Keese"));
         assert!(!NEVER_FROM.contains(&k.gyaml));
         let t: crate::difficulty::swap_fit::Table = crate::difficulty::swap_fit::table().unwrap();
         for (g, n) in CAPS {
@@ -486,78 +328,25 @@ mod tests {
     }
 
     #[test]
-    fn a_kill_helper_counts_as_sword_only_when_a_sword_row_parallels_it_and_upstream_names_the_sword() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
-        let yes: Vec<String> = KILLS.iter().map(upstream).filter(|h| blade_helper(h)).collect();
-        for h in &yes {
-            let rule: &str = old.get(h).and_then(|x| x.as_str()).unwrap();
-            assert!(top_terms(rule).iter().any(|t| t == SWORD), "{h}: {rule}");
-        }
-        for h in ["can_kill_stinger", "can_kill_wolfos", "can_kill_redead", "can_kill_tektite", "can_kill_keese"] {
-            assert!(blade_helper(h), "{h}");
-        }
-        for h in ["can_kill_freezard", "can_kill_beamos", "can_kill_peahat", "can_kill_lizalfos", "can_kill_octorok", "kill_wolfos", ""] {
-            assert!(!blade_helper(h), "{h}");
-        }
-        println!("sword-only helpers: {yes:?}");
-    }
-
-    #[test]
-    fn no_kill_row_is_broader_than_the_upstream_helper_it_parallels() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
-        let mut lines: Vec<String> = Vec::new();
-        for k in KILLS {
-            let up: String = upstream(k);
-            let rule: &str = old.get(&up).and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{}: no upstream {up}", k.helper));
-            let terms: Vec<String> = top_terms(rule);
-            let ways: Vec<&str> = ways(k);
-            for w in &ways {
-                assert!(terms.iter().any(|t| t == w), "{}: {w} is not one of the ways {up} allows ({terms:?})", k.helper);
+    fn a_kind_counts_as_sword_beaten_only_when_its_sword_boolean_is_true_and_then_its_kill_helper_names_the_sword() {
+        let d: &ed::Data = ed::data().unwrap();
+        let fams: Tree<String, Vec<&ed::Kind>> = kill_gen::families(d).unwrap();
+        let mut yes: Vec<&str> = Vec::new();
+        for k in d.kinds.values() {
+            assert_eq!(sword(&k.id), k.dies_by.sword == Some(true), "{}", k.id);
+            if let Some(f) = k.can_kill.as_ref().filter(|_| sword(&k.id)) {
+                let rule: String = kill_gen::rule(f, &fams[f]).unwrap();
+                assert!(rule.contains("has_sword"), "{}: sword-beaten, yet {f} is {rule}", k.id);
             }
-            lines.push(format!("{} within {up}", k.helper));
-        }
-        assert_eq!(top_terms("has_soul(Keese) and (is_adult or Boomerang or (Nuts and Bombs))"), vec!["is_adult", "Boomerang", "(Nuts and Bombs)"]);
-        assert!(!top_terms("has_soul(Keese) and (is_adult or (Nuts and Bombs))").contains(&WIDE.to_string()));
-        println!("{}", lines.join("
-"));
-        assert_eq!(lines.len(), KILLS.len());
-    }
-
-    #[test]
-    fn every_can_kill_helper_splits_into_balanced_ways_that_rebuild_it_and_only_a_bare_is_adult_way_counts_as_adult() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
-        let no_adult: &[&str] = &["can_kill_armos", "can_kill_octorok", "can_kill_octorok_with_bombs", "can_kill_octorok_with_bombs_or_magic", "can_kill_octorok_with_explosives_or_magic", "can_kill_beamos", "can_kill_beamos_with_bomb_flower", "can_kill_biri", "can_kill_bari", "can_kill_tailsparan", "can_kill_blue_bubble", "can_kill_deku_baba", "can_kill_peahat", "can_kill_flying_peahat", "can_kill_flare_dancer"];
-        let mut n: usize = 0;
-        for (h, v) in old.as_obj().unwrap().iter().filter(|x| x.0.starts_with("can_kill_")) {
-            let rule: &str = v.as_str().unwrap();
-            let terms: Vec<String> = top_terms(rule);
-            assert!(!terms.is_empty() && terms.iter().all(|t| !t.is_empty()), "{h}: {terms:?}");
-            for t in &terms {
-                let mut depth: i32 = 0;
-                for c in t.chars() {
-                    depth += i32::from(c == '(') - i32::from(c == ')');
-                    assert!(depth >= 0, "{h}: {t}");
-                }
-                assert_eq!(depth, 0, "{h}: {t}");
+            if blade(&k.id) {
+                yes.push(k.id.as_str());
             }
-            let flat: String = rule.split_whitespace().collect::<Vec<&str>>().join(" ").replace("( ", "(").replace(" )", ")");
-            let body: &str = flat.split_once(") and ").unwrap().1;
-            let joined: String = terms.join(" or ");
-            assert!(body == joined || body == format!("({joined})"), "{h}: {body} rebuilt as {joined}");
-            assert_eq!(adult_way(h), !no_adult.contains(&h.as_str()), "{h}: {terms:?}");
-            let w: Vec<String> = helper_ways(h).unwrap();
-            assert!(terms.iter().all(|t| w.contains(t) || (adult_way(h) && logic_rule(t).is_some())), "{h}: {w:?}");
-            n += 1;
         }
-        assert_eq!(top_terms("has_soul(Flare_Dancer) and (Bombs or Hookshot) and (is_adult or Sticks)"), vec!["(Bombs or Hookshot) and (is_adult or Sticks)"]);
-        assert_eq!(top_terms("has_soul(Peahat) and is_child and (Sticks or Slingshot)"), vec!["is_child and (Sticks or Slingshot)"]);
-        assert_eq!(top_terms("has_soul(Beamos) and Bombs"), vec!["Bombs"]);
-        assert_eq!(helper_ways("can_kill_skulltula").unwrap(), ["is_adult", "Slingshot", "Sticks", "Kokiri_Sword", "Bombs", "can_use(Dins_Fire)", "can_use(Megaton_Hammer)"]);
-        assert!(wider("can_kill_skulltula", "can_kill_gohma_larva") && !wider("can_kill_gohma_larva", "can_kill_skulltula"));
-        assert!(wider("can_kill_skulltula", "can_kill_wallmaster") && !wider("can_kill_wallmaster", "can_kill_skulltula"));
-        assert!(!wider("can_kill_skulltula", "can_kill_stalfos") && wider("can_kill_stalfos", "can_kill_wolfos") && !wider("can_kill_wolfos", "can_kill_stalfos"));
-        assert!(!wider("can_kill_skulltula", "") && !wider("", "can_kill_wolfos"));
-        println!("{n} can_kill helpers parsed");
-        assert!(n >= 40, "{n}");
+        assert!(blade("Enemy_Wolfos") && blade("Enemy_Stalfos") && !blade("Enemy_Beamos") && !blade("Enemy_Lizalfos") && !blade("Enemy_Bari"));
+        assert!(sword("Enemy_Skulltula") && !blade("Enemy_Skulltula"), "only a room kind counts for a timed room");
+        assert!(!sword("Enemy_Amos") && !sword("Enemy_NoSuchKind"));
+        yes.sort();
+        println!("room kinds sword-beaten and quick enough for a timed room: {yes:?}");
+        assert!(yes.iter().all(|g| of(g).is_some()));
     }
 }

@@ -1,5 +1,5 @@
 use crate::difficulty::gate_data::{self, Foe, Gate, Rule, BOTH, COUNTER, TYPED_MECH};
-use crate::difficulty::gate_kills::{self, Kill};
+use crate::difficulty::gate_kills::{self, RoomKind};
 use crate::difficulty::{gate_derive, gate_rewire, gate_scan, horde, swap, swap_refs};
 use crate::difficulty::enemy_data as ed;
 use crate::difficulty::swap_mix::{self as mx, Deal, Mix};
@@ -190,20 +190,20 @@ pub fn changeable_at(g: &Gate, f: &Foe, all: bool, every: bool) -> bool {
     foe_why_at(g, f, all, every).is_none()
 }
 
-pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static Kill> {
+pub fn options(room: &Room, f: &Foe, grown: bool, busy: bool) -> Vec<&'static RoomKind> {
     options_in(room, f, grown, busy, false)
 }
 
-pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> Vec<&'static Kill> {
+pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> Vec<&'static RoomKind> {
     let g: &Gate = room.gate;
     let free: bool = room.rule.is_some_and(|r| leavable(g, r) && !gate_derive::blank(r));
     let young: bool = room.rule.is_none_or(gate_derive::blank) && swap::child(&g.map);
-    let old: Option<&Kill> = gate_kills::of(&f.kind);
+    let old: Option<&RoomKind> = gate_kills::of(&f.kind);
     let small: bool = !horde::big(&f.kind);
     f.kinds(all)
         .iter()
         .filter_map(|o| gate_kills::of(o))
-        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o, k))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
+        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
         .collect()
 }
 
@@ -221,7 +221,7 @@ pub fn verdict_in(g: &Gate, f: &Foe, rules: &[Rule], all: bool) -> Result<Vec<&'
 }
 
 pub fn helper_of(g: &str) -> Option<String> {
-    gate_kills::of(g).map(|k| k.helper.to_string()).or_else(|| ed::data().ok()?.kind(g)?.can_kill.clone())
+    ed::data().ok()?.kind(g)?.can_kill.clone()
 }
 
 pub fn term_of(kinds: &[&str]) -> Option<String> {
@@ -234,10 +234,6 @@ pub fn term_of(kinds: &[&str]) -> Option<String> {
     if hs.is_empty() { None } else { Some(hs.join(" and ")) }
 }
 
-pub fn upstream_of(g: &str) -> Option<String> {
-    gate_kills::of(g).map(gate_kills::upstream).or_else(|| ed::data().ok()?.kind(g)?.can_kill.clone())
-}
-
 pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     let gate: &Gate = room.gate;
     let Some(rule) = room.rule else {
@@ -246,16 +242,17 @@ pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     if gate_kills::wide_never(g) || gate_kills::banned(&gate.id, g) {
         return Some(WHY_NEVER);
     }
-    let Some(h) = ed::data().ok().and_then(|d| d.kind(g)).and_then(|k| k.can_kill.clone()) else {
+    if helper_of(g).is_none() {
         return Some(WHY_NO_KILL);
-    };
-    if !gate_kills::adult_way(&h) {
-        return Some(WHY_NO_ADULT);
     }
-    if swap::child(&gate.map) && !gate_kills::blade_helper(&h) {
+    let young: bool = swap::child(&gate.map);
+    if !gate_kills::sword(g) {
+        return Some(if young { WHY_SWORD } else { WHY_NO_ADULT });
+    }
+    if young && swap::TIMED_NOT.contains(&g) {
         return Some(WHY_SWORD);
     }
-    if gate_derive::blank(rule) && !upstream_of(from).is_some_and(|o| gate_kills::wider(&o, &h)) {
+    if gate_derive::blank(rule) && !gate_kills::covers(from, g) {
         return Some(WHY_NARROWER);
     }
     None
@@ -515,7 +512,7 @@ mod tests {
         let stingers = |locking: bool| -> Vec<Gate> { vec![gate("a", COUNTER, locking, (0..12).map(|i| foe(200 + i, "Enemy_Stinger", true, ALL)).collect())] };
         for s in ["a", "b", "c", "d", "e"] {
             let shut: Vec<Change> = plan_of(&stingers(true), &[rule("a", true, &[])], s, 100);
-            assert!(!shut.is_empty() && shut.iter().all(|c| gate_kills::of(&c.to).is_some_and(|k| gate_kills::covers(gate_kills::of("Enemy_Stinger").unwrap(), k))), "{shut:?}");
+            assert!(!shut.is_empty() && shut.iter().all(|c| gate_kills::of(&c.to).is_some() && gate_kills::covers("Enemy_Stinger", &c.to)), "{shut:?}");
             let gated: Vec<Change> = plan_of(&stingers(true), &[rule("a", true, &[("A", "B")])], s, 100);
             let open: Vec<Change> = plan_of(&stingers(false), &[rule("a", true, &[])], s, 100);
             assert_eq!(gated.len(), 12);
@@ -533,16 +530,17 @@ mod tests {
         let ch = |g: &str, to: &str| -> Change { Change { gate: real(g), map: "Map".to_string(), room: Some(1), hash: 1, from: "Enemy_Stalfos".to_string(), to: to.to_string() } };
         let t: Vec<Term> = terms_of(&rules, &[ch("a", "Enemy_Wolfos"), ch("a", "Enemy_ReDead"), ch("a", "Enemy_Wolfos")]);
         assert_eq!(t.len(), 1);
-        assert_eq!(t[0].term, "kill_redead and kill_wolfos");
+        assert_eq!(t[0].term, "can_kill_redead and can_kill_wolfos");
         assert_eq!(t[0].locations, vec!["A Chest".to_string()]);
         assert_eq!(t[0].exits, vec![("A".to_string(), "B".to_string()), ("In".to_string(), "Room".to_string())]);
         let s: String = summary_of(&rules, &[ch("a", "Enemy_Wolfos"), ch("a", "Enemy_ReDead")]);
-        assert!(s.contains("2 enemies in 1 rooms") && s.contains("Stalfos -> Wolfos") && s.contains("kill_redead and kill_wolfos"), "{s}");
+        assert!(s.contains("2 enemies in 1 rooms") && s.contains("Stalfos -> Wolfos") && s.contains("can_kill_redead and can_kill_wolfos"), "{s}");
     }
 
     #[test]
     fn an_unmapped_room_only_takes_kinds_that_beat_as_easily_as_its_own_and_simple_rooms_change_their_node_enemies() {
-        let wolfos: Vec<Foe> = (0..12).map(|i| foe(300 + i, "Enemy_Wolfos", true, &["Enemy_ReDead", "Enemy_Tektite_Red", "Enemy_Stalfos", "Enemy_Beamos"])).collect();
+        let wolfos: Vec<Foe> = (0..12).map(|i| foe(300 + i, "Enemy_Wolfos", true, &["Enemy_ReDead", "Enemy_Keese", "Enemy_Stalfos", "Enemy_Beamos"])).collect();
+        assert!(gate_kills::covers("Enemy_Wolfos", "Enemy_Tektite_Red"), "a red Tektite dies by every weapon a Wolfos does, so it is left out of the shut list");
         let stalfos: Vec<Foe> = (0..12).map(|i| foe(400 + i, "Enemy_Stalfos", false, &["Enemy_ReDead", "Enemy_Beamos", "Enemy_Dinolfos"])).collect();
         let off: Vec<Foe> = (0..4).map(|i| Foe { node: gate_scan::NO_NODE.to_string(), ..foe(500 + i, "Enemy_Stalfos", false, ALL) }).collect();
         let gates: Vec<Gate> = vec![gate("w", COUNTER, false, wolfos), gate("s", SIMPLE, true, [stalfos, off].concat())];
@@ -579,7 +577,7 @@ mod tests {
         assert!(!kinds.contains_key(&(real("SpiritTemple/x"), "Enemy_Stalfos".to_string())), "{kinds:?}");
         assert!(kinds.contains_key(&(real("SpiritTemple/x"), "Enemy_ReDead".to_string())), "{kinds:?}");
         let t: Vec<Term> = terms_of(&rules, &[Change { gate: real("open"), map: "Map".to_string(), room: Some(1), hash: 600, from: "Enemy_Wolfos".to_string(), to: "Enemy_Beamos".to_string() }]);
-        assert_eq!(t[0].term, "kill_beamos");
+        assert_eq!(t[0].term, "can_kill_beamos");
     }
 
     const TYPED_ROOMS: &[&str] = &["Prefab_95d1", "Prefab_3238", "Prefab_3462", "Prefab_6cf3", "Prefab_2671", "Prefab_ff08", "Prefab_dd4b", "Prefab_0136", "RoyalFamilyTomb_Common_eea8", "Prefab_c5fb"];
@@ -621,9 +619,9 @@ mod tests {
             for c in &after {
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
-                let (o, n): (&Kill, &Kill) = (gate_kills::of(&c.from).unwrap(), gate_kills::of(&c.to).unwrap());
+                assert!(gate_kills::of(&c.to).is_some(), "{c:?}");
                 let ruled: bool = rules.iter().any(|r| r.id == g.id && r.swap);
-                assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && (ruled || gate_kills::covers(o, n)), "{c:?}");
+                assert!(!typed_mech(g) || (f.safe || f.node == gate_kills::SAFE_NODE) && (ruled || gate_kills::covers(&c.from, &c.to)), "{c:?}");
             }
         }
     }
@@ -665,8 +663,8 @@ mod tests {
     #[test]
     fn a_ruled_typed_counter_typed_or_simple_room_takes_a_kind_that_does_not_cover_the_old_one_in_all_kinds_and_never_in_the_old_modes() {
         let pool: Vec<&str> = items_free_pool();
-        let old: &Kill = gate_kills::of("Enemy_ReDead").unwrap();
-        assert!(pool.iter().any(|k| !gate_kills::covers(old, gate_kills::of(k).unwrap())), "the pool has a kind the cover refuses");
+        let old: &str = "Enemy_ReDead";
+        assert!(pool.iter().any(|k| !gate_kills::covers(old, k)), "the pool has a kind the cover refuses");
         for mech in [TYPED_MECH, BOTH, SIMPLE] {
             let g: Gate = mech_gate(mech, true, &pool);
             let (ruled, bare): (Vec<Rule>, Vec<Rule>) = (vec![rule("g", true, &[])], Vec::new());
@@ -674,11 +672,11 @@ mod tests {
             for s in 0..20 {
                 let seed: String = format!("ruled{s}");
                 for c in plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, true) {
-                    loose += usize::from(!gate_kills::covers(old, gate_kills::of(&c.to).unwrap()));
+                    loose += usize::from(!gate_kills::covers(old, &c.to));
                     assert!(c.from == "Enemy_ReDead", "{mech}: {c:?}");
                 }
                 for c in plan_in(std::slice::from_ref(&g), &bare, &seed, 100, true) {
-                    tight += usize::from(!gate_kills::covers(old, gate_kills::of(&c.to).unwrap()));
+                    tight += usize::from(!gate_kills::covers(old, &c.to));
                 }
                 let old: Vec<Change> = plan_in(std::slice::from_ref(&g), &ruled, &seed, 100, false);
                 assert_eq!(old, plan_in(std::slice::from_ref(&g), &bare, &seed, 100, false), "{mech}: the old modes plan the same with and without the row");
@@ -725,17 +723,17 @@ mod tests {
         let pool: Vec<&str> = items_free_pool();
         let g: Gate = mech_gate(TYPED_MECH, true, &pool);
         let r: Vec<Rule> = vec![rule("g", true, &[("In", "Room")])];
-        let helpers: String = gate_kills::helpers();
+        let helpers: String = crate::difficulty::kill_gen::helpers().unwrap();
         let mut seen: usize = 0;
         for s in 0..20 {
             let ch: Vec<Change> = plan_in(std::slice::from_ref(&g), &r, &format!("t{s}"), 100, true);
             let t: Vec<Term> = terms_of(&r, &ch);
             assert_eq!(t.len(), 1);
             let kinds: Vec<&str> = ch.iter().map(|c| c.to.as_str()).collect();
-            assert_eq!(Some(t[0].term.clone()), gate_kills::term(&kinds));
+            assert_eq!(Some(t[0].term.clone()), term_of(&kinds));
             for k in &kinds {
-                let h: &str = gate_kills::of(k).unwrap().helper;
-                assert!(t[0].term.contains(h) && helpers.contains(&format!("\"{h}\"")), "{h}");
+                let h: String = helper_of(k).unwrap();
+                assert!(t[0].term.split(" and ").any(|x| x == h) && helpers.contains(&format!("\"{h}\"")), "{h}");
             }
             let mut files: Vec<crate::logic_json::Json> = vec![crate::logic_json::parse(r#"[{"region_name": "A", "locations": {"A Chest": "True"}, "exits": {"B": "True"}}, {"region_name": "In", "exits": {"Room": "True"}}]"#).unwrap()];
             assert_eq!(crate::slice::enemy_rules::apply(&mut files, &t).unwrap(), 3);
@@ -881,7 +879,7 @@ mod tests {
         for i in 0..200 {
             let p: Vec<Change> = plan_of(&gates, &rules, &format!("seed{i}"), SHARE);
             for c in &p {
-                let k: &Kill = gate_kills::of(&c.to).unwrap();
+                let k: &RoomKind = gate_kills::of(&c.to).unwrap();
                 let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
                 let f: &Foe = g.foes.iter().find(|f| f.hash == c.hash).unwrap();
                 assert!(k.place && changeable(g, f) && f.kind == c.from && f.options.contains(&c.to) && fit(g, f), "{c:?}");
@@ -890,7 +888,7 @@ mod tests {
                 let r: Option<&Rule> = rules.iter().find(|r| r.id == c.gate && r.swap && g.mech == COUNTER);
                 match r {
                     Some(r) if leavable(g, r) => {}
-                    _ => assert!(gate_kills::covers(gate_kills::of(&c.from).unwrap(), k), "{c:?}"),
+                    _ => assert!(gate_kills::of(&c.from).is_some() && gate_kills::covers(&c.from, k.gyaml), "{c:?}"),
                 }
                 assert!(!gate_kills::needs_items(k) && !gate_kills::banned(&g.id, &c.to), "{c:?}");
                 *kinds.entry(c.to.clone()).or_insert(0) += 1;
@@ -1075,8 +1073,7 @@ mod tests {
                 if !blank(&c.gate) || !(c.hash == skull || crate::difficulty::gate_swap::wide(&c.to)) {
                     continue;
                 }
-                let (a, b): (Option<String>, Option<String>) = (upstream_of(&c.from), upstream_of(&c.to));
-                assert!(a.as_deref().zip(b.as_deref()).is_some_and(|(x, y)| gate_kills::wider(x, y)), "{c:?}: {b:?} lacks a way {a:?} has");
+                assert!(gate_kills::covers(&c.from, &c.to), "{c:?}: {:?} lacks a weapon of {:?}", gate_kills::ways(&c.to), gate_kills::ways(&c.from));
                 n += 1;
                 if c.hash == skull {
                     at += 1;
@@ -1159,5 +1156,22 @@ mod tests {
         }
         println!("SHUFFLE kill-room trades inside one room: {inside}; kill-room changes over 20 seeds: {total}");
         assert_eq!(inside, 0);
+    }
+
+    #[test]
+    fn the_kill_room_plans_of_fixed_seeds_in_the_logic_all_and_every_scopes_match_their_pins() {
+        let mut got: Tree<String, String> = Tree::new();
+        for (name, m, every) in [("logic", swap::Mode::Logic, false), ("all", swap::Mode::All, false), ("every", swap::Mode::All, true)] {
+            let mut n: usize = 0;
+            for i in 0..100 {
+                let seed: String = format!("plan-pin-{i}");
+                for c in plan_every(&seed, m, Mix::Random, every).unwrap() {
+                    got.insert(format!("{name} {seed} {} {:016x}", c.gate, c.hash), format!("{} -> {}", c.from, c.to));
+                    n += 1;
+                }
+            }
+            println!("PLAN PIN {name}: {n} changes over 100 seeds");
+        }
+        crate::slice::pins::verify("kill_room_plans", &got);
     }
 }

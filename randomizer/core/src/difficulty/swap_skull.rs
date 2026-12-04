@@ -289,14 +289,13 @@ mod tests {
     }
 
     #[test]
-    fn upstream_kills_a_wallmaster_as_it_kills_a_skulltula_and_also_with_the_boomerang_and_a_keese_with_the_kokiri_sword() {
-        let rule = |k: &str| -> String { crate::difficulty::gate_kills::logic_rule(k).unwrap().to_string() };
-        let damage: String = rule("can_child_damage");
-        let child: &str = damage.strip_prefix("is_child and (").and_then(|x| x.strip_suffix(')')).unwrap();
-        assert!(child.contains("Boomerang or "));
-        assert_eq!(rule("can_kill_wallmaster"), "has_soul(Wallmaster) and (is_adult or can_child_damage)");
-        assert_eq!(rule("can_kill_skulltula"), format!("has_soul(Skulltula) and (is_adult or {})", child.replace("Boomerang or ", "")));
-        assert!(rule("can_kill_keese").contains("Kokiri_Sword") && rule("can_child_damage").contains("Kokiri_Sword"));
+    fn a_wallmaster_dies_by_every_weapon_a_skulltula_dies_by_and_the_boomerang_and_a_keese_dies_by_the_sword() {
+        use crate::difficulty::gate_kills as gk;
+        let (wall, skull): (Vec<&str>, Vec<&str>) = (gk::ways(CEILING), gk::ways(HANGING));
+        assert!(!skull.is_empty() && skull.iter().all(|w| wall.contains(w)), "{skull:?} {wall:?}");
+        assert!(wall.contains(&"boomerang") && !skull.contains(&"boomerang"), "{skull:?} {wall:?}");
+        assert!(gk::covers(HANGING, CEILING));
+        assert!(gk::sword("Enemy_Keese") && gk::sword(HANGING) && gk::sword(CEILING));
         assert_eq!(sp::beat(HANGING), Bt::Blade);
         assert_eq!(sp::beat(CEILING), Bt::More);
     }
