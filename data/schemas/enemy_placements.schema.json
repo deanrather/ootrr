@@ -77,6 +77,16 @@
           "additionalProperties": false,
           "required": ["location"],
           "properties": { "location": { "type": ["string", "null"] } }
+        },
+        "keep": {
+          "description": "This placement never changes, in any scope or mix, and plando onto it is refused. why: the reason; by: who decided and when.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["why", "by"],
+          "properties": {
+            "why": { "type": "string", "minLength": 1 },
+            "by": { "type": "string", "minLength": 1 }
+          }
         }
       },
       "allOf": [
