@@ -386,14 +386,17 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
         let got: Vec<Gate> = scan(&mut rf).unwrap();
-        let text: String = gate_data::to_json(&got).pretty() + "\n";
-        let path: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/enemy_gates.json");
+        let path: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/gates.json");
+        let file: String = std::fs::read_to_string(&path).unwrap();
+        let hand: crate::json::Json = crate::json::parse(&file).unwrap();
+        let text: String = gate_data::file_text(&gate_data::to_json(&got, &hand).unwrap());
         if std::env::var_os(crate::slice::pins::UPDATE).is_some() {
-            std::fs::write(&path, &text).unwrap();
+            let out: String = if file.contains("\r\n") { text.replace('\n', "\r\n") } else { text.clone() };
+            std::fs::write(&path, out).unwrap();
         }
         let want: Vec<Gate> = gate_data::catalog().unwrap();
         let shipped: String = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-        assert!(shipped == text || want == got, "data/enemy_gates.json no longer matches the game files: run this test with {}=1 and review the change", crate::slice::pins::UPDATE);
+        assert!(shipped == text || want == got, "the scan part of data/gates.json no longer matches the game files: run this test with {}=1 and review the change", crate::slice::pins::UPDATE);
         let kill: Vec<&Gate> = got.iter().filter(|g| !g.boss).collect();
         let by = |m: &str| -> usize { kill.iter().filter(|g| g.mech == m).count() };
         println!("gates {} (boss or miniboss {}), counter {}, counter+typed {}, typed {}, simple {}, other {}; with a joined chest {}; locking {}", got.len(), got.len() - kill.len(), by(COUNTER), by("counter+typed"), by("typed"), by("simple"), by("other"), kill.iter().filter(|g| !g.chests.is_empty()).count(), kill.iter().filter(|g| g.locking).count());
