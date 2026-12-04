@@ -387,6 +387,18 @@ mod tests {
     }
 
     #[test]
+    fn the_leever_seen_sitting_at_the_spirit_temple_armos_spot_is_refused_there_and_stands_only_on_sand() {
+        let t: Table = table().unwrap();
+        let s: &Spot = at(&t, 0x90c8_268c_8dd5_2212);
+        assert_eq!((s.map.as_str(), s.kind.as_str()), ("SpiritTemple", "Enemy_Amos"));
+        assert_eq!(t.why("Enemy_Leever_Gate", s), Err(W::FitMedium));
+        let fit: Vec<&Spot> = t.spots.values().filter(|s| s.measured && t.why("Enemy_Leever_Gate", s).is_ok()).collect();
+        println!("LEEVER GATE fits {} measured spots: {:?}", fit.len(), fit.iter().map(|s| format!("{} {}", s.map, s.kind)).collect::<Vec<String>>());
+        assert!(!fit.is_empty());
+        assert!(fit.iter().all(|s| s.at.as_ref().is_some_and(|a| ed::offered(a).iter().any(|o| o.anchor == Anchor::Sand))));
+    }
+
+    #[test]
     fn only_real_reasons_keep_a_kind_from_being_replaced() {
         assert!(sourced("Enemy_Tektite_Blue").is_ok());
         assert!(sourced("Enemy_Amos").is_ok());

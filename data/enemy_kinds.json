@@ -948,8 +948,8 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
-  "can_be_placed": true,
-  "links_not_needed": "its only link is a patrol rail; it runs the same Enemy_BubbleBase_Patrol sequence as Enemy_Bubble_Green, which stands at unlinked placements with no rail (the sequence's blackboard keeps RailNotFound for that), and the Bottom of the Well event that reads it does so only at its own spot"
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\""
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
@@ -1261,8 +1261,8 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
-  "can_be_placed": true,
-  "links_not_needed": "its only link is a DestinationAnchor that none of its 22 AI graphs reads by name; it runs the same Enemy_BubbleBase_Patrol sequence as Enemy_Bubble_Green, which stands at unlinked placements"
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: seen in a game in the Graveyard: \"the white bubble does not aggro from far enough. it just spins in place til you get very close. placement worked tho\""
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
@@ -5910,7 +5910,7 @@
   "dies_by_bow": null,
   "movement": "burrows",
   "anchors": [
-   "floor"
+   "sand"
   ],
   "body": {
    "radius": 0.77,

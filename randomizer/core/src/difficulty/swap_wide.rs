@@ -715,7 +715,7 @@ mod tests {
         }
         freed.sort();
         println!("FREED {} {freed:?}", freed.len());
-        assert_eq!(freed, ["Enemy_Bari", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White", "Enemy_Moblin", "Enemy_Moblin_Club", "Enemy_Peahat_Larva_Independent", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_Weak", "Enemy_Stinger_UnderWater"]);
+        assert_eq!(freed, ["Enemy_Bari", "Enemy_Moblin", "Enemy_Moblin_Club", "Enemy_Peahat_Larva_Independent", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_Weak", "Enemy_Stinger_UnderWater"]);
     }
 
     #[test]
