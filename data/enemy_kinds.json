@@ -7809,7 +7809,8 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
-  "can_be_placed": true,
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
   "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Amy_Dictionary": {
@@ -7951,7 +7952,8 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
-  "can_be_placed": true,
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
   "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Beth_Dictionary": {
@@ -8428,7 +8430,8 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
-  "can_be_placed": true,
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
   "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Joelle_Dictionary": {
