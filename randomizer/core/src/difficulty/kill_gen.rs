@@ -125,7 +125,7 @@ mod tests {
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the hammer is in on a sighting; adults count with a sword"),
         ("can_kill_dinolfos", Dir::Narrower, "the Slingshot-with-Nuts way is gone; the hammer is out on the Dinolfos_Haribote sighting that it survives it; adults count with a sword"),
         ("can_kill_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_flare_dancer", Dir::Both, "the stun-then-hit pair is one set (Bombs, hammer): Bombs alone now counts, the Hookshot way is gone"),
+        ("can_kill_flare_dancer", Dir::Narrower, "the stun-then-hit pair is one set (Bombs, hammer), and Bombs are not yet seen to kill it, so only the hammer counts; the Hookshot way is gone"),
         ("can_kill_floormaster", Dir::Narrower, "adult counts with a sword, weapons age-aware; the bombchus way is gone"),
         ("can_kill_flying_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
         ("can_kill_freezard", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
