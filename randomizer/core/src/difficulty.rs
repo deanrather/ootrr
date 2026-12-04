@@ -53,6 +53,7 @@ pub mod gate_scan;
 pub mod gate_plan;
 pub mod gate_refuse;
 pub mod gate_reads;
+pub mod gate_redirect;
 pub mod gate_rewire;
 pub mod gate_swap;
 pub mod target;
@@ -664,6 +665,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     if o.randomizer.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
+        step(rf, &mut outs, have, gate_redirect::stage)?;
     }
     if o.extra > horde::FROM {
         step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;

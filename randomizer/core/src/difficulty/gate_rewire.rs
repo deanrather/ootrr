@@ -118,7 +118,7 @@ pub fn bytes(raw: &[u8], r: &Rewire, names: &[String]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn hash(n: Option<&Node>) -> Option<u64> {
+pub fn hash(n: Option<&Node>) -> Option<u64> {
     match n {
         Some(Node::U64(x)) => Some(*x),
         Some(Node::I64(x)) => Some(*x as u64),
