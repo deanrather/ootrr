@@ -78,7 +78,7 @@ pub fn parse(s: &str) -> Res<Entry> {
     let hex: &str = h.strip_prefix("0x").unwrap_or(h);
     let hash: u64 = u64::from_str_radix(hex, 16).map_err(|_| bad())?;
     if let Some(k) = swap::keep(hash) {
-        return Err(E::Msg(format!("enemy plando: {hash:016x} stays as it is and takes no plando: {} ({})", k.why, k.by)));
+        return Err(E::Msg(format!("enemy plando: {hash:016x} stays as it is and takes no plando: {k}")));
     }
     let (k, at): (&str, Option<&str>) = match r.split_once('@') {
         Some((k, a)) => (k.trim(), Some(a.trim())),
@@ -574,13 +574,13 @@ mod tests {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
         for p in d.kept() {
             let h: u64 = p.hash.unwrap();
-            let why: &str = &p.keep.as_ref().unwrap().why;
+            let why: &str = p.cannot_be_swapped_reason.as_deref().unwrap();
             for s in [format!("{h:016x}=Enemy_Keese"), format!("{}:{h:x}=Enemy_Keese @ 1, 2, 3", p.map)] {
                 let e: String = parse(&s).unwrap_err().to_string();
                 assert!(e.contains("takes no plando") && e.contains(why), "{s}: {e}");
             }
         }
-        let free: &crate::difficulty::enemy_data::Placement = d.placements.iter().find(|p| p.keep.is_none() && p.hash.is_some()).unwrap();
+        let free: &crate::difficulty::enemy_data::Placement = d.placements.iter().find(|p| p.can_be_swapped && p.hash.is_some()).unwrap();
         assert!(parse(&format!("{:016x}=Enemy_Keese", free.hash.unwrap())).is_ok());
     }
 }

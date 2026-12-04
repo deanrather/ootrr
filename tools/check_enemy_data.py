@@ -6,7 +6,7 @@ Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (ea
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
-anchors and needs the fit rule reads, a kind that cannot says why, and a kept placement has a hash. Counts the gates
+anchors and needs the fit rule reads, a kind that cannot says why, and a placement that cannot be swapped has a hash. Counts the gates
 whose opens is null (not traced) and those traced as guarding nothing. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
@@ -183,8 +183,8 @@ def main():
             if i in ids:
                 errors.append("enemy_placements.json: id %s occurs twice" % i)
             ids.add(i)
-            if "keep" in p and not p.get("hash"):
-                errors.append("enemy_placements.json %s: keep on a placement with no hash, so the randomizer cannot find it" % i)
+            if p.get("can_be_swapped") is False and not p.get("hash"):
+                errors.append("enemy_placements.json %s: cannot be swapped but has no hash, so the randomizer cannot find it" % i)
             if kinds is not None and p.get("kind") not in kinds:
                 errors.append("enemy_placements.json %s: kind %s is not in enemy_kinds.json" % (i, p.get("kind")))
             for a in p.get("attachments") or []:

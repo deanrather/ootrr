@@ -229,7 +229,7 @@ pub fn kept_in(map: &str, g: &str, all: bool) -> bool {
 
 pub const EVERY_LIFTED: &[(&str, &str)] = &[("DodongoCavern", "Enemy_Lizalfos"), ("SacredForestMeadow", "Enemy_Wolfos"), ("ShadowTemple", "Enemy_Gibdo"), ("WaterTemple", "Enemy_ShellBlade"), ("WaterTemple", "Enemy_Spike"), ("LostWood", "Enemy_SkullKid")];
 
-pub fn keep(h: u64) -> Option<&'static ed::Keep> {
+pub fn keep(h: u64) -> Option<&'static str> {
     ed::data().ok()?.keep(h)
 }
 

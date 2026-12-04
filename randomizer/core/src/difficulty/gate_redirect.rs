@@ -395,7 +395,7 @@ mod tests {
         let Some((rf, m)) = open() else { return };
         let d: &Data = enemy_data::data().unwrap();
         let mut lines: Vec<String> = Vec::new();
-        for p in d.placements.iter().filter(|p| p.scope == enemy_data::Scope::Enemy && p.keep.is_none() && p.kind != "Enemy_Keese") {
+        for p in d.placements.iter().filter(|p| p.scope == enemy_data::Scope::Enemy && p.can_be_swapped && p.kind != "Enemy_Keese") {
             let Some(h) = p.hash else { continue };
             for map in m.acts.iter().filter(|(_, l)| l.iter().any(|a| hash_of(a) == Some(h))).map(|x| x.0) {
                 let new: BTreeMap<(String, u64), String> = BTreeMap::from([((map.clone(), h), "Enemy_Keese".to_string())]);

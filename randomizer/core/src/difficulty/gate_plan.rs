@@ -1016,7 +1016,7 @@ mod tests {
         }
         for h in COFFINS {
             assert!(swap::kept_every("ShadowTemple", "Enemy_Gibdo", *h));
-            assert!(swap::keep(*h).is_some_and(|k| k.why.contains("coffin")), "{h:x}");
+            assert!(swap::keep(*h).is_some_and(|k| k.contains("coffin")), "{h:x}");
         }
         assert!(swap::kept_every("IceCavern", "Enemy_Dodongo", 1));
         assert!(swap::kept_every("SpiritTemple", "Enemy_MiddleBoss_IronKnuckle_Nabooru", 1));

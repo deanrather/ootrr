@@ -10,7 +10,7 @@
     "placement": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "hash", "source", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "attachments", "drop"],
+      "required": ["id", "hash", "source", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "attachments", "drop", "can_be_swapped"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{1,16}$" },
@@ -78,18 +78,18 @@
           "required": ["location"],
           "properties": { "location": { "type": ["string", "null"] } }
         },
-        "keep": {
-          "description": "This placement never changes, in any scope or mix, and plando onto it is refused. why: the reason; by: who decided and when.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["why", "by"],
-          "properties": {
-            "why": { "type": "string", "minLength": 1 },
-            "by": { "type": "string", "minLength": 1 }
-          }
+        "can_be_swapped": {
+          "description": "May the randomizer change this placement. False: it never changes, in any scope or mix, and plando onto it is refused. Only an ordinary enemy that was seen to work, or one whose attachments are all covered by a gate seen to work, is true.",
+          "type": "boolean"
+        },
+        "cannot_be_swapped_reason": {
+          "description": "Required when can_be_swapped is false: what it is, what was seen, or \"untested\". Who decided stays in the docs.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "allOf": [
+        { "if": { "properties": { "can_be_swapped": { "const": false } } }, "then": { "required": ["cannot_be_swapped_reason"] } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "hash": { "type": "string" }, "setting": { "type": "null" } } } },
         { "if": { "properties": { "source": { "const": "extra" } } }, "then": { "properties": { "hash": { "type": "null" }, "id": { "pattern": "^extra/" }, "setting": { "type": "string", "minLength": 1 } } } }
       ]

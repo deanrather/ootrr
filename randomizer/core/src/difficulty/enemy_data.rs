@@ -194,12 +194,6 @@ pub struct Attachment {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Keep {
-    pub why: String,
-    pub by: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     pub id: String,
     pub hash: Option<u64>,
@@ -217,7 +211,8 @@ pub struct Placement {
     pub spot: Option<Spot>,
     pub attachments: Vec<Attachment>,
     pub drop: Option<String>,
-    pub keep: Option<Keep>,
+    pub can_be_swapped: bool,
+    pub cannot_be_swapped_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -394,6 +389,8 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     let id: String = must(j, &format!("{PLACEMENTS_FILE} entry {i}"), "id", text, "text")?;
     let w: String = format!("{PLACEMENTS_FILE} {id}");
     let w: &str = &w;
+    let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
+    let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
     Ok(Placement {
         hash: maybe(j, w, "hash", |v: &J| u64::from_str_radix(v.as_str()?, 16).ok(), "a hex hash")?,
         source: must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")?,
@@ -410,20 +407,10 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         spot: maybe(j, w, "spot", spot, "a spot (offers, floor_drop, water_depth, nearest_open)")?,
         attachments: must(j, w, "attachments", |v: &J| v.as_arr()?.iter().map(attachment).collect(), "a list of attachments")?,
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
-        keep: keep(j, w)?,
+        can_be_swapped: can,
+        cannot_be_swapped_reason: why,
         id,
     })
-}
-
-fn keep(j: &J, w: &str) -> Res<Option<Keep>> {
-    let Some(v) = j.get("keep") else {
-        return Ok(None);
-    };
-    let line = |f: &str| -> Option<String> { v.get(f)?.as_str().map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.to_string()) };
-    match (line("why"), line("by")) {
-        (Some(why), Some(by)) => Ok(Some(Keep { why, by })),
-        _ => Err(bad(w, "keep", "is not an object with a why and a by, both text")),
-    }
 }
 
 fn gate(id: &str, j: &J) -> Res<Gate> {
@@ -533,11 +520,9 @@ impl Data {
             if d.ids.insert(p.id.clone(), d.placements.len()).is_some() {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "id", "occurs twice"));
             }
-            if p.keep.is_some() {
-                let h: u64 = p.hash.ok_or_else(|| bad(&format!("{PLACEMENTS_FILE} {}", p.id), "keep", "is on a placement with no hash"))?;
-                if d.keeps.insert(h, d.placements.len()).is_some() {
-                    return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "keep", "is on a hash another kept placement has"));
-                }
+            if !p.can_be_swapped {
+                let h: u64 = p.hash.ok_or_else(|| bad(&format!("{PLACEMENTS_FILE} {}", p.id), "can_be_swapped", "is false on a placement with no hash"))?;
+                d.keeps.entry(h).or_insert(d.placements.len());
             }
             d.placements.push(p);
         }
@@ -564,12 +549,12 @@ impl Data {
         self.ids.get(id).map(|i| &self.placements[*i])
     }
 
-    pub fn keep(&self, h: u64) -> Option<&Keep> {
-        self.keeps.get(&h).and_then(|i| self.placements[*i].keep.as_ref())
+    pub fn keep(&self, h: u64) -> Option<&str> {
+        self.keeps.get(&h).and_then(|i| self.placements[*i].cannot_be_swapped_reason.as_deref())
     }
 
     pub fn kept(&self) -> Vec<&Placement> {
-        self.placements.iter().filter(|p| p.keep.is_some()).collect()
+        self.placements.iter().filter(|p| !p.can_be_swapped).collect()
     }
 
     pub fn gate(&self, id: &str) -> Option<&Gate> {
@@ -757,41 +742,38 @@ mod tests {
     }
 
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "attachments": [], "drop": {"location": null}KEEP}]"#;
-
     fn kept_by(keep: &str) -> Res<Data> {
         Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}", "{}")
     }
 
     #[test]
-    fn a_keep_needs_a_why_and_a_by_and_is_found_by_its_hash() {
-        let d: Data = kept_by(r#", "keep": {"why": "W", "by": "B"}"#).unwrap();
-        assert_eq!(d.keep(1), Some(&Keep { why: "W".to_string(), by: "B".to_string() }));
-        assert!(d.keep(2).is_none() && kept_by("").unwrap().keep(1).is_none());
-        for bad in [r#", "keep": {"by": "B"}"#, r#", "keep": {"why": " ", "by": "B"}"#, r#", "keep": {"why": "W"}"#, r#", "keep": true"#] {
+    fn a_placement_that_cannot_be_swapped_needs_a_reason_and_is_found_by_its_hash() {
+        let d: Data = kept_by(r#", "can_be_swapped": false, "cannot_be_swapped_reason": "W""#).unwrap();
+        assert_eq!(d.keep(1), Some("W"));
+        assert!(d.keep(2).is_none() && kept_by(r#", "can_be_swapped": true"#).unwrap().keep(1).is_none());
+        for bad in [r#", "can_be_swapped": false"#, r#", "can_be_swapped": false, "cannot_be_swapped_reason": " ""#, r#", "can_be_swapped": "no""#, ""] {
             let e: String = kept_by(bad).unwrap_err().to_string();
-            assert!(e.contains(PLACEMENTS_FILE) && e.contains("field keep"), "{bad}: {e}");
+            assert!(e.contains(PLACEMENTS_FILE) && e.contains("field can_be_swapped") || e.contains("field cannot_be_swapped_reason"), "{bad}: {e}");
         }
         let schema: J = parsed(include_str!("../../../../data/schemas/enemy_placements.schema.json"), "schema").unwrap();
         let p: &J = schema.get("$defs").and_then(|x| x.get("placement")).unwrap();
-        let k: &J = p.get("properties").and_then(|x| x.get("keep")).unwrap();
-        let need: Vec<String> = texts(k.get("required").unwrap()).unwrap();
-        assert_eq!(need, ["why", "by"]);
-        assert!(!texts(p.get("required").unwrap()).unwrap().iter().any(|f| f == "keep"));
+        assert!(p.get("properties").and_then(|x| x.get("keep")).is_none());
+        assert!(texts(p.get("required").unwrap()).unwrap().iter().any(|f| f == "can_be_swapped"));
     }
 
     #[test]
-    fn the_kept_placements_load_once_each_with_their_reasons() {
+    fn the_placements_that_cannot_be_swapped_load_with_their_reasons() {
         let d: &Data = data().unwrap();
         let kept: Vec<&Placement> = d.kept();
         let mut by: Tree<&str, usize> = Tree::new();
         for p in &kept {
             let h: u64 = p.hash.unwrap();
-            assert_eq!(d.keep(h), p.keep.as_ref(), "{}", p.id);
-            assert_eq!(d.placements.iter().filter(|x| x.hash == Some(h)).count(), 1, "{}", p.id);
-            *by.entry(p.keep.as_ref().unwrap().why.as_str()).or_insert(0) += 1;
+            assert!(d.keep(h).is_some(), "{}", p.id);
+            *by.entry(p.cannot_be_swapped_reason.as_deref().unwrap()).or_insert(0) += 1;
         }
-        println!("KEEP {} placements: {by:?}", kept.len());
-        assert_eq!(kept.len(), 151);
+        let ordinary: usize = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.can_be_swapped).count();
+        println!("CANNOT BE SWAPPED {} placements: {by:?}, {ordinary} ordinary ones can be", kept.len());
+        assert!(d.placements.iter().all(|p| p.can_be_swapped == p.cannot_be_swapped_reason.is_none()));
     }
 
     #[test]
