@@ -1926,7 +1926,8 @@
    ],
    "exits": [],
    "entries": [
-    "Dodongos Cavern Before Upper Lizalfos -> Dodongos Cavern Upper Lizalfos"
+    "Dodongos Cavern Before Upper Lizalfos -> Dodongos Cavern Upper Lizalfos",
+    "Dodongos Cavern Far Bridge -> Dodongos Cavern Upper Lizalfos"
    ]
   },
   "watches": [

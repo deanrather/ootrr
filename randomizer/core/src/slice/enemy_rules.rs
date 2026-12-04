@@ -333,7 +333,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "in 20 seeds the Logic option's rebuilt world equals the plain world: no Logic change carries a logic term until a reviewed counter gate has guards_can_be_swapped true in data/gates.json"]
     fn a_rebuilt_seed_carries_the_kill_rules_only_with_the_logic_option() {
         use crate::slice::generate::{generate_data, GenOpts, Generated};
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
@@ -347,11 +346,19 @@ mod tests {
         };
         let mut on: crate::settings::Settings = crate::settings::Settings::default();
         on.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("logic")).unwrap();
-        let lost: bool = (1..=20).all(|i| {
-            let (rebuilt, plain): (String, String) = locs(&on, &format!("rebuild-{i}"));
-            rebuilt == plain
-        });
-        assert!(!lost, "the rebuilt world lost the kill rules");
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&on).unwrap();
+        let (mut differ, mut termed): (usize, usize) = (0, 0);
+        for i in 1..=20 {
+            let seed: String = format!("rebuild-{i}");
+            let (rebuilt, plain): (String, String) = locs(&on, &seed);
+            let (_, ch): (crate::world::World, Vec<Change>) = crate::slice::generate::world_for(&d, &p, None, &seed, &[]).unwrap();
+            let t: bool = !gate_plan::terms_at(&ch, false, p.difficulty.every).unwrap().is_empty();
+            assert_eq!(rebuilt != plain, t, "{seed}: the rebuilt world differs from the plain one exactly when the plan carries a logic term");
+            differ += usize::from(rebuilt != plain);
+            termed += usize::from(t);
+        }
+        println!("REBUILD 20 Logic seeds: {differ} rebuilt worlds carry kill rules, {termed} plans carry a logic term");
+        assert!(differ > 0, "the rebuilt world lost the kill rules");
         let (r0, p0): (String, String) = locs(&crate::settings::Settings::default(), "rebuild-1");
         assert_eq!(r0, p0, "with the option off a rebuild is the plain world");
     }
@@ -359,19 +366,27 @@ mod tests {
     #[test]
     fn every_exit_into_the_region_of_a_leavable_locking_row_is_one_of_its_entries() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let mut rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
+        let derived: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_derive::rules().unwrap().into_iter().filter(crate::difficulty::gate_derive::from_data).collect();
+        rules.extend(derived.iter().cloned());
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
         let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
         let name = |r: &Json| -> String { r.get("region_name").and_then(|v| v.as_str()).unwrap_or("").to_string() };
-        let mut checked: usize = 0;
+        let (mut checked, mut from_data): (usize, usize) = (0, 0);
+        let mut missing: Vec<String> = Vec::new();
         for r in &rules {
             let locking: bool = gates.iter().any(|g| g.id == r.id && g.locking);
             if !locking || r.entries.is_empty() {
                 continue;
             }
-            let own: Vec<String> = regions.iter().filter(|g| SPOTS.iter().any(|p| g.get(p).is_some_and(|m| r.locations.iter().any(|l| m.get(l).is_some())))).map(|g| name(g)).collect();
+            let mut own: Vec<String> = regions.iter().filter(|g| SPOTS.iter().any(|p| g.get(p).is_some_and(|m| r.locations.iter().any(|l| m.get(l).is_some())))).map(|g| name(g)).collect();
+            if r.locations.is_empty() {
+                own = r.entries.iter().map(|e| e.1.clone()).collect();
+                own.dedup();
+            }
             assert!(!own.is_empty(), "{}: no region holds the row's locations", r.id);
+            from_data += usize::from(crate::difficulty::gate_derive::from_data(r));
             for g in &regions {
                 let Some(Json::Obj(outs)) = g.get(EXITS) else {
                     continue;
@@ -379,13 +394,16 @@ mod tests {
                 for (to, _) in outs {
                     if own.contains(to) {
                         checked += 1;
-                        assert!(r.entries.iter().any(|(a, b)| *a == name(g) && b == to), "{}: the exit {} -> {to} leads into the room's region but is not in its entries", r.id, name(g));
+                        if !r.entries.iter().any(|(a, b)| *a == name(g) && b == to) {
+                            missing.push(format!("{}: the exit {} -> {to} leads into the room's region but is not in its entries", r.id, name(g)));
+                        }
                     }
                 }
             }
         }
-        println!("{checked} exits into the regions of locking rows checked");
-        assert!(checked >= 4);
+        println!("{checked} exits into the regions of locking rows checked, {from_data} rows derived from data/gates.json");
+        assert!(missing.is_empty(), "{missing:#?}");
+        assert!(checked >= 4 && from_data >= 3, "{checked} {from_data}");
     }
 
     #[test]
