@@ -31,7 +31,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Amos_AlwaysRespawn": {
   "name": "Amos (Always Respawn)",
@@ -61,7 +62,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Amos_Dictionary": {
   "name": "Armos",
@@ -83,7 +86,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Amos_Dictionary_Undefeated": {
   "name": "Armos",
@@ -105,7 +110,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Anubis": {
   "name": "Anubis",
@@ -135,7 +142,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Anubis_Dictionary": {
   "name": "Anubis",
@@ -157,7 +166,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Anubis_Dictionary_Undefeated": {
   "name": "Anubis",
@@ -179,7 +190,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_BabyDodongo": {
   "name": "Baby Dodongo",
@@ -214,7 +227,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_BabyDodongo_Dictionary": {
   "name": "Baby Dodongo",
@@ -236,7 +251,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_BabyDodongo_Dictionary_Undefeated": {
   "name": "Baby Dodongo",
@@ -258,7 +275,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bari": {
   "name": "Bari",
@@ -288,7 +307,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -310,7 +331,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bari_Dictionary_Undefeated": {
   "name": "Bari",
@@ -332,7 +355,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Beamos": {
   "name": "Beamos",
@@ -364,7 +389,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Beamos_Dictionary": {
   "name": "Beamos",
@@ -386,7 +413,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Beamos_Dictionary_Undefeated": {
   "name": "Beamos",
@@ -408,7 +437,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Beamos_For_High_Place": {
   "name": "Beamos (For, High, Place)",
@@ -440,7 +471,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Beamos_Temple": {
   "name": "Temple Beamos",
@@ -470,7 +503,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "still in development: never placed in a game"
  },
  "Enemy_Biri": {
   "name": "Biri",
@@ -502,7 +537,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Biri_Dictionary": {
   "name": "Biri",
@@ -524,7 +560,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Biri_Dictionary_Undefeated": {
   "name": "Biri",
@@ -546,7 +584,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Blue": {
   "name": "Blue Bubble",
@@ -581,7 +621,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "seen in a game: it hangs 1.6 m below the air spot it was placed at, so the air placement is wrong"
  },
  "Enemy_Bubble_Blue_Dictionary": {
   "name": "Blue Bubble",
@@ -603,7 +645,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Blue_Dictionary_Undefeated": {
   "name": "Blue Bubble",
@@ -625,7 +669,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green": {
   "name": "Green Bubble",
@@ -660,7 +706,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Bubble_Green_Big": {
   "name": "Green Bubble (Big)",
@@ -690,7 +738,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
@@ -712,7 +762,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Big_Dictionary_Undefeated": {
   "name": "Green Bubble (Big)",
@@ -734,7 +786,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Dictionary": {
   "name": "Green Bubble",
@@ -756,7 +810,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Dictionary_Undefeated": {
   "name": "Green Bubble",
@@ -778,7 +834,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Haribote": {
   "name": "Bubble (Green, Haribote)",
@@ -808,7 +866,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Bubble_Red": {
   "name": "Red Bubble",
@@ -843,7 +903,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Bubble_Red_Dictionary": {
   "name": "Red Bubble",
@@ -865,7 +927,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Red_Dictionary_Undefeated": {
   "name": "Red Bubble",
@@ -887,7 +951,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_White": {
   "name": "White Bubble",
@@ -917,7 +983,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
@@ -939,7 +1007,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_White_Dictionary_Undefeated": {
   "name": "White Bubble",
@@ -961,7 +1031,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_CrazyFloorTile": {
   "name": "Flying Tile",
@@ -991,7 +1063,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_CrazyFloorTile_Dictionary": {
   "name": "Flying Tile",
@@ -1013,7 +1087,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
   "name": "Flying Tile",
@@ -1035,7 +1111,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DeadHand": {
   "name": "Dead Hand",
@@ -1067,7 +1145,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
@@ -1089,7 +1169,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DeadHand_Hand": {
   "name": "Dead Hand's hand",
@@ -1121,7 +1203,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
   "name": "Dead Hand's hand",
@@ -1143,7 +1227,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DeadHand_Hand_Sub_Dictionary": {
   "name": "Dead Hand Hand Sub Dictionary",
@@ -1165,7 +1251,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dekubaba": {
   "name": "Deku Baba",
@@ -1199,7 +1287,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Dekubaba_DekuStickDrop": {
   "name": "Dekubaba Deku Stick Drop",
@@ -1229,7 +1319,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dekubaba_Dictionary": {
   "name": "Deku Baba",
@@ -1251,7 +1343,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dekubaba_Dictionary_Undefeated": {
   "name": "Deku Baba",
@@ -1273,7 +1367,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dekubaba_Withered": {
   "name": "Deku Baba (Withered)",
@@ -1307,7 +1403,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
   "name": "Dekubaba Withered Deku Stick Drop",
@@ -1337,7 +1435,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dekubaba_Withered_Dictionary": {
   "name": "Deku Baba (Withered)",
@@ -1359,7 +1459,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dinolfos": {
   "name": "Dinolfos",
@@ -1391,7 +1493,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Dinolfos_Dictionary": {
   "name": "Dinolfos",
@@ -1413,7 +1516,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dinolfos_Haribote": {
   "name": "Dinolfos (Haribote)",
@@ -1443,7 +1548,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Dodongo": {
   "name": "Dodongo",
@@ -1475,7 +1582,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Dodongo_Dictionary": {
   "name": "Dodongo",
@@ -1497,7 +1605,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dodongo_Dictionary_Undefeated": {
   "name": "Dodongo",
@@ -1519,7 +1629,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DungeonBoss_Barinade": {
   "name": "Barinade",
@@ -1549,7 +1661,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Barinade_Dictionary": {
   "name": "Barinade",
@@ -1571,7 +1685,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Barinade_Jellyfish": {
   "name": "Bari (Barinade)",
@@ -1601,7 +1717,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Barinade_Jellyfish_Dictionary": {
   "name": "Bari (Barinade)",
@@ -1623,7 +1741,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo": {
   "name": "Bongo Bongo",
@@ -1653,7 +1773,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_Dictionary": {
   "name": "Bongo Bongo",
@@ -1675,7 +1797,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_LeftHand": {
   "name": "Bongo Bongo (Left Hand)",
@@ -1705,7 +1829,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_LeftHand_Dictionary": {
   "name": "Bongo Bongo (Left Hand)",
@@ -1727,7 +1853,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_RightHand": {
   "name": "Bongo Bongo (Right Hand)",
@@ -1757,7 +1885,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_RightHand_Dictionary": {
   "name": "Bongo Bongo (Right Hand)",
@@ -1779,7 +1909,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Dodongo": {
   "name": "King Dodongo",
@@ -1809,7 +1941,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Dodongo_Dictionary": {
   "name": "King Dodongo",
@@ -1831,7 +1965,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Dodongo_SpawnBabyDodongo": {
   "name": "Baby Dodongo (King Dodongo)",
@@ -1861,7 +1997,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Ganon": {
   "name": "Ganon",
@@ -1883,7 +2021,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Ganon_Dictionary": {
   "name": "Ganon",
@@ -1905,7 +2045,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Ganon_SecondHalfBattle": {
   "name": "Ganon (Phase 2)",
@@ -1927,7 +2069,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Ganondorf": {
   "name": "Ganondorf",
@@ -1957,7 +2101,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Ganondorf_Dictionary": {
   "name": "Ganondorf",
@@ -1979,7 +2125,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Gohma": {
   "name": "Gohma",
@@ -2009,7 +2157,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Gohma_Dictionary": {
   "name": "Gohma",
@@ -2031,7 +2181,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Gohma_Egg": {
   "name": "Gohma Egg (Gohma)",
@@ -2061,7 +2213,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Kotake": {
   "name": "Dungeon Boss (Kotake)",
@@ -2091,7 +2245,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Kotake_Dictionary": {
   "name": "Dungeon Boss (Kotake)",
@@ -2113,7 +2269,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Koume": {
   "name": "Dungeon Boss (Koume)",
@@ -2143,7 +2301,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Koume_Dictionary": {
   "name": "Dungeon Boss (Koume)",
@@ -2165,7 +2325,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha": {
   "name": "Morpha",
@@ -2195,7 +2357,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha_Dictionary": {
   "name": "Morpha",
@@ -2217,7 +2381,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha_Tentacle": {
   "name": "Morpha (Tentacle)",
@@ -2247,7 +2413,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha_Tentacle_Dictionary": {
   "name": "Morpha (Tentacle)",
@@ -2269,7 +2437,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_PhantomGanon": {
   "name": "Phantom Ganon",
@@ -2299,7 +2469,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_PhantomGanon_Dictionary": {
   "name": "Phantom Ganon",
@@ -2321,7 +2493,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Twinrova": {
   "name": "Twinrova",
@@ -2351,7 +2525,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Twinrova_Dictionary": {
   "name": "Twinrova",
@@ -2373,7 +2549,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Volvagia": {
   "name": "Volvagia",
@@ -2403,7 +2581,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Volvagia_Dictionary": {
   "name": "Volvagia",
@@ -2425,7 +2605,9 @@
   "bag": {
    "in": false,
    "why": "a boss: bosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_FlockGuayManager": {
   "name": "Flock Guay Manager",
@@ -2453,7 +2635,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster": {
   "name": "Floormaster",
@@ -2485,7 +2669,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Floormaster_Dictionary": {
   "name": "Floormaster",
@@ -2507,7 +2693,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Dictionary_Undefeated": {
   "name": "Floormaster",
@@ -2529,7 +2717,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Little": {
   "name": "Floormaster (Little)",
@@ -2559,7 +2749,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Little_Dictionary": {
   "name": "Floormaster (Little)",
@@ -2581,7 +2773,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Little_Truth": {
   "name": "Floormaster Little Truth",
@@ -2611,7 +2805,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Truth": {
   "name": "Floormaster (Truth)",
@@ -2643,7 +2839,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_FlyingPot": {
   "name": "Flying Pot",
@@ -2673,7 +2871,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_FlyingPot_Dictionary": {
   "name": "Flying Pot",
@@ -2695,7 +2895,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_FlyingPot_Dictionary_Undefeated": {
   "name": "Flying Pot",
@@ -2717,7 +2919,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_FlyingPot_IceCavern": {
   "name": "Flying Pot (Ice Cavern)",
@@ -2749,7 +2953,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_FlyingPot_ShadowTemple": {
   "name": "Flying Pot (Shadow Temple)",
@@ -2781,7 +2987,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_FlyingPot_SpiritTemple": {
   "name": "Flying Pot (Spirit Temple)",
@@ -2813,7 +3021,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Freezard": {
   "name": "Freezard",
@@ -2845,7 +3054,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Freezard_Dictionary": {
   "name": "Freezard",
@@ -2867,7 +3078,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Freezard_Dictionary_Undefeated": {
   "name": "Freezard",
@@ -2889,7 +3102,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Freezard_Fixed": {
   "name": "Freezard (Fixed)",
@@ -2921,7 +3136,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Gerudo_Fighter": {
   "name": "Gerudo fighter",
@@ -2951,7 +3168,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "still in development: made from the Gerudo thief miniboss, not drawn by the randomizer, never placed in a game"
  },
  "Enemy_GhostPicturePerformer_PhantomGanon": {
   "name": "Ghost Picture Performer (Phantom Ganon)",
@@ -2981,7 +3200,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonHorse": {
   "name": "Ghost Picture Performer (Phantom Ganon Horse)",
@@ -3011,7 +3232,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonHorse_Imitation": {
   "name": "Ghost Picture Performer (Phantom Ganon Horse, Imitation)",
@@ -3041,7 +3264,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonImitation": {
   "name": "Ghost Picture Performer (Phantom Ganon Imitation)",
@@ -3071,7 +3296,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Amy": {
   "name": "Ghost Picture Performer (Poe, Amy)",
@@ -3102,7 +3329,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Beth": {
   "name": "Ghost Picture Performer (Poe, Beth)",
@@ -3133,7 +3362,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Joelle": {
   "name": "Ghost Picture Performer (Poe, Joelle)",
@@ -3164,7 +3395,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Meg": {
   "name": "Ghost Picture Performer (Poe, Meg)",
@@ -3195,7 +3428,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gibdo": {
   "name": "Gibdo",
@@ -3230,7 +3465,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Gibdo_Dictionary": {
   "name": "Gibdo",
@@ -3252,7 +3488,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gibdo_Dictionary_Undefeated": {
   "name": "Gibdo",
@@ -3274,7 +3512,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gohma_Egg": {
   "name": "Gohma Egg",
@@ -3308,7 +3548,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Gohma_Egg_Dictionary": {
   "name": "Gohma Egg",
@@ -3330,7 +3572,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gohma_Larva": {
   "name": "Gohma Larva",
@@ -3360,7 +3604,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -3382,7 +3628,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Gohma_Larva_Dictionary_Undefeated": {
   "name": "Gohma Larva",
@@ -3404,7 +3652,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay": {
   "name": "Guay",
@@ -3434,7 +3684,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
@@ -3464,7 +3716,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Boss_Dictionary": {
   "name": "Guay (Boss)",
@@ -3486,7 +3740,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Dictionary": {
   "name": "Guay",
@@ -3508,7 +3764,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Dictionary_Undefeated": {
   "name": "Guay",
@@ -3530,7 +3788,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Fixed": {
   "name": "Guay (Fixed)",
@@ -3565,7 +3825,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Guay_Flock": {
   "name": "Guay Flock",
@@ -3595,7 +3857,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_IronKnuckle_Black": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -3625,7 +3889,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_IronKnuckle_Black_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -3647,7 +3913,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_IronKnuckle_Silver": {
   "name": "Iron Knuckle",
@@ -3677,7 +3945,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_IronKnuckle_Silver_Dictionary": {
   "name": "Iron Knuckle",
@@ -3699,7 +3969,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_IronKnuckle_White": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -3729,7 +4001,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_IronKnuckle_White_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -3751,7 +4025,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Keese": {
   "name": "Keese",
@@ -3785,7 +4061,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Keese_Dictionary": {
   "name": "Keese",
@@ -3807,7 +4084,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Dictionary_Undefeated": {
   "name": "Keese",
@@ -3829,7 +4108,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Fire": {
   "name": "Fire Keese",
@@ -3863,7 +4144,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Keese_Fire_Dictionary": {
   "name": "Fire Keese",
@@ -3885,7 +4168,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Fire_Dictionary_Undefeated": {
   "name": "Fire Keese",
@@ -3907,7 +4192,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Ice": {
   "name": "Ice Keese",
@@ -3941,7 +4228,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Keese_Ice_Dictionary": {
   "name": "Ice Keese",
@@ -3963,7 +4252,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Ice_Dictionary_Undefeated": {
   "name": "Ice Keese",
@@ -3985,7 +4276,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Truth": {
   "name": "Keese (Truth)",
@@ -4019,7 +4312,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_KotakeKoumeBattleManager": {
   "name": "Kotake Koume Battle Manager",
@@ -4047,7 +4342,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever": {
   "name": "Leever",
@@ -4077,7 +4374,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Big": {
   "name": "Leever (Big)",
@@ -4107,7 +4406,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Big_Dictionary": {
   "name": "Leever (Big)",
@@ -4129,7 +4430,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Big_Dictionary_Undefeated": {
   "name": "Leever (Big)",
@@ -4151,7 +4454,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Dictionary": {
   "name": "Leever",
@@ -4173,7 +4478,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Dictionary_Undefeated": {
   "name": "Leever",
@@ -4195,7 +4502,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Fixed": {
   "name": "Leever (fixed)",
@@ -4228,7 +4537,9 @@
   "bag": {
    "in": false,
    "why": "its AI has the sand test, so on a floor it dives away and is never seen (game test 4 Dec); Enemy_Leever_Gate replaces it"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "seen in a game: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only"
  },
  "Enemy_Leever_Gate": {
   "name": "Ranch guard Leever",
@@ -4260,7 +4571,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested: the Leever with the sand test cut out, meant for floors, never placed in a game"
  },
  "Enemy_Leever_Gate_Giant": {
   "name": "Giant ranch guard Leever",
@@ -4290,7 +4603,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested: the giant Leever with the sand test cut out, never placed in a game"
  },
  "Enemy_LikeLike": {
   "name": "Like Like",
@@ -4325,7 +4640,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_LikeLike_Dictionary": {
   "name": "Like Like",
@@ -4347,7 +4663,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_LikeLike_Dictionary_Undefeated": {
   "name": "Like Like",
@@ -4369,7 +4687,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_LikeLike_Mega": {
   "name": "Mega Like Like",
@@ -4399,7 +4719,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "still in development: a bigger Like Like, never placed in a game"
  },
  "Enemy_Lizalfos": {
   "name": "Lizalfos",
@@ -4431,7 +4753,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_MiddleBoss_BigOcto": {
   "name": "Big Octo",
@@ -4461,7 +4785,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_BigOcto_Dictionary": {
   "name": "Big Octo",
@@ -4483,7 +4809,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_DarkLink": {
   "name": "Dark Link",
@@ -4513,7 +4841,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",
@@ -4535,7 +4865,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_DarkLink_EffectLocater": {
   "name": "Middle Boss Dark Link Effect Locater",
@@ -4565,7 +4897,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_FlareDancer": {
   "name": "Flare Dancer",
@@ -4595,7 +4929,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
@@ -4617,7 +4953,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_FlareDancer_FireBody": {
   "name": "Flare Dancer (Fire Body)",
@@ -4647,7 +4985,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
   "name": "Flare Dancer (Fire Body)",
@@ -4669,7 +5009,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_GerudoThief": {
   "name": "Gerudo Thief (1)",
@@ -4699,7 +5041,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_GerudoThief_02": {
   "name": "Gerudo Thief (2)",
@@ -4729,7 +5073,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_GerudoThief_03": {
   "name": "Gerudo Thief (3)",
@@ -4759,7 +5105,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_GerudoThief_04": {
   "name": "Gerudo Thief (4)",
@@ -4789,7 +5137,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_GerudoThief_Dictionary": {
   "name": "Gerudo Thief (1)",
@@ -4811,7 +5161,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_IronKnuckle_Nabooru": {
   "name": "Iron Knuckle (Nabooru)",
@@ -4841,7 +5193,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_MiddleBoss_IronKnuckle_Nabooru_Dictionary": {
   "name": "Iron Knuckle (Nabooru)",
@@ -4863,7 +5217,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_MiddleBoss_Lizalfos": {
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
@@ -4893,7 +5249,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_Lizalfos_Dictionary": {
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
@@ -4915,7 +5273,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_Poe_Meg": {
   "name": "Meg (firstborn)",
@@ -4945,7 +5305,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
   "name": "Meg (firstborn)",
@@ -4967,7 +5329,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dummy": {
   "name": "Meg, Firstborn (Dummy)",
@@ -4997,7 +5361,9 @@
   "bag": {
    "in": false,
    "why": "a miniboss: minibosses keep their kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
  "Enemy_Moblin": {
   "name": "Moblin",
@@ -5027,7 +5393,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
@@ -5057,7 +5425,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Moblin_Club": {
   "name": "Club Moblin (Great Moblin)",
@@ -5087,7 +5457,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
@@ -5109,7 +5481,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Moblin_Club_Dictionary_Undefeated": {
   "name": "Club Moblin (Great Moblin)",
@@ -5131,7 +5505,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Moblin_Dictionary": {
   "name": "Moblin",
@@ -5153,7 +5529,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Moblin_Dictionary_Undefeated": {
   "name": "Moblin",
@@ -5175,7 +5553,9 @@
   "bag": {
    "in": false,
    "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
  "Enemy_Octorok": {
   "name": "Octorok",
@@ -5208,7 +5588,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Octorok_Dictionary": {
   "name": "Octorok",
@@ -5230,7 +5612,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Octorok_Dictionary_Undefeated": {
   "name": "Octorok",
@@ -5252,7 +5636,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat": {
   "name": "Peahat",
@@ -5284,7 +5670,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Peahat_AircraftCarrier": {
   "name": "Peahat (Flying)",
@@ -5316,7 +5704,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Peahat_Dictionary": {
   "name": "Peahat",
@@ -5338,7 +5728,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Dictionary_Undefeated": {
   "name": "Peahat",
@@ -5360,7 +5752,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Larva": {
   "name": "Peahat Larva",
@@ -5390,7 +5784,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Larva_Dictionary": {
   "name": "Peahat Larva",
@@ -5412,7 +5808,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Larva_Dictionary_Undefeated": {
   "name": "Peahat Larva",
@@ -5434,7 +5832,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Larva_Independent": {
   "name": "Peahat (Larva, Independent)",
@@ -5464,7 +5864,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_PhantomGanonHorse": {
   "name": "Phantom Ganon Horse",
@@ -5494,7 +5896,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_PhantomGanonHorse_Dictionary": {
   "name": "Phantom Ganon Horse Dictionary",
@@ -5516,7 +5920,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe": {
   "name": "Poe",
@@ -5548,7 +5954,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
@@ -5578,7 +5986,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -5600,7 +6010,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Amy_Dictionary_Undefeated": {
   "name": "Amy (fourth born)",
@@ -5622,7 +6034,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Base": {
   "name": "Poe Base",
@@ -5652,7 +6066,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Beth": {
   "name": "Beth (third born)",
@@ -5682,7 +6098,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -5704,7 +6122,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Beth_Dictionary_Undefeated": {
   "name": "Beth (third born)",
@@ -5726,7 +6146,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Big": {
   "name": "Big Poe",
@@ -5756,7 +6178,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Big_Dictionary": {
   "name": "Big Poe",
@@ -5778,7 +6202,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Big_Dictionary_Undefeated": {
   "name": "Big Poe",
@@ -5800,7 +6226,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Dictionary": {
   "name": "Poe",
@@ -5822,7 +6250,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Dictionary_Undefeated": {
   "name": "Poe",
@@ -5844,7 +6274,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Flat": {
   "name": "Flat the Younger",
@@ -5874,7 +6306,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Flat_Dictionary": {
   "name": "Flat the Younger",
@@ -5896,7 +6330,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Flat_Dictionary_Undefeated": {
   "name": "Flat the Younger",
@@ -5918,7 +6354,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Hyrule": {
   "name": "Poe (Hyrule Field, fire Poe)",
@@ -5952,7 +6390,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Poe_Hyrule_Dictionary": {
   "name": "Poe (Hyrule Field, fire Poe)",
@@ -5974,7 +6414,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Hyrule_Dictionary_Undefeated": {
   "name": "Poe (Hyrule Field, fire Poe)",
@@ -5996,7 +6438,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Joelle": {
   "name": "Joelle (Jo, second born)",
@@ -6026,7 +6470,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
@@ -6048,7 +6494,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Joelle_Dictionary_Undefeated": {
   "name": "Joelle (Jo, second born)",
@@ -6070,7 +6518,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Sharp": {
   "name": "Sharp the Elder",
@@ -6100,7 +6550,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Sharp_Dictionary": {
   "name": "Sharp the Elder",
@@ -6122,7 +6574,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Sharp_Dictionary_Undefeated": {
   "name": "Sharp the Elder",
@@ -6144,7 +6598,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_SistersBase": {
   "name": "Poe Sisters Base",
@@ -6174,7 +6630,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_ReDead": {
   "name": "ReDead",
@@ -6209,7 +6667,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_ReDead_AlwaysRespawn": {
   "name": "Re Dead (Always Respawn)",
@@ -6244,7 +6704,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_ReDead_ClimaxOnly": {
   "name": "Re Dead (Climax Only)",
@@ -6279,7 +6741,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_ReDead_Dictionary": {
   "name": "ReDead",
@@ -6301,7 +6765,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_ReDead_Dictionary_Undefeated": {
   "name": "ReDead",
@@ -6323,7 +6789,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Scrub_Business": {
   "name": "Business Scrub",
@@ -6353,7 +6821,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Dictionary": {
   "name": "Business Scrub",
@@ -6375,7 +6845,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Dictionary_Undefeated": {
   "name": "Business Scrub",
@@ -6397,7 +6869,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Leaf": {
   "name": "Scrub (Business, Leaf)",
@@ -6427,7 +6901,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Leaf_Dictionary": {
   "name": "Scrub (Business, Leaf)",
@@ -6449,7 +6925,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Seed": {
   "name": "Scrub Business Seed",
@@ -6479,7 +6957,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku": {
   "name": "Deku Scrub",
@@ -6509,7 +6989,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Brothers": {
   "name": "Scrub (Deku, Brothers)",
@@ -6539,7 +7021,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Dictionary": {
   "name": "Deku Scrub",
@@ -6561,7 +7045,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Dictionary_Undefeated": {
   "name": "Deku Scrub",
@@ -6583,7 +7069,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Leaf": {
   "name": "Scrub (Deku, Leaf)",
@@ -6613,7 +7101,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Leaf_Dictionary": {
   "name": "Scrub (Deku, Leaf)",
@@ -6635,7 +7125,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage": {
   "name": "Scrub (Forest Stage)",
@@ -6665,7 +7157,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Elder": {
   "name": "Scrub (Forest Stage, Elder)",
@@ -6695,7 +7189,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Elder_Leaf": {
   "name": "Scrub (Forest Stage, Elder, Leaf)",
@@ -6725,7 +7221,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Leaf": {
   "name": "Scrub (Forest Stage, Leaf)",
@@ -6755,7 +7253,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad": {
   "name": "Mad Scrub",
@@ -6785,7 +7285,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
@@ -6807,7 +7309,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Dictionary_Undefeated": {
   "name": "Mad Scrub",
@@ -6829,7 +7333,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Leaf": {
   "name": "Scrub (Mad, Leaf)",
@@ -6859,7 +7365,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Leaf_Dictionary": {
   "name": "Scrub (Mad, Leaf)",
@@ -6881,7 +7389,9 @@
   "bag": {
    "in": false,
    "why": "a Deku Scrub: scrubs are left alone"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Shabom": {
   "name": "Shabom",
@@ -6913,7 +7423,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Shabom_AlwaysRespawn": {
   "name": "Shabom (Always Respawn)",
@@ -6945,7 +7457,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Shabom_BigOctoChild": {
   "name": "Shabom Big Octo Child",
@@ -6975,7 +7489,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Shabom_Dictionary": {
   "name": "Shabom",
@@ -6997,7 +7513,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Shabom_Dictionary_Undefeated": {
   "name": "Shabom",
@@ -7019,7 +7537,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_ShellBlade": {
   "name": "Shell Blade",
@@ -7053,7 +7573,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_ShellBlade_Dictionary": {
   "name": "Shell Blade",
@@ -7075,7 +7597,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_ShellBlade_Dictionary_Undefeated": {
   "name": "Shell Blade",
@@ -7097,7 +7621,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_SkullKid": {
   "name": "Skull Kid",
@@ -7127,7 +7653,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
@@ -7149,7 +7677,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_SkullKid_Dictionary_Undefeated": {
   "name": "Skull Kid",
@@ -7171,7 +7701,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Skulltula": {
   "name": "Skulltula",
@@ -7203,7 +7735,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Skulltula_Dictionary": {
   "name": "Skulltula",
@@ -7225,7 +7758,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Skulltula_Dictionary_Undefeated": {
   "name": "Skulltula",
@@ -7247,7 +7782,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Skulltula_Gold": {
   "name": "Gold Skulltula",
@@ -7277,7 +7814,9 @@
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
  "Enemy_Skulltula_Gold_Dictionary": {
   "name": "Gold Skulltula",
@@ -7299,7 +7838,9 @@
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
  "Enemy_Skulltula_Gold_Dictionary_Undefeated": {
   "name": "Gold Skulltula",
@@ -7321,7 +7862,9 @@
   "bag": {
    "in": false,
    "why": "a Gold Skulltula: it holds a token"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
  "Enemy_Skulltula_Truth": {
   "name": "Skulltula (Truth)",
@@ -7353,7 +7896,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Skullwalltula": {
   "name": "Skullwalltula",
@@ -7388,7 +7933,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Skullwalltula_Dictionary": {
   "name": "Skullwalltula",
@@ -7410,7 +7956,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Skullwalltula_Dictionary_Undefeated": {
   "name": "Skullwalltula",
@@ -7432,7 +7980,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Spike": {
   "name": "Spike",
@@ -7464,7 +8014,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Spike_Dictionary": {
   "name": "Spike",
@@ -7486,7 +8038,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Spike_Dictionary_Undefeated": {
   "name": "Spike",
@@ -7508,7 +8062,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Spike_Stone_Dictionary": {
   "name": "Spike Stone Dictionary",
@@ -7530,7 +8086,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalchild": {
   "name": "Stalchild",
@@ -7560,7 +8118,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalchild_Big": {
   "name": "Stalchild (Boss)",
@@ -7590,7 +8150,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalchild_Big_Dictionary": {
   "name": "Stalchild (Boss)",
@@ -7612,7 +8174,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalchild_Dictionary": {
   "name": "Stalchild",
@@ -7634,7 +8198,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalchild_Dictionary_Undefeated": {
   "name": "Stalchild",
@@ -7656,7 +8222,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalfos": {
   "name": "Stalfos (Shadow Temple)",
@@ -7693,7 +8261,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Stalfos_AlwaysRespawn": {
   "name": "Stalfos (Always Respawn)",
@@ -7723,7 +8292,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Stalfos_Dictionary": {
   "name": "Stalfos (Shadow Temple)",
@@ -7745,7 +8316,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalfos_ForChild": {
   "name": "Stalfos (For Child)",
@@ -7779,7 +8352,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Stalfos_Haribote": {
   "name": "Stalfos (Haribote)",
@@ -7809,7 +8383,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Stalfos_Weak": {
   "name": "Stalfos (Forest Temple)",
@@ -7839,7 +8415,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
   "name": "Stalfos (Forest Temple)",
@@ -7861,7 +8439,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stinger": {
   "name": "Stinger",
@@ -7893,7 +8473,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Stinger_Dictionary": {
   "name": "Stinger",
@@ -7915,7 +8496,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stinger_Dictionary_Undefeated": {
   "name": "Stinger",
@@ -7937,7 +8520,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stinger_UnderWater": {
   "name": "Stinger (Under Water)",
@@ -7967,7 +8552,9 @@
   "bag": {
    "in": false,
    "why": "needs its linked parts, not carried yet"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Tailpasaran": {
   "name": "Tailpasaran",
@@ -7999,7 +8586,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Tailpasaran_Dictionary": {
   "name": "Tailpasaran",
@@ -8021,7 +8610,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tailpasaran_Dictionary_Undefeated": {
   "name": "Tailpasaran",
@@ -8043,7 +8634,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tektite_Blue": {
   "name": "Blue Tektite",
@@ -8076,7 +8669,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
@@ -8098,7 +8693,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tektite_Blue_Dictionary_Undefeated": {
   "name": "Blue Tektite",
@@ -8120,7 +8717,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tektite_Blue_Indoor": {
   "name": "Blue Tektite (indoor)",
@@ -8150,7 +8749,9 @@
   "bag": {
    "in": false,
    "why": "placed as Enemy_Tektite_Blue: the randomizer draws the plain kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested: the indoor copy of the blue Tektite; it stood at its own Water Temple spot, but that run had the water level unset"
  },
  "Enemy_Tektite_Red": {
   "name": "Red Tektite",
@@ -8182,7 +8783,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
@@ -8204,7 +8807,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tektite_Red_Dictionary_Undefeated": {
   "name": "Red Tektite",
@@ -8226,7 +8831,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Tektite_Red_Indoor": {
   "name": "Red Tektite (indoor)",
@@ -8256,7 +8863,9 @@
   "bag": {
    "in": false,
    "why": "placed as Enemy_Tektite_Red: the randomizer draws the plain kind"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested: the indoor copy of the red Tektite, never placed in a game"
  },
  "Enemy_Tentacle_Blue": {
   "name": "\"Tentacle\" (Blue)",
@@ -8287,7 +8896,9 @@
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
  "Enemy_Tentacle_Green": {
   "name": "\"Tentacle\" (Green)",
@@ -8318,7 +8929,9 @@
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
  "Enemy_Tentacle_Red": {
   "name": "\"Tentacle\" (Red)",
@@ -8349,7 +8962,9 @@
   "bag": {
    "in": false,
    "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
  "Enemy_TorchSlug": {
   "name": "Torch Slug",
@@ -8381,7 +8996,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_TorchSlug_Dictionary": {
   "name": "Torch Slug",
@@ -8403,7 +9020,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TorchSlug_Dictionary_Undefeated": {
   "name": "Torch Slug",
@@ -8425,7 +9044,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor": {
   "name": "False Door",
@@ -8455,7 +9076,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_Dictionary": {
   "name": "False Door",
@@ -8477,7 +9100,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_Dictionary_Undefeated": {
   "name": "False Door",
@@ -8499,7 +9124,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_SpiritTemple": {
   "name": "False Door (Spirit Temple)",
@@ -8529,7 +9156,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
   "name": "False Door (Spirit Temple)",
@@ -8551,7 +9180,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
   "name": "False Door (Spirit Temple)",
@@ -8573,7 +9204,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Volvagia_Roam": {
   "name": "Roaming Volvagia",
@@ -8603,7 +9236,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "still in development: a roaming Volvagia, never placed in a game"
  },
  "Enemy_Wallmaster": {
   "name": "Wallmaster",
@@ -8636,7 +9271,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Wallmaster_Dictionary": {
   "name": "Wallmaster",
@@ -8658,7 +9294,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Wallmaster_Dictionary_Undefeated": {
   "name": "Wallmaster",
@@ -8680,7 +9318,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Wolfos": {
   "name": "Wolfos",
@@ -8712,7 +9352,8 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": true
  },
  "Enemy_Wolfos_Dictionary": {
   "name": "Wolfos",
@@ -8734,7 +9375,9 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Wolfos_White": {
   "name": "White Wolfos",
@@ -8766,7 +9409,9 @@
   ],
   "bag": {
    "in": true
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested"
  },
  "Enemy_Wolfos_White_Dictionary": {
   "name": "White Wolfos",
@@ -8788,6 +9433,8 @@
   "bag": {
    "in": false,
    "why": "not in the randomizer's draw tables"
-  }
+  },
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  }
 }
