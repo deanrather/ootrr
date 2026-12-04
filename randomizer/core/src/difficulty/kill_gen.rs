@@ -126,7 +126,7 @@ mod tests {
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the hammer is in on a sighting; adults count with a sword"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone and adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_flare_dancer", Dir::Narrower, "the stun-then-hit pair is one set (Bombs, hammer), and Bombs are not yet seen to kill it, so only the hammer counts; the Hookshot way is gone"),
+        ("can_kill_flare_dancer", Dir::Both, "Bombs are in and the sword is out, seen in the remake; the stun-then-hit pair is gone, and the Hookshot way with it, since no Hookshot kill is seen"),
         ("can_kill_floormaster", Dir::Narrower, "adult counts with a sword, weapons age-aware; the bombchus way is gone"),
         ("can_kill_flying_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
         ("can_kill_freezard", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
@@ -318,6 +318,7 @@ mod tests {
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
+        assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer))");
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
         assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![None]);
         for (f, ks) in &fams {
