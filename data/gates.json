@@ -2299,7 +2299,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2462,7 +2466,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2486,7 +2494,11 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2522,7 +2534,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2535,6 +2551,7 @@
      "options": [],
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink"
      ]
     },
@@ -3296,7 +3313,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink"
      ]
@@ -3716,7 +3737,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -4364,7 +4389,11 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4398,7 +4427,11 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4585,7 +4618,11 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4603,7 +4640,11 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4698,7 +4739,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4728,7 +4773,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4749,7 +4798,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
@@ -5904,7 +5957,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -5929,7 +5986,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -5972,7 +6033,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -7212,7 +7277,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -7249,7 +7318,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -7268,7 +7341,11 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
@@ -7836,7 +7913,11 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
@@ -9263,6 +9344,10 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink"
      ]
     },
@@ -9764,6 +9849,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink"
      ]
     }
@@ -10437,6 +10523,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink"
      ]
     }

@@ -270,6 +270,15 @@ mod tests {
     }
 
     #[test]
+    fn the_copy_kinds_are_baked_like_the_kinds_the_build_draws() {
+        let all: Vec<Gate> = scanned().unwrap();
+        let has = |k: &str| -> bool { all.iter().any(|g| g.foes.iter().any(|f| f.wide.iter().any(|w| w == k))) };
+        for k in ["Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter"] {
+            assert!(has(k), "{k} is drawn by Wide::built but baked into no foe's every_kind");
+        }
+    }
+
+    #[test]
     fn every_baked_every_kind_stands_where_its_kill_room_foe_stands() {
         use crate::difficulty::enemy_data as ed;
         let d: &ed::Data = ed::data().unwrap();
