@@ -824,7 +824,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 331);
+        assert_eq!(all.len(), 334);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

@@ -414,7 +414,13 @@ pub fn map_cap(map: &str) -> u32 {
 }
 
 pub fn under_map_cap(mixed: &Map<i64, Map<String, u32>>, map: &str, g: &str) -> bool {
-    crate::difficulty::knuckles::base_of(g).is_none() || mixed.values().flat_map(|m| m.iter()).filter(|e| kin(e.0, g)).map(|e| *e.1).sum::<u32>() < map_cap(map)
+    if crate::difficulty::gerudo::base_of(g).is_some() {
+        return !crate::difficulty::gerudo::among_thieves(map);
+    }
+    if crate::difficulty::knuckles::base_of(g).is_none() {
+        return true;
+    }
+    mixed.values().flat_map(|m| m.iter()).filter(|e| kin(e.0, g)).map(|e| *e.1).sum::<u32>() < map_cap(map)
 }
 
 pub fn under_cap(m: Option<&Map<String, u32>>, g: &str) -> bool {
@@ -895,6 +901,18 @@ mod tests {
         let one: Map<i64, Map<String, u32>> = [(7, [(copies[1].to_string(), 1)].into_iter().collect())].into_iter().collect();
         assert!(!under_map_cap(&one, "ForestTemple", copies[0]) && under_map_cap(&one, "HyruleField_Adult", copies[0]));
         assert!(under_map_cap(&one, "ForestTemple", "Enemy_Wolfos") && under_map_cap(&Map::new(), "ForestTemple", copies[2]));
+    }
+
+    #[test]
+    fn a_gerudo_fighter_never_joins_a_map_with_the_vanilla_thieves_and_has_no_map_cap() {
+        let f: &str = crate::difficulty::gerudo::CLASS;
+        let empty: Map<i64, Map<String, u32>> = Map::new();
+        assert!(!under_map_cap(&empty, "GerudoFortress_Adult", f));
+        assert!(under_map_cap(&empty, "HyruleField_Adult", f) && under_map_cap(&empty, "ForestTemple", f));
+        let many: Map<i64, Map<String, u32>> = (0..5).map(|i| (i, [(f.to_string(), 1)].into_iter().collect())).collect();
+        assert!(under_map_cap(&many, "ForestTemple", f) && !under_map_cap(&many, "GerudoFortress_Adult", f));
+        let m: Map<String, u32> = [(f.to_string(), 1)].into_iter().collect();
+        assert!(!under_cap(Some(&m), f) && under_cap(None, f));
     }
 
     #[test]

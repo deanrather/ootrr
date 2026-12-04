@@ -725,6 +725,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let tektite_clones: Vec<&str> = crate::difficulty::tektites::placed(&mut rf, &late)?;
     let knuckle_copies: Vec<&str> = crate::difficulty::knuckles::placed(&mut rf, &late)?;
+    let gerudo_copies: Vec<&str> = crate::difficulty::gerudo::placed(&mut rf, &late)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -766,6 +767,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
     extra += crate::difficulty::tektites::write(&mut rf, &pk, &mut rst, &crate::difficulty::tektites::classes(&tektite_clones))?;
     extra += crate::difficulty::knuckles::write(&mut rf, &pk, &mut rst, &knuckle_copies)?;
+    extra += crate::difficulty::gerudo::write(&mut rf, &pk, &mut rst, &gerudo_copies)?;
     if p.difficulty.encounters {
         extra += crate::difficulty::beamos::write(&mut rf, &pk, &mut rst)?;
     }

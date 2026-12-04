@@ -136,7 +136,7 @@ pub fn kinds(t: &Table) -> Vec<String> {
     v.extend(sf::MORE.iter().map(|k| k.gyaml.to_string()));
     v.extend(gate_kills::ROOM_KINDS.iter().map(|k| k.gyaml.to_string()));
     v.extend(gate_scan::STAND_INS.iter().map(|k| k.0.to_string()));
-    v.extend(crate::difficulty::knuckles::copies().iter().map(|k| k.to_string()));
+    v.extend(crate::difficulty::copies::names().iter().map(|k| k.to_string()));
     v.push(swap_rules::GATE.gyaml.to_string());
     v.push(swap_any::BEAMOS.gyaml.to_string());
     v.retain(|g| listed(g));
@@ -183,7 +183,7 @@ fn point(e: &Entry, from: &str) -> String {
 }
 
 pub fn placeable(t: &Table, g: &str) -> bool {
-    writable(g) || crate::difficulty::knuckles::base_of(g).is_some() || t.spots.values().any(|s| s.kind == g)
+    writable(g) || crate::difficulty::copies::base_of(g).is_some() || t.spots.values().any(|s| s.kind == g)
 }
 
 pub fn checks(t: &Table, gates: &[Gate], rules: &[Rule], e: &Entry, s: &Spot) -> Vec<String> {

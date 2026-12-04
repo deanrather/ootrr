@@ -51,6 +51,8 @@ pub mod gate_derive;
 pub mod gate_kills;
 pub mod kill_gen;
 pub mod knuckles;
+pub mod copies;
+pub mod gerudo;
 pub mod gate_scan;
 pub mod gate_plan;
 pub mod gate_refuse;

@@ -63,8 +63,8 @@ pub fn shape_for(every: &[Node], seen: &Map<u64, u32>, g: &str) -> Option<Vec<(S
 }
 
 pub fn donor_for<'a>(every: &'a [Node], seen: &Map<u64, u32>, g: &str) -> Option<(Vec<(String, Node)>, Option<&'a Node>)> {
-    if crate::difficulty::knuckles::base_of(g).is_some() {
-        return Some((crate::difficulty::knuckles::shape(), None));
+    if let Some(s) = crate::difficulty::copies::shape(g) {
+        return Some((s, None));
     }
     let mut first: Option<((u8, usize), &Node, Vec<(String, Node)>)> = None;
     for a in every.iter().filter(|a| gyaml(a) == g) {

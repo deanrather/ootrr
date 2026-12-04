@@ -3865,12 +3865,12 @@
   "family": "GerudoThief",
   "soul": null,
   "can_kill": null,
-  "dies_by_sword": null,
+  "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
   "dies_by_stick": null,
   "dies_by_slingshot": null,
-  "dies_by_hammer": null,
+  "dies_by_hammer": true,
   "dies_by_dins_fire": null,
   "dies_by_hookshot": null,
   "dies_by_shield": null,
@@ -3890,11 +3890,13 @@
   },
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": null,
+  "max_per_room": 1,
   "drops": "Enemy_MiddleBoss_GerudoThief",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "still in development: made from the Gerudo thief miniboss, not drawn by the randomizer, never placed in a game"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
  },
  "Enemy_GhostPicturePerformer_PhantomGanon": {
   "name": "Ghost Picture Performer (Phantom Ganon)",

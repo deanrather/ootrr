@@ -105,7 +105,7 @@ impl Wide {
         w.presence = presence(every);
         let mut keep: Vec<&'static Kind> = Vec::new();
         for k in kinds()? {
-            if !rf.has(&ps::pack(crate::difficulty::knuckles::origin(k.gyaml)))? {
+            if !rf.has(&ps::pack(crate::difficulty::copies::origin(k.gyaml)))? {
                 continue;
             }
             let Some((s, d)) = ps::donor_for(every, seen, k.gyaml) else {
@@ -704,7 +704,7 @@ mod tests {
         let mut want: Vec<String> = Vec::new();
         let mut linked: Vec<String> = Vec::new();
         for g in sp::kinds(&t) {
-            let built: bool = if generic(&g) { rf.has(&ps::pack(crate::difficulty::knuckles::origin(&g))).unwrap() && ps::donor_for(&every, &sc.seen, &g).is_some() } else { ps::target(&g).and_then(|k| ps::shape_in(&pool, &every, &sc.seen, k.gyaml)).is_some() };
+            let built: bool = if generic(&g) { rf.has(&ps::pack(crate::difficulty::copies::origin(&g))).unwrap() && ps::donor_for(&every, &sc.seen, &g).is_some() } else { ps::target(&g).and_then(|k| ps::shape_in(&pool, &every, &sc.seen, k.gyaml)).is_some() };
             if !sp::placeable(&t, &g) || !built || held_back(&g) {
                 continue;
             }
@@ -816,6 +816,53 @@ mod tests {
         for c in &copies {
             assert!(by.keys().any(|k| k.starts_with(c)), "{c} is never drawn");
         }
+    }
+
+    #[test]
+    fn in_every_the_gerudo_fighter_is_drawn_never_beside_a_vanilla_thief_and_never_two_in_a_room() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let fighter: &str = crate::difficulty::gerudo::CLASS;
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let mut spots: usize = 0;
+        let mut kills: usize = 0;
+        let mut maps: Tree<String, usize> = Tree::new();
+        for (name, mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.0, m.1, i))) {
+            let seed: String = format!("wide-{i}");
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
+            let plan: Vec<gp::Change> = gp::plan_every(&seed, sw::Mode::All, mix, true).unwrap();
+            kills += plan.iter().filter(|c| c.to == fighter).count();
+            for (o, ss) in &out {
+                let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+                let built: Nd = crate::byml::Byml::parse(&raw).unwrap().root;
+                let list: &[Nd] = built.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+                for s in ss.iter().filter(|s| s.to == fighter) {
+                    let a: &Nd = list.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).unwrap();
+                    assert_eq!(a.get("Dynamic").and_then(|d| d.get(crate::difficulty::gerudo::NO_RECORD)), Some(&Nd::Bool(false)), "{name} {seed} {}", s.map);
+                }
+            }
+            let mut per: Tree<(String, i64), u32> = Tree::new();
+            for s in out.iter().flat_map(|x| x.1.iter()).filter(|s| s.to == fighter) {
+                assert!(!crate::difficulty::gerudo::among_thieves(&s.map), "{name} {seed}: a Gerudo fighter in {} beside the vanilla thieves", s.map);
+                let van: &[Nd] = sc.vans.get(&s.map).map(|v| v.as_slice()).unwrap_or(&[]);
+                let dungeon: bool = sc.local(&s.map).guard.dungeon;
+                let key: i64 = van.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).map(|a| sw::spot(a, dungeon)).unwrap_or(-1);
+                *per.entry((s.map.clone(), key)).or_insert(0) += 1;
+                *maps.entry(format!("{name} {seed} {}", s.map)).or_insert(0) += 1;
+                spots += 1;
+            }
+            for ((map, key), n) in &per {
+                assert!(*n <= 1, "{name} {seed}: {n} Gerudo fighters in {map} room {key}");
+            }
+        }
+        let most: usize = maps.values().copied().max().unwrap_or(0);
+        let places: BS<&str> = maps.keys().filter_map(|k| k.rsplit(' ').next()).collect();
+        println!("GERUDO FIGHTER over 4 seeds in each of {} mixes: {spots} at ordinary spots, {kills} in kill rooms, {} maps, most in one map of one seed {most}", MIXES.len(), places.len());
+        assert!(spots > 0, "the Gerudo fighter is never drawn");
+        assert_eq!(kills, 0);
+        assert!(crate::difficulty::gerudo::among_thieves("GerudoFortress_Adult") && !crate::difficulty::gerudo::among_thieves("HyruleField_Adult"));
     }
 
     #[test]

@@ -149,7 +149,7 @@ pub fn table() -> Res<Table> {
 
 impl Table {
     pub fn body(&self, g: &str) -> Option<&Body> {
-        self.bodies.get(crate::difficulty::tektites::plain(g)).or_else(|| self.bodies.get(g)).or_else(|| self.bodies.get(crate::difficulty::knuckles::origin(g)))
+        self.bodies.get(crate::difficulty::tektites::plain(g)).or_else(|| self.bodies.get(g)).or_else(|| self.bodies.get(crate::difficulty::copies::origin(g)))
     }
 
     pub fn kept_room(&self, map: &str, h: u64) -> bool {
