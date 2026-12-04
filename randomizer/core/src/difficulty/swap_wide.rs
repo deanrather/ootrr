@@ -775,6 +775,36 @@ mod tests {
     }
 
     #[test]
+    fn no_placeable_kind_takes_half_of_the_ordinary_spots_over_four_seeds_of_every_mix() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let mut by: Tree<String, (usize, usize)> = Tree::new();
+        for (mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.1, i))) {
+            let seed: String = format!("wide-{i}");
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
+            for s in out.iter().flat_map(|x| x.1.iter()) {
+                by.entry(s.to.clone()).or_default().0 += 1;
+            }
+            for c in gp::plan_every(&seed, sw::Mode::All, mix, true).unwrap() {
+                by.entry(c.to.clone()).or_default().1 += 1;
+            }
+        }
+        let spots: usize = by.values().map(|x| x.0).sum();
+        let mut rows: Vec<(&String, &(usize, usize))> = by.iter().collect();
+        rows.sort_by(|a, b| (b.1 .0 + b.1 .1).cmp(&(a.1 .0 + a.1 .1)));
+        for (k, (s, r)) in &rows {
+            println!("DRAWS {k} | {s} | {r} |");
+        }
+        let d: &Data = ed::data().unwrap();
+        let never: Vec<&str> = d.placeable().iter().map(|k| k.id.as_str()).filter(|k| !by.contains_key(*k)).collect();
+        println!("DRAWS {} kinds drawn, {spots} at ordinary spots, {} in kill rooms; placeable and never drawn: {never:?}", by.len(), by.values().map(|x| x.1).sum::<usize>());
+        let top: usize = by.values().map(|x| x.0).max().unwrap_or(0);
+        assert!(spots > 0 && top * 2 < spots, "one kind takes {top} of {spots} ordinary spots");
+    }
+
+    #[test]
     fn in_every_the_awake_iron_knuckles_are_drawn_with_no_room_or_map_cap() {
         let Some(mut rf) = game() else {
             return;
