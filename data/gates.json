@@ -15,7 +15,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "BigOctoStage/BigOctoStage_3c90": {
   "map": "DreamWorld",
@@ -37,7 +39,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "BongoBongoStage/BongoBongoStage_b408": {
   "map": "DreamWorld",
@@ -69,7 +73,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "BottomOfTheWell/BottomOfTheWell_Level_Room_03Prefab_c5fb": {
   "map": "BottomOfTheWell",
@@ -78,7 +84,11 @@
   "module": "BottomOfTheWell_Level_Room_03Prefab_c5fb",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "2c08c85b0d10adc6",
@@ -112,7 +122,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "BottomOfTheWell/BottomOfTheWell_Level_Room_06_Prefab_9f8c": {
   "map": "BottomOfTheWell",
@@ -158,7 +170,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a": {
   "map": "GanonCastle",
@@ -185,7 +199,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "CrumblingGanonCastle/CrumblingGanonCastle_Prefab_5b8c": {
   "map": "GanonCastle",
@@ -254,7 +270,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_or_delay"
+  "pattern": "dead_or_delay",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "CrumblingGanonCastle/CrumblingGanonCastle_Prefab_60bb": {
   "map": "GanonCastle",
@@ -344,7 +362,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "DarkLinkStage/DarkLinkStage_85ff": {
   "map": "DreamWorld",
@@ -366,7 +386,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "DeadHandStage/DeadHandStage_53e5": {
   "map": "DreamWorld",
@@ -406,7 +428,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "DeathMountainCrater_Adult/HidingHole_Level_Hole_25_Prefab_784f": {
   "map": "DeathMountainCrater",
@@ -439,7 +463,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "DeathMountainCrater_Child/Gimmick_BoxBroken_Skulltula_ed23": {
   "map": "DeathMountainCrater",
@@ -448,7 +474,11 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "fcd7f04dcf755e8e",
@@ -460,7 +490,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
  "DeathMountainCrater_Child/HidingHole_Level_Hole_25_Prefab_784f": {
   "map": "DeathMountainCrater",
@@ -493,7 +525,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "DeathMountainTrail_Adult/HidingHole_Level_Hole_15_Prefab_96c7": {
   "map": "DeathMountainTrail",
@@ -502,7 +536,11 @@
   "module": "HidingHole_Level_Hole_15_Prefab_96c7",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "1fbcf412c0a42dab",
@@ -531,7 +569,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "four swapped enemies of five were seen; they died and nothing changed"
  },
  "DeathMountainTrail_Child/HidingHole_Level_Hole_15_Prefab_96c7": {
   "map": "DeathMountainTrail",
@@ -540,7 +580,11 @@
   "module": "HidingHole_Level_Hole_15_Prefab_96c7",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "0a6904d1a27c6157",
@@ -569,7 +613,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "DesertColossus_Adult/HidingHole_Level_Hole_34_Prefab_05de": {
   "map": "DesertColossus",
@@ -630,7 +676,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "DesertColossus_Child/HidingHole_Level_Hole_34_Prefab_05de": {
   "map": "DesertColossus",
@@ -691,7 +739,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "DinolfosStage/DinolfosStage_c652": {
   "map": "DreamWorld",
@@ -718,7 +768,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3": {
   "map": "DodongoCavern",
@@ -751,7 +803,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "DodongoCavern/Gimmick_DodongoCavern_BossBattle_75a7": {
   "map": "DodongoCavern",
@@ -775,7 +829,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807": {
   "map": "DodongoCavern",
@@ -808,7 +864,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "DodongoStage/DodongoStage_497d": {
   "map": "DreamWorld",
@@ -826,7 +884,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "FinalBattleField/FinalBattleField_Prefab_fc9f": {
   "map": "GanonCastle",
@@ -851,7 +911,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "FireTemple/FireTemple_Level_Room_03_Prefab_df07": {
   "map": "FireTemple",
@@ -878,7 +940,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "the swapped enemy died and its flags set, but no door or chest was seen to open"
  },
  "FireTemple/FireTemple_Level_Room_08_Prefab_eaab": {
   "map": "FireTemple",
@@ -911,7 +975,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "swapped enemies died and the switch flag set, but no door or chest was seen to open"
  },
  "FireTemple/FireTemple_Level_Room_15_Prefab_e334": {
   "map": "FireTemple",
@@ -976,7 +1042,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "swapped enemies died, but no door or chest was seen to open"
  },
  "FireTemple/FireTemple_Level_Room_16_Prefab_82f8": {
   "map": "FireTemple",
@@ -985,7 +1053,11 @@
   "module": "FireTemple_Level_Room_16_Prefab_82f8",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "01c3318694586f9c",
@@ -1039,7 +1111,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "FireTemple/FireTemple_Level_Room_24_Prefab_44c0": {
   "map": "FireTemple",
@@ -1048,7 +1122,13 @@
   "module": "FireTemple_Level_Room_24_Prefab_44c0",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Fire Temple Flame Maze Far Side -> Fire Temple Upper"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "f4abfb38bdc1276c",
@@ -1060,7 +1140,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "FireTemple/FireTemple_Level_Room_26_Prefab_80f5": {
   "map": "FireTemple",
@@ -1087,7 +1169,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "FlareDancerStage/FlareDancerStage_1d1a": {
   "map": "DreamWorld",
@@ -1108,7 +1192,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "ForestTemple/ForestTemple_Level_Room_02_Prefab_7182": {
   "map": "ForestTemple",
@@ -1117,7 +1203,13 @@
   "module": "ForestTemple_Level_Room_02_Prefab_7182",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Forest Temple Amy and Meg"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "daa00fb5d8406818",
@@ -1129,7 +1221,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc": {
   "map": "ForestTemple",
@@ -1162,7 +1256,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "ForestTemple/ForestTemple_Level_Room_06_Prefab_6b8c": {
   "map": "ForestTemple",
@@ -1203,7 +1299,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ForestTemple/ForestTemple_Level_Room_12_Prefab_5266": {
   "map": "ForestTemple",
@@ -1235,7 +1333,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ForestTemple/ForestTemple_Level_Room_13_Prefab_48cb": {
   "map": "ForestTemple",
@@ -1267,7 +1367,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ForestTemple/ForestTemple_Level_Room_16_Prefab_90d8": {
   "map": "ForestTemple",
@@ -1276,7 +1378,13 @@
   "module": "ForestTemple_Level_Room_16_Prefab_90d8",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Forest Temple Amy and Meg"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "0990b181d8f4b622",
@@ -1293,7 +1401,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ForestTemple/ForestTemple_Level_Room_18_Prefab_d8e6": {
   "map": "ForestTemple",
@@ -1319,7 +1429,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ForestTemple/ForestTemple_Level_Room_21_Prefab_eac1": {
   "map": "ForestTemple",
@@ -1346,7 +1458,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "ForestTemple/ForestTemple_Level_Room_22_Prefab_c724": {
   "map": "ForestTemple",
@@ -1393,7 +1507,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ForestTemple/ForestTemple_Level_Room_23_Prefab_7e31": {
   "map": "ForestTemple",
@@ -1402,7 +1518,11 @@
   "module": "ForestTemple_Level_Room_23_Prefab_7e31",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "4d7e47789c6f2627",
@@ -1411,7 +1531,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GanonStage/GanonStage_5441": {
   "map": "DreamWorld",
@@ -1436,7 +1558,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "GanondorfStage/GanondorfStage_bb9d": {
   "map": "DreamWorld",
@@ -1460,7 +1584,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "GerudoFortress_Adult/GerudoFortress_Common_Level_CarpenterSet_01_7087": {
   "map": "GerudoFortress",
@@ -1486,7 +1612,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "GerudoFortress_Adult/GerudoFortress_Common_Level_CarpenterSet_02_328b": {
   "map": "GerudoFortress",
@@ -1512,7 +1640,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "GerudoFortress_Adult/GerudoFortress_Common_Level_CarpenterSet_03_0f43": {
   "map": "GerudoFortress",
@@ -1538,7 +1668,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "GerudoFortress_Adult/GerudoFortress_Common_Level_CarpenterSet_04_1b17": {
   "map": "GerudoFortress",
@@ -1564,7 +1696,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "GerudoFortress_Adult/GerudoFortress_Level_Room_02_5d06": {
   "map": "GerudoFortress",
@@ -1573,7 +1707,11 @@
   "module": "GerudoFortress_Level_Room_02_5d06",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "c3a2509caa6a291a",
@@ -1582,7 +1720,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoThiefStage/GerudoThiefStage_23e0": {
   "map": "DreamWorld",
@@ -1600,7 +1740,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b": {
   "map": "GerudoTrainingGround",
@@ -1649,7 +1791,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_03_Prefab_9aa9": {
   "map": "GerudoTrainingGround",
@@ -1724,7 +1868,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136": {
   "map": "GerudoTrainingGround",
@@ -1776,7 +1922,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4": {
   "map": "GerudoTrainingGround",
@@ -1816,7 +1964,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_09_Prefab_7295": {
   "map": "GerudoTrainingGround",
@@ -1825,7 +1975,11 @@
   "module": "GerudoTrainingGround_Level_Room_09_Prefab_7295",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "411d64312650d522",
@@ -1839,7 +1993,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoTrainingGround/GerudoTrainingGround_Level_Room_10_Prefab_8aa0": {
   "map": "GerudoTrainingGround",
@@ -1883,7 +2039,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoValley_Adult/HidingHole_Level_Hole_32_Prefab_cc81": {
   "map": "GerudoValley",
@@ -1892,7 +2050,11 @@
   "module": "HidingHole_Level_Hole_32_Prefab_cc81",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "3861be82956e5493",
@@ -1911,7 +2073,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GerudoValley_Child/HidingHole_Level_Hole_32_Prefab_cc81": {
   "map": "GerudoValley",
@@ -1920,7 +2084,11 @@
   "module": "HidingHole_Level_Hole_32_Prefab_cc81",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "8915b6e533dae1fb",
@@ -1939,7 +2107,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "GohmaStage/GohmaStage_267e": {
   "map": "DreamWorld",
@@ -1957,7 +2127,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "GoronCity_Child/Gimmick_BoxBroken_Skulltula_ed23": {
   "map": "GoronCity",
@@ -1966,7 +2138,11 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "07e6e21142cc54db",
@@ -1978,7 +2154,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
  "Graveyard_Adult/RoyalFamilyTomb_Common_eea8": {
   "map": "Graveyard",
@@ -2028,7 +2206,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "Graveyard_Child/RoyalFamilyTomb_Common_eea8": {
   "map": "Graveyard",
@@ -2078,7 +2258,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Adult/Gimmick_BoxBroken_Skulltula_ed23": {
   "map": "HyruleField",
@@ -2087,7 +2269,11 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "6689bdebc95368eb",
@@ -2099,7 +2285,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
  "HyruleField_Adult/HidingHole_Level_Hole_03_Prefab_596b": {
   "map": "HyruleField",
@@ -2108,7 +2296,11 @@
   "module": "HidingHole_Level_Hole_03_Prefab_596b",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "24c0f175a8f66a37",
@@ -2117,7 +2309,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Adult/HidingHole_Level_Hole_05_Prefab_2926": {
   "map": "HyruleField",
@@ -2152,7 +2346,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_or_delay"
+  "pattern": "dead_or_delay",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "HyruleField_Adult/HidingHole_Level_Hole_06_Prefab_595b": {
   "map": "HyruleField",
@@ -2161,7 +2357,11 @@
   "module": "HidingHole_Level_Hole_06_Prefab_595b",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "d1085e191c34dfc8",
@@ -2170,7 +2370,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Adult/HidingHole_Level_Hole_07_Prefab_131c": {
   "map": "HyruleField",
@@ -2179,7 +2381,11 @@
   "module": "HidingHole_Level_Hole_07_Prefab_131c",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "f4f5be47384440cb",
@@ -2188,7 +2394,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Adult/HyruleField_Adult_Level_Prefab_c022": {
   "map": "HyruleField",
@@ -2197,7 +2405,11 @@
   "module": "HyruleField_Adult_Level_Prefab_c022",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "7d8ec14bdd1f6341",
@@ -2208,7 +2420,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
  "HyruleField_Child/HidingHole_Level_Hole_03_Prefab_596b": {
   "map": "HyruleField",
@@ -2217,7 +2431,11 @@
   "module": "HidingHole_Level_Hole_03_Prefab_596b",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "bee2f96a24f42b0a",
@@ -2226,7 +2444,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Child/HidingHole_Level_Hole_05_Prefab_2926": {
   "map": "HyruleField",
@@ -2261,7 +2481,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_or_delay"
+  "pattern": "dead_or_delay",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Child/HidingHole_Level_Hole_06_Prefab_595b": {
   "map": "HyruleField",
@@ -2270,7 +2492,11 @@
   "module": "HidingHole_Level_Hole_06_Prefab_595b",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "bf3e93709091a49e",
@@ -2279,7 +2505,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Child/HidingHole_Level_Hole_07_Prefab_131c": {
   "map": "HyruleField",
@@ -2288,7 +2516,11 @@
   "module": "HidingHole_Level_Hole_07_Prefab_131c",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "71f7a4beb586811d",
@@ -2297,7 +2529,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "HyruleField_Child/HyruleField_Child_Level_Prefab_29fc": {
   "map": "HyruleField",
@@ -2306,7 +2540,13 @@
   "module": "HyruleField_Child_Level_Prefab_29fc",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "HF GS Grotto South of LLR Tower"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "72b6e53cd0b0cdb1",
@@ -2317,7 +2557,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "IceCavern/IceCavern_Level_Room_01_Prefab_38f7": {
   "map": "IceCavern",
@@ -2357,7 +2599,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "IceCavern/IceCavern_Level_Room_04_Prefab_2b51": {
   "map": "IceCavern",
@@ -2383,7 +2627,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_02_Prefab_f5b3": {
   "map": "InsideGanonCastle",
@@ -2416,7 +2662,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15": {
   "map": "InsideGanonCastle",
@@ -2463,7 +2711,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_17_Prefab_396d": {
   "map": "InsideGanonCastle",
@@ -2472,7 +2722,11 @@
   "module": "InsideGanonCastle_Level_Room_17_Prefab_396d",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "01d23f46e30c2c85",
@@ -2536,7 +2790,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_17_Prefab_94b3": {
   "map": "InsideGanonCastle",
@@ -2569,7 +2825,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed": {
   "map": "InsideGanonCastle",
@@ -2604,7 +2862,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8": {
   "map": "InsideGanonCastle",
@@ -2639,7 +2899,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066": {
   "map": "InsideGanonCastle",
@@ -2679,7 +2941,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "InsideGanonCastle/InsideGanonCastle_Level_Room_26_Prefab_48f0": {
   "map": "InsideGanonCastle",
@@ -2703,7 +2967,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_06_Prefab_336b": {
   "map": "InsideJabuJabuBelly",
@@ -2712,7 +2978,13 @@
   "module": "InsideJabuJabuBelly_Level_Room_06_Prefab_336b",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Jabu Jabus Belly Depths -> Jabu Jabus Belly Past Big Octo"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "e86cb93bc02db550",
@@ -2725,7 +2997,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_08_Prefab_da71": {
   "map": "InsideJabuJabuBelly",
@@ -2734,7 +3008,13 @@
   "module": "InsideJabuJabuBelly_Level_Room_08_Prefab_da71",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Jabu Jabus Belly Depths -> Jabu Jabus Belly Past Big Octo"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "00318ae0175d94a1",
@@ -2760,7 +3040,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab": {
   "map": "InsideJabuJabuBelly",
@@ -2807,7 +3089,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_10_Prefab_5540": {
   "map": "InsideJabuJabuBelly",
@@ -2816,7 +3100,13 @@
   "module": "InsideJabuJabuBelly_Level_Room_10_Prefab_5540",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Jabu Jabus Belly Main -> Jabu Jabus Belly Depths"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "15e6223d49a03d63",
@@ -2828,7 +3118,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_11_Prefab_3361": {
   "map": "InsideJabuJabuBelly",
@@ -2837,7 +3129,13 @@
   "module": "InsideJabuJabuBelly_Level_Room_11_Prefab_3361",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Jabu Jabus Belly Main -> Jabu Jabus Belly Depths"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "2e34efb745d49505",
@@ -2877,7 +3175,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03": {
   "map": "InsideJabuJabuBelly",
@@ -2959,7 +3259,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_15_Prefab_39e3": {
   "map": "InsideJabuJabuBelly",
@@ -2983,7 +3285,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "InsideTheDekuTree/InsideTheDekuTree_Level_Room_A_Prefab_66a2": {
   "map": "InsideTheDekuTree",
@@ -2992,7 +3296,11 @@
   "module": "InsideTheDekuTree_Level_Room_A_Prefab_66a2",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "0293d137329d8d91",
@@ -3013,7 +3321,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "InsideTheDekuTree/InsideTheDekuTree_Level_Room_L_Common_865f": {
   "map": "InsideTheDekuTree",
@@ -3037,7 +3347,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "IronKnuckleBlackStage/IronKnuckleBlackStage_ba03": {
   "map": "DreamWorld",
@@ -3066,7 +3378,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "IronKnuckleWhiteStage/IronKnuckleWhiteStage_938c": {
   "map": "DreamWorld",
@@ -3088,7 +3402,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "KokiriForest_Adult/HidingHole_Level_Hole_01_Prefab_8f2e": {
   "map": "KokiriForest",
@@ -3141,7 +3457,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "KokiriForest_Child/HidingHole_Level_Hole_01_Prefab_8f2e": {
   "map": "KokiriForest",
@@ -3194,7 +3512,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "LizalfosStage/LizalfosStage_7aae": {
   "map": "DreamWorld",
@@ -3221,7 +3541,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "Market_Child/Gimmick_BoxBroken_Skulltula_ed23": {
   "map": "Market",
@@ -3230,7 +3552,11 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "7c1a05315f83c34d",
@@ -3242,7 +3568,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
  "MegStage/MegStage_89b1": {
   "map": "DreamWorld",
@@ -3262,7 +3590,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "MorphaStage/MorphaStage_0120": {
   "map": "DreamWorld",
@@ -3280,7 +3610,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "NaboruStage/NaboruStage_946b": {
   "map": "DreamWorld",
@@ -3298,7 +3630,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "PhantomGanonStage/PhantomGanonStage_b112": {
   "map": "DreamWorld",
@@ -3339,7 +3673,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "SacredForestMeadow_Adult/HidingHole_Level_Hole_21_Prefab_6c91": {
   "map": "SacredForestMeadow",
@@ -3372,7 +3708,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SacredForestMeadow_Adult/SacredForestMeadow_Adult_Prefab_3b74": {
   "map": "SacredForestMeadow",
@@ -3381,7 +3719,11 @@
   "module": "SacredForestMeadow_Adult_Prefab_3b74",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "4c269f430bf0ff99",
@@ -3392,7 +3734,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235": {
   "map": "SacredForestMeadow",
@@ -3401,7 +3745,13 @@
   "module": "Gimmick_DefeatEnemy_Open_03_c235",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "SFM Entryway -> Sacred Forest Meadow"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "82e1f3f2e79cdd94",
@@ -3412,7 +3762,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SacredForestMeadow_Child/HidingHole_Level_Hole_21_Prefab_6c91": {
   "map": "SacredForestMeadow",
@@ -3445,7 +3797,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_actor"
+  "pattern": "dead_simple_actor",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B1F_C_Prefab_95d1": {
   "map": "ShadowTemple",
@@ -3486,7 +3840,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B1F_D_Prefab_8ce8": {
   "map": "ShadowTemple",
@@ -3542,7 +3898,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "ShadowTemple/ShadowTemple_Level_Room_B2F_B_Prefab_3238": {
   "map": "ShadowTemple",
@@ -3577,7 +3935,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_D_Prefab_3462": {
   "map": "ShadowTemple",
@@ -3626,7 +3986,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3": {
   "map": "ShadowTemple",
@@ -3635,7 +3997,13 @@
   "module": "ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3",
   "locks_player_in": true,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Shadow Temple Invisible Spikes -> Shadow Temple Wind Tunnel"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "687d9f8fc2a66530",
@@ -3667,7 +4035,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671": {
   "map": "ShadowTemple",
@@ -3676,7 +4046,13 @@
   "module": "ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Shadow Temple Wind Tunnel -> Shadow Temple After Wind"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "08ba8b12d7df10cb",
@@ -3696,7 +4072,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_I_Prefab_ff08": {
   "map": "ShadowTemple",
@@ -3732,7 +4110,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_or_delay"
+  "pattern": "dead_or_delay",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_J_Prefab_0d87": {
   "map": "ShadowTemple",
@@ -3761,7 +4141,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_L_Prefab_96ae": {
   "map": "ShadowTemple",
@@ -3787,7 +4169,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_M_Prefab_dd4b": {
   "map": "ShadowTemple",
@@ -3796,7 +4180,11 @@
   "module": "ShadowTemple_Level_Room_B3FB4F_M_Prefab_dd4b",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "2cc20d41f844420e",
@@ -3810,7 +4198,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f": {
   "map": "ShadowTemple",
@@ -3848,7 +4238,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258": {
   "map": "SpiritTemple",
@@ -3857,7 +4249,14 @@
   "module": "SpiritTemple_Level_Room_02_Prefab_7258",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Spirit Temple Lobby -> Child Spirit Temple Beyond Metal Bridges",
+    "Spirit Temple Lobby -> Child Spirit Before Locked Door"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "0dd2a1950388164c",
@@ -3897,7 +4296,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "SpiritTemple/SpiritTemple_Level_Room_03_Prefab_e2d9": {
   "map": "SpiritTemple",
@@ -3906,7 +4307,11 @@
   "module": "SpiritTemple_Level_Room_03_Prefab_e2d9",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "0607908c0bc81f0b",
@@ -3920,7 +4325,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_04_03_Prefab_cba7": {
   "map": "SpiritTemple",
@@ -3941,7 +4348,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c": {
   "map": "SpiritTemple",
@@ -3950,7 +4359,15 @@
   "module": "SpiritTemple_Level_Room_12_Prefab_036c",
   "locks_player_in": true,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Spirit Temple Silver Gauntlets Chest"
+   ],
+   "exits": [
+    "Spirit Temple Central Chamber -> Desert Colossus Hands"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "6e0f7c7c3a1593c4",
@@ -3963,7 +4380,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "SpiritTemple/SpiritTemple_Level_Room_19_Prefab_c32c": {
   "map": "SpiritTemple",
@@ -3972,7 +4391,11 @@
   "module": "SpiritTemple_Level_Room_19_Prefab_c32c",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "4ea801cbd839959f",
@@ -3981,7 +4404,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277": {
   "map": "SpiritTemple",
@@ -3990,7 +4415,13 @@
   "module": "SpiritTemple_Level_Room_22_01_Prefab_7277",
   "locks_player_in": true,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "3698ad7b07eec05e",
@@ -4025,7 +4456,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_23_Prefab_b55c": {
   "map": "SpiritTemple",
@@ -4063,7 +4496,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804": {
   "map": "SpiritTemple",
@@ -4072,7 +4507,13 @@
   "module": "SpiritTemple_Level_Room_25_Prefab_1804",
   "locks_player_in": true,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Spirit Temple Mirror Shield Chest"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "b3407d11a768ae6c",
@@ -4085,7 +4526,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_30_Prefab_21e0": {
   "map": "SpiritTemple",
@@ -4094,7 +4537,13 @@
   "module": "SpiritTemple_Level_Room_30_Prefab_21e0",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Spirit Temple Boss Key Chest"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "2f272eab478c992f",
@@ -4106,7 +4555,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec": {
   "map": "SpiritTemple",
@@ -4115,7 +4566,13 @@
   "module": "SpiritTemple_Level_Room_33_Prefab_b8ec",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Spirit Temple Big Mirror Room -> Spirit Temple Before Boss"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "c0da347b6bad5545",
@@ -4127,7 +4584,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "SpiritTemple/SpiritTemple_Level_Room_34_Prefab_90de": {
   "map": "SpiritTemple",
@@ -4172,7 +4631,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "every guard is left as it is"
  },
  "StalfosStage/StalfosStage_2f76": {
   "map": "DreamWorld",
@@ -4201,7 +4662,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_simple_enemy"
+  "pattern": "dead_simple_enemy",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "StalfosWeakStage/StalfosWeakStage_497d": {
   "map": "DreamWorld",
@@ -4228,7 +4691,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "TwinrovaStage/TwinrovaStage_8656": {
   "map": "DreamWorld",
@@ -4267,7 +4732,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "VolvagiaStage/VolvagiaStage_ca22": {
   "map": "DreamWorld",
@@ -4288,7 +4755,9 @@
    }
   ],
   "requires": null,
-  "pattern": "special_state"
+  "pattern": "special_state",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "WaterTemple/WaterTemple_Level_Room_02_Prefab_b51d": {
   "map": "WaterTemple",
@@ -4330,7 +4799,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_06_Prefab_4b17": {
   "map": "WaterTemple",
@@ -4339,7 +4810,11 @@
   "module": "WaterTemple_Level_Room_06_Prefab_4b17",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "31aae5d1692e5529",
@@ -4391,7 +4866,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_10_Prefab_5812": {
   "map": "WaterTemple",
@@ -4400,7 +4877,11 @@
   "module": "WaterTemple_Level_Room_10_Prefab_5812",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "1f3a866c017dbf42",
@@ -4425,7 +4906,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_14_Prefab_d46b": {
   "map": "WaterTemple",
@@ -4434,7 +4917,11 @@
   "module": "WaterTemple_Level_Room_14_Prefab_d46b",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "2076c25e2dd6c8dc",
@@ -4463,7 +4950,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_15_Prefab_692d": {
   "map": "WaterTemple",
@@ -4472,7 +4961,11 @@
   "module": "WaterTemple_Level_Room_15_Prefab_692d",
   "locks_player_in": false,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "04a5e7a54cfee0b2",
@@ -4495,7 +4988,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_18_Prefab_944d": {
   "map": "WaterTemple",
@@ -4535,7 +5030,9 @@
    }
   ],
   "requires": null,
-  "pattern": "dead_typed"
+  "pattern": "dead_typed",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd": {
   "map": "WaterTemple",
@@ -4544,7 +5041,13 @@
   "module": "WaterTemple_Level_Room_22_Prefab_84cd",
   "locks_player_in": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Water Temple Falling Platform Room -> Water Temple Dark Link Region"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "4974202072beaec6",
@@ -4557,7 +5060,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "WaterTemple/WaterTemple_Level_Room_23_Prefab_eb85": {
   "map": "WaterTemple",
@@ -4581,7 +5086,9 @@
    }
   ],
   "requires": null,
-  "pattern": "unread"
+  "pattern": "unread",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss"
  },
  "WolfosStage/WolfosStage_d936": {
   "map": "DreamWorld",
@@ -4601,7 +5108,9 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  },
  "WolfosWhiteStage/WolfosWhiteStage_92d3": {
   "map": "DreamWorld",
@@ -4621,6 +5130,8 @@
    }
   ],
   "requires": null,
-  "pattern": "counter"
+  "pattern": "counter",
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world"
  }
 }

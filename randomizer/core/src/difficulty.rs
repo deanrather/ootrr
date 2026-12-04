@@ -30,6 +30,7 @@ pub mod regen;
 pub mod respawn;
 pub mod spawn;
 pub mod stats;
+pub mod scrub_leaf;
 pub mod surprises;
 pub mod sizes;
 pub mod swap;
@@ -52,6 +53,7 @@ pub mod gate_scan;
 pub mod gate_plan;
 pub mod gate_refuse;
 pub mod gate_reads;
+pub mod gate_redirect;
 pub mod gate_rewire;
 pub mod gate_swap;
 pub mod target;
@@ -661,6 +663,10 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     if !plando.is_empty() {
         step(rf, &mut outs, have, |rf, have| swap_plando_stage::stage(rf, have, plando, &forced, notes, gates))?;
+    }
+    if o.randomizer.on() || !plando.is_empty() {
+        step(rf, &mut outs, have, scrub_leaf::stage)?;
+        step(rf, &mut outs, have, gate_redirect::stage)?;
     }
     if o.extra > horde::FROM {
         step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;

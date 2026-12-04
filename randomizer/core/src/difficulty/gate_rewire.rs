@@ -90,6 +90,9 @@ pub fn retype(a: &mut Ainb, r: &Rewire, names: &[String]) -> Res<()> {
         let [i] = hits.as_slice() else {
             return Err(Error::Msg(format!("enemy randomizer: {} has {} nodes named {n}", r.module, hits.len())));
         };
+        if a.el_name(*i) == r.to {
+            continue;
+        }
         if a.el_name(*i) != r.from {
             return Err(Error::Msg(format!("enemy randomizer: {n} in {} is a {}, not a {}", r.module, a.el_name(*i), r.from)));
         }
@@ -115,7 +118,7 @@ pub fn bytes(raw: &[u8], r: &Rewire, names: &[String]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn hash(n: Option<&Node>) -> Option<u64> {
+pub fn hash(n: Option<&Node>) -> Option<u64> {
     match n {
         Some(Node::U64(x)) => Some(*x),
         Some(Node::I64(x)) => Some(*x as u64),
@@ -245,7 +248,7 @@ mod tests {
                     assert_eq!(now.refs_to(i, k), was.refs_to(i, k), "element {i} type {k}");
                 }
             }
-            assert!(bytes(&out, r, &pick).is_err(), "a second rewire is refused");
+            assert_eq!(bytes(&out, r, &pick).unwrap(), out, "a second rewire changes nothing");
             println!("{pick:?}: {} -> {} bytes", raw.len(), out.len());
         }
         let mut a: Ainb = was.clone();
@@ -277,9 +280,24 @@ mod tests {
         let staged: Vec<u8> = outs[0].z.clone();
         let have = move |p: &str| -> Option<Vec<u8>> { (p == REWIRES[0].module).then(|| staged.clone()) };
         let again: Change = Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: f.hash, from: f.kind.clone(), to: "Enemy_Wolfos".to_string() };
-        assert!(made(&mut rf, &have, &m, &[again]).is_err(), "a second patch is refused");
+        assert_eq!(made(&mut rf, &have, &m, &[again]).unwrap()[0].z, outs[0].z, "a second patch changes nothing");
         let bad: Change = Change { gate: g.id.clone(), map: g.map.clone(), room: g.room, hash: 7, from: f.kind.clone(), to: "Enemy_Wolfos".to_string() };
         assert!(made(&mut rf, &none, &m, &[bad]).is_err());
+    }
+
+    #[test]
+    fn a_node_already_of_the_new_class_is_left_alone_and_any_other_class_is_refused() {
+        let Some(rf) = real() else { return };
+        for r in REWIRES {
+            let was: Ainb = Ainb::parse(&rf.read(r.module).unwrap()).unwrap();
+            let like: Ainb = Ainb::parse(&rf.read(r.like).unwrap()).unwrap();
+            let name: String = like.prop_str(like.find_els(r.to)[0], NAME_PROP).unwrap().to_string();
+            let mut a: Ainb = like.clone();
+            retype(&mut a, r, std::slice::from_ref(&name)).unwrap();
+            assert_eq!(a.write().unwrap(), like.write().unwrap(), "{}", r.gate);
+            let odd: Rewire = Rewire { from: "Nothing", to: "Nowhere", ..*r };
+            assert!(retype(&mut was.clone(), &odd, &all_names(&was, r.from)).is_err(), "{}", r.gate);
+        }
     }
 
     fn all_names(a: &Ainb, class: &str) -> Vec<String> {
@@ -399,7 +417,7 @@ mod tests {
                         assert_eq!(now.refs_to(i, k).len(), was.refs_to(i, k).len(), "{} element {i} type {k}", r.gate);
                     }
                 }
-                assert!(bytes(&out, r, &pick).is_err(), "a second rewire is refused");
+                assert_eq!(bytes(&out, r, &pick).unwrap(), out, "a second rewire changes nothing");
                 println!("{} {pick:?}: {} -> {} bytes", r.gate, raw.len(), out.len());
             }
         }
