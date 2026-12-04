@@ -26,8 +26,13 @@
         "Forest Temple Floormaster Chest"
       ],
       "exits": [],
-      "entries": [],
-      "evidence": "Room 22, one counted Floormaster; the group holds the counter, the room's shutter and the chest that appears (joined to the logic location by its placement hash). The room is a side room of the region Forest Temple Outside Upper Ledge, not a region of its own."
+      "entries": [
+        [
+          "Forest Temple Straightened Hall",
+          "Forest Temple Outside Upper Ledge"
+        ]
+      ],
+      "evidence": "Room 22, one counted Floormaster; the group holds the counter, the room's shutter and the chest that appears (joined to the logic location by its placement hash). The room is a side room of the region Forest Temple Outside Upper Ledge, not a region of its own. The room locks Link in, so it is guarded at its way in: the region's only entrance, from Forest Temple Straightened Hall. The term then also covers the ledge and its exits to the courtyard, which only guards more."
     },
     {
       "id": "IceCavern/IceCavern_Level_Room_01_Prefab_38f7",
@@ -54,8 +59,17 @@
           "Ganons Castle Tower Below Boss"
         ]
       ],
-      "entries": [],
-      "evidence": "Room 20, two counted Dinolfos, the first fight of the tower climb; the counter opens the shutter to the next floor. The Boss Key chest (room 24) and the way to the top lie above it. The tower's logic region starts below this room, so the room is not a region of its own."
+      "entries": [
+        [
+          "Ganons Castle Main",
+          "Ganons Castle Tower"
+        ],
+        [
+          "Farores Wind Warp",
+          "Ganons Castle Tower"
+        ]
+      ],
+      "evidence": "Room 20, two counted Dinolfos, the first fight of the tower climb; the counter opens the shutter to the next floor. The Boss Key chest (room 24) and the way to the top lie above it. The tower's logic region starts below this room, so the room is not a region of its own. The room locks Link in, so it is guarded at its way in: the region's two entrances, from Ganons Castle Main and from the Farores Wind Warp, as room 24."
     },
     {
       "id": "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8",
@@ -89,8 +103,13 @@
         "Shadow Temple Invisible Floormaster Chest"
       ],
       "exits": [],
-      "entries": [],
-      "evidence": "Room 21, one counted invisible Floormaster; the group holds the counter, the shutter and the chest that appears (joined by its placement hash). The room is part of the region Shadow Temple Beyond Boat."
+      "entries": [
+        [
+          "Shadow Temple Boat",
+          "Shadow Temple Beyond Boat"
+        ]
+      ],
+      "evidence": "Room 21, one counted invisible Floormaster; the group holds the counter, the shutter and the chest that appears (joined by its placement hash). The room is part of the region Shadow Temple Beyond Boat. The room locks Link in, so it is guarded at its way in: the region's only entrance, from Shadow Temple Boat. The term then also covers the rest of the region and the way to the boss, which only guards more."
     },
     {
       "id": "IceCavern/IceCavern_Level_Room_04_Prefab_2b51",

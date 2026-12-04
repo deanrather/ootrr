@@ -567,7 +567,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; kept room: the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too",
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; kept room: the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too",
   "scan": {
    "map": "CrumblingGanonCastle",
    "room": null,
@@ -679,7 +679,7 @@
   "not_a_gate_reason": null,
   "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; the scan reads no counter, simple or typed kill here (mech None)"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; the scan reads no counter, simple or typed kill here (mech None)"
  },
  "CrumblingGanonCastle/CrumblingGanonCastle_Prefab_60bb": {
   "map": "GanonCastle",
@@ -774,7 +774,7 @@
   "not_a_gate_reason": null,
   "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Cutscene prop in the Ganon's Castle escape, can't be interacted with"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Cutscene prop in the Ganon's Castle escape, can't be interacted with"
  },
  "DarkLinkStage/DarkLinkStage_85ff": {
   "map": "DreamWorld",
@@ -1925,7 +1925,9 @@
     "Dodongos Cavern Upper Lizalfos Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Dodongos Cavern Before Upper Lizalfos -> Dodongos Cavern Upper Lizalfos"
+   ]
   },
   "watches": [
    {
@@ -1949,7 +1951,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room where a waited enemy stands on a node the swap cannot keep",
   "scan": {
    "map": "DodongoCavern",
    "room": 16,
@@ -2047,7 +2049,10 @@
     "Dodongos Cavern Lower Lizalfos Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Dodongos Cavern Lobby -> Dodongos Cavern Lower Right Side",
+    "Dodongos Cavern Torch Room -> Dodongos Cavern Lower Right Side"
+   ]
   },
   "watches": [
    {
@@ -2070,8 +2075,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "DodongoCavern",
    "room": 5,
@@ -2232,7 +2237,9 @@
     "Fire Temple Flare Dancer Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Fire Temple Lower -> Fire Temple Lower Locked Door"
+   ]
   },
   "watches": [
    {
@@ -2250,7 +2257,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room where a waited enemy stands on a node the swap cannot keep",
   "scan": {
    "map": "FireTemple",
    "room": 3,
@@ -3947,7 +3954,9 @@
     "Forest Temple Floormaster Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Forest Temple Straightened Hall -> Forest Temple Outside Upper Ledge"
+   ]
   },
   "watches": [
    {
@@ -3963,8 +3972,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ForestTemple",
    "room": 22,
@@ -4771,8 +4780,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 1,
@@ -4935,8 +4944,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 3,
@@ -5280,8 +5289,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 5,
@@ -7398,7 +7407,9 @@
     "Ice Cavern Iron Boots Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Ice Cavern Behind Ice Walls -> Ice Cavern End"
+   ]
   },
   "watches": [
    {
@@ -7415,7 +7426,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room whose reviewed rule row keeps its enemies",
   "scan": {
    "map": "IceCavern",
    "room": 10,
@@ -7574,7 +7585,9 @@
     "Ganons Castle Light Trial Invisible Enemies Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Ganons Castle Main -> Ganons Castle Light Trial"
+   ]
   },
   "watches": [
    {
@@ -7611,8 +7624,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "InsideGanonCastle",
    "room": 12,
@@ -8061,7 +8074,10 @@
    "exits": [
     "Ganons Castle Tower -> Ganons Castle Tower Below Boss"
    ],
-   "entries": []
+   "entries": [
+    "Ganons Castle Main -> Ganons Castle Tower",
+    "Farores Wind Warp -> Ganons Castle Tower"
+   ]
   },
   "watches": [
    {
@@ -8084,8 +8100,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "InsideGanonCastle",
    "room": 20,
@@ -11279,7 +11295,10 @@
    "exits": [
     "Shadow Temple Invisible Spikes -> Shadow Temple Wind Tunnel"
    ],
-   "entries": []
+   "entries": [
+    "Shadow Temple Invisible Spikes -> Shadow Temple Wind Tunnel",
+    "Shadow Temple After Wind -> Shadow Temple Wind Tunnel"
+   ]
   },
   "watches": [
    {
@@ -11316,8 +11335,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": "trace only",
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ShadowTemple",
    "room": 13,
@@ -11824,7 +11843,9 @@
     "Shadow Temple Invisible Floormaster Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Shadow Temple Boat -> Shadow Temple Beyond Boat"
+   ]
   },
   "watches": [
    {
@@ -11840,8 +11861,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ShadowTemple",
    "room": 21,
@@ -12530,7 +12551,9 @@
    "exits": [
     "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
    ],
-   "entries": []
+   "entries": [
+    "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
+   ]
   },
   "watches": [
    {
@@ -12571,7 +12594,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room where a waited enemy stands on a node the swap cannot keep",
   "scan": {
    "map": "SpiritTemple",
    "room": 21,
@@ -12759,7 +12782,9 @@
     "Spirit Temple Mirror Shield Chest"
    ],
    "exits": [],
-   "entries": []
+   "entries": [
+    "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
+   ]
   },
   "watches": [
    {
@@ -12778,7 +12803,7 @@
   "not_a_gate_reason": null,
   "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room whose reviewed rule row keeps its enemies",
   "scan": {
    "map": "SpiritTemple",
    "room": 24,

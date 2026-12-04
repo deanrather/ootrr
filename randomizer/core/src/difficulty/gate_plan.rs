@@ -1283,9 +1283,6 @@ mod tests {
             Some(o) if g.is_some_and(|g| g.locking) && o.entries.is_empty() => out.push("locks the player in with no traced way in".to_string()),
             _ => {}
         }
-        if dg.timed {
-            out.push("a timer: the kill races a clock".to_string());
-        }
         let mech: &str = g.map(|g| g.mech.as_str()).unwrap_or("None");
         if ![COUNTER, SIMPLE, TYPED_MECH, BOTH].contains(&mech) {
             out.push(format!("the scan reads no counter, simple or typed kill here (mech {mech})"));
@@ -1306,11 +1303,20 @@ mod tests {
         out
     }
 
+    const ON_WITH_A_BLOCKER: &[&str] = &[
+        "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc",
+        "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab",
+        "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_11_Prefab_3361",
+        "ShadowTemple/ShadowTemple_Level_Room_B1F_D_Prefab_8ce8",
+        "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c",
+    ];
+
     #[test]
     fn every_real_gate_is_on_unless_a_blocker_holds_and_an_off_one_names_its_blockers() {
         let d: &ed::Data = ed::data().unwrap();
         let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
         let (mut on, mut off, mut trace): (usize, usize, Vec<&str>) = (0, 0, Vec::new());
+        let (mut held, mut wrong): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
         for dg in d.gates.values().filter(|g| g.is_gate) {
             let g: Option<&Gate> = gates.iter().find(|g| g.id == dg.id);
@@ -1323,14 +1329,22 @@ mod tests {
             }
             if dg.guards_can_be_swapped {
                 on += 1;
+                if !b.is_empty() {
+                    held.push(format!("{}: {}", dg.id, b.join("; ")));
+                }
                 continue;
             }
             off += 1;
-            assert!(!b.is_empty(), "{} is off with no blocker: {:?}", dg.id, dg.guards_cannot_be_swapped_reason);
-            assert_eq!(dg.guards_cannot_be_swapped_reason.clone(), Some(format!("{}{}", ed::NEEDS_FIXING, b.join("; "))), "{}", dg.id);
+            let want: Option<String> = Some(format!("{}{}", ed::NEEDS_FIXING, b.join("; ")));
+            if b.is_empty() || dg.guards_cannot_be_swapped_reason != want {
+                wrong.push(format!("{}: has {:?}, the blockers say {want:?}", dg.id, dg.guards_cannot_be_swapped_reason));
+            }
         }
         println!("REAL GATES {on} on, {off} off; trace only {}: {trace:?}", trace.len());
-        assert_eq!((on, off), (33, 40));
+        let known: Vec<&str> = held.iter().filter_map(|h| ON_WITH_A_BLOCKER.iter().find(|k| h.starts_with(&format!("{k}: "))).copied()).collect();
+        assert_eq!(known.len(), held.len(), "on with a blocker: {held:#?}");
+        assert!(wrong.is_empty(), "off with no blocker or with a reason that is not its blockers: {wrong:#?}");
+        assert_eq!((on, off), (42, 31));
         assert_eq!(trace.len(), 12);
     }
 }
