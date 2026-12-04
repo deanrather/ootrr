@@ -105,7 +105,7 @@ impl Wide {
         w.presence = presence(every);
         let mut keep: Vec<&'static Kind> = Vec::new();
         for k in kinds()? {
-            if !rf.has(&ps::pack(k.gyaml))? {
+            if !rf.has(&ps::pack(crate::difficulty::knuckles::origin(k.gyaml)))? {
                 continue;
             }
             let Some((s, d)) = ps::donor_for(every, seen, k.gyaml) else {
@@ -687,7 +687,7 @@ mod tests {
     }
 
     fn held_back(g: &str) -> bool {
-        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || crate::difficulty::swap::not_ready(g).is_some() || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
+        (["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) && crate::difficulty::knuckles::base_of(g).is_none()) || g.starts_with(crate::difficulty::swap::BOSS) || crate::difficulty::swap::not_ready(g).is_some() || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
     }
 
     #[test]
@@ -704,7 +704,7 @@ mod tests {
         let mut want: Vec<String> = Vec::new();
         let mut linked: Vec<String> = Vec::new();
         for g in sp::kinds(&t) {
-            let built: bool = if generic(&g) { rf.has(&ps::pack(&g)).unwrap() && ps::donor_for(&every, &sc.seen, &g).is_some() } else { ps::target(&g).and_then(|k| ps::shape_in(&pool, &every, &sc.seen, k.gyaml)).is_some() };
+            let built: bool = if generic(&g) { rf.has(&ps::pack(crate::difficulty::knuckles::origin(&g))).unwrap() && ps::donor_for(&every, &sc.seen, &g).is_some() } else { ps::target(&g).and_then(|k| ps::shape_in(&pool, &every, &sc.seen, k.gyaml)).is_some() };
             if !sp::placeable(&t, &g) || !built || held_back(&g) {
                 continue;
             }
@@ -772,6 +772,50 @@ mod tests {
         }
         println!("DARK LINK over 4 seeds in each of {} mixes: {spots} at ordinary spots, {rooms} in kill rooms, {} places", MIXES.len(), where_.len());
         assert!(spots + rooms > 0);
+    }
+
+    #[test]
+    fn in_every_the_awake_iron_knuckles_are_drawn_and_a_room_never_holds_two_knuckles() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let copies: Vec<&str> = crate::difficulty::knuckles::copies();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let mut by: Tree<String, usize> = Tree::new();
+        let mut maps: Tree<String, usize> = Tree::new();
+        for (name, mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.0, m.1, i))) {
+            let seed: String = format!("wide-{i}");
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
+            let plan: Vec<gp::Change> = gp::plan_every(&seed, sw::Mode::All, mix, true).unwrap();
+            let mut per: Tree<(String, i64), u32> = Tree::new();
+            let ordinary = out.iter().flat_map(|x| x.1.iter()).map(|s| (s.map.clone(), s.hash, s.to.clone(), "spot"));
+            let kill = plan.iter().map(|c| (c.map.clone(), c.hash, c.to.clone(), "kill room"));
+            for (map, h, to, at) in ordinary.chain(kill).filter(|x| copies.contains(&x.2.as_str())) {
+                let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
+                let dungeon: bool = sc.local(&map).guard.dungeon;
+                let key: i64 = van.iter().find(|a| crate::placement::hash_of(a) == Some(h)).map(|a| sw::spot(a, dungeon)).unwrap_or(-1);
+                let had: u32 = sw::mix(van, dungeon).get(&key).map(|m| m.iter().filter(|e| e.0.contains(crate::difficulty::swap_any::KNIGHT)).map(|e| *e.1).sum()).unwrap_or(0);
+                *per.entry((map.clone(), key)).or_insert(had) += 1;
+                *by.entry(format!("{to} {at}")).or_insert(0) += 1;
+                *maps.entry(format!("{name} {seed} {map}")).or_insert(0) += 1;
+            }
+            for ((map, key), n) in &per {
+                assert!(*n <= 1, "{name} {seed}: {n} Iron Knuckles in {map} room {key}");
+            }
+        }
+        for (k, n) in &by {
+            println!("AWAKE KNUCKLE {k}: {n}");
+        }
+        for (k, n) in &maps {
+            let map: &str = k.rsplit(' ').next().unwrap();
+            assert!(*n as u32 <= crate::difficulty::swap_any::map_cap(map), "{k}: {n} awake Iron Knuckles");
+        }
+        let most: usize = maps.values().copied().max().unwrap_or(0);
+        println!("AWAKE KNUCKLE over 4 seeds in each of {} mixes: {} in all, most in one map of one seed {most}", MIXES.len(), by.values().sum::<usize>());
+        for c in &copies {
+            assert!(by.keys().any(|k| k.starts_with(c)), "{c} is never drawn");
+        }
     }
 
     #[test]

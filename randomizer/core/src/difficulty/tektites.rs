@@ -47,14 +47,21 @@ pub fn classes(placed: &[&str]) -> Vec<&'static str> {
     PAIRS.iter().filter(|p| placed.contains(&p.1)).map(|p| p.1).collect()
 }
 
+pub type Base = fn(&str) -> Option<&'static str>;
+pub type Build = fn(&[Entry], &str, &str) -> Res<Vec<Entry>>;
+
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    placed_of(rf, outs, &PAIRS.map(|p| p.1))
+}
+
+pub fn placed_of(rf: &mut Romfs, outs: &[Out], names: &[&'static str]) -> Res<Vec<&'static str>> {
     let mut found: Vec<&'static str> = Vec::new();
     for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(EXT)) {
         let raw: Vec<u8> = rf.zs.decompress(&o.z)?;
-        for p in PAIRS {
-            let n: &[u8] = p.1.as_bytes();
-            if !found.contains(&p.1) && raw.windows(n.len()).any(|w| w == n) {
-                found.push(p.1);
+        for c in names {
+            let n: &[u8] = c.as_bytes();
+            if !found.contains(c) && raw.windows(n.len()).any(|w| w == n) {
+                found.push(c);
             }
         }
     }
@@ -174,6 +181,10 @@ pub fn tags(t: &mut Table, from: &str, class: &str) -> Res<()> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    stage_with(rf, have, rst, classes, base_of, build)
+}
+
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], base_of: Base, build: Build) -> Res<Made> {
     let mut m: Made = Made::default();
     let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
@@ -219,6 +230,10 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    write_with(rf, pk, rst, classes, base_of, build)
+}
+
+pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], base_of: Base, build: Build) -> Res<usize> {
     if classes.is_empty() {
         return Ok(0);
     }
@@ -228,7 +243,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str])
     }
     let t: &mut Rst = rst.as_mut().ok_or(Error::Format("tektites: no size table"))?;
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = stage(rf, &have, t, classes)?;
+    let m: Made = stage_with(rf, &have, t, classes, base_of, build)?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }

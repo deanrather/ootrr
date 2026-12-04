@@ -403,8 +403,23 @@ pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {
     m.and_then(|m| m.get(g)).copied().unwrap_or(0)
 }
 
+pub const KNIGHT: &str = "_IronKnuckle";
+
+pub fn kin(a: &str, b: &str) -> bool {
+    a == b || (a.contains(KNIGHT) && b.contains(KNIGHT))
+}
+
+pub fn map_cap(map: &str) -> u32 {
+    if map.starts_with("HyruleField") { 2 } else { 1 }
+}
+
+pub fn under_map_cap(mixed: &Map<i64, Map<String, u32>>, map: &str, g: &str) -> bool {
+    crate::difficulty::knuckles::base_of(g).is_none() || mixed.values().flat_map(|m| m.iter()).filter(|e| kin(e.0, g)).map(|e| *e.1).sum::<u32>() < map_cap(map)
+}
+
 pub fn under_cap(m: Option<&Map<String, u32>>, g: &str) -> bool {
-    ed::data().ok().and_then(|d| d.kind(g)).and_then(|k| k.max_per_room).is_none_or(|c| count(m, g) < c)
+    let n: u32 = m.map_or(0, |m| m.iter().filter(|e| kin(e.0, g)).map(|e| *e.1).sum());
+    ed::data().ok().and_then(|d| d.kind(g)).and_then(|k| k.max_per_room).is_none_or(|c| n < c)
 }
 
 pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
@@ -477,7 +492,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }
-        opts.retain(|o| deal.bagged(o.0.gyaml) && under_cap(mixed.get(&key), o.0.gyaml));
+        opts.retain(|o| deal.bagged(o.0.gyaml) && under_cap(mixed.get(&key), o.0.gyaml) && under_map_cap(mixed, map, o.0.gyaml));
         if opts.is_empty() {
             continue;
         }
@@ -864,6 +879,22 @@ mod tests {
         assert!(!under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink"));
         m.insert("Enemy_Wolfos".to_string(), 50);
         assert!(under_cap(Some(&m), "Enemy_Wolfos"));
+    }
+
+    #[test]
+    fn one_iron_knuckle_of_any_colour_fills_a_room_for_every_awake_copy() {
+        let copies: Vec<&str> = crate::difficulty::knuckles::copies();
+        for held in ["Enemy_IronKnuckle_Silver", "Enemy_MiddleBoss_IronKnuckle_Nabooru", copies[0]] {
+            let m: Map<String, u32> = [(held.to_string(), 1)].into_iter().collect();
+            for c in &copies {
+                assert!(under_cap(None, c), "{c}");
+                assert!(!under_cap(Some(&m), c), "{held} {c}");
+            }
+            assert!(under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink"));
+        }
+        let one: Map<i64, Map<String, u32>> = [(7, [(copies[1].to_string(), 1)].into_iter().collect())].into_iter().collect();
+        assert!(!under_map_cap(&one, "ForestTemple", copies[0]) && under_map_cap(&one, "HyruleField_Adult", copies[0]));
+        assert!(under_map_cap(&one, "ForestTemple", "Enemy_Wolfos") && under_map_cap(&Map::new(), "ForestTemple", copies[2]));
     }
 
     #[test]
