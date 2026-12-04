@@ -6,7 +6,7 @@
   "propertyNames": { "pattern": "^[A-Za-z0-9_]+$" },
   "additionalProperties": { "$ref": "#/$defs/kind" },
   "$defs": {
-    "dies": { "type": ["boolean", "null"], "description": "True: this weapon kills the kind. False: seen to survive it. Null: not known." },
+    "dies": { "type": ["boolean", "null"], "description": "True: this weapon kills the kind (for a kind that destroys itself, such as the mimics, every weapon is true, so no weapon ever blocks it). False: seen to survive it. Null: not known." },
     "anchor": { "enum": ["floor", "ceiling", "wall", "air", "water_surface", "underwater", "sand"] },
     "kind": {
       "type": "object",
@@ -30,6 +30,7 @@
         "dies_by_hookshot": { "$ref": "#/$defs/dies" },
         "dies_by_shield": { "$ref": "#/$defs/dies" },
         "dies_by_bow": { "$ref": "#/$defs/dies" },
+        "hurts_on_melee": { "type": "boolean", "description": "True: the kind hurts the player for hitting it with a sword, so a sword counts as a way to kill it only while the player can take damage (not under one-hit KO without a fairy or Nayru's Love). Absent or false: it does not." },
         "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null] },
         "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
         "body": {

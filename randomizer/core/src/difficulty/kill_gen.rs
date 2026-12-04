@@ -7,6 +7,8 @@ use crate::json::Json;
 pub const PREFIX: &str = "can_kill_";
 pub const SHIELD: &str = "((is_child and Deku_Shield) or Hylian_Shield or (is_adult and Mirror_Shield))";
 
+pub const MELEE: &str = "(has_sword and can_take_damage)";
+
 type Pick = fn(&Dies) -> Option<bool>;
 
 pub const WEAPONS: &[(&str, Pick, &str)] = &[
@@ -41,7 +43,8 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
     if let Some(k) = kinds.iter().find(|k| k.soul.as_ref() != soul) {
         return Err(E::Msg(format!("kill helpers: {family}: {} has soul {:?}, the family has {soul:?}", k.id, k.soul)));
     }
-    let ways: Vec<&str> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| w.2).collect();
+    let hurts: bool = kinds.iter().any(|k| k.hurts_on_melee);
+    let ways: Vec<&str> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| if hurts && w.0 == "sword" { MELEE } else { w.2 }).collect();
     if ways.is_empty() {
         return Ok("False".to_string());
     }
@@ -136,7 +139,7 @@ mod tests {
         ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
         ("can_kill_like_like", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_lizalfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_octorok", Dir::Broader, "an adult sword, the Mirror Shield, the Hylian Shield for a child and the hammer (a sighting) now count"),
+        ("can_kill_octorok", Dir::Both, "the Mirror Shield, the Hylian Shield for a child and the hammer (a sighting) now count; a sword does not, since no sword kill of an Octorok is seen, so a child with only the Kokiri Sword no longer counts"),
         ("can_kill_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
         ("can_kill_redead", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
@@ -184,6 +187,7 @@ mod tests {
         ("Megaton_Hammer", &["Megaton Hammer"]),
         ("Dins_Fire", &["Dins Fire", "Magic Meter"]),
         ("Magic_Meter", &["Magic Meter"]),
+        ("can_take_damage", &["Nayrus Love"]),
         ("Bow", &["Bow"]),
         ("Hookshot", &["Progressive Hookshot"]),
         ("Deku_Shield", &["Deku Shield"]),
@@ -196,9 +200,9 @@ mod tests {
         ("can_child_attack", &["Slingshot", "Boomerang", "Deku Stick Drop", "Kokiri Sword", "Bomb Bag", "Dins Fire", "Magic Meter", "Megaton Hammer"]),
     ];
 
-    fn world(shuffle: bool) -> World {
+    fn world(shuffle: bool, ohko: bool) -> World {
         let d: Data = Data::load().unwrap();
-        let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let mut s: Spec = crate::slice::logic::spec(&d, if ohko { &[("damage_multiplier", "ohko")] } else { &[] }).unwrap();
         s.settings.set_bool("shuffle_master_sword", shuffle);
         s.add_helpers(&OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
         let mut rows: Vec<String> = Vec::new();
@@ -239,11 +243,14 @@ mod tests {
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         let mut checked: usize = 0;
         let mut tally: Tree<String, (usize, usize, String, String, usize)> = Tree::new();
-        for shuffle in [false, true] {
-            let w: World = world(shuffle);
+        for (shuffle, ohko) in [(false, false), (true, false), (false, true), (true, true)] {
+            let w: World = world(shuffle, ohko);
             for (f, ks) in &fams {
                 let old_text: &str = old.get(f).and_then(|x| x.as_str()).unwrap();
                 let new_text: String = rule(f, ks).unwrap();
+                if ohko && !old_text.contains("can_take_damage") && !new_text.contains("can_take_damage") {
+                    continue;
+                }
                 let items: Vec<&str> = universe(old_text, &new_text);
                 assert!(items.len() <= 16, "{f}: {items:?}");
                 let ids: Vec<ItemId> = items.iter().map(|n| w.item(n).unwrap_or_else(|| panic!("{n}"))).collect();
@@ -258,17 +265,17 @@ mod tests {
                         let (o, n): (bool, bool) = (says(&w, &old_name, &cnt, age), says(&w, &new_name, &cnt, age));
                         checked += 1;
                         let have: Vec<&&str> = items.iter().enumerate().filter(|(b, _)| (m >> b) & 1 == 1).map(|x| x.1).collect();
-                        t.4 += usize::from(o != n && !(age == Age::Adult && shuffle));
+                        t.4 += usize::from(o != n && !ohko && !(age == Age::Adult && shuffle));
                         if o && !n {
                             t.0 += 1;
                             if t.2.is_empty() {
-                                t.2 = format!("{} shuffle {shuffle} {have:?}", age.name());
+                                t.2 = format!("{} shuffle {shuffle} ohko {ohko} {have:?}", age.name());
                             }
                         }
                         if n && !o {
                             t.1 += 1;
                             if t.3.is_empty() {
-                                t.3 = format!("{} shuffle {shuffle} {have:?}", age.name());
+                                t.3 = format!("{} shuffle {shuffle} ohko {ohko} {have:?}", age.name());
                             }
                         }
                     }
@@ -304,7 +311,15 @@ mod tests {
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs)");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
-        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (has_sword or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
+        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
+        for f in ["can_kill_biri", "can_kill_tailsparan"] {
+            let text: String = rule(f, &fams[f]).unwrap();
+            assert!(text.contains(MELEE), "{f}: {text}");
+            assert!(!text.replace(MELEE, "").contains("has_sword"), "{f}: {text}");
+        }
+        assert!(fams.values().flatten().filter(|k| k.hurts_on_melee).all(|k| k.id == "Enemy_Biri" || k.id == "Enemy_Tailpasaran"));
+        assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
+        assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![None]);
         for (f, ks) in &fams {
             let text: String = rule(f, ks).unwrap();
             for (name, pick, term) in WEAPONS {

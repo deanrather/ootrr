@@ -285,29 +285,30 @@ mod tests {
     }
 
     #[test]
-    fn in_a_room_with_no_reviewed_row_on_a_child_map_every_weapon_that_kills_the_old_kind_kills_the_new_one_in_200_plans() {
+    fn every_candidate_for_an_unruled_child_map_foe_dies_by_every_weapon_the_old_kind_dies_by() {
         use crate::difficulty::{gate_derive, gate_plan};
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
         let rules: Vec<crate::difficulty::gate_data::Rule> = gate_derive::rules_for(false).unwrap();
         let mut n: usize = 0;
-        for (m, all) in [(swap::Mode::Logic, false), (swap::Mode::All, true)] {
-            let rooms: Vec<gate_plan::Room> = gate_plan::open_at(&gates, &rules, all, false);
-            for i in 0..200 {
-                for c in gate_plan::plan_every(&format!("up{i}"), m, crate::difficulty::swap_mix::Mix::Random, false).unwrap() {
-                    let room: &gate_plan::Room = rooms.iter().find(|r| r.gate.id == c.gate).unwrap();
-                    if room.rule.is_some_and(|r| gate_plan::leavable(room.gate, r) && !gate_derive::blank(r)) || !swap::child(&c.map) {
-                        continue;
+        for all in [false, true] {
+            for room in gate_plan::open_at(&gates, &rules, all, false) {
+                if room.rule.is_some_and(|r| gate_plan::leavable(room.gate, r) && !gate_derive::blank(r)) || !swap::child(&room.gate.map) {
+                    continue;
+                }
+                for f in room.gate.foes.iter().filter(|f| gate_plan::changeable_at(room.gate, f, all, false)) {
+                    let a: Vec<&str> = dies(&f.kind);
+                    for k in gate_plan::options_in(&room, f, false, false, all) {
+                        let b: Vec<&str> = dies(k.gyaml);
+                        for w in &a {
+                            assert!(b.contains(w), "{} {}: {w} kills {} but not the candidate {}", room.gate.id, f.hash, f.kind, k.gyaml);
+                        }
+                        n += 1;
                     }
-                    let (a, b): (Vec<&str>, Vec<&str>) = (dies(&c.from), dies(&c.to));
-                    assert!(!a.is_empty(), "{c:?}: the old kind dies by no weapon the data names");
-                    for w in &a {
-                        assert!(b.contains(w), "{c:?}: {w} kills the old kind but not the new one");
-                    }
-                    n += 1;
                 }
             }
         }
-        println!("{n} changes in child-map rooms with no reviewed row checked against the kinds' booleans");
+        println!("{n} candidates for foes in unruled child-map rooms checked against the kinds' booleans");
+        assert!(n > 0);
     }
 
     #[test]

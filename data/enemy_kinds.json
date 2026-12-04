@@ -645,6 +645,7 @@
   "dies_by_hookshot": true,
   "dies_by_shield": null,
   "dies_by_bow": true,
+  "hurts_on_melee": true,
   "movement": "flies",
   "anchors": [
    "air"
@@ -6828,7 +6829,7 @@
   "family": "Octorok",
   "soul": "Octorok",
   "can_kill": "can_kill_octorok",
-  "dies_by_sword": true,
+  "dies_by_sword": null,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
   "dies_by_stick": null,
@@ -10527,6 +10528,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
+  "hurts_on_melee": true,
   "movement": null,
   "anchors": [
    "floor"

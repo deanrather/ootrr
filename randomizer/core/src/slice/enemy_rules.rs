@@ -195,11 +195,13 @@ mod tests {
     #[test]
     fn a_kind_the_sword_does_not_kill_makes_the_logic_ask_a_child_for_what_does() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let open: &[(&str, &str)] = &[("open_forest", "open")];
+        let open: &[(&str, &str)] = &[("open_forest", "open"), ("open_door_of_time", "open")];
         let gate: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
         let chest: &str = "Jabu Jabus Belly Boomerang Chest";
         let reach = |w: &crate::world::World, gone: &[&str]| -> bool { crate::search::explore(w, &vanilla_without(w, &d, gone), &[]).loc_access(w.loc(chest).unwrap()) };
         assert!(!gate_kills::sword("Enemy_Beamos") && gate_kills::ways("Enemy_Beamos").contains(&"bomb"));
+        let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        assert!(reach(&plain, &["Bomb Bag"]), "the unchanged world reaches the chest without bombs");
         let beamos: crate::world::World = forced(&d, open, gate, &["Enemy_Beamos"]).unwrap();
         assert!(!reach(&beamos, &["Bomb Bag"]), "the Kokiri Sword alone does not beat it as a child");
         assert!(reach(&beamos, &["Kokiri Sword"]), "bombs are enough");

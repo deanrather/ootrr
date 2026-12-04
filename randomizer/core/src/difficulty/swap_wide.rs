@@ -372,6 +372,34 @@ mod tests {
     }
 
     #[test]
+    fn a_child_guard_drops_a_wide_kind_whose_sword_boolean_is_not_true() {
+        use crate::difficulty::swap_any::{self as sa, Site};
+        let mut w: Wide = Wide::plan().unwrap();
+        let d: &Data = ed::data().unwrap();
+        assert_eq!(d.kind("Enemy_Amos").map(|k| (k.can_be_placed, k.dies_by.sword)), Some((true, Some(false))));
+        let amos: &'static Kind = Box::leak(Box::new(Kind { gyaml: "Enemy_Amos", class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false }));
+        w.kinds.push(amos);
+        let src: &Kind = horde::KINDS.iter().find(|k| !horde::big(k.gyaml) && !horde::percher(k.gyaml)).unwrap();
+        let open: Site = Site::default();
+        let any: sw::Guard = sw::Guard::default();
+        let child: sw::Guard = sw::Guard { child: true, ..sw::Guard::default() };
+        let mut dropped: Tree<&str, usize> = Tree::new();
+        for p in d.placements.iter().filter(|p| p.hash.is_some() && p.scope == ed::Scope::Enemy) {
+            let h: u64 = p.hash.unwrap();
+            let at: [f32; 3] = [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32];
+            let a: Nd = Nd::Map(vec![("Hash".to_string(), Nd::U64(h)), ("Translate".to_string(), Nd::Arr(at.iter().map(|v| Nd::F32(*v)).collect()))]);
+            let got: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &any, &open, &[], Some(&w));
+            let young: Vec<(&Kind, sa::Fit)> = sa::wide_of(&p.map, &a, h, src, &child, &open, &[], Some(&w));
+            for x in got.iter().filter(|x| d.kind(x.0.gyaml).is_some_and(|k| k.dies_by.sword != Some(true))) {
+                assert!(!young.iter().any(|y| y.0.gyaml == x.0.gyaml), "{} {}: a child guard kept {}", p.map, p.id, x.0.gyaml);
+                *dropped.entry(x.0.gyaml).or_insert(0) += 1;
+            }
+        }
+        println!("WIDE CHILD GUARD dropped kinds {dropped:?}");
+        assert!(dropped.contains_key("Enemy_Amos"), "{dropped:?}");
+    }
+
+    #[test]
     fn a_wide_kind_counts_as_sword_beaten_only_when_its_sword_boolean_is_true() {
         let w: Wide = Wide::plan().unwrap();
         let d: &Data = ed::data().unwrap();

@@ -113,8 +113,6 @@ pub const NEVER: &[&str] = &[
     "Enemy_Scrub_Business",
     "Enemy_Scrub_Deku_Brothers",
     "Enemy_Scrub_ForestStage",
-    "Enemy_TrickyDoor",
-    "Enemy_CrazyFloorTile",
     "Enemy_PhantomGanonHorse",
     "Enemy_Guay_Boss",
     "Enemy_MoblinClub_ShockWave",
@@ -400,8 +398,12 @@ mod tests {
         for k in &list {
             assert!(!k.starts_with(swap::BOSS) && !k.starts_with(swap::MINIBOSS), "{k}");
         }
-        for k in ["Enemy_Skulltula_Gold", "Enemy_Scrub_Business_Seed", "Enemy_GhostPicturePerformer_Poe_Amy", "Enemy_KotakeKoumeBattleManager", "Enemy_TrickyDoor_SpiritTemple", "Enemy_Poe_Big"] {
+        for k in ["Enemy_Skulltula_Gold", "Enemy_Scrub_Business_Seed", "Enemy_GhostPicturePerformer_Poe_Amy", "Enemy_KotakeKoumeBattleManager", "Enemy_Poe_Big"] {
             assert!(!list.iter().any(|x| x == k), "{k}");
+        }
+        for k in ["Enemy_TrickyDoor", "Enemy_TrickyDoor_SpiritTemple", "Enemy_CrazyFloorTile"] {
+            assert!(list.iter().any(|x| x == k), "{k}: placeable by hand");
+            assert!(crate::difficulty::gate_kills::never(k) && !crate::difficulty::gate_kills::pool_in(true).contains(&k), "{k}: never in a kill room");
         }
         let only: Vec<String> = plando_only(&t);
         println!("plando-only kinds: {}", only.join(", "));
