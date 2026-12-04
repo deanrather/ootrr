@@ -131,7 +131,10 @@ pub struct Space {
 pub struct Body {
     pub radius: f64,
     pub height: f64,
+    pub rise: f64,
 }
+
+pub const SLACK: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sizes {
@@ -385,7 +388,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: &str = &w;
     let can: bool = must(j, w, "can_be_placed", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "can_be_placed", "cannot_be_placed_reason", can)?;
-    Ok(Kind {
+    let k: Kind = Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
         rank: rank(j, w)?,
@@ -397,7 +400,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         dies_by: dies(j, w)?,
         movement: maybe(j, w, "movement", word(MOVES), "a movement")?,
         anchors: must(j, w, "anchors", |v: &J| v.as_arr()?.iter().map(word(ANCHORS)).collect(), "a list of anchors")?,
-        body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()? }), "an object with radius and height")?,
+        body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()?, rise: v.get("rise").map_or(Some(0.0), J::as_f64)? }), "an object with radius, height and an optional rise")?,
         scale: maybe(j, w, "scale", |v: &J| Some(Sizes { min: v.get("min")?.as_f64()?, max: v.get("max")?.as_f64()? }), "an object with min and max")?,
         needs: maybe(j, w, "needs", space, "an object with clear_radius and headroom")?,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
@@ -407,7 +410,23 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_placed: can,
         cannot_be_placed_reason: why,
-    })
+    };
+    above_body(&k, w)?;
+    Ok(k)
+}
+
+fn above_body(k: &Kind, w: &str) -> Res<()> {
+    let (Some(b), Some(n)) = (k.body.as_ref(), k.needs.as_ref()) else {
+        return Ok(());
+    };
+    if n.clear_radius.is_some_and(|c| c + SLACK < b.radius) {
+        return Err(bad(w, "needs", &format!("has a clear_radius below the body's radius {}", b.radius)));
+    }
+    let tall: f64 = b.height + b.rise;
+    if n.headroom.is_some_and(|h| h + SLACK < tall) {
+        return Err(bad(w, "needs", &format!("has a headroom below the body's height and rise {tall:.3}")));
+    }
+    Ok(())
 }
 
 fn placement(i: usize, j: &J) -> Res<Placement> {
@@ -662,7 +681,11 @@ mod tests {
         for p in &misfits {
             println!("MISFIT {} {} ({} room {:?})", p.id, p.kind, p.map, p.room);
         }
-        assert_eq!((scoped, misfits.len()), (981, 20));
+        let open: Vec<&Placement> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.can_be_swapped).collect();
+        for k in d.placeable() {
+            println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
+        }
+        assert_eq!((scoped, misfits.len()), (981, 104));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -683,6 +706,37 @@ mod tests {
         assert!(fits_at(k, Some(&spot_of(Anchor::Air, Some(9.0), Some(9.0), Some(near))), 1.0));
         let blind: Kind = Kind { needs: None, ..k.clone() };
         assert!(!fits_at(&blind, Some(&spot_of(Anchor::Floor, Some(9.0), Some(9.0), None)), 1.0));
+    }
+
+    #[test]
+    fn a_kind_needing_less_room_than_its_measured_body_is_refused() {
+        let with = |body: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""body": null"#, &format!(r#""body": {body}"#)), "[]", "{}") };
+        assert!(with(r#"{"radius": 1.0, "height": 2.0}"#).is_ok());
+        assert!(with(r#"{"radius": 1.0, "height": 1.5, "rise": 0.5}"#).is_ok());
+        let e: String = with(r#"{"radius": 1.2, "height": 2.0}"#).unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a clear_radius below the body's radius 1.2"), "{e}");
+        let e: String = with(r#"{"radius": 1.0, "height": 1.5, "rise": 0.6}"#).unwrap_err().to_string();
+        assert!(e.contains("field needs has a headroom below the body's height and rise 2.100"), "{e}");
+        let d: &Data = data().unwrap();
+        let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
+        println!("{} kinds with a measured body and needs, none below the body", measured.len());
+        assert!(measured.len() > 100);
+        let k: &Kind = d.kind("Enemy_IronKnuckle_Silver_Awake").unwrap();
+        assert_eq!(k.needs, Some(Space { clear_radius: Some(1.0), headroom: Some(2.763) }));
+        let s: &Kind = d.kind("Enemy_Stalfos").unwrap();
+        assert_eq!((s.body.map(|b| b.rise), s.needs.and_then(|n| n.headroom)), (Some(2.0), Some(4.13)));
+    }
+
+    #[test]
+    fn a_peahat_needs_three_times_its_height_and_an_octorok_stands_only_on_water() {
+        let d: &Data = data().unwrap();
+        let peahats: Vec<&Kind> = d.kinds.values().filter(|k| k.family == "Peahat" && k.body.is_some()).collect();
+        assert!(peahats.len() >= 3);
+        for k in &peahats {
+            let b: Body = k.body.unwrap();
+            assert!((b.rise - 2.0 * b.height).abs() < SLACK && k.needs.and_then(|n| n.headroom).is_some_and(|h| h + SLACK >= 3.0 * b.height), "{}", k.id);
+        }
+        assert_eq!(d.kind("Enemy_Octorok").unwrap().anchors, [Anchor::WaterSurface]);
     }
 
     #[test]

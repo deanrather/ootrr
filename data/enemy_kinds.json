@@ -23,12 +23,13 @@
   ],
   "body": {
    "radius": 0.85,
-   "height": 1.925
+   "height": 1.925,
+   "rise": 0.55
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.474,
-   "headroom": 1.483
+   "clear_radius": 0.85,
+   "headroom": 2.475
   },
   "spawns_alone": true,
   "companions": [],
@@ -70,7 +71,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.69,
+   "clear_radius": 0.85,
    "headroom": 2.61
   },
   "spawns_alone": true,
@@ -165,12 +166,13 @@
   ],
   "body": {
    "radius": 0.502,
-   "height": 2.301
+   "height": 2.301,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 3.06
+   "clear_radius": 0.502,
+   "headroom": 2.301
   },
   "spawns_alone": null,
   "companions": [],
@@ -264,15 +266,16 @@
   ],
   "body": {
    "radius": 0.8,
-   "height": 0.7
+   "height": 0.7,
+   "rise": 0.0
   },
   "scale": {
    "min": 0.5,
    "max": 2.5
   },
   "needs": {
-   "clear_radius": 1.15,
-   "headroom": 1.14
+   "clear_radius": 0.8,
+   "headroom": 0.7
   },
   "spawns_alone": true,
   "companions": [],
@@ -369,12 +372,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.5,
-   "headroom": 1.5
+   "clear_radius": 0.5,
+   "headroom": 1.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -468,12 +472,13 @@
   ],
   "body": {
    "radius": 0.325,
-   "height": 0.966
+   "height": 0.966,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.466,
-   "headroom": 0.643
+   "clear_radius": 0.325,
+   "headroom": 0.966
   },
   "spawns_alone": true,
   "companions": [],
@@ -612,12 +617,13 @@
   ],
   "body": {
    "radius": 0.325,
-   "height": 0.966
+   "height": 0.966,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.56,
-   "headroom": 1.46
+   "clear_radius": 0.325,
+   "headroom": 0.966
   },
   "spawns_alone": null,
   "companions": [],
@@ -651,12 +657,13 @@
   ],
   "body": {
    "radius": 0.16,
-   "height": 0.77
+   "height": 0.77,
+   "rise": 2.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.221,
-   "headroom": 2.0
+   "clear_radius": 0.16,
+   "headroom": 2.77
   },
   "spawns_alone": true,
   "companions": [],
@@ -752,12 +759,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.75
+   "height": 0.75,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.65,
-   "headroom": 1.12
+   "clear_radius": 0.4,
+   "headroom": 0.75
   },
   "spawns_alone": true,
   "companions": [],
@@ -857,12 +865,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.75
+   "height": 0.75,
+   "rise": 1.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.65,
-   "headroom": 1.5
+   "clear_radius": 0.4,
+   "headroom": 2.25
   },
   "spawns_alone": true,
   "companions": [],
@@ -902,12 +911,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.75
+   "height": 1.75,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 2.62
+   "clear_radius": 0.5,
+   "headroom": 1.75
   },
   "spawns_alone": true,
   "companions": [],
@@ -1100,12 +1110,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.75
+   "height": 0.75,
+   "rise": 1.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.65,
-   "headroom": 1.5
+   "clear_radius": 0.4,
+   "headroom": 2.25
   },
   "spawns_alone": true,
   "companions": [],
@@ -1205,12 +1216,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.75
+   "height": 0.75,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.65,
-   "headroom": 1.12
+   "clear_radius": 0.4,
+   "headroom": 0.75
   },
   "spawns_alone": true,
   "companions": [],
@@ -1403,12 +1415,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 3.0
+   "height": 3.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.405,
-   "headroom": 3.9
+   "clear_radius": 1.0,
+   "headroom": 3.0
   },
   "spawns_alone": null,
   "companions": [
@@ -1474,12 +1487,13 @@
   ],
   "body": {
    "radius": 0.18,
-   "height": 2.5
+   "height": 2.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.38,
-   "headroom": 3.3
+   "clear_radius": 0.18,
+   "headroom": 2.5
   },
   "spawns_alone": null,
   "companions": [
@@ -1575,12 +1589,13 @@
   ],
   "body": {
    "radius": 0.1,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.1,
-   "headroom": 2.7
+   "clear_radius": 0.1,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -1717,12 +1732,13 @@
   ],
   "body": {
    "radius": 0.1,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.1,
-   "headroom": 2.7
+   "clear_radius": 0.1,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -1829,12 +1845,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.611
+   "height": 1.611,
+   "rise": 0.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.281,
-   "headroom": 2.23
+   "clear_radius": 0.5,
+   "headroom": 2.111
   },
   "spawns_alone": true,
   "companions": [],
@@ -1939,12 +1956,13 @@
   ],
   "body": {
    "radius": 1.3,
-   "height": 1.1
+   "height": 1.1,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.77,
-   "headroom": 1.62
+   "clear_radius": 1.3,
+   "headroom": 1.1
   },
   "spawns_alone": true,
   "companions": [],
@@ -3263,12 +3281,13 @@
   ],
   "body": {
    "radius": 0.9,
-   "height": 1.1
+   "height": 1.1,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.305,
-   "headroom": 0.643
+   "clear_radius": 0.9,
+   "headroom": 1.1
   },
   "spawns_alone": true,
   "companions": [],
@@ -3471,12 +3490,13 @@
   ],
   "body": {
    "radius": 0.9,
-   "height": 1.1
+   "height": 1.1,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.047,
-   "headroom": 1.62
+   "clear_radius": 0.9,
+   "headroom": 1.1
   },
   "spawns_alone": true,
   "companions": [],
@@ -3737,12 +3757,13 @@
   ],
   "body": {
    "radius": 0.75,
-   "height": 1.476
+   "height": 1.476,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.09,
-   "headroom": 2.07
+   "clear_radius": 0.75,
+   "headroom": 1.476
   },
   "spawns_alone": true,
   "companions": [],
@@ -3839,12 +3860,13 @@
   ],
   "body": {
    "radius": 0.75,
-   "height": 1.476
+   "height": 1.476,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.082,
-   "headroom": 2.07
+   "clear_radius": 0.75,
+   "headroom": 1.476
   },
   "spawns_alone": true,
   "companions": [],
@@ -3881,12 +3903,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.701
+   "height": 1.701,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.5,
-   "headroom": 2.34
+   "clear_radius": 0.5,
+   "headroom": 1.701
   },
   "spawns_alone": null,
   "companions": [],
@@ -4238,12 +4261,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.203,
-   "headroom": 2.569
+   "clear_radius": 0.3,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -4342,12 +4366,13 @@
   ],
   "body": {
    "radius": 0.2,
-   "height": 0.4
+   "height": 0.4,
+   "rise": 0.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.4,
-   "headroom": 1.0
+   "clear_radius": 0.2,
+   "headroom": 0.9
   },
   "spawns_alone": true,
   "companions": [],
@@ -4680,12 +4705,13 @@
   ],
   "body": {
    "radius": 0.2,
-   "height": 0.234
+   "height": 0.234,
+   "rise": 6.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.4,
-   "headroom": 6.0
+   "clear_radius": 0.2,
+   "headroom": 6.234
   },
   "spawns_alone": true,
   "companions": [],
@@ -4763,12 +4789,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -4802,12 +4829,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -4875,12 +4903,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.381,
-   "headroom": 0.609
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -4914,12 +4943,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -4987,12 +5017,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -5026,12 +5057,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -5099,12 +5131,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 0.45
+   "height": 0.45,
+   "rise": 3.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.46,
-   "headroom": 1.207
+   "clear_radius": 0.25,
+   "headroom": 3.95
   },
   "spawns_alone": true,
   "companions": [],
@@ -5202,12 +5235,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 0.45
+   "height": 0.45,
+   "rise": 3.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.46,
-   "headroom": 3.0
+   "clear_radius": 0.25,
+   "headroom": 3.45
   },
   "spawns_alone": true,
   "companions": [],
@@ -5306,12 +5340,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 0.45
+   "height": 0.45,
+   "rise": 3.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.46,
-   "headroom": 3.5
+   "clear_radius": 0.25,
+   "headroom": 3.95
   },
   "spawns_alone": true,
   "companions": [],
@@ -5410,12 +5445,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 0.45
+   "height": 0.45,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.46,
-   "headroom": 1.0
+   "clear_radius": 0.25,
+   "headroom": 0.45
   },
   "spawns_alone": true,
   "companions": [],
@@ -5687,12 +5723,13 @@
   ],
   "body": {
    "radius": 0.77,
-   "height": 0.981
+   "height": 0.981,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.11,
-   "headroom": 1.18
+   "clear_radius": 0.77,
+   "headroom": 0.981
   },
   "spawns_alone": true,
   "companions": [],
@@ -5729,12 +5766,13 @@
   ],
   "body": {
    "radius": 0.77,
-   "height": 0.981
+   "height": 0.981,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.11,
-   "headroom": 1.18
+   "clear_radius": 0.77,
+   "headroom": 0.981
   },
   "spawns_alone": null,
   "companions": [],
@@ -5771,12 +5809,13 @@
   ],
   "body": {
    "radius": 0.77,
-   "height": 0.981
+   "height": 0.981,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.11,
-   "headroom": 1.18
+   "clear_radius": 0.77,
+   "headroom": 0.981
   },
   "spawns_alone": null,
   "companions": [],
@@ -5810,15 +5849,16 @@
   ],
   "body": {
    "radius": 1.35,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": {
    "min": 0.5,
    "max": 2.5
   },
   "needs": {
-   "clear_radius": 1.5,
-   "headroom": 2.7
+   "clear_radius": 1.35,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -5914,12 +5954,13 @@
   ],
   "body": {
    "radius": 1.35,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.84,
-   "headroom": 2.7
+   "clear_radius": 1.35,
+   "headroom": 2.0
   },
   "spawns_alone": null,
   "companions": [],
@@ -5953,12 +5994,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.611
+   "height": 1.611,
+   "rise": 2.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 2.25,
-   "headroom": 4.11
+   "clear_radius": 0.5,
+   "headroom": 4.111
   },
   "spawns_alone": null,
   "companions": [],
@@ -5995,12 +6037,13 @@
   ],
   "body": {
    "radius": 1.8,
-   "height": 4.0
+   "height": 4.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 2.4,
-   "headroom": 5.1
+   "clear_radius": 1.8,
+   "headroom": 4.0
   },
   "spawns_alone": null,
   "companions": [],
@@ -6075,12 +6118,13 @@
   ],
   "body": {
    "radius": 0.45,
-   "height": 1.68
+   "height": 1.68,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.5,
-   "headroom": 2.32
+   "clear_radius": 0.45,
+   "headroom": 1.68
   },
   "spawns_alone": null,
   "companions": [],
@@ -6191,12 +6235,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 2.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.651,
-   "headroom": 0.651
+   "clear_radius": 0.25,
+   "headroom": 3.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -6337,12 +6382,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.701
+   "height": 1.701,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.5,
-   "headroom": 2.34
+   "clear_radius": 0.5,
+   "headroom": 1.701
   },
   "spawns_alone": null,
   "companions": [],
@@ -6538,12 +6584,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.763
+   "height": 2.763,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.62,
-   "headroom": 3.62
+   "clear_radius": 1.0,
+   "headroom": 2.763
   },
   "spawns_alone": null,
   "companions": [],
@@ -6613,12 +6660,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.611
+   "height": 1.611,
+   "rise": 2.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 2.25,
-   "headroom": 4.11
+   "clear_radius": 0.5,
+   "headroom": 4.111
   },
   "spawns_alone": null,
   "companions": [],
@@ -6688,12 +6736,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 0.574
+   "clear_radius": 0.5,
+   "headroom": 1.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -6802,12 +6851,13 @@
   ],
   "body": {
    "radius": 0.857,
-   "height": 3.836
+   "height": 3.836,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.22,
-   "headroom": 4.9
+   "clear_radius": 0.857,
+   "headroom": 3.836
   },
   "spawns_alone": null,
   "companions": [],
@@ -6879,12 +6929,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 4.0
+   "height": 4.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.4,
-   "headroom": 5.1
+   "clear_radius": 1.0,
+   "headroom": 4.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -7034,17 +7085,17 @@
   "dies_by_bow": true,
   "movement": "swims",
   "anchors": [
-   "water_surface",
-   "floor"
+   "water_surface"
   ],
   "body": {
    "radius": 0.5,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 2.4
+   "clear_radius": 0.5,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -7141,12 +7192,13 @@
   ],
   "body": {
    "radius": 1.5,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 4.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.158,
-   "headroom": 3.0
+   "clear_radius": 1.5,
+   "headroom": 6.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -7183,12 +7235,13 @@
   ],
   "body": {
    "radius": 1.5,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 4.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.091,
-   "headroom": 3.0
+   "clear_radius": 1.5,
+   "headroom": 6.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -7284,12 +7337,13 @@
   ],
   "body": {
    "radius": 0.38,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 1.6
   },
   "scale": null,
   "needs": {
    "clear_radius": 0.62,
-   "headroom": 1.2
+   "headroom": 2.4
   },
   "spawns_alone": true,
   "companions": [],
@@ -7383,12 +7437,13 @@
   ],
   "body": {
    "radius": 0.38,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 1.6
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.62,
-   "headroom": 1.2
+   "clear_radius": 0.38,
+   "headroom": 2.4
   },
   "spawns_alone": true,
   "companions": [],
@@ -7490,12 +7545,13 @@
   ],
   "body": {
    "radius": 0.25,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.46,
-   "headroom": 2.25
+   "clear_radius": 0.25,
+   "headroom": 1.5
   },
   "spawns_alone": true,
   "companions": [],
@@ -7532,12 +7588,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.46
+   "clear_radius": 0.5,
+   "headroom": 1.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -7669,12 +7726,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 2.25
+   "clear_radius": 0.5,
+   "headroom": 1.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -8026,12 +8084,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 2.25
+   "clear_radius": 0.5,
+   "headroom": 1.5
   },
   "spawns_alone": true,
   "companions": [],
@@ -8130,12 +8189,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 2.25
+   "clear_radius": 0.5,
+   "headroom": 1.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -8366,12 +8426,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.199,
-   "headroom": 2.253
+   "clear_radius": 0.3,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -8411,12 +8472,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.53,
-   "headroom": 2.7
+   "clear_radius": 0.3,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -8456,12 +8518,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.53,
-   "headroom": 2.7
+   "clear_radius": 0.3,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -9126,11 +9189,12 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 0.7
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
+   "clear_radius": 0.5,
    "headroom": 1.7
   },
   "spawns_alone": true,
@@ -9293,12 +9357,13 @@
   ],
   "body": {
    "radius": 0.34,
-   "height": 0.68
+   "height": 0.68,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.58,
-   "headroom": 1.02
+   "clear_radius": 0.34,
+   "headroom": 0.68
   },
   "spawns_alone": true,
   "companions": [],
@@ -9335,12 +9400,13 @@
   ],
   "body": {
    "radius": 0.34,
-   "height": 0.68
+   "height": 0.68,
+   "rise": 2.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.58,
-   "headroom": 2.0
+   "clear_radius": 0.34,
+   "headroom": 2.68
   },
   "spawns_alone": true,
   "companions": [],
@@ -9475,12 +9541,13 @@
   ],
   "body": {
    "radius": 0.95,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.75,
-   "headroom": 1.5
+   "clear_radius": 0.95,
+   "headroom": 1.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -9579,11 +9646,12 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 0.5
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
+   "clear_radius": 0.5,
    "headroom": 1.5
   },
   "spawns_alone": true,
@@ -9678,12 +9746,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 1.6
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.125,
-   "headroom": 4.5
+   "clear_radius": 0.3,
+   "headroom": 3.1
   },
   "spawns_alone": null,
   "companions": [],
@@ -9877,12 +9946,13 @@
   ],
   "body": {
    "radius": 0.3,
-   "height": 1.5
+   "height": 1.5,
+   "rise": 1.6
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.53,
-   "headroom": 2.25
+   "clear_radius": 0.3,
+   "headroom": 3.1
   },
   "spawns_alone": null,
   "companions": [],
@@ -9920,12 +9990,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.3
+   "height": 0.3,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.172,
-   "headroom": 1.0
+   "clear_radius": 0.4,
+   "headroom": 0.3
   },
   "spawns_alone": true,
   "companions": [],
@@ -10023,12 +10094,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 1.0
+   "height": 1.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.5
+   "clear_radius": 0.5,
+   "headroom": 1.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -10321,14 +10393,15 @@
   ],
   "body": {
    "radius": 0.373,
-   "height": 2.13
+   "height": 2.13,
+   "rise": 2.0
   },
   "scale": {
    "min": 0.5,
    "max": 2.5
   },
   "needs": {
-   "clear_radius": 0.96,
+   "clear_radius": 0.373,
    "headroom": 4.13
   },
   "spawns_alone": true,
@@ -10367,11 +10440,12 @@
   ],
   "body": {
    "radius": 0.373,
-   "height": 2.13
+   "height": 2.13,
+   "rise": 2.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.96,
+   "clear_radius": 0.373,
    "headroom": 4.13
   },
   "spawns_alone": true,
@@ -10436,12 +10510,13 @@
   ],
   "body": {
    "radius": 0.373,
-   "height": 2.13
+   "height": 2.13,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.96,
-   "headroom": 2.86
+   "clear_radius": 0.373,
+   "headroom": 2.13
   },
   "spawns_alone": true,
   "companions": [],
@@ -10518,11 +10593,12 @@
   ],
   "body": {
    "radius": 0.373,
-   "height": 2.13
+   "height": 2.13,
+   "rise": 2.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.96,
+   "clear_radius": 0.373,
    "headroom": 4.13
   },
   "spawns_alone": true,
@@ -10587,12 +10663,13 @@
   ],
   "body": {
    "radius": 0.8,
-   "height": 0.6
+   "height": 0.6,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.824,
-   "headroom": 0.72
+   "clear_radius": 0.8,
+   "headroom": 0.6
   },
   "spawns_alone": true,
   "companions": [],
@@ -10688,12 +10765,13 @@
   ],
   "body": {
    "radius": 0.8,
-   "height": 0.6
+   "height": 0.6,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.98,
-   "headroom": 0.72
+   "clear_radius": 0.8,
+   "headroom": 0.6
   },
   "spawns_alone": null,
   "companions": [],
@@ -10727,12 +10805,13 @@
   ],
   "body": {
    "radius": 0.13,
-   "height": 0.26
+   "height": 0.26,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.88,
-   "headroom": 1.0
+   "clear_radius": 0.13,
+   "headroom": 0.26
   },
   "spawns_alone": null,
   "companions": [],
@@ -10830,12 +10909,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.26
+   "clear_radius": 0.5,
+   "headroom": 0.8
   },
   "spawns_alone": true,
   "companions": [],
@@ -10932,12 +11012,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.26
+   "clear_radius": 0.5,
+   "headroom": 0.8
   },
   "spawns_alone": null,
   "companions": [],
@@ -10971,12 +11052,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.26
+   "clear_radius": 0.5,
+   "headroom": 0.8
   },
   "spawns_alone": true,
   "companions": [],
@@ -11073,12 +11155,13 @@
   ],
   "body": {
    "radius": 0.5,
-   "height": 0.8
+   "height": 0.8,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.78,
-   "headroom": 1.26
+   "clear_radius": 0.5,
+   "headroom": 0.8
   },
   "spawns_alone": null,
   "companions": [],
@@ -11232,12 +11315,13 @@
   ],
   "body": {
    "radius": 0.4,
-   "height": 0.4
+   "height": 0.4,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.0,
-   "headroom": 1.0
+   "clear_radius": 0.4,
+   "headroom": 0.4
   },
   "spawns_alone": true,
   "companions": [],
@@ -11338,8 +11422,8 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.007,
-   "headroom": 0.79
+   "clear_radius": 1.45,
+   "headroom": 2.5
   },
   "spawns_alone": null,
   "companions": [],
@@ -11437,7 +11521,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.656,
+   "clear_radius": 1.65,
    "headroom": 3.24
   },
   "spawns_alone": null,
@@ -11532,12 +11616,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.4,
-   "headroom": 2.7
+   "clear_radius": 1.0,
+   "headroom": 2.0
   },
   "spawns_alone": null,
   "companions": [],
@@ -11572,12 +11657,13 @@
   ],
   "body": {
    "radius": 0.9,
-   "height": 1.1
+   "height": 1.1,
+   "rise": 1.6
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.27,
-   "headroom": 4.0
+   "clear_radius": 0.9,
+   "headroom": 2.7
   },
   "spawns_alone": null,
   "companions": [],
@@ -11674,12 +11760,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 1.196,
-   "headroom": 2.7
+   "clear_radius": 1.0,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],
@@ -11745,12 +11832,13 @@
   ],
   "body": {
    "radius": 1.0,
-   "height": 2.0
+   "height": 2.0,
+   "rise": 0.0
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.517,
-   "headroom": 2.7
+   "clear_radius": 1.0,
+   "headroom": 2.0
   },
   "spawns_alone": true,
   "companions": [],

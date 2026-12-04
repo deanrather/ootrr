@@ -36,7 +36,11 @@
           "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["radius", "height"],
-          "properties": { "radius": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 } }
+          "properties": {
+            "radius": { "type": "number", "exclusiveMinimum": 0, "description": "The body capsule's horizontal half extent, read from the kind's pack." },
+            "height": { "type": "number", "exclusiveMinimum": 0, "description": "The body capsule's vertical span, read from the kind's pack." },
+            "rise": { "type": "number", "minimum": 0, "description": "How far the kind goes above its body's height: its hover lift or jump, Link's height (1.6) for a kind that hangs over him, twice its height for a Peahat (how it flies). Missing: 0. needs may never be below the body: clear_radius at least radius, headroom at least height plus rise." }
+          }
         },
         "scale": {
           "type": ["object", "null"],

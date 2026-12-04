@@ -6,7 +6,7 @@ Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (ea
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
-anchors and needs the fit rule reads, a kind that cannot says why, and a placement that cannot be swapped has a hash. Counts the gates
+anchors and needs the fit rule reads, no kind needs less room than its measured body, a kind that cannot says why, and a placement that cannot be swapped has a hash. Counts the gates
 whose opens is null (not traced) and those traced as guarding nothing. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
@@ -167,6 +167,13 @@ def main():
         for k, v in kinds.items():
             if isinstance(v, dict) and v.get("base") and v["base"] not in kinds:
                 errors.append("enemy_kinds.json %s: base %s is not a kind" % (k, v["base"]))
+            body, need = (v.get("body"), v.get("needs")) if isinstance(v, dict) else (None, None)
+            if isinstance(body, dict) and isinstance(need, dict):
+                tall = body.get("height", 0) + body.get("rise", 0)
+                if need.get("clear_radius") is not None and need["clear_radius"] + 1e-6 < body.get("radius", 0):
+                    errors.append("enemy_kinds.json %s: needs a clear_radius below its body's radius %s" % (k, body.get("radius")))
+                if need.get("headroom") is not None and need["headroom"] + 1e-6 < tall:
+                    errors.append("enemy_kinds.json %s: needs a headroom below its body's height and rise %.3f" % (k, tall))
             can = v.get("can_be_placed") if isinstance(v, dict) else None
             if can is True:
                 needs = v.get("needs") or {}
