@@ -1056,4 +1056,35 @@ mod tests {
         println!("{n} wide changes in untraced kill rooms over 200 seeds; the Deku Room A Skulltula changed {at} times, to {kinds:?}");
         assert!(n > 0);
     }
+
+    #[test]
+    fn a_kill_room_traced_as_guarding_nothing_takes_the_full_bag_with_no_logic_spot_and_an_untraced_one_keeps_the_old_kinds_kills() {
+        let d: &ed::Data = ed::data().unwrap();
+        let mut dg: ed::Gate = d.gates.values().next().unwrap().clone();
+        dg.opens = None;
+        let unknown: Rule = gate_derive::derived("Map/G", &dg).unwrap();
+        dg.opens = Some(ed::Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() });
+        let nothing: Rule = gate_derive::derived("Map/G", &dg).unwrap();
+        let mut f: Foe = foe(1, "Enemy_Skulltula", false, ALL);
+        f.wide = d.bag().iter().map(|k| k.id.clone()).collect();
+        let g: Gate = gate("Map/G", SIMPLE, false, vec![f.clone()]);
+        let (rn, ru): (Room, Room) = (Room { gate: &g, rule: Some(&nothing) }, Room { gate: &g, rule: Some(&unknown) });
+        let traced: Vec<&str> = wide_options(&rn, &f, false);
+        let untraced: Vec<&str> = wide_options(&ru, &f, false);
+        let narrower: Vec<&str> = traced.iter().copied().filter(|k| !untraced.contains(k)).collect();
+        println!("BAG {} kinds: traced as guarding nothing takes {}, untraced takes {}, {} refused as narrower: {narrower:?}", f.wide.len(), traced.len(), untraced.len(), narrower.len());
+        assert!(untraced.iter().all(|k| traced.contains(k)));
+        assert!(!narrower.is_empty());
+        for k in &narrower {
+            assert_eq!(wide_why(&ru, &f.kind, k), Some(WHY_NARROWER), "{k}");
+            assert_eq!(wide_why(&rn, &f.kind, k), None, "{k}");
+        }
+        let plain_n: Vec<&str> = options_in(&rn, &f, false, false, true).into_iter().map(|k| k.gyaml).collect();
+        let plain_u: Vec<&str> = options_in(&ru, &f, false, false, true).into_iter().map(|k| k.gyaml).collect();
+        println!("ALL kinds: traced as guarding nothing takes {plain_n:?}, untraced takes {plain_u:?}");
+        assert!(plain_u.iter().all(|k| plain_n.contains(k)));
+        let ch: Vec<Change> = vec![Change { gate: "Map/G".to_string(), map: "Map".to_string(), room: Some(1), hash: 1, from: f.kind.clone(), to: narrower[0].to_string() }];
+        let t: Vec<Term> = terms_of(std::slice::from_ref(&nothing), &ch);
+        assert!(t.iter().all(|t| t.locations.is_empty() && t.exits.is_empty()), "{t:?}");
+    }
 }
