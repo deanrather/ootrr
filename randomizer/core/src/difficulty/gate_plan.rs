@@ -167,6 +167,8 @@ pub fn foe_why_at(g: &Gate, f: &Foe, all: bool, every: bool) -> Option<W> {
         Some(W::Keep)
     } else if !waits_on(g, f) {
         Some(W::NotWaited)
+    } else if !ed::data().ok().is_some_and(|d| d.guards_can_be_swapped(&g.id)) {
+        Some(W::GateGuards)
     } else if !fit_at(g, f, all, every) {
         Some(W::GateNode)
     } else if (kept && !mini) || gate_kills::NEVER_FROM.iter().any(|n| f.kind.starts_with(n)) {
