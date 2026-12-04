@@ -5292,7 +5292,7 @@
   "base": null,
   "family": "Peahat",
   "soul": "Peahat",
-  "can_kill": "can_kill_peahat",
+  "can_kill": "can_kill_flying_peahat",
   "movement": "flies",
   "anchors": [
    "air"
