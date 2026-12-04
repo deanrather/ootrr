@@ -201,10 +201,11 @@ pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> V
     let young: bool = room.rule.is_none_or(gate_derive::blank) && swap::child(&g.map);
     let old: Option<&RoomKind> = gate_kills::of(&f.kind);
     let small: bool = !horde::big(&f.kind);
+    let timed: bool = timed_gate(g);
     f.kinds(all)
         .iter()
         .filter_map(|o| gate_kills::of(o))
-        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)) && fits_spot(f.hash, k.gyaml))
+        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)) && !(timed && !gate_kills::blade(k.gyaml)) && fits_spot(f.hash, k.gyaml))
         .collect()
 }
 
@@ -247,6 +248,10 @@ pub fn termed(room: &Room) -> bool {
     room.rule.is_some_and(|r| !gate_derive::blank(r) && leavable(room.gate, r))
 }
 
+pub fn timed_gate(g: &Gate) -> bool {
+    swap::TIMED.iter().any(|t| t.0 == g.map && t.1.is_none_or(|r| g.room.is_some_and(|x| r.contains(&x))))
+}
+
 pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     let gate: &Gate = room.gate;
     let Some(rule) = room.rule else {
@@ -259,8 +264,9 @@ pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
         return Some(WHY_NO_KILL);
     }
     let young: bool = swap::child(&gate.map);
+    let slow: bool = (young || timed_gate(gate)) && swap::TIMED_NOT.contains(&g);
     if termed(room) {
-        return if young && swap::TIMED_NOT.contains(&g) {
+        return if slow {
             Some(WHY_SWORD)
         } else if gate_kills::every_age_kills(&gate.map, g) {
             None
@@ -271,7 +277,7 @@ pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     if !gate_kills::sword(g) {
         return Some(if young { WHY_SWORD } else { WHY_NO_ADULT });
     }
-    if young && swap::TIMED_NOT.contains(&g) {
+    if slow {
         return Some(WHY_SWORD);
     }
     if gate_derive::blank(rule) && !gate_kills::covers(from, g) {
@@ -1313,6 +1319,37 @@ mod tests {
         let green: usize = bad.iter().filter(|(k, _)| k.contains(jabu) && k.ends_with("-> Enemy_Bubble_Green")).map(|x| *x.1).sum();
         println!("FIT misfit rows {}, Jabu room 09 to a green Bubble {green}: {bad:#?}", bad.values().sum::<usize>());
         assert!(bad.is_empty(), "rows the fit rule refuses: {bad:#?}");
+    }
+
+    #[test]
+    fn the_timed_gerudo_training_ground_rooms_take_no_slow_kind_in_any_scope_and_at_any_age() {
+        let slow: &[&str] = &["Enemy_MiddleBoss_DarkLink", "Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter", "Enemy_Dinolfos", "Enemy_Bari", "Enemy_Lizalfos"];
+        let rooms: &[&str] = &["Room_01_Prefab_dd8b", "Room_03_Prefab_9aa9", "Room_05_Prefab_0136"];
+        let timed = |id: &str| -> bool { id.starts_with("GerudoTrainingGround/") && rooms.iter().any(|r| id.ends_with(r)) };
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
+        let mut bad: Tree<String, usize> = Tree::new();
+        for g in gates.iter().filter(|g| timed(&g.id)) {
+            assert!(timed_gate(g), "{}", g.id);
+            let room: Room = room_every(g, &rules, true).unwrap();
+            for k in slow.iter().filter(|k| wide_why(&room, "Enemy_Stalfos", k).is_none()) {
+                *bad.entry(format!("wide_why {} {k}", g.id)).or_insert(0) += 1;
+            }
+        }
+        let mut seen: usize = 0;
+        for (name, m, every) in [("logic", swap::Mode::Logic, false), ("all", swap::Mode::All, false), ("every", swap::Mode::All, true)] {
+            for i in 0..100 {
+                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::Random, every).unwrap().into_iter().filter(|c| timed(&c.gate)) {
+                    seen += 1;
+                    if slow.contains(&c.to.as_str()) {
+                        *bad.entry(format!("{name} {} -> {}", c.gate, c.to)).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        println!("TIMED rows in Gerudo Training Ground rooms 1, 3 and 5: {seen}, slow: {bad:#?}");
+        assert!(seen > 0);
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     fn blockers(g: Option<&Gate>, dg: &ed::Gate, d: &ed::Data, rules: &[Rule]) -> Vec<String> {

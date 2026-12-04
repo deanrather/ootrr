@@ -4975,8 +4975,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ]
     },
     {
@@ -4994,8 +4993,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ],
      "every_kind": [
       "Enemy_Bubble_Green_Big",
@@ -5006,11 +5004,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
       "Enemy_ReDead_AlwaysRespawn",
@@ -5043,8 +5039,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ],
      "every_kind": [
       "Enemy_Bubble_Green_Big",
@@ -5055,11 +5050,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
       "Enemy_ReDead_AlwaysRespawn",
@@ -5092,8 +5085,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ]
     },
     {
@@ -5111,8 +5103,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ]
     },
     {
@@ -5130,8 +5121,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ],
      "every_kind": [
       "Enemy_Bubble_Green_Big",
@@ -5142,11 +5132,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
       "Enemy_ReDead_AlwaysRespawn",
@@ -5179,8 +5167,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ]
     },
     {
@@ -5198,8 +5185,7 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos",
-      "Enemy_Dinolfos"
+      "Enemy_Stalfos"
      ],
      "every_kind": [
       "Enemy_Bubble_Green_Big",
@@ -5210,11 +5196,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
       "Enemy_ReDead_AlwaysRespawn",
@@ -5337,14 +5321,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
-      "Enemy_IronKnuckle_Black_Awake",
-      "Enemy_IronKnuckle_Silver_Awake",
-      "Enemy_IronKnuckle_White_Awake",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
@@ -5383,15 +5362,10 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
-      "Enemy_IronKnuckle_Black_Awake",
-      "Enemy_IronKnuckle_Silver_Awake",
-      "Enemy_IronKnuckle_White_Awake",
       "Enemy_Keese_Ice",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
@@ -5434,14 +5408,9 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
-      "Enemy_IronKnuckle_Black_Awake",
-      "Enemy_IronKnuckle_Silver_Awake",
-      "Enemy_IronKnuckle_White_Awake",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
@@ -5480,15 +5449,10 @@
       "Enemy_Floormaster_Truth",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Gohma_Egg",
-      "Enemy_IronKnuckle_Black_Awake",
-      "Enemy_IronKnuckle_Silver_Awake",
-      "Enemy_IronKnuckle_White_Awake",
       "Enemy_Keese_Ice",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
@@ -5597,10 +5561,8 @@
       "Enemy_Dekubaba_Withered",
       "Enemy_Freezard",
       "Enemy_Freezard_Fixed",
-      "Enemy_Gerudo_Fighter",
       "Enemy_Gohma_Egg",
       "Enemy_Keese_Truth",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Peahat",
       "Enemy_Peahat_Larva_Independent",
       "Enemy_Poe",
