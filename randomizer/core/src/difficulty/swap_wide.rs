@@ -17,7 +17,7 @@ use crate::romfs::Romfs as Rf;
 pub const EVERY: &str = "every";
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
-pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind marked can_be_placed in data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind marked can_be_placed in data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from a placement of their own in the game files: an unlinked one, or a linked one without its links when data/enemy_kinds.json says those links only matter at the game's own spot. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
 
 pub const DEATH_READS: &[&str] = &["Dead", "IsDeadPerforming", "Logic_Alive", "IsDelete"];
 
@@ -111,7 +111,7 @@ impl Wide {
             let Some((s, d)) = ps::donor_for(every, seen, k.gyaml) else {
                 continue;
             };
-            if d.is_some_and(ps::linked) {
+            if ps::blocked(d, k.gyaml) {
                 continue;
             }
             w.shapes.insert(k.gyaml, s);
@@ -691,6 +691,34 @@ mod tests {
     }
 
     #[test]
+    fn a_kind_whose_links_matter_only_at_home_is_built_from_its_linked_donor_and_no_other_linked_kind_is() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let sc: crate::difficulty::swap::Scan = crate::difficulty::swap::scan(&mut rf, &none, crate::difficulty::swap::Mode::All).unwrap();
+        let every: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
+        let d: &Data = ed::data().unwrap();
+        let w: Wide = Wide::built(&rf, &every, &sc.seen).unwrap();
+        let mut freed: Vec<&str> = Vec::new();
+        for k in d.placeable().iter().filter(|k| generic(&k.id)) {
+            let linked: bool = ps::donor_for(&every, &sc.seen, &k.id).and_then(|x| x.1).is_some_and(ps::linked);
+            let built: bool = w.shapes.contains_key(k.id.as_str());
+            assert!(!linked || d.links_not_needed(&k.id), "{} is placeable, its donor is linked and its data does not say the links are not needed", k.id);
+            if linked {
+                assert!(built, "{} says its links are not needed but the wide draw skips it", k.id);
+                freed.push(&k.id);
+            }
+        }
+        for k in d.kinds.values().filter(|k| !k.can_be_placed) {
+            assert!(k.links_not_needed.is_none(), "{} is not placeable but says its links are not needed", k.id);
+        }
+        freed.sort();
+        println!("FREED {} {freed:?}", freed.len());
+        assert_eq!(freed, ["Enemy_Bari", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White", "Enemy_Peahat_Larva_Independent", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_Weak", "Enemy_Stinger_UnderWater"]);
+    }
+
+    #[test]
     fn the_bag_holds_every_kind_plando_can_place_except_the_held_back_and_the_linked() {
         let Some(mut rf) = game() else {
             return;
@@ -708,7 +736,7 @@ mod tests {
             if !sp::placeable(&t, &g) || !built || held_back(&g) {
                 continue;
             }
-            if ps::copied_linked(&pool, &every, &sc.seen, &g) {
+            if ps::copied_linked(&pool, &every, &sc.seen, &g) && !d.links_not_needed(&g) {
                 println!("BAG {g} LINKED");
                 linked.push(g);
             } else {

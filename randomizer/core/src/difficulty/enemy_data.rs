@@ -183,6 +183,7 @@ pub struct Kind {
     pub outputs: Option<Vec<String>>,
     pub can_be_placed: bool,
     pub cannot_be_placed_reason: Option<String>,
+    pub links_not_needed: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -447,6 +448,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_placed: can,
         cannot_be_placed_reason: why,
+        links_not_needed: if j.get("links_not_needed").is_some() { Some(must(j, w, "links_not_needed", |v: &J| text(v).filter(|s| !s.is_empty()), "text saying why")?) } else { None },
     };
     above_body(&k, w)?;
     Ok(k)
@@ -694,6 +696,10 @@ impl Data {
         self.kind(kind).is_some_and(|k| k.can_be_placed)
     }
 
+    pub fn links_not_needed(&self, kind: &str) -> bool {
+        self.kind(kind).is_some_and(|k| k.links_not_needed.is_some())
+    }
+
     pub fn placeable(&self) -> Vec<&Kind> {
         self.kinds.values().filter(|k| k.can_be_placed).collect()
     }
@@ -841,6 +847,17 @@ mod tests {
         assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
         let e: String = with("\"x\": null").unwrap_err().to_string();
         assert!(e.contains("field enters_voids is missing"), "{e}");
+    }
+
+    #[test]
+    fn links_not_needed_is_optional_text_saying_why_and_an_empty_or_null_one_is_refused() {
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
+        assert!(!Data::parse(&one_kind("true"), "[]", "{}").unwrap().links_not_needed("Enemy_K"));
+        assert!(with(r#""links_not_needed": "only its own room reads them""#).unwrap().links_not_needed("Enemy_K"));
+        for bad in [r#""links_not_needed": """#, r#""links_not_needed": null"#, r#""links_not_needed": true"#] {
+            let e: String = with(bad).unwrap_err().to_string();
+            assert!(e.contains(KINDS_FILE) && e.contains("field links_not_needed"), "{bad}: {e}");
+        }
     }
 
     #[test]

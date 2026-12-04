@@ -394,9 +394,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -946,9 +946,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its only link is a patrol rail; it runs the same Enemy_BubbleBase_Patrol sequence as Enemy_Bubble_Green, which stands at unlinked placements with no rail (the sequence's blackboard keeps RailNotFound for that), and the Bottom of the Well event that reads it does so only at its own spot"
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
@@ -1259,9 +1259,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its only link is a DestinationAnchor that none of its 22 AI graphs reads by name; it runs the same Enemy_BubbleBase_Patrol sequence as Enemy_Bubble_Green, which stands at unlinked placements"
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
@@ -1468,7 +1468,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "cannot_be_placed_reason": "needs fixing: its 4 to 6 hands are separate Enemy_DeadHand_Hand actors linked from it, and a copy without them has no hands; it needs its hands placed and linked with it"
  },
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
@@ -6218,7 +6218,7 @@
    "Rotate"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"
+  "cannot_be_placed_reason": "needs fixing: its only placement waits for an event to appear (IsIntendedForEventAppear) and turns Jabu-Jabu's room through Rotate and ReverseRotate; a copy needs its own way to appear"
  },
  "Enemy_MiddleBoss_BigOcto_Dictionary": {
   "name": "Big Octo",
@@ -6417,7 +6417,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the only placement of it in the game files is linked to other actors, and copying it without those links is not done yet"
+  "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room"
  },
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
@@ -6942,7 +6942,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the only placement of her in the game files is linked to other actors, and copying her without those links is not done yet"
+  "cannot_be_placed_reason": "needs fixing: her brain reads her anchor only behind IsValid, but whether her fight starts away from the Forest Temple scene Dm_ForestTemple_0015 her placement links to is not traced"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
   "name": "Meg (firstborn)",
@@ -7654,9 +7654,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query"
  },
  "Enemy_PhantomGanonHorse": {
   "name": "Phantom Ganon Horse",
@@ -7808,9 +7808,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -7950,9 +7950,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -8427,9 +8427,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
@@ -10735,9 +10735,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner"
  },
  "Enemy_Stalfos_Dictionary": {
   "name": "Stalfos (Shadow Temple)",
@@ -10892,9 +10892,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
   "name": "Stalfos (Forest Temple)",
@@ -11069,9 +11069,9 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the game's own copy of it is linked to other actors, and those links are not carried yet"
+  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "can_be_placed": true,
+  "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input"
  },
  "Enemy_Tailpasaran": {
   "name": "Tailpasaran",

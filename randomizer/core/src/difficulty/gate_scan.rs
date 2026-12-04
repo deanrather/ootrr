@@ -342,7 +342,7 @@ pub fn scan(rf: &mut Romfs) -> Res<Vec<Gate>> {
     let every: Vec<Node> = m.acts.values().flatten().cloned().collect();
     let mut kinds: Vec<Kind> = Vec::new();
     for k in swd::kill_kinds()? {
-        if rf.has(&sps::pack(crate::difficulty::copies::origin(k.gyaml)))? && sps::donor_for(&every, &m.seen, k.gyaml).is_some_and(|x| !x.1.is_some_and(sps::linked)) {
+        if rf.has(&sps::pack(crate::difficulty::copies::origin(k.gyaml)))? && sps::donor_for(&every, &m.seen, k.gyaml).is_some_and(|x| !sps::blocked(x.1, k.gyaml)) {
             kinds.push(k);
         }
     }

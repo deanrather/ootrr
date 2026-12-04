@@ -75,6 +75,11 @@
           "description": "Required when can_be_placed is false: what was seen, or \"untested\", or \"still in development\".",
           "type": "string",
           "minLength": 1
+        },
+        "links_not_needed": {
+          "description": "Present when every placement of the kind in the game files is linked, but those links only matter at the game's own spot: the randomizer may copy the kind's parameters from a linked placement without its links. The text says why, from the kind's own files.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "allOf": [

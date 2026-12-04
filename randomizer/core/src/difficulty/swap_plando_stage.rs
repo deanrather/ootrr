@@ -103,6 +103,10 @@ pub fn linked(a: &Node) -> bool {
     })
 }
 
+pub fn blocked(d: Option<&Node>, g: &str) -> bool {
+    d.is_some_and(linked) && !crate::difficulty::enemy_data::data().is_ok_and(|x| x.links_not_needed(g))
+}
+
 pub fn shape_in(pool: &Pool, every: &[Node], seen: &Map<u64, u32>, g: &str) -> Option<Vec<(String, Node)>> {
     pool.shape(g).cloned().or_else(|| shape_for(every, seen, g))
 }
