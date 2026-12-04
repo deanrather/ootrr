@@ -270,6 +270,33 @@ mod tests {
     }
 
     #[test]
+    fn a_gate_record_names_the_map_room_its_watched_enemies_stand_in() {
+        use crate::difficulty::enemy_data as ed;
+        let d: &ed::Data = ed::data().unwrap();
+        let all: Vec<Gate> = scanned().unwrap();
+        let mut checked: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        for g in d.gates.values() {
+            let scan: Option<i32> = all.iter().find(|s| s.id == g.id).and_then(|s| s.room);
+            for m in &g.watches {
+                let Some(p) = d.placement(&m.placement) else {
+                    continue;
+                };
+                if p.room.is_none() {
+                    continue;
+                }
+                checked += 1;
+                if p.room != g.room || p.room != scan.map(i64::from) {
+                    bad.push(format!("{}: placement {:?}, record {:?}, scan {:?}", g.id, p.room, g.room, scan));
+                }
+            }
+        }
+        println!("{checked} watched placements checked");
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert_eq!(d.gate("ForestTemple/ForestTemple_Level_Room_18_Prefab_d8e6").unwrap().room, Some(22));
+    }
+
+    #[test]
     fn the_copy_kinds_are_baked_like_the_kinds_the_build_draws() {
         let all: Vec<Gate> = scanned().unwrap();
         let has = |k: &str| -> bool { all.iter().any(|g| g.foes.iter().any(|f| f.wide.iter().any(|w| w == k))) };
