@@ -6207,7 +6207,6 @@
  },
  "Enemy_Scrub_Deku_Leaf": {
   "name": "Scrub (Deku, Leaf)",
-  "rank": 1,
   "source": "vanilla",
   "base": null,
   "family": "Scrub",
@@ -6439,7 +6438,6 @@
  },
  "Enemy_Scrub_Mad_Leaf": {
   "name": "Scrub (Mad, Leaf)",
-  "rank": 1,
   "source": "vanilla",
   "base": null,
   "family": "Scrub",
