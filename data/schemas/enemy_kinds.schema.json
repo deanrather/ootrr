@@ -13,6 +13,7 @@
       "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
+        "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
         "source": { "enum": ["vanilla", "custom"] },
         "base": { "type": ["string", "null"] },
         "family": { "type": "string", "minLength": 1 },

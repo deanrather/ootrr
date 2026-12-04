@@ -67,7 +67,7 @@ pub fn note(m: Mix) -> String {
         Mix::Even => "each new kind is the one placed least often so far in the seed among those that fit",
         Mix::Easier | Mix::Harder | Mix::Nightmare => "each new kind is drawn with a weight by its difficulty rank",
     };
-    format!("Enemy mix ({}): {how}. Kinds come only from the bag in {}; ranks from {}, weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE, ed::RANKS_FILE)
+    format!("Enemy mix ({}): {how}. Kinds come only from the bag in {}, with their ranks; weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE)
 }
 
 pub type Weights = Tree<Mix, [u32; RANKS]>;
@@ -385,7 +385,7 @@ mod tests {
         let mut d: Deal = Deal { row: [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], ..Deal::new(Mix::Nightmare).unwrap() };
         let mut rng: Rng = Rng::from_text("z");
         let data: &Data = ed::data().unwrap();
-        let low: Vec<&str> = (1..=3u8).filter_map(|n| data.ranks.iter().find(|r| r.1.rank == n).map(|r| r.0.as_str())).collect();
+        let low: Vec<&str> = (1..=3u8).filter_map(|n| data.kinds.values().find(|k| k.rank == Some(n)).map(|k| k.id.as_str())).collect();
         assert_eq!(low.len(), 3, "{low:?}");
         assert_eq!(d.pick(&low, 1, &mut rng), Some(2));
         assert_eq!(d.rank("Enemy_Nobody"), NO_RANK);

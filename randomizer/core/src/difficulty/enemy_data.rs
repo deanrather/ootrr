@@ -7,11 +7,9 @@ use crate::json::{self as js, Json as J};
 pub const KINDS: &str = include_str!("../../../../data/enemy_kinds.json");
 pub const PLACEMENTS: &str = include_str!("../../../../data/enemy_placements.json");
 pub const GATES: &str = include_str!("../../../../data/gates.json");
-pub const RANKS: &str = include_str!("../../../../data/enemy_difficulty_ranks.json");
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
-pub const RANKS_FILE: &str = "data/enemy_difficulty_ranks.json";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
 
@@ -145,6 +143,7 @@ pub struct Sizes {
 pub struct Kind {
     pub id: String,
     pub name: String,
+    pub rank: Option<u8>,
     pub source: Source,
     pub base: Option<String>,
     pub family: String,
@@ -246,18 +245,11 @@ pub struct Gate {
     pub guards_cannot_be_swapped_reason: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rank {
-    pub name: String,
-    pub rank: u8,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Data {
     pub kinds: Tree<String, Kind>,
     pub placements: Vec<Placement>,
     pub gates: Tree<String, Gate>,
-    pub ranks: Tree<String, Rank>,
     ids: Map<String, usize>,
     keeps: Map<u64, usize>,
 }
@@ -365,6 +357,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     Ok(Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
+        rank: rank(j, w)?,
         source: must(j, w, "source", word(KIND_SOURCES), "vanilla or custom")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
@@ -435,12 +428,12 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     })
 }
 
-fn rank(id: &str, j: &J) -> Res<Rank> {
-    let w: String = format!("{RANKS_FILE} {id}");
-    let w: &str = &w;
+fn rank(j: &J, w: &str) -> Res<Option<u8>> {
+    let Some(v) = j.get("rank") else {
+        return Ok(None);
+    };
     let want: String = format!("a whole number from {RANK_MIN} to {RANK_MAX}");
-    let r: u8 = must(j, w, "rank", |v: &J| v.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| (RANK_MIN..=RANK_MAX).contains(n)), &want)?;
-    Ok(Rank { name: must(j, w, "name", text, "text")?, rank: r })
+    v.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| (RANK_MIN..=RANK_MAX).contains(n)).map(Some).ok_or_else(|| bad(w, "rank", &format!("is not {want}")))
 }
 
 fn roomy(s: &Space, n: &Space, scale: f64) -> bool {
@@ -497,14 +490,14 @@ pub fn stands_in_with(k: &Kind, p: &Placement, presence: &dyn Fn(&str) -> bool) 
 
 pub fn data() -> Res<&'static Data> {
     static D: Once<Result<Data, String>> = Once::new();
-    match D.get_or_init(|| Data::parse(KINDS, PLACEMENTS, GATES, RANKS).map_err(|e| e.to_string())) {
+    match D.get_or_init(|| Data::parse(KINDS, PLACEMENTS, GATES).map_err(|e| e.to_string())) {
         Ok(d) => Ok(d),
         Err(e) => Err(E::Msg(e.clone())),
     }
 }
 
 impl Data {
-    pub fn parse(kinds: &str, placements: &str, gates: &str, ranks: &str) -> Res<Data> {
+    pub fn parse(kinds: &str, placements: &str, gates: &str) -> Res<Data> {
         let mut d: Data = Data::default();
         let kj: J = parsed(kinds, KINDS_FILE)?;
         for (id, j) in entries(&kj, KINDS_FILE)? {
@@ -533,10 +526,6 @@ impl Data {
                 return Err(bad(&format!("{GATES_FILE} {id}"), "watches", &format!("names {}, not in {PLACEMENTS_FILE}", m.placement)));
             }
             d.gates.insert(id.clone(), g);
-        }
-        let rj: J = parsed(ranks, RANKS_FILE)?;
-        for (id, j) in entries(&rj, RANKS_FILE)? {
-            d.ranks.insert(id.clone(), rank(id, j)?);
         }
         Ok(d)
     }
@@ -578,11 +567,7 @@ impl Data {
     }
 
     pub fn rank(&self, kind: &str) -> Option<u8> {
-        self.ranks.get(kind).map(|r| r.rank)
-    }
-
-    pub fn unmatched_ranks(&self) -> Vec<&str> {
-        self.ranks.keys().filter(|k| !self.kinds.contains_key(*k)).map(|k| k.as_str()).collect()
+        self.kinds.get(kind).and_then(|k| k.rank)
     }
 
     pub fn self_misfits(&self) -> Vec<&Placement> {
@@ -620,9 +605,10 @@ mod tests {
     #[test]
     fn every_data_file_loads_and_ids_are_found() {
         let d: &Data = data().unwrap();
-        println!("kinds {} placements {} gates {} ranks {}", d.kinds.len(), d.placements.len(), d.gates.len(), d.ranks.len());
+        let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
+        println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
         assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (331, 1503, 140));
-        assert!(!d.ranks.is_empty());
+        assert_eq!(ranked, 122);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         assert_eq!(split.len(), 28);
         for p in &split {
@@ -653,7 +639,7 @@ mod tests {
 
     #[test]
     fn a_spot_fits_at_the_needs_and_not_below_and_never_on_an_unknown() {
-        let d: Data = Data::parse(&one_kind("true"), "[]", "{}", "{}").unwrap();
+        let d: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
         let k: &Kind = d.kind("Enemy_K").unwrap();
         assert!(fits_at(k, Some(&spot_of(Anchor::Floor, Some(1.0), Some(2.0), None)), 1.0));
         assert!(!fits_at(k, Some(&spot_of(Anchor::Floor, Some(0.99), Some(2.0), None)), 1.0));
@@ -688,31 +674,34 @@ mod tests {
     fn ranks_join_by_kind_id_and_a_kind_without_one_has_none() {
         let d: &Data = data().unwrap();
         assert_eq!(d.rank("Enemy_Amos"), Some(4));
-        let bare: &Kind = d.kinds.values().find(|k| !d.ranks.contains_key(&k.id)).unwrap();
+        let bare: &Kind = d.kinds.values().find(|k| k.rank.is_none()).unwrap();
         assert_eq!(d.rank(&bare.id), None);
         assert_eq!(d.rank("Enemy_Nobody"), None);
-        let stray: Vec<&str> = d.unmatched_ranks();
-        println!("UNMATCHED RANKS {} {}", stray.len(), stray.join(" "));
-        assert!(d.ranks.values().all(|r| (RANK_MIN..=RANK_MAX).contains(&r.rank)));
+        assert!(d.kinds.values().filter_map(|k| k.rank).all(|r| (RANK_MIN..=RANK_MAX).contains(&r)));
     }
 
     #[test]
     fn a_bad_file_is_an_error_naming_the_file_and_the_field() {
         let no_can: String = format!("{{\"Enemy_K\": {}}}", KIND.replace(", \"can_be_placed\": CAN", ""));
-        let e: String = Data::parse(&no_can, "[]", "{}", "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&no_can, "[]", "{}").unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field can_be_placed is missing"), "{e}");
-        let e: String = Data::parse(&one_kind("false"), "[]", "{}", "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&one_kind("false"), "[]", "{}").unwrap_err().to_string();
         assert!(e.contains("field cannot_be_placed_reason is missing, and can_be_placed is false"), "{e}");
-        let e: String = Data::parse(&one_kind("\"yes\""), "[]", "{}", "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&one_kind("\"yes\""), "[]", "{}").unwrap_err().to_string();
         assert!(e.contains("field can_be_placed is not"), "{e}");
         let ok: String = one_kind("true");
-        let e: String = Data::parse(&ok, "[]", "{}", r#"{"Enemy_K": {"name": "K", "rank": 11}}"#).unwrap_err().to_string();
-        assert!(e.contains(RANKS_FILE) && e.contains("field rank"), "{e}");
-        let e: String = Data::parse(&ok, r#"[{"id": "a"}]"#, "{}", "{}").unwrap_err().to_string();
+        let ranked: String = one_kind("true").replace(r#""name": "K", "#, r#""name": "K", "rank": RANK, "#);
+        assert_eq!(Data::parse(&ranked.replace("RANK", "10"), "[]", "{}").unwrap().rank("Enemy_K"), Some(10));
+        assert_eq!(Data::parse(&ok, "[]", "{}").unwrap().rank("Enemy_K"), None);
+        for r in ["11", "0", "2.5", "\"4\"", "null"] {
+            let e: String = Data::parse(&ranked.replace("RANK", r), "[]", "{}").unwrap_err().to_string();
+            assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field rank is not a whole number from 1 to 10"), "{r}: {e}");
+        }
+        let e: String = Data::parse(&ok, r#"[{"id": "a"}]"#, "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
-        let e: String = Data::parse(&ok, "[", "{}", "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
-        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M"}}"#, "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M"}}"#).unwrap_err().to_string();
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
 
@@ -721,7 +710,7 @@ mod tests {
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
         let ok: String = one_kind("true");
-        let with = |o: &str| -> Res<Data> { Data::parse(&ok, "[]", &GATE.replace("OPENS", o), "{}") };
+        let with = |o: &str| -> Res<Data> { Data::parse(&ok, "[]", &GATE.replace("OPENS", o)) };
         assert_eq!(with("null").unwrap().gate("M/1").unwrap().opens, None);
         let none: Opens = Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() };
         assert_eq!(with(r#"{"locations": [], "exits": [], "entries": []}"#).unwrap().gate("M/1").unwrap().opens, Some(none));
@@ -729,7 +718,7 @@ mod tests {
             let e: String = with(bad).unwrap_err().to_string();
             assert!(e.contains(GATES_FILE) && e.contains("field opens is not null (not traced)"), "{bad}: {e}");
         }
-        let e: String = Data::parse(&ok, "[]", &GATE.replace("\"opens\": OPENS, ", ""), "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&ok, "[]", &GATE.replace("\"opens\": OPENS, ", "")).unwrap_err().to_string();
         assert!(e.contains("field opens is missing"), "{e}");
         let schema: J = parsed(include_str!("../../../../data/schemas/gates.schema.json"), "schema").unwrap();
         let o: &J = schema.get("$defs").and_then(|x| x.get("gate")).and_then(|x| x.get("properties")).and_then(|x| x.get("opens")).unwrap();
@@ -743,7 +732,7 @@ mod tests {
 
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "attachments": [], "drop": {"location": null}KEEP}]"#;
     fn kept_by(keep: &str) -> Res<Data> {
-        Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}", "{}")
+        Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}")
     }
 
     #[test]

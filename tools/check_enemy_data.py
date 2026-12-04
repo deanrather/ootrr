@@ -40,7 +40,7 @@ def validate(v, s, root, where, out):
     """The part of JSON Schema 2020-12 the three schemas use, so the check needs no package.
     An unknown keyword is an error, so a schema can never ask for more than this checks."""
     known = {"$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "required", "properties", "additionalProperties",
-             "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "exclusiveMinimum",
+             "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",
              "anyOf", "allOf", "if", "then"}
     for k in s:
         if k not in known:
@@ -67,6 +67,8 @@ def validate(v, s, root, where, out):
     if is_type(v, "number"):
         if "minimum" in s and v < s["minimum"]:
             out.append((where, "%r is under %r" % (v, s["minimum"])))
+        if "maximum" in s and v > s["maximum"]:
+            out.append((where, "%r is over %r" % (v, s["maximum"])))
         if "exclusiveMinimum" in s and v <= s["exclusiveMinimum"]:
             out.append((where, "%r is not over %r" % (v, s["exclusiveMinimum"])))
     if isinstance(v, list):
