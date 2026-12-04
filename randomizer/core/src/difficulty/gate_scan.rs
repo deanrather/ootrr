@@ -705,6 +705,7 @@ mod tests {
                 swap_why::Why::FitNoSize => "05g fit table: kind has no body size",
                 swap_why::Why::FitVoid => "05i fit table: a void-entering kind beside a void",
                 swap_why::Why::FitAir => "05j fit table: a kind that does not fly or fall at a spot in the air",
+                swap_why::Why::FitWater => "05k fit table: a void-entering kind near water",
                 _ => "05h fit table: other",
             });
         }

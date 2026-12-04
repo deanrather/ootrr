@@ -9796,7 +9796,7 @@
   "dies_by_bow": null,
   "movement": null,
   "anchors": [
-   "floor"
+   "underwater"
   ],
   "body": {
    "radius": 0.95,

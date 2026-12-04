@@ -184,6 +184,7 @@ pub fn fit_text(tb: &sf::Table, g: &str, s: &sf::Spot, w: W) -> String {
         W::FitMedium => Some(format!("it stands on {} and this spot offers {}", words(b.anchors.iter()), words(s.at.iter().flat_map(|a| a.offers.iter().map(|o| &o.anchor))))),
         W::FitVoid => Some("it falls or jumps into voids and there is one within 3 m of this spot or in its room".to_string()),
         W::FitAir => s.at.as_ref().and_then(|a| a.floor_drop).map(|d| format!("this spot is {d:.2} m above the floor and the kind neither flies nor is known to fall")),
+        W::FitWater => Some("it falls or jumps into voids and there is water within 10 m of this spot".to_string()),
         W::FitCap => Some("this kind is never placed as a replacement (its cap is zero)".to_string()),
         _ => None,
     };

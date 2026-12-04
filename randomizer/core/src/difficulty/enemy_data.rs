@@ -209,6 +209,7 @@ pub struct Spot {
     pub nearest_open: Option<Open>,
     pub has_voids: Option<bool>,
     pub offers_from: String,
+    pub water_near: Option<bool>,
 }
 
 pub const REGION: f64 = 3.0;
@@ -353,7 +354,7 @@ fn open(v: &J) -> Option<Open> {
 fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
     let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
-    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from })
+    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)? })
 }
 
 fn attachment(v: &J) -> Option<Attachment> {
@@ -574,6 +575,8 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, mo
         Err(W::FitAir)
     } else if voids == Some(true) && s.has_voids == Some(true) {
         Err(W::FitVoid)
+    } else if voids == Some(true) && s.water_near == Some(true) {
+        Err(W::FitWater)
     } else {
         Ok(())
     }
@@ -759,7 +762,7 @@ mod tests {
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
-        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string() }
+        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None }
     }
 
     fn drawn_today(id: &str) -> bool {

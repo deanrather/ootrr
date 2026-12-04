@@ -167,7 +167,7 @@ impl Table {
 
 pub fn made(map: &str, hash: u64, kind: &str, offers: &[(Anchor, f64, f64)]) -> Spot {
     let o: Vec<ed::Offer> = offers.iter().map(|(a, c, h)| ed::Offer { anchor: *a, space: Space { clear_radius: Some(*c), headroom: Some(*h) } }).collect();
-    let at: ed::Spot = ed::Spot { offers: o, floor_drop: None, water_depth: None, nearest_open: None, has_voids: None, offers_from: "region".to_string() };
+    let at: ed::Spot = ed::Spot { offers: o, floor_drop: None, water_depth: None, nearest_open: None, has_voids: None, offers_from: "region".to_string(), water_near: None };
     Spot { map: map.to_string(), hash, kind: kind.to_string(), nearest: None, at: Some(at), measured: true }
 }
 
@@ -360,6 +360,30 @@ mod tests {
         for g in ["Enemy_IronKnuckle_Silver_Awake", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Gerudo_Fighter", "Enemy_Biri", "Enemy_Keese"] {
             assert_ne!(t.why(g, s), Err(W::FitAir), "{g}");
         }
+    }
+
+    #[test]
+    fn the_stalfos_seen_underwater_and_dark_link_seen_stuck_in_the_river_are_refused_at_their_spots() {
+        let t: Table = table().unwrap();
+        let gtg: &Spot = at(&t, 0xc5a6_83a0_8b56_c83b);
+        let river: &Spot = at(&t, 0x06c4_0741_975c_f86f);
+        assert_eq!((gtg.map.as_str(), gtg.kind.as_str(), river.kind.as_str()), ("GerudoTrainingGround", "Enemy_ShellBlade", "Enemy_Tektite_Blue"));
+        let mut dry: Spot = made("M", 1, "Enemy_Stalfos", &[(Anchor::Floor, 5.0, 20.0)]);
+        if let Some(a) = dry.at.as_mut() {
+            a.water_near = Some(true);
+        }
+        let got: Vec<(&str, Result<(), W>, bool)> = vec![
+            ("weak Stalfos, Gerudo Training Ground Shell Blade spot", t.why("Enemy_Stalfos_Weak", gtg), t.why("Enemy_Stalfos_Weak", gtg) == Err(W::FitMedium)),
+            ("Shell Blade, its own spot", t.why("Enemy_ShellBlade", gtg), t.why("Enemy_ShellBlade", gtg) != Err(W::FitMedium)),
+            ("Dark Link, Hyrule Field Blue Tektite spot", t.why("Enemy_MiddleBoss_DarkLink", river), t.why("Enemy_MiddleBoss_DarkLink", river).is_err()),
+            ("Blue Tektite, its own spot", t.why("Enemy_Tektite_Blue", river), t.why("Enemy_Tektite_Blue", river).is_ok()),
+            ("Dark Link, dry floor near water", t.why("Enemy_MiddleBoss_DarkLink", &dry), t.why("Enemy_MiddleBoss_DarkLink", &dry) == Err(W::FitWater)),
+            ("Stalfos, dry floor near water", t.why("Enemy_Stalfos", &dry), t.why("Enemy_Stalfos", &dry).is_ok()),
+        ];
+        for g in &got {
+            println!("WATER {}: {:?} {}", g.0, g.1, if g.2 { "as wanted" } else { "WRONG" });
+        }
+        assert!(got.iter().all(|g| g.2), "{got:#?}");
     }
 
     #[test]
