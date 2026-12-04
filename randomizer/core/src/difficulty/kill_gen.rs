@@ -340,6 +340,15 @@ mod tests {
     }
 
     #[test]
+    fn the_two_remake_grotto_chests_are_not_guarded_by_a_kill() {
+        let text: &str = include_str!("../../../../data/logic/World/Overworld/Grottos.json");
+        assert!(text.contains("\"KF Storms Grotto Chest\": \"has_shield\""));
+        assert!(text.contains("\"GV Octorok Grotto Chest\": \"can_use(Iron_Boots)\""));
+        assert!(!text.contains("\"KF Storms Grotto Chest\": \"can_kill_scrub\""));
+        assert!(!text.contains("\"GV Octorok Grotto Chest\": \"can_kill_octorok\""));
+    }
+
+    #[test]
     fn every_can_kill_name_the_world_files_use_is_a_generated_helper() {
         let fams: Tree<String, Vec<&Kind>> = families(ed::data().unwrap()).unwrap();
         let mut used: Vec<String> = Vec::new();
@@ -357,7 +366,7 @@ mod tests {
         }
         used.sort();
         println!("used by the world files: {used:?}");
-        assert!(used.len() >= 6, "{used:?}");
+        assert!(used.len() >= 4, "{used:?}");
         for u in &used {
             assert!(fams.contains_key(u), "{u} is used in data/logic/World but not generated");
         }
