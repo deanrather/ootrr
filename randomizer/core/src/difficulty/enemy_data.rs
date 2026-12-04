@@ -263,6 +263,7 @@ pub struct Gate {
     pub pattern: Option<String>,
     pub is_gate: bool,
     pub not_a_gate_reason: Option<String>,
+    pub evidence: Option<String>,
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
 }
@@ -489,6 +490,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         pattern: maybe(j, w, "pattern", text, "text")?,
         is_gate: is,
         not_a_gate_reason: not,
+        evidence: maybe(j, w, "evidence", |v: &J| v.as_str().filter(|s| *s == TRACE_ONLY).map(|s| s.to_string()), "null or \"trace only\"")?,
         guards_can_be_swapped: can,
         guards_cannot_be_swapped_reason: why,
     })
@@ -519,6 +521,8 @@ pub fn fits(k: &Kind, p: &Placement) -> bool {
     fits_at(k, p.spot.as_ref(), 1.0)
 }
 
+pub const TRACE_ONLY: &str = "trace only";
+pub const NEEDS_FIXING: &str = "needs fixing: ";
 pub const FLOW_WHY: &str = "an event flow or a logic module names the old kind or its placed name";
 pub const OWN_EVENT_WHY: &str = "a key of the old kind's own starts an event";
 pub const OWN_FLAG_WHY: &str = "a saved flag with no read: the old kind's own key or the placement's Presence, and nothing says it is the Presence";
@@ -839,7 +843,7 @@ mod tests {
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
 
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null, "is_gate": true, "not_a_gate_reason": null, "evidence": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {

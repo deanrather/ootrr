@@ -44,7 +44,7 @@
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
+      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "is_gate", "not_a_gate_reason", "evidence", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
       "allOf": [
         { "if": { "properties": { "is_gate": { "const": true } } }, "then": { "properties": { "not_a_gate_reason": { "type": "null" } } } },
         { "if": { "properties": { "is_gate": { "const": false } } }, "then": { "properties": { "not_a_gate_reason": { "type": "string" } } } },
@@ -92,8 +92,12 @@
           "description": "Why the group is no gate, when is_gate is false; null when it is true.",
           "type": ["string", "null"], "minLength": 1
         },
+        "evidence": {
+          "description": "\"trace only\" where only the game's own trace, not the graph of its logic files, shows the kill opening something; null otherwise.",
+          "enum": ["trace only", null]
+        },
         "guards_can_be_swapped": {
-          "description": "True only where the room was seen to work in the game with another enemy in a guard's place.",
+          "description": "True where nothing in the data or the code blocks another enemy in a guard's place. When false, the reason starts \"needs fixing: \" and names each blocker, or says the guards are no ordinary enemies.",
           "type": "boolean"
         },
         "guards_cannot_be_swapped_reason": {

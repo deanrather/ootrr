@@ -1275,4 +1275,62 @@ mod tests {
         }
         crate::slice::pins::verify("kill_room_plans", &got);
     }
+
+    fn blockers(g: Option<&Gate>, dg: &ed::Gate, d: &ed::Data, rules: &[Rule]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        match &dg.opens {
+            None => out.push("untraced: what the kill opens is not traced".to_string()),
+            Some(o) if g.is_some_and(|g| g.locking) && o.entries.is_empty() => out.push("locks the player in with no traced way in".to_string()),
+            _ => {}
+        }
+        if dg.timed {
+            out.push("a timer: the kill races a clock".to_string());
+        }
+        let mech: &str = g.map(|g| g.mech.as_str()).unwrap_or("None");
+        if ![COUNTER, SIMPLE, TYPED_MECH, BOTH].contains(&mech) {
+            out.push(format!("the scan reads no counter, simple or typed kill here (mech {mech})"));
+        }
+        if let Some(k) = gate_kills::KEPT_ROOMS.iter().find(|k| k.0 == dg.id) {
+            out.push(format!("kept room: {}", k.1));
+        }
+        let own: Vec<Option<&str>> = dg.watches.iter().map(|w| d.placement(&w.placement).and_then(|p| p.cannot_be_swapped_reason.as_deref())).collect();
+        if !own.is_empty() && own.iter().all(|o| o.is_some_and(|r| r != "untested")) {
+            let set: std::collections::BTreeSet<&str> = own.iter().flatten().copied().collect();
+            out.push(format!("every guard is kept for its own reason: {}", set.into_iter().collect::<Vec<&str>>().join(", ")));
+        }
+        if out.is_empty()
+            && let Some(Err(w)) = g.map(|g| room_every(g, rules, true))
+        {
+            out.push(format!("the kill-room plan refuses the room: {}", w.text()));
+        }
+        out
+    }
+
+    #[test]
+    fn every_real_gate_is_on_unless_a_blocker_holds_and_an_off_one_names_its_blockers() {
+        let d: &ed::Data = ed::data().unwrap();
+        let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
+        let (mut on, mut off, mut trace): (usize, usize, Vec<&str>) = (0, 0, Vec::new());
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        for dg in d.gates.values().filter(|g| g.is_gate) {
+            let g: Option<&Gate> = gates.iter().find(|g| g.id == dg.id);
+            if g.is_some_and(|g| g.boss) || dg.guards_cannot_be_swapped_reason.as_deref().is_some_and(|r| r.starts_with("its guards are no ordinary enemies")) {
+                continue;
+            }
+            let b: Vec<String> = blockers(g, dg, d, &rules);
+            if dg.evidence.as_deref() == Some(ed::TRACE_ONLY) {
+                trace.push(&dg.id);
+            }
+            if dg.guards_can_be_swapped {
+                on += 1;
+                continue;
+            }
+            off += 1;
+            assert!(!b.is_empty(), "{} is off with no blocker: {:?}", dg.id, dg.guards_cannot_be_swapped_reason);
+            assert_eq!(dg.guards_cannot_be_swapped_reason.clone(), Some(format!("{}{}", ed::NEEDS_FIXING, b.join("; "))), "{}", dg.id);
+        }
+        println!("REAL GATES {on} on, {off} off; trace only {}: {trace:?}", trace.len());
+        assert_eq!((on, off), (33, 40));
+        assert_eq!(trace.len(), 12);
+    }
 }

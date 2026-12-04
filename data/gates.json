@@ -18,6 +18,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -67,6 +68,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -128,6 +130,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -213,6 +216,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -330,8 +334,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room whose reviewed rule row keeps its enemies",
   "scan": {
    "map": "BottomOfTheWell",
    "room": 8,
@@ -426,8 +431,9 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; kept room: the timed escape from the collapsing castle: its Stalfos return, and More enemies skips the map too",
   "scan": {
    "map": "CrumblingGanonCastle",
    "room": null,
@@ -537,8 +543,9 @@
   "pattern": "dead_or_delay",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; the scan reads no counter, simple or typed kill here (mech None)"
  },
  "CrumblingGanonCastle/CrumblingGanonCastle_Prefab_60bb": {
   "map": "GanonCastle",
@@ -631,8 +638,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; a timer: the kill races a clock; the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Cutscene prop in the Ganon's Castle escape, can't be interacted with"
  },
  "DarkLinkStage/DarkLinkStage_85ff": {
   "map": "DreamWorld",
@@ -657,6 +665,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -731,6 +740,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -829,6 +839,7 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -916,6 +927,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
@@ -953,8 +965,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "DeathMountainCrater_Child",
    "room": null,
@@ -1057,6 +1070,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -1194,6 +1208,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -1350,6 +1365,7 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -1498,6 +1514,7 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -1612,6 +1629,7 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -1705,8 +1723,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "DodongoCavern",
    "room": 16,
@@ -1768,6 +1787,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -1825,8 +1845,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "DodongoCavern",
    "room": 5,
@@ -1890,6 +1911,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -1939,6 +1961,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -2001,8 +2024,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "the swapped enemy died and its flags set, but no door or chest was seen to open",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "FireTemple",
    "room": 3,
@@ -2066,6 +2090,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -2204,8 +2229,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "swapped enemies died, but no door or chest was seen to open",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "FireTemple",
    "room": 15,
@@ -2394,6 +2420,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -2553,8 +2580,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room where a waited enemy stands on a node the swap cannot keep",
   "scan": {
    "map": "FireTemple",
    "room": 24,
@@ -2610,6 +2638,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -2655,6 +2684,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -2711,8 +2741,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: the scan reads no counter, simple or typed kill here (mech other); every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures",
   "scan": {
    "map": "ForestTemple",
    "room": 2,
@@ -2774,6 +2805,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -2864,8 +2896,9 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ForestTemple",
    "room": 17,
@@ -2957,8 +2990,9 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in; the scan reads no counter, simple or typed kill here (mech other); every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures, A ghost in a Forest Temple picture, not an enemy",
   "scan": {
    "map": "ForestTemple",
    "room": 16,
@@ -3023,8 +3057,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures, A ghost in a Forest Temple picture, not an enemy",
   "scan": {
    "map": "ForestTemple",
    "room": 18,
@@ -3093,8 +3128,9 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: the scan reads no counter, simple or typed kill here (mech other); every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures, A ghost in a Forest Temple picture, not an enemy",
   "scan": {
    "map": "ForestTemple",
    "room": 25,
@@ -3152,8 +3188,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "ForestTemple",
    "room": 22,
@@ -3215,6 +3252,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: the kill only sets a flag that nothing is seen to read",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -3314,6 +3352,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "every guard is left as it is",
   "scan": {
@@ -3362,6 +3401,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -3417,6 +3457,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -3477,6 +3518,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -3531,8 +3573,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
   "scan": {
    "map": "GerudoFortress_Adult",
    "room": null,
@@ -3587,8 +3630,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
   "scan": {
    "map": "GerudoFortress_Adult",
    "room": null,
@@ -3643,8 +3687,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
   "scan": {
    "map": "GerudoFortress_Adult",
    "room": null,
@@ -3707,8 +3752,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
   "scan": {
    "map": "GerudoFortress_Adult",
    "room": null,
@@ -3759,6 +3805,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -3801,6 +3848,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -3878,8 +3926,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 1,
@@ -4041,8 +4090,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 3,
@@ -4273,8 +4323,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: a timer: the kill races a clock",
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 5,
@@ -4410,6 +4461,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -4506,6 +4558,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -4603,8 +4656,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "GerudoTrainingGround",
    "room": 10,
@@ -4736,6 +4790,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -4821,6 +4876,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -4892,6 +4948,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -4942,6 +4999,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
@@ -4996,8 +5054,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "Graveyard_Adult",
    "room": null,
@@ -5111,8 +5170,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "Graveyard_Child",
    "room": null,
@@ -5201,6 +5261,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
@@ -5227,6 +5288,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5294,6 +5356,7 @@
   "pattern": "dead_or_delay",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5361,6 +5424,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5412,6 +5476,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5468,6 +5533,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
@@ -5494,6 +5560,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5561,8 +5628,9 @@
   "pattern": "dead_or_delay",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "HyruleField_Child",
    "room": null,
@@ -5628,6 +5696,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5679,6 +5748,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5737,8 +5807,9 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is"
+  "guards_cannot_be_swapped_reason": "needs fixing: the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Part of a puzzle, left alone"
  },
  "IceCavern/IceCavern_Level_Room_01_Prefab_38f7": {
   "map": "IceCavern",
@@ -5781,6 +5852,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -5936,8 +6008,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "IceCavern",
    "room": 10,
@@ -6016,6 +6089,7 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -6118,8 +6192,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "InsideGanonCastle",
    "room": 12,
@@ -6267,6 +6342,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths (the Defeat_Ganon event flow only makes them appear when a fake sun switch is hit)",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -6472,8 +6548,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "InsideGanonCastle",
    "room": 17,
@@ -6556,8 +6633,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "InsideGanonCastle",
    "room": 20,
@@ -6660,8 +6738,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "InsideGanonCastle",
    "room": 22,
@@ -6787,6 +6866,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -6859,6 +6939,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -6915,8 +6996,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: the scan reads no counter, simple or typed kill here (mech other)",
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 6,
@@ -6986,8 +7068,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: kept room: a Jabu tentacle room: its module reads IsWaitState",
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 8,
@@ -7093,6 +7176,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -7221,8 +7305,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: kept room: a Jabu tentacle room: its module reads IsWaitState; every guard is kept for its own reason: Its death clears a tentacle blocking the way elsewhere",
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 10,
@@ -7305,6 +7390,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -7475,8 +7561,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 12,
@@ -7655,6 +7742,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -7716,6 +7804,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -7799,6 +7888,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -7853,6 +7943,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -7928,6 +8019,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8030,8 +8122,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Part of the Deku Scrub brothers minigame, a Deku Scrub or its leaf prop: not an ordinary enemy"
  },
  "KokiriForest_Child/HidingHole_Level_Hole_01_Prefab_8f2e": {
   "map": "KokiriForest",
@@ -8087,8 +8180,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is"
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; the scan reads no counter, simple or typed kill here (mech None); every guard is kept for its own reason: Part of the Deku Scrub brothers minigame, a Deku Scrub or its leaf prop: not an ordinary enemy"
  },
  "LizalfosStage/LizalfosStage_7aae": {
   "map": "DreamWorld",
@@ -8118,6 +8212,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8186,6 +8281,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: gold_skulltula"
  },
@@ -8210,6 +8306,7 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8261,6 +8358,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8306,6 +8404,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8376,6 +8475,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -8435,8 +8535,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "SacredForestMeadow_Adult",
    "room": null,
@@ -8514,8 +8615,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": "trace only",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "SacredForestMeadow_Adult",
    "room": null,
@@ -8572,8 +8674,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": "trace only",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "SacredForestMeadow_Child",
    "room": null,
@@ -8643,8 +8746,9 @@
   "pattern": "dead_simple_actor",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "SacredForestMeadow_Child",
    "room": null,
@@ -8739,8 +8843,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ShadowTemple",
    "room": 3,
@@ -8859,6 +8964,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -8984,8 +9090,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A Gibdo in a coffin stays as it is",
   "scan": {
    "map": "ShadowTemple",
    "room": 7,
@@ -9093,8 +9200,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ShadowTemple",
    "room": 10,
@@ -9241,8 +9349,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "ShadowTemple",
    "room": 13,
@@ -9357,8 +9466,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "ShadowTemple",
    "room": 15,
@@ -9456,8 +9566,9 @@
   "pattern": "dead_or_delay",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A Gibdo in a coffin stays as it is",
   "scan": {
    "map": "ShadowTemple",
    "room": 16,
@@ -9548,8 +9659,9 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; every guard is kept for its own reason: The Shadow Temple ship's two Stalfos, story reasons",
   "scan": {
    "map": "ShadowTemple",
    "room": 17,
@@ -9615,8 +9727,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "ShadowTemple",
    "room": 21,
@@ -9685,6 +9798,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -9774,6 +9888,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -9868,6 +9983,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -9998,6 +10114,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -10055,8 +10172,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced",
   "scan": {
    "map": "SpiritTemple",
    "room": 3,
@@ -10113,6 +10231,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -10176,6 +10295,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -10264,8 +10384,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "SpiritTemple",
    "room": 21,
@@ -10361,8 +10482,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: untraced: what the kill opens is not traced; kept room: the Armos step-switch room: its module reads IsSleep, which only an Armos node has; every guard is kept for its own reason: The Spirit Temple room 22 Armos are part of a puzzle",
   "scan": {
    "map": "SpiritTemple",
    "room": 22,
@@ -10447,8 +10569,9 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "guards_cannot_be_swapped_reason": "needs fixing: locks the player in with no traced way in",
   "scan": {
    "map": "SpiritTemple",
    "room": 24,
@@ -10514,8 +10637,9 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A fake door, not an enemy",
   "scan": {
    "map": "SpiritTemple",
    "room": 29,
@@ -10571,8 +10695,9 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "every guard is left as it is",
+  "guards_cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Nabooru's Iron Knuckle, story reasons",
   "scan": {
    "map": "SpiritTemple",
    "room": 32,
@@ -10649,6 +10774,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "every guard is left as it is",
   "scan": {
@@ -10718,6 +10844,7 @@
   "pattern": "dead_simple_enemy",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -10786,6 +10913,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -10868,6 +10996,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -10927,6 +11056,7 @@
   "pattern": "special_state",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -10993,6 +11123,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: the kill only sets a flag that nothing is seen to read",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11150,6 +11281,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: the kill only sets a flag that nothing is seen to read",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11307,6 +11439,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: the kill only sets a flag that nothing is seen to read",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11408,6 +11541,7 @@
   "pattern": "unread",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: nothing reads these enemies' deaths",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11527,6 +11661,7 @@
   "pattern": "dead_typed",
   "is_gate": false,
   "not_a_gate_reason": "not a gate: the kill only sets a flag that nothing is seen to read",
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11624,8 +11759,9 @@
   "pattern": "dead_typed",
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "untested",
+  "evidence": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "WaterTemple",
    "room": 18,
@@ -11715,6 +11851,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": true,
   "guards_cannot_be_swapped_reason": null,
   "scan": {
@@ -11773,6 +11910,7 @@
   "pattern": "unread",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: boss",
   "scan": {
@@ -11820,6 +11958,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
@@ -11875,6 +12014,7 @@
   "pattern": "counter",
   "is_gate": true,
   "not_a_gate_reason": null,
+  "evidence": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "its guards are no ordinary enemies: dream_world",
   "scan": {
