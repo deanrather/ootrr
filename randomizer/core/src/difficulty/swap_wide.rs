@@ -453,7 +453,7 @@ mod tests {
             for s in &swaps {
                 kinds.insert(s.to.as_str());
                 rank += deal.rank(&s.to) as u64;
-                assert!(!s.to.contains("Moblin") && !s.to.contains("IronKnuckle"), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+                assert!(!s.to.contains("Moblin") && (!s.to.contains("IronKnuckle") || crate::difficulty::knuckles::base_of(&s.to).is_some()), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
                 if !generic(&s.to) {
                     continue;
                 }
