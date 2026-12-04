@@ -6,7 +6,8 @@ Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (ea
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind in the bag (may be drawn by the randomizer) has the
-anchors and needs the fit rule reads, a kind out of the bag says why, and a kept placement has a hash. Prints one line per error and a count. Exit 0 when the
+anchors and needs the fit rule reads, a kind out of the bag says why, and a kept placement has a hash. Counts the gates
+whose opens is null (not traced) and those traced as guarding nothing. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
 """
@@ -189,6 +190,11 @@ def main():
             for a in p.get("attachments") or []:
                 if gates is not None and a.get("type") in ("gate", "counter") and a.get("ref") not in gates:
                     errors.append("enemy_placements.json %s: attachment names gate %s, not in gates.json" % (i, a.get("ref")))
+    if gates is not None:
+        opens = [v.get("opens") for v in gates.values() if isinstance(v, dict)]
+        untraced = sum(1 for o in opens if o is None)
+        nothing = sum(1 for o in opens if isinstance(o, dict) and not any(o.get(f) for f in ("locations", "exits", "entries")))
+        print("gates: %d not traced (opens null), %d traced as guarding nothing, %d name what they open" % (untraced, nothing, len(opens) - untraced - nothing))
     if gates is not None and places is not None:
         for g, v in gates.items():
             for w in (v.get("watches") or []) if isinstance(v, dict) else []:

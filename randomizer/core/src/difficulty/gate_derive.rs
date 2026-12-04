@@ -4,6 +4,7 @@ use crate::error::{Error as E, Res};
 
 pub const ARROW: &str = " -> ";
 pub const EVIDENCE: &str = "derived from data/gates.json: what the gate opens";
+pub const UNTRACED: &str = "derived from data/gates.json: what the gate opens is not traced yet";
 pub const GAME_REASONS: &[&str] = &[
     "IceCavern/IceCavern_Level_Room_04_Prefab_2b51",
     "ForestTemple/ForestTemple_Level_Room_13_Prefab_48cb",
@@ -22,7 +23,14 @@ fn pairs(list: &[String], id: &str) -> Res<Vec<(String, String)>> {
 }
 
 pub fn derived(id: &str, d: &Dg) -> Res<Rule> {
-    Ok(Rule { id: id.to_string(), swap: true, locations: d.opens.locations.clone(), exits: pairs(&d.opens.exits, id)?, entries: pairs(&d.opens.entries, id)?, evidence: EVIDENCE.to_string() })
+    let Some(o) = &d.opens else {
+        return Ok(Rule { id: id.to_string(), swap: true, locations: Vec::new(), exits: Vec::new(), entries: Vec::new(), evidence: UNTRACED.to_string() });
+    };
+    Ok(Rule { id: id.to_string(), swap: true, locations: o.locations.clone(), exits: pairs(&o.exits, id)?, entries: pairs(&o.entries, id)?, evidence: EVIDENCE.to_string() })
+}
+
+pub fn from_data(r: &Rule) -> bool {
+    r.evidence == EVIDENCE || r.evidence == UNTRACED
 }
 
 pub fn stands(r: &Rule) -> bool {
@@ -53,7 +61,7 @@ pub fn guards_nothing(r: &Rule) -> bool {
 }
 
 pub fn blank(r: &Rule) -> bool {
-    r.evidence == EVIDENCE && guards_nothing(r)
+    r.evidence == UNTRACED
 }
 
 #[cfg(test)]
@@ -74,20 +82,36 @@ mod tests {
             if stands(h) {
                 assert_eq!(got, h);
             } else {
-                assert!(got.swap && got.evidence == EVIDENCE, "{}: a hand row that holds no reason about the game gives way to the data", h.id);
+                assert!(got.swap && from_data(got), "{}: a hand row that holds no reason about the game gives way to the data", h.id);
                 opened.push(&h.id);
             }
         }
         for id in GAME_REASONS {
             assert!(hand.iter().any(|h| h.id == *id && !h.swap), "{id}");
         }
-        let made: Vec<&Rule> = all.iter().filter(|r| r.evidence == EVIDENCE).collect();
+        let made: Vec<&Rule> = all.iter().filter(|r| from_data(r)).collect();
         let named: usize = made.iter().filter(|r| !guards_nothing(r)).count();
-        println!("DERIVE {} catalog gates, {} hand rows ({} give way: {opened:?}), {} rows from gates.json ({named} name a location, exit or entry, {} name nothing)", gates.len(), hand.len(), opened.len(), made.len(), made.len() - named);
+        let untraced: usize = made.iter().filter(|r| blank(r)).count();
+        println!("DERIVE {} catalog gates, {} hand rows ({} give way: {opened:?}), {} rows from gates.json ({named} name a location, exit or entry, {untraced} not traced, {} traced as guarding nothing)", gates.len(), hand.len(), opened.len(), made.len(), made.len() - named - untraced);
+        assert!(made.iter().all(|r| !blank(r) || guards_nothing(r)));
         assert_eq!(opened.len(), 5);
         assert_eq!(made.len() + hand.iter().filter(|h| stands(h) && gates.iter().any(|g| g.id == h.id)).count(), gates.len());
         assert!(made.iter().all(|r| r.swap));
         assert_eq!(rules_for(false).unwrap(), hand);
+    }
+
+    #[test]
+    fn an_untraced_gate_derives_a_blank_row_and_a_gate_traced_as_guarding_nothing_does_not() {
+        let mut d: Dg = ed::data().unwrap().gates.values().next().unwrap().clone();
+        d.opens = None;
+        let unknown: Rule = derived("M/1", &d).unwrap();
+        d.opens = Some(ed::Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() });
+        let nothing: Rule = derived("M/1", &d).unwrap();
+        assert!(blank(&unknown) && guards_nothing(&unknown) && from_data(&unknown));
+        assert!(!blank(&nothing) && guards_nothing(&nothing) && from_data(&nothing));
+        d.opens = Some(ed::Opens { locations: vec!["L".to_string()], exits: vec!["A -> B".to_string()], entries: Vec::new() });
+        let named: Rule = derived("M/1", &d).unwrap();
+        assert!(!blank(&named) && !guards_nothing(&named) && named.exits == [("A".to_string(), "B".to_string())]);
     }
 
     #[test]
