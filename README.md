@@ -65,7 +65,7 @@ Read `CONTRIBUTING.md` before you change settings. Releases are built by `.githu
 
 ## Map viewer for developers
 
-`cargo run --release -p ootrr-map -- <your game folder>` opens a map of the game in the browser: collision, actors, the checks and what each one needs. It only reads, and is not part of the packages. See `difficulty-mod/docs/map-viewer.md`.
+`cargo run --release -p ootrr-map -- <your game folder>` opens a map of the game in the browser: collision, actors, the checks and what each one needs. It only reads, and is not part of the packages. See `devtools-map.md`.
 
 
 ## License

@@ -1,4 +1,19 @@
-# Map viewer (`ootrr-map`)
+# Dev tools: the map viewer and command line (`ootrr-map`)
+
+This file belongs to the `devtools-main` branch and is kept up to date with it. It is the only documentation the branch carries.
+
+## Getting started
+
+1. Install the Rust toolchain (rustup) and a clone of this branch.
+2. Build: `cargo build --release -p ootrr-map`. The program is `target/release/ootrr-map` (`.exe` on Windows). No other crate is needed.
+3. Have the game's extracted `romfs` folder on disk (the folder that holds `Pack`, `RSDB` and the other game data). The program only reads it.
+4. Run it, giving the game: `ootrr-map <romfs folder>`, or set `OOTRR_ROMFS` to that folder and run `ootrr-map` alone. It serves `http://127.0.0.1:47822/` by default (`--port <number>` changes it) and opens the browser unless `--no-browser` is given.
+5. With no game given the page starts on the Settings tab: type the romfs folder (and a game update or mod folders, if there are any) under Game and press Open. The page remembers them in the browser.
+6. Command line: `ootrr-map help` lists the commands. Pass `--text` or `--game <romfs folder>` to every command, or set `OOTRR_ROMFS` (see "Command line" below for why).
+
+Links into the viewer look like `http://127.0.0.1:47822/#map=<Map>&cam=orbit,<x>,<y>,<z>,<distance>,<yaw>,<pitch>`: the map's name, and a camera turning round the point x, y, z.
+
+Everything works from the game's files alone. "Follow Link" and "Warp here" also need a running game started through the project's own playtest tools (a local-only set of scripts that this branch doesn't carry); without them those two stay off or greyed, with the reason shown.
 
 ## What was requested
 
