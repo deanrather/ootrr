@@ -29,9 +29,6 @@
    "IsSleep",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Amos_AlwaysRespawn": {
@@ -59,10 +56,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -83,10 +76,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -107,10 +96,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -139,10 +124,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -163,10 +144,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -187,10 +164,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -225,9 +198,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -248,10 +218,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -272,10 +238,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -304,10 +266,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -328,10 +286,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -352,10 +306,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -387,9 +337,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -410,10 +357,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -434,10 +377,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -469,9 +408,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -500,10 +436,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Bomb_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "still in development: never placed in a game"
  },
@@ -535,9 +467,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Biri_Dictionary": {
@@ -557,10 +486,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -581,10 +506,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -619,9 +540,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "seen in a game: it hangs 1.6 m below the air spot it was placed at, so the air placement is wrong"
  },
@@ -642,10 +560,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -666,10 +580,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -704,9 +614,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -735,10 +642,6 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -759,10 +662,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -783,10 +682,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -807,10 +702,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -831,10 +722,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -863,10 +750,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -901,9 +784,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -924,10 +804,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -948,10 +824,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -980,10 +852,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -1004,10 +872,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1028,10 +892,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1060,10 +920,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1084,10 +940,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1108,10 +960,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1142,10 +990,6 @@
   "max_per_room": 1,
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -1166,10 +1010,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1200,10 +1040,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1224,10 +1060,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1248,10 +1080,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1285,9 +1113,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -1316,10 +1141,6 @@
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_DekuStickDrop",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1340,10 +1161,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1364,10 +1181,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1401,9 +1214,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -1432,10 +1242,6 @@
   "max_per_room": null,
   "drops": "Enemy_Dekubaba_DekuStickDrop",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1456,10 +1262,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1491,9 +1293,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Dinolfos_Dictionary": {
@@ -1513,10 +1312,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1545,10 +1340,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -1580,9 +1371,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Dodongo_Dictionary": {
@@ -1602,10 +1390,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1626,10 +1410,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -1658,10 +1438,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1682,10 +1458,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1714,10 +1486,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1738,10 +1506,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1770,10 +1534,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1794,10 +1554,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1826,10 +1582,6 @@
   "max_per_room": null,
   "drops": "Enemy_DungeonBoss_BongoBongo_RightHand",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1850,10 +1602,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1882,10 +1630,6 @@
   "max_per_room": null,
   "drops": "Enemy_DungeonBoss_BongoBongo_RightHand",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1906,10 +1650,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1938,10 +1678,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1962,10 +1698,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -1994,10 +1726,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2018,10 +1746,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2042,10 +1766,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2066,10 +1786,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2098,10 +1814,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2122,10 +1834,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2154,10 +1862,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2178,10 +1882,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2210,10 +1910,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2242,10 +1938,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2266,10 +1958,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2298,10 +1986,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2322,10 +2006,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2354,10 +2034,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2378,10 +2054,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2410,10 +2082,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2434,10 +2102,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2466,10 +2130,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2490,10 +2150,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2522,10 +2178,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2546,10 +2198,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2578,10 +2226,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2602,10 +2246,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a boss: bosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
@@ -2632,10 +2272,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2667,9 +2303,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -2690,10 +2323,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2714,10 +2343,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2746,10 +2371,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2770,10 +2391,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2802,10 +2419,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2837,9 +2450,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -2868,10 +2478,6 @@
   "max_per_room": null,
   "drops": "Enemy_FlyingPot",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2892,10 +2498,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2916,10 +2518,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -2951,9 +2549,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -2985,9 +2580,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -3019,9 +2611,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Freezard": {
@@ -3052,9 +2641,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -3075,10 +2661,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3099,10 +2681,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3134,9 +2712,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -3165,10 +2740,6 @@
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "still in development: made from the Gerudo thief miniboss, not drawn by the randomizer, never placed in a game"
  },
@@ -3197,10 +2768,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3229,10 +2796,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3261,10 +2824,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3293,10 +2852,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3326,10 +2881,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3359,10 +2910,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3392,10 +2939,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3425,10 +2968,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3463,9 +3002,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Gibdo_Dictionary": {
@@ -3485,10 +3021,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3509,10 +3041,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3546,9 +3074,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -3569,10 +3094,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3601,10 +3122,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3625,10 +3142,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3649,10 +3162,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3681,10 +3190,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3713,10 +3218,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3737,10 +3238,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3761,10 +3258,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3785,10 +3278,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3823,9 +3312,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -3854,10 +3340,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -3886,10 +3368,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -3910,10 +3388,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -3942,10 +3416,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -3966,10 +3436,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -3998,10 +3464,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -4022,10 +3484,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -4059,9 +3517,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Keese_Dictionary": {
@@ -4081,10 +3536,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4105,10 +3556,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4142,9 +3589,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -4165,10 +3609,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4189,10 +3629,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4226,9 +3662,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -4249,10 +3682,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4273,10 +3702,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4310,9 +3735,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -4339,10 +3761,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4371,10 +3789,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4403,10 +3817,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4427,10 +3837,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4451,10 +3857,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4475,10 +3877,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4499,10 +3897,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4534,10 +3928,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": false,
-   "why": "its AI has the sand test, so on a floor it dives away and is never seen (game test 4 Dec); Enemy_Leever_Gate replaces it"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "seen in a game: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only"
  },
@@ -4569,9 +3959,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested: the Leever with the sand test cut out, meant for floors, never placed in a game"
  },
@@ -4600,10 +3987,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_MagicJar_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested: the giant Leever with the sand test cut out, never placed in a game"
  },
@@ -4638,9 +4021,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_LikeLike_Dictionary": {
@@ -4660,10 +4040,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4684,10 +4060,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -4716,10 +4088,6 @@
   "max_per_room": null,
   "drops": "Enemy_LikeLike",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "still in development: a bigger Like Like, never placed in a game"
  },
@@ -4751,9 +4119,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -4782,10 +4147,6 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4806,10 +4167,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4838,10 +4195,6 @@
   "max_per_room": 1,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4862,10 +4215,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4894,10 +4243,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4926,10 +4271,6 @@
   "max_per_room": 1,
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4950,10 +4291,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -4982,10 +4319,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5006,10 +4339,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5038,10 +4367,6 @@
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5070,10 +4395,6 @@
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5102,10 +4423,6 @@
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_03",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5134,10 +4451,6 @@
   "max_per_room": null,
   "drops": "Enemy_MiddleBoss_GerudoThief_04",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5158,10 +4471,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5190,10 +4499,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5214,10 +4519,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5246,10 +4547,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5270,10 +4567,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5302,10 +4595,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5326,10 +4615,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5358,10 +4643,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a miniboss: minibosses keep their kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a miniboss: minibosses keep their kind"
  },
@@ -5390,10 +4671,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_03",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5422,10 +4699,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5454,10 +4727,6 @@
   "max_per_room": null,
   "drops": "Enemy_Moblin_Club",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5478,10 +4747,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5502,10 +4767,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5526,10 +4787,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5550,10 +4807,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
  },
@@ -5586,9 +4839,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -5609,10 +4859,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5633,10 +4879,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5668,9 +4910,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -5702,9 +4941,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -5725,10 +4961,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5749,10 +4981,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5781,10 +5009,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5805,10 +5029,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5829,10 +5049,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5861,10 +5077,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -5893,10 +5105,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5917,10 +5125,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -5952,9 +5156,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -5983,10 +5184,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -6007,10 +5204,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6031,10 +5224,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6063,10 +5252,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6095,10 +5280,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -6119,10 +5300,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6143,10 +5320,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6175,10 +5348,6 @@
   "max_per_room": null,
   "drops": "Enemy_Poe_Big",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6199,10 +5368,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6223,10 +5388,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6247,10 +5408,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6271,10 +5428,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6303,10 +5456,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6327,10 +5476,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6351,10 +5496,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6388,9 +5529,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -6411,10 +5549,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6435,10 +5569,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6467,10 +5597,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -6491,10 +5617,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6515,10 +5637,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6547,10 +5665,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6571,10 +5685,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6595,10 +5705,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6627,10 +5733,6 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6665,9 +5767,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -6702,9 +5801,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -6739,9 +5835,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -6762,10 +5855,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6786,10 +5875,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -6818,10 +5903,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6842,10 +5923,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6866,10 +5943,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6898,10 +5971,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6922,10 +5991,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6954,10 +6019,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -6986,10 +6047,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7018,10 +6075,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7042,10 +6095,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7066,10 +6115,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7098,10 +6143,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7122,10 +6163,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7154,10 +6191,6 @@
   "max_per_room": null,
   "drops": "Enemy_Scrub_ForestStage",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7186,10 +6219,6 @@
   "max_per_room": null,
   "drops": "Enemy_Scrub_ForestStage",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7218,10 +6247,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7250,10 +6275,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7282,10 +6303,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_04",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7306,10 +6323,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7330,10 +6343,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7362,10 +6371,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7386,10 +6391,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Deku Scrub: scrubs are left alone"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
@@ -7421,9 +6422,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -7455,9 +6453,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -7486,10 +6481,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7510,10 +6501,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7534,10 +6521,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7571,9 +6554,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -7594,10 +6574,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7618,10 +6594,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7650,10 +6622,6 @@
   "max_per_room": null,
   "drops": "Enemy_SkullKid",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7674,10 +6642,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7698,10 +6662,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7733,9 +6693,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Skulltula_Dictionary": {
@@ -7755,10 +6712,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7779,10 +6732,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7811,10 +6760,6 @@
   "max_per_room": null,
   "drops": "Enemy_Skulltula_Gold",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Gold Skulltula: it holds a token"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
@@ -7835,10 +6780,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Gold Skulltula: it holds a token"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
@@ -7859,10 +6800,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "a Gold Skulltula: it holds a token"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
@@ -7894,9 +6831,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -7931,9 +6865,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Skullwalltula_Dictionary": {
@@ -7953,10 +6884,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -7977,10 +6904,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8012,9 +6935,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -8035,10 +6955,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8059,10 +6975,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8083,10 +6995,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8115,10 +7023,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8147,10 +7051,6 @@
   "max_per_room": null,
   "drops": "Enemy_Stalchild_Big",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8171,10 +7071,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8195,10 +7091,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8219,10 +7111,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8259,9 +7147,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Stalfos_AlwaysRespawn": {
@@ -8289,10 +7174,6 @@
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -8313,10 +7194,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8350,9 +7227,6 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Stalfos_Haribote": {
@@ -8380,10 +7254,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -8412,10 +7282,6 @@
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -8436,10 +7302,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8471,9 +7333,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Stinger_Dictionary": {
@@ -8493,10 +7352,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8517,10 +7372,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8549,10 +7400,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "needs its linked parts, not carried yet"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
@@ -8584,9 +7431,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -8607,10 +7451,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8631,10 +7471,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8667,9 +7503,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -8690,10 +7523,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8714,10 +7543,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8746,10 +7571,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_03",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "placed as Enemy_Tektite_Blue: the randomizer draws the plain kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested: the indoor copy of the blue Tektite; it stood at its own Water Temple spot, but that run had the water level unset"
  },
@@ -8781,9 +7602,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -8804,10 +7622,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8828,10 +7642,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -8860,10 +7670,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_02",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "placed as Enemy_Tektite_Red: the randomizer draws the plain kind"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested: the indoor copy of the red Tektite, never placed in a game"
  },
@@ -8893,10 +7699,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
@@ -8926,10 +7728,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
@@ -8959,10 +7757,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
@@ -8994,9 +7788,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -9017,10 +7808,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9041,10 +7828,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9073,10 +7856,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9097,10 +7876,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9121,10 +7896,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9153,10 +7924,6 @@
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9177,10 +7944,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9201,10 +7964,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9233,10 +7992,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "still in development: a roaming Volvagia, never placed in a game"
  },
@@ -9269,9 +8024,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Wallmaster_Dictionary": {
@@ -9291,10 +8043,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9315,10 +8063,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9350,9 +8094,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": true
  },
  "Enemy_Wolfos_Dictionary": {
@@ -9372,10 +8113,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
@@ -9407,9 +8144,6 @@
    "Dead",
    "Logic_Alive"
   ],
-  "bag": {
-   "in": true
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested"
  },
@@ -9430,10 +8164,6 @@
   "max_per_room": null,
   "drops": null,
   "outputs": null,
-  "bag": {
-   "in": false,
-   "why": "not in the randomizer's draw tables"
-  },
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  }

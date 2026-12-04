@@ -10,7 +10,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "bag", "can_be_placed"],
+      "required": ["name", "source", "base", "family", "soul", "can_kill", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "source": { "enum": ["vanilla", "custom"] },
@@ -49,21 +49,13 @@
           "uniqueItems": true
         },
         "can_be_placed": {
-          "description": "True only for a kind seen standing in a game where the randomizer put it. Everything else is false: switched off until seen.",
+          "description": "May the randomizer draw this kind as a swapped-in enemy. True only for a kind seen standing in a game where the randomizer put it. Everything else is false: switched off until seen.",
           "type": "boolean"
         },
         "cannot_be_placed_reason": {
           "description": "Required when can_be_placed is false: what was seen, or \"untested\", or \"still in development\".",
           "type": "string",
           "minLength": 1
-        },
-        "bag": {
-          "description": "May the randomizer draw this kind as a swapped-in enemy. Out needs a short why; in needs none.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["in"],
-          "properties": { "in": { "type": "boolean" }, "why": { "type": "string", "minLength": 1 } },
-          "allOf": [{ "if": { "properties": { "in": { "const": false } } }, "then": { "required": ["why"] } }]
         }
       },
       "allOf": [

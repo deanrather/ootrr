@@ -142,12 +142,6 @@ pub struct Sizes {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Bag {
-    pub is_in: bool,
-    pub why: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Kind {
     pub id: String,
     pub name: String,
@@ -166,7 +160,8 @@ pub struct Kind {
     pub max_per_room: Option<u32>,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
-    pub bag: Bag,
+    pub can_be_placed: bool,
+    pub cannot_be_placed_reason: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -345,12 +340,16 @@ fn watch(v: &J) -> Option<Watch> {
     Some(Watch { placement: text(v.get("placement")?)?, reads: texts(v.get("reads")?)?, counted: v.get("counted")?.as_bool()? })
 }
 
-fn bag(v: &J) -> Option<Bag> {
-    let why: Option<String> = match v.get("why") {
+fn reason(j: &J, w: &str, can: &str, why: &str, ok: bool) -> Res<Option<String>> {
+    let given: Option<String> = match j.get(why) {
         None => None,
-        Some(x) => or_null(x, text)?,
+        Some(v) => or_null(v, text).ok_or_else(|| bad(w, why, "is not text"))?,
     };
-    Some(Bag { is_in: v.get("in")?.as_bool()?, why })
+    let given: Option<String> = given.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if !ok && given.is_none() {
+        return Err(bad(w, why, &format!("is missing, and {can} is false")));
+    }
+    Ok(given)
 }
 
 fn entries<'a>(j: &'a J, file: &str) -> Res<&'a [(String, J)]> {
@@ -364,10 +363,8 @@ fn parsed(t: &str, file: &str) -> Res<J> {
 fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: String = format!("{KINDS_FILE} {id}");
     let w: &str = &w;
-    let bag: Bag = must(j, w, "bag", bag, "an object with in (true or false) and why")?;
-    if !bag.is_in && bag.why.as_deref().is_none_or(|s| s.trim().is_empty()) {
-        return Err(bad(w, "bag", "is out with no why"));
-    }
+    let can: bool = must(j, w, "can_be_placed", J::as_bool, "true or false")?;
+    let why: Option<String> = reason(j, w, "can_be_placed", "cannot_be_placed_reason", can)?;
     Ok(Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
@@ -386,7 +383,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
-        bag,
+        can_be_placed: can,
+        cannot_be_placed_reason: why,
     })
 }
 
@@ -576,12 +574,12 @@ impl Data {
         self.kind(kind).zip(self.placement(placement)).is_some_and(|(k, p)| fits(k, p))
     }
 
-    pub fn in_bag(&self, kind: &str) -> bool {
-        self.kind(kind).is_some_and(|k| k.bag.is_in)
+    pub fn can_be_placed(&self, kind: &str) -> bool {
+        self.kind(kind).is_some_and(|k| k.can_be_placed)
     }
 
-    pub fn bag(&self) -> Vec<&Kind> {
-        self.kinds.values().filter(|k| k.bag.is_in).collect()
+    pub fn placeable(&self) -> Vec<&Kind> {
+        self.kinds.values().filter(|k| k.can_be_placed).collect()
     }
 
     pub fn rank(&self, kind: &str) -> Option<u8> {
@@ -608,42 +606,10 @@ mod tests {
 
     use crate::difficulty::{gate_kills as gk, gate_scan as gs};
 
-    const USER_WHY: &str = "linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)";
-    const BAG: &[&str] = &[
-        "Enemy_Amos",
-        "Enemy_BabyDodongo",
-        "Enemy_Beamos",
-        "Enemy_Biri",
-        "Enemy_Bubble_Green",
-        "Enemy_Bubble_Red",
-        "Enemy_Dekubaba",
-        "Enemy_Dinolfos",
-        "Enemy_Dodongo",
-        "Enemy_Floormaster",
-        "Enemy_Guay_Fixed",
-        "Enemy_Keese",
-        "Enemy_Keese_Fire",
-        "Enemy_Keese_Ice",
-        "Enemy_Leever_Fixed",
-        "Enemy_Leever_Gate",
-        "Enemy_LikeLike",
-        "Enemy_Lizalfos",
-        "Enemy_Octorok",
-        "Enemy_Poe",
-        "Enemy_ReDead",
-        "Enemy_Shabom_AlwaysRespawn",
-        "Enemy_Skulltula",
-        "Enemy_Stalfos",
-        "Enemy_Tektite_Blue",
-        "Enemy_Tektite_Red",
-        "Enemy_TorchSlug",
-        "Enemy_Wallmaster",
-        "Enemy_Wolfos",
-    ];
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "bag": BAG}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
-    fn one_kind(bag: &str) -> String {
-        format!("{{\"Enemy_K\": {}}}", KIND.replace("BAG", bag))
+    fn one_kind(can: &str) -> String {
+        format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
@@ -692,7 +658,7 @@ mod tests {
 
     #[test]
     fn a_spot_fits_at_the_needs_and_not_below_and_never_on_an_unknown() {
-        let d: Data = Data::parse(&one_kind(r#"{"in": true}"#), "[]", "{}", "{}").unwrap();
+        let d: Data = Data::parse(&one_kind("true"), "[]", "{}", "{}").unwrap();
         let k: &Kind = d.kind("Enemy_K").unwrap();
         assert!(fits_at(k, Some(&spot_of(Anchor::Floor, Some(1.0), Some(2.0), None)), 1.0));
         assert!(!fits_at(k, Some(&spot_of(Anchor::Floor, Some(0.99), Some(2.0), None)), 1.0));
@@ -707,23 +673,20 @@ mod tests {
     }
 
     #[test]
-    fn the_bag_keeps_moblins_iron_knuckles_bosses_scrubs_and_gold_skulltulas_out_and_holds_the_first_kinds() {
+    fn only_the_kinds_seen_standing_are_placeable_and_every_other_kind_says_why() {
         let d: &Data = data().unwrap();
-        let names: Vec<&str> = d.bag().iter().map(|k| k.id.as_str()).collect();
-        let linked: usize = d.kinds.values().filter(|k| k.bag.why.as_deref() == Some(crate::difficulty::swap_wide::LINKED_WHY)).count();
-        println!("BAG {} in, {} out, {linked} out for their linked parts", names.len(), d.kinds.len() - names.len());
-        assert!(BAG.iter().all(|g| names.contains(g)), "{names:?}");
-        assert!(!d.in_bag("Enemy_Nobody"));
+        let names: Vec<&str> = d.placeable().iter().map(|k| k.id.as_str()).collect();
+        println!("PLACEABLE {} of {} kinds", names.len(), d.kinds.len());
+        assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
-            if k.id.contains("Moblin") || k.id.contains("IronKnuckle") {
-                assert!(!k.bag.is_in, "{}", k.id);
-                assert_eq!(k.bag.why.as_deref(), Some(USER_WHY), "{}", k.id);
+            assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
+            let held: bool = ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss", "Enemy_MiddleBoss"].iter().any(|x| k.id.contains(x));
+            assert!(!(held && k.can_be_placed), "{}", k.id);
+            if k.can_be_placed {
+                assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);
             }
-            let held: bool = ["Scrub", "Skulltula_Gold", "Enemy_DungeonBoss", "Enemy_MiddleBoss"].iter().any(|x| k.id.contains(x));
-            assert!(!(held && k.bag.is_in), "{}", k.id);
-            assert!(k.bag.is_in || k.bag.why.is_some(), "{}", k.id);
         }
-        assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the bag no longer takes anything out the code could draw");
+        assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the data no longer takes anything out the code could draw");
     }
 
     #[test]
@@ -740,14 +703,14 @@ mod tests {
 
     #[test]
     fn a_bad_file_is_an_error_naming_the_file_and_the_field() {
-        let no_bag: String = format!("{{\"Enemy_K\": {}}}", KIND.replace(", \"bag\": BAG", ""));
-        let e: String = Data::parse(&no_bag, "[]", "{}", "{}").unwrap_err().to_string();
-        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field bag is missing"), "{e}");
-        let e: String = Data::parse(&one_kind(r#"{"in": false}"#), "[]", "{}", "{}").unwrap_err().to_string();
-        assert!(e.contains("field bag is out with no why"), "{e}");
-        let e: String = Data::parse(&one_kind(r#"{"in": "yes"}"#), "[]", "{}", "{}").unwrap_err().to_string();
-        assert!(e.contains("field bag is not"), "{e}");
-        let ok: String = one_kind(r#"{"in": true}"#);
+        let no_can: String = format!("{{\"Enemy_K\": {}}}", KIND.replace(", \"can_be_placed\": CAN", ""));
+        let e: String = Data::parse(&no_can, "[]", "{}", "{}").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field can_be_placed is missing"), "{e}");
+        let e: String = Data::parse(&one_kind("false"), "[]", "{}", "{}").unwrap_err().to_string();
+        assert!(e.contains("field cannot_be_placed_reason is missing, and can_be_placed is false"), "{e}");
+        let e: String = Data::parse(&one_kind("\"yes\""), "[]", "{}", "{}").unwrap_err().to_string();
+        assert!(e.contains("field can_be_placed is not"), "{e}");
+        let ok: String = one_kind("true");
         let e: String = Data::parse(&ok, "[]", "{}", r#"{"Enemy_K": {"name": "K", "rank": 11}}"#).unwrap_err().to_string();
         assert!(e.contains(RANKS_FILE) && e.contains("field rank"), "{e}");
         let e: String = Data::parse(&ok, r#"[{"id": "a"}]"#, "{}", "{}").unwrap_err().to_string();
@@ -762,7 +725,7 @@ mod tests {
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
-        let ok: String = one_kind(r#"{"in": true}"#);
+        let ok: String = one_kind("true");
         let with = |o: &str| -> Res<Data> { Data::parse(&ok, "[]", &GATE.replace("OPENS", o), "{}") };
         assert_eq!(with("null").unwrap().gate("M/1").unwrap().opens, None);
         let none: Opens = Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() };
@@ -786,7 +749,7 @@ mod tests {
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "attachments": [], "drop": {"location": null}KEEP}]"#;
 
     fn kept_by(keep: &str) -> Res<Data> {
-        Data::parse(&one_kind(r#"{"in": true}"#), &PLACE.replace("KEEP", keep), "{}", "{}")
+        Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}", "{}")
     }
 
     #[test]
@@ -822,16 +785,16 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_in_the_bag_gives_the_two_reads_a_safe_kill_room_node_takes() {
+    fn every_placeable_kind_gives_the_two_reads_a_safe_kill_room_node_takes() {
         let d: &Data = data().unwrap();
-        let bag: Vec<&Kind> = d.bag();
+        let bag: Vec<&Kind> = d.placeable();
         for k in &bag {
             let o: &[String] = k.outputs.as_deref().unwrap_or(&[]);
             for r in [crate::difficulty::gate_reads::DEAD, crate::difficulty::gate_reads::ALIVE] {
                 assert!(o.iter().any(|x| x == r), "{} lacks {r}: {o:?}", k.id);
             }
         }
-        println!("{} bag kinds give Dead and Logic_Alive", bag.len());
+        println!("{} placeable kinds give Dead and Logic_Alive", bag.len());
         assert!(!bag.is_empty());
     }
 }

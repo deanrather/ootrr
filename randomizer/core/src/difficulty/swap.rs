@@ -1733,7 +1733,7 @@ mod tests {
                 let plan: Vec<crate::difficulty::gate_plan::Change> = if mode.gated() { crate::difficulty::gate_plan::plan_with("mix-0", mode, *m).unwrap() } else { Vec::new() };
                 let mut per: BTreeMap<String, Map<String, i64>> = BTreeMap::new();
                 for (from, to, map) in all.iter().flat_map(|x| x.1.iter()).map(|s| (&s.from, &s.to, &s.map)).chain(plan.iter().map(|c| (&c.from, &c.to, &c.map))) {
-                    assert!(d.in_bag(to), "{name} {mode:?}: drew {to} on {map}");
+                    assert!(d.can_be_placed(to), "{name} {mode:?}: drew {to} on {map}");
                     n += 1;
                     sum += rank(to);
                     let e: &mut Map<String, i64> = per.entry(map.clone()).or_default();

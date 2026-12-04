@@ -54,7 +54,7 @@ pub fn kinds() -> Res<&'static [Kind]> {
     static K: Once<Result<Vec<Kind>, String>> = Once::new();
     let made = || -> Result<Vec<Kind>, String> {
         let d: &'static Data = ed::data().map_err(|e| e.to_string())?;
-        Ok(d.bag().into_iter().filter(|k| generic(&k.id) && k.id != horde::wake_kind()).map(|k| Kind { gyaml: k.id.as_str(), class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false }).collect())
+        Ok(d.placeable().into_iter().filter(|k| generic(&k.id) && k.id != horde::wake_kind()).map(|k| Kind { gyaml: k.id.as_str(), class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false }).collect())
     };
     match K.get_or_init(made) {
         Ok(v) => Ok(v),
@@ -65,7 +65,7 @@ pub fn kinds() -> Res<&'static [Kind]> {
 pub fn kill_kinds() -> Res<Vec<Kind>> {
     let d: &'static Data = ed::data()?;
     let pool: Vec<&str> = gk::pool_in(true);
-    Ok(d.bag().into_iter().filter(|k| !pool.contains(&k.id.as_str()) && k.id != horde::wake_kind()).map(|k| ps::target(&k.id).filter(|t| t.gyaml == k.id).unwrap_or(Kind { gyaml: k.id.as_str(), class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false })).collect())
+    Ok(d.placeable().into_iter().filter(|k| !pool.contains(&k.id.as_str()) && k.id != horde::wake_kind()).map(|k| ps::target(&k.id).filter(|t| t.gyaml == k.id).unwrap_or(Kind { gyaml: k.id.as_str(), class: Class::Flat, fun: 0, lift: 0.0, group: 0, away: false })).collect())
 }
 
 pub struct Wide {
@@ -333,7 +333,7 @@ mod tests {
             for k in &c {
                 assert!(d.fits(k.gyaml, &p.id), "{} {} {}", p.map, p.id, k.gyaml);
                 assert!(!k.gyaml.contains("Moblin") && !k.gyaml.contains("IronKnuckle"), "{}", k.gyaml);
-                assert!(d.in_bag(k.gyaml) && generic(k.gyaml), "{}", k.gyaml);
+                assert!(d.can_be_placed(k.gyaml) && generic(k.gyaml), "{}", k.gyaml);
             }
         }
         println!("WIDE PLAN kinds {} open placements {open} with a wide kind {with} (with links {linked}) pairs {pairs}", w.kinds.len());
@@ -660,7 +660,7 @@ mod tests {
     }
 
     fn held_back(g: &str) -> bool {
-        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.bag.why.as_deref()) == Some(BOOMERANG_WHY)
+        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
     }
 
     #[test]
@@ -689,13 +689,13 @@ mod tests {
                 want.push(g);
             }
         }
-        let have: Vec<String> = d.bag().iter().map(|k| k.id.clone()).collect();
+        let have: Vec<String> = d.placeable().iter().map(|k| k.id.clone()).collect();
         let extra: Vec<&String> = have.iter().filter(|g| !want.contains(g)).collect();
         let missing: Vec<&String> = want.iter().filter(|g| !have.contains(g)).collect();
         println!("BAG COUNT in {} linked {} plando kinds {} extra {extra:?} missing {missing:?}", have.len(), linked.len(), sp::kinds(&t).len());
         assert!(missing.is_empty(), "plando can place these and they are not in the bag: {missing:?}");
         for g in &linked {
-            assert_eq!(d.kind(g).and_then(|k| k.bag.why.as_deref()), Some(LINKED_WHY), "{g}");
+            assert_eq!(d.kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()), Some(LINKED_WHY), "{g}");
         }
         for g in &have {
             assert!(!held_back(g), "{g}");

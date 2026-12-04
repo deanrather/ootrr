@@ -154,7 +154,7 @@ impl Deal {
     }
 
     pub fn bagged(&self, g: &str) -> bool {
-        self.data.is_none_or(|d| d.in_bag(g))
+        self.data.is_none_or(|d| d.can_be_placed(g))
     }
 
     pub fn rank(&self, g: &str) -> u8 {
@@ -291,7 +291,7 @@ mod tests {
         drawn.dedup();
         let missing: Vec<&&str> = drawn.iter().filter(|g| d.kind(g).is_none()).collect();
         assert!(missing.is_empty(), "{missing:?}");
-        println!("DRAWABLE {} BAGGED {}", drawn.len(), drawn.iter().filter(|g| d.in_bag(g)).count());
+        println!("DRAWABLE {} BAGGED {}", drawn.len(), drawn.iter().filter(|g| d.can_be_placed(g)).count());
     }
 
     #[test]
@@ -350,7 +350,7 @@ mod tests {
                 let r: Vec<(&str, &str)> = run(mix, seed);
                 let mut m: Tree<&str, u32> = Tree::new();
                 for s in fixture() {
-                    for c in s.cands.into_iter().filter(|c| ed::data().unwrap().in_bag(c)) {
+                    for c in s.cands.into_iter().filter(|c| ed::data().unwrap().can_be_placed(c)) {
                         m.entry(c).or_insert(0);
                     }
                 }

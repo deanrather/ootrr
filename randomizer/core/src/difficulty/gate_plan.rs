@@ -125,7 +125,7 @@ pub fn gives(f: &Foe, to: &str) -> bool {
 }
 
 pub fn node_fits(f: &Foe) -> bool {
-    f.node != gate_scan::NO_NODE && (f.safe || ed::data().ok().is_some_and(|d| d.bag().iter().any(|k| gives(f, &k.id))))
+    f.node != gate_scan::NO_NODE && (f.safe || ed::data().ok().is_some_and(|d| d.placeable().iter().any(|k| gives(f, &k.id))))
 }
 
 pub fn fit_at(g: &Gate, f: &Foe, all: bool, every: bool) -> bool {
@@ -1081,7 +1081,7 @@ mod tests {
         dg.opens = Some(ed::Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() });
         let nothing: Rule = gate_derive::derived("Map/G", &dg).unwrap();
         let mut f: Foe = foe(1, "Enemy_Skulltula", false, ALL);
-        f.wide = d.bag().iter().map(|k| k.id.clone()).collect();
+        f.wide = d.placeable().iter().map(|k| k.id.clone()).collect();
         let g: Gate = gate("Map/G", SIMPLE, false, vec![f.clone()]);
         let (rn, ru): (Room, Room) = (Room { gate: &g, rule: Some(&nothing) }, Room { gate: &g, rule: Some(&unknown) });
         let traced: Vec<&str> = wide_options(&rn, &f, false);
