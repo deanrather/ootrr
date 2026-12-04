@@ -6498,7 +6498,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "crashes without its partner and platform links"
+  "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times)"
  },
  "Enemy_MiddleBoss_Lizalfos_Dictionary": {
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
@@ -11456,7 +11456,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "needs fixing: spawns and does not act outside its own rooms (seen in the remake, 4 Dec 2026)"
  },
  "Enemy_Wallmaster_Dictionary": {
   "name": "Wallmaster",

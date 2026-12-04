@@ -703,6 +703,14 @@ mod tests {
     }
 
     #[test]
+    fn the_wallmaster_is_held_out_until_its_spawn_is_understood() {
+        let d: &Data = data().unwrap();
+        let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
+        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
+        assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
+    }
+
+    #[test]
     fn ranks_join_by_kind_id_and_a_kind_without_one_has_none() {
         let d: &Data = data().unwrap();
         assert_eq!(d.rank("Enemy_Amos"), Some(4));
