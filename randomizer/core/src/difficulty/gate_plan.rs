@@ -1329,6 +1329,7 @@ mod tests {
         if let Some(k) = gate_kills::KEPT_ROOMS.iter().find(|k| k.0 == dg.id) {
             out.push(format!("kept room: {}", k.1));
         }
+        out.extend(BY_HAND.iter().filter(|h| h.0 == dg.id).map(|h| h.1.to_string()));
         let own: Vec<Option<&str>> = dg.watches.iter().map(|w| d.placement(&w.placement).and_then(|p| p.cannot_be_swapped_reason.as_deref())).collect();
         if !own.is_empty() && own.iter().all(|o| o.is_some_and(|r| r != "untested")) {
             let set: std::collections::BTreeSet<&str> = own.iter().flatten().copied().collect();
@@ -1342,13 +1343,7 @@ mod tests {
         out
     }
 
-    const ON_WITH_A_BLOCKER: &[&str] = &[
-        "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc",
-        "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab",
-        "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_11_Prefab_3361",
-        "ShadowTemple/ShadowTemple_Level_Room_B1F_D_Prefab_8ce8",
-        "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c",
-    ];
+    const BY_HAND: &[(&str, &str)] = &[("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3", "the room's place behind the key door is not proven")];
 
     #[test]
     fn every_real_gate_is_on_unless_a_blocker_holds_and_an_off_one_names_its_blockers() {
@@ -1380,10 +1375,9 @@ mod tests {
             }
         }
         println!("REAL GATES {on} on, {off} off; trace only {}: {trace:?}", trace.len());
-        let known: Vec<&str> = held.iter().filter_map(|h| ON_WITH_A_BLOCKER.iter().find(|k| h.starts_with(&format!("{k}: "))).copied()).collect();
-        assert_eq!(known.len(), held.len(), "on with a blocker: {held:#?}");
+        assert!(held.is_empty(), "on with a blocker: {held:#?}");
         assert!(wrong.is_empty(), "off with no blocker or with a reason that is not its blockers: {wrong:#?}");
-        assert_eq!((on, off), (42, 31));
+        assert_eq!((on, off), (36, 37));
         assert_eq!(trace.len(), 12);
     }
 }
