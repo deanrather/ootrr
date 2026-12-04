@@ -283,7 +283,7 @@ pub struct Data {
     pub gates: Tree<String, Gate>,
     ids: Map<String, usize>,
     keeps: Map<u64, usize>,
-    hashes: Map<u64, usize>,
+    hashes: Map<u64, Vec<usize>>,
 }
 
 fn bad(w: &str, f: &str, what: &str) -> E {
@@ -641,7 +641,7 @@ impl Data {
                 d.keeps.entry(h).or_insert(d.placements.len());
             }
             if let Some(h) = p.hash {
-                d.hashes.entry(h).or_insert(d.placements.len());
+                d.hashes.entry(h).or_default().push(d.placements.len());
             }
             d.placements.push(p);
         }
@@ -665,7 +665,11 @@ impl Data {
     }
 
     pub fn by_hash(&self, h: u64) -> Option<&Placement> {
-        self.hashes.get(&h).map(|i| &self.placements[*i])
+        self.hashes.get(&h).and_then(|v| v.first()).map(|i| &self.placements[*i])
+    }
+
+    pub fn at_hash(&self, h: u64) -> Vec<&Placement> {
+        self.hashes.get(&h).map(|v| v.iter().map(|i| &self.placements[*i]).filter(|p| p.scope != Scope::DreamWorld).collect()).unwrap_or_default()
     }
 
     pub fn keep(&self, h: u64) -> Option<&str> {

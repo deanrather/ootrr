@@ -204,8 +204,16 @@ pub fn options_in(room: &Room, f: &Foe, grown: bool, busy: bool, all: bool) -> V
     f.kinds(all)
         .iter()
         .filter_map(|o| gate_kills::of(o))
-        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)))
+        .filter(|k| k.place && (all || !gate_kills::ALL_ONLY.contains(&k.gyaml)) && !gate_kills::needs_items(k) &&!gate_kills::banned(&g.id, k.gyaml) && !(young && gate_kills::mini(k.gyaml)) && (free || old.is_some_and(|o| gate_kills::covers(o.gyaml, k.gyaml))) && !(grown && small && horde::big(k.gyaml)) && !(busy && knight(k.gyaml)) && fits_spot(f.hash, k.gyaml))
         .collect()
+}
+
+pub fn fits_spot(h: u64, g: &str) -> bool {
+    let Ok(d) = ed::data() else {
+        return false;
+    };
+    let at: Vec<&ed::Placement> = d.at_hash(h);
+    at.is_empty() || d.kind(g).is_some_and(|k| at.iter().all(|p| ed::fits(k, p)))
 }
 
 pub fn verdict(g: &Gate, f: &Foe, rules: &[Rule]) -> Result<Vec<&'static str>, W> {
@@ -1274,6 +1282,37 @@ mod tests {
             println!("PLAN PIN {name}: {n} changes over 100 seeds");
         }
         crate::slice::pins::verify("kill_room_plans", &got);
+    }
+
+    #[test]
+    fn no_plan_row_of_any_scope_puts_a_kind_where_the_fit_rule_refuses_it() {
+        let d: &ed::Data = ed::data().unwrap();
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let (old, every): (Vec<Rule>, Vec<Rule>) = (gate_data::rules().unwrap(), gate_derive::rules_for(true).unwrap());
+        let mut rooms: Vec<Room> = open_in(&gates, &old, false);
+        rooms.extend(open_in(&gates, &old, true));
+        rooms.extend(open_at(&gates, &every, true, true));
+        let bare: Vec<&Room> = rooms.iter().filter(|r| r.gate.foes.iter().any(|f| d.at_hash(f.hash).is_empty())).collect();
+        println!("FIT rooms with a foe the enemy data does not place: {:?}", bare.iter().map(|r| r.gate.id.as_str()).collect::<Vec<&str>>());
+        assert!(bare.iter().all(|r| r.gate.map.ends_with("Stage")), "only a miniboss stage, which the enemy data leaves out, has a foe with no placement");
+        let jabu: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
+        let mut bad: Tree<String, usize> = Tree::new();
+        for (name, m, every) in [("logic", swap::Mode::Logic, false), ("all", swap::Mode::All, false), ("every", swap::Mode::All, true)] {
+            let mut n: usize = 0;
+            for i in 0..100 {
+                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::Random, every).unwrap() {
+                    n += 1;
+                    let at: Vec<&ed::Placement> = d.at_hash(c.hash);
+                    if !at.is_empty() && !d.kind(&c.to).is_some_and(|k| at.iter().all(|p| ed::fits(k, p))) {
+                        *bad.entry(format!("{name} {} {} -> {}", c.gate, c.from, c.to)).or_insert(0) += 1;
+                    }
+                }
+            }
+            println!("FIT {name}: {n} rows");
+        }
+        let green: usize = bad.iter().filter(|(k, _)| k.contains(jabu) && k.ends_with("-> Enemy_Bubble_Green")).map(|x| *x.1).sum();
+        println!("FIT misfit rows {}, Jabu room 09 to a green Bubble {green}: {bad:#?}", bad.values().sum::<usize>());
+        assert!(bad.is_empty(), "rows the fit rule refuses: {bad:#?}");
     }
 
     fn blockers(g: Option<&Gate>, dg: &ed::Gate, d: &ed::Data, rules: &[Rule]) -> Vec<String> {
