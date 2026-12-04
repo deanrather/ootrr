@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 14] = [
+pub const RETIRED: [(u16, &str); 15] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -23,6 +23,7 @@ pub const RETIRED: [(u16, &str); 14] = [
     crate::shops::plan::OLD[1],
     crate::shops::plan::OLD[2],
     crate::shops::plan::OLD[3],
+    crate::difficulty::swap_mix::OLD,
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -270,23 +271,20 @@ fn difficulty() -> Vec<Setting> {
             .opt("off", "Off", "Usual time.")
             .opt("three_quarters", "75%", "Three quarters of the time.")
             .opt("half", "50%", "Half the time."),
-        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", "off")
-            .tip("Enemies are swapped for other kinds. Enemies a door or puzzle counts are left alone, except with the last two choices.")
+        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
+            .tip("Enemies turn into other kinds, mixed the way you choose. Untested in the game.")
             .opt("off", "Off", "Enemies are the game's own.")
-            .opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
-            .opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies. Experimental, untested in the game.")
-            .opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too. The seed's logic then asks for what beats them. Experimental, not yet played in the game.")
-            .opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance. Experimental, not yet played in the game.")
-            .opt("every", "Every enemy", "As All kinds, and almost any enemy in the land may take a spot where it fits, not only the common ones. Rooms that open on beaten enemies keep the All kinds choices. Untested in game."),
-        Setting::choice(crate::difficulty::swap_mix::NUM, crate::difficulty::swap_mix::SETTING, "difficulty", "Enemy mix", "random")
-            .tip("Which new enemies you meet, and how often each kind turns up. Untested in game.")
-            .opt("random", "Random", "Any kind that fits, with a mix of kinds in each room.")
+            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
+            .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
+            .old_opt("all", "All kinds", "As Any kind, with logic, but no enemy that can change is left as it was by chance.")
+            .old_opt("every", "Every enemy", "The same as Random.")
+            .opt("random", "Random", "Any kind that fits may turn up, with a mix in each room.")
             .opt("shuffle", "Shuffle", "The enemies of each place trade spots with one another.")
             .opt("even", "Even", "Every kind turns up about as often as every other.")
-            .opt("easier", "Easier", "Weaker enemies turn up often and the strongest seldom.")
+            .opt("easier", "Easier", "Weak enemies turn up often and the strongest seldom.")
             .opt("harder", "Harder", "Strong enemies turn up often and the weakest seldom.")
-            .opt("nightmare", "Nightmare", "Mostly the strongest enemies, and hardly ever a weak one.")
-            .when_not(d::RANDOMIZER, "off"),
+            .opt("nightmare", "Nightmare", "Mostly the strongest enemies, and hardly ever a weak one."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")

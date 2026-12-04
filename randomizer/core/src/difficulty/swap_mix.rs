@@ -6,8 +6,7 @@ use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 use crate::rng::Rng;
 
-pub const SETTING: &str = "enemy_mix";
-pub const NUM: u16 = 760;
+pub const OLD: (u16, &str) = (760, "enemy_mix");
 pub const WEIGHTS: &str = include_str!("../../../../data/enemy_mode_weights.json");
 pub const WEIGHTS_FILE: &str = "data/enemy_mode_weights.json";
 pub const NO_RANK: u8 = 5;
@@ -37,6 +36,27 @@ impl Mix {
 
     pub fn ranked(self) -> bool {
         matches!(self, Mix::Easier | Mix::Harder | Mix::Nightmare)
+    }
+}
+
+pub fn of(v: &str) -> Option<Mix> {
+    if v == crate::difficulty::swap_wide::EVERY {
+        return Some(Mix::Random);
+    }
+    MIXES.iter().find(|m| m.0 == v).map(|m| m.1)
+}
+
+pub fn old_index(i: u64) -> Option<Mix> {
+    usize::try_from(i).ok().and_then(|i| MIXES.get(i)).map(|m| m.1)
+}
+
+pub fn merge_old(v: &mut crate::settings::Vals, old: Option<Mix>, warn: &mut Vec<String>) {
+    let k: &str = crate::difficulty::RANDOMIZER;
+    let every: bool = v.get(k) == Some(&crate::settings::Value::s(crate::difficulty::swap_wide::EVERY));
+    if every {
+        v.insert(k.to_string(), crate::settings::Value::s(old.unwrap_or_default().name()));
+    } else if old.is_some() {
+        warn.push(format!("setting number {} ({}) was removed, its value is ignored", OLD.0, OLD.1));
     }
 }
 
