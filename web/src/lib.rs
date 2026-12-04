@@ -14,6 +14,7 @@ mod api_validate;
 mod assets;
 pub mod body;
 mod datadir;
+pub mod dev;
 mod e2e;
 pub mod error;
 mod events;
