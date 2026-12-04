@@ -19,7 +19,8 @@
         "locks_player_in": { "type": ["boolean", "null"] },
         "timed": { "type": "boolean" },
         "opens": {
-          "type": "object",
+          "description": "What the gate guards. null: not traced yet, so a kill-room change keeps every way the old kind is killed. An object with three empty lists: traced, the gate guards nothing, so the room takes the full bag with no logic term.",
+          "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["locations", "exits", "entries"],
           "properties": {

@@ -6,11 +6,7 @@
   "module": "BarinadeStage_1499",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "9d4fa6599fbff9b4",
@@ -28,11 +24,7 @@
   "module": "BigOctoStage_3c90",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "db85d83f7b8b9a59",
@@ -54,11 +46,7 @@
   "module": "BongoBongoStage_b408",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "032aee3737186d25",
@@ -90,11 +78,7 @@
   "module": "BottomOfTheWell_Level_Room_03Prefab_c5fb",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "2c08c85b0d10adc6",
@@ -183,11 +167,7 @@
   "module": "CrumblingGanonCastle_Prefab_235a",
   "locks_player_in": null,
   "timed": true,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "34945c06ddf34f46",
@@ -214,11 +194,7 @@
   "module": "CrumblingGanonCastle_Prefab_5b8c",
   "locks_player_in": false,
   "timed": true,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "0372b23ba087916e",
@@ -287,11 +263,7 @@
   "module": "CrumblingGanonCastle_Prefab_60bb",
   "locks_player_in": false,
   "timed": true,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "058be97d2c95de11",
@@ -381,11 +353,7 @@
   "module": "DarkLinkStage_85ff",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "49e695a505ef6a21",
@@ -407,11 +375,7 @@
   "module": "DeadHandStage_53e5",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "5c8ddde7b2e3bd13",
@@ -484,11 +448,7 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "fcd7f04dcf755e8e",
@@ -542,11 +502,7 @@
   "module": "HidingHole_Level_Hole_15_Prefab_96c7",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "1fbcf412c0a42dab",
@@ -584,11 +540,7 @@
   "module": "HidingHole_Level_Hole_15_Prefab_96c7",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "0a6904d1a27c6157",
@@ -748,11 +700,7 @@
   "module": "DinolfosStage_c652",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "1a8b8ea8403c49b8",
@@ -869,11 +817,7 @@
   "module": "DodongoStage_497d",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "d9131c7c5c81589d",
@@ -891,11 +835,7 @@
   "module": "FinalBattleField_Prefab_fc9f",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "59178b560e31f78e",
@@ -947,11 +887,7 @@
   "module": "FireTemple_Level_Room_08_Prefab_eaab",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "6a372fa5317e633f",
@@ -1049,11 +985,7 @@
   "module": "FireTemple_Level_Room_16_Prefab_82f8",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "01c3318694586f9c",
@@ -1170,11 +1102,7 @@
   "module": "FlareDancerStage_1d1a",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "e0a1e09e002c4a65",
@@ -1418,11 +1346,7 @@
   "module": "ForestTemple_Level_Room_21_Prefab_eac1",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "7dec2b22d4367a1b",
@@ -1496,11 +1420,7 @@
   "module": "ForestTemple_Level_Room_23_Prefab_7e31",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "4d7e47789c6f2627",
@@ -1518,11 +1438,7 @@
   "module": "GanonStage_5441",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "67cc4348b74a4d7b",
@@ -1547,11 +1463,7 @@
   "module": "GanondorfStage_bb9d",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "2ac8500533b42b09",
@@ -1679,11 +1591,7 @@
   "module": "GerudoFortress_Level_Room_02_5d06",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "c3a2509caa6a291a",
@@ -1701,11 +1609,7 @@
   "module": "GerudoThiefStage_23e0",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "9da7d0fdb9d6462f",
@@ -1939,11 +1843,7 @@
   "module": "GerudoTrainingGround_Level_Room_09_Prefab_7295",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "411d64312650d522",
@@ -2010,11 +1910,7 @@
   "module": "HidingHole_Level_Hole_32_Prefab_cc81",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "3861be82956e5493",
@@ -2042,11 +1938,7 @@
   "module": "HidingHole_Level_Hole_32_Prefab_cc81",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "8915b6e533dae1fb",
@@ -2074,11 +1966,7 @@
   "module": "GohmaStage_267e",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "df7e90f65c413199",
@@ -2096,11 +1984,7 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "07e6e21142cc54db",
@@ -2221,11 +2105,7 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "6689bdebc95368eb",
@@ -2246,11 +2126,7 @@
   "module": "HidingHole_Level_Hole_03_Prefab_596b",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "24c0f175a8f66a37",
@@ -2303,11 +2179,7 @@
   "module": "HidingHole_Level_Hole_06_Prefab_595b",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "d1085e191c34dfc8",
@@ -2325,11 +2197,7 @@
   "module": "HidingHole_Level_Hole_07_Prefab_131c",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "f4f5be47384440cb",
@@ -2347,11 +2215,7 @@
   "module": "HyruleField_Adult_Level_Prefab_c022",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "7d8ec14bdd1f6341",
@@ -2371,11 +2235,7 @@
   "module": "HidingHole_Level_Hole_03_Prefab_596b",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "bee2f96a24f42b0a",
@@ -2428,11 +2288,7 @@
   "module": "HidingHole_Level_Hole_06_Prefab_595b",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "bf3e93709091a49e",
@@ -2450,11 +2306,7 @@
   "module": "HidingHole_Level_Hole_07_Prefab_131c",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "71f7a4beb586811d",
@@ -2644,11 +2496,7 @@
   "module": "InsideGanonCastle_Level_Room_17_Prefab_396d",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "01d23f46e30c2c85",
@@ -2864,11 +2712,7 @@
   "module": "InsideGanonCastle_Level_Room_26_Prefab_48f0",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "db3e88762090e6bd",
@@ -3196,11 +3040,7 @@
   "module": "InsideTheDekuTree_Level_Room_A_Prefab_66a2",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "0293d137329d8d91",
@@ -3254,11 +3094,7 @@
   "module": "IronKnuckleBlackStage_ba03",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "9f548cbd27d8294b",
@@ -3287,11 +3123,7 @@
   "module": "IronKnuckleWhiteStage_938c",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "a11334eab9774ade",
@@ -3313,11 +3145,7 @@
   "module": "HidingHole_Level_Hole_01_Prefab_8f2e",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "493727fbb2ab1f88",
@@ -3370,11 +3198,7 @@
   "module": "HidingHole_Level_Hole_01_Prefab_8f2e",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "1e500427436ab0cb",
@@ -3427,11 +3251,7 @@
   "module": "LizalfosStage_7aae",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "2954be0b324ddc03",
@@ -3458,11 +3278,7 @@
   "module": "Gimmick_BoxBroken_Skulltula_ed23",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "7c1a05315f83c34d",
@@ -3483,11 +3299,7 @@
   "module": "MegStage_89b1",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "a7e8c35bd4fbfc63",
@@ -3507,11 +3319,7 @@
   "module": "MorphaStage_0120",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "681ca1e493e2d9a2",
@@ -3529,11 +3337,7 @@
   "module": "NaboruStage_946b",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "75d4ca94842a9b23",
@@ -3551,11 +3355,7 @@
   "module": "PhantomGanonStage_b112",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "1fad3d9a11bdd995",
@@ -3629,11 +3429,7 @@
   "module": "SacredForestMeadow_Adult_Prefab_3b74",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "4c269f430bf0ff99",
@@ -4011,11 +3807,7 @@
   "module": "ShadowTemple_Level_Room_B3FB4F_J_Prefab_0d87",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "333a59b46b74422f",
@@ -4070,11 +3862,7 @@
   "module": "ShadowTemple_Level_Room_B3FB4F_M_Prefab_dd4b",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "2cc20d41f844420e",
@@ -4191,11 +3979,7 @@
   "module": "SpiritTemple_Level_Room_03_Prefab_e2d9",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "0607908c0bc81f0b",
@@ -4218,11 +4002,7 @@
   "module": "SpiritTemple_Level_Room_04_03_Prefab_cba7",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "88469fe528b25caa",
@@ -4273,11 +4053,7 @@
   "module": "SpiritTemple_Level_Room_19_Prefab_c32c",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "4ea801cbd839959f",
@@ -4345,11 +4121,7 @@
   "module": "SpiritTemple_Level_Room_23_Prefab_b55c",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "4ba55f82dad67729",
@@ -4514,11 +4286,7 @@
   "module": "StalfosStage_2f76",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "169a24866d280fee",
@@ -4547,11 +4315,7 @@
   "module": "StalfosWeakStage_497d",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "b4d1746fc03d03f1",
@@ -4578,11 +4342,7 @@
   "module": "TwinrovaStage_8656",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "09d5d344b2acc097",
@@ -4621,11 +4381,7 @@
   "module": "VolvagiaStage_ca22",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "a07018dee0fc467a",
@@ -4646,11 +4402,7 @@
   "module": "WaterTemple_Level_Room_02_Prefab_b51d",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "263bdbdc0e801b68",
@@ -4692,11 +4444,7 @@
   "module": "WaterTemple_Level_Room_06_Prefab_4b17",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "31aae5d1692e5529",
@@ -4757,11 +4505,7 @@
   "module": "WaterTemple_Level_Room_10_Prefab_5812",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "1f3a866c017dbf42",
@@ -4795,11 +4539,7 @@
   "module": "WaterTemple_Level_Room_14_Prefab_d46b",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "2076c25e2dd6c8dc",
@@ -4837,11 +4577,7 @@
   "module": "WaterTemple_Level_Room_15_Prefab_692d",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "04a5e7a54cfee0b2",
@@ -4965,11 +4701,7 @@
   "module": "WolfosStage_d936",
   "locks_player_in": false,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "173a1753b8898689",
@@ -4989,11 +4721,7 @@
   "module": "WolfosWhiteStage_92d3",
   "locks_player_in": null,
   "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [],
-   "entries": []
-  },
+  "opens": null,
   "watches": [
    {
     "placement": "74005d4123137a95",
