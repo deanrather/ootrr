@@ -248,7 +248,7 @@ pub struct Gate {
     pub module: Option<String>,
     pub locks_player_in: Option<bool>,
     pub timed: bool,
-    pub opens: Opens,
+    pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
     pub requires: Option<String>,
     pub pattern: Option<String>,
@@ -437,7 +437,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         module: maybe(j, w, "module", text, "text")?,
         locks_player_in: maybe(j, w, "locks_player_in", J::as_bool, "true or false")?,
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
-        opens: must(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "an object with locations, exits and entries")?,
+        opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
         requires: maybe(j, w, "requires", text, "text")?,
         pattern: maybe(j, w, "pattern", text, "text")?,
@@ -756,6 +756,31 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
         let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M"}}"#, "{}").unwrap_err().to_string();
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
+    }
+
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null}}"#;
+
+    #[test]
+    fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
+        let ok: String = one_kind(r#"{"in": true}"#);
+        let with = |o: &str| -> Res<Data> { Data::parse(&ok, "[]", &GATE.replace("OPENS", o), "{}") };
+        assert_eq!(with("null").unwrap().gate("M/1").unwrap().opens, None);
+        let none: Opens = Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() };
+        assert_eq!(with(r#"{"locations": [], "exits": [], "entries": []}"#).unwrap().gate("M/1").unwrap().opens, Some(none));
+        for bad in [r#""unknown""#, r#"{"locations": []}"#] {
+            let e: String = with(bad).unwrap_err().to_string();
+            assert!(e.contains(GATES_FILE) && e.contains("field opens is not null (not traced)"), "{bad}: {e}");
+        }
+        let e: String = Data::parse(&ok, "[]", &GATE.replace("\"opens\": OPENS, ", ""), "{}").unwrap_err().to_string();
+        assert!(e.contains("field opens is missing"), "{e}");
+        let schema: J = parsed(include_str!("../../../../data/schemas/gates.schema.json"), "schema").unwrap();
+        let o: &J = schema.get("$defs").and_then(|x| x.get("gate")).and_then(|x| x.get("properties")).and_then(|x| x.get("opens")).unwrap();
+        assert_eq!(texts(o.get("type").unwrap()).unwrap(), ["object", "null"]);
+        assert_eq!(texts(o.get("required").unwrap()).unwrap(), ["locations", "exits", "entries"]);
+        let d: &Data = data().unwrap();
+        let untraced: usize = d.gates.values().filter(|g| g.opens.is_none()).count();
+        let nothing: usize = d.gates.values().filter(|g| g.opens.as_ref().is_some_and(|o| o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())).count();
+        println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "attachments": [], "drop": {"location": null}KEEP}]"#;
