@@ -85,14 +85,14 @@ mod tests {
     }
 
     #[test]
-    fn each_copy_kind_takes_its_kill_booleans_rank_and_body_from_its_base_and_is_capped_one_a_room() {
+    fn each_copy_kind_takes_its_kill_booleans_rank_body_needs_and_room_cap_from_its_base() {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
         for (b, c) in PAIRS {
             let (k, v) = (d.kind(c).unwrap(), d.kind(b).unwrap());
             assert!(k.can_be_placed && !v.can_be_placed, "{c}");
             assert_eq!(k.base.as_deref(), Some(b));
-            assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone()), "{c}");
-            assert_eq!(k.max_per_room, Some(1), "{c}");
+            assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()), "{c}");
+            assert_eq!((k.max_per_room, v.max_per_room), (None, None), "{c}");
             assert!(k.outputs.as_ref().is_some_and(|o| o.iter().any(|x| x == "Dead") && o.iter().any(|x| x == "Logic_Alive")), "{c}");
         }
     }

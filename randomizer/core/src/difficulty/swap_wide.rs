@@ -775,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn in_every_the_awake_iron_knuckles_are_drawn_and_a_room_never_holds_two_knuckles() {
+    fn in_every_the_awake_iron_knuckles_are_drawn_with_no_room_or_map_cap() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -784,6 +784,7 @@ mod tests {
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let mut by: Tree<String, usize> = Tree::new();
         let mut maps: Tree<String, usize> = Tree::new();
+        let mut room_most: u32 = 0;
         for (name, mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.0, m.1, i))) {
             let seed: String = format!("wide-{i}");
             let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
@@ -795,27 +796,22 @@ mod tests {
                 let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
                 let dungeon: bool = sc.local(&map).guard.dungeon;
                 let key: i64 = van.iter().find(|a| crate::placement::hash_of(a) == Some(h)).map(|a| sw::spot(a, dungeon)).unwrap_or(-1);
-                let had: u32 = sw::mix(van, dungeon).get(&key).map(|m| m.iter().filter(|e| e.0.contains(crate::difficulty::swap_any::KNIGHT)).map(|e| *e.1).sum()).unwrap_or(0);
+                let had: u32 = sw::mix(van, dungeon).get(&key).map(|m| m.iter().filter(|e| e.0.contains("IronKnuckle")).map(|e| *e.1).sum()).unwrap_or(0);
                 *per.entry((map.clone(), key)).or_insert(had) += 1;
                 *by.entry(format!("{to} {at}")).or_insert(0) += 1;
                 *maps.entry(format!("{name} {seed} {map}")).or_insert(0) += 1;
             }
-            for ((map, key), n) in &per {
-                assert!(*n <= 1, "{name} {seed}: {n} Iron Knuckles in {map} room {key}");
-            }
+            room_most = room_most.max(per.values().copied().max().unwrap_or(0));
         }
         for (k, n) in &by {
             println!("AWAKE KNUCKLE {k}: {n}");
         }
-        for (k, n) in &maps {
-            let map: &str = k.rsplit(' ').next().unwrap();
-            assert!(*n as u32 <= crate::difficulty::swap_any::map_cap(map), "{k}: {n} awake Iron Knuckles");
-        }
         let most: usize = maps.values().copied().max().unwrap_or(0);
-        println!("AWAKE KNUCKLE over 4 seeds in each of {} mixes: {} in all, most in one map of one seed {most}", MIXES.len(), by.values().sum::<usize>());
+        println!("AWAKE KNUCKLE over 4 seeds in each of {} mixes: {} in all, most in one map of one seed {most}, most in one room {room_most}", MIXES.len(), by.values().sum::<usize>());
         for c in &copies {
             assert!(by.keys().any(|k| k.starts_with(c)), "{c} is never drawn");
         }
+        assert!(most > 2, "a map holds at most {most} awake Iron Knuckles: a map cap is still on");
     }
 
     #[test]

@@ -4976,7 +4976,7 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": 1,
+  "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": [
    "Dead",
@@ -5093,7 +5093,7 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": 1,
+  "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": [
    "Dead",
@@ -5210,7 +5210,7 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": 1,
+  "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": [
    "Dead",
