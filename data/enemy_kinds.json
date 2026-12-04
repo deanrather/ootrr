@@ -5927,7 +5927,7 @@
   "base": null,
   "family": "DarkLink",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_dark_link",
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
@@ -5963,8 +5963,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "can_be_placed": true
  },
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",

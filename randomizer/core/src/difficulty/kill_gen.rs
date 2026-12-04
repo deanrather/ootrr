@@ -152,6 +152,12 @@ mod tests {
         ("can_kill_wolfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
     ];
 
+    const NEW: &[(&str, &str)] = &[("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer")];
+
+    fn new(f: &str) -> bool {
+        NEW.iter().any(|n| n.0 == f)
+    }
+
     const ADULT_ONLY: &[&str] = &[
         "can_kill_baby_dodongo",
         "can_kill_dodongo",
@@ -202,7 +208,7 @@ mod tests {
         s.settings.set_bool("shuffle_master_sword", shuffle);
         s.add_helpers(&OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
         let mut rows: Vec<String> = Vec::new();
-        for (f, _) in families(ed::data().unwrap()).unwrap() {
+        for (f, _) in families(ed::data().unwrap()).unwrap().into_iter().filter(|x| !new(&x.0)) {
             rows.push(format!("\"new {f}\": \"{f}\", \"old {f}\": \"old_{f}\""));
         }
         s.add_regions(&format!("[{{\"region_name\": \"Kill Table\", \"locations\": {{{}}}}}]", rows.join(", "))).unwrap();
@@ -234,14 +240,18 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 32);
-        assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty()));
+        assert_eq!(fams.len(), 33);
+        assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
+        for (f, why) in NEW {
+            assert!(fams.contains_key(*f) && old.get(f).is_none() && !why.is_empty(), "{f}");
+        }
+        assert_eq!(rule("can_kill_dark_link", &fams["can_kill_dark_link"]).unwrap(), "has_sword or can_use(Megaton_Hammer)");
         let mut checked: usize = 0;
         let mut tally: Tree<String, (usize, usize, String, String, usize)> = Tree::new();
         for (shuffle, ohko) in [(false, false), (true, false), (false, true), (true, true)] {
             let w: World = world(shuffle, ohko);
-            for (f, ks) in &fams {
+            for (f, ks) in fams.iter().filter(|x| !new(x.0)) {
                 let old_text: &str = old.get(f).and_then(|x| x.as_str()).unwrap();
                 let new_text: String = rule(f, ks).unwrap();
                 if ohko && !old_text.contains("can_take_damage") && !new_text.contains("can_take_damage") {

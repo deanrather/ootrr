@@ -687,7 +687,7 @@ mod tests {
     }
 
     fn held_back(g: &str) -> bool {
-        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || g.starts_with(crate::difficulty::swap::MINIBOSS) || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
+        ["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) || g.starts_with(crate::difficulty::swap::BOSS) || crate::difficulty::swap::not_ready(g).is_some() || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
     }
 
     #[test]
@@ -730,6 +730,48 @@ mod tests {
         for g in &have {
             assert!(!held_back(g), "{g}");
         }
+    }
+
+    #[test]
+    fn in_every_dark_link_is_drawn_at_most_once_a_room_in_every_mix() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let dl: &str = "Enemy_MiddleBoss_DarkLink";
+        let cap: u32 = ed::data().unwrap().kind(dl).and_then(|k| k.max_per_room).unwrap();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let mut where_: Tree<String, usize> = Tree::new();
+        let (mut spots, mut rooms): (usize, usize) = (0, 0);
+        for (name, mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.0, m.1, i))) {
+            let seed: String = format!("wide-{i}");
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
+            let plan: Vec<gp::Change> = gp::plan_every(&seed, sw::Mode::All, mix, true).unwrap();
+            let mut per: Tree<(String, i64), u32> = Tree::new();
+            let ordinary = out.iter().flat_map(|x| x.1.iter()).filter(|s| s.to == dl).map(|s| (s.map.clone(), s.hash, "spot"));
+            let kill = plan.iter().filter(|c| c.to == dl).map(|c| (c.map.clone(), c.hash, "kill room"));
+            for (map, h, at) in ordinary.chain(kill) {
+                let van: &[Nd] = sc.vans.get(&map).map(|v| v.as_slice()).unwrap_or(&[]);
+                let dungeon: bool = sc.local(&map).guard.dungeon;
+                let key: i64 = van.iter().find(|a| crate::placement::hash_of(a) == Some(h)).map(|a| sw::spot(a, dungeon)).unwrap_or(-1);
+                let had: u32 = sw::mix(van, dungeon).get(&key).and_then(|m| m.get(dl)).copied().unwrap_or(0);
+                *per.entry((map.clone(), key)).or_insert(had) += 1;
+                *where_.entry(format!("{at} {map} {key}")).or_insert(0) += 1;
+                if at == "spot" {
+                    spots += 1;
+                } else {
+                    rooms += 1;
+                }
+            }
+            for ((map, key), n) in &per {
+                assert!(*n <= cap, "{name} {seed}: {n} Dark Links in {map} room {key}");
+            }
+        }
+        for (k, n) in &where_ {
+            println!("DARK LINK {k}: {n}");
+        }
+        println!("DARK LINK over 4 seeds in each of {} mixes: {spots} at ordinary spots, {rooms} in kill rooms, {} places", MIXES.len(), where_.len());
+        assert!(spots + rooms > 0);
     }
 
     #[test]

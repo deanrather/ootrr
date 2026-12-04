@@ -245,7 +245,6 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Skullwalltula"
      ]
     },
@@ -265,10 +264,7 @@
      "node": "ActorLogicEnemyKeese",
      "options": [],
      "reads": [],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "c1de10fac4d9d93a",
@@ -2191,7 +2187,6 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2211,7 +2206,6 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2230,8 +2224,8 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2263,7 +2257,6 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2369,10 +2362,7 @@
      "kind": "Enemy_Bubble_Red",
      "counted": false,
      "node": "none",
-     "options": [],
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "options": []
     },
     {
      "hash": "033a297f54acf7ed",
@@ -2381,7 +2371,6 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2394,8 +2383,8 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2406,7 +2395,6 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2419,8 +2407,8 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2431,7 +2419,6 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2443,7 +2430,6 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -2456,8 +2442,8 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2469,7 +2455,7 @@
      "options": [],
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_MiddleBoss_DarkLink"
      ]
     },
     {
@@ -2479,7 +2465,6 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -3195,9 +3180,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_LikeLike"
+      "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink"
      ]
     }
    ]
@@ -3594,9 +3579,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -4225,6 +4210,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4258,6 +4244,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4437,7 +4424,6 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4455,7 +4441,6 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_Stalfos_ForChild"
      ]
@@ -4547,8 +4532,8 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4577,8 +4562,8 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4598,8 +4583,8 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -5699,9 +5684,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -5724,9 +5709,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -5767,9 +5752,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -6012,9 +5997,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -6974,9 +6956,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -7011,9 +6993,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -7030,9 +7012,9 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
       "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -7361,8 +7343,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -7376,10 +7357,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "3fd610e2262b5ab9",
@@ -7390,10 +7368,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "42633b45e3e539be",
@@ -7406,10 +7381,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "6793e7a54ec99307",
@@ -7422,8 +7394,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -7439,8 +7410,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -7457,8 +7427,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -7593,8 +7562,8 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
@@ -8600,10 +8569,7 @@
       "Dead",
       "IsDeadNotDelay"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "fe14030826f02f2e",
@@ -8930,10 +8896,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
-     ]
+     "safe": true
     },
     {
      "hash": "b8f919610656d262",
@@ -8969,7 +8932,7 @@
      "every_kind": [
       "Enemy_Amos",
       "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_MiddleBoss_DarkLink"
      ]
     },
     {
@@ -8985,8 +8948,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -9002,8 +8964,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -9113,8 +9074,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     },
     {
@@ -9130,8 +9090,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -9458,8 +9417,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Amos",
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_Amos"
      ]
     }
    ]
@@ -10107,7 +10065,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_FlyingPot_SpiritTemple"
+      "Enemy_MiddleBoss_DarkLink"
      ]
     }
    ]

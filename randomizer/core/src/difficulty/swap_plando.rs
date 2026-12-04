@@ -122,7 +122,7 @@ pub const NEVER: &[&str] = &[
 
 pub fn listed(g: &str) -> bool {
     let lists: [&[&str]; 5] = [sf::PROPS, sf::BOSS_PARTS, sf::HANDS, sf::EVENT_KINDS, NEVER];
-    g.starts_with(PREFIX) && !g.starts_with(swap::BOSS) && !g.starts_with(swap::MINIBOSS) && !g.contains("Manager") && !lists.iter().any(|l| l.iter().any(|x| g.starts_with(x)))
+    g.starts_with(PREFIX) && !g.starts_with(swap::BOSS) && swap::not_ready(g).is_none() && !g.contains("Manager") && !lists.iter().any(|l| l.iter().any(|x| g.starts_with(x)))
 }
 
 pub fn plando_only(t: &Table) -> Vec<String> {
@@ -396,8 +396,10 @@ mod tests {
             assert!(list.iter().any(|x| x == k), "{k}");
         }
         for k in &list {
-            assert!(!k.starts_with(swap::BOSS) && !k.starts_with(swap::MINIBOSS), "{k}");
+            assert!(!k.starts_with(swap::BOSS) && swap::not_ready(k).is_none(), "{k}");
         }
+        assert!(list.iter().any(|x| x == "Enemy_MiddleBoss_DarkLink"), "Dark Link is placeable by hand");
+        assert!(!list.iter().any(|x| x.starts_with("Enemy_MiddleBoss_DarkLink_")), "a Dark Link part is not a kind");
         for k in ["Enemy_Skulltula_Gold", "Enemy_Scrub_Business_Seed", "Enemy_GhostPicturePerformer_Poe_Amy", "Enemy_KotakeKoumeBattleManager", "Enemy_Poe_Big"] {
             assert!(!list.iter().any(|x| x == k), "{k}");
         }

@@ -52,6 +52,20 @@ pub const COUNTER: &str = "Obj_EnemyCounter";
 pub const COUNTED_REACH: f32 = 30.0;
 pub const BOSS: &str = "Enemy_DungeonBoss";
 pub const MINIBOSS: &str = "Enemy_MiddleBoss";
+pub const NOT_READY: &[(&str, &str)] = &[
+    ("Enemy_MiddleBoss_Lizalfos", "crashes the game without its partner and platform links; waits for a Lizalfos pair kind"),
+    ("Enemy_MiddleBoss_Poe_Meg", "a Poe sister whose fight runs on the sisters' shared event graph; the hammer does not kill her"),
+    ("Enemy_MiddleBoss_BigOcto", "driven by Ruto's story events and needs water; the hammer does not kill it"),
+    ("Enemy_MiddleBoss_GerudoThief", "its death waits on a cutscene signal; the Gerudo fighter copy is used instead"),
+    ("Enemy_MiddleBoss_IronKnuckle_Nabooru", "needs its rail and chair links"),
+    ("Enemy_MiddleBoss_FlareDancer", "tied to an anchor in its room, the sword does not hurt it and its death is not yet seen to complete"),
+    ("Enemy_MiddleBoss_DarkLink_", "a part that only appears with Dark Link"),
+];
+
+pub fn not_ready(g: &str) -> Option<&'static str> {
+    NOT_READY.iter().find(|n| g.starts_with(n.0)).map(|n| n.1)
+}
+
 pub const BOSS_REACH: f32 = 40.0;
 pub const MINIBOSS_REACH: f32 = 25.0;
 pub const SHARE: u64 = 80;
@@ -1751,5 +1765,21 @@ mod tests {
         }
         let at = |m: Mix| -> f64 { means.iter().find(|x| x.0 == m).map(|x| x.1).unwrap_or(0.0) };
         assert!(at(Mix::Easier) < at(Mix::Random) && at(Mix::Random) < at(Mix::Harder) && at(Mix::Harder) < at(Mix::Nightmare), "{means:?}");
+    }
+
+    #[test]
+    fn every_miniboss_kind_but_dark_link_is_not_ready_and_says_why() {
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let minis: Vec<&str> = d.kinds.keys().map(|k| k.as_str()).filter(|k| k.starts_with(MINIBOSS)).collect();
+        println!("{} miniboss kinds: {minis:?}", minis.len());
+        assert!(minis.len() >= 10, "{minis:?}");
+        for k in &minis {
+            let why: Option<&str> = not_ready(k);
+            assert_eq!(why.is_none(), *k == "Enemy_MiddleBoss_DarkLink", "{k}");
+            assert!(why.is_none_or(|w| !w.is_empty()), "{k}");
+            assert_eq!(d.can_be_placed(k), why.is_none(), "{k}");
+        }
+        assert!(NOT_READY.iter().all(|n| n.0.starts_with(MINIBOSS) && minis.iter().any(|k| k.starts_with(n.0))));
+        assert!(not_ready("Enemy_Lizalfos").is_none() && not_ready("Enemy_IronKnuckle_Silver").is_none());
     }
 }

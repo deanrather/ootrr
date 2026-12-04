@@ -2,6 +2,7 @@ use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
 use crate::byml::Node;
+use crate::difficulty::enemy_data as ed;
 use crate::difficulty::extras::{gyaml, pos, room};
 use crate::difficulty::ground::Ground;
 use crate::difficulty::horde::{self, lift_of, limits, Class, Kind};
@@ -402,6 +403,10 @@ pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {
     m.and_then(|m| m.get(g)).copied().unwrap_or(0)
 }
 
+pub fn under_cap(m: Option<&Map<String, u32>>, g: &str) -> bool {
+    ed::data().ok().and_then(|d| d.kind(g)).and_then(|k| k.max_per_room).is_none_or(|c| count(m, g) < c)
+}
+
 pub fn rng_for(seed: &str, map: &str, h: u64) -> Rng {
     Rng::from_text(&format!("{seed}|{SALT}|{map}|{h:x}"))
 }
@@ -472,7 +477,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         if let Some(t) = s.fit {
             opts.retain(|o| t.body(o.0.gyaml).is_none_or(|b| !sf::capped(b, count(mixed.get(&key), o.0.gyaml), mixed.values().map(|m| count(Some(m), o.0.gyaml)).sum())));
         }
-        opts.retain(|o| deal.bagged(o.0.gyaml));
+        opts.retain(|o| deal.bagged(o.0.gyaml) && under_cap(mixed.get(&key), o.0.gyaml));
         if opts.is_empty() {
             continue;
         }
@@ -849,6 +854,16 @@ mod tests {
             }
         }
         assert!(moved > 0);
+    }
+
+    #[test]
+    fn an_ordinary_room_is_under_the_cap_only_below_its_kinds_max_per_room() {
+        let mut m: Map<String, u32> = Map::new();
+        assert!(under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink") && under_cap(None, "Enemy_Wolfos"));
+        m.insert("Enemy_MiddleBoss_DarkLink".to_string(), 1);
+        assert!(!under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink"));
+        m.insert("Enemy_Wolfos".to_string(), 50);
+        assert!(under_cap(Some(&m), "Enemy_Wolfos"));
     }
 
     #[test]

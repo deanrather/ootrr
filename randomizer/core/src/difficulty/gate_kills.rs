@@ -62,7 +62,6 @@ pub const NEVER: &[(&str, &str)] = &[
     ("Enemy_Poe_Joelle", "a Poe sister with her own flags"),
     ("Enemy_Poe_Meg", "a Poe sister with her own flags"),
     ("Enemy_DungeonBoss", "a boss"),
-    ("Enemy_MiddleBoss", "a miniboss"),
     ("Enemy_LikeLike", "takes a shield or tunic the logic may need afterwards"),
     ("Enemy_Octorok", "lives in water and needs a ranged or shield kill"),
     ("Enemy_Skullwalltula", "its placement is turned onto a wall"),
@@ -90,7 +89,7 @@ pub fn banned(gate: &str, gyaml: &str) -> bool {
 }
 
 pub fn never(gyaml: &str) -> bool {
-    NEVER.iter().any(|n| gyaml.starts_with(n.0))
+    NEVER.iter().any(|n| gyaml.starts_with(n.0)) || swap::not_ready(gyaml).is_some()
 }
 
 pub fn of(gyaml: &str) -> Option<&'static RoomKind> {
