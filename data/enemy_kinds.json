@@ -3987,7 +3987,7 @@
   "base": "Enemy_MiddleBoss_GerudoThief",
   "family": "GerudoThief",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_gerudo_fighter",
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
@@ -6172,7 +6172,7 @@
   "base": null,
   "family": "BigOcto",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_big_octo",
   "dies_by_sword": false,
   "dies_by_bomb": null,
   "dies_by_boomerang": false,
@@ -6180,9 +6180,15 @@
   "dies_by_slingshot": null,
   "dies_by_hammer": false,
   "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
+  "dies_by_hookshot": false,
   "dies_by_shield": null,
-  "dies_by_bow": null,
+  "dies_by_bow": false,
+  "dies_by_combo": [
+   [
+    "boomerang",
+    "sword"
+   ]
+  ],
   "movement": null,
   "anchors": [
    "floor"
@@ -6200,7 +6206,7 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": null,
+  "max_per_room": 1,
   "drops": "Drop_HighLevelEnemy_00",
   "outputs": [
    "Dead",
@@ -6527,7 +6533,7 @@
   "base": null,
   "family": "GerudoThief",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_gerudo_fighter",
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
@@ -6890,7 +6896,7 @@
   "base": null,
   "family": "PoeSisters",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_meg",
   "dies_by_sword": false,
   "dies_by_bomb": true,
   "dies_by_boomerang": false,
@@ -6901,6 +6907,16 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
+  "dies_by_combo": [
+   [
+    "slingshot",
+    "sword"
+   ],
+   [
+    "boomerang",
+    "sword"
+   ]
+  ],
   "movement": null,
   "anchors": [
    "floor"
@@ -6918,7 +6934,7 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": null,
+  "max_per_room": 1,
   "drops": "Drop_Enemy_RangedWeapon_01",
   "outputs": [
    "Dead",

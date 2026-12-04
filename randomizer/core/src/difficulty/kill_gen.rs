@@ -41,7 +41,8 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
     if let Some(k) = kinds.iter().find(|k| k.soul.as_ref() != soul) {
         return Err(E::Msg(format!("kill helpers: {family}: {} has soul {:?}, the family has {soul:?}", k.id, k.soul)));
     }
-    let ways: Vec<&str> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| w.2).collect();
+    let mut ways: Vec<String> = WEAPONS.iter().filter(|w| kinds.iter().all(|k| w.1(&k.dies_by) == Some(true))).map(|w| w.2.to_string()).collect();
+    ways.extend(pair_terms(kinds));
     if ways.is_empty() {
         return Ok("False".to_string());
     }
@@ -50,6 +51,40 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
         Some(s) => format!("has_soul({s}) and ({any})"),
         None => any,
     })
+}
+
+fn index(w: &str) -> Option<usize> {
+    WEAPONS.iter().position(|x| x.0 == w)
+}
+
+fn alone(k: &Kind, i: usize) -> bool {
+    WEAPONS[i].1(&k.dies_by) == Some(true)
+}
+
+fn takes(k: &Kind, p: [usize; 2]) -> bool {
+    alone(k, p[0]) || alone(k, p[1]) || k.dies_by_combo.iter().any(|c| [index(c[0]), index(c[1])] == [Some(p[0]), Some(p[1])] || [index(c[0]), index(c[1])] == [Some(p[1]), Some(p[0])])
+}
+
+pub fn pairs(kinds: &[&Kind]) -> Vec<[usize; 2]> {
+    let mut out: Vec<[usize; 2]> = Vec::new();
+    for k in kinds {
+        for c in &k.dies_by_combo {
+            let (Some(a), Some(b)) = (index(c[0]), index(c[1])) else {
+                continue;
+            };
+            let p: [usize; 2] = [a.min(b), a.max(b)];
+            let single: bool = p.iter().any(|i| kinds.iter().all(|x| alone(x, *i)));
+            if !single && kinds.iter().all(|x| takes(x, p)) && !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+pub fn pair_terms(kinds: &[&Kind]) -> Vec<String> {
+    pairs(kinds).iter().map(|p| format!("({} and {})", WEAPONS[p[0]].2, WEAPONS[p[1]].2)).collect()
 }
 
 pub fn helpers() -> Res<String> {
@@ -152,7 +187,12 @@ mod tests {
         ("can_kill_wolfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
     ];
 
-    const NEW: &[(&str, &str)] = &[("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer")];
+    const NEW: &[(&str, &str, &str)] = &[
+        ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "(has_sword and can_use(Boomerang))"),
+        ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot))"),
+        ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+    ];
 
     fn new(f: &str) -> bool {
         NEW.iter().any(|n| n.0 == f)
@@ -240,13 +280,13 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 33);
+        assert_eq!(fams.len(), 36);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
-        for (f, why) in NEW {
+        for (f, why, text) in NEW {
             assert!(fams.contains_key(*f) && old.get(f).is_none() && !why.is_empty(), "{f}");
+            assert_eq!(rule(f, &fams[*f]).unwrap(), *text, "{f}");
         }
-        assert_eq!(rule("can_kill_dark_link", &fams["can_kill_dark_link"]).unwrap(), "has_sword or can_use(Megaton_Hammer)");
         let mut checked: usize = 0;
         let mut tally: Tree<String, (usize, usize, String, String, usize)> = Tree::new();
         for (shuffle, ohko) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -322,7 +362,7 @@ mod tests {
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
         assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![None]);
         for (f, ks) in &fams {
-            let text: String = rule(f, ks).unwrap();
+            let text: String = pair_terms(ks).iter().fold(rule(f, ks).unwrap(), |t, p| t.replace(p.as_str(), ""));
             for (name, pick, term) in WEAPONS {
                 let all: bool = ks.iter().all(|k| pick(&k.dies_by) == Some(true));
                 assert_eq!(text.contains(term), all, "{f}: {name}");
@@ -330,6 +370,52 @@ mod tests {
         }
         let j: crate::json::Json = crate::json::parse(&helpers().unwrap()).unwrap();
         assert_eq!(j.as_obj().unwrap().len(), fams.len());
+    }
+
+    fn pair_world() -> World {
+        let d: Data = Data::load().unwrap();
+        let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        s.add_regions("[{\"region_name\": \"Kill Table\", \"locations\": {\"new can_kill_big_octo\": \"can_kill_big_octo\", \"new can_kill_meg\": \"can_kill_meg\"}}]").unwrap();
+        crate::slice::logic::world_from(s).unwrap()
+    }
+
+    fn with(w: &World, items: &[&str]) -> Vec<u32> {
+        let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+        for n in items {
+            cnt[w.item(n).unwrap_or_else(|| panic!("{n}"))] = 1;
+        }
+        cnt
+    }
+
+    #[test]
+    fn big_octos_helper_needs_both_the_boomerang_and_a_sword_and_neither_alone_passes() {
+        let fams: Tree<String, Vec<&Kind>> = families(ed::data().unwrap()).unwrap();
+        assert_eq!(pairs(&fams["can_kill_big_octo"]), vec![[0, 2]]);
+        let w: World = pair_world();
+        let octo = |items: &[&str], age: Age| -> bool { says(&w, "new can_kill_big_octo", &with(&w, items), age) };
+        assert!(octo(&["Kokiri Sword", "Boomerang"], Age::Child));
+        assert!(!octo(&["Kokiri Sword"], Age::Child) && !octo(&["Boomerang"], Age::Child) && !octo(&[], Age::Child));
+        assert!(octo(&["Kokiri Sword", "Boomerang", "Megaton Hammer", "Bow", "Progressive Hookshot", "Bomb Bag", "Slingshot", "Deku Stick Drop", "Deku Shield"], Age::Child));
+        assert!(!octo(&["Megaton Hammer", "Bow", "Progressive Hookshot"], Age::Adult) && !octo(&["Kokiri Sword", "Bomb Bag", "Slingshot", "Deku Stick Drop", "Deku Shield"], Age::Child));
+        let meg = |items: &[&str], age: Age| -> bool { says(&w, "new can_kill_meg", &with(&w, items), age) };
+        assert!(meg(&["Kokiri Sword", "Slingshot"], Age::Child) && meg(&["Kokiri Sword", "Boomerang"], Age::Child) && meg(&["Bomb Bag"], Age::Child));
+        assert!(!meg(&["Kokiri Sword"], Age::Child) && !meg(&["Slingshot", "Boomerang"], Age::Child) && !meg(&["Megaton Hammer"], Age::Adult));
+    }
+
+    #[test]
+    fn a_pair_joins_a_family_helper_only_when_every_kind_of_the_family_takes_it_and_never_beside_its_own_single() {
+        let d: &ed::Data = ed::data().unwrap();
+        let octo: &Kind = d.kind("Enemy_MiddleBoss_BigOcto").unwrap();
+        let wolfos: &Kind = d.kind("Enemy_Wolfos").unwrap();
+        let meg: &Kind = d.kind("Enemy_MiddleBoss_Poe_Meg").unwrap();
+        let pair: Vec<String> = vec!["(has_sword and can_use(Boomerang))".to_string()];
+        assert_eq!(pair_terms(&[octo, meg]), pair);
+        assert_eq!(pair_terms(&[octo, wolfos]), pair, "a wolfos dies by the sword alone, so the pair kills it too");
+        let bare: Kind = Kind { dies_by_combo: Vec::new(), ..meg.clone() };
+        assert!(pair_terms(&[octo, &bare]).is_empty());
+        assert_eq!(rule("x", &[octo, &bare]).unwrap(), "False");
+        let both: Kind = Kind { dies_by_combo: vec![["sword", "boomerang"]], ..wolfos.clone() };
+        assert!(pairs(&[&both]).is_empty(), "a wolfos dies by the sword alone, so the pair adds nothing");
     }
 
     #[test]

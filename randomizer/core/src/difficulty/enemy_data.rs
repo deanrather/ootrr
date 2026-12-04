@@ -168,6 +168,7 @@ pub struct Kind {
     pub soul: Option<String>,
     pub can_kill: Option<String>,
     pub dies_by: Dies,
+    pub dies_by_combo: Vec<[&'static str; 2]>,
     pub movement: Option<Movement>,
     pub anchors: Vec<Anchor>,
     pub body: Option<Body>,
@@ -396,6 +397,21 @@ fn dies(j: &J, w: &str) -> Res<Dies> {
     })
 }
 
+fn weapon(v: &J) -> Option<&'static str> {
+    let s: &str = v.as_str()?;
+    crate::difficulty::kill_gen::WEAPONS.iter().find(|w| w.0 == s).map(|w| w.0)
+}
+
+fn combos(v: &J) -> Option<Vec<[&'static str; 2]>> {
+    v.as_arr()?
+        .iter()
+        .map(|p| {
+            let n: Vec<&'static str> = p.as_arr()?.iter().map(weapon).collect::<Option<Vec<&'static str>>>()?;
+            (n.len() == 2 && n[0] != n[1]).then(|| [n[0], n[1]])
+        })
+        .collect()
+}
+
 fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: String = format!("{KINDS_FILE} {id}");
     let w: &str = &w;
@@ -416,6 +432,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         soul: maybe(j, w, "soul", text, "text")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
+        dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
         movement: maybe(j, w, "movement", word(MOVES), "a movement")?,
         anchors: must(j, w, "anchors", |v: &J| v.as_arr()?.iter().map(word(ANCHORS)).collect(), "a list of anchors")?,
         body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()?, rise: v.get("rise").map_or(Some(0.0), J::as_f64)? }), "an object with radius, height and an optional rise")?,
@@ -978,7 +995,7 @@ mod tests {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
                 assert!(matches!(v, J::Null) || v.as_bool().is_some(), "{id} dies_by_{w} is not true, false or null");
             }
-            let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_")).count();
+            let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_") && n.as_str() != "dies_by_combo").count();
             assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the ten");
         }
         let d: &Data = data().unwrap();
@@ -987,5 +1004,8 @@ mod tests {
         let known: usize = d.kinds.values().filter(|k| k.dies_by.sword.is_some()).count();
         println!("{known} kinds know whether a sword kills them");
         assert!(known > 0);
+        assert_eq!(d.kinds["Enemy_MiddleBoss_Poe_Meg"].dies_by_combo, vec![["slingshot", "sword"], ["boomerang", "sword"]]);
+        assert!(d.kinds["Enemy_Wolfos"].dies_by_combo.is_empty());
+        assert!(combos(&js::parse("[[\"sword\", \"nuts\"]]").unwrap()).is_none() && combos(&js::parse("[[\"sword\", \"sword\"]]").unwrap()).is_none());
     }
 }

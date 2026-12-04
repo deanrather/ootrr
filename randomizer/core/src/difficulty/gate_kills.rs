@@ -111,6 +111,17 @@ pub fn ways(gyaml: &str) -> Vec<&'static str> {
     kill_gen::WEAPONS.iter().filter(|w| w.1(&k.dies_by) == Some(true)).map(|w| w.0).collect()
 }
 
+pub fn pairs(gyaml: &str) -> Vec<[&'static str; 2]> {
+    let Some(k) = ed::data().ok().and_then(|d| d.kind(gyaml)) else {
+        return Vec::new();
+    };
+    kill_gen::pairs(&[k]).iter().map(|p| [kill_gen::WEAPONS[p[0]].0, kill_gen::WEAPONS[p[1]].0]).collect()
+}
+
+fn armed(ways: &[&str], pairs: &[[&str; 2]], age: &[&str]) -> bool {
+    ways.iter().any(|x| age.contains(x)) || pairs.iter().any(|p| p.iter().all(|x| age.contains(x)))
+}
+
 pub fn sword(gyaml: &str) -> bool {
     ed::data().ok().and_then(|d| d.kind(gyaml)).is_some_and(|k| k.dies_by.sword == Some(true))
 }
@@ -130,14 +141,15 @@ pub fn ages_of(map: &str) -> (bool, bool) {
 }
 
 pub fn every_age_kills(map: &str, gyaml: &str) -> bool {
-    let w: Vec<&str> = ways(gyaml);
+    let (w, p): (Vec<&str>, Vec<[&str; 2]>) = (ways(gyaml), pairs(gyaml));
     let (child, adult): (bool, bool) = ages_of(map);
-    (!child || w.iter().any(|x| CHILD_WAYS.contains(x))) && (!adult || w.iter().any(|x| ADULT_WAYS.contains(x)))
+    (!child || armed(&w, &p, CHILD_WAYS)) && (!adult || armed(&w, &p, ADULT_WAYS))
 }
 
 pub fn covers(old: &str, new: &str) -> bool {
     let (a, b): (Vec<&str>, Vec<&str>) = (ways(old), ways(new));
-    !a.is_empty() && a.iter().all(|w| b.contains(w))
+    let (pa, pb): (Vec<[&str; 2]>, Vec<[&str; 2]>) = (pairs(old), pairs(new));
+    (!a.is_empty() || !pa.is_empty()) && a.iter().all(|w| b.contains(w)) && pa.iter().all(|p| p.iter().any(|w| b.contains(w)) || pb.contains(p))
 }
 
 pub fn needs_items(k: &RoomKind) -> bool {
@@ -175,6 +187,16 @@ mod tests {
     fn dies(g: &str) -> Vec<&'static str> {
         let k: &ed::Kind = ed::data().unwrap().kind(g).unwrap_or_else(|| panic!("{g}"));
         kill_gen::WEAPONS.iter().filter(|w| w.1(&k.dies_by) == Some(true)).map(|w| w.0).collect()
+    }
+
+    #[test]
+    fn a_weapon_pair_counts_for_an_age_only_when_that_age_holds_both_and_covers_like_its_two_weapons() {
+        const OCTO: &str = "Enemy_MiddleBoss_BigOcto";
+        assert_eq!(pairs(OCTO), vec![["sword", "boomerang"]]);
+        assert!(ways(OCTO).is_empty() && pairs("Enemy_Wolfos").is_empty());
+        assert!(every_age_kills("KokiriForest_Child", OCTO) && !every_age_kills("KokiriForest_Adult", OCTO) && !every_age_kills("ForestTemple", OCTO));
+        assert!(covers(OCTO, OCTO) && covers(OCTO, "Enemy_Wolfos") && !covers("Enemy_Wolfos", OCTO) && !covers(OCTO, "Enemy_Beamos"));
+        assert!(every_age_kills("ForestTemple", "Enemy_MiddleBoss_Poe_Meg"), "Meg dies by bombs at either age");
     }
 
     #[test]

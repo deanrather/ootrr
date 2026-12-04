@@ -30,6 +30,7 @@
         "dies_by_hookshot": { "$ref": "#/$defs/dies" },
         "dies_by_shield": { "$ref": "#/$defs/dies" },
         "dies_by_bow": { "$ref": "#/$defs/dies" },
+        "dies_by_combo": { "type": "array", "description": "Optional. Pairs of weapons that kill the kind only when used together (each pair needs both). The kill helper gets one term per pair beside the single-weapon terms.", "items": { "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": { "enum": ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"] } } },
         "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null] },
         "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
         "body": {
