@@ -10,7 +10,11 @@
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern"],
+      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
+      "allOf": [
+        { "if": { "properties": { "guards_can_be_swapped": { "const": true } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "null" } } } },
+        { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } }
+      ],
       "properties": {
         "map": { "type": "string", "minLength": 1 },
         "room": { "type": ["integer", "null"] },
@@ -43,7 +47,15 @@
           }
         },
         "requires": { "type": ["string", "null"] },
-        "pattern": { "type": ["string", "null"] }
+        "pattern": { "type": ["string", "null"] },
+        "guards_can_be_swapped": {
+          "description": "True only where the room was seen to work in the game with another enemy in a guard's place.",
+          "type": "boolean"
+        },
+        "guards_cannot_be_swapped_reason": {
+          "description": "Why not, when guards_can_be_swapped is false; null when it is true.",
+          "type": ["string", "null"], "minLength": 1
+        }
       }
     }
   }
