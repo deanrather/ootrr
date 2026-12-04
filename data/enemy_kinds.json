@@ -4206,8 +4206,7 @@
   "can_kill": null,
   "movement": "burrows",
   "anchors": [
-   "sand",
-   "floor"
+   "sand"
   ],
   "body": {
    "radius": 0.77,
@@ -4227,7 +4226,8 @@
    "Logic_Alive"
   ],
   "bag": {
-   "in": true
+   "in": false,
+   "why": "its AI has the sand test, so on a floor it dives away and is never seen (game test 4 Dec); Enemy_Leever_Gate replaces it"
   }
  },
  "Enemy_Leever_Gate": {
@@ -4239,7 +4239,7 @@
   "can_kill": null,
   "movement": "burrows",
   "anchors": [
-   "sand"
+   "floor"
   ],
   "body": {
    "radius": 0.77,
@@ -4271,7 +4271,7 @@
   "can_kill": null,
   "movement": "burrows",
   "anchors": [
-   "sand"
+   "floor"
   ],
   "body": {
    "radius": 0.77,
