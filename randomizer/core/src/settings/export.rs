@@ -41,6 +41,9 @@ fn setting_json(s: &Setting) -> Json {
                 if !c.tip.is_empty() {
                     x.put("tip", c.tip.as_str().into());
                 }
+                if c.hidden {
+                    x.put("hidden", Json::Bool(true));
+                }
                 x
             })
             .collect();
