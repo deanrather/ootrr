@@ -96,6 +96,8 @@ mod tests {
     use crate::difficulty::gate_kills;
     use crate::logic_json::parse;
 
+    const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
+
     fn files() -> Vec<Json> {
         vec![parse(r#"[{"region_name": "A", "locations": {"Chest": "True", "Pot": "True"}, "events": {"Gate Open": "is_adult"}, "exits": {"B": "Small_Key", "C": "True"}}, {"region_name": "B", "locations": {"Other": "True"}, "exits": {"C": "True"}}]"#).unwrap()]
     }
@@ -118,7 +120,9 @@ mod tests {
     }
 
     fn forced(d: &crate::slice::data::Data, over: &[(&str, &str)], gate: &str, kinds: &[&str]) -> Res<crate::world::World> {
-        let mut s: Spec = crate::slice::logic::spec(d, over)?;
+        let mut with: Vec<(&str, &str)> = over.to_vec();
+        with.extend(KILLS);
+        let mut s: Spec = crate::slice::logic::spec(d, &with)?;
         let changes: Vec<Change> = kinds.iter().map(|k| Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: k.to_string() }).collect();
         apply(&mut s.regions, &gate_plan::terms_in(&changes, true)?)?;
         crate::slice::logic::world_from(s)
@@ -159,7 +163,7 @@ mod tests {
         let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_derive::rules_for(true).unwrap();
         let mut spots: usize = 0;
         for r in rules.iter().filter(|r| r.evidence == crate::difficulty::gate_derive::EVIDENCE && !crate::difficulty::gate_derive::guards_nothing(r)) {
-            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let changes: Vec<Change> = vec![Change { gate: r.id.clone(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Gibdo".to_string() }];
             let n: usize = apply(&mut s.regions, &gate_plan::terms_at(&changes, true, true).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", r.id));
             assert_eq!(n, r.locations.len() + r.exits.len() + r.entries.len(), "{}", r.id);
@@ -233,7 +237,7 @@ mod tests {
     fn a_gated_way_in_keeps_the_player_out_of_a_room_that_locks() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let gate: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
-        let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
         let before: String = format!("{:?}", s.regions);
         let ch: Change = Change { gate: gate.to_string(), map: String::new(), room: None, hash: 0, from: String::new(), to: "Enemy_Wolfos".to_string() };
         apply(&mut s.regions, &gate_plan::terms(&[ch]).unwrap()).unwrap();
@@ -250,7 +254,7 @@ mod tests {
         let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
         let mut rooms: usize = 0;
         for i in 0..50 {
-            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let changes: Vec<Change> = patch(&mut s, &format!("terms{i}")).unwrap();
             let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
             let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
@@ -280,7 +284,7 @@ mod tests {
         let mut by_mech: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         for i in 0..50 {
             let seed: String = format!("allterms{i}");
-            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let changes: Vec<Change> = patch_for(&mut s, &seed, crate::difficulty::swap::Mode::All).unwrap();
             let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
             let rule = |part: &[&str], from: Option<&str>, name: &str| -> String {
@@ -325,7 +329,7 @@ mod tests {
         assert!(typed[0].id.contains("ShadowTemple") && crate::difficulty::swap::KEEP.contains(&("ShadowTemple", "Enemy_Gibdo")), "{}", typed[0].id);
         let mut n: usize = 0;
         for i in 0..50 {
-            let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+            let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let changes: Vec<Change> = patch_for(&mut s, &format!("allterms{i}"), crate::difficulty::swap::Mode::All).unwrap();
             n += changes.iter().filter(|c| c.gate == typed[0].id).count();
         }
@@ -370,7 +374,7 @@ mod tests {
         let derived: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_derive::rules().unwrap().into_iter().filter(crate::difficulty::gate_derive::from_data).collect();
         rules.extend(derived.iter().cloned());
         let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
-        let s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
         let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
         let name = |r: &Json| -> String { r.get("region_name").and_then(|v| v.as_str()).unwrap_or("").to_string() };
         let (mut checked, mut from_data): (usize, usize) = (0, 0);

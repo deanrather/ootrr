@@ -23,7 +23,7 @@
         "region_name": "KF Storms Grotto",
         "scene": "KF Storms Grotto",
         "locations": {
-            "KF Storms Grotto Chest": "has_shield",
+            "KF Storms Grotto Chest": "can_kill_scrub",
             "KF Storms Grotto Beehive 1": "can_break_lower_beehive",
             "KF Storms Grotto Beehive 2": "can_break_lower_beehive",
             "KF Storms Grotto Gossip Stone": "True",
@@ -442,7 +442,7 @@
         "region_name": "GV Octorok Grotto",
         "scene": "GV Octorok Grotto",
         "locations": {
-            "GV Octorok Grotto Chest": "can_use(Iron_Boots)"
+            "GV Octorok Grotto Chest": "can_kill_octorok"
         },
         "exits": {
             "GV Grotto Ledge": "True"

@@ -257,7 +257,11 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         };
         return Ok((w, Vec::new()));
     }
-    let mut s: crate::world::Spec = crate::slice::logic::spec(d, &p.logic())?;
+    let mut over: Vec<(&str, &str)> = p.logic();
+    if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
+        over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
+    }
+    let mut s: crate::world::Spec = crate::slice::logic::spec(d, &over)?;
     if let Some(l) = lay {
         crate::shops::logic::patch(&mut s, l)?;
     }
@@ -965,7 +969,9 @@ mod tests {
         assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str()), (g.id.as_str(), "Enemy_Wolfos"));
         let helper: String = crate::difficulty::gate_plan::helper_of("Enemy_Wolfos").unwrap();
         let rules_with = |forced: &[ep::Entry]| -> usize {
-            let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
+            let mut over: Vec<(&str, &str)> = p.logic();
+            over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
+            let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &over).unwrap();
             let c: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(forced).unwrap();
             crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, p.difficulty.mix, p.difficulty.every, &c).unwrap();
             s.regions.iter().map(|r| texts_with(r, &helper)).sum()

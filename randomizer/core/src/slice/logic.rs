@@ -75,11 +75,24 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
-    s.add_helpers(HELPERS)?;
-    s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
+    let kills: bool = crate::difficulty::kill_gen::wanted(over);
+    if kills {
+        let mut base: Json = parse(HELPERS)?;
+        if let Json::Obj(fields) = &mut base {
+            fields.retain(|(k, _)| !k.starts_with(crate::difficulty::kill_gen::PREFIX));
+        }
+        s.helpers.push(base);
+        s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
+    } else {
+        s.add_helpers(HELPERS)?;
+    }
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
         files.push(parse(t)?);
+    }
+    if kills {
+        let rules: Vec<crate::slice::skull_names::Rule> = crate::difficulty::kill_gen::GROTTOS.iter().map(|(n, r)| crate::slice::skull_names::Rule { name: n.to_string(), rule: r.to_string() }).collect();
+        crate::slice::skull_rules::apply_with(&mut files, &rules)?;
     }
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;

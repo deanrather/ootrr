@@ -87,11 +87,21 @@ pub fn pair_terms(kinds: &[&Kind]) -> Vec<String> {
     pairs(kinds).iter().map(|p| format!("({} and {})", WEAPONS[p[0]].2, WEAPONS[p[1]].2)).collect()
 }
 
+pub const KEY: &str = "enemy_kill_rules";
+pub const ON: &str = "on";
+pub const SWORD: &str = "(is_child and Kokiri_Sword) or (is_adult and (not shuffle_master_sword or Master_Sword or Biggoron_Sword or Giants_Knife))";
+pub const GROTTOS: [(&str, &str); 2] = [("KF Storms Grotto Chest", "has_shield"), ("GV Octorok Grotto Chest", "can_use(Iron_Boots)")];
+
+pub fn wanted(over: &[(&str, &str)]) -> bool {
+    over.iter().any(|(k, v)| *k == KEY && *v == ON)
+}
+
 pub fn helpers() -> Res<String> {
     let mut j: Json = Json::obj();
     for (f, ks) in families(ed::data()?)? {
         j.put(&f, Json::from(rule(&f, &ks)?.as_str()));
     }
+    j.put("has_sword", Json::from(SWORD));
     Ok(j.pretty())
 }
 
@@ -244,7 +254,11 @@ mod tests {
 
     fn world(shuffle: bool, ohko: bool) -> World {
         let d: Data = Data::load().unwrap();
-        let mut s: Spec = crate::slice::logic::spec(&d, if ohko { &[("damage_multiplier", "ohko")] } else { &[] }).unwrap();
+        let mut over: Vec<(&str, &str)> = vec![(KEY, ON)];
+        if ohko {
+            over.push(("damage_multiplier", "ohko"));
+        }
+        let mut s: Spec = crate::slice::logic::spec(&d, &over).unwrap();
         s.settings.set_bool("shuffle_master_sword", shuffle);
         s.add_helpers(&OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
         let mut rows: Vec<String> = Vec::new();
@@ -369,12 +383,12 @@ mod tests {
             }
         }
         let j: crate::json::Json = crate::json::parse(&helpers().unwrap()).unwrap();
-        assert_eq!(j.as_obj().unwrap().len(), fams.len());
+        assert_eq!(j.as_obj().unwrap().len(), fams.len() + 1);
     }
 
     fn pair_world() -> World {
         let d: Data = Data::load().unwrap();
-        let mut s: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        let mut s: Spec = crate::slice::logic::spec(&d, &[(KEY, ON)]).unwrap();
         s.add_regions("[{\"region_name\": \"Kill Table\", \"locations\": {\"new can_kill_big_octo\": \"can_kill_big_octo\", \"new can_kill_meg\": \"can_kill_meg\"}}]").unwrap();
         crate::slice::logic::world_from(s).unwrap()
     }
@@ -418,20 +432,65 @@ mod tests {
         assert!(pairs(&[&both]).is_empty(), "a wolfos dies by the sword alone, so the pair adds nothing");
     }
 
-    #[test]
-    fn the_logic_helpers_file_defines_no_can_kill_helper_and_defines_has_sword() {
-        let text: &str = include_str!("../../../../data/logic/LogicHelpers.json");
-        assert!(!text.contains("\"can_kill_"), "a can_kill_ helper is back in LogicHelpers.json: kills live in data/enemy_kinds.json");
-        assert!(text.contains("\"has_sword\": \"(is_child and Kokiri_Sword) or (is_adult and (not shuffle_master_sword or Master_Sword or Biggoron_Sword or Giants_Knife))\""));
+    type LJ = crate::logic_json::Json;
+
+    fn helper_texts(s: &Spec) -> Tree<String, String> {
+        let mut out: Tree<String, String> = Tree::new();
+        for h in &s.helpers {
+            if let LJ::Obj(fields) = h {
+                for (k, v) in fields {
+                    assert!(out.insert(k.clone(), format!("{v:?}")).is_none(), "{k} is defined twice");
+                }
+            }
+        }
+        out
+    }
+
+    fn ours(m: Tree<String, String>, file: &Tree<String, String>) -> Tree<String, String> {
+        m.into_iter().filter(|(k, _)| file.contains_key(k) || k.starts_with(PREFIX) || k.as_str() == "has_sword").collect()
+    }
+
+    fn location_rule(files: &[LJ], name: &str) -> String {
+        let mut found: Vec<String> = Vec::new();
+        for f in files {
+            for r in f.as_arr().into_iter().flatten() {
+                if let Some(v) = r.get("locations").and_then(|l| l.get(name)) {
+                    found.push(format!("{v:?}"));
+                }
+            }
+        }
+        assert_eq!(found.len(), 1, "{name}");
+        found.remove(0)
     }
 
     #[test]
-    fn the_two_remake_grotto_chests_are_not_guarded_by_a_kill() {
-        let text: &str = include_str!("../../../../data/logic/World/Overworld/Grottos.json");
-        assert!(text.contains("\"KF Storms Grotto Chest\": \"has_shield\""));
-        assert!(text.contains("\"GV Octorok Grotto Chest\": \"can_use(Iron_Boots)\""));
-        assert!(!text.contains("\"KF Storms Grotto Chest\": \"can_kill_scrub\""));
-        assert!(!text.contains("\"GV Octorok Grotto Chest\": \"can_kill_octorok\""));
+    fn with_the_enemy_randomizer_off_every_helper_and_the_two_grotto_rules_are_the_committed_files_and_with_it_on_the_generated_ones() {
+        let d: Data = Data::load().unwrap();
+        let file: Tree<String, String> = match crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap() {
+            LJ::Obj(fields) => fields.into_iter().map(|(k, v)| (k, format!("{v:?}"))).collect(),
+            _ => panic!("LogicHelpers.json is not an object"),
+        };
+        let grottos: Vec<LJ> = vec![crate::logic_json::parse(include_str!("../../../../data/logic/World/Overworld/Grottos.json")).unwrap()];
+        let off: Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        assert_eq!(ours(helper_texts(&off), &file), file);
+        assert!(file.keys().filter(|k| k.starts_with(PREFIX)).count() >= 30);
+        assert!(!file.contains_key("has_sword"));
+        for (name, _) in GROTTOS {
+            assert_eq!(location_rule(&off.regions, name), location_rule(&grottos, name), "{name}");
+        }
+        assert!(location_rule(&grottos, GROTTOS[0].0).contains("can_kill_scrub") && location_rule(&grottos, GROTTOS[1].0).contains("can_kill_octorok"));
+        let on: Spec = crate::slice::logic::spec(&d, &[(KEY, ON)]).unwrap();
+        let made: Tree<String, String> = match crate::logic_json::parse(&helpers().unwrap()).unwrap() {
+            LJ::Obj(fields) => fields.into_iter().map(|(k, v)| (k, format!("{v:?}"))).collect(),
+            _ => panic!("the generated helpers are not an object"),
+        };
+        let mut want: Tree<String, String> = file.into_iter().filter(|(k, _)| !k.starts_with(PREFIX)).collect();
+        want.extend(made.clone());
+        assert_eq!(ours(helper_texts(&on), &want), want);
+        assert_eq!(made.len(), families(ed::data().unwrap()).unwrap().len() + 1);
+        for (name, rule) in GROTTOS {
+            assert_eq!(location_rule(&on.regions, name), format!("{:?}", LJ::Str(rule.to_string())), "{name}");
+        }
     }
 
     #[test]
