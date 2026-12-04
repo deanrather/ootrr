@@ -998,7 +998,7 @@ mod tests {
     }
 
     #[test]
-    fn kakariko_adult_gives_its_ten_pot_pairs_and_the_remake_pots_of_the_other_version() {
+    fn kakariko_adult_gives_its_nine_pot_pairs_and_the_pots_of_the_other_version() {
         let Some(s) = said_for("audit KakarikoVillage_Adult") else {
             return;
         };
@@ -1012,13 +1012,13 @@ mod tests {
                     k.sort();
                     two.insert((k[0].to_string(), k[1].to_string()));
                 }
-                if g(p, "map") == "KakarikoVillage_Adult_Alternative" && g(r, "check").contains("Remake Pot") {
+                if g(p, "map") == "KakarikoVillage_Adult_Alternative" && is_pot(g(r, "check")) {
                     other.insert(g(r, "check").to_string());
                 }
             }
         }
-        assert_eq!(two.len(), 10, "{two:?}");
-        assert!(other.len() >= 10, "{other:?}");
+        assert_eq!(two.len(), 9, "{two:?}");
+        assert_eq!(other.len(), 16, "{other:?}");
     }
 
     #[test]
@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn kakariko_s_twenty_pots_and_its_grass_carry_the_risk_facts_and_a_chest_in_midos_house_none() {
+    fn kakariko_s_nineteen_pot_rows_and_its_grass_carry_the_risk_facts_and_a_chest_in_midos_house_none() {
         let Some(old) = said_for("audit KakarikoVillage_Adult") else {
             return;
         };
@@ -1088,18 +1088,17 @@ mod tests {
         };
         let v = |r: &Json, k: &str| r.get("version_flag").and_then(|f| f.get(k)).and_then(Json::as_str).unwrap_or("").to_string();
         let mut pots: usize = 0;
-        for (s, when, list) in [(&old, "absent", [("Kakariko Village Adult Remake Pot", 9..17), ("Kak Backyard Adult Remake Pot", 3..5)]), (&new, "present", [("Kakariko Village Adult Remake Pot", 1..9), ("Kak Backyard Adult Remake Pot", 1..3)])] {
-            for (n, range) in list {
-                for i in range {
-                    let r: &Json = row_of(s, &format!("{n} {i}"));
-                    let k: Vec<&str> = risks(r);
-                    assert!(k.contains(&ONE_VERSION) && k.contains(&NO_FLAG_IN_RULE), "{n} {i} {k:?}");
-                    assert_eq!((v(r, "name"), v(r, "when")), ("Sequence_IsAlternative_KakarikoAdult".to_string(), when.to_string()));
-                    pots += 1;
-                }
+        let mut paired: usize = 0;
+        for (s, when) in [(&old, "absent"), (&new, "present")] {
+            for r in all_rows(s).iter().filter(|r| is_pot(g(r, "check"))) {
+                let k: Vec<&str> = risks(r);
+                assert!(!k.contains(&ONE_VERSION), "{} {k:?}", g(r, "check"));
+                assert_eq!((v(r, "name"), v(r, "when")), ("Sequence_IsAlternative_KakarikoAdult".to_string(), when.to_string()), "{}", g(r, "check"));
+                pots += 1;
+                paired += usize::from(k.iter().any(|x| x.starts_with(PAIR_OF)));
             }
         }
-        assert_eq!(pots, 20);
+        assert_eq!((pots, paired), (38, 36));
         let grass: Vec<&str> = risks(row_of(&old, "Kak Adult Grass 1"));
         assert!(grass.contains(&ONE_VERSION) && grass.contains(&NO_FLAG_IN_RULE), "{grass:?}");
         assert_eq!(v(row_of(&old, "Kak Adult Grass 1"), "formula"), "NOT Sequence_IsChildhood AND SageOfShadow_Kakariko_Burning");
@@ -1115,6 +1114,10 @@ mod tests {
             assert!(risks(row_of(&kf, c)).is_empty(), "{c}");
             assert!(row_of(&kf, c).get("version_flag").is_none());
         }
+    }
+
+    fn is_pot(c: &str) -> bool {
+        c.ends_with("Pot") || c.contains(" Pot ")
     }
 
     fn disagree(r: &Json) -> Vec<String> {
@@ -1143,7 +1146,7 @@ mod tests {
         let known: Json = parse(include_str!("../known.json")).unwrap();
         let list: &[Json] = known.get("entries").and_then(Json::as_arr).unwrap();
         let kind_count = |k: &str| list.iter().filter(|e| g(e, "kind") == k).count();
-        assert_eq!((kind_count("pair"), kind_count("stands"), kind_count("flagged")), (26, 5, 5));
+        assert_eq!((kind_count("pair"), kind_count("stands"), kind_count("flagged")), (24, 5, 5));
         let mut said: BM<String, Said> = BM::new();
         let (mut good, mut alarms, mut flagged, mut caught): (usize, usize, usize, usize) = (0, 0, 0, 0);
         let mut missed: Vec<String> = Vec::new();

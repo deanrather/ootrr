@@ -73,143 +73,129 @@
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 9",
-"with": "Kakariko Village Adult Remake Pot 4"
+"check": "Kak Guard Tower Pot",
+"with": "Kak Near Odd Medicine Building Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 4",
-"with": "Kakariko Village Adult Remake Pot 9"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 10",
-"with": "Kakariko Village Adult Remake Pot 3"
+"check": "Kak Impa's House Pot 1",
+"with": "Kak Near Potion Shop Pot 3"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 3",
-"with": "Kakariko Village Adult Remake Pot 10"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 11",
-"with": "Kakariko Village Adult Remake Pot 2"
+"check": "Kak Impa's House Pot 2",
+"with": "Kak Near Impas House Pot 1"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 2",
-"with": "Kakariko Village Adult Remake Pot 11"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 12",
-"with": "Kakariko Village Adult Remake Pot 1"
+"check": "Kak Impa's House Pot 3",
+"with": "Kak Near Impas House Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 1",
-"with": "Kakariko Village Adult Remake Pot 12"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 13",
-"with": "Kakariko Village Adult Remake Pot 8"
+"check": "Kak Impa's House Pot 4",
+"with": "Kak Near Impas House Pot 3"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 8",
-"with": "Kakariko Village Adult Remake Pot 13"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 14",
-"with": "Kakariko Village Adult Remake Pot 7"
+"check": "Kak Near Guards House Pot 1",
+"with": "Kak Near Potion Shop Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 7",
-"with": "Kakariko Village Adult Remake Pot 14"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 15",
-"with": "Kakariko Village Adult Remake Pot 5"
+"check": "Kak Near Guards House Pot 2",
+"with": "Kak Near Potion Shop Pot 1"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 5",
-"with": "Kakariko Village Adult Remake Pot 15"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kakariko Village Adult Remake Pot 16",
-"with": "Kakariko Village Adult Remake Pot 6"
+"check": "Kak Near Guards House Pot 3",
+"with": "Kak Near Odd Medicine Building Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult_Alternative",
-"check": "Kakariko Village Adult Remake Pot 6",
-"with": "Kakariko Village Adult Remake Pot 16"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
-"check": "Kak Backyard Adult Remake Pot 3",
-"with": "Kak Backyard Adult Remake Pot 1"
+"check": "Kak Outside Impa's House Pot",
+"with": "Kak Near Potion Shop Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult_Alternative",
-"check": "Kak Backyard Adult Remake Pot 1",
-"with": "Kak Backyard Adult Remake Pot 3"
+"check": "Kak Guard Tower Pot",
+"with": "Kak Near Odd Medicine Building Pot 2"
 },
 {
 "kind": "pair",
-"source": "oob-checks 4.3",
-"map": "KakarikoVillage_Adult",
-"check": "Kak Backyard Adult Remake Pot 4",
-"with": "Kak Backyard Adult Remake Pot 2"
-},
-{
-"kind": "pair",
-"source": "oob-checks 4.3",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult_Alternative",
-"check": "Kak Backyard Adult Remake Pot 2",
-"with": "Kak Backyard Adult Remake Pot 4"
+"check": "Kak Impa's House Pot 1",
+"with": "Kak Near Potion Shop Pot 3"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Impa's House Pot 2",
+"with": "Kak Near Impas House Pot 1"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Impa's House Pot 3",
+"with": "Kak Near Impas House Pot 2"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Impa's House Pot 4",
+"with": "Kak Near Impas House Pot 3"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Near Guards House Pot 1",
+"with": "Kak Near Potion Shop Pot 2"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Near Guards House Pot 2",
+"with": "Kak Near Potion Shop Pot 1"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Near Guards House Pot 3",
+"with": "Kak Near Odd Medicine Building Pot 2"
+},
+{
+"kind": "pair",
+"source": "oob-checks 4.3 spots, checks named as nightly now names them",
+"map": "KakarikoVillage_Adult_Alternative",
+"check": "Kak Outside Impa's House Pot",
+"with": "Kak Near Potion Shop Pot 2"
 },
 {
 "kind": "pair",

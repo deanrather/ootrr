@@ -286,7 +286,7 @@ mod tests {
     fn settings_decide_what_is_a_check() {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = Settings::default();
-        s.set("shuffle_skulltulas", ootrr_core::settings::Value::s("matched")).unwrap();
+        s.set("shuffle_skulltulas", ootrr_core::settings::Value::s("all")).unwrap();
         let on: Chosen = pick(&format!("{{\"settings_string\":\"{}\"}}", s.finish().unwrap().encode().unwrap()));
         let off: Vec<String> = names(&pick("{}").json(&d).unwrap(), "checks");
         let on: Vec<String> = names(&on.json(&d).unwrap(), "checks");

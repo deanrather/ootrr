@@ -476,7 +476,7 @@ mod tests {
         };
         let r: BM<String, (Vec<String>, Vec<String>, Vec<String>)> = rows(&j);
         let pots = |n: &str, k: usize| (1..=k).map(|i| format!("{n} {i}")).collect::<Vec<String>>();
-        for n in pots("Kak Backyard Adult Remake Pot", 4).into_iter().chain(pots("Kakariko Village Adult Remake Pot", 16)).chain(pots("Kak Adult Grass", 1)) {
+        for n in pots("Kak Adult Grass", 1) {
             let (has, not, other): &(Vec<String>, Vec<String>, Vec<String>) = r.get(&n).unwrap_or_else(|| panic!("{n}"));
             assert_eq!((has.len(), not.len(), other.len()), (1, 1, 0), "{n}");
         }
@@ -484,6 +484,9 @@ mod tests {
             assert_eq!(r[&n], (strs(&["ZoraDomain_Adult_Alternative"]), strs(&["ZoraDomain_Adult"]), strs(&["ZoraDomain_Child"])), "{n}");
         }
         assert!(!r.contains_key("Kak Windmill Roof Chest"));
+        for n in ["Kak Guard Tower Pot", "Kak Near Impas House Pot 1", "Kak Near Potion Shop Pot 2"] {
+            assert!(!r.contains_key(n), "{n}");
+        }
         let order: Vec<&str> = j.get("rows").and_then(Json::as_arr).unwrap().iter().filter_map(|r| r.get("n").and_then(Json::as_str)).collect();
         let at = |n: &str| order.iter().position(|x| *x == n).unwrap();
         assert!(at("Kak Man on Roof") < at("Kak Anju Trade Pocket Cucco"));
@@ -492,24 +495,13 @@ mod tests {
             let n: &str = r.get("n").and_then(Json::as_str).unwrap();
             assert_eq!(!list(r, "twin").is_empty(), people.contains(&n), "{n}");
         }
-        let (old, new): (&str, &str) = ("KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative");
-        let (v, b): (&str, &str) = ("Kakariko Village Adult Remake Pot", "Kak Backyard Adult Remake Pot");
-        let mut pairs: Vec<(String, String)> = [(9, 4), (10, 3), (11, 2), (12, 1), (13, 8), (14, 7), (15, 5), (16, 6)].iter().map(|(o, n)| (format!("{v} {o}"), format!("{v} {n}"))).collect();
-        pairs.extend([(3, 1), (4, 2)].iter().map(|(o, n)| (format!("{b} {o}"), format!("{b} {n}"))));
-        for (o, n) in &pairs {
-            let (a, b): (Vec<(String, String)>, Vec<(String, String)>) = (same(&j, o), same(&j, n));
-            assert!(a.contains(&(new.to_string(), n.clone())) && a.iter().all(|x| x.0 == new), "{o} {a:?}");
-            assert!(b.contains(&(old.to_string(), o.clone())) && b.iter().all(|x| x.0 == old), "{n} {b:?}");
-        }
-        assert_eq!(same(&j, "Kak Adult Grass 1"), [(new.to_string(), String::new())]);
-        let top: BS<&str> = order.iter().take(21).copied().collect();
-        let mut want: BS<&str> = pairs.iter().flat_map(|(o, n)| [o.as_str(), n.as_str()]).collect();
+        assert_eq!(same(&j, "Kak Adult Grass 1"), [("KakarikoVillage_Adult_Alternative".to_string(), String::new())]);
+        let top: BS<&str> = order.iter().take(6).copied().collect();
+        let mut want: BS<&str> = ["ZD Pot 1", "ZD Pot 2", "ZD Pot 3", "ZD Pot 4", "ZD Pot 5"].into_iter().collect();
         want.insert("Kak Adult Grass 1");
         assert_eq!(top, want);
-        let late: BS<&str> = pairs.iter().map(|p| p.1.as_str()).collect();
-        assert_eq!(order.iter().take(10).copied().collect::<BS<&str>>(), late);
         let last: usize = (1..=5).map(|i| at(&format!("ZD Pot {i}"))).max().unwrap();
-        assert!(last >= 21 && people.iter().all(|p| last < at(p)));
+        assert!(last == 5 && people.iter().all(|p| last < at(p)));
         assert_eq!((count(&j, "groups"), count(&j, "unread"), count(&j, "odd")), (2, 0, 0));
     }
 

@@ -528,8 +528,8 @@ mod tests {
     }
 
     #[test]
-    fn a_kakariko_remake_pot_gives_its_rows_with_the_pair_and_one_entry_per_map() {
-        let Some((s, _)) = said_for("show Kakariko Village Adult Remake Pot 1") else {
+    fn a_kakariko_pot_gives_its_rows_with_the_pair_and_one_entry_per_map() {
+        let Some((s, _)) = said_for("show Kak Guard Tower Pot") else {
             return;
         };
         println!("{}", s.json);
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(seen.len(), all.len());
         for e in all {
             let rows: &[Json] = e.get("rows").and_then(Json::as_arr).unwrap();
-            assert!(!rows.is_empty() && rows.iter().all(|r| text(r, "check") == "Kakariko Village Adult Remake Pot 1" && text(r, "map") == text(e, "map")));
+            assert!(!rows.is_empty() && rows.iter().all(|r| text(r, "check") == "Kak Guard Tower Pot" && text(r, "map") == text(e, "map")));
             assert_eq!(rows.len(), e.get("actors").and_then(Json::as_arr).unwrap().len());
         }
     }
