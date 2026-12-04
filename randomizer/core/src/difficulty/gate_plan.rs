@@ -17,6 +17,7 @@ pub const WHY_NO_KILL: &str = "kill_room_no_can_kill";
 pub const WHY_NO_ADULT: &str = "kill_room_no_adult_way";
 pub const WHY_SWORD: &str = "kill_room_not_sword_only";
 pub const WHY_NARROWER: &str = "kill_room_untraced_narrower_kill";
+pub const WHY_AGE: &str = "kill_room_no_way_for_an_age";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -234,6 +235,10 @@ pub fn term_of(kinds: &[&str]) -> Option<String> {
     if hs.is_empty() { None } else { Some(hs.join(" and ")) }
 }
 
+pub fn termed(room: &Room) -> bool {
+    room.rule.is_some_and(|r| !gate_derive::blank(r) && leavable(room.gate, r))
+}
+
 pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
     let gate: &Gate = room.gate;
     let Some(rule) = room.rule else {
@@ -246,6 +251,15 @@ pub fn wide_why(room: &Room, from: &str, g: &str) -> Option<&'static str> {
         return Some(WHY_NO_KILL);
     }
     let young: bool = swap::child(&gate.map);
+    if termed(room) {
+        return if young && swap::TIMED_NOT.contains(&g) {
+            Some(WHY_SWORD)
+        } else if gate_kills::every_age_kills(&gate.map, g) {
+            None
+        } else {
+            Some(WHY_AGE)
+        };
+    }
     if !gate_kills::sword(g) {
         return Some(if young { WHY_SWORD } else { WHY_NO_ADULT });
     }
@@ -1106,7 +1120,10 @@ mod tests {
         assert!(untraced.iter().all(|k| traced.contains(k)));
         assert!(!narrower.is_empty());
         for k in &narrower {
-            assert_eq!(wide_why(&ru, &f.kind, k), Some(WHY_NARROWER), "{k}");
+            assert!(wide_why(&ru, &f.kind, k).is_some(), "{k}");
+            if gate_kills::sword(k) {
+                assert_eq!(wide_why(&ru, &f.kind, k), Some(WHY_NARROWER), "{k}");
+            }
             assert_eq!(wide_why(&rn, &f.kind, k), None, "{k}");
         }
         let plain_n: Vec<&str> = options_in(&rn, &f, false, false, true).into_iter().map(|k| k.gyaml).collect();
@@ -1156,6 +1173,90 @@ mod tests {
         }
         println!("SHUFFLE kill-room trades inside one room: {inside}; kill-room changes over 20 seeds: {total}");
         assert_eq!(inside, 0);
+    }
+
+    #[test]
+    fn the_age_ways_match_the_items_each_age_can_use_in_the_logic() {
+        let text: &str = include_str!("../../../../data/logic/LogicHelpers.json");
+        let items = |key: &str| -> Vec<String> {
+            let l: &str = text.lines().find(|l| l.contains(key)).unwrap();
+            let v: &str = l.split_once("\": \"").unwrap().1.trim_end_matches(['"', ',']);
+            v.split(" or ").map(|x| x.trim().trim_start_matches("item == ").to_string()).collect()
+        };
+        let (kid, grown): (Vec<String>, Vec<String>) = (items("\"_is_child_item(item)\""), items("\"_is_adult_item(item)\""));
+        assert!(kid.contains(&"Slingshot".to_string()) && grown.contains(&"Megaton_Hammer".to_string()), "{kid:?} {grown:?}");
+        for (name, _, term) in crate::difficulty::kill_gen::WEAPONS {
+            let item: Option<String> = term.strip_prefix("can_use(").and_then(|t| t.strip_suffix(')')).map(|t| t.to_string());
+            let (c, a): (bool, bool) = match &item {
+                Some(i) => (!grown.contains(i), !kid.contains(i)),
+                None => (true, true),
+            };
+            assert_eq!(gate_kills::CHILD_WAYS.contains(name), c, "{name}: {term}");
+            assert_eq!(gate_kills::ADULT_WAYS.contains(name), a, "{name}: {term}");
+        }
+        let flare: &str = "Enemy_MiddleBoss_FlareDancer";
+        assert_eq!(gate_kills::ways(flare), vec!["hammer"]);
+        assert!(gate_kills::every_age_kills("Graveyard_Adult", flare) && !gate_kills::every_age_kills("Graveyard_Child", flare) && !gate_kills::every_age_kills("ForestTemple", flare));
+        assert!(gate_kills::every_age_kills("Graveyard_Child", "Enemy_Amos") && gate_kills::every_age_kills("ForestTemple", "Enemy_Amos"));
+    }
+
+    #[test]
+    fn in_every_a_kill_room_whose_kill_is_a_logic_term_takes_a_kind_the_sword_does_not_kill_and_a_room_without_one_does_not() {
+        let amos: &str = "Enemy_Amos";
+        assert!(!gate_kills::sword(amos) && helper_of(amos).is_some());
+        let mut f: Foe = foe(1, "Enemy_Skulltula", true, ALL);
+        f.wide = vec![amos.to_string(), "Enemy_Wolfos".to_string()];
+        let open: Gate = gate("a", COUNTER, false, vec![f.clone()]);
+        let shut: Gate = gate("a", COUNTER, true, vec![f.clone()]);
+        let young: Gate = Gate { map: "Graveyard_Child".to_string(), ..open.clone() };
+        let young_shut: Gate = Gate { map: "Graveyard_Child".to_string(), ..shut.clone() };
+        let (ruled, entered): (Rule, Rule) = (rule("a", true, &[]), rule("a", true, &[("In", "Room")]));
+        let mut dg: ed::Gate = ed::data().unwrap().gates.values().next().unwrap().clone();
+        dg.opens = None;
+        let blank: Rule = gate_derive::derived("Map/G", &dg).unwrap();
+        let at = |g: &Gate, r: &Rule, k: &str| -> Option<&'static str> { wide_why(&Room { gate: g, rule: Some(r) }, &f.kind, k) };
+        assert_eq!(at(&open, &ruled, amos), None, "a term guards what the room opens");
+        assert_eq!(at(&shut, &entered, amos), None, "a term also guards the way in");
+        assert_eq!(at(&young, &ruled, amos), None, "a child can beat it with bombs, and the term asks for them");
+        assert_eq!(at(&shut, &ruled, amos), Some(WHY_NO_ADULT), "a room that locks with no way in to put the term on keeps the sword rule");
+        assert_eq!(at(&young_shut, &ruled, amos), Some(WHY_SWORD));
+        assert_eq!(at(&open, &blank, amos), Some(WHY_NO_ADULT), "an untraced room gets no term and keeps the sword rule");
+        for (g, r) in [(&open, &ruled), (&shut, &ruled), (&shut, &entered), (&young, &ruled), (&open, &blank)] {
+            assert_eq!(at(g, r, "Enemy_Wolfos"), if gate_derive::blank(r) { Some(WHY_NARROWER) } else { None }, "{} {}", g.map, r.evidence);
+        }
+        assert_eq!(at(&young, &ruled, "Enemy_Lizalfos"), Some(WHY_SWORD), "timed-room kinds stay out of child rooms");
+        let gates: Vec<Gate> = gate_data::catalog().unwrap();
+        let rules: Vec<Rule> = gate_derive::rules_for(true).unwrap();
+        let mut by: Tree<&str, Vec<String>> = Tree::new();
+        for room in open_at(&gates, &rules, true, true) {
+            let g: &Gate = room.gate;
+            let class: &str = match room.rule {
+                None => "no rule",
+                Some(r) if gate_derive::blank(r) => "untraced",
+                Some(r) if !leavable(g, r) => "locks, no way in",
+                Some(r) if gate_derive::guards_nothing(r) => "termed, guards nothing",
+                Some(_) => "termed",
+            };
+            by.entry(class).or_default().push(format!("{}{}", g.id, if swap::child(&g.map) { " (child rule)" } else { "" }));
+        }
+        for (c, ids) in &by {
+            println!("EVERY ROOMS {c}: {}\n  {}", ids.len(), ids.join("\n  "));
+        }
+        let (mut wide, mut off): (usize, usize) = (0, 0);
+        for i in 0..100 {
+            for c in plan_every(&format!("plan-pin-{i}"), swap::Mode::All, Mix::Random, true).unwrap() {
+                if gate_kills::sword(&c.to) {
+                    continue;
+                }
+                off += 1;
+                let g: &Gate = gates.iter().find(|g| g.id == c.gate).unwrap();
+                let room: Room = room_every(g, &rules, true).unwrap();
+                assert!(termed(&room) && gate_kills::every_age_kills(&g.map, &c.to), "{c:?}");
+                wide += usize::from(crate::difficulty::gate_swap::wide(&c.to));
+            }
+        }
+        println!("EVERY changes to a kind the sword does not kill over 100 seeds: {off} ({wide} wide), each in a termed room");
+        assert!(off > 0);
     }
 
     #[test]

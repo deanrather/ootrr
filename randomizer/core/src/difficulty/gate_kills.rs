@@ -116,6 +116,26 @@ pub fn sword(gyaml: &str) -> bool {
     ed::data().ok().and_then(|d| d.kind(gyaml)).is_some_and(|k| k.dies_by.sword == Some(true))
 }
 
+pub const CHILD_WAYS: &[&str] = &["sword", "bomb", "boomerang", "stick", "slingshot", "dins_fire", "shield"];
+pub const ADULT_WAYS: &[&str] = &["sword", "bomb", "hammer", "dins_fire", "hookshot", "shield", "bow"];
+pub const ADULT_SUFFIX: &str = "_Adult";
+
+pub fn ages_of(map: &str) -> (bool, bool) {
+    if map.ends_with(swap::CHILD_SUFFIX) {
+        (true, false)
+    } else if map.ends_with(ADULT_SUFFIX) {
+        (false, true)
+    } else {
+        (true, true)
+    }
+}
+
+pub fn every_age_kills(map: &str, gyaml: &str) -> bool {
+    let w: Vec<&str> = ways(gyaml);
+    let (child, adult): (bool, bool) = ages_of(map);
+    (!child || w.iter().any(|x| CHILD_WAYS.contains(x))) && (!adult || w.iter().any(|x| ADULT_WAYS.contains(x)))
+}
+
 pub fn covers(old: &str, new: &str) -> bool {
     let (a, b): (Vec<&str>, Vec<&str>) = (ways(old), ways(new));
     !a.is_empty() && a.iter().all(|w| b.contains(w))
