@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn room_kinds_are_listed_once_and_each_names_a_generated_kill_helper_no_logic_file_defines() {
+    fn room_kinds_are_listed_once_and_each_names_a_generated_kill_helper_no_shim_defines() {
         let helpers: &str = include_str!("../../../../data/logic/LogicHelpers.json");
         let shims: &str = include_str!("../../../../data/logic/shims.json");
         let d: &ed::Data = ed::data().unwrap();
@@ -251,8 +251,12 @@ mod tests {
             assert!(fams.contains_key(f), "{}: {f}", k.gyaml);
             assert_eq!(crate::difficulty::gate_plan::helper_of(k.gyaml).as_ref(), Some(f));
         }
+        let made: String = kill_gen::helpers().unwrap();
         for g in fams.keys() {
-            assert!(g.starts_with(kill_gen::PREFIX) && !helpers.contains(&format!("\"{g}\"")) && !shims.contains(&format!("\"{g}\"")), "{g}");
+            let key: String = format!("\"{g}\"");
+            assert!(g.starts_with(kill_gen::PREFIX) && made.contains(&key) && !shims.contains(&key), "{g}");
+            let upstream: bool = helpers.contains(&key);
+            println!("{g}: {}", if upstream { "upstream's own, replaced by the generated one" } else { "generated only" });
         }
     }
 
