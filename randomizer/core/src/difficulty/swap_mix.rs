@@ -214,7 +214,7 @@ mod tests {
     use super::*;
     use crate::difficulty::{gate_kills as gk, horde, swap_any, swap_fit as sf, swap_rules, swap_skull as sk};
 
-    const LINKED: &[&str] = &["Enemy_Moblin", "Enemy_Moblin_Club", "Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_Black"];
+    const LINKED: &[&str] = &["Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_Black"];
 
     fn fixture() -> Vec<Spot<'static>> {
         let walk: Vec<&str> = vec!["Enemy_Keese", "Enemy_Stalfos", "Enemy_Wolfos", "Enemy_LikeLike", "Enemy_Dodongo", "Enemy_Floormaster", "Enemy_Moblin", "Enemy_IronKnuckle_Silver", "Enemy_Lizalfos", "Enemy_Biri"];

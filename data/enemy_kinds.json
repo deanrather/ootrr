@@ -7055,8 +7055,8 @@
   "max_per_room": null,
   "drops": "Drop_Enemy_Rupee_03",
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: its rail and other linked parts are not carried yet"
+  "can_be_placed": true,
+  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
  },
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
@@ -7135,8 +7135,8 @@
   "max_per_room": null,
   "drops": "Enemy_Moblin_Club",
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: its rail and other linked parts are not carried yet"
+  "can_be_placed": true,
+  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free and fights inside the cone it faces; awaits a game test, not seen in a game"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
@@ -7810,8 +7810,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
-  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -7953,8 +7952,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
-  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -8431,8 +8429,7 @@
   "drops": "Drop_Enemy_RangedWeapon_00",
   "outputs": ["Dead", "Logic_Alive"],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced",
-  "links_not_needed": "its brain reads its anchor PoeSistersMoveToAnchor only behind the link query's IsValid output (Enemy_Poe_Sisters.brain.root); the paintings, counter and Forest Temple scenes it links to are used only by its event graph, which those scenes start at its own spot"
+  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",

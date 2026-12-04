@@ -332,7 +332,7 @@ mod tests {
             pairs += c.len();
             for k in &c {
                 assert!(d.fits(k.gyaml, &p.id), "{} {} {}", p.map, p.id, k.gyaml);
-                assert!(!k.gyaml.contains("Moblin") && !k.gyaml.contains("IronKnuckle"), "{}", k.gyaml);
+                assert!(!k.gyaml.contains("IronKnuckle") || crate::difficulty::knuckles::base_of(k.gyaml).is_some(), "{}", k.gyaml);
                 assert!(d.can_be_placed(k.gyaml) && generic(k.gyaml), "{}", k.gyaml);
             }
         }
@@ -453,7 +453,7 @@ mod tests {
             for s in &swaps {
                 kinds.insert(s.to.as_str());
                 rank += deal.rank(&s.to) as u64;
-                assert!(!s.to.contains("Moblin") && (!s.to.contains("IronKnuckle") || crate::difficulty::knuckles::base_of(&s.to).is_some()), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
+                assert!((!s.to.contains("IronKnuckle") || crate::difficulty::knuckles::base_of(&s.to).is_some()), "{name}: {} {:016x} {}", s.map, s.hash, s.to);
                 if !generic(&s.to) {
                     continue;
                 }
@@ -687,7 +687,7 @@ mod tests {
     }
 
     fn held_back(g: &str) -> bool {
-        (["Moblin", "IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) && crate::difficulty::knuckles::base_of(g).is_none()) || g.starts_with(crate::difficulty::swap::BOSS) || crate::difficulty::swap::not_ready(g).is_some() || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
+        (["IronKnuckle", "Scrub", "Skulltula_Gold"].iter().any(|x| g.contains(x)) && crate::difficulty::knuckles::base_of(g).is_none()) || g.starts_with(crate::difficulty::swap::BOSS) || crate::difficulty::swap::not_ready(g).is_some() || sp::NEVER.contains(&g) || ed::data().unwrap().kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()) == Some(BOOMERANG_WHY)
     }
 
     #[test]
@@ -715,7 +715,7 @@ mod tests {
         }
         freed.sort();
         println!("FREED {} {freed:?}", freed.len());
-        assert_eq!(freed, ["Enemy_Bari", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White", "Enemy_Peahat_Larva_Independent", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_Weak", "Enemy_Stinger_UnderWater"]);
+        assert_eq!(freed, ["Enemy_Bari", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White", "Enemy_Moblin", "Enemy_Moblin_Club", "Enemy_Peahat_Larva_Independent", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_Weak", "Enemy_Stinger_UnderWater"]);
     }
 
     #[test]
@@ -937,11 +937,55 @@ mod tests {
                         continue;
                     };
                     assert!(!shut(&w, p), "{mix:?} {} got {}", p.id, c[i]);
-                    assert!(d.fits(c[i], &p.id) && !c[i].contains("Moblin") && !c[i].contains("IronKnuckle"), "{mix:?} {} {}", p.id, c[i]);
+                    assert!(d.fits(c[i], &p.id) && (!c[i].contains("IronKnuckle") || crate::difficulty::knuckles::base_of(c[i]).is_some()), "{mix:?} {} {}", p.id, c[i]);
                     assert!(ed::stands_in(d.kind(c[i]).unwrap(), p).is_ok() && !own(p), "{mix:?} seed {seed}: {} took {} that does not stand in", p.id, c[i]);
                 }
             }
         }
+    }
+
+    #[test]
+    fn both_moblins_are_drawn_over_the_seeds_and_never_in_a_timed_room_or_where_they_do_not_fit() {
+        let w: Wide = Wide::plan().unwrap();
+        let d: &Data = ed::data().unwrap();
+        let moblins: [&str; 2] = ["Enemy_Moblin", "Enemy_Moblin_Club"];
+        assert!(moblins.iter().all(|m| w.kinds.iter().any(|k| k.gyaml == *m) && sw::TIMED_NOT.contains(m)));
+        let spots: Vec<(&Placement, Vec<&str>)> = d.placements.iter().filter(|p| p.hash.is_some() && p.scope != ed::Scope::DreamWorld).map(|p| (p, w.cands(&p.map, p.hash.unwrap()).iter().map(|k| k.gyaml).collect())).collect();
+        let timed = |p: &Placement| -> bool { sw::TIMED.iter().any(|t| t.0 == p.map && t.1.is_none_or(|r| p.room.is_some_and(|x| r.contains(&(x as i32))))) };
+        let mut drawn: [usize; 2] = [0, 0];
+        let mut spread: BS<&str> = BS::new();
+        for (p, c) in &spots {
+            assert!(!timed(p) || c.iter().all(|g| !moblins.contains(g)), "{} {} takes a Moblin in a timed room", p.map, p.id);
+            for m in &moblins {
+                if c.contains(m) {
+                    assert!(d.fits(m, &p.id), "{} {} {m}", p.map, p.id);
+                    spread.insert(p.map.as_str());
+                }
+            }
+        }
+        for (_, mix) in MIXES {
+            for seed in 0..200u64 {
+                let mut deal: Deal = Deal::new(*mix).unwrap();
+                let sp: Vec<crate::difficulty::swap_mix::Spot> = spots.iter().map(|(p, c)| crate::difficulty::swap_mix::Spot { hash: p.hash.unwrap(), from: p.kind.as_str(), cands: c.clone() }).collect();
+                if *mix == Mix::Shuffle {
+                    deal.shuffle(&sp, &mut Rng::from_text(&format!("wide|{seed}")));
+                }
+                for (p, c) in &spots {
+                    let mut rng: Rng = Rng::from_text(&format!("wide|{seed}|{}", p.id));
+                    let Some(i) = deal.pick(c, p.hash.unwrap(), &mut rng) else {
+                        continue;
+                    };
+                    for (j, m) in moblins.iter().enumerate() {
+                        if c[i] == *m {
+                            assert!(!timed(p), "{mix:?} seed {seed}: {} {} drew {m} in a timed room", p.map, p.id);
+                            drawn[j] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        println!("MOBLINS drawn over {} mixes and 200 seeds: spear {} club {}, both can stand in {} maps", MIXES.len(), drawn[0], drawn[1], spread.len());
+        assert!(drawn[0] > 0 && drawn[1] > 0, "{drawn:?}");
     }
 
     #[test]
