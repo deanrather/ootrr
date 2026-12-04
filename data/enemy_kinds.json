@@ -690,7 +690,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "ground_lift": 2.0
  },
  "Enemy_Biri_Dictionary": {
   "name": "Biri",
@@ -11114,7 +11115,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "ground_lift": 0.5
  },
  "Enemy_Tailpasaran_Dictionary": {
   "name": "Tailpasaran",

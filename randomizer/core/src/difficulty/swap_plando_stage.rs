@@ -123,7 +123,18 @@ pub fn generic(a: &Node, g: &str, shape: &[(String, Node)], dungeon: bool) -> No
     let mut n: Node = swap::swapped(a, &NEUTRAL, &NEUTRAL, shape, dungeon);
     n.set("Gyaml", Node::Str(g.to_string()));
     sr::carry(a, &mut n);
+    raise(a, &mut n, g);
     n
+}
+
+pub fn raise(a: &Node, n: &mut Node, g: &str) {
+    let (Some(h), Some(p)) = (hash_of(a), pos(n)) else {
+        return;
+    };
+    let Some(y) = crate::difficulty::enemy_data::data().ok().and_then(|d| d.ground_y(g, h, f64::from(p[1]))) else {
+        return;
+    };
+    n.set("Translate", Node::Arr(vec![Node::F32(p[0]), Node::F32(y as f32), Node::F32(p[2])]));
 }
 
 pub fn generic_checked(rf: &Romfs, a: &Node, g: &str, every: &[Node], seen: &Map<u64, u32>, dungeon: bool, at: &str) -> Res<(Node, bool)> {
@@ -447,6 +458,28 @@ mod tests {
         moved(&mut n, &parse("M:1=Enemy_Keese @ 4, 5, 6, 90").unwrap());
         assert_eq!(pos(&n), Some([4.0, 5.0, 6.0]));
         assert_eq!(rot(&n), Some(vec![0.0, 90f32.to_radians(), 0.0]));
+    }
+
+    fn donor(h: u64) -> Node {
+        let p: &crate::difficulty::enemy_data::Placement = crate::difficulty::enemy_data::data().unwrap().by_hash(h).unwrap();
+        let at: Vec<Node> = p.pos.iter().map(|v| Node::F32(*v as f32)).collect();
+        Node::Map(vec![("Gyaml".to_string(), Node::Str(p.kind.clone())), ("Hash".to_string(), Node::U64(h)), ("Translate".to_string(), Node::Arr(at))])
+    }
+
+    #[test]
+    fn a_kind_seen_sunk_at_a_ground_spot_stands_its_ground_lift_above_the_floor_and_is_never_lowered() {
+        let rows: [(u64, &str, f32); 4] = [(0x296b_ca07_20ab_2c6f, "Enemy_Biri", 1.0), (0xd9dd_527f_edcf_e892, "Enemy_Tailpasaran", 0.3), (0x9e5c_61dc_d64f_5e7c, "Enemy_Biri", 0.0), (0x296b_ca07_20ab_2c6f, "Enemy_Stalfos", 0.0)];
+        for (h, g, up) in rows {
+            let a: Node = donor(h);
+            let n: Node = generic(&a, g, &[], false);
+            let (was, now): ([f32; 3], [f32; 3]) = (pos(&a).unwrap(), pos(&n).unwrap());
+            println!("{h:016x} {} -> {g}: y {} -> {}", gyaml(&a), was[1], now[1]);
+            assert_eq!((now[0], now[2]), (was[0], was[2]));
+            assert!(now[1] >= was[1] + up - 1e-3, "{h:x} {g}: {} -> {}", was[1], now[1]);
+            if up == 0.0 {
+                assert_eq!(now[1], was[1], "{h:x} {g}");
+            }
+        }
     }
 
     #[test]

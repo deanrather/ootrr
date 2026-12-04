@@ -76,6 +76,11 @@
           "type": "string",
           "minLength": 1
         },
+        "ground_lift": {
+          "description": "Present when the kind was seen stuck in or under the floor where the randomizer put it at another kind's spot: how far above the floor under that spot it is placed instead (metres). A spot higher than that keeps its own height. Missing: the spot's own height.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "links_not_needed": {
           "description": "Present when every placement of the kind in the game files is linked, but those links only matter at the game's own spot: the randomizer may copy the kind's parameters from a linked placement without its links. The text says why, from the kind's own files.",
           "type": "string",

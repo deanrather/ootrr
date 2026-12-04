@@ -184,6 +184,7 @@ pub struct Kind {
     pub can_be_placed: bool,
     pub cannot_be_placed_reason: Option<String>,
     pub links_not_needed: Option<String>,
+    pub ground_lift: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -449,6 +450,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         can_be_placed: can,
         cannot_be_placed_reason: why,
         links_not_needed: if j.get("links_not_needed").is_some() { Some(must(j, w, "links_not_needed", |v: &J| text(v).filter(|s| !s.is_empty()), "text saying why")?) } else { None },
+        ground_lift: if j.get("ground_lift").is_some() { Some(must(j, w, "ground_lift", |v: &J| v.as_f64().filter(|n| *n > 0.0), "a number above 0")?) } else { None },
     };
     above_body(&k, w)?;
     Ok(k)
@@ -710,6 +712,13 @@ impl Data {
 
     pub fn rank(&self, kind: &str) -> Option<u8> {
         self.kinds.get(kind).and_then(|k| k.rank)
+    }
+
+    pub fn ground_y(&self, kind: &str, h: u64, y: f64) -> Option<f64> {
+        let drop: f64 = self.by_hash(h)?.spot.as_ref()?.floor_drop?;
+        let rise: f64 = self.kind(kind)?.ground_lift?;
+        let up: f64 = y - drop + rise;
+        (up > y + SLACK).then_some(up)
     }
 
     pub fn self_misfits(&self) -> Vec<&Placement> {
