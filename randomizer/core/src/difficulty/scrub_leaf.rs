@@ -186,11 +186,10 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         assert!(stage(&mut rf, &none).unwrap().is_empty());
-        let mut lines: Vec<String> = Vec::new();
+        let mut plan: Vec<sp::Entry> = Vec::new();
         for (m, l) in [("HyruleField_Adult", FIELD), ("SacredForestMeadow_Child", MEADOW)] {
-            lines.extend(l.iter().map(|h| format!("{m}:{h}=Enemy_Keese")));
+            plan.extend(l.iter().map(|h| sp::Entry { map: Some(m.to_string()), hash: u64::from_str_radix(h, 16).unwrap(), kind: "Enemy_Keese".to_string(), at: None, yaw: None }));
         }
-        let plan: Vec<sp::Entry> = sp::parse_all(&lines).unwrap();
         let hit: HashSet<u64> = plan.iter().map(|e| e.hash).collect();
         let o: Opts = d::read(&crate::settings::Settings::default(), &mut Vec::new());
         let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "s", &plan, &mut Vec::new(), &mut false).unwrap();

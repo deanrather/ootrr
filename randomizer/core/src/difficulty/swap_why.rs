@@ -330,7 +330,7 @@ impl Why {
             Why::NoFit => "no candidate kind fits this spot",
             Why::PointRoom => "the placed actor nearest the point belongs to another room than this placement, so the point may be outside its room",
             Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
-            Why::Keep => "the enemy data keeps this placement as it is in every scope and mix: its keep field says why",
+            Why::Keep => "the enemy data keeps this placement as it is in every scope and mix: its can_be_swapped field says why",
             Why::GateGuards => "the enemy data does not allow this kill room's guards to be swapped: the gate's guards_cannot_be_swapped_reason says why",
         }
     }

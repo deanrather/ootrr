@@ -546,9 +546,10 @@ mod tests {
         assert_eq!(top_terms("has_soul(Flare_Dancer) and (Bombs or Hookshot) and (is_adult or Sticks)"), vec!["(Bombs or Hookshot) and (is_adult or Sticks)"]);
         assert_eq!(top_terms("has_soul(Peahat) and is_child and (Sticks or Slingshot)"), vec!["is_child and (Sticks or Slingshot)"]);
         assert_eq!(top_terms("has_soul(Beamos) and Bombs"), vec!["Bombs"]);
-        assert_eq!(helper_ways("can_kill_skulltula").unwrap(), ["is_adult", "Slingshot", "Boomerang", "Sticks", "Kokiri_Sword", "Bombs", "can_use(Dins_Fire)", "can_use(Megaton_Hammer)"]);
-        assert!(wider("can_kill_skulltula", "can_kill_gohma_larva") && wider("can_kill_gohma_larva", "can_kill_skulltula"));
-        assert!(wider("can_kill_skulltula", "can_kill_wallmaster") && !wider("can_kill_skulltula", "can_kill_stalfos") && wider("can_kill_stalfos", "can_kill_wolfos") && !wider("can_kill_wolfos", "can_kill_stalfos"));
+        assert_eq!(helper_ways("can_kill_skulltula").unwrap(), ["is_adult", "Slingshot", "Sticks", "Kokiri_Sword", "Bombs", "can_use(Dins_Fire)", "can_use(Megaton_Hammer)"]);
+        assert!(wider("can_kill_skulltula", "can_kill_gohma_larva") && !wider("can_kill_gohma_larva", "can_kill_skulltula"));
+        assert!(wider("can_kill_skulltula", "can_kill_wallmaster") && !wider("can_kill_wallmaster", "can_kill_skulltula"));
+        assert!(!wider("can_kill_skulltula", "can_kill_stalfos") && wider("can_kill_stalfos", "can_kill_wolfos") && !wider("can_kill_wolfos", "can_kill_stalfos"));
         assert!(!wider("can_kill_skulltula", "") && !wider("", "can_kill_wolfos"));
         println!("{n} can_kill helpers parsed");
         assert!(n >= 40, "{n}");

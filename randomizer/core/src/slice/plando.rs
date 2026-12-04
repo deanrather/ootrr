@@ -110,11 +110,11 @@ mod tests {
 
     #[test]
     fn a_plando_file_reads_item_lines_and_enemy_lines_after_the_enemies_heading() {
-        let t: &str = "# items\nKF Midos Top Left Chest=Slingshot\n\n[enemies]\nBottomOfTheWell:155c6ed4b8a4b7b9=Wallmaster @ 1, 2, 3, 90\n0cd202c9be7130c3=Enemy_Keese\n[items]\nGV Cow=Iron Boots\n";
+        let t: &str = "# items\nKF Midos Top Left Chest=Slingshot\n\n[enemies]\nBottomOfTheWell:174b4ee636f68a3b=Wallmaster @ 1, 2, 3, 90\n0cd202c9be7130c3=Enemy_Keese\n[items]\nGV Cow=Iron Boots\n";
         let (items, foes): (Vec<Entry>, Vec<ep::Entry>) = read_file(t).unwrap();
         assert_eq!(items.iter().map(|e| e.location.as_str()).collect::<Vec<&str>>(), vec!["KF Midos Top Left Chest", "GV Cow"]);
         assert_eq!(foes.len(), 2);
-        assert_eq!((foes[0].map(), foes[0].hash, foes[0].yaw), ("BottomOfTheWell", 0x155c_6ed4_b8a4_b7b9, Some(90.0)));
+        assert_eq!((foes[0].map(), foes[0].hash, foes[0].yaw), ("BottomOfTheWell", 0x174b_4ee6_36f6_8a3b, Some(90.0)));
         assert_eq!(foes[1].kind, "Enemy_Keese");
         let none: (Vec<Entry>, Vec<ep::Entry>) = read_file("KF Midos Top Left Chest=Slingshot\n").unwrap();
         assert!(none.1.is_empty());

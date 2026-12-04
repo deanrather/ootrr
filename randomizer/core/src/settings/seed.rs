@@ -436,7 +436,7 @@ mod tests {
         let mut f: SeedFile = sample();
         let plain: String = f.to_text();
         assert!(!plain.contains("enemies"));
-        f.enemies = vec!["BottomOfTheWell:155c6ed4b8a4b7b9=Enemy_Wallmaster @ 12.5, 3, -40, 90".to_string(), "HyruleField:0cd202c9be7130c3=Enemy_Wolfos".to_string()];
+        f.enemies = vec!["BottomOfTheWell:174b4ee636f68a3b=Enemy_Wallmaster @ 12.5, 3, -40, 90".to_string(), "HyruleField:0cd202c9be7130c3=Enemy_Wolfos".to_string()];
         let t: String = f.to_text();
         assert!(t.contains("\"enemies\""));
         let back: SeedFile = SeedFile::parse(&t).unwrap();

@@ -454,8 +454,10 @@ mod tests {
             let g: &gate_data::Gate = gates.iter().find(|g| g.id == r.gate).unwrap();
             if r.gate.starts_with(COLOSSUS) || r.gate.ends_with(THRONES) {
                 assert!(g.foes.iter().all(|f| f.all.is_empty()) && !seen.contains_key(r.gate), "{}: a kind now fits its crawl space, the room changes", r.gate);
-            } else {
+            } else if crate::difficulty::enemy_data::data().unwrap().guards_can_be_swapped(r.gate) {
                 assert!(seen.get(r.gate).is_some_and(|n| *n > 0), "{} never changes in All kinds", r.gate);
+            } else {
+                assert!(!seen.contains_key(r.gate), "{} changes although its guards may not be swapped", r.gate);
             }
         }
         let r: &Rewire = &REWIRES[1];

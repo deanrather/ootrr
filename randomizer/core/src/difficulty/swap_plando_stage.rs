@@ -376,6 +376,7 @@ mod tests {
             for a in acts.iter().filter(|a| gyaml(a) == "Enemy_Keese") {
                 if let (Some((swap::Mount::Wall, _)), Some(h)) = (swap::perch(a, k, &NEUTRAL), hash_of(a))
                     && t.spot(map, h).is_some()
+                    && swap::keep(h).is_none()
                 {
                     return (map.clone(), h);
                 }
@@ -499,7 +500,7 @@ mod tests {
             let local: Local = sc.local(map);
             let site: Site = sc.site(map, acts, Some(&gr));
             for a in acts.iter().filter(|a| gyaml(a) == "Enemy_Keese" && room(a).is_some()) {
-                let Some(h) = hash_of(a).filter(|h| t.spot(map, *h).is_some()) else {
+                let Some(h) = hash_of(a).filter(|h| t.spot(map, *h).is_some() && swap::keep(*h).is_none()) else {
                     continue;
                 };
                 let e: Entry = parse(&format!("{map}:{h:016x}=Enemy_BabyDodongo")).unwrap();
@@ -546,7 +547,7 @@ mod tests {
         assert!(!own.iter().any(|l| l.ends_with(LINKED)));
         let o: Opts = Opts { randomizer: Mode::Off, ..Opts::default() };
         for (p, fit) in [("", true), (" @ 0, -1000, 0", false)] {
-            let kill: Entry = parse(&format!("ForestTemple:d43b64999c272d7c=Enemy_Stalfos{p}")).unwrap();
+            let kill: Entry = parse(&format!("ForestTemple:16bf797c856ddcc9=Enemy_Stalfos{p}")).unwrap();
             let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
             d::stage_planned(&mut rf, &o, &none, "plando", std::slice::from_ref(&kill), &mut notes, &mut gates).unwrap();
             println!("kill room{p}: {notes:#?}");
@@ -564,7 +565,7 @@ mod tests {
         let lines: Vec<String> = vec![
             "DeathMountainTrail_Child:2f912e65996ce773=Enemy_Keese".to_string(),
             "BottomOfTheWell:174b4ee636f68a3b=Enemy_Wolfos @ 12.5, 3, -40, 90".to_string(),
-            "ForestTemple:d43b64999c272d7c=Enemy_Stalfos".to_string(),
+            "ForestTemple:16bf797c856ddcc9=Enemy_Stalfos".to_string(),
             format!("{wm}:{wh:016x}=Enemy_Skullwalltula"),
         ];
         println!("plando file:\n{}\n{}", sp::SECTION, lines.join("\n"));

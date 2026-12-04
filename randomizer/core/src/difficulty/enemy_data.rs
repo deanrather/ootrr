@@ -630,7 +630,7 @@ mod tests {
         for p in &misfits {
             println!("MISFIT {} {} ({} room {:?})", p.id, p.kind, p.map, p.room);
         }
-        assert_eq!((scoped, misfits.len()), (981, 14));
+        assert_eq!((scoped, misfits.len()), (981, 20));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -697,7 +697,7 @@ mod tests {
             let e: String = Data::parse(&ranked.replace("RANK", r), "[]", "{}").unwrap_err().to_string();
             assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field rank is not a whole number from 1 to 10"), "{r}: {e}");
         }
-        let e: String = Data::parse(&ok, r#"[{"id": "a"}]"#, "{}").unwrap_err().to_string();
+        let e: String = Data::parse(&ok, r#"[{"id": "a", "can_be_swapped": true}]"#, "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
         let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");

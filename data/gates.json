@@ -245,15 +245,7 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skullwalltula"
      ]
     },
@@ -275,20 +267,7 @@
      "reads": [],
      "safe": true,
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -1085,9 +1064,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -1100,10 +1077,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1121,9 +1094,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -1136,10 +1107,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1157,9 +1124,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -1234,9 +1199,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -1254,9 +1217,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -1269,10 +1230,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -1290,9 +1247,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -1305,10 +1260,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -2103,15 +2054,7 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": [],
-     "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Shabom",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
-     ]
+     "all_kinds": []
     },
     {
      "hash": "8d321a438fafb3d9",
@@ -2123,15 +2066,7 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": [],
-     "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Shabom",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
-     ]
+     "all_kinds": []
     },
     {
      "hash": "9effe2166a308420",
@@ -2143,15 +2078,7 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": [],
-     "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Shabom",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
-     ]
+     "all_kinds": []
     },
     {
      "hash": "a0091eecc6f34d37",
@@ -2163,15 +2090,7 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": [],
-     "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Shabom",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
-     ]
+     "all_kinds": []
     }
    ]
   }
@@ -2272,32 +2191,9 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2315,28 +2211,9 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2353,32 +2230,9 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2393,10 +2247,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -2413,28 +2263,9 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2448,14 +2279,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     }
    ]
   }
@@ -2547,20 +2371,7 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -2570,24 +2381,9 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2598,32 +2394,9 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2633,24 +2406,9 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2661,32 +2419,9 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2696,24 +2431,9 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2723,24 +2443,9 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2751,32 +2456,9 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -2786,28 +2468,8 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -2817,24 +2479,9 @@
      "node": "none",
      "options": [],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -3533,11 +3180,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     },
     {
      "hash": "ad0b4c3f79a8d2b5",
@@ -3551,34 +3194,10 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_LikeLike"
      ]
     }
    ]
@@ -3974,37 +3593,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Guay_Fixed",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -4103,12 +3696,7 @@
      "kind": "Enemy_Skulltula",
      "counted": false,
      "node": "none",
-     "options": [],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "options": []
     }
    ]
   }
@@ -4419,11 +4007,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4445,11 +4029,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4507,11 +4087,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4551,11 +4127,7 @@
      ],
      "every_kind": [
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -4652,15 +4224,8 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4675,10 +4240,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth"
      ]
     },
     {
@@ -4696,15 +4257,8 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
       "Enemy_Gibdo",
-      "Enemy_Keese_Truth",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4719,10 +4273,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth"
      ]
     }
    ]
@@ -4887,31 +4437,9 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -4927,31 +4455,9 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -5040,35 +4546,10 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -5095,35 +4576,10 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -5141,35 +4597,10 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -5229,11 +4660,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5246,11 +4672,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5263,11 +4684,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5327,11 +4743,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5344,11 +4755,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -5361,11 +4767,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5525,11 +4926,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     },
     {
      "hash": "872a90fd372ab15a",
@@ -5642,11 +5039,7 @@
      "reads": [
       "Dead"
      ],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     },
     {
      "hash": "9b68efc6a861c030",
@@ -5747,11 +5140,6 @@
      "all_kinds": [
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5879,11 +5267,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -5935,10 +5318,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -6017,11 +5397,6 @@
      "all_kinds": [
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6149,11 +5524,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6205,10 +5575,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -6331,35 +5698,11 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -6380,35 +5723,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -6447,35 +5766,11 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -6616,10 +5911,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -6637,10 +5928,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -6727,20 +6014,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Shabom",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -7087,10 +6361,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -7105,10 +6375,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -7707,36 +6973,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -7752,9 +6993,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -7771,36 +7010,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -7815,36 +7029,11 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
       "Enemy_LikeLike",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -8173,16 +7362,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8198,16 +7378,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8221,15 +7392,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8245,14 +7408,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8267,16 +7423,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8293,16 +7440,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8320,16 +7458,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -8345,15 +7474,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom"
+      "Enemy_Gibdo"
      ]
     }
    ]
@@ -8472,33 +7593,10 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
       "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
       "Enemy_Gibdo",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
       "Enemy_Skullwalltula",
-      "Enemy_Spike",
-      "Enemy_Stalfos_ForChild",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_Stalfos_ForChild"
      ]
     },
     {
@@ -8508,11 +7606,7 @@
      "node": "ActorLogicSimpleEnemy",
      "options": [],
      "reads": [],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     },
     {
      "hash": "e098f6643e3f6005",
@@ -9195,10 +8289,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -9216,10 +8306,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9335,10 +8421,7 @@
       "Enemy_Beamos"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Guay_Fixed",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -9408,10 +8491,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -9429,10 +8508,6 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -9527,15 +8602,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -9765,10 +8832,6 @@
      "all_kinds": [
       "Enemy_TorchSlug",
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -9787,9 +8850,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -9871,16 +8932,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -9916,33 +8968,8 @@
      ],
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_Floormaster",
-      "Enemy_Floormaster_Truth",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -9959,18 +8986,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -9987,18 +9003,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     }
    ]
@@ -10078,13 +9083,6 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Keese_Fire",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skullwalltula"
      ]
     },
@@ -10099,13 +9097,6 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Bubble_Blue",
-      "Enemy_Keese_Fire",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
       "Enemy_Skullwalltula"
      ]
     },
@@ -10123,18 +9114,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     },
     {
@@ -10151,18 +9131,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Biri",
-      "Enemy_Bubble_Blue",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Keese_Ice",
-      "Enemy_Keese_Truth",
-      "Enemy_Peahat",
-      "Enemy_Peahat_AircraftCarrier",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     }
    ]
@@ -10237,9 +9206,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10260,9 +9227,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -10341,9 +9306,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10361,9 +9324,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -10498,25 +9459,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Floormaster",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_ReDead_AlwaysRespawn",
-      "Enemy_ReDead_ClimaxOnly",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue",
-      "Enemy_Wolfos_White"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     }
    ]
@@ -10577,9 +9520,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10594,9 +9535,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     }
    ]
@@ -10761,10 +9700,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Keese_Ice",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10792,9 +9728,7 @@
       "Enemy_Lizalfos"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10810,10 +9744,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Keese_Ice",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -10888,11 +9819,7 @@
      "node": "ActorLogicEnemyBubbleBase",
      "options": [],
      "reads": [],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     },
     {
      "hash": "3012e6a831bf64c5",
@@ -10901,11 +9828,7 @@
      "node": "ActorLogicEnemyBubbleBase",
      "options": [],
      "reads": [],
-     "safe": true,
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
-     ]
+     "safe": true
     }
    ]
   }
@@ -11184,25 +10107,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Beamos_For_High_Place",
-      "Enemy_Bubble_Blue",
-      "Enemy_Dekubaba",
-      "Enemy_Dekubaba_Withered",
-      "Enemy_FlyingPot_IceCavern",
-      "Enemy_FlyingPot_ShadowTemple",
-      "Enemy_FlyingPot_SpiritTemple",
-      "Enemy_Freezard",
-      "Enemy_Freezard_Fixed",
-      "Enemy_Gohma_Egg",
-      "Enemy_Keese_Truth",
-      "Enemy_Poe",
-      "Enemy_Poe_Hyrule",
-      "Enemy_Shabom",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_ShellBlade",
-      "Enemy_Spike",
-      "Enemy_Tailpasaran",
-      "Enemy_Tektite_Blue"
+      "Enemy_FlyingPot_SpiritTemple"
      ]
     }
    ]
@@ -11893,10 +10798,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
+      "Enemy_Biri"
      ]
     },
     {
@@ -11915,10 +10817,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
+      "Enemy_Biri"
      ]
     },
     {
@@ -11937,10 +10836,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
+      "Enemy_Biri"
      ]
     },
     {
@@ -12052,9 +10948,7 @@
      ],
      "safe": true,
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -12088,9 +10982,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -12108,9 +11000,7 @@
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
-      "Enemy_Biri",
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
+      "Enemy_Biri"
      ]
     },
     {
@@ -12309,10 +11199,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -12325,10 +11211,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -12341,10 +11223,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -12357,10 +11235,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     },
     {
@@ -12373,10 +11247,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn"
      ]
     }
    ]
@@ -12541,11 +11411,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -12560,11 +11425,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
      ]
     },
     {
@@ -12579,11 +11439,6 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
-     ],
-     "every_kind": [
-      "Enemy_Poe",
-      "Enemy_Shabom_AlwaysRespawn",
-      "Enemy_Tektite_Blue"
      ]
     }
    ]

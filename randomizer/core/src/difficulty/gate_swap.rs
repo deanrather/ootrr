@@ -19,7 +19,7 @@ use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, at most one Iron Knuckle a map, and no Stalfos in a Spirit Temple room. Beamos (explosives only) never go into such a room; elsewhere they can replace ordinary enemies. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
+pub const NOTE: &str = "Enemy randomizer (any kind, with logic): as Any kind, and the enemies of rooms that open when their enemies are beaten can change kind too, one for one, in the rooms the gate data lets change, to kinds that should die once and stay dead, where they have floor to stand on. Rooms without a reviewed logic row only get kinds that whatever beats the old enemy also beats. Stalfos, Dinolfos and the silver Iron Knuckle can be placed, at most one Iron Knuckle a map, and no Stalfos in a Spirit Temple room. Beamos (explosives only) never go into such a room; elsewhere they can replace ordinary enemies. The item logic of that seed asks for what kills the new kinds on every check and way a reviewed room guards. Experimental, not yet played in the game.";
 
 pub fn wide(g: &str) -> bool {
     !gate_kills::pool_in(true).contains(&g)

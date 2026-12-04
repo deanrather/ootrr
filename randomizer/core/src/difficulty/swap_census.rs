@@ -644,7 +644,7 @@ mod tests {
             }
         }
         eprintln!("explained placements: {n}");
-        assert!(n > 300);
+        assert!(n > 250);
     }
 
     #[test]

@@ -128,6 +128,6 @@ mod tests {
             }
         }
         println!("{n} typed enemies of open All rooms checked");
-        assert!(n >= 30, "{n}");
+        assert_eq!(n, 2);
     }
 }

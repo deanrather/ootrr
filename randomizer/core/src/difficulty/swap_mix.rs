@@ -67,7 +67,7 @@ pub fn note(m: Mix) -> String {
         Mix::Even => "each new kind is the one placed least often so far in the seed among those that fit",
         Mix::Easier | Mix::Harder | Mix::Nightmare => "each new kind is drawn with a weight by its difficulty rank",
     };
-    format!("Enemy mix ({}): {how}. Kinds come only from the bag in {}, with their ranks; weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE)
+    format!("Enemy mix ({}): {how}. Kinds come only from those marked can_be_placed in {}, with their ranks; weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE)
 }
 
 pub type Weights = Tree<Mix, [u32; RANKS]>;

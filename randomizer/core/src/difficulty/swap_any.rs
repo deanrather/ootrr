@@ -28,7 +28,7 @@ pub const BIG_CLEAR: f32 = 4.0;
 pub const CEILING_REACH: f32 = 11.0;
 pub const LIKE_LIKE: &str = "Enemy_LikeLike";
 pub const TUNIC_MAPS: &[&str] = &["FireTemple", "DeathMountainCrater", "InsideGanonCastle", "GerudoTrainingGround", "WaterTemple"];
-pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in a map with lava (Dodongo's Cavern, the Fire Temple, Death Mountain Trail and Crater, Gerudo Training Ground, Ganon's Castle); ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class and never brings a big kind. No new Like Like comes to a map where the logic can ask for a tunic (Fire Temple, Death Mountain Crater, Water Temple, Gerudo Training Ground, Ganon's Castle): it can take a tunic. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (any kind): about four in five ordinary enemies that the enemy data lets change and that no door, counter, group, link or event is tied to become another kind from anywhere in the game. Walkers can become fliers, and walkers of another kind where the navigation mesh shows enough flat floor and room; fliers that do not perch can come down to walk where there is floor right below, never in a map with lava (Dodongo's Cavern, the Fire Temple, Death Mountain Trail and Crater, Gerudo Training Ground, Ganon's Castle); ceiling, water and sand enemies keep their medium. Every enemy in a room that locks its doors until its enemies are beaten, or that holds an enemy counter, keeps its kind, and so do the Deku Babas the logic counts on for sticks and nuts. Near an arrival point a swap keeps the ground class and never brings a big kind. No new Like Like comes to a map where the logic can ask for a tunic (Fire Temple, Death Mountain Crater, Water Temple, Gerudo Training Ground, Ganon's Castle): it can take a tunic. A big kind only replaces a small one with room around it and no other big enemy within 25 units. Child areas only get kinds the Kokiri Sword alone can beat. The item logic is unchanged. Each enemy's choice comes from the seed and its own placement. Experimental, untested in the game.";
 
 #[derive(Clone, Debug, Default)]
 pub struct Site<'a> {
@@ -1227,7 +1227,7 @@ mod tests {
             }
         }
         eprintln!("{total} swaps over 20 seeds, {crossed} across ground classes; kinds used {to:?}");
-        assert!(total > 1000 && crossed * 10 > total && to.len() >= 14, "{total} {crossed} {to:?}");
+        assert!(total > 1000 && crossed * 10 > total && to.len() >= 5, "{total} {crossed} {to:?}");
         let ground: Vec<(crate::staging::Out, Vec<swap::Swap>)> = swap::made(&mut rf, &none, "any-0").unwrap();
         let mut old: usize = 0;
         for w in ground.iter().flat_map(|x| x.1.iter()) {

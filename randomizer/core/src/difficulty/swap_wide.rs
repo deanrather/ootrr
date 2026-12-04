@@ -17,7 +17,7 @@ use crate::romfs::Romfs as Rf;
 pub const EVERY: &str = "every";
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
-pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind in the bag of data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind marked can_be_placed in data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from an unlinked placement of their own in the game files. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";
 
 pub const DEATH_READS: &[&str] = &["Dead", "IsDeadPerforming", "Logic_Alive", "IsDelete"];
 
@@ -693,9 +693,12 @@ mod tests {
         let extra: Vec<&String> = have.iter().filter(|g| !want.contains(g)).collect();
         let missing: Vec<&String> = want.iter().filter(|g| !have.contains(g)).collect();
         println!("BAG COUNT in {} linked {} plando kinds {} extra {extra:?} missing {missing:?}", have.len(), linked.len(), sp::kinds(&t).len());
-        assert!(missing.is_empty(), "plando can place these and they are not in the bag: {missing:?}");
+        assert!(extra.is_empty(), "the bag holds kinds plando cannot place, or that stay held back: {extra:?}");
         for g in &linked {
-            assert_eq!(d.kind(g).and_then(|k| k.cannot_be_placed_reason.as_deref()), Some(LINKED_WHY), "{g}");
+            assert!(!d.can_be_placed(g), "{g}");
+        }
+        for g in &missing {
+            assert!(d.kind(g).is_some_and(|k| !k.can_be_placed && k.cannot_be_placed_reason.is_some()), "{g}");
         }
         for g in &have {
             assert!(!held_back(g), "{g}");

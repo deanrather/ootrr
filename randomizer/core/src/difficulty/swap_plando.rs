@@ -420,7 +420,7 @@ mod tests {
         let e: String = resolve(&[parse("0123456789abcdef=Enemy_Keese").unwrap()]).unwrap_err().to_string();
         assert!(e.contains("0123456789abcdef") && e.contains("no enemy placement"), "{e}");
         let t: Table = sf::table().unwrap();
-        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese").unwrap();
+        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese" && swap::keep(s.hash).is_none()).unwrap();
         let one: String = format!("{}:{:016x}=Enemy_Wolfos", s.map, s.hash);
         let twice: String = resolve(&[parse(&one).unwrap(), parse(&one).unwrap()]).unwrap_err().to_string();
         assert!(twice.contains("more than once"), "{twice}");
@@ -433,7 +433,8 @@ mod tests {
             by.entry(x.hash).or_default().push(&x.map);
         }
         if let Some((h, _)) = by.iter().find(|(_, v)| v.len() > 1) {
-            let e: String = resolve(&[parse(&format!("{h:016x}=Enemy_Wolfos")).unwrap()]).unwrap_err().to_string();
+            let direct: Entry = Entry { map: None, hash: *h, kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+            let e: String = resolve(&[direct]).unwrap_err().to_string();
             assert!(e.contains("write it as Map:"), "{e}");
         }
     }
@@ -520,7 +521,7 @@ mod tests {
     #[test]
     fn a_kind_with_no_data_and_no_spot_in_the_fit_table_is_refused_at_generate_by_name() {
         let t: Table = sf::table().unwrap();
-        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese").unwrap();
+        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese" && swap::keep(s.hash).is_none()).unwrap();
         let bad: Vec<String> = kinds(&t).into_iter().filter(|g| !placeable(&t, g)).collect();
         println!("{} kinds are refused at generate: {}", bad.len(), bad.join(", "));
         assert!(!bad.is_empty());
@@ -535,7 +536,7 @@ mod tests {
     #[test]
     fn an_entry_too_long_for_the_seed_file_stops_generation() {
         let t: Table = sf::table().unwrap();
-        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese").unwrap();
+        let s: &Spot = t.spots.values().find(|s| s.kind == "Enemy_Keese" && swap::keep(s.hash).is_none()).unwrap();
         let tiny: f32 = 1e-30;
         let e: Entry = Entry { map: Some(s.map.clone()), hash: s.hash, kind: "Enemy_Wolfos".to_string(), at: Some([tiny, tiny, tiny]), yaw: Some(tiny) };
         assert!(e.to_string().len() > seed::MAX_ID_BYTES, "{e}");
