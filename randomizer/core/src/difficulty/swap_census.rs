@@ -3,6 +3,7 @@ use std::collections::BTreeSet as BSet;
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml as By, Node as Nd};
+use crate::difficulty::enemy_data::{self as ed, Anchor as An};
 use crate::difficulty::extras::{files as banc, gyaml as gy, EXT as BEXT, SKIP_DIR as DREAM};
 use crate::difficulty::gate_data::{self as gd, Foe as Fe, Gate as Gt, Rule as Ru};
 use crate::difficulty::gate_kills as gk;
@@ -158,20 +159,30 @@ pub fn kind_level(r: Result<&'static Kd, W>, o: &str, here: &[&'static str], vk:
     }
 }
 
+fn words<'a>(a: impl Iterator<Item = &'a An>) -> String {
+    let mut v: Vec<String> = Vec::new();
+    for n in a.filter_map(|x| ed::ANCHORS.iter().find(|(_, y)| y == x).map(|(n, _)| n.replace('_', " "))) {
+        if !v.contains(&n) {
+            v.push(n);
+        }
+    }
+    if v.is_empty() { "nothing".to_string() } else { v.join(", ") }
+}
+
 pub fn fit_text(tb: &sf::Table, g: &str, s: &sf::Spot, w: W) -> String {
     let Some(b) = tb.body(g) else {
         return w.text().to_string();
     };
+    let on: Vec<ed::Offer> = s.at.as_ref().map(ed::offered).unwrap_or_default().into_iter().filter(|o| b.anchors.contains(&o.anchor)).collect();
+    let (r, h): (f64, f64) = (b.needs.and_then(|n| n.clear_radius).unwrap_or(0.0), b.needs.and_then(|n| n.headroom).unwrap_or(0.0));
+    let most = |v: Vec<f64>| -> f64 { v.into_iter().fold(0.0, f64::max) };
     let t: Option<String> = match w {
-        W::FitWide => match (s.clear, s.width) {
-            (Some(c), _) if b.min_radius > c + sf::SLACK => Some(format!("too wide for this spot: it needs {:.2} m clear all round and the spot has {c:.2} m", b.min_radius)),
-            (_, Some(x)) => Some(format!("too wide for this spot: it needs a floor {:.2} m across and the spot is {x:.2} m across", b.min_width)),
-            _ => None,
-        },
-        W::FitTall => s.ceiling.map(|c| format!("too tall for this spot: it needs {:.2} m of headroom and the spot has {c:.2} m", b.min_ceiling)),
-        W::FitRoof => Some(format!("a ceiling kind with no ceiling within {:.0} m above this spot", sf::ROOF)),
-        W::FitNeighbour => s.nearest.map(|n| format!("a big kind needs {:.2} m to the nearest enemy and the nearest one here is {n:.2} m away", 2.0 * b.min_radius)),
-        W::FitMedium => Some(format!("it is a {} kind and this spot is {}", b.medium.replace('_', " "), s.medium.replace('_', " "))),
+        W::FitWide => Some(format!("too wide for this spot: it needs {r:.2} m clear all round and the most within 3 m is {:.2} m", most(on.iter().filter_map(|o| o.space.clear_radius).collect()))),
+        W::FitTall => Some(format!("too tall for this spot: it needs {h:.2} m of headroom and the most within 3 m where it is wide enough is {:.2} m", most(on.iter().filter(|o| o.space.clear_radius.is_some_and(|c| c >= r)).filter_map(|o| o.space.headroom).collect()))),
+        W::FitRoof => Some("a ceiling kind with no ceiling within 10 m above this spot".to_string()),
+        W::FitNeighbour => s.nearest.map(|n| format!("a big kind needs {:.2} m to the nearest enemy and the nearest one here is {n:.2} m away", 2.0 * sf::radius(b))),
+        W::FitMedium => Some(format!("it stands on {} and this spot offers {}", words(b.anchors.iter()), words(s.at.iter().flat_map(|a| a.offers.iter().map(|o| &o.anchor))))),
+        W::FitVoid => Some("it falls or jumps into voids and there is one within 3 m of this spot or in its room".to_string()),
         W::FitCap => Some("this kind is never placed as a replacement (its cap is zero)".to_string()),
         _ => None,
     };

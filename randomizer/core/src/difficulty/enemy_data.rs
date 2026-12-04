@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
+use crate::difficulty::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 
@@ -280,6 +281,7 @@ pub struct Data {
     pub gates: Tree<String, Gate>,
     ids: Map<String, usize>,
     keeps: Map<u64, usize>,
+    hashes: Map<u64, usize>,
 }
 
 fn bad(w: &str, f: &str, what: &str) -> E {
@@ -510,17 +512,43 @@ fn rank(j: &J, w: &str) -> Res<Option<u8>> {
     v.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| (RANK_MIN..=RANK_MAX).contains(n)).map(Some).ok_or_else(|| bad(w, "rank", &format!("is not {want}")))
 }
 
-fn roomy(s: &Space, n: &Space, scale: f64) -> bool {
-    let ok = |a: Option<f64>, b: Option<f64>| -> bool { matches!((a, b), (Some(a), Some(b)) if a >= b * scale) };
-    ok(s.clear_radius, n.clear_radius) && ok(s.headroom, n.headroom)
+fn at_least(a: Option<f64>, b: Option<f64>, scale: f64) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a >= b * scale)
+}
+
+pub fn offered(s: &Spot) -> Vec<Offer> {
+    let near: Option<Offer> = s.nearest_open.filter(|o| o.distance <= REGION + SLACK).map(|o| Offer { anchor: o.anchor, space: o.space });
+    s.offers.iter().copied().chain(near).collect()
+}
+
+pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, s: Option<&Spot>, scale: f64) -> Result<(), W> {
+    let Some(n) = needs else {
+        return Err(W::FitNoSize);
+    };
+    let Some(s) = s else {
+        return Err(W::FitUnmeasured);
+    };
+    let on: Vec<Offer> = offered(s).into_iter().filter(|o| anchors.contains(&o.anchor)).collect();
+    let wide: Vec<&Offer> = on.iter().filter(|o| at_least(o.space.clear_radius, n.clear_radius, scale)).collect();
+    if on.is_empty() {
+        Err(if anchors == [Anchor::Ceiling] { W::FitRoof } else { W::FitMedium })
+    } else if wide.is_empty() {
+        Err(W::FitWide)
+    } else if !wide.iter().any(|o| at_least(o.space.headroom, n.headroom, scale)) {
+        Err(W::FitTall)
+    } else if voids == Some(true) && s.has_voids == Some(true) {
+        Err(W::FitVoid)
+    } else {
+        Ok(())
+    }
+}
+
+pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, s, scale)
 }
 
 pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
-    let (Some(n), Some(s)) = (k.needs.as_ref(), s) else {
-        return false;
-    };
-    let takes = |a: Anchor, sp: &Space| -> bool { k.anchors.contains(&a) && roomy(sp, n, scale) };
-    s.offers.iter().any(|o| takes(o.anchor, &o.space)) || s.nearest_open.as_ref().is_some_and(|o| o.distance <= REGION + SLACK && takes(o.anchor, &o.space))
+    fit_why(k, s, scale).is_ok()
 }
 
 pub fn fits(k: &Kind, p: &Placement) -> bool {
@@ -593,6 +621,9 @@ impl Data {
                 let h: u64 = p.hash.ok_or_else(|| bad(&format!("{PLACEMENTS_FILE} {}", p.id), "can_be_swapped", "is false on a placement with no hash"))?;
                 d.keeps.entry(h).or_insert(d.placements.len());
             }
+            if let Some(h) = p.hash {
+                d.hashes.entry(h).or_insert(d.placements.len());
+            }
             d.placements.push(p);
         }
         let gj: J = parsed(gates, GATES_FILE)?;
@@ -612,6 +643,10 @@ impl Data {
 
     pub fn placement(&self, id: &str) -> Option<&Placement> {
         self.ids.get(id).map(|i| &self.placements[*i])
+    }
+
+    pub fn by_hash(&self, h: u64) -> Option<&Placement> {
+        self.hashes.get(&h).map(|i| &self.placements[*i])
     }
 
     pub fn keep(&self, h: u64) -> Option<&str> {
@@ -714,7 +749,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (981, 60));
+        assert_eq!((scoped, misfits.len()), (981, 62));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));

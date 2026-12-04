@@ -362,11 +362,17 @@ pub fn spoiler(fixed: &[Fixed]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::enemy_data::Anchor;
 
     const ID: &str = "InsideTheDekuTree/InsideTheDekuTree_Level_Room_00";
 
     fn spot(map: &str, h: u64, kind: &str, medium: &str, clear: Option<f32>) -> Spot {
-        Spot { map: map.to_string(), hash: h, kind: kind.to_string(), medium: medium.to_string(), clear, width: None, ceiling: None, roof: None, nearest: None, measured: true }
+        let c: f64 = clear.map_or(9.0, f64::from);
+        let on: Vec<(Anchor, f64, f64)> = match medium {
+            "water" => vec![(Anchor::WaterSurface, c, 100.0), (Anchor::Underwater, c, 100.0)],
+            _ => vec![(Anchor::Floor, c, 100.0), (Anchor::Air, c, 100.0)],
+        };
+        sf::made(map, h, kind, &on)
     }
 
     #[test]

@@ -551,7 +551,7 @@ mod tests {
         let cands: Vec<(Kind, &str)> = gate_kills::pool_in(true).into_iter().filter_map(|n| target(n).map(|k| (k, n))).collect();
         println!("candidate kinds in the All pool: {}", cands.len());
         for (to, name) in &cands {
-            println!("  kind {name} class {:?} body {:?}", to.class, t.body(tektites::plain(name)).map(|b| (b.medium.clone(), b.min_radius, b.min_width, b.min_ceiling)));
+            println!("  kind {name} class {:?} body {:?}", to.class, t.body(tektites::plain(name)).map(|b| (b.anchors.clone(), b.needs, b.enters_voids)));
         }
         let mut grounds: BTreeMap<String, Option<Ground>> = BTreeMap::new();
         let mut total: BTreeMap<&str, usize> = BTreeMap::new();
@@ -603,7 +603,7 @@ mod tests {
                 if !ok.is_empty() {
                     freed += 1;
                 }
-                let sp: String = p.measured(&a).map(|(_, s)| format!("spot {} clear {:?} width {:?} ceiling {:?} roof {:?} nearest {:?}", s.medium, s.clear, s.width, s.ceiling, s.roof, s.nearest)).unwrap_or_else(|| "spot unmeasured".to_string());
+                let sp: String = p.measured(&a).map(|(_, s)| format!("spot offers {:?} voids {:?} nearest {:?}", s.at.as_ref().map(|x| &x.offers), s.at.as_ref().and_then(|x| x.has_voids), s.nearest)).unwrap_or_else(|| "spot unmeasured".to_string());
                 println!("{head}: pass {ok:?}; refused by {by:?}\n      {sp}");
             }
         }
@@ -703,6 +703,7 @@ mod tests {
                 swap_why::Why::FitNeighbour => "05e fit table: a neighbour too close for a big kind",
                 swap_why::Why::FitCap => "05f fit table: kind capped at zero",
                 swap_why::Why::FitNoSize => "05g fit table: kind has no body size",
+                swap_why::Why::FitVoid => "05i fit table: a void-entering kind beside a void",
                 _ => "05h fit table: other",
             });
         }

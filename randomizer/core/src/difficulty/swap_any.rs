@@ -526,7 +526,10 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::enemy_data::Anchor;
     use crate::difficulty::extras::{tally, ROOM};
+
+    const HANGING_SPOT: [(Anchor, f64, f64); 3] = [(Anchor::Ceiling, 3.0, 9.0), (Anchor::Air, 3.0, 9.0), (Anchor::Floor, 3.0, 9.0)];
     use crate::difficulty::ground::Mesh;
 
     fn foe(g: &str, h: u64, p: [f32; 3], room: Option<i32>, dynamic: Vec<(&str, Node)>) -> Node {
@@ -727,7 +730,7 @@ mod tests {
         assert_eq!(calm.fit(&low, skull, wolfos, false, &[]), None);
         let near: Site = Site { ground: Some(&g), arrivals: calm.arrivals.clone(), ..Site::default() };
         assert_eq!(near.fit(&low, skull, bubble, false, &[]), None);
-        let sp: sf::Spot = sf::Spot { map: "BottomOfTheWell".to_string(), hash: 2, kind: sk::HANGING.to_string(), medium: "hanging".to_string(), clear: Some(3.0), width: None, ceiling: Some(9.0), roof: Some(2.0), nearest: None, measured: true };
+        let sp: sf::Spot = sf::made("BottomOfTheWell", 2, sk::HANGING, &HANGING_SPOT);
         let mut tb: sf::Table = sf::table().unwrap();
         tb.spots.insert(("BottomOfTheWell".to_string(), 2), sp);
         let s: Site = Site { ground: Some(&g), fit: Some(&tb), ..Site::default() };
@@ -1072,7 +1075,7 @@ mod tests {
 
     #[test]
     fn an_outdoor_hanging_spot_takes_another_hanging_kind_but_never_a_wallmaster() {
-        let sp: sf::Spot = sf::Spot { map: "ZoraFountain_Child".to_string(), hash: 1, kind: "Enemy_Skulltula_Truth".to_string(), medium: "hanging".to_string(), clear: Some(3.0), width: Some(6.0), ceiling: Some(6.0), roof: Some(4.0), nearest: None, measured: true };
+        let sp: sf::Spot = sf::made("ZoraFountain_Child", 1, "Enemy_Skulltula_Truth", &HANGING_SPOT);
         let truth: &Kind = sf::source("Enemy_Skulltula_Truth").unwrap();
         let skull: &Kind = horde::kind(sk::HANGING).unwrap();
         let wall: &Kind = horde::kind(sk::CEILING).unwrap();
@@ -1109,7 +1112,7 @@ mod tests {
         t.bodies.insert(swap_rules::GATE.gyaml.to_string(), sf::Body { kind: swap_rules::GATE.gyaml.to_string(), ..wide });
         let map: &str = "HyruleField_Adult";
         let a: Node = foe("Enemy_Wolfos", 0x77, [0.0, 0.0, 0.0], Some(5), Vec::new());
-        let sp: sf::Spot = sf::Spot { map: map.to_string(), hash: 0x77, kind: "Enemy_Wolfos".to_string(), medium: "floor".to_string(), clear: Some(8.0), width: Some(20.0), ceiling: None, roof: None, nearest: None, measured: true };
+        let sp: sf::Spot = sf::made(map, 0x77, "Enemy_Wolfos", &[(Anchor::Floor, 8.0, 100.0), (Anchor::Air, 8.0, 100.0)]);
         t.spots.insert((map.to_string(), 0x77), sp);
         let s: Site = Site { ground: Some(&fl), fit: Some(&t), ..Site::default() };
         let k: &Kind = sf::source("Enemy_Wolfos").unwrap();

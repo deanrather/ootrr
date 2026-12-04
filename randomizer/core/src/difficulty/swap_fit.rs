@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap as Map;
 use std::collections::HashSet as Set;
 
+use crate::difficulty::enemy_data::{self as ed, Anchor, Space};
 use crate::difficulty::gate_data;
 use crate::difficulty::gate_kills;
 use crate::difficulty::horde::{self, Class, Kind};
@@ -11,10 +12,8 @@ use crate::error::{Error, Res};
 use crate::json::{self, Json};
 
 pub const TABLE: &str = include_str!("../../../../data/enemy_fit.json");
-pub const FORMAT: i64 = 1;
+pub const FORMAT: i64 = 2;
 pub const BIG: f32 = 1.0;
-pub const ROOF: f32 = 8.0;
-pub const SLACK: f32 = 0.05;
 pub const UNFIXED: &[&str] = &["Enemy_Tektite_Blue", "Enemy_Amos"];
 pub const PROPS: &[&str] = &["Enemy_GhostPicturePerformer", "Enemy_FlockGuayManager"];
 pub const BOSS_PARTS: &[&str] = &["Enemy_KotakeKoume"];
@@ -63,16 +62,16 @@ pub const MORE: &[Kind] = &[
     k("Enemy_Stinger_UnderWater", Class::Water, 0.0),
 ];
 
+pub const ROOM_CAPS: &[(&str, u32)] = &[("Enemy_DeadHand", 1), ("Enemy_Lizalfos", 2), ("Enemy_MiddleBoss_DarkLink", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
+pub const MAP_CAPS: &[(&str, u32)] = &[("Enemy_MiddleBoss_DarkLink", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
+pub const NEVER: &[&str] = &["Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_MiddleBoss_Poe_Meg", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Poe_SistersBase"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub kind: String,
-    pub medium: String,
-    pub radius: Option<f32>,
-    pub height: Option<f32>,
-    pub min_radius: f32,
-    pub min_width: f32,
-    pub min_ceiling: f32,
-    pub same_fighter_as: Option<String>,
+    pub anchors: Vec<Anchor>,
+    pub needs: Option<Space>,
+    pub enters_voids: Option<bool>,
     pub room_cap: Option<u32>,
     pub map_cap: Option<u32>,
 }
@@ -82,12 +81,8 @@ pub struct Spot {
     pub map: String,
     pub hash: u64,
     pub kind: String,
-    pub medium: String,
-    pub clear: Option<f32>,
-    pub width: Option<f32>,
-    pub ceiling: Option<f32>,
-    pub roof: Option<f32>,
     pub nearest: Option<f32>,
+    pub at: Option<ed::Spot>,
     pub measured: bool,
 }
 
@@ -96,6 +91,14 @@ pub struct Table {
     pub bodies: BTreeMap<String, Body>,
     pub spots: Map<(String, u64), Spot>,
     pub kept: Set<(String, u64)>,
+}
+
+fn capped_at(caps: &[(&str, u32)], g: &str) -> Option<u32> {
+    if NEVER.contains(&g) { Some(0) } else { caps.iter().find(|(k, _)| *k == g).map(|(_, n)| *n) }
+}
+
+pub fn body_of(k: &ed::Kind) -> Body {
+    Body { kind: k.id.clone(), anchors: k.anchors.clone(), needs: k.needs, enters_voids: k.enters_voids, room_cap: capped_at(ROOM_CAPS, &k.id), map_cap: capped_at(MAP_CAPS, &k.id) }
 }
 
 fn bad(what: &str) -> Error {
@@ -110,37 +113,26 @@ fn num(j: &Json, key: &str) -> Option<f32> {
     j.get(key).and_then(|x| x.as_f64()).map(|v| v as f32)
 }
 
-fn need(j: &Json, key: &str) -> Res<f32> {
-    num(j, key).ok_or_else(|| bad(&format!("{key} is missing")))
-}
-
-fn cap(j: &Json, key: &str) -> Option<u32> {
-    j.get(key).and_then(|x| x.as_i64()).map(|v| v as u32)
-}
-
-pub fn from_json(j: &Json) -> Res<Table> {
+pub fn from_json(j: &Json, d: &ed::Data) -> Res<Table> {
     if j.get("format").and_then(|x| x.as_i64()) != Some(FORMAT) {
         return Err(bad("the table has another format"));
     }
     let mut t: Table = Table::default();
-    for b in j.get("kinds").and_then(|x| x.as_arr()).ok_or_else(|| bad("kinds is missing"))? {
-        let kind: String = text(b, "kind")?;
-        let fighter: Option<String> = b.get("same_fighter_as").and_then(|x| x.as_str()).map(|s| s.to_string());
-        let body: Body = Body { kind: kind.clone(), medium: text(b, "medium")?, radius: num(b, "radius"), height: num(b, "height"), min_radius: need(b, "min_radius")?, min_width: need(b, "min_width")?, min_ceiling: need(b, "min_ceiling")?, same_fighter_as: fighter, room_cap: cap(b, "room_cap"), map_cap: cap(b, "map_cap") };
-        t.bodies.insert(kind, body);
+    for k in d.kinds.values() {
+        t.bodies.insert(k.id.clone(), body_of(k));
     }
     for s in j.get("spots").and_then(|x| x.as_arr()).ok_or_else(|| bad("spots is missing"))? {
         let hash: u64 = u64::from_str_radix(&text(s, "hash")?, 16).map_err(|_| bad("a hash is not hex"))?;
         let map: String = text(s, "map")?;
-        let measured: bool = s.get("measured").and_then(|x| x.as_bool()).ok_or_else(|| bad("measured is missing"))?;
-        let spot: Spot = Spot { map: map.clone(), hash, kind: text(s, "kind")?, medium: text(s, "medium")?, clear: num(s, "clear"), width: num(s, "width"), ceiling: num(s, "ceiling"), roof: num(s, "roof"), nearest: num(s, "nearest"), measured };
+        let at: Option<ed::Spot> = d.by_hash(hash).and_then(|p| p.spot.clone());
+        let spot: Spot = Spot { map: map.clone(), hash, kind: text(s, "kind")?, nearest: num(s, "nearest"), measured: at.is_some(), at };
         t.spots.insert((map, hash), spot);
     }
     Ok(t)
 }
 
 pub fn table() -> Res<Table> {
-    let mut t: Table = from_json(&json::parse(TABLE)?)?;
+    let mut t: Table = from_json(&json::parse(TABLE)?, ed::data()?)?;
     for g in gate_data::catalog()?.into_iter().filter(|g| gate_kills::KEPT_ROOMS.iter().any(|(id, _)| *id == g.id)) {
         t.kept.extend(g.foes.iter().map(|f| (g.map.clone(), f.hash)));
     }
@@ -172,17 +164,14 @@ impl Table {
     }
 }
 
-pub fn medium_ok(kind: &str, spot: &str) -> bool {
-    match kind {
-        "air" => spot != "underwater",
-        "ground" => matches!(spot, "floor" | "air" | "wall" | "hanging" | "sand"),
-        "ceiling" => matches!(spot, "hanging" | "floor" | "air"),
-        "wall" => spot == "wall",
-        "sand" => spot == "sand",
-        "water_surface" => matches!(spot, "water" | "water_surface"),
-        "water" | "underwater" => matches!(spot, "water" | "underwater"),
-        _ => false,
-    }
+pub fn made(map: &str, hash: u64, kind: &str, offers: &[(Anchor, f64, f64)]) -> Spot {
+    let o: Vec<ed::Offer> = offers.iter().map(|(a, c, h)| ed::Offer { anchor: *a, space: Space { clear_radius: Some(*c), headroom: Some(*h) } }).collect();
+    let at: ed::Spot = ed::Spot { offers: o, floor_drop: None, water_depth: None, nearest_open: None, has_voids: None, offers_from: "region".to_string() };
+    Spot { map: map.to_string(), hash, kind: kind.to_string(), nearest: None, at: Some(at), measured: true }
+}
+
+pub fn radius(b: &Body) -> f32 {
+    b.needs.and_then(|n| n.clear_radius).unwrap_or(0.0) as f32
 }
 
 pub fn fits(b: &Body, s: &Spot) -> Result<(), W> {
@@ -190,18 +179,9 @@ pub fn fits(b: &Body, s: &Spot) -> Result<(), W> {
         Err(W::FitUnmeasured)
     } else if b.room_cap == Some(0) || b.map_cap == Some(0) {
         Err(W::FitCap)
-    } else if !medium_ok(&b.medium, &s.medium) {
-        Err(W::FitMedium)
-    } else if s.clear.is_some_and(|c| b.min_radius > c + SLACK) || s.width.is_some_and(|w| b.min_width > w + SLACK) {
-        Err(W::FitWide)
-    } else if b.medium == "ceiling" && s.roof.is_none_or(|r| r > ROOF) {
-        Err(W::FitRoof)
-    } else if s.ceiling.is_some_and(|c| b.min_ceiling > c + SLACK) {
-        Err(W::FitTall)
-    } else if b.min_radius >= BIG && s.nearest.is_some_and(|n| n < 2.0 * b.min_radius) {
-        Err(W::FitNeighbour)
     } else {
-        Ok(())
+        ed::why_at(&b.anchors, b.needs.as_ref(), b.enters_voids, s.at.as_ref(), 1.0)?;
+        if radius(b) >= BIG && s.nearest.is_some_and(|n| n < 2.0 * radius(b)) { Err(W::FitNeighbour) } else { Ok(()) }
     }
 }
 
@@ -268,35 +248,103 @@ mod tests {
         assert!(t.kept.iter().any(|(m, _)| m == "SpiritTemple"), "the Armos step-switch room is not kept");
     }
 
+    fn at(t: &Table, h: u64) -> &Spot {
+        t.spots.values().find(|s| s.hash == h && s.measured).unwrap()
+    }
+
+    fn spot_of(anchor: Anchor, clear: f64, head: f64, voids: Option<bool>) -> Spot {
+        let mut s: Spot = made("M", 1, "Enemy_Keese", &[(anchor, clear, head)]);
+        if let Some(a) = s.at.as_mut() {
+            a.has_voids = voids;
+        }
+        s
+    }
+
     #[test]
-    fn the_kokiri_forest_passage_takes_a_keese_but_not_a_flare_dancer() {
+    fn the_kokiri_forest_passage_takes_a_keese_and_no_big_kind_beside_its_neighbour() {
         let t: Table = table().unwrap();
         for h in BABAS {
             let s: &Spot = t.measured(KF, *h).unwrap();
             assert_eq!(s.kind, "Enemy_Dekubaba_Withered");
-            assert!(s.clear.is_some_and(|c| c > 1.3 && c < 1.6), "{:?}", s.clear);
             assert!(s.nearest.is_some_and(|n| (n - 1.71).abs() < 0.02), "{:?}", s.nearest);
             assert_eq!(t.why("Enemy_Keese", s), Ok(()));
-            assert_eq!(t.why("Enemy_MiddleBoss_FlareDancer", s), Err(W::FitWide));
-            let wide: Body = Body { min_radius: 1.2, min_width: 2.4, ..t.body("Enemy_MiddleBoss_FlareDancer").unwrap().clone() };
+            let wide: Body = Body { needs: Some(Space { clear_radius: Some(1.2), headroom: Some(1.0) }), ..t.body("Enemy_Stalfos").unwrap().clone() };
             assert_eq!(fits(&wide, s), Err(W::FitNeighbour));
         }
     }
 
     #[test]
     fn each_reason_fires_on_its_own_measure() {
-        let s: Spot = Spot { map: "M".to_string(), hash: 1, kind: "Enemy_Keese".to_string(), medium: "floor".to_string(), clear: Some(3.0), width: Some(6.0), ceiling: Some(4.0), roof: Some(4.0), nearest: None, measured: true };
-        let b: Body = Body { kind: "K".to_string(), medium: "ground".to_string(), radius: Some(0.5), height: Some(1.0), min_radius: 1.0, min_width: 2.0, min_ceiling: 2.0, same_fighter_as: None, room_cap: None, map_cap: None };
+        let s: Spot = spot_of(Anchor::Floor, 3.0, 4.0, Some(true));
+        let n: Space = Space { clear_radius: Some(1.0), headroom: Some(2.0) };
+        let b: Body = Body { kind: "K".to_string(), anchors: vec![Anchor::Floor], needs: Some(n), enters_voids: None, room_cap: None, map_cap: None };
         assert_eq!(fits(&b, &s), Ok(()));
         assert_eq!(fits(&b, &Spot { measured: false, ..s.clone() }), Err(W::FitUnmeasured));
-        assert_eq!(fits(&b, &Spot { medium: "water".to_string(), ..s.clone() }), Err(W::FitMedium));
-        assert_eq!(fits(&b, &Spot { width: Some(1.5), ..s.clone() }), Err(W::FitWide));
-        assert_eq!(fits(&b, &Spot { ceiling: Some(1.5), ..s.clone() }), Err(W::FitTall));
-        assert_eq!(fits(&Body { medium: "ceiling".to_string(), ..b.clone() }, &Spot { roof: None, ..s.clone() }), Err(W::FitRoof));
+        assert_eq!(fits(&b, &spot_of(Anchor::WaterSurface, 3.0, 4.0, None)), Err(W::FitMedium));
+        assert_eq!(fits(&b, &spot_of(Anchor::Floor, 0.9, 4.0, None)), Err(W::FitWide));
+        assert_eq!(fits(&b, &spot_of(Anchor::Floor, 3.0, 1.5, None)), Err(W::FitTall));
+        assert_eq!(fits(&Body { anchors: vec![Anchor::Ceiling], ..b.clone() }, &s), Err(W::FitRoof));
+        assert_eq!(fits(&Body { enters_voids: Some(true), ..b.clone() }, &s), Err(W::FitVoid));
+        assert_eq!(fits(&Body { enters_voids: Some(false), ..b.clone() }, &s), Ok(()));
+        assert_eq!(fits(&Body { enters_voids: Some(true), ..b.clone() }, &spot_of(Anchor::Floor, 3.0, 4.0, Some(false))), Ok(()));
         assert_eq!(fits(&b, &Spot { nearest: Some(1.5), ..s.clone() }), Err(W::FitNeighbour));
         assert_eq!(fits(&Body { map_cap: Some(0), ..b.clone() }, &s), Err(W::FitCap));
+        assert_eq!(fits(&Body { needs: None, ..b.clone() }, &s), Err(W::FitNoSize));
         assert!(capped(&Body { room_cap: Some(1), ..b.clone() }, 1, 1));
         assert!(!capped(&Body { room_cap: Some(2), ..b }, 1, 1));
+    }
+
+    #[test]
+    fn every_caller_reads_one_rule_the_kinds_needs_against_the_placements_offers() {
+        let t: Table = table().unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let (mut fit, mut seen): (usize, usize) = (0, 0);
+        for s in t.spots.values().filter(|s| s.measured) {
+            let p: &ed::Placement = d.by_hash(s.hash).unwrap();
+            for k in d.placeable() {
+                let w: Result<(), W> = t.why(&k.id, s);
+                let room: bool = matches!(w, Ok(()) | Err(W::FitNeighbour) | Err(W::FitCap));
+                assert_eq!(room, ed::fits(k, p), "{} {:x} {}: the table says {w:?}", s.map, s.hash, k.id);
+                seen += 1;
+                fit += usize::from(room);
+            }
+        }
+        println!("{fit} of {seen} (spot, placeable kind) pairs fit, the same from the table and from the kinds data");
+        assert!(seen > 10_000, "{seen}");
+    }
+
+    #[test]
+    fn a_moblin_is_refused_at_a_keese_wall_spot_that_takes_a_keese() {
+        let t: Table = table().unwrap();
+        let s: &Spot = at(&t, 0xfba2_f9f8_4565_c8cf);
+        assert_eq!((s.map.as_str(), s.kind.as_str()), ("BottomOfTheWell", "Enemy_Keese"));
+        assert_eq!(t.why("Enemy_Keese", s), Ok(()));
+        assert_eq!(t.why("Enemy_Moblin", s), Err(W::FitWide));
+    }
+
+    #[test]
+    fn a_water_spot_refuses_a_floor_kind_and_an_octorok_is_refused_on_dry_floor() {
+        let t: Table = table().unwrap();
+        let wet: &Spot = at(&t, 0xc73a_c5f6_8e7b_ec54);
+        assert_eq!(wet.kind, "Enemy_Octorok");
+        assert_eq!(wet.at.as_ref().map(|a| a.offers_from.as_str()), Some("region, water from the kind"));
+        assert_eq!(t.why("Enemy_Octorok", wet), Ok(()));
+        assert_eq!(t.why("Enemy_Stalfos", wet), Err(W::FitMedium));
+        let dry: &Spot = at(&t, 0x616f_c451_aa07_73c2);
+        assert_eq!(dry.kind, "Enemy_Stalfos");
+        assert_eq!(t.why("Enemy_Stalfos", dry), Ok(()));
+        assert_eq!(t.why("Enemy_Octorok", dry), Err(W::FitMedium));
+    }
+
+    #[test]
+    fn dark_link_is_refused_beside_the_shadow_temple_void_and_a_stalfos_is_not() {
+        let t: Table = table().unwrap();
+        let s: &Spot = at(&t, 0x44eb_7a95_1481_2292);
+        assert_eq!((s.map.as_str(), s.kind.as_str()), ("ShadowTemple", "Enemy_Beamos"));
+        assert_eq!(s.at.as_ref().and_then(|a| a.has_voids), Some(true));
+        assert_eq!(t.body("Enemy_MiddleBoss_DarkLink").and_then(|b| b.enters_voids), Some(true));
+        assert_eq!(t.why("Enemy_MiddleBoss_DarkLink", s), Err(W::FitVoid));
+        assert_eq!(t.why("Enemy_Stalfos", s), Ok(()));
     }
 
     #[test]

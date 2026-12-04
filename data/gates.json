@@ -246,7 +246,14 @@
      "node": "ActorLogicEnemyKeese",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
+     ]
     },
     {
      "hash": "5db2353b1404ca4e",
@@ -257,6 +264,10 @@
      "reads": [],
      "safe": true,
      "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
       "Enemy_Skullwalltula"
      ]
     },
@@ -278,6 +289,10 @@
      "reads": [],
      "safe": true,
      "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
       "Enemy_Skullwalltula"
      ]
     },
@@ -288,7 +303,14 @@
      "node": "ActorLogicEnemyKeese",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
+     ]
     }
    ]
   }
@@ -1118,6 +1140,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -1148,6 +1173,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -1274,6 +1302,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -1304,6 +1335,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -1409,7 +1443,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "463a11ce235257c4",
@@ -1420,7 +1457,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "4b28364f2d38220f",
@@ -1453,7 +1493,13 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -1569,7 +1615,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "b846608897049b15",
@@ -1580,7 +1629,13 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "c93b6d9121bfc44c",
@@ -1602,7 +1657,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -2128,7 +2186,14 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": []
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Stalfos_ForChild"
+     ]
     },
     {
      "hash": "8d321a438fafb3d9",
@@ -2140,7 +2205,14 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": []
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Stalfos_ForChild"
+     ]
     },
     {
      "hash": "9effe2166a308420",
@@ -2152,7 +2224,12 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": []
+     "all_kinds": [],
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gibdo",
+      "Enemy_Stalfos_ForChild"
+     ]
     },
     {
      "hash": "a0091eecc6f34d37",
@@ -2164,7 +2241,14 @@
      ],
      "reads": [],
      "safe": true,
-     "all_kinds": []
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Stalfos_ForChild"
+     ]
     }
    ]
   }
@@ -2268,8 +2352,15 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2288,8 +2379,15 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2307,6 +2405,7 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_IronKnuckle_Black_Awake",
@@ -2314,6 +2413,7 @@
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2329,6 +2429,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -2345,8 +2448,15 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2361,7 +2471,14 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
+     ]
     }
    ]
   }
@@ -2454,7 +2571,11 @@
      "kind": "Enemy_Bubble_Red",
      "counted": false,
      "node": "none",
-     "options": []
+     "options": [],
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter"
+     ]
     },
     {
      "hash": "033a297f54acf7ed",
@@ -2463,8 +2584,12 @@
      "node": "none",
      "options": [],
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2482,8 +2607,8 @@
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2494,8 +2619,12 @@
      "node": "none",
      "options": [],
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2507,13 +2636,14 @@
      "options": [],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2524,8 +2654,12 @@
      "node": "none",
      "options": [],
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2536,8 +2670,12 @@
      "node": "none",
      "options": [],
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2555,7 +2693,7 @@
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -2568,8 +2706,8 @@
      "every_kind": [
       "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
-      "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -2579,8 +2717,12 @@
      "node": "none",
      "options": [],
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -3254,7 +3396,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_Bubble_Green"
+     ]
     }
    ]
   }
@@ -3337,8 +3482,8 @@
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
-      "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     }
    ]
@@ -3868,7 +4013,10 @@
      "kind": "Enemy_Skulltula",
      "counted": false,
      "node": "none",
-     "options": []
+     "options": [],
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -4166,7 +4314,8 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ]
     },
     {
@@ -4184,10 +4333,15 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4206,10 +4360,15 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4228,7 +4387,8 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ]
     },
     {
@@ -4246,7 +4406,8 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ]
     },
     {
@@ -4264,10 +4425,15 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4286,7 +4452,8 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ]
     },
     {
@@ -4304,10 +4471,15 @@
       "Enemy_TorchSlug",
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
-      "Enemy_Stalfos"
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos"
      ],
      "every_kind": [
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -4438,6 +4610,7 @@
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4486,6 +4659,7 @@
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -4565,7 +4739,17 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_TorchSlug",
+      "Enemy_Tektite_Red",
+      "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Gerudo_Fighter",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skullwalltula"
+     ]
     },
     {
      "hash": "a6aa0af23fc39f5a",
@@ -4657,12 +4841,14 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4679,12 +4865,14 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -4772,7 +4960,6 @@
      ],
      "safe": true,
      "all_kinds": [
-      "Enemy_Tektite_Red",
       "Enemy_Bubble_Green"
      ],
      "every_kind": [
@@ -4783,7 +4970,8 @@
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4801,7 +4989,6 @@
       "Enemy_Wolfos",
       "Enemy_ReDead",
       "Enemy_TorchSlug",
-      "Enemy_Tektite_Red",
       "Enemy_Bubble_Green",
       "Enemy_Stalfos",
       "Enemy_Dinolfos",
@@ -4817,7 +5004,8 @@
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -4842,7 +5030,8 @@
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -4903,10 +5092,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "5eccc95f1d7647b5",
@@ -4915,10 +5101,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "6e2c5ffef7abc5b6",
@@ -4927,10 +5110,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     }
    ]
   }
@@ -4989,10 +5169,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "a77085caa2baf052",
@@ -5001,10 +5178,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "a7980793fddf48e6",
@@ -5013,10 +5187,7 @@
      "node": "ActorLogicSimpleActor",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     }
    ]
   }
@@ -5195,7 +5366,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "ad07f740d5917d08",
@@ -5206,7 +5380,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -5289,7 +5466,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "62a0218c021047f1",
@@ -5322,7 +5502,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -5407,6 +5590,9 @@
      "all_kinds": [
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -5540,6 +5726,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -5679,6 +5868,9 @@
      "all_kinds": [
       "Enemy_Tektite_Red",
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -5812,6 +6004,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -6032,6 +6227,8 @@
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -6080,6 +6277,7 @@
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     }
@@ -6154,7 +6352,10 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Stalfos",
-      "Enemy_Beamos"
+      "Enemy_Dinolfos",
+      "Enemy_IronKnuckle_Silver",
+      "Enemy_Beamos",
+      "Enemy_Lizalfos"
      ]
     }
    ]
@@ -6227,6 +6428,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -6244,6 +6448,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -6331,6 +6538,11 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -6683,6 +6895,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -6697,6 +6912,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -7002,7 +7220,27 @@
       "Dead",
       "Logic_Alive"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_TorchSlug",
+      "Enemy_Tektite_Red",
+      "Enemy_Bubble_Green",
+      "Enemy_BabyDodongo",
+      "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
+      "Enemy_Stalfos_ForChild"
+     ]
     },
     {
      "hash": "6b81391bef01efe8",
@@ -7014,7 +7252,27 @@
       "Dead",
       "Logic_Alive"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": [
+      "Enemy_TorchSlug",
+      "Enemy_Tektite_Red",
+      "Enemy_Bubble_Green",
+      "Enemy_BabyDodongo",
+      "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
+      "Enemy_Stalfos_ForChild"
+     ]
     }
    ]
   }
@@ -7214,7 +7472,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "dc2c5f2130084b8c",
@@ -7228,7 +7487,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     }
    ]
   }
@@ -7326,7 +7586,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "c496d4373a9d7f3e",
@@ -7339,7 +7600,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "e654ab3bfc05c0d9",
@@ -7671,7 +7933,21 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Gibdo",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
+      "Enemy_Stalfos_ForChild"
+     ]
     },
     {
      "hash": "33edf14d7e19adc1",
@@ -7684,7 +7960,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "3716f5d5afc4aee3",
@@ -7697,7 +7974,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "3fd610e2262b5ab9",
@@ -7719,6 +7997,8 @@
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -7733,7 +8013,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "6793e7a54ec99307",
@@ -7757,7 +8038,8 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "all_kinds": []
     },
     {
      "hash": "cdaa8e29999a2b15",
@@ -7783,6 +8065,7 @@
       "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
       "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
     },
@@ -7799,8 +8082,18 @@
      ],
      "safe": true,
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
-      "Enemy_Skullwalltula"
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
+      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula",
+      "Enemy_Stalfos_ForChild"
      ]
     }
    ]
@@ -7925,12 +8218,13 @@
      ],
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_Gibdo",
       "Enemy_IronKnuckle_Black_Awake",
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
-      "Enemy_MiddleBoss_DarkLink",
+      "Enemy_LikeLike",
       "Enemy_Skullwalltula",
       "Enemy_Stalfos_ForChild"
      ]
@@ -7942,7 +8236,10 @@
      "node": "ActorLogicSimpleEnemy",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "e098f6643e3f6005",
@@ -8661,6 +8958,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -8678,6 +8978,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -8872,6 +9175,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -8889,6 +9195,9 @@
      "all_kinds": [
       "Enemy_Bubble_Green",
       "Enemy_Beamos"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
@@ -8967,7 +9276,13 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
+     ]
     },
     {
      "hash": "72ae1363f5f734fa",
@@ -8985,8 +9300,21 @@
       "IsDeadNotDelay"
      ],
      "safe": true,
+     "all_kinds": [
+      "Enemy_TorchSlug",
+      "Enemy_Bubble_Green",
+      "Enemy_Beamos"
+     ],
      "every_kind": [
-      "Enemy_Amos"
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -8998,7 +9326,13 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
+     ]
     }
    ]
   }
@@ -9222,6 +9556,9 @@
      "all_kinds": [
       "Enemy_TorchSlug",
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -9325,9 +9662,11 @@
      ],
      "safe": true,
      "every_kind": [
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -9369,7 +9708,8 @@
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -9388,7 +9728,8 @@
       "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -9407,7 +9748,8 @@
       "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     }
    ]
@@ -9490,6 +9832,14 @@
      ],
      "safe": true,
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
+      "Enemy_Skulltula",
       "Enemy_Skullwalltula"
      ]
     },
@@ -9504,6 +9854,14 @@
      ],
      "safe": true,
      "every_kind": [
+      "Enemy_Amos",
+      "Enemy_Biri",
+      "Enemy_Gerudo_Fighter",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
+      "Enemy_Skulltula",
       "Enemy_Skullwalltula"
      ]
     },
@@ -9527,8 +9885,8 @@
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
-      "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     },
     {
@@ -9551,8 +9909,8 @@
       "Enemy_IronKnuckle_Silver_Awake",
       "Enemy_IronKnuckle_White_Awake",
       "Enemy_LikeLike",
-      "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     }
    ]
@@ -9892,9 +10250,15 @@
      "safe": true,
      "every_kind": [
       "Enemy_Amos",
+      "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
+      "Enemy_IronKnuckle_Black_Awake",
+      "Enemy_IronKnuckle_Silver_Awake",
+      "Enemy_IronKnuckle_White_Awake",
+      "Enemy_LikeLike",
       "Enemy_MiddleBoss_DarkLink",
-      "Enemy_Skulltula"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     }
    ]
@@ -10200,7 +10564,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "d6a640e6a41d6bfd",
@@ -10211,7 +10578,10 @@
      "reads": [
       "Dead"
      ],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -10266,7 +10636,10 @@
      "node": "ActorLogicEnemyBubbleBase",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     },
     {
      "hash": "3012e6a831bf64c5",
@@ -10275,7 +10648,10 @@
      "node": "ActorLogicEnemyBubbleBase",
      "options": [],
      "reads": [],
-     "safe": true
+     "safe": true,
+     "every_kind": [
+      "Enemy_Biri"
+     ]
     }
    ]
   }
@@ -10397,7 +10773,14 @@
       "Logic_Alive"
      ],
      "safe": false,
-     "all_kinds": []
+     "all_kinds": [
+      "Enemy_Wolfos",
+      "Enemy_Bubble_Green",
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos",
+      "Enemy_Beamos",
+      "Enemy_Lizalfos"
+     ]
     }
    ]
   }
@@ -10568,7 +10951,8 @@
      "every_kind": [
       "Enemy_Biri",
       "Enemy_Gerudo_Fighter",
-      "Enemy_MiddleBoss_DarkLink"
+      "Enemy_Skulltula",
+      "Enemy_Skullwalltula"
      ]
     }
    ]
@@ -10735,7 +11119,14 @@
       "Logic_Alive"
      ],
      "safe": false,
-     "all_kinds": []
+     "all_kinds": [
+      "Enemy_Wolfos",
+      "Enemy_Bubble_Green",
+      "Enemy_Stalfos",
+      "Enemy_Dinolfos",
+      "Enemy_Beamos",
+      "Enemy_Lizalfos"
+     ]
     }
    ]
   }
@@ -10793,7 +11184,11 @@
       "Dead",
       "IsAttack"
      ],
-     "safe": false
+     "safe": false,
+     "every_kind": [
+      "Enemy_Biri",
+      "Enemy_Skullwalltula"
+     ]
     }
    ]
   }
@@ -11338,10 +11733,7 @@
      "options": [],
      "name": "Room02_ShellBlade01",
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     }
    ]
   }
@@ -11696,10 +12088,7 @@
      "node": "ActorLogicEnemyStingerUnderWater",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "3dae107c456eb5b6",
@@ -11708,10 +12097,7 @@
      "node": "ActorLogicEnemyStingerUnderWater",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "6bf4ac4b4d48bcb9",
@@ -11720,10 +12106,7 @@
      "node": "ActorLogicEnemyStingerUnderWater",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "9ffbe1e3f2b37eb4",
@@ -11732,10 +12115,7 @@
      "node": "ActorLogicEnemyStingerUnderWater",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     },
     {
      "hash": "c42439d58130197c",
@@ -11744,10 +12124,7 @@
      "node": "ActorLogicEnemyStingerUnderWater",
      "options": [],
      "reads": [],
-     "safe": true,
-     "all_kinds": [
-      "Enemy_Bubble_Green"
-     ]
+     "safe": true
     }
    ]
   }
@@ -11917,6 +12294,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -11931,6 +12311,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     },
     {
@@ -11945,6 +12328,9 @@
      "safe": true,
      "all_kinds": [
       "Enemy_Bubble_Green"
+     ],
+     "every_kind": [
+      "Enemy_Biri"
      ]
     }
    ]
