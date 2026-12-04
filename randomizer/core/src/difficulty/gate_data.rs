@@ -12,6 +12,7 @@ pub const WIDE_KEY: &str = "every_kind";
 pub const BOTH: &str = "counter+typed";
 pub const TYPED_MECH: &str = "typed";
 pub const NOT_READ: &str = "not a gate: nothing reads these enemies' deaths";
+pub const FLAG_ONLY: &str = "not a gate: the kill only sets a flag that nothing is seen to read";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Foe {
@@ -243,6 +244,29 @@ mod tests {
         assert!(swappable + 2 >= foes, "{swappable} of {foes}");
         let ganon: &ed::Gate = d.gate("InsideGanonCastle/InsideGanonCastle_Level_Room_17_Prefab_396d").unwrap();
         assert!(!ganon.is_gate && ganon.not_a_gate_reason.as_deref().is_some_and(|r| r.contains("Defeat_Ganon")));
+    }
+
+    #[test]
+    fn a_group_whose_kill_only_sets_a_flag_nothing_reads_is_no_gate_and_its_enemies_are_ordinary() {
+        use crate::difficulty::enemy_data as ed;
+        let d: &ed::Data = ed::data().unwrap();
+        let live: Vec<Gate> = catalog().unwrap();
+        let flagged: Vec<&ed::Gate> = d.gates.values().filter(|g| g.not_a_gate_reason.as_deref() == Some(FLAG_ONLY)).collect();
+        let w: crate::difficulty::swap_wide::Wide = crate::difficulty::swap_wide::Wide::plan().unwrap();
+        let (mut foes, mut open, mut swappable): (usize, usize, usize) = (0, 0, 0);
+        for g in &flagged {
+            assert!(!g.is_gate && g.guards_can_be_swapped && !live.iter().any(|x| x.id == g.id), "{}", g.id);
+            for m in &g.watches {
+                let h: u64 = d.placement(&m.placement).and_then(|p| p.hash).unwrap();
+                foes += 1;
+                open += usize::from(w.open(h).is_some());
+                swappable += usize::from(d.keep(h).is_none());
+            }
+        }
+        println!("FLAG ONLY {} groups, {foes} enemies: {open} open to the ordinary draw, {swappable} not kept by their own placement", flagged.len());
+        let ids: Vec<&str> = flagged.iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, ["ForestTemple/ForestTemple_Level_Room_21_Prefab_eac1", "WaterTemple/WaterTemple_Level_Room_02_Prefab_b51d", "WaterTemple/WaterTemple_Level_Room_06_Prefab_4b17", "WaterTemple/WaterTemple_Level_Room_10_Prefab_5812", "WaterTemple/WaterTemple_Level_Room_15_Prefab_692d"]);
+        assert_eq!((open, swappable), (foes, foes));
     }
 
     #[test]
