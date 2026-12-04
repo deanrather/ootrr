@@ -863,7 +863,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true)), ("Enemy_Tektite_Red_Indoor", Some(true))]);
+        assert_eq!(known, [("Enemy_DarkLink_Roam", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true)), ("Enemy_Tektite_Red_Indoor", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -906,9 +906,10 @@ mod tests {
             }
         }
         assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the data no longer takes anything out the code could draw");
-        for m in ["Enemy_MiddleBoss_DarkLink", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
+        for m in ["Enemy_DarkLink_Roam", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
             assert!(d.can_be_placed(m), "{m}");
         }
+        assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
         for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_Anubis", "Enemy_Poe_Hyrule", "Enemy_Wallmaster", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
@@ -1037,7 +1038,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 334);
+        assert_eq!(all.len(), 335);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

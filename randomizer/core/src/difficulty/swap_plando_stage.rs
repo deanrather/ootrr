@@ -66,8 +66,9 @@ pub fn donor_for<'a>(every: &'a [Node], seen: &Map<u64, u32>, g: &str) -> Option
     if let Some(s) = crate::difficulty::copies::shape(g) {
         return Some((s, None));
     }
+    let o: &str = crate::difficulty::copies::origin(g);
     let mut first: Option<((u8, usize), &Node, Vec<(String, Node)>)> = None;
-    for a in every.iter().filter(|a| gyaml(a) == g) {
+    for a in every.iter().filter(|a| gyaml(a) == o) {
         let Some(s) = swap::shape(a) else {
             continue;
         };
@@ -83,7 +84,7 @@ pub fn donor_for<'a>(every: &'a [Node], seen: &Map<u64, u32>, g: &str) -> Option
         return Some((Vec::new(), None));
     }
     let mut best: Option<((u8, usize, usize), &Node, Vec<(String, Node)>)> = None;
-    for a in every.iter().filter(|a| gyaml(a) == g) {
+    for a in every.iter().filter(|a| gyaml(a) == o) {
         let Some(s) = params(a) else {
             continue;
         };

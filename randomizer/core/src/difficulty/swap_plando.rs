@@ -405,7 +405,7 @@ mod tests {
         for k in &list {
             assert!(!k.starts_with(swap::BOSS) && swap::not_ready(k).is_none(), "{k}");
         }
-        assert!(list.iter().any(|x| x == "Enemy_MiddleBoss_DarkLink"), "Dark Link is placeable by hand");
+        assert!(list.iter().any(|x| x == "Enemy_DarkLink_Roam") && list.iter().any(|x| x == "Enemy_MiddleBoss_DarkLink"), "Dark Link and his copy are placeable by hand");
         assert!(!list.iter().any(|x| x.starts_with("Enemy_MiddleBoss_DarkLink_")), "a Dark Link part is not a kind");
         for k in ["Enemy_Skulltula_Gold", "Enemy_Scrub_Business_Seed", "Enemy_GhostPicturePerformer_Poe_Amy", "Enemy_KotakeKoumeBattleManager", "Enemy_Poe_Big"] {
             assert!(!list.iter().any(|x| x == k), "{k}");

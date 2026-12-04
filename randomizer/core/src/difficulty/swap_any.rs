@@ -404,7 +404,7 @@ pub fn count(m: Option<&Map<String, u32>>, g: &str) -> u32 {
 }
 
 pub fn under_map_cap(map: &str, g: &str) -> bool {
-    crate::difficulty::gerudo::base_of(g).is_none() || !crate::difficulty::gerudo::among_thieves(map)
+    (crate::difficulty::gerudo::base_of(g).is_none() || !crate::difficulty::gerudo::among_thieves(map)) && (crate::difficulty::darklink::base_of(g).is_none() || !crate::difficulty::darklink::beside_original(map))
 }
 
 pub fn under_cap(m: Option<&Map<String, u32>>, g: &str) -> bool {
@@ -866,9 +866,9 @@ mod tests {
     #[test]
     fn an_ordinary_room_is_under_the_cap_only_below_its_kinds_max_per_room() {
         let mut m: Map<String, u32> = Map::new();
-        assert!(under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink") && under_cap(None, "Enemy_Wolfos"));
-        m.insert("Enemy_MiddleBoss_DarkLink".to_string(), 1);
-        assert!(!under_cap(Some(&m), "Enemy_MiddleBoss_DarkLink"));
+        assert!(under_cap(Some(&m), "Enemy_DarkLink_Roam") && under_cap(None, "Enemy_Wolfos"));
+        m.insert("Enemy_DarkLink_Roam".to_string(), 1);
+        assert!(!under_cap(Some(&m), "Enemy_DarkLink_Roam"));
         m.insert("Enemy_Wolfos".to_string(), 50);
         assert!(under_cap(Some(&m), "Enemy_Wolfos"));
     }

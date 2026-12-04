@@ -62,8 +62,8 @@ pub const MORE: &[Kind] = &[
     k("Enemy_Stinger_UnderWater", Class::Water, 0.0),
 ];
 
-pub const ROOM_CAPS: &[(&str, u32)] = &[("Enemy_DeadHand", 1), ("Enemy_Lizalfos", 2), ("Enemy_MiddleBoss_DarkLink", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
-pub const MAP_CAPS: &[(&str, u32)] = &[("Enemy_MiddleBoss_DarkLink", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
+pub const ROOM_CAPS: &[(&str, u32)] = &[("Enemy_DeadHand", 1), ("Enemy_Lizalfos", 2), ("Enemy_DarkLink_Roam", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
+pub const MAP_CAPS: &[(&str, u32)] = &[("Enemy_DarkLink_Roam", 1), ("Enemy_MiddleBoss_FlareDancer", 1)];
 pub const NEVER: &[&str] = &["Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_MiddleBoss_Poe_Meg", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Poe_SistersBase"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -343,8 +343,8 @@ mod tests {
         let s: &Spot = at(&t, 0x44eb_7a95_1481_2292);
         assert_eq!((s.map.as_str(), s.kind.as_str()), ("ShadowTemple", "Enemy_Beamos"));
         assert_eq!(s.at.as_ref().and_then(|a| a.has_voids), Some(true));
-        assert_eq!(t.body("Enemy_MiddleBoss_DarkLink").and_then(|b| b.enters_voids), Some(true));
-        assert_eq!(t.why("Enemy_MiddleBoss_DarkLink", s), Err(W::FitVoid));
+        assert_eq!(t.body("Enemy_DarkLink_Roam").and_then(|b| b.enters_voids), Some(true));
+        assert_eq!(t.why("Enemy_DarkLink_Roam", s), Err(W::FitVoid));
         assert_eq!(t.why("Enemy_Stalfos", s), Ok(()));
     }
 
@@ -375,9 +375,9 @@ mod tests {
         let got: Vec<(&str, Result<(), W>, bool)> = vec![
             ("weak Stalfos, Gerudo Training Ground Shell Blade spot", t.why("Enemy_Stalfos_Weak", gtg), t.why("Enemy_Stalfos_Weak", gtg) == Err(W::FitMedium)),
             ("Shell Blade, its own spot", t.why("Enemy_ShellBlade", gtg), t.why("Enemy_ShellBlade", gtg) != Err(W::FitMedium)),
-            ("Dark Link, Hyrule Field Blue Tektite spot", t.why("Enemy_MiddleBoss_DarkLink", river), t.why("Enemy_MiddleBoss_DarkLink", river).is_err()),
+            ("Dark Link, Hyrule Field Blue Tektite spot", t.why("Enemy_DarkLink_Roam", river), t.why("Enemy_DarkLink_Roam", river).is_err()),
             ("Blue Tektite, its own spot", t.why("Enemy_Tektite_Blue", river), t.why("Enemy_Tektite_Blue", river).is_ok()),
-            ("Dark Link, dry floor near water", t.why("Enemy_MiddleBoss_DarkLink", &dry), t.why("Enemy_MiddleBoss_DarkLink", &dry) == Err(W::FitWater)),
+            ("Dark Link, dry floor near water", t.why("Enemy_DarkLink_Roam", &dry), t.why("Enemy_DarkLink_Roam", &dry) == Err(W::FitWater)),
             ("Stalfos, dry floor near water", t.why("Enemy_Stalfos", &dry), t.why("Enemy_Stalfos", &dry).is_ok()),
         ];
         for g in &got {

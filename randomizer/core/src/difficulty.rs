@@ -53,6 +53,7 @@ pub mod kill_gen;
 pub mod knuckles;
 pub mod copies;
 pub mod gerudo;
+pub mod darklink;
 pub mod gate_scan;
 pub mod gate_plan;
 pub mod gate_refuse;

@@ -97,7 +97,7 @@ pub const SWAP_ONLY: &[&str] = &[
     "KakarikoVillage_Adult_Alternative",
 ];
 pub const TIMED: &[(&str, Option<&[i32]>)] = &[("GerudoTrainingGround", Some(&[1, 3, 5, 7])), ("CrumblingGanonCastle", None)];
-pub const TIMED_NOT: &[&str] = &["Enemy_Bari", "Enemy_Lizalfos", "Enemy_MiddleBoss_DarkLink", "Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter", "Enemy_Dinolfos", "Enemy_Moblin", "Enemy_Moblin_Club"];
+pub const TIMED_NOT: &[&str] = &["Enemy_Bari", "Enemy_Lizalfos", "Enemy_DarkLink_Roam", "Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter", "Enemy_Dinolfos", "Enemy_Moblin", "Enemy_Moblin_Club"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that the enemy data lets change and that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers that need sand keep their kind, and a walker can become a Leever that needs no sand), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Blue Tektites and Armos statues keep their kind. On child maps, outside counted and locked rooms, a wall Skulltula can become a Keese on the same wall and a hanging Skulltula a Wallmaster, and adult maps keep both. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 pub const ALL_NOTE: &str = "Enemy randomizer (all kinds): as Any kind, with logic, but no enemy that the enemy data lets change is left as it was by chance. Enemies that the map only lists to load or unload together, or that a room group holds without waiting for them to die, can change too and keep their drops. A hanging Skulltula can also become a flier at about its own height, or a walker on the floor right below it when that floor is close enough and not near where Link arrives. Experimental, not yet played in the game.";
@@ -1777,7 +1777,7 @@ mod tests {
             let why: Option<&str> = not_ready(k);
             assert_eq!(why.is_none(), *k == "Enemy_MiddleBoss_DarkLink", "{k}");
             assert!(why.is_none_or(|w| !w.is_empty()), "{k}");
-            assert_eq!(d.can_be_placed(k), why.is_none(), "{k}");
+            assert_eq!(d.can_be_placed(k), why.is_none() && *k != "Enemy_MiddleBoss_DarkLink", "{k}");
         }
         assert!(NOT_READY.iter().all(|n| n.0.starts_with(MINIBOSS) && minis.iter().any(|k| k.starts_with(n.0))));
         assert!(not_ready("Enemy_Lizalfos").is_none() && not_ready("Enemy_IronKnuckle_Silver").is_none());

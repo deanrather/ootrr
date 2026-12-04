@@ -1428,6 +1428,54 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
+ "Enemy_DarkLink_Roam": {
+  "name": "Dark Link (sees from afar)",
+  "rank": 10,
+  "source": "custom",
+  "base": "Enemy_MiddleBoss_DarkLink",
+  "family": "DarkLink",
+  "soul": null,
+  "can_kill": "can_kill_dark_link",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.45,
+   "height": 1.68,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.45,
+   "headroom": 1.68
+  },
+  "enters_voids": true,
+  "enters_voids_note": "seen in the Shadow Temple (4 Dec 2026): Dark Link falls into the void",
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 1,
+  "drops": null,
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsBattling",
+   "IsDeathEventPlay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
  "Enemy_DeadHand": {
   "name": "Dead Hand",
   "rank": 6,
@@ -6301,7 +6349,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "its copy Enemy_DarkLink_Roam is placed instead: the copy notices Link from the Iron Knuckle's distance and the original only from 1.4 m; his own Water Temple room keeps the original"
  },
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",

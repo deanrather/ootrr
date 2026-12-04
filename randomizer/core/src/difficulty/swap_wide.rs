@@ -766,7 +766,7 @@ mod tests {
             return;
         };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let dl: &str = "Enemy_MiddleBoss_DarkLink";
+        let dl: &str = crate::difficulty::darklink::CLASS;
         let cap: u32 = ed::data().unwrap().kind(dl).and_then(|k| k.max_per_room).unwrap();
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let mut where_: Tree<String, usize> = Tree::new();
@@ -800,6 +800,32 @@ mod tests {
         }
         println!("DARK LINK over 4 seeds in each of {} mixes: {spots} at ordinary spots, {rooms} in kill rooms, {} places", MIXES.len(), where_.len());
         assert!(spots + rooms > 0);
+    }
+
+    #[test]
+    fn in_every_the_bag_draws_the_dark_link_copy_and_never_the_original_and_no_copy_stands_in_the_original_s_map() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (copy, original): (&str, &str) = (crate::difficulty::darklink::CLASS, crate::difficulty::darklink::BASE);
+        let (mut copies, mut originals, mut beside): (usize, usize, usize) = (0, 0, 0);
+        for (mix, i) in MIXES.iter().flat_map(|m| (0..4).map(move |i| (m.1, i))) {
+            let seed: String = format!("wide-{i}");
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, &seed, sw::Mode::All.share(), sw::Mode::All, mix, true).unwrap();
+            for s in out.iter().flat_map(|x| x.1.iter()) {
+                copies += usize::from(s.to == copy);
+                originals += usize::from(s.to == original);
+                beside += usize::from(s.to == copy && crate::difficulty::darklink::beside_original(&s.map));
+            }
+            for c in gp::plan_every(&seed, sw::Mode::All, mix, true).unwrap() {
+                copies += usize::from(c.to == copy);
+                originals += usize::from(c.to == original);
+            }
+        }
+        println!("DARK LINK COPY drawn {copies} times, the original {originals} times, {beside} copies at ordinary spots in the original's map");
+        assert!(copies > 0);
+        assert_eq!((originals, beside), (0, 0));
     }
 
     #[test]

@@ -1323,7 +1323,7 @@ mod tests {
 
     #[test]
     fn the_timed_gerudo_training_ground_rooms_take_no_slow_kind_in_any_scope_and_at_any_age() {
-        let slow: &[&str] = &["Enemy_MiddleBoss_DarkLink", "Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter", "Enemy_Dinolfos", "Enemy_Bari", "Enemy_Lizalfos"];
+        let slow: &[&str] = &["Enemy_DarkLink_Roam","Enemy_IronKnuckle_Black_Awake", "Enemy_IronKnuckle_Silver_Awake", "Enemy_IronKnuckle_White_Awake", "Enemy_Gerudo_Fighter", "Enemy_Dinolfos", "Enemy_Bari", "Enemy_Lizalfos"];
         let rooms: &[&str] = &["Room_01_Prefab_dd8b", "Room_03_Prefab_9aa9", "Room_05_Prefab_0136"];
         let timed = |id: &str| -> bool { id.starts_with("GerudoTrainingGround/") && rooms.iter().any(|r| id.ends_with(r)) };
         let gates: Vec<Gate> = gate_data::catalog().unwrap();
