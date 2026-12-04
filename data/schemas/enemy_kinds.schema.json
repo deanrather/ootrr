@@ -11,7 +11,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
+      "required": ["name", "source", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
@@ -54,6 +54,8 @@
           "required": ["clear_radius", "headroom"],
           "properties": { "clear_radius": { "type": ["number", "null"], "minimum": 0 }, "headroom": { "type": ["number", "null"], "minimum": 0 } }
         },
+        "enters_voids": { "type": ["boolean", "null"], "description": "True: seen to walk, jump or fall into a void (a hole with no floor under it). False: seen to stop at a void's edge. Null: not seen." },
+        "enters_voids_note": { "type": "string", "minLength": 1, "description": "Required when enters_voids is true or false: where and when it was seen." },
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
         "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
@@ -76,6 +78,7 @@
       },
       "allOf": [
         { "if": { "properties": { "can_be_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
+        { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "base": { "type": "null" } } } }
       ]

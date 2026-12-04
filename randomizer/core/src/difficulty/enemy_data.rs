@@ -172,6 +172,8 @@ pub struct Kind {
     pub body: Option<Body>,
     pub scale: Option<Sizes>,
     pub needs: Option<Space>,
+    pub enters_voids: Option<bool>,
+    pub enters_voids_note: Option<String>,
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
@@ -388,6 +390,11 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: &str = &w;
     let can: bool = must(j, w, "can_be_placed", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "can_be_placed", "cannot_be_placed_reason", can)?;
+    let voids: Option<bool> = maybe(j, w, "enters_voids", J::as_bool, "true, false or null")?;
+    let seen: Option<String> = reason(j, w, "enters_voids", "enters_voids_note", true)?;
+    if voids.is_some() && seen.is_none() {
+        return Err(bad(w, "enters_voids_note", "is missing, and enters_voids is not null"));
+    }
     let k: Kind = Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
@@ -403,6 +410,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         body: maybe(j, w, "body", |v: &J| Some(Body { radius: v.get("radius")?.as_f64()?, height: v.get("height")?.as_f64()?, rise: v.get("rise").map_or(Some(0.0), J::as_f64)? }), "an object with radius, height and an optional rise")?,
         scale: maybe(j, w, "scale", |v: &J| Some(Sizes { min: v.get("min")?.as_f64()?, max: v.get("max")?.as_f64()? }), "an object with min and max")?,
         needs: maybe(j, w, "needs", space, "an object with clear_radius and headroom")?,
+        enters_voids: voids,
+        enters_voids_note: seen,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
@@ -637,7 +646,7 @@ mod tests {
 
     use crate::difficulty::{gate_kills as gk, gate_scan as gs};
 
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     fn one_kind(can: &str) -> String {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
@@ -737,6 +746,27 @@ mod tests {
             assert!((b.rise - 2.0 * b.height).abs() < SLACK && k.needs.and_then(|n| n.headroom).is_some_and(|h| h + SLACK >= 3.0 * b.height), "{}", k.id);
         }
         assert_eq!(d.kind("Enemy_Octorok").unwrap().anchors, [Anchor::WaterSurface]);
+    }
+
+    #[test]
+    fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
+        let d: &Data = data().unwrap();
+        let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
+        assert_eq!(known, [("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true)), ("Enemy_Tektite_Red_Indoor", Some(true))]);
+        for k in d.kinds.values() {
+            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
+            if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
+                assert_eq!(k.enters_voids, b.enters_voids, "{} takes {}'s", k.id, b.id);
+            }
+        }
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, v), "[]", "{}") };
+        assert_eq!(with(r#""enters_voids": true, "enters_voids_note": "seen""#).unwrap().kind("Enemy_K").unwrap().enters_voids, Some(true));
+        let e: String = with(r#""enters_voids": false"#).unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("field enters_voids_note is missing, and enters_voids is not null"), "{e}");
+        let e: String = with(r#""enters_voids": "yes""#).unwrap_err().to_string();
+        assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
+        let e: String = with("\"x\": null").unwrap_err().to_string();
+        assert!(e.contains("field enters_voids is missing"), "{e}");
     }
 
     #[test]
