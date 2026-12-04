@@ -701,7 +701,7 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
         let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
-        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M"}}"#).unwrap_err().to_string();
+        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M", "guards_can_be_swapped": true}}"#).unwrap_err().to_string();
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
 

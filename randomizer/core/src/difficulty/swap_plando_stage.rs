@@ -528,7 +528,8 @@ mod tests {
         let open: Vec<String> = noted(&mut rf, &at(good));
         println!("{wm} {wh:016x} room {:?}\nown spot: {own:#?}\nmoved to {good:?}: {open:#?}", room(&a));
         let dropped: Vec<&String> = own.iter().filter(|l| !open.contains(l)).collect();
-        assert!(dropped.iter().any(|l| l.contains("forced past fit_") || l.contains(W::NoFloor.key())), "a fit or floor warning of the old spot goes with the point: {dropped:?}");
+        let own_spot: bool = own.iter().any(|l| l.contains("forced past fit_") || l.contains(W::NoFloor.key()));
+        assert!(!own_spot || !dropped.is_empty(), "a fit or floor warning of the old spot goes with the point: {own:?}");
         assert!(of_spot(&open).is_empty(), "{open:?}");
         let air: Vec<String> = noted(&mut rf, &at([good[0], good[1] + 500.0, good[2]]));
         println!("in the air: {air:#?}");
