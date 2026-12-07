@@ -4,7 +4,7 @@ use crate::error::{Error, Res};
 use crate::fres::bin::{align, name, put, put16, put32, put64, put_f32, u16_at, u32_at, u64_at};
 use crate::fres::dict::{build, Node};
 use crate::fres::half;
-use crate::fres::model::{self, Model, Shape, Vtx, ASSIGN, BOX, FMAT, FSHP, FVTX, GPU_AT, GPU_SIZE, MAT_INDEX, SPHERE};
+use crate::fres::model::{self, Model, Shape, Vtx, ASSIGN, BOX, FMAT, FSHP, FVTX, GPU_AT, GPU_SIZE, MAT_INDEX, SPHERE, SUB};
 use crate::fres::rlt::{self, Section};
 use crate::fres::space::{dir, invert, mul, pack10, point, snorm10, Mat};
 
@@ -173,13 +173,15 @@ fn move_vertices(o: &mut Out, chu: &Model, v: &Vtx, base: usize, to_bag: &Mat, p
     Ok(Moved { pos, min, max })
 }
 
-fn bounds(o: &mut Out, s: &Shape, idx: usize, pos: &[[f64; 3]]) -> Res<()> {
+pub(crate) fn bounds(b: &mut [u8], s: &Shape, idx: usize, pos: &[[f64; 3]]) -> Res<()> {
+    let mut all: BS<usize> = BS::new();
     for (mi, m) in s.meshes.iter().enumerate() {
         let base: usize = idx + m.offset;
         let mut used: BS<usize> = BS::new();
         for j in 0..m.count {
-            used.insert(index_of(&o.b, m, base, j)? + m.first);
+            used.insert(index_of(b, m, base, j)? + m.first);
         }
+        all.extend(used.iter().copied());
         let pts: Vec<[f64; 3]> = used.iter().map(|i| pos.get(*i).copied().ok_or_else(|| bad("an index points past the chu vertices"))).collect::<Res<Vec<[f64; 3]>>>()?;
         if pts.is_empty() {
             continue;
@@ -190,18 +192,52 @@ fn bounds(o: &mut Out, s: &Shape, idx: usize, pos: &[[f64; 3]]) -> Res<()> {
         let e: [f64; 3] = [0, 1, 2].map(|k| (hi[k] - lo[k]) / 2.0);
         for bx in [2 * mi, 2 * mi + 1] {
             for (k, v) in c.iter().chain(e.iter()).enumerate() {
-                put_f32(&mut o.b, s.boxes + BOX * bx + 4 * k, *v as f32)?;
+                put_f32(b, s.boxes + BOX * bx + 4 * k, *v as f32)?;
             }
         }
-        let r: f64 = pts.iter().map(|p| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)).sqrt()).fold(0.0, f64::max);
+    }
+    let pts: Vec<[f64; 3]> = all.iter().filter_map(|i| pos.get(*i).copied()).collect();
+    if pts.is_empty() {
+        return Ok(());
+    }
+    let lo: [f64; 3] = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).fold(f64::MAX, f64::min));
+    let hi: [f64; 3] = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).fold(f64::MIN, f64::max));
+    let c: [f64; 3] = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+    let r: f64 = pts.iter().map(|p| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)).sqrt()).fold(0.0, f64::max);
+    for ball in 0..s.nsphere {
         for (k, v) in c.iter().chain([r].iter()).enumerate() {
-            put_f32(&mut o.b, s.spheres + SPHERE * mi + 4 * k, *v as f32)?;
+            put_f32(b, s.spheres + SPHERE * ball + 4 * k, *v as f32)?;
         }
     }
     Ok(())
 }
 
 pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged> {
+    join(bag_b, chu_b, &place.mat(), bone, None)
+}
+
+pub fn again(bag_b: &[u8], chu_b: &[u8], place: &Mat, bone: &str, tag: &str) -> Res<Merged> {
+    join(bag_b, chu_b, place, bone, Some(tag))
+}
+
+fn shared(bag_b: &[u8], bag: &Model, chu_b: &[u8], chu: &Model) -> Res<Vec<u16>> {
+    let have: Vec<String> = (0..bag.nm).map(|i| model::mat_name(bag_b, bag, i)).collect::<Res<Vec<String>>>()?;
+    (0..chu.nm)
+        .map(|i| {
+            let n: String = model::mat_name(chu_b, chu, i)?;
+            have.iter().position(|h| *h == n).map(|p| p as u16).ok_or_else(|| bad(&format!("the first model has no material {n} to share")))
+        })
+        .collect()
+}
+
+fn text(o: &mut Out, s: &str) -> Res<usize> {
+    let at: usize = o.alloc(2 + s.len() + 1, 8);
+    put16(&mut o.b, at, s.len() as u16)?;
+    put(&mut o.b, at + 2, s.as_bytes())?;
+    Ok(at)
+}
+
+fn join(bag_b: &[u8], chu_b: &[u8], pm: &Mat, bone: &str, twin: Option<&str>) -> Res<Merged> {
     let bag: Model = model::read(bag_b)?;
     let chu: Model = model::read(chu_b)?;
     let bs: Vec<Section> = sections(bag_b)?;
@@ -236,25 +272,37 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
     let root: usize = bag.bone(bone).ok_or_else(|| bad(&format!("the bag has no bone {bone}")))?;
     let rigid: u8 = bag.bones[root].rigid.and_then(|r| u8::try_from(r).ok()).ok_or_else(|| bad(&format!("the bag bone {bone} has no rigid matrix")))?;
     let to_bag: Mat = invert(&bag.bones[root].world).ok_or_else(|| bad("the bag bone cannot be inverted"))?;
+    let mats: Vec<u16> = match twin {
+        Some(_) => shared(bag_b, &bag, chu_b, &chu)?,
+        None => (0..chu.nm).map(|k| (bag.nm + k) as u16).collect(),
+    };
     for (k, s) in chu.shapes.iter().enumerate() {
         put16(&mut o.b, at(s.at) + 0x50, (bag.ns + k) as u16)?;
-        put16(&mut o.b, at(s.at) + 0x52, bag.nm as u16 + s.mat)?;
+        put16(&mut o.b, at(s.at) + 0x52, *mats.get(s.mat as usize).ok_or_else(|| bad("a shape names a missing material"))?)?;
         put16(&mut o.b, at(s.at) + 0x54, 0)?;
         put16(&mut o.b, at(s.at) + 0x56, bag.nv as u16 + s.vbi)?;
         put16(&mut o.b, at(s.at) + 0x58, 1)?;
         put16(&mut o.b, at(s.skin_at), root as u16)?;
     }
-    for k in 0..chu.nm {
-        put16(&mut o.b, at(chu.fmat + FMAT * k + MAT_INDEX), (bag.nm + k) as u16)?;
+    if twin.is_none() {
+        for k in 0..chu.nm {
+            put16(&mut o.b, at(chu.fmat + FMAT * k + MAT_INDEX), (bag.nm + k) as u16)?;
+        }
     }
     let mut remap: BM<u64, u64> = BM::new();
     // Each file lists its own shader setup. The two name the same shader but hold different
     // option tables, and a material's option values are read against its own table: the merged
     // model lists both, and each material keeps its own.
-    let fa: usize = array(&mut o, (bag.assigns, bag.na), (at(chu.assigns), chu.na), ASSIGN, &mut remap);
+    let fa: usize = if twin.is_some() { bag.assigns } else { array(&mut o, (bag.assigns, bag.na), (at(chu.assigns), chu.na), ASSIGN, &mut remap) };
     let fv: usize = array(&mut o, (bag.fvtx, bag.nv), (at(chu.fvtx), chu.nv), FVTX, &mut remap);
     let fs: usize = array(&mut o, (bag.fshp, bag.ns), (at(chu.fshp), chu.ns), FSHP, &mut remap);
-    let fm: usize = array(&mut o, (bag.fmat, bag.nm), (at(chu.fmat), chu.nm), FMAT, &mut remap);
+    let fm: usize = if twin.is_some() { bag.fmat } else { array(&mut o, (bag.fmat, bag.nm), (at(chu.fmat), chu.nm), FMAT, &mut remap) };
+    if let Some(tag) = twin {
+        for (k, s) in chu.shapes.iter().enumerate() {
+            let p: usize = text(&mut o, &format!("{}{tag}", s.name))?;
+            put64(&mut o.b, fs + FSHP * (bag.ns + k) + 8, p as u64)?;
+        }
+    }
     for k in 0..chu.nv {
         put16(&mut o.b, fv + FVTX * (bag.nv + k) + 0x4e, (bag.nv + k) as u16)?;
     }
@@ -265,17 +313,27 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
             put64(&mut o.b, p, *n)?;
         }
     }
-    let (nv, ns, nm): (usize, usize, usize) = (bag.nv + chu.nv, bag.ns + chu.ns, bag.nm + chu.nm);
+    let (nv, ns): (usize, usize) = (bag.nv + chu.nv, bag.ns + chu.ns);
+    let (nm, na): (usize, usize) = if twin.is_some() { (bag.nm, bag.na) } else { (bag.nm + chu.nm, bag.na + chu.na) };
     let empty: u64 = u64_at(bag_b, model_dict(bag_b, &bag)? + 16)?;
     let sk: Vec<(String, u64)> = names_of(&o, fs, FSHP, ns)?;
-    let mk: Vec<(String, u64)> = names_of(&o, fm, FMAT, nm)?;
+    let mut seen: BS<&str> = BS::new();
+    if !sk.iter().all(|k| seen.insert(k.0.as_str())) {
+        return Err(bad("two shapes would share a name"));
+    }
     let sd: usize = dict(&mut o, &sk, empty)?;
-    let md: usize = dict(&mut o, &mk, empty)?;
     let f: usize = bag.fmdl;
-    for (k, v) in [(0x20, fv), (0x28, fs), (0x30, sd), (0x38, fm), (0x40, md), (model::ASSIGNS, fa)] {
+    for (k, v) in [(0x20, fv), (0x28, fs), (0x30, sd)] {
         put64(&mut o.b, f + k, v as u64)?;
     }
-    for (k, v) in [(0x68, nv), (0x6a, ns), (0x6c, nm), (model::ASSIGN_COUNT, bag.na + chu.na)] {
+    if twin.is_none() {
+        let mk: Vec<(String, u64)> = names_of(&o, fm, FMAT, nm)?;
+        let md: usize = dict(&mut o, &mk, empty)?;
+        for (k, v) in [(0x38, fm), (0x40, md), (model::ASSIGNS, fa)] {
+            put64(&mut o.b, f + k, v as u64)?;
+        }
+    }
+    for (k, v) in [(0x68, nv), (0x6a, ns), (0x6c, nm), (model::ASSIGN_COUNT, na)] {
         put16(&mut o.b, f + k, v as u16)?;
     }
     let cpu_end: usize = o.b.len();
@@ -308,11 +366,10 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
         }
     }
     let (mut min, mut max): ([f64; 3], [f64; 3]) = ([f64::MAX; 3], [f64::MIN; 3]);
-    let pm: Mat = place.mat();
     for s in &chu.shapes {
         let v: &Vtx = chu.vtx.get(s.vbi as usize).ok_or_else(|| bad("a chu shape names a missing buffer"))?;
         let base: usize = gpu + vtx_chu + (v.offset - ic);
-        let moved: Moved = move_vertices(&mut o, &chu, v, base, &to_bag, &pm, rigid)?;
+        let moved: Moved = move_vertices(&mut o, &chu, v, base, &to_bag, pm, rigid)?;
         for k in 0..3 {
             min[k] = min[k].min(moved.min[k]);
             max[k] = max[k].max(moved.max[k]);
@@ -320,7 +377,7 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
         let mut shifted: Shape = s.clone();
         shifted.boxes = at(s.boxes);
         shifted.spheres = at(s.spheres);
-        bounds(&mut o, &shifted, gpu + idx_chu, &moved.pos)?;
+        bounds(&mut o.b, &shifted, gpu + idx_chu, &moved.pos)?;
     }
     let pool: usize = o.b.len();
     o.b.resize(pool + POOL, 0);
@@ -384,6 +441,53 @@ pub fn collapse(b: &mut [u8], names: &[&str]) -> Res<()> {
     Ok(())
 }
 
+pub fn squash(b: &mut [u8], below: f64, to: [f64; 3]) -> Res<usize> {
+    let m: Model = model::read(b)?;
+    let mut n: usize = 0;
+    for v in &m.vtx {
+        let p: model::Attr = Model::attr(v, "_p0").filter(|p| p.format == 0x1505).ok_or_else(|| bad("a buffer has no half-float position"))?;
+        let i0: model::Attr = Model::attr(v, "_i0").filter(|a| a.format == 0x0203 && v.skin == 1).ok_or_else(|| bad("a buffer is not rigid"))?;
+        for i in 0..v.count {
+            let q: usize = m.gpu + v.offset + v.stride * i;
+            let bone: usize = *m.rigid.get(*b.get(q + i0.offset).ok_or_else(|| bad("a buffer leaves the file"))? as usize).ok_or_else(|| bad("a vertex names a missing bone"))?;
+            let world: &Mat = &m.bones[bone].world;
+            let src: [f64; 3] = [u16_at(b, q + p.offset)?, u16_at(b, q + p.offset + 2)?, u16_at(b, q + p.offset + 4)?].map(|h| half::to_f32(h) as f64);
+            if point(world, src)[1] >= below {
+                continue;
+            }
+            let back: Mat = invert(world).ok_or_else(|| bad("a bone cannot be inverted"))?;
+            for (k, x) in point(&back, to).iter().enumerate() {
+                put16(b, q + p.offset + 2 * k, half::from_f32(*x as f32))?;
+            }
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+pub fn shift(b: &mut Vec<u8>, place: &Mat, bone: &str) -> Res<([f64; 3], [f64; 3])> {
+    let m: Model = model::read(b)?;
+    let root: usize = m.bone(bone).ok_or_else(|| bad(&format!("the model has no bone {bone}")))?;
+    let rigid: u8 = m.bones[root].rigid.and_then(|r| u8::try_from(r).ok()).ok_or_else(|| bad(&format!("the bone {bone} has no rigid matrix")))?;
+    let back: Mat = invert(&m.bones[root].world).ok_or_else(|| bad("the bone cannot be inverted"))?;
+    let mut o: Out = Out { b: b.clone(), slots: BM::new() };
+    let (mut min, mut max): ([f64; 3], [f64; 3]) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for s in &m.shapes {
+        let v: &Vtx = m.vtx.get(s.vbi as usize).ok_or_else(|| bad("a shape names a missing buffer"))?;
+        if m.shapes.iter().filter(|x| x.vbi == s.vbi).count() != 1 {
+            return Err(bad("two shapes share their vertices"));
+        }
+        let moved: Moved = move_vertices(&mut o, &m, v, m.gpu + v.offset, &back, place, rigid)?;
+        for k in 0..3 {
+            min[k] = min[k].min(moved.min[k]);
+            max[k] = max[k].max(moved.max[k]);
+        }
+        bounds(&mut o.b, s, m.gpu, &moved.pos)?;
+    }
+    *b = o.b;
+    Ok((min, max))
+}
+
 fn model_dict(b: &[u8], m: &Model) -> Res<usize> {
     let p: u64 = u64_at(b, m.fmdl + 0x30)?;
     usize::try_from(p).map_err(|_| bad("the shape dictionary is out of range"))
@@ -432,6 +536,16 @@ pub fn check(b: &[u8]) -> Res<()> {
             if x.offset + w * x.count > m.first_vertex() {
                 return Err(bad(&format!("an index buffer of {} runs into the vertex buffers", s.name)));
             }
+            if x.size != w * x.count {
+                return Err(bad(&format!("an index buffer of {} holds {} bytes for {} indices", s.name, x.size, x.count)));
+            }
+            let mut far: usize = 0;
+            for k in 0..x.nsub {
+                far = far.max(u32_at(b, x.subs + SUB * k)? as usize / w + u32_at(b, x.subs + SUB * k + 4)? as usize);
+            }
+            if far != x.count {
+                return Err(bad(&format!("the draw ranges of {} end at {far}, its level of detail has {} indices", s.name, x.count)));
+            }
             let base: usize = m.gpu + x.offset;
             for j in 0..x.count {
                 if index_of(b, x, base, j)? + x.first >= v.count {
@@ -449,7 +563,7 @@ mod tests {
     use crate::fres::model::read;
 
     fn romfs() -> Option<std::path::PathBuf> {
-        std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir())
+        crate::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir())
     }
 
     fn load(root: &std::path::Path, f: &str) -> Vec<u8> {
@@ -524,6 +638,107 @@ mod tests {
                 assert!((world[k] - want[k]).abs() < 2e-3, "{i} {world:?} {want:?}");
             }
         }
+    }
+
+    const KEY: &str = "Obj_Dungeon_SmallKey.Obj_Dungeon_SmallKey";
+
+    fn spots(b: &[u8]) -> Vec<Vec<[f64; 3]>> {
+        let m: Model = read(b).unwrap();
+        m.vtx
+            .iter()
+            .map(|v| {
+                (0..v.count)
+                    .map(|i| {
+                        let q: usize = m.gpu + v.offset + v.stride * i;
+                        let local: [f64; 3] = [0, 1, 2].map(|k| half::to_f32(u16_at(b, q + 2 * k).unwrap()) as f64);
+                        point(&m.bones[m.rigid[b[q + 20] as usize]].world, local)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_model_merged_with_itself_shares_its_material_and_names_each_copy() {
+        let Some(root) = romfs() else {
+            return;
+        };
+        let key: Vec<u8> = load(&root, KEY);
+        let place: Mat = Place { scale: [0.5; 3], at: [0.2, 0.0, 0.0] }.mat();
+        let one: Merged = again(&key, &key, &place, "Skl_Root", "_1").unwrap();
+        check(&one.bytes).unwrap();
+        let two: Merged = again(&one.bytes, &key, &place, "Skl_Root", "_2").unwrap();
+        check(&two.bytes).unwrap();
+        let (old, new): (Model, Model) = (read(&key).unwrap(), read(&two.bytes).unwrap());
+        assert_eq!((new.ns, new.nv, new.nm, new.na), (old.ns + 2, old.nv + 2, old.nm, old.na));
+        assert_eq!((new.fmat, new.assigns), (old.fmat, old.assigns));
+        let name: &str = &old.shapes[0].name;
+        assert_eq!(two.shapes, [name.to_string(), format!("{name}_1"), format!("{name}_2")]);
+        assert!(new.shapes.iter().all(|s| s.mat == old.shapes[0].mat));
+        assert!(again(&one.bytes, &key, &place, "Skl_Root", "_1").unwrap_err().to_string().contains("share a name"));
+        assert!(again(&load(&root, "Item_BombBag_Small.Item_BombBag_Small"), &key, &place, "Skl_Root", "_1").unwrap_err().to_string().contains("no material"));
+        let (was, now): (Vec<Vec<[f64; 3]>>, Vec<Vec<[f64; 3]>>) = (spots(&key), spots(&two.bytes));
+        assert_eq!(now[0], was[0]);
+        for i in (0..was[0].len()).step_by(53) {
+            for k in 0..3 {
+                assert!((now[2][i][k] - point(&place, was[0][i])[k]).abs() < 2e-3, "{i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shift_writes_only_the_vertices_and_the_bounds_the_shape_has_room_for() {
+        let Some(root) = romfs() else {
+            return;
+        };
+        for f in [KEY, "Item_BombBag_Small.Item_BombBag_Small", "Item_Bombchu.Item_Bombchu"] {
+            let old: Vec<u8> = load(&root, f);
+            let m: Model = model::read(&old).unwrap();
+            if m.vtx.iter().any(|v| v.skin != 1) {
+                continue;
+            }
+            let mut new: Vec<u8> = old.clone();
+            let bone: &str = &m.bones[m.rigid[0]].name;
+            shift(&mut new, &crate::fres::space::ID, bone).unwrap();
+            check(&new).unwrap();
+            let mut free: Vec<(usize, usize)> = Vec::new();
+            for s in &m.shapes {
+                let boxes: usize = s.meshes.iter().map(|x| x.nsub + 1).sum();
+                assert_eq!(s.boxes + BOX * boxes, s.spheres, "{f} {}", s.name);
+                assert_eq!(s.spheres + SPHERE * s.nsphere, s.meshes[0].subs, "{f} {}", s.name);
+                free.push((s.boxes, s.spheres + SPHERE * s.nsphere));
+            }
+            for i in 0..m.gpu {
+                assert!(old[i] == new[i] || free.iter().any(|(a, z)| i >= *a && i < *z), "{f}: byte {i:#x} changed");
+            }
+        }
+    }
+
+    #[test]
+    fn a_squash_gathers_the_low_part_and_a_shift_moves_the_whole_model() {
+        let Some(root) = romfs() else {
+            return;
+        };
+        let key: Vec<u8> = load(&root, KEY);
+        let mut b: Vec<u8> = key.clone();
+        let to: [f64; 3] = [0.0, 0.3, 0.0];
+        let n: usize = squash(&mut b, 0.3, to).unwrap();
+        let (was, cut): (Vec<Vec<[f64; 3]>>, Vec<Vec<[f64; 3]>>) = (spots(&key), spots(&b));
+        assert_eq!(n, was[0].iter().filter(|p| p[1] < 0.3).count());
+        assert!(n > 0 && n < was[0].len());
+        for (a, c) in was[0].iter().zip(&cut[0]) {
+            let want: [f64; 3] = if a[1] < 0.3 { to } else { *a };
+            assert!((0..3).all(|k| (want[k] - c[k]).abs() < 1e-3), "{a:?} {c:?}");
+        }
+        let place: Mat = Place { scale: [2.0, 2.0, 1.0], at: [0.0, 0.5, 0.0] }.mat();
+        let (min, max): ([f64; 3], [f64; 3]) = shift(&mut b, &place, "Skl_Root").unwrap();
+        check(&b).unwrap();
+        assert_eq!(b.len(), key.len());
+        assert!((min[1] - 1.1).abs() < 2e-3 && max[1] > 1.6, "{min:?} {max:?}");
+        for (c, s) in cut[0].iter().zip(&spots(&b)[0]).step_by(41) {
+            assert!((0..3).all(|k| (point(&place, *c)[k] - s[k]).abs() < 3e-3), "{c:?} {s:?}");
+        }
+        assert!(shift(&mut b, &place, "Nope").is_err());
     }
 
     #[test]

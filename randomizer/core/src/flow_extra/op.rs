@@ -48,6 +48,7 @@ pub struct Once {
     pub adult: bool,
     pub sub: String,
     pub params: Vec<(String, Val)>,
+    pub bag: crate::bombchu_bag::Bag,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +80,13 @@ fn bind_params(p: &[(String, Val)], item: &str) -> Vec<(String, Val)> {
 }
 
 impl Op {
+    pub fn with_bag(mut self, bag: crate::bombchu_bag::Bag) -> Op {
+        if let How::Once(w) = &mut self.how {
+            w.bag = bag;
+        }
+        self
+    }
+
     pub fn bind(&self, item: &str) -> Op {
         let how: How = match &self.how {
             How::SwapSub { from, to, params } => How::SwapSub { from: from.clone(), to: to.clone(), params: bind_params(params, item) },
@@ -399,7 +407,7 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
         How::Once(w) => {
             let grant: usize = usize::from(once(f, o, w)?);
             let name: String = f.events[grant].name.clone();
-            crate::progressive::ammo_guard(f, grant, &name, "ActorName").map(|_| ())
+            crate::progressive::ammo_guard(f, grant, &name, "ActorName", w.bag).map(|_| ())
         }
         How::Next { old, new } => next(f, o, *old, *new),
         How::Backfill(w) => backfill(f, o, w),
@@ -552,6 +560,7 @@ mod tests {
             adult: false,
             sub: "G:Grant".to_string(),
             params: vec![("ActorName".to_string(), Val::Str(ITEM.to_string())), ("IsNpcEventStarter".to_string(), Val::Bool(0))],
+            bag: crate::bombchu_bag::Bag::One,
         };
         op(0, How::Once(w)).bind("Item_C")
     }

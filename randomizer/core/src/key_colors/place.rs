@@ -94,7 +94,7 @@ pub fn given(d: &Data, seed: &SeedFile, c: Colors, loc: &str, actor: &str) -> Op
 mod tests {
     use super::*;
 
-    const ALL: Colors = Colors { small: true, boss: true };
+    const ALL: Colors = Colors { small: true, boss: true, rings: 0 };
 
     #[test]
     fn a_soul_is_not_wrapped_as_a_key() {
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn a_kind_that_stays_home_keeps_its_plain_key() {
         let mut y: Byml = scene(all());
-        assert_eq!(chests(&mut y, Colors { small: false, boss: true }, &BM::new()), 1);
+        assert_eq!(chests(&mut y, Colors { small: false, boss: true, rings: 0 }, &BM::new()), 1);
         assert_eq!(drops(&y)[..3], ["Item_Dungeon_SmallKey", "Item_Dungeon_SmallKey", "Item_BossKey_Fire"]);
         let mut y: Byml = scene(all());
         assert_eq!(chests(&mut y, Colors::default(), &BM::new()), 0);

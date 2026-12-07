@@ -122,7 +122,7 @@
             "DMC Lower Nearby": "
                 is_adult and (Hover_Boots or Hookshot or here(can_plant_bean) or plant_beans)",
             "DMC Upper Nearby": "is_adult and (here(can_plant_bean) or plant_beans)",
-            "DMC Fire Temple Entrance": "is_adult or shuffle_dungeon_entrances",
+            "DMC Fire Temple Entrance": "is_adult or shuffle_dungeon_entrances or remove_dungeon_blockages",
             "DMC Pierre Platform": "can_use(Distant_Scarecrow)"
         }
     },

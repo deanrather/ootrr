@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_shuffled_ocarina_of_time_spot_hands_out_its_placed_item_in_the_song_skip() {
-        let root: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
+        let root: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
         if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", root.display());
             return;
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn a_seed_with_the_ocarina_at_the_man_on_the_roof_builds_both_pickup_packs_and_hands_them_out() {
-        let root: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
+        let root: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
         if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", root.display());
             return;
@@ -862,7 +862,7 @@ mod pickup_tests {
 
     #[test]
     fn a_generated_seed_with_an_ocarina_at_a_pickup_spot_builds_its_pickup_pack() {
-        let root: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
+        let root: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
         if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", root.display());
             return;

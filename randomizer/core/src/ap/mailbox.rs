@@ -210,7 +210,7 @@ fn show(f: &mut Flow, name: String, actor: &str, next: u16) -> Res<u16> {
 /// A save made before the add holds Got with Busy still on. The client then knows that the get
 /// was cut off and which item it was, and offers it again. The window gives add the item and set
 /// Got side by side, so they set Got only there.
-fn add_one(f: &mut Flow, r: &Record) -> Res<()> {
+fn add_one(f: &mut Flow, r: &Record, bag: crate::bombchu_bag::Bag) -> Res<()> {
     let name: String = r.event();
     if f.entries.iter().any(|e| e.name == name) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} already has an entry {name}")));
@@ -259,7 +259,7 @@ fn add_one(f: &mut Flow, r: &Record) -> Res<()> {
         Style::Tiers(fam, _) if early => crate::progressive::wrap_grant(f, usize::from(give), &give_name, "ActorName", fam)?,
         // Ammo without its bag would set up a bag the player never found (crate::progressive).
         Style::Get(_) => {
-            crate::progressive::ammo_guard(f, usize::from(give), &give_name, "ActorName")?;
+            crate::progressive::ammo_guard(f, usize::from(give), &give_name, "ActorName", bag)?;
         }
         _ => {}
     }
@@ -325,13 +325,13 @@ fn add_dispatch(f: &mut Flow, recs: &[Record]) -> Res<()> {
     Ok(())
 }
 
-pub fn add_entries(b: &mut Bf, recs: &[Record]) -> Res<usize> {
+pub fn add_entries(b: &mut Bf, recs: &[Record], bag: crate::bombchu_bag::Bag) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GIVE_FLOW).ok_or(Error::Format("mailbox: Dm_SY_GetInEvent has no flow of that name"))?;
     if !f.entries.iter().any(|e| e.name == GIVE_ENTRY) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} has no {GIVE_ENTRY} entry")));
     }
     for r in recs.iter().filter(|r| !r.quiet()) {
-        add_one(f, r)?;
+        add_one(f, r, bag)?;
     }
     if !recs.is_empty() {
         add_dispatch(f, recs)?;
@@ -474,7 +474,7 @@ mod tests {
         assert!(!Record::of(&d, "00000000a11e", "Progressive Hookshot").unwrap().windowed());
         let actor = |n: &str| Actor { name: n.to_string(), sub: String::new(), arg: String::new(), actions: Vec::new(), queries: Vec::new(), params: None, ep: 0, cut: 0 };
         let mut f: Flow = Flow { name: GIVE_FLOW.to_string(), actors: vec![actor("EventSystemActor"), actor(HOLDER)], events: Vec::new(), entries: Vec::new() };
-        add_one(&mut f, &r).unwrap();
+        add_one(&mut f, &r, crate::bombchu_bag::Bag::One).unwrap();
         assert!(!f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { entry, .. } if entry == GIVE_ENTRY)));
         let e: &Entry = f.entries.iter().find(|e| e.name == r.event()).unwrap();
         assert!(f.events.iter().any(|x| x.name.ends_with("_Tier") && matches!(x.kind, Kind::Switch { .. })));
@@ -503,7 +503,7 @@ mod tests {
     fn give_flow(recs: &[Record]) -> Flow {
         let mut f: Flow = blank(GIVE_FLOW, &[("EventSystemActor", &[]), (HOLDER, &[]), ("PouchSystemActor", &[])]);
         for r in recs.iter().filter(|r| !r.quiet()) {
-            add_one(&mut f, r).unwrap();
+            add_one(&mut f, r, crate::bombchu_bag::Bag::One).unwrap();
         }
         add_dispatch(&mut f, recs).unwrap();
         f
@@ -636,7 +636,7 @@ mod tests {
         for (item, bag) in [("Bombs (5)", "Item_BombBag_Small"), ("Arrows (10)", "Item_Quiver_Small"), ("Deku Seeds (30)", "Item_BulletBag_Small"), ("Bombchus (10)", crate::bombchu_bag::CHU)] {
             let r: Record = rec(1, item);
             let Style::Get(actor) = r.style.clone() else { panic!("{item}: {:?}", r.style) };
-            assert!(crate::progressive::bags_of(&actor).is_some(), "{item}");
+            assert!(crate::progressive::bags_of(&actor, crate::bombchu_bag::Bag::One).is_some(), "{item}");
             let f: Flow = give_flow(std::slice::from_ref(&r));
             for owned in [false, true] {
                 let mut s: Save = Save::default();

@@ -29,8 +29,8 @@ pub fn short(spot: &str) -> &'static str {
     if SHOWN.contains(&spot) { SHORT_SHOWN } else { SHORT }
 }
 
-pub fn bags(d: &Data, item: &str) -> Option<Bags> {
-    d.item(item).and_then(|i| i.actor.as_deref()).and_then(crate::progressive::bags_of)
+pub fn bags(d: &Data, item: &str, bag: crate::bombchu_bag::Bag) -> Option<Bags> {
+    d.item(item).and_then(|i| i.actor.as_deref()).and_then(|a| crate::progressive::bags_of(a, bag))
 }
 
 pub fn brings(d: &Data, item: &str, need: Bags) -> bool {

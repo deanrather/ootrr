@@ -1,7 +1,9 @@
 pub mod bin;
 pub mod dict;
+pub mod fill;
 pub mod half;
 pub mod merge;
 pub mod model;
 pub mod rlt;
+pub mod solid;
 pub mod space;

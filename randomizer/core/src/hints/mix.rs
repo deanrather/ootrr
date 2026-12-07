@@ -1,5 +1,5 @@
 //! What the gossip stones say. A seed's 40 stones share a mix of hints:
-//! - Way of the Hero: an area that holds an item the playthrough needs (two stones each).
+//! - Way of the Hero: an area that holds an item the seed cannot be beaten without (two stones each).
 //! - Foolish: an area whose shuffled locations hold nothing the logic values (two stones each).
 //! - Items: where an important item lies (a few get two stones).
 //! - Junk: where a junk item lies, so an item hint is not always good news.
@@ -73,28 +73,57 @@ pub struct Areas {
     pub fool: Vec<String>,
 }
 
-/// Whether an item is worth going to an area for. An unknown item (another player's) counts.
-pub fn valuable(d: &Data, item: &str) -> bool {
-    d.item(item).is_none_or(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
+/// Item kinds that are not items to find: what a bush, a fairy spot or a shop shelf always gives,
+/// and the logic's own events. They sit at locations of their own, so an area is not worth a
+/// visit, nor on the way of the hero, for holding one.
+pub const FIXTURES: [&str; 3] = ["Drop", "Event", "Shop"];
+
+/// What the logic books when a bottle's content is handed over. No item is found there either.
+pub const DEEDS: [&str; 2] = ["Deliver Letter", "Sell Big Poe"];
+
+fn fixture(i: &crate::slice::data::Item) -> bool {
+    FIXTURES.contains(&i.kind.as_str()) || DEEDS.contains(&i.name.as_str())
 }
 
-fn norm(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+/// Whether an item is worth going to `place` for: anything the logic can ask for. Hearts and
+/// tokens are not, nor a dungeon's own keys, map and compass while they lie in that dungeon. An
+/// unknown item (another player's) counts.
+pub fn valuable(d: &Data, item: &str, place: &str) -> bool {
+    let Some(i) = d.item(item) else {
+        return true;
+    };
+    let k: &str = i.kind.as_str();
+    if !i.adv || fixture(i) || MINOR.contains(&item) {
+        return false;
+    }
+    if LOCAL.contains(&k) {
+        return leads(d, item, place);
+    }
+    !SKIP.contains(&k)
 }
+
+/// The area a dungeon item belongs to: its dungeon, or the place its name gives in brackets.
+fn home(i: &crate::slice::data::Item, name: &str) -> Option<&'static str> {
+    let inner: String = i.dungeon.clone().or_else(|| name.rsplit_once(" (").map(|(_, x)| x.trim_end_matches(')').to_string()))?;
+    if inner == TCG {
+        return super::area::canon("Market");
+    }
+    super::area::of_text(&inner)
+}
+
+const TCG: &str = "Treasure Chest Game";
 
 /// Whether a required item makes the area that holds it a Way of the Hero area.
 pub fn leads(d: &Data, item: &str, place: &str) -> bool {
     let Some(i) = d.item(item) else {
         return true;
     };
+    if fixture(i) {
+        return false;
+    }
     match i.kind.as_str() {
         "Map" | "Compass" | "Token" => false,
-        k if LOCAL.contains(&k) => i.dungeon.as_deref().is_some_and(|dn| {
-            let dn: String = norm(dn);
-            // Ganon's Castle keys open doors in Ganon's Castle and Ganon's Tower.
-            let dn: &str = if dn == "ganonscastle" { "ganons" } else { &dn };
-            !norm(place).contains(dn)
-        }),
+        k if LOCAL.contains(&k) => home(i, item).is_some_and(|h| super::area::canon(place) != Some(h)),
         _ => true,
     }
 }
@@ -108,6 +137,10 @@ struct Tally {
 
 /// Way of the Hero and foolish areas, from the seed's own playthrough. A seed the logic cannot beat
 /// on its own (an Archipelago slot) has neither.
+///
+/// The playthrough is one way to win. Where two items do the same job (one of several bottles, two
+/// routes to one door) it walks through one of them, and neither is on the way of the hero: only an
+/// item the seed cannot be beaten without is (`spoiler::pivotal`).
 pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
     let Ok((w, place)) = crate::slice::starts::rebuild(d, seed) else {
         return Areas::default();
@@ -115,37 +148,52 @@ pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
     let Ok(sp) = crate::spoiler::playthrough(&w, &place) else {
         return Areas::default();
     };
+    let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
     let required: BS<LocId> = sp.required.into_iter().collect();
-    sort_areas(d, seed, &w, &place, &required)
+    sort_areas(d, seed, &w, &place, &required, &hero)
 }
 
-pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>) -> Areas {
+/// What a dungeon's boss gives. Left with its boss it is no find: the area only counts for it when
+/// the playthrough needs it.
+const REWARD: &str = "DungeonReward";
+
+///
+/// `required` are the locations of the playthrough, which keep an area from being foolish. `hero`
+/// are the ones among them that nothing else can stand in for, which put it on the way of the hero.
+pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>, hero: &BS<LocId>) -> Areas {
     let mut by: BM<String, Tally> = BM::new();
     let mut covered: BS<&str> = BS::new();
+    // The seed's own world knows the locations a setting adds that are named after no place.
+    let own: BM<String, &'static str> = super::area::atlas(w);
+    let area = |name: &str| area_of(d, name).or_else(|| own.get(name).map(|a| a.to_string()));
     for &l in &w.real {
         let name: &str = &w.locs[l].name;
-        let Some(area) = area_of(d, name) else {
+        let Some(area) = area(name) else {
             continue;
         };
         covered.insert(name);
         let t: &mut Tally = by.entry(area.clone()).or_default();
-        if seed.placements.contains_key(name) {
+        let shuffled: bool = seed.placements.contains_key(name);
+        if shuffled {
             t.shuffled += 1;
         }
         let Some(item) = seed.placements.get(name).cloned().or_else(|| place.get(l).map(|i| w.items.names[i].clone())) else {
             continue;
         };
         let need: bool = required.contains(&l);
-        t.valuable |= need || valuable(d, &item);
-        t.hero |= need && leads(d, &item, &area);
+        let left: bool = !shuffled && d.item(&item).is_some_and(|i| i.kind == REWARD);
+        t.valuable |= need || (!left && valuable(d, &item, &area));
+        t.hero |= hero.contains(&l) && leads(d, &item, &area);
     }
     // Placed locations the logic world does not know still hold what they hold.
     for (name, item) in &seed.placements {
         if covered.contains(name.as_str()) {
             continue;
         }
-        if let Some(area) = area_of(d, name) {
-            by.entry(area).or_default().valuable |= valuable(d, item);
+        if let Some(area) = area(name) {
+            let t: &mut Tally = by.entry(area.clone()).or_default();
+            t.shuffled += 1;
+            t.valuable |= valuable(d, item, &area);
         }
     }
     Areas {
@@ -159,6 +207,9 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
     for (loc, item) in &seed.placements {
+        if seed.cold.contains_key(loc) {
+            continue;
+        }
         let Some(i) = d.item(item) else {
             continue;
         };
@@ -413,8 +464,142 @@ mod tests {
         assert!(!leads(&d, key, "the Forest Temple"));
         assert!(leads(&d, key, "Kokiri Forest"));
         assert!(leads(&d, "Progressive Hookshot", "the Forest Temple"));
-        assert!(!valuable(&d, "Rupees (5)"));
-        assert!(valuable(&d, "Progressive Hookshot"));
+        assert!(!valuable(&d, "Rupees (5)", "Kokiri Forest"));
+        assert!(valuable(&d, "Progressive Hookshot", "Kokiri Forest"));
+    }
+
+    #[test]
+    fn an_area_is_worth_a_visit_for_what_the_logic_can_ask_for() {
+        let d: Data = Data::load().unwrap();
+        for i in ["Progressive Hookshot", "Progressive Strength Upgrade", "Bow", "Bomb Bag", "Mirror Shield", "Zeldas Lullaby", "Bottle", "Eyedrops", "Gerudo Membership Card", "Queen Gohma Soul"] {
+            assert!(valuable(&d, i, "the Gerudo Fortress"), "{i}");
+        }
+        // Junk, hearts, tokens and what the logic never asks for.
+        for i in ["Rupees (50)", "Bombs (20)", "Recovery Heart", "Piece of Heart", "Heart Container", "Gold Skulltula Token", "Double Defense", "Deku Nut Capacity", "Ice Trap", "Map (Fire Temple)", "Compass (Fire Temple)"] {
+            assert!(!valuable(&d, i, "the Gerudo Fortress"), "{i}");
+        }
+        // What a bush, a fairy spot or a shop shelf always gives is not a find.
+        for i in ["Bugs", "Fairy", "Deku Stick Drop", "Blue Fire", "Time Travel", "Buy Deku Shield", "Buy Bombchu (10)", "Deliver Letter", "Sell Big Poe"] {
+            assert!(!valuable(&d, i, "Kokiri Forest") && !leads(&d, i, "Kokiri Forest"), "{i}");
+        }
+        // A dungeon's keys are a find anywhere but in their own dungeon.
+        assert!(valuable(&d, "Small Key (Fire Temple)", "the Gerudo Fortress"));
+        assert!(!valuable(&d, "Small Key (Fire Temple)", "the Fire Temple"));
+        assert!(valuable(&d, "Boss Key (Ganons Castle)", "the Temple of Time"));
+        assert!(!valuable(&d, "Boss Key (Ganons Castle)", "Ganon's Castle"));
+        assert!(!valuable(&d, "Small Key (Thieves Hideout)", "the Gerudo Fortress"));
+        assert!(valuable(&d, "Small Key (Thieves Hideout)", "Lake Hylia"));
+        assert!(!valuable(&d, "Small Key (Treasure Chest Game)", "the Market"));
+        assert!(!valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Dodongo's Cavern"));
+        assert!(valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Hyrule Field"));
+    }
+
+    fn seed_of(d: &Data, set: &[(&str, &str)], name: &str) -> SeedFile {
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts};
+        let mut s: Settings = Settings::default();
+        for (k, v) in set {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        SeedFile::parse(&generate_data(d, &s, name, &GenOpts::default()).unwrap().seed_file.to_text()).unwrap()
+    }
+
+    /// The report: a stone called the Gerudo Fortress foolish while a Hookshot lay there. The cow
+    /// and the archery prizes were "the Gerudo Fortress", the roof chest "Gerudo's Fortress" and the
+    /// jails nowhere, so each half was judged without the other.
+    #[test]
+    fn a_hookshot_anywhere_in_the_fortress_keeps_it_from_being_foolish() {
+        let d: Data = Data::load().unwrap();
+        let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
+        let (w, place) = crate::slice::starts::rebuild(&d, &base).unwrap();
+        let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
+        assert!(fortress.iter().any(|l| l == "GF Chest"), "{fortress:?}");
+        for spot in &fortress {
+            let mut s: SeedFile = base.clone();
+            for l in &fortress {
+                s.placements.insert(l.clone(), "Rupee (1)".to_string());
+            }
+            let none: Areas = sort_areas(&d, &s, &w, &place, &BS::new(), &BS::new());
+            assert!(none.fool.iter().any(|a| a == "the Gerudo Fortress"), "{:?}", none.fool);
+            assert!(!none.fool.iter().any(|a| a.contains("Gerudo's") || a.contains("Hideout")), "{:?}", none.fool);
+            s.placements.insert(spot.clone(), "Progressive Hookshot".to_string());
+            let one: Areas = sort_areas(&d, &s, &w, &place, &BS::new(), &BS::new());
+            assert!(!one.fool.iter().any(|a| a == "the Gerudo Fortress"), "{spot} holds a Hookshot");
+        }
+    }
+
+    /// Whatever the settings shuffle, a foolish area holds nothing the logic can ask for at any
+    /// of its shuffled spots, every shuffled spot belongs to an area, and no area has two names.
+    #[test]
+    fn foolish_areas_hold_nothing_of_value_whatever_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let known: BS<&str> = crate::hints::area::AREAS.iter().map(|a| a.0).collect();
+        for (n, set) in [
+            (0, vec![("shuffle_chests", "all")]),
+            (1, vec![("shuffle_chests", "all"), ("shuffle_songs", "anywhere"), ("shuffle_smallkeys", "keysanity")]),
+        ] {
+            let seed: SeedFile = seed_of(&d, &set, &format!("foolish {n}"));
+            for l in seed.placements.keys() {
+                assert!(area_of(&d, l).is_some(), "{l} has no area");
+            }
+            let a: Areas = areas(&d, &seed);
+            for f in a.fool.iter().chain(a.hero.iter()) {
+                assert!(known.contains(f.as_str()), "{f}");
+            }
+            for f in &a.fool {
+                assert!(!a.hero.contains(f), "{f} is both");
+                for (loc, item) in &seed.placements {
+                    if area_of(&d, loc).as_deref() == Some(f.as_str()) {
+                        assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the area holds an item that, taken away alone, leaves the seed unbeatable.
+    fn cannot_skip(d: &Data, w: &World, place: &Placement, area: &str) -> bool {
+        w.real.iter().any(|&l| {
+            if place.get(l).is_none() || area_of(d, &w.locs[l].name).as_deref() != Some(area) {
+                return false;
+            }
+            let mut rest: Placement = place.clone();
+            rest.item[l] = None;
+            !crate::search::explore(w, &rest, &[]).won()
+        })
+    }
+
+    /// The report: a stone put an area on the way of the hero for a trade item that led to nothing
+    /// the seed needed. The playthrough is one way to win, and it had walked through that trade
+    /// although another item did the same job. Only what no route can skip makes a hero area.
+    #[test]
+    fn a_hero_area_holds_an_item_no_route_can_skip() {
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let mut loose: usize = 0;
+        for n in 0..3 {
+            let mut s: Settings = Settings::default();
+            s.set("shuffle_chests", Value::s("all")).unwrap();
+            s.set("adult_trade_shuffle", Value::Bool(true)).unwrap();
+            let g = generate_data(&d, &s, &format!("way of the hero {n}"), &GenOpts::default()).unwrap();
+            let seed: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let (w, place) = crate::slice::starts::rebuild(&d, &seed).unwrap();
+            let sp = crate::spoiler::playthrough(&w, &place).unwrap();
+            let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
+            loose += sp.required.len() - hero.len();
+            let a: Areas = areas(&d, &seed);
+            assert!(!a.hero.is_empty(), "seed {n}");
+            for h in &a.hero {
+                assert!(cannot_skip(&d, &w, &place, h), "seed {n}: {h}");
+            }
+            // The playthrough alone names no hero area, and keeps its areas from being foolish.
+            let required: BS<LocId> = sp.required.iter().copied().collect();
+            let none: Areas = sort_areas(&d, &seed, &w, &place, &required, &BS::new());
+            assert!(none.hero.is_empty(), "{:?}", none.hero);
+            assert_eq!(none.fool, a.fool);
+        }
+        assert!(loose > 0, "the playthrough of these seeds walks through nothing another item could replace");
     }
 
     #[test]
@@ -432,12 +617,13 @@ mod tests {
         assert!(!a.hero.is_empty(), "a beatable seed has a way of the hero");
         for h in &a.hero {
             assert!(sp.required.iter().any(|l| area_of(&d, &w.locs[*l].name).as_deref() == Some(h.as_str())), "{h}");
+            assert!(cannot_skip(&d, &w, &place, h), "{h} holds nothing the seed cannot be beaten without");
             assert!(!a.fool.contains(h), "{h} is both");
         }
         for f in &a.fool {
             for (loc, item) in &seed.placements {
                 if area_of(&d, loc).as_deref() == Some(f.as_str()) {
-                    assert!(!valuable(&d, item), "{f} is foolish but {loc} holds {item}");
+                    assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
                 }
             }
         }

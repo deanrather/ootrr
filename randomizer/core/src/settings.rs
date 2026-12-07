@@ -210,7 +210,7 @@ mod tests {
         let want: [(&str, u16, &[&str]); 4] = [
             ("shuffle_chests", 8, &["off", "overworld", "dungeons", "all"]),
             ("shuffle_smallkeys", 14, &["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity"]),
-            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random"]),
+            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random", "triforce"]),
             ("triforce_goal_per_world", 34, &[]),
         ];
         for (id, num, ch) in want {
@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn rewards_off_writes_the_old_default_string_and_the_new_toggle_round_trips() {
         let old = |s: &mut Settings| {
-            for (k, v) in [("time_always_passes", Value::Bool(false)), ("deku_bridge_safe", Value::Bool(false)), ("shuffle_boss_hearts", Value::Bool(false)), ("shuffle_rewards_extra", Value::Bool(false)), ("navi_return", Value::s("off")), ("shuffle_ocarinas", Value::Bool(true)), ("shuffle_kokiri_sword", Value::Bool(true))] {
+            for (k, v) in [(crate::bombchu_bag::SETTING, Value::s("one")), ("time_always_passes", Value::Bool(false)), ("deku_bridge_safe", Value::Bool(false)), ("shuffle_boss_hearts", Value::Bool(false)), ("shuffle_rewards_extra", Value::Bool(false)), ("navi_return", Value::s("off")), ("shuffle_ocarinas", Value::Bool(true)), ("shuffle_kokiri_sword", Value::Bool(true))] {
                 s.set(k, v).unwrap();
             }
         };

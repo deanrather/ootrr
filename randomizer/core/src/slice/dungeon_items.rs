@@ -48,7 +48,7 @@ use crate::world::{LocId, World};
 
 pub const BOSS_OK: [&str; 7] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity"];
 pub const MAP_OK: [&str; 7] = ["remove", "startwith", "vanilla", "dungeon", "regional", "any_dungeon", "keysanity"];
-pub const GANON_OK: [&str; 9] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity", crate::lacs_key::VALUE, crate::medal_gate::LACS_MEDALLIONS_VALUE];
+pub const GANON_OK: [&str; 10] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity", crate::lacs_key::VALUE, crate::medal_gate::LACS_MEDALLIONS_VALUE, crate::triforce::LACS_VALUE];
 
 pub const BOSS_DUNGEONS: [&str; 5] = ["ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple", "SpiritTemple"];
 pub const GANON: &str = "InsideGanonCastle";
@@ -125,7 +125,7 @@ pub fn keep_value(v: &str) -> Keep {
         "keysanity" => Keep::Anywhere,
         "overworld" => Keep::Overworld,
         "regional" => Keep::Regional,
-        crate::lacs_key::VALUE | crate::medal_gate::LACS_MEDALLIONS_VALUE => Keep::Lacs,
+        crate::lacs_key::VALUE | crate::medal_gate::LACS_MEDALLIONS_VALUE | crate::triforce::LACS_VALUE => Keep::Lacs,
         _ => Keep::Start,
     }
 }
@@ -160,7 +160,7 @@ pub fn handles(p: &Plan, kind: &str) -> bool {
 }
 
 pub fn exempt(p: &Plan, kind: &str) -> bool {
-    (p.keys_roam() && kind == "SmallKey") || handles(p, kind)
+    (p.keys_roam() && crate::key_rings::small(kind)) || handles(p, kind)
 }
 
 pub fn group(folder: &str) -> Option<&'static str> {
@@ -184,7 +184,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
         Keep::Overworld => here.is_none(),
         Keep::Regional => here == i.dungeon.as_deref() || near(d, i, name),
         Keep::Anywhere | Keep::Start => true,
-        Keep::Vanilla | Keep::Dungeon | Keep::Lacs => false,
+        Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
     // A gift scene hands a dungeon item out through crate::gift_keys, a chest through its own credit.
     let chest: bool = d.flow.by_name(name).is_none() && !d.special(name) && chest_ok(d, name) && d.cat.by_name(name).is_some_and(|c| c.kind == "chest");
@@ -202,7 +202,7 @@ pub fn spot_ok(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
         Keep::Overworld => here.is_none(),
         Keep::Regional => here == i.dungeon.as_deref() || near(d, i, &w.locs[l].name),
         Keep::Anywhere | Keep::Start => true,
-        Keep::Vanilla | Keep::Dungeon | Keep::Lacs => false,
+        Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
     spot && i.dungeon.is_some()
 }
@@ -245,7 +245,7 @@ pub fn start_flags(p: &Plan) -> Vec<(String, bool)> {
 }
 
 pub fn notes(boss: Keep, ganon: Keep, map: Keep) -> Vec<String> {
-    let roam = |k: Keep| free(k) && k != Keep::Start && k != Keep::Lacs;
+    let roam = |k: Keep| free(k) && k != Keep::Start && k != Keep::Lacs && k != Keep::Triforce;
     let mut out: Vec<String> = Vec::new();
     for (on, t) in [
         (roam(boss) || roam(ganon), ROAM_BOSS),

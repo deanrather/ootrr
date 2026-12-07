@@ -4,7 +4,7 @@ use std::path::PathBuf as PB;
 
 use super::actor::PROJECT;
 use super::look::{attached, model, model_file, tex};
-use super::{held_of, item_of, painted, Colors};
+use super::{held_of, held_ring_of, item_of, painted, ring_of, Colors};
 use crate::bfevfl::{Bf, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
 use crate::dungeon_credit::DROP;
@@ -108,7 +108,7 @@ fn plain(kind: Kind, item: &str) -> bool {
 }
 
 fn maps(m: &mut Mod, d: &Data, g: &Generated, seen: &mut BM<String, usize>) {
-    let names: BS<String> = (Colors { small: true, boss: true }).painted().into_iter().filter_map(|(p, _)| item_of(p)).collect();
+    let names: BS<String> = (Colors { small: true, boss: true, rings: 0 }).painted().into_iter().filter_map(|(p, _)| item_of(p)).collect();
     let spots: BM<u64, (&str, &str)> = g
         .seed_file
         .placements
@@ -223,7 +223,7 @@ fn flows(m: &mut Mod, known: &BM<String, String>, seen: &mut BM<String, usize>) 
 }
 
 fn audit(m: &mut Mod, d: &Data, g: &Generated) {
-    let c: Colors = Colors { small: true, boss: true };
+    let c: Colors = Colors { small: true, boss: true, rings: 0 };
     let mut seen: BM<String, usize> = BM::new();
     maps(m, d, g, &mut seen);
     let shown: BM<String, String> = actors(m);
@@ -248,6 +248,82 @@ fn audit(m: &mut Mod, d: &Data, g: &Generated) {
         assert_eq!(want.as_ref().and_then(|w| shown.get(w)), item_of(p).as_ref(), "{loc} ({class}) holds {item}, shown as {want:?}");
     }
     assert!(classes.len() >= 3 && seen.len() >= 3, "{classes:?} {seen:?}");
+}
+
+pub(crate) fn rings(root: &std::path::Path, base: &std::path::Path, d: &Data, placements: &BM<String, String>, tint: bool) {
+    use crate::dungeon_packs::Pack;
+    let mut m: Mod = Mod { rf: Romfs::open(root).unwrap(), base: base.to_path_buf(), load: PB::new() };
+    let rst: Rst = Rst::parse(&m.read(TABLE_PATH)).unwrap();
+    let y: Byml = m.table(ACTOR_INFO);
+    let others: Vec<Byml> = [GAME_ACTOR_INFO, POUCH_INFO].iter().map(|t| m.table(t)).collect();
+    let project = |name: &str| rows::find(&y, name).map(|r| text(r, PROJECT).to_string());
+    let mut drops: BM<u64, String> = BM::new();
+    for f in banc_files(&m.rf).unwrap() {
+        for a in m.table(&f).root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            if let (Some(h), Some(x)) = (hash_of(a), a.get("Dynamic")) {
+                drops.insert(h, text(x, DROP).to_string());
+            }
+        }
+    }
+    let flows: Vec<Vec<u8>> = fs::read_dir(m.base.join("Event/EventFlow")).unwrap().map(|e| fs::read(e.unwrap().path()).unwrap()).map(|z| m.rf.zs.decompress(&z).unwrap()).collect();
+    let said = |n: &str| flows.iter().any(|b| b.windows(n.len()).any(|w| w == n.as_bytes()));
+    let mut ringed: BS<&'static str> = BS::new();
+    let mut classes: BM<&str, usize> = BM::new();
+    for (loc, item) in placements {
+        let Some(r) = crate::key_rings::of_item(item) else { continue };
+        let p: Pack = Pack { kind: Kind::Small, dungeon: r.data };
+        let (ring, held): (String, String) = (ring_of(p).unwrap(), held_ring_of(p).unwrap());
+        let key: String = crate::key_rings::key_name(r.logic);
+        ringed.insert(r.data);
+        let class: &str = if crate::dungeon_packs::spot(d, loc).is_some() {
+            assert_eq!(project(&p.name()).as_deref(), Some(ring.as_str()), "{loc}");
+            "pickup"
+        } else if crate::slice::skulls::is_skull(d, loc) {
+            let kit: String = crate::slice::key_spots::dungeon_pick(d, &key).unwrap().hang();
+            assert_eq!(project(&kit).as_deref(), Some(ring.as_str()), "{loc} {kit}");
+            "skull"
+        } else if d.flow.by_name(loc).is_some() {
+            assert!(said(&ring) || said(&held), "{loc}: no event hands out {ring}");
+            "event"
+        } else {
+            let seen: Vec<&String> = d.cat.by_name(loc).unwrap().refs.iter().filter_map(|x| drops.get(&x.hash)).collect();
+            assert!(!seen.is_empty() && seen.iter().all(|s| **s == ring), "{loc} shows {seen:?}");
+            "chest"
+        };
+        *classes.entry(class).or_insert(0) += 1;
+    }
+    assert!(!ringed.is_empty() && classes.contains_key("chest"), "{classes:?}");
+    let key_file: String = model_file(model(Kind::Small), model(Kind::Small));
+    let key: Vec<u8> = m.rf.read_zs(&key_file).unwrap();
+    for (p, _) in painted(Kind::Small) {
+        let (ring, held): (String, String) = (ring_of(p).unwrap(), held_ring_of(p).unwrap());
+        let on: bool = ringed.contains(p.dungeon);
+        for n in [&ring, &held] {
+            assert_eq!(rows::find(&y, n).is_some(), on, "{n}");
+            assert_eq!(m.own(&pack_of(n)), on, "{n}");
+            assert!(others.iter().all(|t| rows::find(t, n).is_some() == on), "{n}");
+        }
+        for n in [item_of(p).unwrap(), held_of(p).unwrap()] {
+            assert_eq!(rows::find(&y, &n).is_some(), tint && !on, "{n}");
+        }
+        let file: String = model_file(&ring, model(Kind::Small));
+        assert_eq!((m.own(&file), m.own(&attached(&ring))), (on, on), "{file}");
+        assert_eq!(m.own(&tex_file(&tex(p).unwrap())), tint, "{}", p.name());
+        if !on {
+            continue;
+        }
+        let b: Vec<u8> = m.read(&file);
+        let shapes: crate::fres::model::Model = crate::fres::model::read(&b).unwrap();
+        assert_eq!((shapes.ns, shapes.nm), (if tint { super::ring::SPARE } else { super::ring::KEYS } + 1, 1), "{file}");
+        let named = |t: &str| b.windows(t.len()).any(|w| w == t.as_bytes());
+        assert_eq!((named(super::look::SMALL_TEX), named(&tex(p).unwrap())), (!tint, tint), "{file}");
+        let (own, peer): (u64, u64) = (rst.get(&file).unwrap() as u64, rst.get(&key_file).unwrap() as u64);
+        assert!(own >= peer + (b.len() - key.len()) as u64 + super::ring::SPARE as u64 * (peer - key.len() as u64), "{file} {own} {peer}");
+        assert_eq!(rst.get(&attached(&ring)), rst.get(&attached(model(Kind::Small))), "{ring}");
+        let r: &Node = rows::find(&y, &ring).unwrap();
+        let stock: &Node = rows::find(&y, Kind::Small.vanilla()).unwrap();
+        assert_ne!(r.get("ModelAabbMax"), stock.get("ModelAabbMax"), "{ring}");
+    }
 }
 
 #[test]
@@ -281,9 +357,9 @@ fn only_the_kind_that_can_leave_its_dungeon_is_coloured() {
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
     let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only 3", &[]);
-    models(&mut m, Colors { small: false, boss: true });
+    models(&mut m, Colors { small: false, boss: true, rings: 0 });
     let y: Byml = m.table(ACTOR_INFO);
-    for (p, _) in (Colors { small: true, boss: true }).painted() {
+    for (p, _) in (Colors { small: true, boss: true, rings: 0 }).painted() {
         for n in [item_of(p), held_of(p)].into_iter().flatten() {
             let boss: bool = p.kind == Kind::Boss;
             assert_eq!((rows::find(&y, &n).is_some(), m.own(&pack_of(&n))), (boss, boss), "{n}");

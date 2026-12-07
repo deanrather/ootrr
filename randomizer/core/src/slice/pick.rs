@@ -44,7 +44,7 @@ pub fn shuffle_both(s: &mut crate::settings::Settings) {
 
 fn class(kind: &str) -> u8 {
     match kind {
-        "SmallKey" => 1,
+        "SmallKey" | crate::key_rings::KIND => 1,
         "BossKey" => 2,
         "GanonBossKey" => 3,
         "Map" | "Compass" => 4,
@@ -136,6 +136,10 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     }
     let mut flow: usize = 0;
     for l in &d.flow.locs {
+        if p.skull_repeat.is_some() && l.name == crate::skull_repeat::LOC {
+            *left.entry("the Skulltula repeat reward keeps it".to_string()).or_insert(0) += 1;
+            continue;
+        }
         let ex: bool = excluded(p, &l.name);
         if !p.rewards.on && !ex {
             continue;

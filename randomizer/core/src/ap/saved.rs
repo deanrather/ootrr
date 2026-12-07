@@ -83,7 +83,24 @@ pub fn row(name: &str) -> Node {
     ])
 }
 
+pub fn int_row(name: &str) -> Node {
+    Node::Map(vec![
+        ("DefaultValue".to_string(), Node::I32(0)),
+        ("Hash".to_string(), Node::U32(hash(name))),
+        ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
+        ("SaveFileIndex".to_string(), Node::I32(SAVED)),
+    ])
+}
+
+pub fn add_ints(y: &mut Byml, names: &[String]) -> Res<usize> {
+    add_rows(y, "Int", names, int_row)
+}
+
 pub fn add_bools(y: &mut Byml, names: &[String]) -> Res<usize> {
+    add_rows(y, "Bool", names, row)
+}
+
+fn add_rows(y: &mut Byml, table: &str, names: &[String], make: fn(&str) -> Node) -> Res<usize> {
     let mut seen: HashSet<u64> = taken(y);
     for n in names {
         if !valid(n) {
@@ -96,13 +113,13 @@ pub fn add_bools(y: &mut Byml, names: &[String]) -> Res<usize> {
     if names.is_empty() {
         return Ok(0);
     }
-    let bools: &mut Vec<Node> = y
+    let rows: &mut Vec<Node> = y
         .root
         .get_mut("Data")
-        .and_then(|d| d.get_mut("Bool"))
+        .and_then(|d| d.get_mut(table))
         .and_then(|b| b.as_arr_mut())
-        .ok_or(Error::Format("saved flags: the flag list has no Bool table"))?;
-    bools.extend(names.iter().map(|n| row(n)));
+        .ok_or_else(|| Error::Msg(format!("saved flags: the flag list has no {table} table")))?;
+    rows.extend(names.iter().map(|n| make(n)));
     grow_meta(y, ROW_BYTES * names.len() as i64)?;
     Ok(names.len())
 }
@@ -156,6 +173,18 @@ mod tests {
         assert_eq!((num(&y, "SaveDataSize"), num(&y, "SaveDataOffsetPos"), num(&y, "AllDataSaveSize"), num(&y, "AllDataSaveOffset")), (1024, 124, 2024, 224));
         let other: &[Node] = y.root.get("MetaData").unwrap().get("SaveDataSize").unwrap().as_arr().unwrap();
         assert_eq!(other[1], Node::I32(44660));
+    }
+
+    #[test]
+    fn new_ints_are_saved_rows_starting_at_zero_and_grow_the_save_the_same_way() {
+        let mut y: Byml = sample();
+        assert_eq!(add_ints(&mut y, &names(&["OOTRR_TriforcePieceNum"])).unwrap(), 1);
+        let i: &[Node] = y.root.get("Data").unwrap().get("Int").unwrap().as_arr().unwrap();
+        assert_eq!(i.len(), 2);
+        assert_eq!(i[1], int_row("OOTRR_TriforcePieceNum"));
+        assert_eq!(i[1].get("DefaultValue"), Some(&Node::I32(0)));
+        assert_eq!((num(&y, "SaveDataSize"), num(&y, "SaveDataOffsetPos"), num(&y, "AllDataSaveSize"), num(&y, "AllDataSaveOffset")), (1008, 108, 2008, 208));
+        assert!(add_ints(&mut y, &names(&["Old.A"])).is_err());
     }
 
     #[test]

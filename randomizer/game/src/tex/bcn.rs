@@ -62,6 +62,17 @@ pub fn decode_bc1(b: &[u8], out: &mut [[u8; 4]; 16]) -> bool {
     true
 }
 
+pub fn decode_bc4(b: &[u8], out: &mut [[u8; 4]; 16]) -> bool {
+    if b.len() < 8 {
+        return false;
+    }
+    alphas(b, out);
+    for o in out.iter_mut() {
+        *o = [o[3], o[3], o[3], 255];
+    }
+    true
+}
+
 pub fn decode_bc3(b: &[u8], out: &mut [[u8; 4]; 16]) -> bool {
     if b.len() < 16 {
         return false;

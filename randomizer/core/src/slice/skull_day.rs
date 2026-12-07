@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn every_night_skulltula_in_the_game_is_woken() {
-        let p: std::path::PathBuf = match std::env::var("OOTRR_ROMFS") {
+        let p: std::path::PathBuf = match ootrr_game::test_romfs::env_var() {
             Ok(v) => std::path::PathBuf::from(v),
             Err(_) => return,
         };

@@ -47,6 +47,7 @@ pub struct Plan {
     pub delete_others: bool,
     pub merge: PB,
     pub zip_only: bool,
+    pub install: bool,
 }
 
 pub const SPOILER_FILE: &str = "Spoiler.txt";
@@ -69,7 +70,7 @@ pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
             if !p.is_dir() || p == root {
                 continue;
             }
-            if (p.join(SPOILER_FILE).is_file() || p.join(SEED_FILE).is_file()) && p.join("romfs").is_dir() {
+            if ootrr_core::mod_out::is_seed_dir(&p) && p.join("romfs").is_dir() {
                 fs::remove_dir_all(&p)?;
                 gone.push(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
             }
@@ -122,6 +123,7 @@ pub struct Place {
     pub with_update: bool,
     pub delete_others: bool,
     pub zip_only: bool,
+    pub install: bool,
 }
 
 fn out_dir() -> Hr<PB> {
@@ -153,7 +155,7 @@ pub fn last_zip() -> Hr<crate::resp::Resp> {
 }
 
 pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_only: bool) -> String {
-    let top: String = root.strip_prefix(load).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| name.to_string());
+    let top: String = root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
     let zip: PB = if zip_only { load.with_extension("zip") } else { root.with_file_name(format!("{name}.zip")) };
     match ootrr_core::mod_out::zip_dir(root, &top, &zip) {
         Ok(n) => {
@@ -187,7 +189,7 @@ pub fn plan(b: &Json) -> Hr<Plan> {
         Some(t) if t.len() > SPOILER_MAX => return Err(refuse("Spoiler: the spoiler log is too large.")),
         Some(t) => Some(t.to_string()),
     };
-    Ok(Plan { seed, race, load: pl.load, name: pl.name, target: pl.target, host: pl.host, cos, spoiler, source: pl.source, with_update: pl.with_update, delete_others: pl.delete_others, merge, zip_only: pl.zip_only })
+    Ok(Plan { seed, race, load: pl.load, name: pl.name, target: pl.target, host: pl.host, cos, spoiler, source: pl.source, with_update: pl.with_update, delete_others: pl.delete_others, merge, zip_only: pl.zip_only, install: pl.install })
 }
 
 /// The cosmetic choices of a build request: music, sound effects, colours and the title line.
@@ -203,26 +205,39 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     };
     let colors: Colors = match body::opt_text(b, "colors")? {
         None | Some("") => Colors::Off,
-        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colours: use off, custom, random or shared."))?,
+        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colors: use off, custom, random or shared."))?,
     };
     let seed_text: String = body::opt_text(b, "cosmetic_seed")?.unwrap_or("").trim().to_string();
     if seed_text.len() > 64 {
         return Err(refuse("Cosmetic seed: at most 64 characters."));
     }
     let title: bool = b.get("title_logo").and_then(|x| x.as_bool()) != Some(false);
+    let icon: bool = b.get("hud_icon").and_then(|x| x.as_bool()) != Some(false);
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
-        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colours: the part colours must be a list of part names and colours."))?;
+        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
         if o.len() > colors::ITEMS.len() {
-            return Err(refuse("Colours: too many part colours."));
+            return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
-            let t: &str = x.as_str().ok_or_else(|| refuse("Colours: each part colour is follow, original, random or a #rrggbb colour."))?;
+            let t: &str = x.as_str().ok_or_else(|| refuse("Colors: each part color is follow, original, random or a #rrggbb color."))?;
             pairs.push((k.clone(), t.to_string()));
         }
     }
-    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colours: {e}")))?;
-    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, parts })
+    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colors: {e}")))?;
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts })
+}
+
+/// Whether to draw the item button icon, and why not when another mod in `merge` keeps the
+/// menu textures it is drawn into.
+pub fn icon_plan(icon: bool, merge: &std::path::Path, name: &str) -> (bool, Option<String>) {
+    if !icon {
+        return (false, None);
+    }
+    match ootrr_core::mod_merge::icon_taken(merge, name) {
+        Ok(taken) if !taken.is_empty() => (false, Some(format!("Item button: menu textures kept from {}, so the OOTRR icon is not drawn.", taken.join(", ")))),
+        _ => (true, None),
+    }
 }
 
 pub fn place(b: &Json) -> Hr<Place> {
@@ -250,10 +265,11 @@ pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
         Some(s) => Host::parse(s).ok_or_else(|| refuse("Host: use eden, hookshot, longshot or nx2navi."))?,
     };
     let dev: bool = crate::dev::on();
-    let zip_only: bool = !dev && body::opt_text(b, "mod_dir")?.is_none_or(|s| s.trim().is_empty());
-    let md: PB = if dev {
-        let d: PB = pathsafe::abs(body::opt_text(b, "mod_dir")?.filter(|s| !s.trim().is_empty()).ok_or_else(|| refuse("Developer mod folder: pick the folder every build goes to."))?)?;
-        fs::create_dir_all(&d).map_err(|_| refuse("Developer mod folder: could not create it."))?;
+    let install: bool = b.get("install").and_then(|x| x.as_bool()) == Some(true);
+    let zip_only: bool = !install && body::opt_text(b, "mod_dir")?.is_none_or(|s| s.trim().is_empty());
+    let md: PB = if install {
+        let d: PB = pathsafe::abs(body::opt_text(b, "mod_dir")?.filter(|s| !s.trim().is_empty()).ok_or_else(|| refuse("Install folder: pick the folder every build goes to."))?)?;
+        fs::create_dir_all(&d).map_err(|_| refuse("Install folder: could not create it."))?;
         d
     } else if zip_only {
         out_dir()?
@@ -283,9 +299,9 @@ pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
             return Err(refuse("Mod folder: it may not be inside the game folder. Hookshot, Longshot and NX2navi use the game's mods folder."));
         }
     }
-    let target: PB = if host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
-    let delete_others: bool = dev || (!zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true));
-    Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only })
+    let target: PB = if install || host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
+    let delete_others: bool = !zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true);
+    Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only, install })
 }
 
 pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
@@ -331,6 +347,15 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 return;
             }
         }
+        let (icon, icon_note): (bool, Option<String>) = icon_plan(p.cos.icon, &p.merge, &p.name);
+        if icon {
+            c.begin("Check that no other mod changes the menu textures");
+            if let Err(e) = ootrr_core::hud_icon::preflight(&p.target, &romfs) {
+                c.mark("failed");
+                c.finish("failed", &e.to_string());
+                return;
+            }
+        }
         c.begin("Read the game files and edit the chests");
         match slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host) {
             Ok(mut built) => {
@@ -346,6 +371,22 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         c.mark("failed");
                         c.finish("failed", &e.to_string());
                         return;
+                    }
+                }
+                if icon {
+                    c.begin("Draw the OOTRR icon on the item button");
+                    match ootrr_core::hud_icon::apply(&built.root, &romfs) {
+                        Ok(notes) => {
+                            for n in notes {
+                                built.report.push_str(&format!("{n}
+"));
+                            }
+                        }
+                        Err(e) => {
+                            c.mark("failed");
+                            c.finish("failed", &e.to_string());
+                            return;
+                        }
                     }
                 }
                 if p.cos.any() {
@@ -364,7 +405,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
-                if let Some(n) = &title_note {
+                for n in title_note.iter().chain(&icon_note) {
                     built.report.push_str(&format!("{n}\n"));
                 }
                 c.begin("Merge with your other mods");
@@ -375,8 +416,8 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 for n in &merged.notes {
                     built.report.push_str(&format!("{n}\n"));
                 }
-                if let Err(e) = ootrr_core::mod_out::write_mod_json(&built.root, &p.name, &p.seed, &merged) {
-                    built.report.push_str(&format!("mod.json could not be written: {e}\n"));
+                if let Err(e) = ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
+                    built.report.push_str(&format!("mod.toml could not be written: {e}\n"));
                 }
                 c.ok(90);
                 c.begin(if p.race.is_some() { "Write the race file, with no spoiler log" } else if p.spoiler.is_some() { "Write the spoiler log and seed file" } else { "Remove any old spoiler log and seed file" });
@@ -426,18 +467,18 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     }
                 }
                 c.ok(95);
-                if crate::dev::on() {
+                if p.install {
                     c.begin("Add the seed to the Longshot profile");
-                    let zips: usize = crate::dev::clear_zips(&built.root);
+                    let zips: usize = if crate::dev::on() { crate::dev::clear_zips(&built.root) } else { 0 };
                     if zips > 0 {
                         built.report.push_str(&format!("Developer mode: deleted {zips} old seed zips.
 "));
                     }
-                    match crate::dev::register(&built.root) {
+                    match crate::dev::register(&built.root, !p.delete_others) {
                         Ok(Some(line)) => built.report.push_str(&line),
-                        Ok(None) => built.report.push_str("Developer mode: no Longshot profile.json next to the mod folder, so no profile was changed.
+                        Ok(None) => built.report.push_str("No Longshot profile.json next to the install folder, so no profile was changed.
 "),
-                        Err(e) => built.report.push_str(&format!("Developer mode: the Longshot profile could not be updated: {e}
+                        Err(e) => built.report.push_str(&format!("The Longshot profile could not be updated: {e}
 ")),
                     }
                 } else if !cfg!(target_os = "wasi") {

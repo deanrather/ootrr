@@ -24,10 +24,10 @@ pub fn cut_ops() -> Res<BM<String, Vec<Op>>> {
     Ok(by_file(&Extra::load()?.cuts))
 }
 
-pub fn ops_with(changes: &[Change], cuts: bool) -> Res<BM<String, Vec<Op>>> {
+pub fn ops_with(changes: &[Change], cuts: bool, bag: crate::bombchu_bag::Bag) -> Res<BM<String, Vec<Op>>> {
     let mut out: BM<String, Vec<Op>> = if cuts { cut_ops()? } else { BM::new() };
     for (f, os) in ops_for(changes)? {
-        out.entry(f).or_default().extend(os);
+        out.entry(f).or_default().extend(os.into_iter().map(|o| o.with_bag(bag)));
     }
     Ok(out)
 }
@@ -248,9 +248,9 @@ mod tests {
         want.sort();
         assert_eq!(cuts.keys().map(|k| k.as_str()).collect::<Vec<&str>>(), want);
         assert_eq!(cuts.values().map(|v| v.len()).sum::<usize>(), 5);
-        assert_eq!(ops_with(&[], false).unwrap(), ops_for(&[]).unwrap());
+        assert_eq!(ops_with(&[], false, crate::bombchu_bag::Bag::One).unwrap(), ops_for(&[]).unwrap());
         assert_eq!(ops_for(&[]).unwrap(), always_ops().unwrap());
-        let on: BM<String, Vec<Op>> = ops_with(&[], true).unwrap();
+        let on: BM<String, Vec<Op>> = ops_with(&[], true, crate::bombchu_bag::Bag::One).unwrap();
         for c in CUTS.iter() {
             assert!(on[c.file].contains(&cuts[c.file][0]), "{}", c.file);
             assert!(always_ops().unwrap().get(c.file).is_none_or(|v| !v.contains(&cuts[c.file][0])), "{}", c.file);

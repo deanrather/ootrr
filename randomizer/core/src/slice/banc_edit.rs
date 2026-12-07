@@ -25,10 +25,10 @@ pub struct Edited {
 }
 
 pub fn edit_file(file: &str, raw: &[u8], ts: &[Target]) -> Res<Option<Edited>> {
-    edit_file_with(file, raw, ts, false, &BS::new(), &BM::new(), &BS::new())
+    edit_file_with(file, raw, ts, false, &BS::new(), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One)
 }
 
-pub fn edit_file_with(file: &str, raw: &[u8], ts: &[Target], keys: bool, small: &BS<u64>, lifts: &BM<String, f32>, wrapped: &BS<u64>) -> Res<Option<Edited>> {
+pub fn edit_file_with(file: &str, raw: &[u8], ts: &[Target], keys: bool, small: &BS<u64>, lifts: &BM<String, f32>, wrapped: &BS<u64>, bag: crate::bombchu_bag::Bag) -> Res<Option<Edited>> {
     let mut y: Byml = Byml::parse(raw)?;
     let mut hits: Vec<(usize, Found)> = Vec::new();
     let mut used: Vec<(String, Size)> = Vec::new();
@@ -73,9 +73,9 @@ pub fn edit_file_with(file: &str, raw: &[u8], ts: &[Target], keys: bool, small: 
                     let size: Size = route(&mut y, t.hash, f).ok_or(E::Format("edited actor vanished"))?;
                     used.push((f.to_string(), size));
                 }
-            } else if t.key.is_none() && guarded(&t.new_actor) && t.hash == crate::slice::treasure::FIRST {
+            } else if t.key.is_none() && guarded(&t.new_actor, bag) && t.hash == crate::slice::treasure::FIRST {
                 crate::slice::treasure::route_guard(&mut y, &t.new_actor)?;
-            } else if t.key.is_none() && guarded(&t.new_actor) && (t.ev != Some(Ev::Keep) || special::sized(t.hash).is_some()) {
+            } else if t.key.is_none() && guarded(&t.new_actor, bag) && (t.ev != Some(Ev::Keep) || special::sized(t.hash).is_some()) {
                 let fam: String = guard_family(&t.new_actor);
                 if special::sized(t.hash).is_some() {
                     // A summoned chest starts its open event from its story flow, which the special
@@ -201,10 +201,12 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let story: Vec<&str> = d.cat.locs.iter().filter(|l| !l.refs.is_empty() && l.refs.iter().all(|r| special::sized(r.hash).is_some() && special::of(r.hash).is_none())).map(|l| l.name.as_str()).collect();
         let o: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { extras: true, ..Default::default() };
+        let mut old: crate::settings::Settings = crate::settings::Settings::default();
+        old.set(crate::bombchu_bag::SETTING, crate::settings::Value::s("one")).unwrap();
         let mut got: BM<String, String> = BM::new();
         let mut hit: usize = 0;
         for n in 1..=20 {
-            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &crate::settings::Settings::default(), &n.to_string(), &o).unwrap();
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &old, &n.to_string(), &o).unwrap();
             let here: Vec<String> = story.iter().filter_map(|l| g.seed_file.placements.get(*l).filter(|i| d.family(i).is_some()).map(|i| format!("{l}={i}"))).collect();
             if !here.is_empty() {
                 hit += 1;

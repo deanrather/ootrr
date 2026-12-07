@@ -61,13 +61,15 @@ pub struct Cosmetics {
     pub colors: Colors,
     pub seed: String,
     pub title: bool,
+    /// The OOTRR icon on the item button, in place of the amiibo icon.
+    pub icon: bool,
     /// Colour picks for single parts, by part id. A part not listed follows `colors`.
     pub parts: colors::Picks,
 }
 
 impl Default for Cosmetics {
     fn default() -> Cosmetics {
-        Cosmetics { music: Music::Off, sfx: Sfx::Off, colors: Colors::Off, seed: String::new(), title: true, parts: colors::Picks::new() }
+        Cosmetics { music: Music::Off, sfx: Sfx::Off, colors: Colors::Off, seed: String::new(), title: true, icon: true, parts: colors::Picks::new() }
     }
 }
 
@@ -368,7 +370,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: &Cosmetics) -> Res<Vec<String>> {
     notes.extend(sfx::apply(mod_root, romfs, c.sfx, &text)?);
     notes.extend(colors::apply(mod_root, romfs, c.colors, &c.parts, &text)?);
     if c.rolls() && given.is_empty() {
-        notes.push(format!("Cosmetic seed: {text}. Type it in the Cosmetic seed box to build these music and colours again."));
+        notes.push(format!("Cosmetic seed: {text}. Type it in the Cosmetic seed box to build these music and colors again."));
     }
     Ok(notes)
 }
@@ -717,7 +719,7 @@ mod tests {
     }
 
     fn real() -> Option<PB> {
-        let p: PB = std::env::var("OOTRR_ROMFS").map(PB::from).ok()?;
+        let p: PB = ootrr_game::test_romfs::env_var().map(PB::from).ok()?;
         p.join("Pack").join("ZsDic.pack.zs").is_file().then_some(p)
     }
 

@@ -785,7 +785,7 @@ mod tests {
     }
 
     fn dump() -> Option<PB> {
-        let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
+        let p: PB = ootrr_game::test_romfs::env_os().map(PB::from)?;
         if p.is_dir() { Some(p) } else { None }
     }
 
@@ -867,7 +867,7 @@ mod where_tests {
     #[test]
     #[ignore]
     fn list() {
-        let Some(p) = std::env::var_os("OOTRR_ROMFS").map(PB::from) else { return };
+        let Some(p) = ootrr_game::test_romfs::env_os().map(PB::from) else { return };
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let want: Vec<String> = std::env::var("SIZE_MAPS").unwrap_or_default().split(',').map(|x| x.to_string()).collect();

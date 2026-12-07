@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import Choice, FreeText, OptionDict, PerGameCommonOptions
+from Options import Choice, FreeText, OptionDict, PerGameCommonOptions, Visibility
 
 from .tables import presets
 
@@ -20,9 +20,16 @@ Preset = _preset_choice()
 class SettingsString(FreeText):
     """An OOTRR settings string, copied from the OOTRR app. When it is set, it replaces the preset.
 
-    Generating a world from a settings string runs the OOTRR app on the computer that generates the room, so that computer needs ootrr_options.ootrr_exe in its host.yaml."""
+    Save your player file from the Archipelago page of the OOTRR app: it adds ootrr_world, so the computer that generates the room needs only this apworld. A settings string without ootrr_world needs the OOTRR app on that computer, set as ootrr_options.ootrr_exe in its host.yaml."""
     display_name = "OOTRR settings string"
     default = ""
+
+
+class OOTRRWorld(FreeText):
+    """The world your settings string makes, packed by the OOTRR app when it saves your player file. Keep it as the app wrote it, and save the file again after you change your settings."""
+    display_name = "OOTRR world"
+    default = ""
+    visibility = Visibility.none
 
 
 class OOTRRPlando(OptionDict):
@@ -37,4 +44,5 @@ class OOTRRPlando(OptionDict):
 class OOTRROptions(PerGameCommonOptions):
     preset: Preset
     settings_string: SettingsString
+    ootrr_world: OOTRRWorld
     ootrr_plando: OOTRRPlando

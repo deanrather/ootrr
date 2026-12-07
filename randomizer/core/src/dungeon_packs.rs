@@ -3,7 +3,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path;
 
 use crate::bfevfl::{Bf, Case, Cont, Event, Flow, Kind as Ev, Val};
-use crate::dungeon_credit::{action_slot, add_int, flag, set_bool, DUNGEONS, HOLDER, SET};
+use crate::dungeon_credit::{action_slot, flag, set_bool, DUNGEONS, HOLDER, SET};
 use crate::dungeon_grant::struct_of;
 use crate::dungeon_text::{compose, is_english, name as text_of, place_label, NAMES, PLACES};
 use crate::error::{Error as E, Res};
@@ -204,8 +204,8 @@ pub fn credit(f: &mut Flow, p: Pack, end: u16) -> Res<u16> {
         Kind::Small => {
             let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD_INT)?;
             let once: u16 = push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
-            let total: u16 = push(f, Ev::Action { next: once, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
-            push(f, Ev::Action { next: total, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })
+            let total: u16 = push(f, Ev::Action { next: once, actor: a, act: add, params: Some(crate::dungeon_credit::add_keys(d, "SmallKeyTotalNum")) })?;
+            push(f, Ev::Action { next: total, actor: a, act: add, params: Some(crate::dungeon_credit::add_keys(d, "SmallKeyNum")) })
         }
         Kind::Soul => {
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not a boss soul")))?;
@@ -378,7 +378,8 @@ pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool)
     if p.kind == Kind::Soul {
         soul_text(m, &p, own, english)?;
     } else {
-        let item: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
+        let plain: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
+        let item: Vec<Tok> = if p.kind == Kind::Small { crate::dungeon_text::ring_item(&plain, crate::key_rings::amount(p.dungeon), english)? } else { plain };
         let place: Vec<Tok> = text_of(places, place_label(p.dungeon))?;
         m.put_tokens(&format!("{own}_Name"), &title(&item, &place)?)?;
         m.put_tokens(&format!("{own}_GetMessage"), &compose(p.dungeon, &item, &place, english, false)?)?;

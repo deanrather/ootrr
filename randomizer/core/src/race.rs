@@ -192,7 +192,7 @@ const ROLLS: usize = 8;
 /// without the game files. A race file must build for everyone, and nobody can look at the
 /// seed to see why it would not, so a seed that fails is rolled again instead of handed out.
 pub fn buildable(d: &crate::slice::data::Data, full: &SeedFile) -> Res<()> {
-    let (prepared, _) = crate::frost::prepare(full)?;
+    let (prepared, _) = crate::frost::prepare(&crate::key_rings::prepare(full))?;
     // The same verdict the build reads (slice::seed_packs::build_hooked): any pickup spot out of
     // upgrade tier order stops the build.
     match crate::slice::tier_order::fixed_actors(d, &prepared)?.bad.first() {

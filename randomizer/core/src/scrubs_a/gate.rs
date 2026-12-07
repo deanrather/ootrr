@@ -208,4 +208,79 @@ mod tests {
         let back: GenOpts = GenOpts { plando: vec![Entry { location: "LW Deku Scrub Near Bridge".to_string(), item: "Deku Stick Capacity".to_string() }], ..GenOpts::default() };
         assert_eq!(generate_data(&d, &s, "plando", &back).unwrap().seed_file.placements["LW Deku Scrub Near Bridge"], "Deku Stick Capacity");
     }
+
+    const BRIDGE: &str = "LW Deku Scrub Near Bridge";
+
+    const THEATER: [&str; 2] = ["LW Deku Scrub Near Deku Theater Right", "LW Deku Scrub Near Deku Theater Left"];
+
+    fn text(sp: &crate::world::Spec, region: &str, name: &str) -> String {
+        let mut out: Vec<String> = Vec::new();
+        for f in &sp.regions {
+            let crate::logic_json::Json::Arr(rs) = f else { continue };
+            for r in rs {
+                if r.get("region_name").and_then(|v| v.as_str()) == Some(region)
+                    && let Some(t) = r.get("locations").and_then(|l| l.get(name)).and_then(|v| v.as_str())
+                {
+                    out.push(t.to_string());
+                }
+            }
+        }
+        assert_eq!(out.len(), 1, "{name} in {region}: {out:?}");
+        out.remove(0)
+    }
+
+    fn reach(w: &crate::world::World, name: &str, age: crate::rules::Age, have: &[&str]) -> bool {
+        let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+        for h in have {
+            cnt[w.item(h).unwrap()] += 1;
+        }
+        let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
+        assert_eq!(w.regions[l.region].name, "Lost Woods", "{name}");
+        let c: crate::rules::Ctx = crate::rules::Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };
+        l.rule.always || (!l.rule.never && crate::rules::eval(&l.rule.node, &c))
+    }
+
+    #[test]
+    fn the_bridge_scrub_rule_is_can_stun_deku_and_the_theater_scrubs_still_want_a_child() {
+        let d: Data = Data::load().unwrap();
+        let sp: crate::world::Spec = crate::slice::logic::spec(&d, &[]).unwrap();
+        assert_eq!(text(&sp, "Lost Woods", BRIDGE), "can_stun_deku");
+        for n in THEATER {
+            assert_eq!(text(&sp, "LW Beyond Mido", n), "is_child and can_stun_deku", "{n}");
+        }
+    }
+
+    #[test]
+    fn an_adult_with_no_items_reaches_the_bridge_scrub() {
+        let w: crate::world::World = crate::slice::logic::world(&Data::load().unwrap()).unwrap();
+        assert!(reach(&w, BRIDGE, crate::rules::Age::Adult, &[]));
+    }
+
+    #[test]
+    fn a_child_needs_a_way_to_stun_the_bridge_scrub() {
+        let w: crate::world::World = crate::slice::logic::world(&Data::load().unwrap()).unwrap();
+        assert!(!reach(&w, BRIDGE, crate::rules::Age::Child, &[]));
+        assert!(reach(&w, BRIDGE, crate::rules::Age::Child, &["Deku Shield"]));
+    }
+
+    fn twenty(k: usize) {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::Bool(true)).unwrap();
+        for i in k * 5..k * 5 + 5 {
+            let g: Generated = generate_data(&d, &s, &format!("bridge scrub {i}"), &GenOpts::default()).unwrap();
+            for n in NEW {
+                assert!(g.seed_file.placements.contains_key(n), "seed {i}: {n}");
+            }
+            assert!(g.report.contains(NOTE), "seed {i}");
+        }
+    }
+
+    parts!(
+        twenty,
+        twenty_seeds_with_one_time_sales_generate_part_0 = 0,
+        twenty_seeds_with_one_time_sales_generate_part_1 = 1,
+        twenty_seeds_with_one_time_sales_generate_part_2 = 2,
+        twenty_seeds_with_one_time_sales_generate_part_3 = 3,
+    );
 }

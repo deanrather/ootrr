@@ -24,6 +24,64 @@ pub const CAPACITY: i32 = 40;
 /// The usual pickup heap (199928) plus the bomb bag actor's own (106048): the pickup shows the merged model.
 pub const HEAP: &str = "305976";
 pub const NOTE: &str = "Bombchus have their own bag: the Bombchu Bag holds 40 Bombchus and comes full. Bombchus no longer use the bomb bag's maximum, and a bomb bag no longer refills them. Bombchus found before the Bombchu Bag turn into rupees, like ammo without its bag. Not tested in the game yet.";
+pub const NONE_NOTE: &str = "No Bombchu Bag: Bombchus use the Bomb Bag, as in the remake. Bombchus found before a Bomb Bag turn into rupees, like ammo without its bag. Not tested in the game yet.";
+pub const SETTING: &str = "bombchu_bag";
+pub const NUM: u16 = 250;
+const BOMB_BAGS: &[&str] = &["Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large"];
+const OWN_BAG: &[&str] = &[CHU];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bag {
+    #[default]
+    None,
+    One,
+}
+
+impl Bag {
+    pub fn on(self) -> bool {
+        self != Bag::None
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Bag::None => "off",
+            Bag::One => "one",
+        }
+    }
+
+    pub fn bags(self) -> &'static [&'static str] {
+        match self {
+            Bag::None => BOMB_BAGS,
+            Bag::One => OWN_BAG,
+        }
+    }
+
+    pub fn note(self) -> &'static str {
+        match self {
+            Bag::None => NONE_NOTE,
+            Bag::One => NOTE,
+        }
+    }
+}
+
+pub fn of(seed: &crate::settings::seed::SeedFile) -> Bag {
+    seed.settings().map(|l| read(&l.settings, &mut Vec::new())).unwrap_or_default()
+}
+
+pub fn read(s: &crate::settings::Settings, bad: &mut Vec<String>) -> Bag {
+    match s.text(SETTING) {
+        Ok("off") => Bag::None,
+        Ok("one") => Bag::One,
+        Ok(v) => {
+            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
+            Bag::None
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            Bag::None
+        }
+    }
+}
 
 pub fn actor_path(a: &str) -> String {
     format!("Work/Actor/{a}.engine__actor__ActorParam.gyml")
@@ -51,7 +109,10 @@ pub fn size_added(path: &str) -> Option<String> {
     (path == look::model_file()).then(look::chu_file)
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, bag: Bag) -> Res<()> {
+    if !bag.on() {
+        return Ok(());
+    }
     cap::stage(rf, late, work)?;
     let model: look::Look = look::make(rf)?;
     actor::stage(rf, late, work, &model)?;

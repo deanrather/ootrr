@@ -167,13 +167,21 @@ pub fn query_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
 }
 
 pub fn add_int(name: String) -> Cont {
+    add_many(name, 1)
+}
+
+pub fn add_many(name: String, n: u32) -> Cont {
     Cont {
         items: vec![
             ("Index".to_string(), Val::Int(-1)),
             ("GameDataName".to_string(), Val::Str(name)),
-            ("Value".to_string(), Val::Int(1)),
+            ("Value".to_string(), Val::Int(n as i32)),
         ],
     }
+}
+
+pub fn add_keys(d: &str, field: &str) -> Cont {
+    add_many(flag(d, field), crate::key_rings::amount(d))
 }
 
 pub fn set_bool(name: String) -> Cont {
@@ -244,8 +252,8 @@ pub fn credit(f: &mut Flow, d: &str) -> Res<()> {
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let at: u16 = idx(f.events.len())?;
     let last: u16 = idx(f.events.len() + 3)?;
-    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })?;
-    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
+    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_keys(d, "SmallKeyNum")) })?;
+    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_keys(d, "SmallKeyTotalNum")) })?;
     push(f, Kind::Action { next: last, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
     push(f, give(last + 1))?;
     push(f, Kind::Action { next: NONE, actor: t, act: say, params: Some(talk(dungeon_text::message_id(d))) })?;
@@ -565,7 +573,7 @@ pub fn stage(rf: &mut Romfs, dungeons: &BS<&'static str>, counted: &BS<&str>) ->
     })?);
     for l in languages(rf)? {
         let english: bool = dungeon_text::is_english(&l);
-        outs.push(rewrite(rf, &l, |raw: &[u8]| dungeon_text::apply(raw, &ds, counted, english))?);
+        outs.push(rewrite(rf, &l, |raw: &[u8]| dungeon_text::apply_rings(raw, &ds, counted, english, &crate::key_rings::amount))?);
     }
     Ok((outs, skipped))
 }

@@ -9,9 +9,11 @@ use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::staging::{rewrite, Out};
 
+pub mod area;
 pub mod jokes;
 pub mod mix;
 
+pub use area::area_of;
 pub use mix::{pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
@@ -48,77 +50,18 @@ pub const SKIP: [&str; 12] = [
 ];
 pub const MINOR: [&str; 4] = ["Piece of Heart", "Piece of Heart (Out of Logic)", "Piece of Heart (Treasure Chest Game)", "Heart Container"];
 
-const PREFIXES: [(&str, &str); 22] = [
-    ("KF ", "Kokiri Forest"),
-    ("LW ", "the Lost Woods"),
-    ("SFM ", "the Sacred Forest Meadow"),
-    ("HF ", "Hyrule Field"),
-    ("LH ", "Lake Hylia"),
-    ("GV ", "Gerudo Valley"),
-    ("GF ", "the Gerudo Fortress"),
-    ("Wasteland ", "the Haunted Wasteland"),
-    ("Colossus ", "the Desert Colossus"),
-    ("DC ", "the Desert Colossus"),
-    ("Market ", "the Market"),
-    ("HC ", "Hyrule Castle"),
-    ("Kak ", "Kakariko Village"),
-    ("Graveyard ", "the Graveyard"),
-    ("DMT ", "Death Mountain"),
-    ("DMC ", "Death Mountain Crater"),
-    ("GC ", "Goron City"),
-    ("ZR ", "Zora's River"),
-    ("ZD ", "Zora's Domain"),
-    ("ZF ", "Zora's Fountain"),
-    ("LLR ", "Lon Lon Ranch"),
-    ("ToT ", "the Temple of Time"),
-];
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hint {
     pub item: String,
     pub place: String,
 }
 
-const THE: [&str; 16] = [
-    "Lost Woods",
-    "Market",
-    "Graveyard",
-    "Deku Tree",
-    "Ganon's Castle",
-    "Forest Temple",
-    "Fire Temple",
-    "Water Temple",
-    "Shadow Temple",
-    "Spirit Temple",
-    "Bottom of the Well",
-    "Ice Cavern",
-    "Gerudo Training Ground",
-    "Haunted Wasteland",
-    "Desert Colossus",
-    "Sacred Forest Meadow",
-];
-
-fn place_name(a: &str) -> String {
-    if THE.contains(&a) {
-        format!("the {a}")
-    } else if a == "Outside Ganon's Castle" {
-        "the area outside Ganon's Castle".to_string()
-    } else {
-        a.to_string()
-    }
-}
-
-pub fn area_of(d: &Data, loc: &str) -> Option<String> {
-    if let Some(l) = d.cat.by_name(loc) {
-        return Some(place_name(&l.area));
-    }
-    PREFIXES.iter().find(|(p, _)| loc.starts_with(p)).map(|(_, n)| n.to_string())
-}
-
 pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
+    let ring: Option<String> = crate::key_rings::shown(name);
+    let name: &str = ring.as_deref().unwrap_or(name);
     // Variants of a junk item that only matter to the logic read as the item itself.
     let name: String = crate::spoiler::hinted(name).replace(" (Out of Logic)", "").replace(" (Treasure Chest Game)", "");
     if name.starts_with("Progressive ") {
@@ -270,8 +213,10 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 }
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
-    let hints: Vec<Said> = if on { pick(d, seed, STONES) } else { Vec::new() };
-    let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits(d, seed, npc);
+    let plain: SeedFile = crate::frost::plain(seed);
+    let hints: Vec<Said> = if on { pick(d, &plain, STONES) } else { Vec::new() };
+    let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
+    let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
@@ -288,7 +233,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
                 b = apply(&b, &hints)?;
             }
             if !keys.is_empty() {
-                b = crate::dungeon_text::apply(&b, keys, &counted, english)?;
+                b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
             }
             if !told.is_empty() {
                 b = crate::npc_hints::apply(&b, &told)?;
@@ -391,5 +336,49 @@ mod tests {
         assert_eq!(item_text("Progressive Hookshot"), "a Progressive Hookshot");
         assert_eq!(item_text("Rupees (Treasure Chest Game) (20)"), "the Rupees (20)");
         assert_eq!(item_text("Piece of Heart (Out of Logic)"), "the Piece of Heart");
+    }
+
+    #[test]
+    fn the_new_menu_scrubs_hint_their_dungeon_or_area_like_their_neighbours() {
+        let d: Data = Data::load().unwrap();
+        for (n, near) in [
+            ("Dodongos Cavern Business Scrub", "Dodongos Cavern Map Chest"),
+            ("Bottom of the Well Business Scrub", "Bottom of the Well Map Chest"),
+            ("Shadow Temple Business Scrub", "Shadow Temple Map Chest"),
+            ("HF Grotto South of LLR Wall Business Scrub Seeds", "HF Cow Grotto Cow"),
+            ("HF Grotto South of LLR Wall Business Scrub Nuts", "HF Cow Grotto Cow"),
+            ("HF Grotto South of LLR Wall Business Scrub Bombs", "HF Cow Grotto Cow"),
+            ("LW Theater Business Scrub Potion", "LW Deku Scrub Near Bridge"),
+            ("LW Theater Business Scrub Bug", "LW Deku Scrub Near Bridge"),
+        ] {
+            let want: Option<String> = area_of(&d, near);
+            assert!(want.is_some(), "{near}");
+            assert_eq!(area_of(&d, n), want, "{n}");
+        }
+    }
+
+    #[test]
+    fn a_location_nothing_else_knows_is_placed_by_its_name() {
+        let d: Data = Data::load().unwrap();
+        for l in &d.cat.locs {
+            assert!(area_of(&d, &l.name).is_some(), "{}", l.name);
+        }
+        for (n, want) in [
+            ("HF Made Up Spot", "Hyrule Field"),
+            ("LW Made Up Spot", "the Lost Woods"),
+            ("GF Made Up Spot", "the Gerudo Fortress"),
+            ("Hideout Made Up Spot", "the Gerudo Fortress"),
+            ("DMT Made Up Spot", "Death Mountain Trail"),
+            ("OGC Made Up Spot", "the area outside Ganon's Castle"),
+            ("Dodongos Cavern Made Up Spot", "Dodongo's Cavern"),
+            ("Bottom of the Well Made Up Spot", "the Bottom of the Well"),
+            ("Shadow Temple Made Up Spot", "the Shadow Temple"),
+            ("Ganons Castle Made Up Spot", "Ganon's Castle"),
+        ] {
+            assert_eq!(area_of(&d, n).as_deref(), Some(want), "{n}");
+        }
+        for n in ["Nowhere", "Business Scrub"] {
+            assert_eq!(area_of(&d, n), None, "{n}");
+        }
     }
 }

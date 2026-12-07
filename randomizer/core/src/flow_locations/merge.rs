@@ -74,12 +74,12 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
             old: c.old.clone(),
             new: c.new.clone(),
         });
-        if crate::progressive::guarded(&c.new)
+        if crate::progressive::guarded(&c.new, o.bag)
             && let Some((param, bought)) = hands_out(d, c)
         {
             by.entry(c.file.clone()).or_default().ammo.push((c.index, c.event.clone(), param, bought));
         }
-        if c.role == SHOWS && crate::progressive::guarded(&c.new) {
+        if c.role == SHOWS && crate::progressive::guarded(&c.new, o.bag) {
             by.entry(c.file.clone()).or_default().shown.push((c.index, c.event.clone(), c.param.clone()));
         }
         if GIVES.contains(&c.role.as_str()) && crate::starter_bags::bag_for(&c.new).is_some() {
@@ -88,10 +88,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
     }
     // A frog call also returns without a payout (a lost bug game, which retries inside its own
     // call, or a song they know), so its no-bag give stays at the Blue Rupee.
-    for c in changes.iter().filter(|c| c.role == crate::flow_extra::frogs::ROLE && crate::progressive::guarded(&c.new)) {
+    for c in changes.iter().filter(|c| c.role == crate::flow_extra::frogs::ROLE && crate::progressive::guarded(&c.new, o.bag)) {
         by.entry(c.file.clone()).or_default().shown.push((c.index, c.event.clone(), c.param.clone()));
     }
-    for (f, os) in ops_with(&changes, o.cuts)? {
+    for (f, os) in ops_with(&changes, o.cuts, o.bag)? {
         by.entry(f).or_default().ops.extend(os);
     }
     for (file, os) in wrapped_ops(wrapped)? {
@@ -131,13 +131,13 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
         for (index, event, param, bought) in &w.ammo {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
             match bought {
-                Some(flag) => crate::progressive::ammo_sale(f, *index, event, param, flag)?,
-                None => crate::progressive::ammo_guard(f, *index, event, param)?,
+                Some(flag) => crate::progressive::ammo_sale(f, *index, event, param, flag, o.bag)?,
+                None => crate::progressive::ammo_guard(f, *index, event, param, o.bag)?,
             };
         }
         for (index, event, param) in &w.shown {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
-            crate::progressive::ammo_shown(f, *index, event, param)?;
+            crate::progressive::ammo_shown(f, *index, event, param, o.bag)?;
         }
         // A plain give of the Bow or Slingshot then adds its starting bag (crate::starter_bags).
         for (index, tier) in &w.bags {
@@ -213,7 +213,7 @@ mod tests {
 
     /// The events of `f` that hand out `item` and can run without a question about its bag.
     fn bare(f: &Flow, item: &str) -> Vec<String> {
-        let bags: &[&str] = crate::progressive::bags_of(item).unwrap();
+        let bags: &[&str] = crate::progressive::bags_of(item, crate::bombchu_bag::Bag::One).unwrap();
         let mut out: Vec<String> = Vec::new();
         for (i, e) in f.events.iter().enumerate() {
             let gives: bool = matches!(e.kind, Kind::Sub { .. } | Kind::Action { .. })
@@ -262,7 +262,7 @@ mod tests {
                     continue;
                 }
             };
-            crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files).unwrap();
+            crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files, crate::bombchu_bag::Bag::One).unwrap();
             let mut found: bool = false;
             for f in &staged.files {
                 let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();

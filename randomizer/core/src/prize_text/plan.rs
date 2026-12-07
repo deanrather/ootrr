@@ -46,8 +46,8 @@ fn is_home(d: &Data, loc: &str, item: &str) -> bool {
     d.vanilla_of(loc) == Some(item) && d.item(item).is_some_and(|i| i.tiers.is_empty())
 }
 
-fn named_for(d: &Data, loc: &str, item: &str, mode: AmmoMode) -> Named {
-    let bags: Option<Bags> = ammo::bags(d, item);
+fn named_for(d: &Data, loc: &str, item: &str, mode: AmmoMode, bag: crate::bombchu_bag::Bag) -> Named {
+    let bags: Option<Bags> = ammo::bags(d, item, bag);
     let phrase: String = if mode == AmmoMode::Vague && bags.is_some() {
         colored(VAGUE)
     } else {
@@ -101,8 +101,9 @@ fn resolve_entry(d: &Data, seed: &SeedFile, e: &Entry) -> Option<(Vec<Named>, bo
     }
     let home: bool = raw.iter().all(|&(loc, item)| is_home(d, loc, item));
     let mut out: Vec<Named> = Vec::with_capacity(raw.len());
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     for (n, &(loc, item)) in raw.iter().enumerate() {
-        let mut x: Named = named_for(d, loc, item, e.ammo);
+        let mut x: Named = named_for(d, loc, item, e.ammo, bag);
         x.bags = x.bags.filter(|b| !raw[..n].iter().any(|&(_, prev)| ammo::brings(d, prev, b)));
         out.push(x);
     }
@@ -128,9 +129,10 @@ fn mido(d: &Data, seed: &SeedFile, reveal: bool) -> Option<Edit> {
         return None;
     }
     let mut names: Vec<String> = Vec::new();
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     for l in MIDO_LOCS {
         let item: &str = actual(seed, l).or_else(|| d.vanilla_of(l))?;
-        let name: String = named_for(d, l, item, AmmoMode::Vague).phrase;
+        let name: String = named_for(d, l, item, AmmoMode::Vague, bag).phrase;
         if !names.contains(&name) {
             names.push(name);
         }

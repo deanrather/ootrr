@@ -24,10 +24,10 @@ pub fn key_of(pickup: &str) -> Option<Pack> {
 }
 
 pub fn wanted(c: Colors, packs: &[(String, String)]) -> Vec<(String, Pack)> {
-    packs.iter().filter_map(|(name, pick)| key_of(pick).filter(|p| c.on(p.kind)).map(|p| (name.clone(), p))).collect()
+    packs.iter().filter_map(|(name, pick)| key_of(pick).filter(|p| c.shown(*p)).map(|p| (name.clone(), p))).collect()
 }
 
-pub fn paint(rf: &mut Romfs, base: &P, packs: &[(String, Pack)]) -> Res<()> {
+pub fn paint(rf: &mut Romfs, base: &P, c: Colors, packs: &[(String, Pack)]) -> Res<()> {
     if packs.is_empty() {
         return Ok(());
     }
@@ -42,7 +42,8 @@ pub fn paint(rf: &mut Romfs, base: &P, packs: &[(String, Pack)]) -> Res<()> {
         let file: String = actor_file(name);
         let size = |es: &[Entry]| sarc::get(es, &file).map_or(0, |e| e.data.len() as u64);
         let old: u64 = size(&es);
-        wear(&mut es, name, p.kind, &info(rf, *p)?)?;
+        let project: String = c.item(*p).ok_or_else(|| E::Msg(format!("key colours: {} has no colour", p.name())))?;
+        wear(&mut es, name, p.kind, &info(rf, *p, &project)?)?;
         let new: u64 = size(&es);
         if new > old {
             rst.grow(&file, old, new, MARGIN)?;
@@ -52,7 +53,7 @@ pub fn paint(rf: &mut Romfs, base: &P, packs: &[(String, Pack)]) -> Res<()> {
         fs::write(base.join(&path), zs::compress_raw(&raw, zs::dict_of(&z))?)?;
         let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("key colours: the actor table is not a row list"))?;
         let r: &mut Node = list.iter_mut().find(|r| rows::id(r) == Some(name)).ok_or_else(|| E::Msg(format!("key colours: {name} has no actor row")))?;
-        tint_row(r, *p)?;
+        tint_row(r, p.kind, &project)?;
     }
     fs::write(&ap, zs::compress_raw(&y.write()?, zs::dict_of(&az))?)?;
     fs::write(&tp, rst.to_zs()?)?;
@@ -88,8 +89,8 @@ mod tests {
         .collect();
         let fire: Pack = Pack { kind: Kind::Small, dungeon: "FireTemple" };
         let water: Pack = Pack { kind: Kind::Boss, dungeon: "WaterTemple" };
-        assert_eq!(wanted(Colors { small: true, boss: true }, &packs), [("Obj_OOTRR_SmallKey_FireTemple_GH".to_string(), fire), ("Obj_BossKey_WaterTemple".to_string(), water)]);
-        assert_eq!(wanted(Colors { small: true, boss: false }, &packs), [("Obj_OOTRR_SmallKey_FireTemple_GH".to_string(), fire)]);
+        assert_eq!(wanted(Colors { small: true, boss: true, rings: 0 }, &packs), [("Obj_OOTRR_SmallKey_FireTemple_GH".to_string(), fire), ("Obj_BossKey_WaterTemple".to_string(), water)]);
+        assert_eq!(wanted(Colors { small: true, boss: false, rings: 0 }, &packs), [("Obj_OOTRR_SmallKey_FireTemple_GH".to_string(), fire)]);
         assert!(wanted(Colors::default(), &packs).is_empty());
     }
 }

@@ -22,11 +22,13 @@ pub struct Sale {
     pub flag: String,
     pub actor: String,
     pub price: i32,
+    pub msg: String,
     /// The upgrade family the sale sells tier by tier (progressive::wrap_sale_as), when the
     /// reach order fixed no tier for it.
     pub family: Option<&'static str>,
     /// The actor each tier's branch sells, when it is not the tier (crate::ocarina_hold).
     pub forms: Vec<String>,
+    pub bag: crate::bombchu_bag::Bag,
 }
 
 fn idx(n: usize) -> Res<u16> {
@@ -120,7 +122,7 @@ fn flag(name: &str) -> Cont {
     Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(name.to_string()))] }
 }
 
-pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
+pub fn add(f: &mut Flow, s: &Sale) -> Res<()> {
     if f.entries.iter().any(|e| e.name == s.entry) {
         return Err(E::Msg(format!("the scrub flow already has an entry {}", s.entry)));
     }
@@ -145,7 +147,7 @@ pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
     let mut items: Vec<(String, Val)> = greet;
     items.push(("SaleActor".to_string(), Val::Str(s.actor.clone())));
     items.push(("SalePrice".to_string(), Val::Int(s.price)));
-    items.push(("SaleMsg".to_string(), Val::Str(label.to_string())));
+    items.push(("SaleMsg".to_string(), Val::Str(s.msg.clone())));
     let sub: u16 = push(f, Kind::Sub { next: chk, params: Some(Cont { items }), flow: String::new(), entry: POUCH.to_string() })?;
     let gate: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: idx(LEAVE.0)? }, Case { val: 1, ev: sub }], params: Some(flag(&s.flag)) })?;
     f.entries.push(Entry { name: s.entry.clone(), subs: vec![sub], vars: Vec::new(), main: gate, pad });
@@ -153,7 +155,7 @@ pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
     match s.family {
         Some(fam) => crate::progressive::wrap_sale_as(f, usize::from(sub), &name, "SaleActor", fam, &s.forms)?,
         None => {
-            crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT)?;
+            crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT, s.bag)?;
         }
     }
     Ok(())
@@ -162,18 +164,18 @@ pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
 /// The bag check of the Death Mountain Crater scrub's sale: the shared sale event itself, or after
 /// base() his own row, which passes the item to it. Both base() and the price and text edits need
 /// these as plain calls, so this runs after them. Returns whether a check was added.
-pub fn guard_shared(f: &mut Flow) -> Res<bool> {
-    let sale: bool = crate::progressive::ammo_sale(f, SALE.0, SALE.1, "ActorName", BOUGHT)?;
-    Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT)?)
+pub fn guard_shared(f: &mut Flow, bag: crate::bombchu_bag::Bag) -> Res<bool> {
+    let sale: bool = crate::progressive::ammo_sale(f, SALE.0, SALE.1, "ActorName", BOUGHT, bag)?;
+    Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT, bag)?)
 }
 
-pub fn edit(f: &mut Flow, sales: &[Sale], label: &str) -> Res<()> {
+pub fn edit(f: &mut Flow, sales: &[Sale]) -> Res<()> {
     if sales.is_empty() {
         return Ok(());
     }
     base(f)?;
     for s in sales {
-        add(f, s, label)?;
+        add(f, s)?;
     }
     Ok(())
 }
@@ -230,7 +232,7 @@ pub(crate) mod tests {
     }
 
     fn sale() -> Sale {
-        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new() }
+        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string(), bag: crate::bombchu_bag::Bag::One }
     }
 
     #[test]
@@ -260,7 +262,7 @@ pub(crate) mod tests {
     #[test]
     fn a_new_entry_asks_the_flag_calls_the_pouch_and_sets_the_flag_only_after_a_sale() {
         let mut b: Bf = sample();
-        edit(&mut b.flows[0], &[sale()], "L").unwrap();
+        edit(&mut b.flows[0], &[sale()]).unwrap();
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         assert_eq!(back, b);
         let f: &Flow = &back.flows[0];
@@ -276,7 +278,7 @@ pub(crate) mod tests {
         let p: &Cont = params.as_ref().unwrap();
         assert_eq!(p.get("SaleActor"), Some(&s("Item_Hookshot")));
         assert_eq!(p.get("SalePrice"), Some(&Val::Int(30)));
-        assert_eq!(p.get("SaleMsg"), Some(&s("L")));
+        assert_eq!(p.get("SaleMsg"), Some(&s("EventFlowMsg/Enemy_Event:OOTRR_Scrub_T")));
         assert_eq!(p.get("Greeting02"), Some(&s("G2")));
         let Kind::Switch { cases, params, .. } = &f.events[401].kind else { panic!("check") };
         assert_eq!(cases, &vec![Case { val: 0, ev: 400 }]);
@@ -286,24 +288,69 @@ pub(crate) mod tests {
         let p: &Cont = params.as_ref().unwrap();
         assert_eq!(p.get("Value"), Some(&Val::Bool(1)));
         assert_eq!(p.get("GameDataName"), Some(&s("HavePlayedEvent.X")));
-        assert!(add(&mut b.flows[0], &sale(), "L").is_err());
+        assert!(add(&mut b.flows[0], &sale()).is_err());
     }
 
     #[test]
     fn no_sale_changes_nothing_and_a_different_file_is_refused() {
         let mut b: Bf = sample();
-        edit(&mut b.flows[0], &[], "L").unwrap();
+        edit(&mut b.flows[0], &[]).unwrap();
         assert_eq!(b, sample());
         for (i, k) in [(155, Kind::Join { next: NONE }), (327, Kind::Join { next: NONE }), (154, Kind::Join { next: NONE })] {
             let mut x: Bf = sample();
             x.flows[0].events[i].kind = k;
-            assert!(edit(&mut x.flows[0], &[sale()], "L").is_err(), "{i}");
+            assert!(edit(&mut x.flows[0], &[sale()]).is_err(), "{i}");
         }
         let mut x: Bf = sample();
         x.flows[0].events[172].name = "Other".to_string();
         assert!(base(&mut x.flows[0]).is_err());
         let mut x: Bf = sample();
         x.flows[0].entries.clear();
-        assert!(add(&mut x.flows[0], &sale(), "L").is_err());
+        assert!(add(&mut x.flows[0], &sale()).is_err());
+    }
+
+    fn msgs(f: &Flow, from: usize) -> Vec<(usize, Val)> {
+        f.events.iter().enumerate().skip(from).filter_map(|(i, e)| e.kind.params().and_then(|c| c.get("SaleMsg")).map(|v| (i, v.clone()))).collect()
+    }
+
+    #[test]
+    fn each_menu_sale_passes_its_own_text_and_the_crater_rows_keep_theirs() {
+        let mut b: Bf = sample();
+        let a: Sale = sale();
+        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string(), bag: crate::bombchu_bag::Bag::One };
+        edit(&mut b.flows[0], &[a.clone(), o.clone()]).unwrap();
+        let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        assert_eq!(back, b);
+        let f: &Flow = &back.flows[0];
+        for x in [&a, &o] {
+            let en: &Entry = f.entries.iter().find(|e| e.name == x.entry).unwrap();
+            let c: &Cont = f.events[usize::from(en.subs[0])].kind.params().unwrap();
+            assert_eq!(c.get("SaleMsg"), Some(&s(&x.msg)), "{}", x.entry);
+        }
+        let all: Vec<(usize, Val)> = msgs(f, 400);
+        assert_eq!(all.len(), 2);
+        for (i, v) in &all {
+            assert_ne!(v, &s("EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01"), "{i}");
+            assert!(v == &s(&a.msg) || v == &s(&o.msg), "{i} {v:?}");
+        }
+        for i in [327, 172, 171] {
+            assert_eq!(f.events[i].kind.params().unwrap().get("SaleMsg"), Some(&s("M")), "{i}");
+        }
+    }
+
+    #[test]
+    fn a_sale_wrapped_into_tier_checks_keeps_its_text_in_every_copy() {
+        let mut b: Bf = sample();
+        let w: Sale = Sale { family: Some("Hookshot"), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_W".to_string(), ..sale() };
+        edit(&mut b.flows[0], &[w.clone()]).unwrap();
+        let f: &Flow = &b.flows[0];
+        let all: Vec<(usize, Val)> = msgs(f, 400);
+        assert!(all.len() >= 2, "{all:?}");
+        for (i, v) in &all {
+            assert_eq!(v, &s(&w.msg), "{i}");
+        }
+        for i in [327, 172, 171] {
+            assert_eq!(f.events[i].kind.params().unwrap().get("SaleMsg"), Some(&s("M")), "{i}");
+        }
     }
 }

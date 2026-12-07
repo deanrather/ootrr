@@ -4,7 +4,7 @@ const CSS: &str = "text/css; charset=utf-8";
 const FONT: &str = "font/woff2";
 
 #[cfg(test)]
-pub const JS_FILES: [&str; 39] = [
+pub const JS_FILES: [&str; 41] = [
     "/js/ap.js",
     "/app.js",
     "/js/dom.js",
@@ -15,6 +15,7 @@ pub const JS_FILES: [&str; 39] = [
     "/js/nav.js",
     "/js/picker.js",
     "/js/controls.js",
+    "/js/places.js",
     "/js/tooltip.js",
     "/js/search.js",
     "/js/config.js",
@@ -23,6 +24,7 @@ pub const JS_FILES: [&str; 39] = [
     "/js/run.js",
     "/js/menu.js",
     "/js/strings.js",
+    "/js/colors_string.js",
     "/js/viewer.js",
     "/js/spoiler.js",
     "/js/theme.js",
@@ -78,6 +80,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/nav.js" => (JS, include_str!("../assets/js/nav.js")),
         "/js/picker.js" => (JS, include_str!("../assets/js/picker.js")),
         "/js/controls.js" => (JS, include_str!("../assets/js/controls.js")),
+        "/js/places.js" => (JS, include_str!("../assets/js/places.js")),
         "/js/tooltip.js" => (JS, include_str!("../assets/js/tooltip.js")),
         "/js/search.js" => (JS, include_str!("../assets/js/search.js")),
         "/js/config.js" => (JS, include_str!("../assets/js/config.js")),
@@ -86,6 +89,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/run.js" => (JS, include_str!("../assets/js/run.js")),
         "/js/menu.js" => (JS, include_str!("../assets/js/menu.js")),
         "/js/strings.js" => (JS, include_str!("../assets/js/strings.js")),
+        "/js/colors_string.js" => (JS, include_str!("../assets/js/colors_string.js")),
         "/js/viewer.js" => (JS, include_str!("../assets/js/viewer.js")),
         "/js/spoiler.js" => (JS, include_str!("../assets/js/spoiler.js")),
         "/js/theme.js" => (JS, include_str!("../assets/js/theme.js")),
@@ -258,6 +262,99 @@ assert.equal(owned([{ id: "a" }, { id: "b" }, { id: "c" }], (c) => ({ lv: c.id =
         let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_spoiler_table_sort_and_text_export_hold_when_node_is_installed() {
+        let probe = std::process::Command::new("node").arg("--version").output();
+        if probe.map(|o| !o.status.success()).unwrap_or(true) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("ootrr_sort_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for p in JS_FILES {
+            let name: &str = p.rsplit('/').next().unwrap();
+            std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
+        }
+        let script: &str = r#"
+import assert from "node:assert";
+import { sort_rows, next_sort, sort_state, COLUMNS, aligned } from "./viewer.js";
+import { text, full_text } from "./spoiler.js";
+const rows = [["b", "x1"], ["A", "x2"], ["c", "x3"], ["a", "x4"], ["B", "x5"]];
+assert.deepEqual(sort_rows(rows, -1, 1), rows);
+assert.deepEqual(sort_rows(rows, 0, 1).map((r) => r[1]), ["x2", "x4", "x1", "x5", "x3"]);
+assert.deepEqual(sort_rows(rows, 0, -1).map((r) => r[1]), ["x3", "x1", "x5", "x2", "x4"]);
+assert.deepEqual(sort_rows([["Rupees (20)"], ["Rupees (5)"]], 0, 1), [["Rupees (5)"], ["Rupees (20)"]]);
+assert.deepEqual(rows.map((r) => r[0]), ["b", "A", "c", "a", "B"]);
+const st = sort_state();
+const other = sort_state();
+assert.notEqual(st.id, other.id);
+next_sort(st, 2);
+assert.deepEqual([st.col, st.dir], [2, 1]);
+next_sort(st, 2);
+assert.deepEqual([st.col, st.dir], [2, -1]);
+next_sort(st, 1);
+assert.deepEqual([st.col, st.dir], [1, 1]);
+assert.deepEqual([other.col, other.dir], [-1, 1]);
+assert.deepEqual(COLUMNS, ["Location Type", "Location Name", "Item Type", "Item Name"]);
+const locs = [["Chest A", "Bomb Bag", "Chests", "Key"], ["Pot B", "Rupees (5)", "Pots", "Junk"]];
+const res = { seed: "s", checksum: "c", settings_string: "OOTRR1-x", spoiler: { available: true, locations: locs, playthrough: [[locs[0]]] }, placements: [] };
+const t = text(res);
+assert.ok(t.includes("Location Type | Location Name | Item Type | Item Name"), t);
+assert.ok(t.includes("Chests        | Chest A       | Key       | Bomb Bag"), t);
+assert.ok(t.includes("Pots          | Pot B         | Junk      | Rupees (5)"), t);
+assert.ok(!/\b(key|junk)\b/.test(t.replace(/Key Item/g, "")), t);
+const ctx = { schema: { settings: [], presets: [] }, vals: {}, pages: [], cosmetic: {}, version: "t", plando: [] };
+const f = full_text(res, ctx);
+assert.ok(f.includes("Chests        | Chest A       | Key       | Bomb Bag"), f);
+assert.ok(f.includes("Pots          | Pot B         | Junk      | Rupees (5)"), f);
+assert.ok(!/\b(key|junk)\b/.test(f), f);
+"#;
+        std::fs::write(dir.join("run.mjs"), script).unwrap();
+        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_shut_box_lists_its_possible_counts_when_node_is_installed() {
+        let probe = std::process::Command::new("node").arg("--version").output();
+        if probe.map(|o| !o.status.success()).unwrap_or(true) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("ootrr_counts_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for p in JS_FILES {
+            let name: &str = p.rsplit('/').next().unwrap();
+            std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
+        }
+        let script: &str = r#"
+import assert from "node:assert";
+import { count_text } from "./places.js";
+assert.equal(count_text([]), "");
+assert.equal(count_text(undefined), "");
+assert.equal(count_text([8]), " (8)");
+assert.equal(count_text([3, 36]), " (3 or 36)");
+assert.equal(count_text([3, 33, 36]), " (3, 33, or 36)");
+assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
+"#;
+        std::fs::write(dir.join("run.mjs"), script).unwrap();
+        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_spoiler_tables_share_one_set_of_column_widths_and_sort_by_header_buttons() {
+        let css: &str = get("/style.css").unwrap().1;
+        for c in ["table.kinds { table-layout: fixed; }", "table.kinds .c1", "table.kinds .c2", "table.kinds .c3", ".sortb {"] {
+            assert!(css.contains(c), "{c}");
+        }
+        let js: &str = get("/js/viewer.js").unwrap().1;
+        assert!(js.contains("aria-sort") && js.contains("class: \"sortb\"") && js.contains("type: \"button\""));
+        assert!(js.contains("<colgroup") || js.contains("\"colgroup\""));
     }
 
     #[test]

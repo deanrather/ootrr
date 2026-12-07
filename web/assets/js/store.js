@@ -9,9 +9,9 @@ export const state = {
   vals: {},
   seed: "",
   plando: [],
-  paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },
+  paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },
   include_update: false,
-  cosmetic: { music: "off", sfx: "off", seed: "", title: true, parts: {}, locks: {}, reroll: false, style: "random" },
+  cosmetic: { music: "off", sfx: "off", seed: "", title: true, icon: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
   mod_check: null,
   result: null,
@@ -19,6 +19,7 @@ export const state = {
   spoiler_log: true,
   race_seed: false,
   delete_others: false,
+  install_folder: false,
 };
 
 const subs = new Set();
@@ -45,7 +46,7 @@ function take(store, key) {
 }
 
 export function save() {
-  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, include_update: state.include_update });
+  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, install_folder: state.install_folder, include_update: state.include_update });
   put(sessionStorage, RKEY, state.result);
 }
 
@@ -63,6 +64,7 @@ export function restore(schema) {
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;
   if (s && typeof s.race_seed === "boolean") state.race_seed = s.race_seed;
   if (s && typeof s.delete_others === "boolean") state.delete_others = s.delete_others;
+  if (s && typeof s.install_folder === "boolean") state.install_folder = s.install_folder;
   if (s && typeof s.include_update === "boolean") state.include_update = s.include_update;
   if (s && Array.isArray(s.plando)) {
     state.plando = s.plando
@@ -74,7 +76,7 @@ export function restore(schema) {
     for (const k of ["game", "update", "mod", "dev", "merge", "name", "host"]) {
       if (typeof s.paths[k] === "string") state.paths[k] = s.paths[k].slice(0, 1000);
     }
-    state.paths.name = "zz_OOTRR-<seed>";
+    state.paths.name = "OOTRR-<seed>";
     state.paths.mod = "";
     if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";
   }
@@ -83,6 +85,7 @@ export function restore(schema) {
     if (["off", "grouped", "anywhere"].includes(s.cosmetic.sfx)) state.cosmetic.sfx = s.cosmetic.sfx;
     if (typeof s.cosmetic.seed === "string") state.cosmetic.seed = s.cosmetic.seed.slice(0, 64);
     if (typeof s.cosmetic.title === "boolean") state.cosmetic.title = s.cosmetic.title;
+    if (typeof s.cosmetic.icon === "boolean") state.cosmetic.icon = s.cosmetic.icon;
     restore_colors(s.cosmetic);
   }
   const r = take(sessionStorage, RKEY);
@@ -115,7 +118,7 @@ function old_picks(o) {
   return out;
 }
 
-function restore_colors(o) {
+export function restore_colors(o) {
   const cos = state.cosmetic;
   const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
   if (typeof o.reroll !== "boolean") {

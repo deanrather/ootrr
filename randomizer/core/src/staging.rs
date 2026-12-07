@@ -86,8 +86,9 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
             None => rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64),
         };
         // A file merged from two of the game's carries the second one's working room too.
-        let more: u64 = match crate::bombchu_bag::size_added(&o.path).and_then(|p| t.get(&p).map(|s| (p, s))) {
-            Some((p, s)) => (s as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)) + MERGE_ROOM,
+        let added: Option<(String, u64)> = crate::bombchu_bag::size_added(&o.path).map(|p| (p, 1)).or_else(|| crate::key_colors::look::size_added(&o.path));
+        let more: u64 = match added.and_then(|(p, n)| t.get(&p).map(|s| (p, n, s))) {
+            Some((p, n, s)) => n * (s as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)) + MERGE_ROOM,
             None => 0,
         };
         t.set_size(&o.path, (size + more) as u32)?;

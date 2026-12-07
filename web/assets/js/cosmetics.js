@@ -2,6 +2,7 @@ import { h, fill, toast } from "./dom.js";
 import { post } from "./api.js";
 import { state, touch, color_groups } from "./store.js";
 import { open_picker, close_picker } from "./color_pop.js";
+import { export_colors, import_colors } from "./colors_string.js";
 
 const SWATCH = {
   kokiri: "#2f8f3a", kokiri_pants: "#3d7a33", kokiri_shirt: "#d8d1bd", kokiri_belt: "#6b4a2b", feathers: "#e6dfcf",
@@ -65,7 +66,7 @@ function shown(id) {
 function said(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
-  if (v === "random") return "new colour each build";
+  if (v === "random") return "new color each build";
   const up = follows(id);
   return up ? `same as ${(part(up) || {}).label || up}` : "original";
 }
@@ -86,6 +87,7 @@ export function colour_editor() {
   cos.parts = cos.parts || {};
   cos.locks = cos.locks || {};
   const box = h("div", { class: "ced", id: "f_colors" });
+  const body = h("div");
   const groups = [...color_groups()];
   if (!open) open = new Set(groups.map(([g]) => g));
   let busy = false;
@@ -114,7 +116,7 @@ export function colour_editor() {
   const row = (g, p) => {
     const lk = !!cos.locks[p.id];
     const text = h("span", { class: `chex${changed_look(p.id) ? " on" : ""}`, "data-said": p.id }, said(p.id));
-    const sw = tinted(h("button", { type: "button", class: "cswatch", "data-sw": p.id, "aria-label": `${g} ${p.label} colour, ${said(p.id)}`, "aria-haspopup": "dialog" }), shown(p.id));
+    const sw = tinted(h("button", { type: "button", class: "cswatch", "data-sw": p.id, "aria-label": `${g} ${p.label} color, ${said(p.id)}`, "aria-haspopup": "dialog" }), shown(p.id));
     sw.addEventListener("click", () => open_picker(sw, {
       title: `${g} · ${p.label}`,
       value: shown(p.id),
@@ -123,7 +125,7 @@ export function colour_editor() {
         text.textContent = said(p.id);
         text.className = "chex on";
         sw.style.background = hex;
-        sw.setAttribute("aria-label", `${g} ${p.label} colour, ${hex}`);
+        sw.setAttribute("aria-label", `${g} ${p.label} color, ${hex}`);
         // Parts that follow this one change with it.
         for (const c of box.querySelectorAll("[data-chip]")) c.style.background = shown(c.dataset.chip);
         for (const c of box.querySelectorAll("[data-sw]")) c.style.background = shown(c.dataset.sw);
@@ -182,9 +184,9 @@ export function colour_editor() {
   const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
     const n = ps.filter((p) => cos.locks[p.id]).length;
-    const style = h("select", { "aria-label": "Colours drawn at each build", disabled: !cos.reroll },
-      h("option", { value: "random" }, "A random colour for each part"),
-      h("option", { value: "shared" }, "Shades of one random colour"));
+    const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
+      h("option", { value: "random" }, "A random color for each part"),
+      h("option", { value: "shared" }, "Shades of one random color"));
     style.value = cos.style === "shared" ? "shared" : "random";
     style.addEventListener("change", () => {
       cos.style = style.value;
@@ -195,10 +197,10 @@ export function colour_editor() {
       cos.reroll = re.checked;
       changed();
     });
-    fill(box,
+    fill(body,
       h("div", { class: "cedbar" },
         h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "random") }, "Randomize unlocked"),
-        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "shared") }, "Shades of one colour"),
+        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "shared") }, "Shades of one color"),
         h("button", { type: "button", class: "btn", onclick: () => {
           for (const p of unlocked(ps)) delete cos.parts[p.id];
           changed();
@@ -209,15 +211,18 @@ export function colour_editor() {
           if (n === ps.length) cos.locks = {};
           else for (const p of ps) cos.locks[p.id] = true;
           changed();
-        } }, n === ps.length ? "Unlock all" : "Lock all")),
+        } }, n === ps.length ? "Unlock all" : "Lock all"),
+        h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),
+        h("button", { type: "button", class: "btn", onclick: () => export_colors(cos) }, "Export")),
       h("div", { class: "cfolds" }, groups.map(fold)),
       h("div", { class: "cedbar" },
         h("label", { class: "chk", for: "f_reroll" }, re, h("span", null, "Re-roll unlocked parts on every build")),
         cos.reroll ? style : null),
       h("p", { class: "hint" }, cos.reroll
-        ? "Locked parts keep the colour shown. Every other part gets a new colour at each build."
-        : "The mod gets exactly the colours shown. Parts marked original keep the game's own colour."));
+        ? "Locked parts keep the color shown. Every other part gets a new color at each build."
+        : "The mod gets exactly the colors shown. Parts marked original keep the game's own color."));
   };
+  box.append(body);
   draw();
   return box;
 }

@@ -68,12 +68,16 @@ fn bridge() -> Vec<Setting> {
         Setting::choice(24, "bridge", "goal", "Rainbow Bridge", "vanilla")
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
-            .opt("open", "Always open", "The bridge is there from the start.")
+            .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult. Untested in game.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
-    .opt("random", "Random", "A random requirement other than tokens is chosen.");
+    .opt("random", "Random", "A random requirement other than tokens is chosen.")
+    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Triforce Hunt. Experimental, untested in the game.");
     vec![
         b,
+        Setting::number(crate::triforce::BRIDGE_NUM, crate::triforce::BRIDGE_COUNT, "goal", "Triforce Pieces for the bridge", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces open the bridge. It cannot exceed the number in the pool.")
+            .when("bridge", crate::triforce::BRIDGE_VALUE),
         Setting::number(25, "bridge_stones", "goal", "Stones for the bridge", 3, 0, 3)
             .tip("How many Spiritual Stones open the bridge.")
             .when("bridge", "stones"),
@@ -99,9 +103,13 @@ fn ganon_key() -> Vec<Setting> {
             .tip("Where Ganon's Castle Boss Key is, or what earns it.")
             .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.")
             .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental, untested in the game."),
-    ));
+    ))
+    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.");
     vec![
         k,
+        Setting::number(crate::triforce::LACS_NUM, crate::triforce::LACS_COUNT, "keys", "Triforce Pieces for the Light Arrows Cutscene", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. It cannot exceed the number in the pool.")
+            .when("shuffle_ganon_bosskey", crate::triforce::LACS_VALUE),
         Setting::number(19, "ganon_bosskey_stones", "keys", "Stones for the key", 3, 0, 3)
             .tip("How many Spiritual Stones award the key.")
             .when("shuffle_ganon_bosskey", "stones"),
@@ -306,6 +314,11 @@ pub fn build() -> Schema {
             .tip("How strictly the generator guarantees that the seed can be finished.")
             .opt("glitchless", "Glitchless", "Every item is reachable without glitches.")
             .opt("no_logic", "No logic", "Items are placed freely and the seed may be impossible."),
+        Setting::toggle(crate::slice::no_logic::GUARD_NUM, crate::slice::no_logic::GUARD, "world", "Ensure no locked-out items", false)
+            .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
+            .when("logic_rules", "no_logic")
+            .disabled_as(Value::Bool(false)),
+        Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
@@ -389,6 +402,17 @@ pub fn build() -> Schema {
             .wire_as(Value::Int(crate::frost::MAX))
             .tip("How many junk items become Ice Traps.")
             .when_on(crate::frost::SETTING),
+    );
+    s.push(
+        Setting::choice(crate::bombchu_bag::NUM, crate::bombchu_bag::SETTING, "shuffle", "Bombchu Bag", "off")
+            .wire_as(Value::s("one"))
+            .tip("Whether Bombchus need their own bag.")
+            .opt("off", "None", "Bombchus use your Bomb Bag, as in the original game.")
+            .opt("one", "One Bag", "Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::chu_drops::NUM, crate::chu_drops::SETTING, "shuffle", "Bombchu drops", true)
+            .tip("Pots, grass, crates, small rocks and trees can drop Bombchus. Untested in game."),
     );
     s.push(
         Setting::toggle(crate::slice::skull_day::NUM, crate::slice::skull_day::SETTING, "world", "Skulltulas by day", false)
@@ -514,6 +538,11 @@ pub fn build() -> Schema {
             .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental, untested in the game."),
     );
     s.push(
+        Setting::toggle(crate::ganon_trials::RANDOM_NUM, crate::ganon_trials::RANDOM, "goal", "Random Ganon's Trials count", false)
+            .tip("The seed picks how many of the six trials you need to clear, from 0 to 6. The seed's report shows the number. Untested in game.")
+            .when_off(crate::ganon_trials::SKIP),
+    );
+    s.push(
         Setting::toggle(crate::first_pickups::NUM, crate::first_pickups::SETTING, "world", "Skip first pickup text", false)
             .tip("No \"You got X!\" box the first time you pick up rupees, hearts, ammo and the like."),
     );
@@ -532,15 +561,20 @@ pub fn build() -> Schema {
             .tip("Finish by collecting Triforce pieces instead of defeating Ganon."),
     );
     s.push(
-        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, 999)
+        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces are placed in the world.")
             .when_on("triforce_hunt"),
     );
     s.push(
-        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, 999)
+        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces you must collect. It cannot exceed the number in the pool.")
             .when_on("triforce_hunt")
             .max_by("triforce_count_per_world"),
+    );
+    s.push(
+        Setting::toggle(crate::triforce::GANON_NUM, crate::triforce::GANON_SETTING, "goal", "Also requires beating Ganon", false)
+            .tip("Collecting the needed pieces does not end the game: the last needed piece gives Ganon's Boss Key instead (or, with Ganon's Boss Key on LACS - Triforce Pieces, Zelda gives it), and you win by defeating Ganon. Experimental, untested in the game.")
+            .when_on("triforce_hunt"),
     );
     s.push(
         Setting::number(35, "starting_hearts", "starting", "Starting hearts", 3, 1, 20)
@@ -682,7 +716,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(56, "shuffle_scrubs_b", "shuffle", "Menu scrubs as one time sales", false)
-            .tip("Also shuffle the Business Scrubs in the Lost Woods scrub grotto and in Jabu Jabu's Belly. A scrub that holds another item sells it once for 20 or 30 rupees instead of its menu, and its sale text still names a heart piece.")
+            .tip("Every Business Scrub with a shop menu sells one random item once. Untested in game.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -756,8 +790,7 @@ pub fn build() -> Schema {
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
             .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag.")
-            .opt("bombchu_bag", "Bombchu Bag", "Opens once you have the Bombchu Bag."),
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
@@ -814,6 +847,8 @@ pub fn build() -> Schema {
             .tip("The Treasure Chest Game's Piece of Heart holds a random item. Only the first win gives it."),
     );
     s.extend(crate::shops::plan::settings());
+    s.extend(crate::skull_repeat::settings());
+    s.extend(crate::key_rings::settings());
     s.push(
         Setting::choice(85, "shuffle_entrances", "shuffle", "Entrances", "off")
             .tip("Which doors and transitions lead somewhere else. Entrances are coupled, so the way back always returns you to the door you came in by. Experimental, untested in the game. Only Off and Dungeons work in this build.")
@@ -838,6 +873,11 @@ pub fn build() -> Schema {
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
     );
+    s.push(
+        Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
+            .tip("Once the Door of Time is open, play the Song of Time away from a Song of Time block to swap ages. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
+    );
+    s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental, untested in the game."));
@@ -853,5 +893,19 @@ pub fn build() -> Schema {
             group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
         ],
         settings: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::schema;
+    use super::Setting;
+
+    #[test]
+    fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {
+        let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
+        assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
+        assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
     }
 }

@@ -256,4 +256,28 @@ mod tests {
         let p: PotData = PotData::default();
         assert!(p.is_empty() && !p.has("x") && p.kind_of("x").is_none());
     }
+
+    #[test]
+    fn the_new_menu_scrubs_leave_the_pot_only_items_unchanged() {
+        let d: Data = Data::load().unwrap();
+        let new: [&str; 8] = [
+            "Dodongos Cavern Business Scrub",
+            "Bottom of the Well Business Scrub",
+            "Shadow Temple Business Scrub",
+            "HF Grotto South of LLR Wall Business Scrub Seeds",
+            "HF Grotto South of LLR Wall Business Scrub Nuts",
+            "HF Grotto South of LLR Wall Business Scrub Bombs",
+            "LW Theater Business Scrub Potion",
+            "LW Theater Business Scrub Bug",
+        ];
+        let mut old: Data = d.clone();
+        let n: usize = old.flow.locs.len();
+        old.flow.locs.retain(|l| !new.contains(&l.name.as_str()));
+        assert_eq!(old.flow.locs.len(), n - 8);
+        let pots: Vec<Loc> = d.pots.locs.iter().filter(|l| !Kind::of(&l.kind).is_some_and(Kind::wild) && !d.pots.remake.contains(&l.name)).cloned().collect();
+        let now: HS<String> = pot_only(&d, &pots);
+        assert_eq!(now, pot_only(&old, &pots));
+        assert_eq!(now, d.pots.only);
+        assert!(!now.contains("Deku Nuts (5)") && !now.contains("Deku Seeds (30)"));
+    }
 }

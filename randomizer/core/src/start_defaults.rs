@@ -24,6 +24,7 @@ pub enum Edit {
     Grant(String, i32),
     /// Rewrites a computed flag's formula: (op, referenced flag name) terms, op 0 = read a Bool.
     Exp(String, Vec<(i32, String)>),
+    ExpValue(String, usize, i64),
 }
 
 pub fn key(name: &str) -> u32 {
@@ -182,6 +183,21 @@ pub fn set_exp(y: &mut Byml, name: &str, terms: &[(i32, String)]) -> Res<bool> {
     Ok(old != new)
 }
 
+pub fn set_exp_value(y: &mut Byml, name: &str, term: usize, v: i64) -> Res<bool> {
+    let r: &mut Node = row(y, "BoolExp", name)?;
+    let t: &mut Node = r
+        .get_mut("Values")
+        .and_then(Node::as_arr_mut)
+        .and_then(|a| a.get_mut(term))
+        .and_then(Node::as_arr_mut)
+        .and_then(|t| t.get_mut(1))
+        .ok_or_else(|| Error::Msg(format!("start defaults: the formula of {name} has no value in term {term}")))?;
+    let new: Node = retype(t, v);
+    let changed: bool = *t != new;
+    *t = new;
+    Ok(changed)
+}
+
 pub fn grant(y: &mut Byml, actor: &str, n: i32) -> Res<bool> {
     let a: bool = set_bool(y, &got(actor), true)?;
     let b: bool = set_int(y, &stock(actor), n)?;
@@ -195,6 +211,7 @@ pub fn apply_one(y: &mut Byml, e: &Edit) -> Res<bool> {
         Edit::Enum(n, v) => set_enum(y, n, v),
         Edit::Grant(a, n) => grant(y, a, *n),
         Edit::Exp(n, t) => set_exp(y, n, t),
+        Edit::ExpValue(n, i, v) => set_exp_value(y, n, *i, *v),
     }
 }
 

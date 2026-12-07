@@ -340,6 +340,7 @@ fn groups(d: &Data, items: &BS<String>) -> Json {
 pub fn names(d: &Data) -> Res<Json> {
     let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
     over.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
+    over.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
     over.push((crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON));
     let w: World = crate::slice::logic::world_with(d, &over)?;
     let mut locs: BS<String> = w.real.iter().map(|l| w.locs[*l].name.clone()).collect();
@@ -406,7 +407,17 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 }
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
+    if crate::ganon_trials::unsettled(s) {
+        return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
+    }
     let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, base } = prepare(d0, s, seed, &[])?;
+    // Another world cannot send a Triforce Piece yet: it has no mailbox record.
+    if p.triforce.is_some() {
+        return Err(E::Msg("archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world".to_string()));
+    }
+    if p.rings.on() {
+        return Err(E::Msg("archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world".to_string()));
+    }
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
     let lacs: Vec<(LocId, ItemId)> = crate::lacs_key::forced(&w, &p, &pk.free, &base, &[])?;
@@ -432,7 +443,11 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
             let item: &str = &w.items.names[i];
             d.family(item).is_some_and(|f| crate::slice::tier_order::give_of(d, &placed, name, item, f) != crate::slice::tier_order::Give::Flow)
         };
-        let deny: Vec<ItemId> = kinds.iter().copied().filter(|i| !allowed(d, &w, &p, *i, *l) || fixed(*i)).collect();
+        let deny: Vec<ItemId> = kinds
+            .iter()
+            .copied()
+            .filter(|i| !allowed(d, &w, &p, *i, *l) || crate::progression_places::refuses(d, &p, name, &w.items.names[*i]) || fixed(*i))
+            .collect();
         if deny.is_empty() {
             loose += 1;
         }
@@ -454,6 +469,7 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
                 .with("vanilla", vanilla.get(*l).map(|i| Json::Str(w.items.names[i].clone())).unwrap_or(Json::Null))
                 .with("foreign", Json::Bool(foreign_ok(d, name) && (crate::shops::is_loc(name) || plain.is_none_or(|i| allowed(d, &w, &p, i, *l)))))
                 .with("excluded", Json::Bool(p.excluded.iter().any(|e| e == name)))
+                .with("noprog", Json::Bool(!p.places.all() && p.places.is_off(d, name)))
                 .with("deny", ids(&deny))
                 .with("flags", Json::strs(flags.iter().map(|x| x.as_str())))
                 .with("keys", Json::strs(keys.iter().map(|x| x.as_str()))),
@@ -805,6 +821,28 @@ mod tests {
         assert!(local(&def, "Small Key (Forest Temple)"));
     }
 
+    fn trials(random: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(random)).unwrap();
+        s
+    }
+
+    #[test]
+    fn random_ganon_trials_is_refused_for_an_archipelago_world() {
+        let d: Data = Data::load().unwrap();
+        let e: String = export_with(&d, &trials(true), "custom", SEED, 4).err().unwrap().to_string();
+        assert_eq!(e, crate::ganon_trials::NO_AP);
+    }
+
+    #[test]
+    fn ganon_trials_without_random_exports_as_before() {
+        let d: Data = Data::load().unwrap();
+        let off: Json = export(&d, &trials(false), "custom").unwrap();
+        let def: Json = export(&d, &Settings::default(), "custom").unwrap();
+        assert_eq!(off, def);
+        assert!(!arr(&off, "free").is_empty());
+    }
+
     #[test]
     fn rolled_settings_only_shuffle_named_locations_and_items() {
         let d: Data = Data::load().unwrap();
@@ -849,6 +887,30 @@ mod tests {
         let chest: Vec<&str> = arr(row(&b, "KF Midos Top Left Chest"), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap()).collect();
         assert!(!chest.contains(&"Bomb Bag"));
     }
+
+    #[test]
+    fn unticked_places_deny_the_items_you_need_and_mark_the_row_for_other_players_items() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = preset("default");
+        s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
+        let plain: Json = export(&d, &s.clone().finish().unwrap(), "custom").unwrap();
+        let ticked: Vec<String> = crate::progression_places::BOXES.iter().map(|b| b.0.to_string()).filter(|b| b != "songs").collect();
+        s.set(crate::progression_places::SETTING, crate::settings::model::Value::Set(ticked)).unwrap();
+        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+        let spot: &str = "Song from Royal Familys Tomb";
+        let deny = |b: &Json| -> Vec<String> {
+            let items: &[Json] = arr(b.get("world").unwrap(), "items");
+            arr(row(b, spot), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap().to_string()).collect()
+        };
+        let flag = |b: &Json| matches!(row(b, spot).get("noprog"), Some(Json::Bool(true)));
+        assert!(flag(&b));
+        assert!(!flag(&plain));
+        assert!(deny(&b).iter().any(|i| i == "Rutos Letter"));
+        assert!(!deny(&plain).iter().any(|i| i == "Rutos Letter"));
+        assert!(!deny(&b).iter().any(|i| i == "Rupees (5)"));
+        assert!(arr(&plain, "free").iter().all(|r| matches!(r.get("noprog"), Some(Json::Bool(false)))));
+    }
+
     /// A Silver Rupee is counted by the flow of the chest it is found in, which the mailbox
     /// cannot run, so a Silver Rupee placed in another world left this slot unbuildable.
     #[test]
@@ -873,6 +935,25 @@ mod tests {
         for boss in crate::boss_souls::Mode::All.bosses() {
             assert!(items.contains(boss.item), "{} is not in the names list", boss.item);
             assert!(local(&b, boss.item), "{}", boss.item);
+        }
+    }
+
+    #[test]
+    fn the_names_list_the_eight_new_menu_scrubs() {
+        let d: Data = Data::load().unwrap();
+        let n: Json = names(&d).unwrap();
+        let locs: BS<&str> = arr(&n, "locations").iter().filter_map(|x| x.as_str()).collect();
+        for x in [
+            "Dodongos Cavern Business Scrub",
+            "Bottom of the Well Business Scrub",
+            "Shadow Temple Business Scrub",
+            "HF Grotto South of LLR Wall Business Scrub Seeds",
+            "HF Grotto South of LLR Wall Business Scrub Nuts",
+            "HF Grotto South of LLR Wall Business Scrub Bombs",
+            "LW Theater Business Scrub Potion",
+            "LW Theater Business Scrub Bug",
+        ] {
+            assert!(locs.contains(x), "{x}");
         }
     }
 }

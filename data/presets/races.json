@@ -65,6 +65,7 @@
     "free_scarecrow": true,
     "skip_tower_escape": true,
     "skulls_by_day": true,
-    "shuffle_ice_traps": true
+    "shuffle_ice_traps": true,
+    "bombchu_bag": "one"
   }
 }

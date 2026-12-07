@@ -1,6 +1,7 @@
 use std::collections::BTreeMap as BM;
 
-use super::{item_of, of, painted, Colors, Paint};
+use super::ring::{self, Ring};
+use super::{item_of, of, painted, ring_of, Colors, Paint};
 use crate::bfres;
 use crate::dungeon_packs::{Kind, Pack};
 use crate::error::{Error as E, Res};
@@ -46,18 +47,25 @@ pub fn attached(project: &str) -> String {
 
 pub fn size_peer(path: &str) -> Option<String> {
     for (p, _) in [Kind::Small, Kind::Boss].into_iter().flat_map(painted) {
-        let (project, m): (String, &str) = (item_of(p)?, model(p.kind));
-        if path == model_file(&project, m) {
-            return Some(model_file(m, m));
+        let m: &str = model(p.kind);
+        for project in [item_of(p), ring_of(p)].into_iter().flatten() {
+            if path == model_file(&project, m) {
+                return Some(model_file(m, m));
+            }
+            if p.kind == Kind::Small && path == attached(&project) {
+                return Some(attached(m));
+            }
         }
         if path == tex_file(&tex(p)?) {
             return Some(tex_file(source_tex(p.kind)));
         }
-        if p.kind == Kind::Small && path == attached(&project) {
-            return Some(attached(m));
-        }
     }
     None
+}
+
+pub fn size_added(path: &str) -> Option<(String, u64)> {
+    let ring: bool = painted(Kind::Small).into_iter().filter_map(|(p, _)| ring_of(p)).any(|r| path == model_file(&r, SMALL_MODEL));
+    ring.then(|| (model_file(SMALL_MODEL, SMALL_MODEL), ring::SPARE as u64))
 }
 
 pub fn mean(b: &[u8]) -> Res<f32> {
@@ -124,9 +132,10 @@ struct Source {
     tex_dict: Option<u32>,
     mean: f32,
     anim: Option<(Vec<u8>, usize)>,
+    ring: Option<Ring>,
 }
 
-fn source(rf: &mut Romfs, kind: Kind) -> Res<Source> {
+fn source(rf: &mut Romfs, kind: Kind, c: Colors) -> Res<Source> {
     let m: &str = model(kind);
     let mz: Vec<u8> = rf.read(&model_file(m, m))?;
     let tz: Vec<u8> = rf.read(&tex_file(source_tex(kind)))?;
@@ -138,15 +147,29 @@ fn source(rf: &mut Romfs, kind: Kind) -> Res<Source> {
     } else {
         None
     };
-    Ok(Source { model: rf.zs.decompress(&mz)?, model_dict: zs::dict_of(&mz), mean: mean(&tex)?, tex, tex_dict: zs::dict_of(&tz), anim })
+    let model: Vec<u8> = rf.zs.decompress(&mz)?;
+    let ring: Option<Ring> = if kind == Kind::Small && c.rings != 0 && !c.tinted(kind) { Some(ring::model(&model)?) } else { None };
+    Ok(Source { model, model_dict: zs::dict_of(&mz), mean: mean(&tex)?, tex, tex_dict: zs::dict_of(&tz), anim, ring })
 }
 
-fn one(outs: &mut Vec<Out>, s: &Source, keys: &BM<String, u64>, p: Pack, x: &Paint) -> Res<()> {
+fn one(outs: &mut Vec<Out>, s: &Source, keys: &BM<String, u64>, c: Colors, p: Pack, x: &Paint, sealed: Option<&Ring>) -> Res<()> {
     let bad = || E::Msg(format!("key colours: {} has no colour", p.name()));
-    let (project, to): (String, String) = (item_of(p).ok_or_else(bad)?, tex(p).ok_or_else(bad)?);
+    let (project, to): (String, String) = (c.item(p).ok_or_else(bad)?, tex(p).ok_or_else(bad)?);
+    let shape: &[u8] = match (sealed.or(s.ring.as_ref()), c.ring(p)) {
+        (Some(r), true) => &r.bytes,
+        (None, true) => return Err(E::Msg(format!("key colours: the keyring of {} has no model", p.name()))),
+        _ => &s.model,
+    };
+    if !c.tinted(p.kind) {
+        outs.push(Out { path: model_file(&project, model(p.kind)), old: 0, new: shape.len(), z: zs::compress_raw(shape, s.model_dict)? });
+        if let Some((z, n)) = &s.anim {
+            outs.push(Out { path: attached(&project), old: 0, new: *n, z: z.clone() });
+        }
+        return Ok(());
+    }
     let mut t: Vec<u8> = s.tex.clone();
     let (m, n): (Vec<u8>, repaint::Count) = if p.kind == Kind::Small {
-        (small(&s.model, keys, x.shine, &to)?, repaint::repaint(&mut t, &|px| metal(px, x.metal, s.mean))?)
+        (small(shape, keys, x.shine, &to)?, repaint::repaint(&mut t, &|px| metal(px, x.metal, s.mean))?)
     } else {
         let gem: [f32; 3] = x.gem.ok_or_else(bad)?;
         (boss(&s.model, keys, gem, &to)?, repaint::repaint(&mut t, &|px| glow(px, gem))?)
@@ -166,9 +189,10 @@ fn one(outs: &mut Vec<Out>, s: &Source, keys: &BM<String, u64>, p: Pack, x: &Pai
 pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, c: Colors) -> Res<()> {
     let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES)?)?;
     for kind in [Kind::Small, Kind::Boss].into_iter().filter(|k| c.on(*k)) {
-        let s: Source = source(rf, kind)?;
-        for (p, x) in painted(kind) {
-            one(outs, &s, &keys, p, x)?;
+        let s: Source = source(rf, kind, c)?;
+        for (p, x) in c.painted().into_iter().filter(|(p, _)| p.kind == kind) {
+            let sealed: Option<Ring> = if c.ring(p) && c.tinted(kind) { Some(ring::sealed(&s.model, &ring::mask(rf, p.dungeon)?)?) } else { None };
+            one(outs, &s, &keys, c, p, x, sealed.as_ref())?;
         }
     }
     Ok(())
@@ -180,7 +204,7 @@ mod tests {
     use crate::key_colors::PAINTS;
     use crate::tex::image::Img;
 
-    const ALL: Colors = Colors { small: true, boss: true };
+    const ALL: Colors = Colors { small: true, boss: true, rings: 0 };
 
     fn real() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -296,9 +320,30 @@ mod tests {
             let (got, want): ([f32; 3], [f32; 3]) = (average(&b), lin(x.metal));
             assert!((0..3).all(|k| (got[k] - want[k]).abs() < 0.03), "{} {got:?} {want:?}", x.name);
         }
+        let rings: u8 = crate::key_colors::ring_bits(|d| d == "FireTemple" || d == "BottomOfTheWell");
+        let mut plain: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut plain, Colors { small: false, boss: false, rings }).unwrap();
+        assert_eq!(plain.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), ["Model/Item_KeyRing_Fire.Obj_Dungeon_SmallKey.bfres.zs", "Model/Item_KeyRing_Fire.anim.bfres.zs", "Model/Item_KeyRing_Well.Obj_Dungeon_SmallKey.bfres.zs", "Model/Item_KeyRing_Well.anim.bfres.zs"]);
+        let ring: Vec<u8> = rf.zs.decompress(&plain[0].z).unwrap();
+        assert!(ring.windows(SMALL_TEX.len()).any(|w| w == SMALL_TEX.as_bytes()));
+        assert_eq!(size_added(&plain[0].path), Some((model_file(SMALL_MODEL, SMALL_MODEL), 6)));
+        assert_eq!(crate::fres::model::read(&ring).unwrap().ns, ring::KEYS + 1);
+        assert_eq!(size_added("Model/Item_SmallKey_Fire.Obj_Dungeon_SmallKey.bfres.zs"), None);
+        let mut mixed: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut mixed, Colors { small: true, boss: false, rings }).unwrap();
+        assert_eq!(mixed.len(), 8 * 3);
+        for o in &mixed {
+            assert!(size_peer(&o.path).is_some_and(|p| rf.has(&p).unwrap()), "{}", o.path);
+        }
+        let tinted: &Out = mixed.iter().find(|o| o.path == "Model/Item_KeyRing_Fire.Obj_Dungeon_SmallKey.bfres.zs").unwrap();
+        let b: Vec<u8> = rf.zs.decompress(&tinted.z).unwrap();
+        assert_eq!(crate::fres::model::read(&b).unwrap().ns, ring::SPARE + 1);
+        assert!(!b.windows(SMALL_TEX.len()).any(|w| w == SMALL_TEX.as_bytes()));
+        assert!(b.windows(27).any(|w| w == b"Mt_Obj_Dungeon_SKey_Fir_Alb"));
+        assert!(!mixed.iter().any(|o| o.path.contains("Item_SmallKey_Fire")) && mixed.iter().any(|o| o.path.contains("Item_SmallKey_Water")));
         let only: usize = {
             let mut o: Vec<Out> = Vec::new();
-            stage(&mut rf, &mut o, Colors { small: false, boss: true }).unwrap();
+            stage(&mut rf, &mut o, Colors { small: false, boss: true, rings: 0 }).unwrap();
             o.len()
         };
         assert_eq!(only, 12);

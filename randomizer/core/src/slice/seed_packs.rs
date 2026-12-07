@@ -226,8 +226,9 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
         }
     }
     let picks: Vec<(String, String)> = wants.values().map(|w| (w.name.clone(), w.pick.pack.clone())).collect();
-    let keys: Vec<(String, crate::dungeon_packs::Pack)> = crate::key_colors::pickup::wanted(crate::key_colors::Colors::new(&songs.keys), &picks);
-    crate::key_colors::pickup::paint(&mut rf, &base, &keys)?;
+    let colors: crate::key_colors::Colors = crate::key_colors::Colors::new(&songs.keys);
+    let keys: Vec<(String, crate::dungeon_packs::Pack)> = crate::key_colors::pickup::wanted(colors, &picks);
+    crate::key_colors::pickup::paint(&mut rf, &base, colors, &keys)?;
     let worn: Vec<String> = crate::soul_model::dress(&mut rf, &base, &wants.keys().cloned().collect::<Vec<String>>())?;
     if !worn.is_empty() {
         let _ = writeln!(b.report, "{}", crate::soul_model::report(&worn));

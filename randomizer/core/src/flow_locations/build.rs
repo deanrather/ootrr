@@ -26,6 +26,7 @@ pub struct Opts {
     pub untested: bool,
     pub songs: bool,
     pub cuts: bool,
+    pub bag: crate::bombchu_bag::Bag,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -218,7 +219,7 @@ fn describe(a: &Applied, extra: &[String]) -> String {
 pub fn stage(rf: &mut Romfs, d: &Data, cs: &[Choice], o: &Opts) -> Res<Stage> {
     let (changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     let by: BM<String, Vec<Req>> = reqs(&changes);
-    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_with(&changes, o.cuts)?;
+    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_with(&changes, o.cuts, o.bag)?;
     let mut names: Vec<&String> = by.keys().chain(extra.keys()).collect();
     names.sort();
     names.dedup();

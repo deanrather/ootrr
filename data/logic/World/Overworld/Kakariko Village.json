@@ -52,7 +52,7 @@
             "Kak Windmill": "True",
             "Kak Bazaar": "is_adult and at_day",
             "Kak Shooting Gallery": "is_adult and at_day",
-            "Bottom of the Well": "'Drain Well' and (is_child or shuffle_dungeon_entrances)",
+            "Bottom of the Well": "'Drain Well' and (is_child or shuffle_dungeon_entrances or remove_dungeon_blockages)",
             "Kak Potion Shop Front": "is_child or at_day",
             "Kak Redead Grotto": "can_open_bomb_grotto",
             "Kak Impas Ledge": "is_adult and can_use(Hookshot)",

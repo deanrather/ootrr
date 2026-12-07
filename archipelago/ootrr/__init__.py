@@ -1,10 +1,12 @@
 import typing
+import base64
 import hashlib
 import json
 import os
 import subprocess
 import sys
 import zipfile
+import zlib
 from typing import Any, Dict, List, Mapping, Optional, Set
 
 from BaseClasses import CollectionState, Item, ItemClassification, Location, LocationProgressType, Region
@@ -28,6 +30,9 @@ SPARE_PROGRESSION = 3
 SPARE_OTHER = 1
 # How often a world tries to place the items it places itself.
 FILL_TRIES = 20
+# Starts the world the OOTRR app packs into a player file (ootrr_world), and the most it unpacks to.
+WORLD_TAG = "ootrr-world-1:"
+WORLD_MAX = 64 << 20
 
 
 def record_key(*parts: Any) -> str:
@@ -89,9 +94,33 @@ def export_custom(exe: str, text: str, seed: str) -> Bundle:
             raise ValueError(f"OOTRR: the OOTRR app refused these settings: {said}")
     with open(out, encoding="utf-8") as f:
         b = Bundle(json.load(f))
-    unknown = [n for n in b.free_names if n not in LOCATION_NAME_TO_ID] + [n for n in set(b.pool) if n not in ITEM_NAME_TO_ID]
+    unknown = unknown_names(b)
     if unknown:
         raise ValueError(f"OOTRR: the OOTRR app and this apworld are different versions ({len(unknown)} unknown names, for example {unknown[0]!r}). Use the apworld that comes with your OOTRR app")
+    return b
+
+
+def unknown_names(b: Bundle) -> List[str]:
+    return [n for n in b.free_names if n not in LOCATION_NAME_TO_ID] + [n for n in set(b.pool) if n not in ITEM_NAME_TO_ID]
+
+
+def unpack_world(text: str, who: str) -> Bundle:
+    """The world the OOTRR app packed into a player file: its logic bundle as zlib in base64."""
+    again: str = f"Save {who}'s player file again from the Archipelago page of the OOTRR app"
+    if not text.startswith(WORLD_TAG):
+        raise ValueError(f"OOTRR: {who}'s ootrr_world was not written by this OOTRR version. {again}")
+    try:
+        packed: bytes = base64.b64decode("".join(text[len(WORLD_TAG):].split()), validate=True)
+        z = zlib.decompressobj()
+        raw: bytes = z.decompress(packed, WORLD_MAX)
+        if z.unconsumed_tail or not z.eof:
+            raise ValueError("it is cut off or too large")
+        b = Bundle(json.loads(raw.decode("utf-8")))
+    except (ValueError, KeyError, IndexError, TypeError, zlib.error) as e:
+        raise ValueError(f"OOTRR: {who}'s ootrr_world is damaged ({e}). {again}") from e
+    unknown = unknown_names(b)
+    if unknown:
+        raise ValueError(f"OOTRR: {who}'s player file comes from OOTRR {b.app or 'of another version'}, and this apworld is a different version ({len(unknown)} unknown names, for example {unknown[0]!r}). Use the apworld of the same OOTRR version as {who}'s app")
     return b
 
 
@@ -147,12 +176,19 @@ class OOTRRWorld(World):
         if bad:
             raise ValueError(f"OOTRR: {self.player_name}'s start_inventory has {', '.join(bad)}, which OOTRR cannot hand over. Remove it, or use the starting items of the OOTRR settings")
         text: str = str(self.options.settings_string.value or "").strip()
-        if text:
+        packed: str = str(self.options.ootrr_world.value or "").strip()
+        who: str = self.player_name
+        if packed:
+            pid: str = "custom settings"
+            self.b = unpack_world(packed, who)
+            if text and text != self.b.settings:
+                raise ValueError(f"OOTRR: {who}'s settings_string was changed after the OOTRR app saved the player file, so it no longer matches its ootrr_world. Save {who}'s player file again from the Archipelago page of the OOTRR app")
+        elif text:
             try:
                 exe: str = str(self.settings.ootrr_exe)
             except FileNotFoundError as e:
-                raise ValueError(f"OOTRR: {self.player_name} uses an OOTRR settings string, which needs the OOTRR app on this computer. Set ootrr_options.ootrr_exe in host.yaml") from e
-            pid: str = "custom settings"
+                raise ValueError(f"OOTRR: {who}'s player file has a settings string but no ootrr_world. Ask {who} to save the player file from the Archipelago page of the OOTRR app, which adds it, or set ootrr_options.ootrr_exe in host.yaml to the OOTRR app on this computer") from e
+            pid = "custom settings"
             self.b = export_custom(exe, text, f"ap{self.multiworld.seed}p{self.player}")
         else:
             pid = presets()[self.options.preset.value]["id"]
@@ -227,7 +263,8 @@ class OOTRRWorld(World):
                 self.own_only.add(name)
             if self.b.row[name].get("excluded"):
                 loc.progress_type = LocationProgressType.EXCLUDED
-            loc.item_rule = lambda item, deny=deny, foreign=foreign: (item.name not in deny) if item.player == player else foreign
+            noprog: bool = bool(self.b.row[name].get("noprog"))
+            loc.item_rule = lambda item, deny=deny, foreign=foreign, noprog=noprog: (item.name not in deny) if item.player == player else (foreign and not (noprog and item.advancement))
             menu.locations.append(loc)
         self.multiworld.completion_condition[player] = lambda state: self.sweep(state).won
 
@@ -305,7 +342,8 @@ class OOTRRWorld(World):
                     out: List[str] = sorted({it.name for it in mine + pool if it.player == self.player and it.location is None and (it in mine or it.name in self.b.bound)})
                     names: str = ", ".join(out[:5]) + (f" and {len(out) - 5} more" if len(out) > 5 else "")
                     why: str = f"have no spot for some of their own items ({names})" if out else "leave some of their own spots empty"
-                    raise ValueError(f"OOTRR: {self.player_name}'s settings {why}. {self.player_name} can exclude fewer locations, or change where those items may go") from e
+                    more: str = ", or tick more places in Key Item Locations" if any(r.get("noprog") for r in self.b.row.values()) else ""
+                    raise ValueError(f"OOTRR: {self.player_name}'s settings {why}. {self.player_name} can exclude fewer locations, or change where those items may go{more}") from e
             for loc in spots:
                 if loc.item is not None:
                     loc.item.location = None

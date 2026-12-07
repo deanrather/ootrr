@@ -10,7 +10,7 @@ pub struct Region {
 pub const COMMIT: u32 = 0x1000;
 pub const FREE: u32 = 0x10000;
 
-pub fn pids(_name: &str) -> Vec<u32> {
+pub fn processes() -> Vec<(u32, Vec<String>)> {
     Vec::new()
 }
 
@@ -24,6 +24,10 @@ pub struct Proc {
 
 impl Proc {
     pub fn open(_pid: u32) -> Option<Proc> {
+        None
+    }
+
+    pub fn open_read(_pid: u32) -> Option<Proc> {
         None
     }
 

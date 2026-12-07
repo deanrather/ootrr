@@ -89,7 +89,7 @@ pub fn wanted(over: &[(&str, &str)]) -> bool {
     over.iter().any(|(k, v)| *k == KEY && *v == ON)
 }
 
-fn named(fields: &[(String, Lj)], region: &str) -> bool {
+pub(crate) fn named(fields: &[(String, Lj)], region: &str) -> bool {
     fields.iter().any(|(k, v)| k == "region_name" && v.as_str() == Some(region))
 }
 

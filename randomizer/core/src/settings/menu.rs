@@ -45,7 +45,7 @@ pub enum Kind {
     Pick,
     Check,
     Steps(i64, i64),
-    Number(i64, i64, bool),
+    Number(i64, i64, bool, &'static str),
 }
 
 pub struct Opt {
@@ -53,22 +53,27 @@ pub struct Opt {
     pub ours: &'static str,
     pub live: bool,
     pub needs: &'static str,
+    pub also: &'static str,
 }
 
 const fn yes(label: &'static str, ours: &'static str) -> Opt {
-    Opt { label, ours, live: true, needs: "" }
+    Opt { label, ours, live: true, needs: "", also: "" }
 }
 
 const fn needs(label: &'static str, ours: &'static str, on: &'static str) -> Opt {
-    Opt { label, ours, live: true, needs: on }
+    Opt { label, ours, live: true, needs: on, also: "" }
 }
 
 const fn broken(label: &'static str, ours: &'static str) -> Opt {
-    Opt { label, ours, live: false, needs: "" }
+    Opt { label, ours, live: false, needs: "", also: "" }
+}
+
+const fn also(label: &'static str, ours: &'static str, also: &'static str) -> Opt {
+    Opt { label, ours, live: true, needs: "", also }
 }
 
 const fn missing(label: &'static str) -> Opt {
-    Opt { label, ours: "", live: false, needs: "" }
+    Opt { label, ours: "", live: false, needs: "", also: "" }
 }
 
 const fn gray_check(label: &'static str, tip: &'static str) -> Entry {
@@ -79,9 +84,6 @@ const fn gray_pick(label: &'static str, opts: &'static [&'static str], at: usize
     Entry::Stub(label, Widget::Pick(opts, at), tip)
 }
 
-const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Slider(min, max, at), tip)
-}
 
 
 
@@ -90,7 +92,7 @@ const NO_LOGIC: View = View {
     label: "No Logic",
     tip: "Items are placed with no logic check. The seed may be impossible to beat.",
     kind: Kind::Check,
-    opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
+    opts: &[yes("Off", "glitchless"), yes("On", "no_logic")],
 };
 
 const STARTING_AGE: View = View {
@@ -132,13 +134,13 @@ const RAINBOW_BRIDGE: View = View {
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
-        broken("Always open", "open"),
+        yes("Always open", "open"),
         broken("Stones", "stones"),
         yes("Medallions", "medallions"),
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
         broken("Tokens", "tokens"),
-        missing("Triforce Pieces"),
+        yes("Triforce Pieces", "triforce"),
         missing("Greg"),
     ],
 };
@@ -157,6 +159,7 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
+        yes("LACS - Triforce Pieces", "lacs_triforce"),
         broken("Trigger-Stones", "stones"),
         broken("Trigger-Medallions", "medallions"),
         broken("Trigger-Rewards", "dungeons"),
@@ -228,16 +231,16 @@ const CARPENTERS: View = View {
 const TRIALS: View = View {
     id: "skip_ganon_trials",
     label: "Ganon's Trials",
-    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.",
+    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Skip", "true"), yes("Set Number", "false")],
+    opts: &[also("Skip", "true", "trials_random=false"), also("Set Number", "false", "trials_random=false"), also("Random", "false", "trials_random=true")],
 };
 
 const TRIAL_COUNT: View = View {
     id: "trials",
     label: "Ganon's Trials Count",
     tip: "How many of Ganon's six trials you need to clear.",
-    kind: Kind::Number(0, 6, true),
+    kind: Kind::Number(0, 6, true, "!trials_random"),
     opts: &[],
 };
 
@@ -251,7 +254,7 @@ const DUNGEON_ENTRANCES: View = View {
 
 const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
 
 
 const MAPS: View = View {
@@ -283,6 +286,22 @@ const SMALL_KEYS: View = View {
         broken("Overworld", "overworld"),
         yes("Anywhere", "keysanity"),
     ],
+};
+
+const KEY_RINGS: View = View {
+    id: crate::key_rings::MODE,
+    label: "Keyrings",
+    tip: crate::key_rings::TIP,
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("Random", "random"), yes("Count", "count"), yes("Selection", "selection")],
+};
+
+const KEY_RING_COUNT: View = View {
+    id: crate::key_rings::COUNT,
+    label: "Keyring Dungeon Count",
+    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
+    kind: Kind::Number(1, 7, true, ""),
+    opts: &[],
 };
 
 const BOSS_KEYS: View = View {
@@ -319,6 +338,7 @@ const GERUDO_KEYS: View = View {
 
 pub struct PortSection {
     pub label: &'static str,
+    pub sub: &'static str,
     pub entries: &'static [Entry],
 }
 
@@ -329,7 +349,11 @@ pub struct PortPage {
 }
 
 const fn port(label: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, entries }
+    PortSection { label, sub: "", entries }
+}
+
+const fn port_sub(label: &'static str, sub: &'static str, entries: &'static [Entry]) -> PortSection {
+    PortSection { label, sub, entries }
 }
 
 pub const SOH_PORT: &str = "SOH Port";
@@ -355,6 +379,8 @@ const LOGIC: PortSection = port(
                 "Logic",
                 &[
                     Entry::View(&NO_LOGIC),
+                    Entry::Plain(crate::slice::no_logic::GUARD),
+                    Entry::Plain(crate::dungeon_blockages::SETTING),
                     Entry::View(&STARTING_AGE),
                     Entry::Plain(crate::arrow_gimmicks::BLUE),
                     Entry::Plain(crate::arrow_gimmicks::SUN),
@@ -371,16 +397,6 @@ const LOGIC: PortSection = port(
 const WIN_CONDITION: PortSection = port(
                 "Goal",
                 &[
-                    gray_slider(
-                        "Triforce Hunt Total Pieces",
-                        0,
-                        100,
-                        0,
-                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
-                    ),
-                    Entry::Hidden("triforce_hunt"),
-                    Entry::Hidden("triforce_count_per_world"),
-                    Entry::Hidden("triforce_goal_per_world"),
                     gray_pick(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
@@ -442,6 +458,7 @@ const AREA_ACCESS: PortSection = port(
                     Entry::Hidden("bridge_hearts"),
                     Entry::View(&TRIALS),
                     Entry::View(&TRIAL_COUNT),
+                    Entry::Hidden("trials_random"),
                 ],
             );
 
@@ -462,15 +479,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     ),
                 ],
             ),
-            port(
-                "Keyrings",
-                &[gray_pick(
-                    "Keyrings",
-                    &["Off", "Random", "Count", "Selection"],
-                    0,
-                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
-                )],
-            ),
+            port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
         ];
 
 const FREESTANDING: View = View {
@@ -500,9 +509,9 @@ const COWS: View = View {
 const SCRUBS: View = View {
     id: "shuffle_scrubs_a",
     label: "Shuffle Scrubs",
-    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Also the two ammo scrubs. Not built yet.",
+    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Every Business Scrub. Each sells its item once. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "false"), yes("One-Time Sales", "true"), missing("All")],
+    opts: &[also("Off", "false", "shuffle_scrubs_b=false"), also("One-Time Sales", "true", "shuffle_scrubs_b=false"), also("All", "true", "shuffle_scrubs_b=true")],
 };
 
 const SCRUB_PRICES: View = View {
@@ -524,7 +533,7 @@ const SCRUB_FIXED: View = View {
     id: "scrub_price_fixed",
     label: "Scrubs Fixed Price",
     tip: "What every shuffled scrub costs when Scrubs Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -547,7 +556,7 @@ const MERCHANT_FIXED: View = View {
     id: "merchant_price_fixed",
     label: "Merchant Fixed Price",
     tip: "What every shuffled merchant charges when Merchant Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -570,7 +579,7 @@ const FAIRY_FIXED: View = View {
     id: "fairy_price_fixed",
     label: "Great Fairy Fixed Price",
     tip: "What every Great Fairy asks when Great Fairy Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -601,6 +610,20 @@ const SHOPSANITY: View = View {
         yes("4 Items", "deals_4"),
         yes("Random", "random"),
     ],
+};
+
+const BOMBCHU_BAG: View = View {
+    id: crate::bombchu_bag::SETTING,
+    label: "Bombchu Bag",
+    tip: "Whether Bombchus need their own bag.
+
+None - Bombchus use your Bomb Bag, as in the original game.
+
+One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game.
+
+Progressive Bag - Not available yet.",
+    kind: Kind::Pick,
+    opts: &[yes("None", "off"), yes("One Bag", "one"), missing("Progressive Bag")],
 };
 
 const SHOPSANITY_PRICES: View = View {
@@ -636,6 +659,8 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&SKULLTULAS),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
+            Entry::View(&BOMBCHU_BAG),
+            Entry::Plain(crate::chu_drops::SETTING),
         ],
     ),
     port(
@@ -668,18 +693,21 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
 ];
 
-const EXPERIMENTAL_TAB: &[PortSection] = &[port(
-    "Sanities",
-    &[
-        Entry::Plain("shuffle_pots"),
-        Entry::Plain("shuffle_crates"),
-        Entry::Plain("shuffle_rocks"),
-        Entry::Plain("shuffle_grass"),
-        Entry::Plain("shuffle_beehives"),
-        Entry::View(&FREESTANDING),
-        Entry::Plain(crate::pot_slice::strict::SETTING),
-    ],
-)];
+const EXPERIMENTAL_TAB: &[PortSection] = &[
+    port(
+        "Sanities",
+        &[
+            Entry::Plain("shuffle_pots"),
+            Entry::Plain("shuffle_crates"),
+            Entry::Plain("shuffle_rocks"),
+            Entry::Plain("shuffle_grass"),
+            Entry::Plain("shuffle_beehives"),
+            Entry::View(&FREESTANDING),
+            Entry::Plain(crate::pot_slice::strict::SETTING),
+        ],
+    ),
+    port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
+];
 
 pub const RANDOMIZER: &str = "Randomizer";
 pub const GAMEPLAY: &str = "Gameplay";
@@ -763,6 +791,19 @@ pub const MENU: &[Page] = &[
     Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
     Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
     Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
+    Page {
+        id: "triforce_hunt",
+        label: "Triforce Hunt",
+        heading: IN_DEV,
+        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
+    },
+    Page {
+        id: "skull_repeat",
+        label: "Skulltula Repeat Reward",
+        heading: IN_DEV,
+        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
+    },
+    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
@@ -810,6 +851,22 @@ pub fn problems(sch: &Schema) -> Vec<String> {
         }
     }
     out
+}
+
+pub struct Control {
+    pub page: &'static Page,
+    pub view: Option<&'static View>,
+}
+
+pub fn control(id: &str) -> Option<Control> {
+    MENU.iter().find_map(|page| {
+        let moved: Option<Control> = MOVED.iter().filter(|(p, _)| *p == page.id).flat_map(|(_, tab)| tab.iter()).flat_map(|s| s.entries.iter()).find_map(|e| match e {
+            Entry::View(v) if v.id == id => Some(Control { page, view: Some(v) }),
+            Entry::Plain(x) if *x == id => Some(Control { page, view: None }),
+            _ => None,
+        });
+        moved.or_else(|| page.sections.iter().flat_map(|s| s.ids.iter()).find(|x| **x == id && !HIDDEN.contains(x)).map(|_| Control { page, view: None }))
+    })
 }
 
 pub fn menu_json(sch: &Schema) -> Json {
@@ -867,13 +924,15 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             }
         }
         if !items.is_empty() || !hidden.is_empty() {
-            secs.push(
-                Json::obj()
-                    .with("label", s.label.into())
-                    .with("ids", Json::strs(ids.into_iter()))
-                    .with("hidden", Json::strs(hidden.into_iter()))
-                    .with("items", Json::Arr(items)),
-            );
+            let mut sec: Json = Json::obj()
+                .with("label", s.label.into())
+                .with("ids", Json::strs(ids.into_iter()))
+                .with("hidden", Json::strs(hidden.into_iter()))
+                .with("items", Json::Arr(items));
+            if !s.sub.is_empty() {
+                sec = sec.with("sub", s.sub.into());
+            }
+            secs.push(sec);
         }
     }
     secs
@@ -881,13 +940,13 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
 
 fn view_json(v: &View) -> Json {
     let opts: Vec<Json> =
-        v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into())).collect();
+        v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into()).with("also", o.also.into())).collect();
     let j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
     match v.kind {
         Kind::Pick => j.with("kind", "pick".into()),
         Kind::Check => j.with("kind", "check".into()),
         Kind::Steps(min, max) => j.with("kind", "steps".into()).with("min", min.into()).with("max", max.into()),
-        Kind::Number(min, max, live) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()),
+        Kind::Number(min, max, live, needs) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()).with("needs", needs.into()),
     }
 }
 
@@ -912,6 +971,16 @@ fn page_json(id: &str, label: &str, heading: &str, secs: Vec<Json>) -> Json {
 mod tests {
     use super::super::schema;
     use super::*;
+
+    #[test]
+    fn the_rainbow_bridge_always_open_choice_is_live_and_stones_and_tokens_are_not() {
+        let o: &Opt = RAINBOW_BRIDGE.opts.iter().find(|o| o.label == "Always open").unwrap();
+        assert!(o.live);
+        assert_eq!(o.ours, "open");
+        for l in ["Stones", "Tokens"] {
+            assert!(!RAINBOW_BRIDGE.opts.iter().find(|o| o.label == l).unwrap().live, "{l}");
+        }
+    }
 
     #[test]
     fn every_setting_has_exactly_one_place_in_the_menu() {
@@ -940,12 +1009,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sanities_sit_on_the_experimental_page_under_its_warning() {
+    fn the_sanities_and_key_items_sit_on_the_experimental_page_under_its_warning() {
         let j: Json = menu_json(schema());
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
+        let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
+        let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
+        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")]);
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]
@@ -979,5 +1053,214 @@ mod tests {
             .map(|p| p.get("id").and_then(|x| x.as_str()).unwrap())
             .collect();
         assert_eq!(port, PORT.iter().map(|p| p.id).collect::<Vec<_>>());
+    }
+
+    fn rust_views() -> Vec<&'static View> {
+        let moved = MOVED.iter().flat_map(|(_, t)| t.iter());
+        PORT.iter()
+            .flat_map(|p| p.sections.iter())
+            .chain(moved)
+            .flat_map(|s| s.entries.iter())
+            .filter_map(|e| match e {
+                Entry::View(v) => Some(*v),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn json_views(j: &Json) -> Vec<(String, Json)> {
+        let mut out: Vec<(String, Json)> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                for it in s.get("items").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default() {
+                    if let (Some(id), Some(v)) = (it.get("id").and_then(|x| x.as_str()), it.get("view")) {
+                        out.push((id.to_string(), v.clone()));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn opt_rows(v: &Json) -> Vec<(String, String, String, bool, String)> {
+        v.get("opts")
+            .and_then(|x| x.as_arr())
+            .unwrap()
+            .iter()
+            .map(|o| {
+                (
+                    o.get("label").and_then(|x| x.as_str()).unwrap().to_string(),
+                    o.get("ours").and_then(|x| x.as_str()).unwrap().to_string(),
+                    o.get("also").and_then(|x| x.as_str()).unwrap().to_string(),
+                    o.get("live").and_then(|x| x.as_bool()).unwrap(),
+                    o.get("needs").and_then(|x| x.as_str()).unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shuffle_scrubs_offers_off_one_time_sales_and_all_and_all_also_turns_on_the_menu_scrubs() {
+        let got: Vec<(&str, &str, &str, bool, &str)> = SCRUBS.opts.iter().map(|o| (o.label, o.ours, o.also, o.live, o.needs)).collect();
+        let want: Vec<(&str, &str, &str, bool, &str)> = vec![
+            ("Off", "false", "shuffle_scrubs_b=false", true, ""),
+            ("One-Time Sales", "true", "shuffle_scrubs_b=false", true, ""),
+            ("All", "true", "shuffle_scrubs_b=true", true, ""),
+        ];
+        assert_eq!(got, want);
+        let j: Json = menu_json(schema());
+        let vs: Vec<(String, Json)> = json_views(&j);
+        let hits: Vec<&(String, Json)> = vs.iter().filter(|(id, _)| id == "shuffle_scrubs_a").collect();
+        assert_eq!(hits.len(), 1);
+        let rows: Vec<(String, String, String, bool, String)> = opt_rows(&hits[0].1);
+        let want_json: Vec<(String, String, String, bool, String)> = want.iter().map(|(a, b, c, d, e)| (a.to_string(), b.to_string(), c.to_string(), *d, e.to_string())).collect();
+        assert_eq!(rows, want_json);
+    }
+
+    #[test]
+    fn every_other_view_has_an_empty_also_on_every_option() {
+        let vs: Vec<&View> = rust_views();
+        assert!(vs.len() > 5, "{}", vs.len());
+        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials") {
+            for o in v.opts {
+                assert_eq!(o.also, "", "{} {}", v.id, o.label);
+            }
+        }
+        let j: Json = menu_json(schema());
+        let jv: Vec<(String, Json)> = json_views(&j);
+        assert!(jv.len() > 5, "{}", jv.len());
+        let mut seen: usize = 0;
+        for (id, v) in jv.iter() {
+            for (label, _, also, _, _) in opt_rows(v) {
+                seen += 1;
+                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" {
+                    assert_eq!(also, "", "{id} {label}");
+                }
+            }
+        }
+        assert!(seen > 10, "{seen}");
+    }
+
+    #[test]
+    fn every_also_names_a_toggle_setting_with_a_true_or_false_value() {
+        let sch: &Schema = schema();
+        let mut n: usize = 0;
+        for v in rust_views() {
+            for o in v.opts.iter().filter(|o| !o.also.is_empty()) {
+                for part in o.also.split(',') {
+                    let (id, val): (&str, &str) = part.split_once('=').unwrap_or_else(|| panic!("{} {}: {part}", v.id, o.label));
+                    let s: &super::super::model::Setting = sch.get(id).unwrap_or_else(|| panic!("{} {}: {id} is not a setting", v.id, o.label));
+                    assert_eq!(s.kind, super::super::model::Kind::Toggle, "{} {}: {id}", v.id, o.label);
+                    assert!(val == "true" || val == "false", "{} {}: {val}", v.id, o.label);
+                    n += 1;
+                }
+            }
+        }
+        assert!(n >= 3, "{n}");
+    }
+
+    #[test]
+    fn the_shuffle_scrubs_tip_has_one_line_per_option_and_says_all_is_untested() {
+        let lines: Vec<&str> = SCRUBS.tip.split("\n\n").collect();
+        assert_eq!(lines.len(), SCRUBS.opts.len());
+        for (l, o) in lines.iter().zip(SCRUBS.opts) {
+            assert!(l.starts_with(&format!("{} - ", o.label)), "{l}");
+        }
+        assert!(!SCRUBS.tip.contains("Not built yet"));
+        assert!(lines[2].contains("Every Business Scrub") && lines[2].contains("sells its item once"), "{}", lines[2]);
+        assert!(SCRUBS.tip.ends_with("Untested in game."));
+    }
+
+    #[test]
+    fn the_menu_scrub_setting_stays_hidden_in_the_locations_tab() {
+        assert_eq!(problems(schema()), Vec::<String>::new());
+        let hidden: usize = LOCATIONS_TAB.iter().flat_map(|s| s.entries.iter()).filter(|e| matches!(e, Entry::Hidden("shuffle_scrubs_b"))).count();
+        assert_eq!(hidden, 1);
+        let j: Json = menu_json(schema());
+        let mut shown: usize = 0;
+        let mut hid: usize = 0;
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                shown += s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().filter(|x| x.as_str() == Some("shuffle_scrubs_b")).count();
+                hid += s.get("hidden").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default().iter().filter(|x| x.as_str() == Some("shuffle_scrubs_b")).count();
+            }
+        }
+        assert_eq!((shown, hid), (0, 1));
+    }
+
+    #[test]
+    fn ganons_trials_offers_skip_set_number_and_random_and_random_turns_on_the_random_toggle() {
+        let got: Vec<(&str, &str, &str, bool, &str)> = TRIALS.opts.iter().map(|o| (o.label, o.ours, o.also, o.live, o.needs)).collect();
+        let want: Vec<(&str, &str, &str, bool, &str)> = vec![
+            ("Skip", "true", "trials_random=false", true, ""),
+            ("Set Number", "false", "trials_random=false", true, ""),
+            ("Random", "false", "trials_random=true", true, ""),
+        ];
+        assert_eq!(got, want);
+        let j: Json = menu_json(schema());
+        let vs: Vec<(String, Json)> = json_views(&j);
+        let hits: Vec<&(String, Json)> = vs.iter().filter(|(id, _)| id == "skip_ganon_trials").collect();
+        assert_eq!(hits.len(), 1);
+        let rows: Vec<(String, String, String, bool, String)> = opt_rows(&hits[0].1);
+        let want_json: Vec<(String, String, String, bool, String)> = want.iter().map(|(a, b, c, d, e)| (a.to_string(), b.to_string(), c.to_string(), *d, e.to_string())).collect();
+        assert_eq!(rows, want_json);
+        let lines: Vec<&str> = TRIALS.tip.split("\n\n").collect();
+        assert_eq!(lines.len(), TRIALS.opts.len());
+        for (l, o) in lines.iter().zip(TRIALS.opts) {
+            assert!(l.starts_with(&format!("{} - ", o.label)), "{l}");
+        }
+        assert!(TRIALS.tip.ends_with("Untested in game."), "{}", TRIALS.tip);
+    }
+
+    #[test]
+    fn the_random_trials_setting_is_hidden_in_the_section_of_the_trials_count() {
+        assert_eq!(problems(schema()), Vec::<String>::new());
+        let hidden: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
+        let count: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
+        assert_eq!((hidden, count), (1, 1));
+        let j: Json = menu_json(schema());
+        let mut shown: usize = 0;
+        let mut hid: usize = 0;
+        let mut beside: usize = 0;
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                let ids: Vec<Json> = s.get("ids").and_then(|x| x.as_arr()).unwrap().to_vec();
+                let hs: Vec<Json> = s.get("hidden").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+                shown += ids.iter().filter(|x| x.as_str() == Some("trials_random")).count();
+                let h: usize = hs.iter().filter(|x| x.as_str() == Some("trials_random")).count();
+                hid += h;
+                if h > 0 && ids.iter().any(|x| x.as_str() == Some("trials")) {
+                    beside += 1;
+                }
+            }
+        }
+        assert_eq!((shown, hid, beside), (0, 1, 1));
+    }
+
+    #[test]
+    fn the_trials_count_view_needs_random_off_and_every_other_number_view_needs_nothing() {
+        let Kind::Number(min, max, _, n) = TRIAL_COUNT.kind else { panic!("trials is not a number view") };
+        assert_eq!((TRIAL_COUNT.id, min, max, n), ("trials", 0, 6, "!trials_random"));
+        let mut others: usize = 0;
+        for v in rust_views().into_iter().filter(|v| v.id != "trials") {
+            if let Kind::Number(_, _, _, n) = v.kind {
+                assert_eq!(n, "", "{}", v.id);
+                others += 1;
+            }
+        }
+        assert!(others >= 1, "{others}");
+        let j: Json = menu_json(schema());
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for (id, v) in json_views(&j) {
+            if v.get("kind").and_then(|x| x.as_str()) == Some("number") {
+                seen.push((id.clone(), v.get("needs").and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{id} has no needs")).to_string()));
+            }
+        }
+        let trials: Vec<&(String, String)> = seen.iter().filter(|(id, _)| id == "trials").collect();
+        assert_eq!(trials, vec![&("trials".to_string(), "!trials_random".to_string())]);
+        for (id, n) in seen.iter().filter(|(id, _)| id != "trials") {
+            assert_eq!(n, "", "{id}");
+        }
+        assert!(seen.len() >= 2, "{seen:?}");
     }
 }

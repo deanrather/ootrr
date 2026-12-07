@@ -202,7 +202,7 @@ mod tests {
             for l in KAKARIKO_LOCATIONS {
                 bad += usize::from(g.seed_file.placements.get(l).and_then(|x| d.item(x)).is_some_and(|i| i.dungeon.is_some()));
             }
-            crate::slice::edit::skipped_items(d, &g.seed_file, &KAKARIKO_LOCATIONS).unwrap();
+            crate::slice::edit::skipped_items(d, &g.seed_file, &KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         }
         bad
     }
@@ -239,7 +239,7 @@ mod tests {
         assert!(allowed(&d, &w, &p, w.item("Gold Skulltula Token").unwrap(), l));
         let mut g: Generated = generate_data(&d, &s, "r-10", &GenOpts::default()).unwrap();
         g.seed_file.placements.insert(loc.to_string(), key.to_string());
-        let e: String = crate::slice::edit::skipped_items(&d, &g.seed_file, &KAKARIKO_LOCATIONS).unwrap_err().to_string();
+        let e: String = crate::slice::edit::skipped_items(&d, &g.seed_file, &KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap_err().to_string();
         assert!(e.contains("HC Zeldas Letter holds Small Key (Forest Temple), which cannot be given when a new game starts"), "{e}");
         let actor: String = i.actor.clone().unwrap();
         let ops: Ops = crate::start_state::kakariko(&[actor.clone()]);
@@ -267,7 +267,7 @@ mod tests {
             assert!(e.contains(&format!("HC Zeldas Letter holds {name}, which cannot be given when a new game starts")), "{e}");
         }
         g.seed_file.placements.insert("HC Zeldas Letter".to_string(), "Gold Skulltula Token".to_string());
-        let ok: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &KAKARIKO_LOCATIONS).unwrap();
+        let ok: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(ok.first().map(|s| s.as_str()), Some("Item_Token_Gold"));
     }
 

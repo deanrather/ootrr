@@ -186,6 +186,10 @@ mod tests {
                     }
                     continue;
                 }
+                Edit::ExpValue(n, _, _) => {
+                    assert_eq!(l.find(n).unwrap_or_else(|| panic!("{n} is not in flags.json")).ty, "BoolExp", "{n}");
+                    continue;
+                }
             };
             for (n, ty) in pairs {
                 let f: &crate::flags::Flag = l.find(&n).unwrap_or_else(|| panic!("{n} is not in flags.json"));

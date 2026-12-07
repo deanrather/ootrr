@@ -123,12 +123,16 @@ export function sanitize(schema, raw) {
   return out;
 }
 
-export function value_label(s, v) {
+export function value_label(s, v, vals) {
   if (s.kind === "toggle") return v ? "On" : "Off";
   if (s.kind === "choice") return (s.choices.find((c) => c.id === v) || { label: String(v) }).label;
   if (s.kind === "number") return String(v);
   if (s.kind === "multi") {
-    const names = v.map((x) => (s.choices.find((c) => c.id === x) || { label: x }).label);
+    const open = (c) => !vals || !c.needs || c.needs.some((alt) => alt.every((d) => holds(d, vals)));
+    const names = v
+      .map((x) => s.choices.find((c) => c.id === x) || { id: x, label: x })
+      .filter(open)
+      .map((c) => c.label);
     return names.length ? names.join(", ") : "None";
   }
   return v.length ? v.join(", ") : "None";

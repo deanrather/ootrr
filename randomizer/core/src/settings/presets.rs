@@ -7,13 +7,14 @@ use super::{Settings, schema};
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 
-const BUILTIN: [(&str, &str); 6] = [
+const BUILTIN: [(&str, &str); 7] = [
     ("default", include_str!("../../../../data/presets/default.json")),
     ("races", include_str!("../../../../data/presets/races.json")),
     ("easy", include_str!("../../../../data/presets/easy.json")),
     ("keysanity", include_str!("../../../../data/presets/keysanity.json")),
     ("full_shuffle", include_str!("../../../../data/presets/full_shuffle.json")),
     ("open_world", include_str!("../../../../data/presets/open_world.json")),
+    ("no_logic", include_str!("../../../../data/presets/no_logic.json")),
 ];
 
 #[derive(Debug, Clone, PartialEq)]

@@ -15,7 +15,6 @@ use crate::staging::MARGIN;
 use crate::zs;
 
 const OLD_RECORD: &str = "Merged mods.txt";
-const SEED_MARKS: [&str; 2] = ["Spoiler.txt", "Seed.ootrr"];
 const LISTED: usize = 12;
 
 pub struct MergedMod {
@@ -38,7 +37,7 @@ pub struct Merged {
 }
 
 fn is_seed(dir: &P) -> bool {
-    SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || fs::read_to_string(dir.join(crate::mod_out::MOD_JSON)).is_ok_and(|t| t.contains(crate::mod_out::SEED_DETAILS))
+    crate::mod_out::is_seed_dir(dir)
 }
 
 pub struct Other {
@@ -430,6 +429,13 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
 pub fn title_taken(load: &P, own: &str) -> Res<Vec<String>> {
     let p = crate::title_logo::patch()?;
     let files: Vec<String> = crate::title_logo::touched(&p);
+    let hit: BS<String> = others(load, own).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
+    Ok(hit.into_iter().collect())
+}
+
+/// The other mods in `load` that change the menu textures the item button icon is drawn into.
+pub fn icon_taken(load: &P, own: &str) -> Res<Vec<String>> {
+    let (files, _) = crate::hud_icon::patches()?;
     let hit: BS<String> = others(load, own).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
     Ok(hit.into_iter().collect())
 }

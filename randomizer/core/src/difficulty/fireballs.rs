@@ -400,7 +400,7 @@ mod tests {
     use super::*;
 
     fn dump() -> Option<std::path::PathBuf> {
-        std::env::var("OOTRR_ROMFS").ok().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir())
+        ootrr_game::test_romfs::env_var().ok().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir())
     }
 
     fn none(_: &str) -> Option<Vec<u8>> {

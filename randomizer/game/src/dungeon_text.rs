@@ -91,7 +91,25 @@ fn file(es: &[sarc::Entry], name: &str) -> Res<Msbt> {
     msbt::parse(&e.data)
 }
 
+pub const RING: &str = "Small Key Ring";
+
+pub fn ring_item(item: &[Tok], n: u32, english: bool) -> Res<Vec<Tok>> {
+    if n <= 1 {
+        return Ok(item.to_vec());
+    }
+    if english {
+        return msbt::from_markup(RING);
+    }
+    let mut out: Vec<Tok> = item.to_vec();
+    lit(&mut out, &format!(" x{n}"))?;
+    Ok(out)
+}
+
 pub fn apply(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool) -> Res<Vec<u8>> {
+    apply_rings(raw, dungeons, counted, english, &|_| 1)
+}
+
+pub fn apply_rings(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool, amount: &dyn Fn(&str) -> u32) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let names: Msbt = file(&es, NAMES)?;
     let places: Msbt = file(&es, PLACES)?;
@@ -99,7 +117,7 @@ pub fn apply(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool) -
     let mut m: Msbt = file(&es, FILE)?;
     for d in dungeons {
         let place: Vec<Tok> = name(&places, place_label(d))?;
-        m.put_tokens(&label(d), &compose(d, &item, &place, english, counted.contains(d))?)?;
+        m.put_tokens(&label(d), &compose(d, &ring_item(&item, amount(d), english)?, &place, english, counted.contains(d))?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
     sarc::write(&es)

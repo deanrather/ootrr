@@ -52,6 +52,10 @@ mod tests {
         }
         assert_eq!(g.report.contains(NOTE), p.souls.dungeons());
         assert_eq!(g.report.contains(crate::boss_souls::GANON_NOTE), p.souls.ganon());
+        // No Logic opens every rule, so neither the win nor a soul gating its boss can be traced.
+        if p.no_logic {
+            return false;
+        }
         let won: bool = explore(&w, &pl, &[]).won();
         assert!(won || !full, "the seed cannot be won");
         if !won {
@@ -687,38 +691,27 @@ mod tests {
         }
         eprintln!("flow location categories that take a soul: {:?}", by.iter().map(|(c, v)| (c.as_str(), v.len())).collect::<Vec<(&str, usize)>>());
         assert!(by.len() >= 3, "{by:?}");
-        let mut todo: Vec<(String, Vec<String>)> = by.into_iter().collect();
-        let mut proved: Vec<String> = Vec::new();
-        let mut n: usize = 0;
-        let mut single: bool = false;
-        while !todo.is_empty() {
-            let take: usize = if single { 1 } else { todo.len().min(late.len()) };
-            let batch: Vec<(String, Vec<String>)> = todo.drain(..take).collect();
+        let todo: Vec<(String, Vec<String>)> = by.into_iter().collect();
+        // A batch builds one mod with a soul at one spot of each of up to three categories. Batches are independent, so
+        // they run on their own threads. A batch with no beatable seed falls back to one category per build.
+        let prove = |batch: &[(String, Vec<String>)], id: &str| -> Option<Vec<String>> {
             let mut pick: Vec<usize> = vec![0; batch.len()];
             let mut built: Option<(Generated, Vec<(String, String, String)>)> = None;
             for round in 0..4 {
                 let spots: Vec<(String, String, String)> = batch.iter().enumerate().map(|(k, (c, v))| (c.clone(), v[(pick[k] + round) % v.len()].clone(), late[k].to_string())).collect();
                 let es: Vec<crate::slice::plando::Entry> = spots.iter().map(|(_, l, i)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect();
-                if let Ok(g) = generate_data(&d, &s, &format!("souls categories {n} {round}"), &GenOpts { plando: es, ..GenOpts::default() }) {
+                if let Ok(g) = generate_data(&d, &s, &format!("souls categories {id} {round}"), &GenOpts { plando: es, ..GenOpts::default() }) {
                     built = Some((g, spots));
                     break;
                 }
                 pick.iter_mut().for_each(|x| *x += 1);
             }
-            let (g, spots) = match built {
-                Some(b) => b,
-                None if batch.len() > 1 => {
-                    todo.splice(0..0, batch);
-                    single = true;
-                    n += 1;
-                    continue;
-                }
-                None => panic!("no beatable seed with a soul at any {:?} spot", batch[0]),
-            };
-            let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/boss_souls_categories_{n}"));
+            let (g, spots) = built?;
+            let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/boss_souls_categories_{id}"));
             let _ = std::fs::remove_dir_all(&load);
             let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-souls-categories", crate::modpack::Host::Longshot).unwrap_or_else(|e| panic!("{spots:?}: {e}"));
             let have: std::collections::BTreeSet<String> = crate::boss_souls::verify::written(&r, &b.root.join("romfs")).unwrap();
+            let mut proved: Vec<String> = Vec::new();
             for (c, l, i) in &spots {
                 let flag: &str = crate::boss_souls::of_item(i).unwrap().flag;
                 assert!(have.contains(flag), "{c}: {i} at {l} is credited by no flow");
@@ -726,8 +719,28 @@ mod tests {
                 proved.push(c.clone());
             }
             let _ = std::fs::remove_dir_all(&load);
-            n += 1;
-        }
+            Some(proved)
+        };
+        let batches: Vec<&[(String, Vec<String>)]> = todo.chunks(late.len()).collect();
+        let proved: Vec<String> = std::thread::scope(|sc| {
+            let hs: Vec<_> = batches
+                .iter()
+                .enumerate()
+                .map(|(n, batch)| {
+                    let prove = &prove;
+                    sc.spawn(move || match prove(batch, &n.to_string()) {
+                        Some(p) => p,
+                        None if batch.len() > 1 => batch
+                            .iter()
+                            .enumerate()
+                            .flat_map(|(k, one)| prove(std::slice::from_ref(one), &format!("{n}_{k}")).unwrap_or_else(|| panic!("no beatable seed with a soul at any {one:?} spot")))
+                            .collect(),
+                        None => panic!("no beatable seed with a soul at any {:?} spot", batch[0]),
+                    })
+                })
+                .collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
         eprintln!("{} flow location categories proved in built mods", proved.len());
     }
 

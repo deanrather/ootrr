@@ -71,7 +71,8 @@
         "exits": {
             "Deku Tree Lobby": "
                 is_child or
-                (shuffle_dungeon_entrances and (open_forest == 'open' or 'Showed Mido Sword & Shield'))",
+                ((shuffle_dungeon_entrances or remove_dungeon_blockages) and
+                    (open_forest == 'open' or 'Showed Mido Sword & Shield'))",
             "Kokiri Forest": "is_adult or open_forest == 'open' or 'Showed Mido Sword & Shield'"
         }
     },

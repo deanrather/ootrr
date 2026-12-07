@@ -53,10 +53,6 @@ pub fn homes(d: &Data, w: &World, p: &Plan, free: &[LocId], b: &Boss) -> usize {
     free.iter().filter(|l| crate::slice::generate::allowed(d, w, p, it, **l)).count()
 }
 
-pub fn items(w: &World, m: Mode) -> Vec<ItemId> {
-    m.bosses().iter().filter_map(|b| w.item(b.item)).collect()
-}
-
 pub fn add(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &mut Placement) -> Res<Vec<String>> {
     let m: Mode = p.souls;
     let n: usize = m.bosses().len();

@@ -14,7 +14,7 @@ OOTRR can play as one game in an Archipelago multiworld. The items of your shuff
 The OOTRR app has an **Archipelago** page (in the menu, under Configuration) that does the steps below for you:
 
 1. **Set up Archipelago:** pick your Archipelago folder. The app puts the OOTRR world in `custom_worlds` and writes its own place into `host.yaml`. Do it again after you update the app.
-2. **Make your player file:** type your player name and save the file. It names the preset your settings match, or carries your settings string. The host's copy of the world can be saved from here too.
+2. **Make your player file:** type your player name and save the file. It names the preset your settings match, or carries your settings string and the world it makes, so the host needs only the apworld. The host's copy of the world can be saved from here too.
 3. **Build your mod:** open the `.apootrr` file the host sent you. The mod goes to the mod folder of the Configuration page.
 4. **Play:** type the room's address and open the OOTRR Client.
 
@@ -39,7 +39,9 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
      settings_string: "<your OOTRR settings string>"
    ```
 
-   The settings string replaces the preset. The computer that generates the room then runs the OOTRR app to work out your world, so the host needs `ootrr.exe` and its path under `ootrr_options` in `host.yaml` (Archipelago asks for it the first time).
+   The settings string replaces the preset. Save your player file from the app's Archipelago page: next to the string it writes `ootrr_world`, your world packed for Archipelago, so the host needs only `ootrr.apworld`. Save the file again after you change your settings. If you write the file by hand, `ootrr ap-export --settings "<your OOTRR settings string>" --out world.txt --world` writes the `ootrr_world` line to add under `OOTRR:`.
+
+   A settings string with no `ootrr_world` still works, but then the computer that generates the room runs the OOTRR app to work out your world, so the host needs `ootrr.exe` and its path under `ootrr_options` in `host.yaml`.
 3. The host generates the multiworld as usual. Each OOTRR player gets a `.apootrr` file in the output. A room on archipelago.gg also offers it for download.
 4. Build your mod from it:
 
@@ -76,10 +78,10 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
 
 ## Limits for now
 
-- Only Longshot can be linked, with game version 1.1.1. The web version of OOTRR can build the mod but cannot link to the game.
+- Only Longshot can be linked, with game version 1.1.1. The client finds the game whatever Longshot names its program (`longshot.exe`, `longshot-game.exe`, or a later name): it looks in the programs named like Longshot first, then for the game's memory in any program, every 15 seconds while no game is found. The web version of OOTRR can build the mod but cannot link to the game.
 - DeathLink is not supported.
 - Use the same OOTRR version to make the room and build the mods. Since `0.9.0-nightly.20261129.30`, an `.apootrr` file is a zip. An older app or an old browser tab cannot open it and says `unexpected character at byte 0`. Update the app or reload the page.
-- A settings string needs the OOTRR app on the computer that generates the room.
+- A settings string without `ootrr_world` needs the OOTRR app on the computer that generates the room. A player file saved by the app has it.
 - The client cannot see these checks yet: Medigoron, the Death Mountain Crater Deku Scrub, the frogs' songs and bug game, and the Gerudo Fortress cow. They hold only your own items. Progression can be there too, at the same rate as in your whole item pool.
 - A pot, crate, beehive, rock or grass tuft sends its check when it breaks. The other player gets the item even if you do not pick it up.
 - Other players' items on the ground, in breakables, at Gold Skulltulas and in shops are new in world version 0.4.0. They were first played in a room of two on 2026-11-30.

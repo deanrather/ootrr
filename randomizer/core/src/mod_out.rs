@@ -4,14 +4,15 @@ use std::io::{BufWriter, Write};
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::error::{Error as E, Res};
-use crate::json::Json;
 use crate::mod_merge::Merged;
 use crate::rsizetable::crc32;
 use crate::settings::seed::SeedFile;
 
 pub const SEED_TOKEN: &str = "<seed>";
-pub const DEFAULT_NAME: &str = "zz_OOTRR-<seed>";
-pub const MOD_JSON: &str = "mod.json";
+pub const DEFAULT_NAME: &str = "OOTRR-<seed>";
+pub const MOD_TOML: &str = "mod.toml";
+pub const OLD_MOD_JSON: &str = "mod.json";
+pub const SEED_MARKS: [&str; 2] = ["Spoiler.txt", "Seed.ootrr"];
 pub const SEED_DETAILS: &str = "OOTRR randomizer seed";
 const NAME_MAX: usize = 64;
 
@@ -33,30 +34,93 @@ pub fn fill_name(name: &str, seed: &str) -> String {
     out.trim().to_string()
 }
 
-fn slug(name: &str) -> String {
-    let mut s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    while s.contains("--") {
-        s = s.replace("--", "-");
+pub fn mod_id(name: &str) -> String {
+    let mut s: String = String::new();
+    for c in name.chars() {
+        let c: char = if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c.to_ascii_lowercase() } else { '-' };
+        let sep = |x: char| matches!(x, '.' | '_' | '-');
+        if sep(c) && s.ends_with(sep) {
+            continue;
+        }
+        s.push(c);
     }
-    s.trim_matches('-').to_string()
+    let s: String = s.trim_matches(|c: char| !c.is_ascii_alphanumeric()).chars().take(64).collect();
+    let s: &str = s.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+    format!("local/{}", if s.is_empty() { "seed" } else { s })
 }
 
-pub fn write_mod_json(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
+fn plain_version(v: &str) -> String {
+    let core: &str = v.split(['-', '+']).next().unwrap_or(v);
+    let parts: Vec<u32> = core.split('.').map(|n| n.parse::<u32>().unwrap_or(0).min(65535)).collect();
+    format!("{}.{}.{}", parts.first().unwrap_or(&0), parts.get(1).unwrap_or(&0), parts.get(2).unwrap_or(&0))
+}
+
+fn fit(v: &str, max: usize) -> String {
+    let mut o: String = String::new();
+    for c in v.chars().filter(|c| !c.is_control()) {
+        if o.len() + c.len_utf8() > max {
+            break;
+        }
+        o.push(c);
+    }
+    if o.trim().is_empty() { "OOTRR seed".to_string() } else { o }
+}
+
+fn toml_str(v: &str) -> String {
+    let mut o: String = String::from("\"");
+    for c in v.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if c.is_control() => o.push_str(&format!("\\u{:04X}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+pub fn read_mod_id(root: &P) -> Option<String> {
+    let t: String = fs::read_to_string(root.join(MOD_TOML)).ok()?;
+    let v: &str = t.lines().find_map(|l| l.trim().strip_prefix("id").map(str::trim_start)?.strip_prefix('='))?.trim();
+    Some(v.strip_prefix('"')?.strip_suffix('"')?.to_string())
+}
+
+pub fn is_seed_dir(dir: &P) -> bool {
+    SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || [MOD_TOML, OLD_MOD_JSON].iter().any(|m| fs::read_to_string(dir.join(m)).is_ok_and(|t| t.contains(SEED_DETAILS)))
+}
+
+pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
     let version: &str = env!("CARGO_PKG_VERSION");
-    let mut details: String = format!("{SEED_DETAILS} {}, built with OOTRR {version}.", seed.seed);
+    let mut details: String = format!(
+        "{SEED_DETAILS} {}, built with OOTRR {version}. It loads last on Longshot 4.0 and newer, so its files win over your other mods. On an older Longshot, keep it at the bottom of the Mods list.",
+        seed.seed
+    );
     if !merged.mods.is_empty() {
         details.push_str(&format!(
             " Merged with {}: keep them on, and build the seed again if you add, remove, update or turn off any of them.",
             merged.mods.iter().map(|m| m.leaf()).collect::<Vec<_>>().join(", ")
         ));
     }
-    let j: Json = Json::obj()
-        .with("id", format!("local/{}", slug(name)).into())
-        .with("name", name.into())
-        .with("version", version.into())
-        .with("details", details.into());
-    let at: PB = root.join(MOD_JSON);
-    fs::write(&at, j.pretty())?;
+    let mut text: String = format!(
+        "id = {}\nname = {}\nversion = {}\ndescription = {}\norder = \"last\"\n",
+        toml_str(&mod_id(name)),
+        toml_str(&fit(name, 128)),
+        toml_str(&plain_version(version)),
+        toml_str(&fit(&details, 1024))
+    );
+    let exefs: PB = root.join("exefs");
+    if fs::read_dir(&exefs).is_ok_and(|mut d| d.next().is_none()) {
+        fs::remove_dir(&exefs)?;
+    } else if exefs.is_dir() {
+        text.push_str("permissions = [\"exefs\"]\n");
+    }
+    let at: PB = root.join(MOD_TOML);
+    fs::write(&at, text)?;
+    let old: PB = root.join(OLD_MOD_JSON);
+    if old.is_file() {
+        fs::remove_file(&old)?;
+    }
     Ok(at)
 }
 

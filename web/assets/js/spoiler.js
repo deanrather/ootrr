@@ -1,9 +1,15 @@
 import { h, fill, save_text } from "./dom.js";
-import { viewer } from "./viewer.js";
+import { viewer, aligned, has_kinds } from "./viewer.js";
 import { color_request } from "./store.js";
 import { effective, enabled, match_preset, value_label } from "./rules.js";
 
 const RULE = "=".repeat(60);
+
+function rows_text(rows) {
+  if (!has_kinds(rows)) return { head: [], line: ([a, b]) => `  ${a}: ${b}` };
+  const al = aligned(rows);
+  return { head: [`  ${al.head}`], line: (r) => `  ${al.line(r)}` };
+}
 
 export function full_text(res, ctx) {
   const schema = ctx.schema;
@@ -32,15 +38,15 @@ export function full_text(res, ctx) {
       for (const id of sec.ids) {
         const s = by_id.get(id);
         if (!s || !enabled(s, vals)) continue;
-        rows.push(`  ${s.label}: ${value_label(s, vals[id])}`);
+        rows.push(`  ${s.label}: ${value_label(s, vals[id], vals)}`);
       }
     }
     if (rows.length) out.push(`[${p.heading} › ${p.label}]`, ...rows, "");
   }
   const cos = ctx.cosmetic || {};
   const col = color_request(cos);
-  out.push("[Cosmetics]", `  Music shuffle: ${cos.music || "off"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Colour mode: ${col.colors}`);
-  for (const [k, v] of Object.entries(col.color_parts)) out.push(`  Colour of ${k}: ${v}`);
+  out.push("[Cosmetics]", `  Music shuffle: ${cos.music || "off"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Color mode: ${col.colors}`);
+  for (const [k, v] of Object.entries(col.color_parts)) out.push(`  Color of ${k}: ${v}`);
   if (cos.seed) out.push(`  Cosmetic seed: ${cos.seed}`);
   out.push("");
   if (ctx.plando && ctx.plando.length) {
@@ -51,15 +57,17 @@ export function full_text(res, ctx) {
     out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} -> ${b}`), "");
   }
   if (steps.length) {
-    out.push(`Playthrough (${steps.length} steps)`, RULE);
+    const t = rows_text(steps.flat());
+    out.push(`Playthrough (${steps.length} steps)`, RULE, ...t.head);
     steps.forEach((step, i) => {
       out.push(`Step ${i + 1}`);
-      for (const [a, b] of step) out.push(`  ${a}: ${b}`);
+      for (const r of step) out.push(t.line(r));
     });
     out.push("");
   }
-  out.push(`Locations (${locs.length})`, RULE);
-  for (const [a, b] of locs) out.push(`  ${a}: ${b}`);
+  const lt = rows_text(locs);
+  out.push(`Locations (${locs.length})`, RULE, ...lt.head);
+  for (const r of locs) out.push(lt.line(r));
   return out.join("\n") + "\n";
 }
 
@@ -67,15 +75,19 @@ export function text(res) {
   const sp = res.spoiler || {};
   const locs = sp.locations && sp.locations.length ? sp.locations : res.placements || [];
   const lines = ["OOTRR spoiler", `Seed: ${res.seed}`, `Checksum: ${res.checksum}`, "", "Placements"];
-  for (const [a, b] of locs) lines.push(`  ${a}: ${b}`);
+  const lt = rows_text(locs);
+  lines.push(...lt.head);
+  for (const r of locs) lines.push(lt.line(r));
   const doors = res.entrances || [];
   if (doors.length) {
     lines.push("", "Entrances");
     for (const [a, b] of doors) lines.push(`  ${a} -> ${b}`);
   }
-  (sp.playthrough || []).forEach((step, i) => {
-    lines.push("", `Step ${i + 1}`);
-    for (const [a, b] of step) lines.push(`  ${a}: ${b}`);
+  const steps = sp.playthrough || [];
+  const pt = rows_text(steps.flat());
+  steps.forEach((step, i) => {
+    lines.push("", `Step ${i + 1}`, ...pt.head);
+    for (const r of step) lines.push(pt.line(r));
   });
   return lines.join("\n") + "\n";
 }

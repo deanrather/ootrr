@@ -61,23 +61,23 @@ edit(js("ap.js"), (t) => must(t, "Check the server window.", "Reload the page an
 
 edit(js("config.js"), (t) => {
   let s = must(t, '  if (f.id === "game" || f.id === "mod" || f.id === "dev") {',
-    `  if (f.id === "mod") return row(f, terms, h("p", { class: "muted" }, "In the browser the mod is built in memory on your computer and offered as a zip download when it is ready. Unzip it into the folder your emulator loads mods from."));
+    `  if (f.id === "mod") return row(f, terms, h("p", { class: "muted" }, "In the browser the mod is built in memory on your computer and offered as a zip download when it is ready. Unzip it into the game's mod folder. In Lichii or Eden, right click the game and choose Open Mod Data Location."));
   if (f.id === "game" || f.id === "mod" || f.id === "dev") {`);
-  s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${mid}${state.paths.name}, in the zip`;");
+  s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${state.paths.name}, in the zip`;");
   s = must(s, 'import { pick_folder, pick_package } from "./picker.js";', 'import { pick_folder, pick_package } from "./picker.js";\nimport { drop_zone } from "./drop.js";');
-  s = must(s, 'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);',
-    'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, f.id === "game" ? drop_zone(set) : null, upd && upd.el], stat);');
+  s = must(s, 'const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);',
+    'const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, f.id === "game" ? drop_zone(set) : null, upd && upd.el], stat);');
   return s;
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;
 });
 
-edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")', `h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker"), h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
+edit(js("menu.js"), (t) => must(t, 'h("a", { class: "mtab", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker", icon("0 0 12 12", OUT, false)),', `h("a", { class: "mtab", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker", icon("0 0 12 12", OUT, false)),\n    h("a", { class: "mtab", href: "${SOURCE}", target: "_blank", rel: "noopener" }, "Source", icon("0 0 12 12", OUT, false)),`));
 
 for (const f of readdirSync(out).filter((x) => x.endsWith(".js") && !ROOT.includes(x))) {
   const p = join(out, f);

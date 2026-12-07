@@ -1,4 +1,5 @@
 pub mod ainb_edit;
+pub mod cucco_reset;
 pub mod darunia;
 pub mod fortress;
 pub mod gerudo;
@@ -309,6 +310,7 @@ pub fn stage_last(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -
     crate::story_skip::stage_late_file(rf, late, work, ARRIVE_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     darunia::stage_late(rf, late, work)?;
     trade::stage_late(rf, late, work)?;
+    cucco_reset::stage_late(rf, late, work)?;
     zora_tunic::stage_late(rf, late, work)?;
     zelda::stage_late(rf, late, work)?;
     quest_order::stage_late(rf, late, work)
@@ -427,7 +429,7 @@ impl Gates {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::bfevfl::{Flow, Kind};
     use crate::settings::Value;
@@ -662,8 +664,8 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let prizes: [&str; 2] = ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"];
         // Every Bomb Bag and the Bombchu Bag are junk, so a bag counts only when handed over below.
-        let with = |bowl: &str, give: &[&str]| -> bool {
-            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(BOWL, Value::s(bowl))]).logic()).unwrap();
+        let with = |bag: &str, bowl: &str, give: &[&str]| -> bool {
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))]).logic()).unwrap();
             let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
             let bags: [crate::logic_items::ItemId; 2] = [w.item("Bomb Bag").unwrap(), w.item(crate::bombchu_bag::ITEM).unwrap()];
             let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
@@ -675,23 +677,26 @@ mod tests {
             let items: Vec<crate::logic_items::ItemId> = give.iter().map(|x| w.item(x).unwrap()).collect();
             let s: crate::search::Search = crate::search::explore(&w, &p, &items);
             let open: Vec<bool> = prizes.iter().map(|l| s.loc_access(w.loc(l).unwrap())).collect();
-            assert!(open.iter().all(|x| *x == open[0]), "{bowl} {give:?}");
+            assert!(open.iter().all(|x| *x == open[0]), "{bag} {bowl} {give:?}");
             open[0]
         };
         const KD: &str = "Defeat King Dodongo";
-        assert!(!with("vanilla", &[]), "vanilla waits for Dodongo's Cavern");
-        assert!(with("vanilla", &[KD]));
-        assert!(!with("bomb_bag", &[KD]), "a Bomb Bag alley ignores the cavern");
-        assert!(with("bomb_bag", &["Bomb Bag"]));
-        assert!(!with("bombchu_bag", &[KD, "Bomb Bag"]));
-        assert!(with("bombchu_bag", &[crate::bombchu_bag::ITEM]));
-        for bowl in ["vanilla", "bomb_bag", "bombchu_bag"] {
+        for bag in ["off", "one"] {
+            assert!(!with(bag, "vanilla", &[]), "vanilla waits for Dodongo's Cavern");
+            assert!(with(bag, "vanilla", &[KD]));
+        }
+        assert!(!with("off", "bomb_bag", &[KD]), "a Bomb Bag alley ignores the cavern");
+        assert!(with("off", "bomb_bag", &["Bomb Bag"]));
+        assert!(!with("one", "bomb_bag", &[KD, "Bomb Bag"]), "with a Bombchu Bag in the seed the alley waits for it");
+        assert!(with("one", "bomb_bag", &[crate::bombchu_bag::ITEM]));
+        assert!(Settings::default().set(BOWL, Value::s("bombchu_bag")).is_err(), "the separate Bombchu Bag choice is gone");
+        for (bag, bowl) in [("off", "vanilla"), ("off", "bomb_bag"), ("one", "vanilla"), ("one", "bomb_bag")] {
             for l in prizes {
-                assert!(reach(&[(BOWL, Value::s(bowl))], &|_| false, At::Loc(l)), "{bowl} {l}");
+                assert!(reach(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))], &|_| false, At::Loc(l)), "{bag} {bowl} {l}");
             }
-            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(BOWL, Value::s(bowl))]).logic()).unwrap();
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))]).logic()).unwrap();
             let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-            assert!(crate::search::explore(&w, &p, &[]).won(), "{bowl}");
+            assert!(crate::search::explore(&w, &p, &[]).won(), "{bag} {bowl}");
         }
         let src: &str = crate::slice::world_files::overworld_text();
         for l in ["First Prize", "Second Prize", "Bombchus", "Bomb"] {
@@ -909,7 +914,7 @@ mod tests {
         assert_eq!(exp.unwrap().as_arr().unwrap().len(), 2, "the Epona formula stays the game's own");
     }
 
-    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
+    pub(crate) const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
     const WATERFALL_NOTE_WORDS: &str = "waterfall in front of Zora's Domain starts open";
 
     fn dry_river(n: &str) -> bool {

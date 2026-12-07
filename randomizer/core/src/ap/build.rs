@@ -169,9 +169,10 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
     let given: Vec<String> = super::checks::given(&crate::slice::support::plan(&c.settings)?, &away.marks);
     crate::slice::data::set_away(away);
     let key: String = p.seed_key.clone();
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(&c.seed);
     let forms: super::item::Forms = super::pickup::placed(&d, &c.seed.placements);
     let mut hook = |rf: &mut Romfs, work: &P, outs: &mut Vec<Out>| -> Res<()> {
-        super::stage(rf, outs, work, &key, &recs, &marks, &given)?;
+        super::stage(rf, outs, work, &key, &recs, &marks, &given, bag)?;
         super::item::stage(rf, work, outs, &foreign, &forms)
     };
     let mut b: Built = crate::slice::edit::build_for_with(&c.seed, romfs, load, name, host, Some(&mut hook))?;

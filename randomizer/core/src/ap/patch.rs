@@ -252,7 +252,10 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
-    let Prep { w, vanilla, pk, gates, lay, .. } = prepare(d, &s, &p.seed, &[])?;
+    if crate::ganon_trials::unsettled(&s) {
+        return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
+    }
+    let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -280,6 +283,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         place.put(l, i);
         own.insert(loc.clone(), item.clone());
     }
+    crate::progression_places::verify(d, &w, &plan, &pk.free, &place)?;
     let mut arriving: Vec<&str> = p.remote.iter().map(|r| r.item.as_str()).collect();
     arriving.extend(p.start.iter().map(|(_, i)| i.as_str()));
     let extra: Vec<ItemId> = held(&w, &arriving)?;
@@ -373,6 +377,48 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_placement_that_breaks_places_progression_items_can_appear_is_refused() {
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
+        let ticked: Vec<String> = crate::progression_places::BOXES.iter().map(|b| b.0.to_string()).filter(|b| b != "songs").collect();
+        s.set(crate::progression_places::SETTING, crate::settings::model::Value::Set(ticked)).unwrap();
+        let g: crate::slice::generate::Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        let mut good: Patch = solo(&s, &g);
+        let plan: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        let bad_locs: Vec<String> = good
+            .placements
+            .iter()
+            .filter(|(l, i)| crate::progression_places::refuses(&d, &plan, l, i))
+            .map(|(l, _)| l.clone())
+            .collect();
+        let junk_locs: Vec<String> = good
+            .placements
+            .iter()
+            .filter(|(l, i)| !plan.places.is_off(&d, l) && d.item(i).is_some_and(|x| !x.adv))
+            .map(|(l, _)| l.clone())
+            .collect();
+        for (a, b) in bad_locs.into_iter().zip(junk_locs) {
+            let ia: String = good.placements[&a].clone();
+            let ib: String = good.placements[&b].clone();
+            good.placements.insert(a, ib);
+            good.placements.insert(b, ia);
+        }
+        check(&d, &good).unwrap();
+        let spot: &str = "Song from Royal Familys Tomb";
+        let item: &str = "Bomb Bag";
+        let from: String = good.placements.iter().find(|(_, i)| i.as_str() == item).map(|(l, _)| l.clone()).unwrap();
+        assert_ne!(from, spot);
+        let mut bad: Patch = good.clone();
+        let old: String = bad.placements[spot].clone();
+        bad.placements.insert(spot.to_string(), item.to_string());
+        bad.placements.insert(from, old);
+        let e: String = check(&d, &bad).err().unwrap().to_string();
+        assert!(e.contains("is not ticked in Key Item Locations"), "{e}");
+    }
+
     /// A settings string holds the name of every excluded location. One with 681 characters was
     /// refused, so the player could not build their mod.
     #[test]
@@ -423,6 +469,21 @@ mod tests {
         for (x, e) in own.exits.iter().zip(w.get("exits").unwrap().as_arr().unwrap()) {
             assert_eq!(own.regions[x.to].name, at("regions", e.get("to").unwrap().as_i64().unwrap()), "{}", x.name);
         }
+    }
+
+    #[test]
+    fn a_patch_whose_settings_still_say_random_trials_is_refused() {
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(true)).unwrap();
+        let g: crate::slice::generate::Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        let settled: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!crate::ganon_trials::unsettled(&settled));
+        let e: String = check(&d, &solo(&s, &g)).err().unwrap().to_string();
+        assert_eq!(e, crate::ganon_trials::NO_AP);
+        let c: Checked = check(&d, &solo(&settled, &g)).unwrap();
+        assert_eq!(c.seed.placements, g.seed_file.placements);
     }
 
     #[test]

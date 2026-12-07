@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn the_real_models_list_colour_values_and_rewrite_to_the_same_bytes() {
-        let Some(root) = std::env::var("OOTRR_ROMFS").map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+        let Some(root) = crate::test_romfs::env_var().map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();

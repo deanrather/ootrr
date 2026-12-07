@@ -1095,7 +1095,7 @@ mod tests {
 
     #[test]
     fn the_night_stalchild_areas_double_their_counts() {
-        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
@@ -1150,7 +1150,7 @@ mod tests {
     }
 
     fn dump() -> Option<std::path::PathBuf> {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         if p.is_dir() { Some(p) } else { None }
     }
 

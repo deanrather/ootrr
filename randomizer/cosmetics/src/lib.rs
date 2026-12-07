@@ -17,6 +17,7 @@ pub mod colors;
 pub mod cosmetic;
 pub mod fanfare;
 pub mod hash_art;
+pub mod hud_icon;
 pub mod sfx;
 pub mod silence;
 pub mod slink;

@@ -39,7 +39,16 @@ fn num(j: &Json, k: &str) -> Res<i64> {
 
 pub fn patch() -> Res<Patch> {
     let j: Json = json::parse(JSON)?;
-    let files: Vec<String> = j.get("files").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: files are missing"))?.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+    patch_from(&j, files_of(&j)?)
+}
+
+/// The `files` list of a patch file.
+pub fn files_of(j: &Json) -> Res<Vec<String>> {
+    Ok(j.get("files").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: files are missing"))?.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+}
+
+/// One texture's patch: its `texture`, `old_hash`, `old_len` and `runs`, for the archives `files`.
+pub fn patch_from(j: &Json, files: Vec<String>) -> Res<Patch> {
     let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
     for r in j.get("runs").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: runs are missing"))? {
         let a: &[Json] = r.as_arr().ok_or(E::Format("title logo: a run is not a pair"))?;
@@ -53,11 +62,11 @@ pub fn patch() -> Res<Patch> {
         }
         runs.push((at, b));
     }
-    let old_len: usize = usize::try_from(num(&j, "old_len")?).map_err(|_| E::Format("title logo: old_len is negative"))?;
+    let old_len: usize = usize::try_from(num(j, "old_len")?).map_err(|_| E::Format("title logo: old_len is negative"))?;
     if runs.iter().map(|r| r.1.len()).sum::<usize>() != old_len {
         return Err(E::Format("title logo: old_len does not match the runs"));
     }
-    Ok(Patch { texture: text(&j, "texture")?.to_string(), files, old_hash: u32::try_from(num(&j, "old_hash")?).map_err(|_| E::Format("title logo: old_hash is out of range"))?, old_len, runs })
+    Ok(Patch { texture: text(j, "texture")?.to_string(), files, old_hash: u32::try_from(num(j, "old_hash")?).map_err(|_| E::Format("title logo: old_hash is out of range"))?, old_len, runs })
 }
 
 pub enum State {
@@ -388,10 +397,16 @@ pub fn touched(p: &Patch) -> Vec<String> {
 }
 
 pub fn ours(raw: &[u8], p: &Patch) -> bool {
-    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done))
+    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done)) || crate::hud_icon::drawn(raw)
 }
 
 pub fn conflicts(mod_root: &P, files: &[String], rf: &mut Romfs, p: &Patch) -> Vec<(String, String)> {
+    conflicts_by(mod_root, files, rf, &|raw: &[u8]| ours(raw, p))
+}
+
+/// The other mods next to `mod_root` that change any of `files`, as (mod, file), leaving out a mod
+/// whose copy `ours` says an OOTRR build wrote.
+pub fn conflicts_by(mod_root: &P, files: &[String], rf: &mut Romfs, ours: &dyn Fn(&[u8]) -> bool) -> Vec<(String, String)> {
     let Some(dir) = mod_root.parent() else {
         return Vec::new();
     };
@@ -404,7 +419,7 @@ pub fn conflicts(mod_root: &P, files: &[String], rf: &mut Romfs, p: &Patch) -> V
     let mut out: Vec<(String, String)> = Vec::new();
     for d in mods {
         let hit: Vec<&String> = files.iter().filter(|f| d.join("romfs").join(f).is_file()).collect();
-        let mut theirs = |f: &String| -> bool { fs::read(d.join("romfs").join(f)).ok().and_then(|z| rf.zs.decompress(&z).ok()).is_some_and(|raw| ours(&raw, p)) };
+        let mut theirs = |f: &String| -> bool { fs::read(d.join("romfs").join(f)).ok().and_then(|z| rf.zs.decompress(&z).ok()).is_some_and(|raw| ours(&raw)) };
         if hit.iter().any(|f| theirs(f)) {
             continue;
         }

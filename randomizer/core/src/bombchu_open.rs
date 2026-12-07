@@ -71,11 +71,11 @@ impl Bowl {
     }
 }
 
-pub fn read(s: &crate::settings::Settings, bad: &mut Vec<String>) -> Bowl {
+pub fn read(s: &crate::settings::Settings, bag: crate::bombchu_bag::Bag, bad: &mut Vec<String>) -> Bowl {
     match s.text(SETTING) {
         Ok("vanilla") => Bowl::Vanilla,
+        Ok("bomb_bag") if bag.on() => Bowl::BombchuBag,
         Ok("bomb_bag") => Bowl::BombBag,
-        Ok("bombchu_bag") => Bowl::BombchuBag,
         Ok(v) => {
             bad.push(format!("{SETTING} is {v}, which is not a known choice"));
             Bowl::Vanilla

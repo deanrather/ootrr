@@ -59,7 +59,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
             new: c.new.clone(),
         });
     }
-    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts)?;
+    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts, o.bag)?;
     let mut files: Vec<&String> = rs.keys().chain(os.keys()).collect();
     files.sort();
     files.dedup();
@@ -857,7 +857,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(r).unwrap();
         let cs: Vec<Choice> = vec![Choice { location: loc.to_string(), item: item.to_string() }];
         let mut st = crate::flow_locations::stage_merged(&mut rf, &d, &cs, &[], &[], &BM::new(), &FlowOpts { untested: true, ..FlowOpts::default() }).unwrap();
-        crate::scrubs_b::shared_ammo(&mut rf, &mut st.files).unwrap();
+        crate::scrubs_b::shared_ammo(&mut rf, &mut st.files, crate::bombchu_bag::Bag::One).unwrap();
         let mut out: HM<String, Flow> = HM::new();
         for f in &st.files {
             let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
@@ -885,7 +885,7 @@ mod tests {
         for item in ["Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_DekuSeedBundle"] {
             for (loc, flow, entry, shown, sold, price) in cases {
                 let fl: HM<String, Flow> = placed(&r, loc, item);
-                for bag in std::iter::once(None).chain(bags_of(item).unwrap().iter().map(Some)) {
+                for bag in std::iter::once(None).chain(bags_of(item, crate::bombchu_bag::Bag::One).unwrap().iter().map(Some)) {
                     let own: Vec<(&str, i64)> = bag.map(|b| vec![(*b, 1)]).unwrap_or_default();
                     let money: String = start.to_string();
                     let mut set: Vec<(&str, &str)> = vec![(rupee, &money), (sold, "false"), ("Enemy_Scrub_Business_Secret_Success", "true"), ("IsGet.Item_DekuStick", "true")];

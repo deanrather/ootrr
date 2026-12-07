@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn the_real_models_merge_with_the_chu_face_out_front() {
-        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir()) else {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir()) else {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();

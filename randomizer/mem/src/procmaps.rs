@@ -72,15 +72,11 @@ pub fn query(maps: &[Map], at: u64, top: u64) -> Option<(u64, u64, u64, u32, u32
     }
 }
 
-/// True when the process `comm`, `exe` or first argument names `want` (any case, with or without
-/// `.exe`): `longshot` natively, `longshot.exe` under Wine or Proton.
-pub fn names_match(want: &str, names: &[&str]) -> bool {
-    let w: String = want.to_ascii_lowercase();
-    let bare: &str = w.strip_suffix(".exe").unwrap_or(&w);
+pub fn names_start(start: &str, names: &[&str]) -> bool {
+    let s: String = start.to_ascii_lowercase();
     names.iter().any(|n| {
         let base: String = n.rsplit(['/', '\\']).next().unwrap_or(n).trim().to_ascii_lowercase();
-        let base: &str = base.strip_suffix(".exe").unwrap_or(&base);
-        !base.is_empty() && base == bare
+        !base.is_empty() && base.starts_with(&s)
     })
 }
 
@@ -120,11 +116,13 @@ mod tests {
     }
 
     #[test]
-    fn the_game_is_found_natively_and_under_wine() {
-        assert!(names_match("longshot.exe", &["longshot"]));
-        assert!(names_match("longshot.exe", &["longshot.exe"]));
-        assert!(names_match("longshot.exe", &["", "/opt/Longshot/Longshot", ""]));
-        assert!(names_match("longshot.exe", &["", "", "Z:\\home\\me\\Games\\Longshot\\longshot.exe"]));
-        assert!(!names_match("longshot.exe", &["longshot-launcher", "bash", ""]));
+    fn the_game_is_found_natively_and_under_wine_whatever_longshot_calls_it() {
+        assert!(names_start("longshot", &["longshot"]));
+        assert!(names_start("longshot", &["longshot.exe"]));
+        assert!(names_start("longshot", &["longshot-game.exe"]));
+        assert!(names_start("longshot", &["", "/opt/Longshot/Longshot", ""]));
+        assert!(names_start("longshot", &["", "", "Z:\\home\\me\\Games\\Longshot\\longshot-game.exe"]));
+        assert!(!names_start("longshot", &["ryujinx", "bash", ""]));
+        assert!(!names_start("longshot", &["", "/opt/longshot/bin/game", ""]));
     }
 }

@@ -24,7 +24,7 @@ pub fn test_mod(a: &[String]) -> Res<()> {
     let recs: Vec<Record> = actors.iter().enumerate().map(|(i, x)| Record::new(&format!("{:012x}", i + 1), x)).collect::<Res<_>>()?;
     let mut rf: Romfs = Romfs::open(P::new(root))?;
     let mut outs: Vec<Out> = Vec::new();
-    ap::stage(&mut rf, &mut outs, P::new(root), TEST_SEED, &recs, &[], &[])?;
+    ap::stage(&mut rf, &mut outs, P::new(root), TEST_SEED, &recs, &[], &[], ootrr_core::bombchu_bag::Bag::One)?;
     let c: Committed = commit(&mut rf, P::new(load), name, &outs, None)?;
     print!("{}", c.report);
     println!("seed flag {} (set when a new game reaches Kokiri Forest)", markers::seed_flag(TEST_SEED));
@@ -62,7 +62,7 @@ fn write_new(path: &P, text: &str) -> Res<()> {
 }
 
 fn export_one(a: &[String]) -> Res<()> {
-    let usage = Error::Format("ap-export --settings <settings string or @file> --out <file> [--seed <seed>] [--probes <file>]");
+    let usage = Error::Format("ap-export --settings <settings string or @file> --out <file> [--seed <seed>] [--probes <file>] [--world]");
     let text: &str = a.first().map(|s| s.as_str()).ok_or(usage)?;
     // A long settings string does not fit on a Windows command line: "@file" reads it from a file.
     let held: String = match text.strip_prefix('@') {
@@ -79,7 +79,12 @@ fn export_one(a: &[String]) -> Res<()> {
     if let Some(p) = probes {
         write_new(p, &c.to_string())?;
     }
-    write_new(out, &b.to_string())?;
+    if a.iter().any(|x| x == "--world") {
+        write_new(out, &format!("  ootrr_world: \"{}\"
+", ap::pack::world_text(&b)))?;
+    } else {
+        write_new(out, &b.to_string())?;
+    }
     println!("custom: {} shuffled", b.get("free").and_then(|v| v.as_arr()).map(|v| v.len()).unwrap_or(0));
     Ok(())
 }

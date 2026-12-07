@@ -154,6 +154,38 @@ fn fidx(n: usize) -> Res<u16> {
     Ok(n as u16)
 }
 
+pub const SWAP_PREFIX: &str = "OOTRRSwapKokiri";
+const ANOTHER: &str = "PlayerStatus.AnotherEraEquipWeapon";
+
+pub fn patch_swap(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == SWAP_ENTRY).ok_or(Error::Format("door open: no era change swap flow"))?;
+    if f.events.iter().any(|e| e.name.starts_with(SWAP_PREFIX)) {
+        return Err(Error::Format("door open: the era change swap already carries the Kokiri Sword check"));
+    }
+    let is_set = |e: &Event| {
+        let Kind::Action { params: Some(p), .. } = &e.kind else { return false };
+        let has = |k: &str, want: &str| p.items.iter().any(|(n, v)| n == k && matches!(v, Val::Str(x) if x == want));
+        has("GameDataName", ANOTHER) && has("Value", KOKIRI)
+    };
+    let sets: Vec<usize> = (0..f.events.len()).filter(|&i| is_set(&f.events[i])).collect();
+    let [at] = sets.as_slice() else {
+        return Err(Error::Msg(format!("door open: expected one Kokiri Sword write in {SWAP_ENTRY}, found {}", sets.len())));
+    };
+    let at: usize = *at;
+    let Kind::Action { next, .. } = f.events[at].kind else { unreachable!() };
+    let (pa, pq): (u16, u16) = crate::start_state::query_slot(f, POUCH_ACTOR, IN_POUCH)?;
+    let moved: u16 = fidx(f.events.len())?;
+    let write: Event = Event { name: format!("{SWAP_PREFIX}{moved}"), kind: f.events[at].kind.clone() };
+    f.events.push(write);
+    f.events[at].kind = Kind::Switch {
+        actor: pa,
+        query: pq,
+        cases: vec![Case { val: 0, ev: moved }, Case { val: 1, ev: next }],
+        params: Some(Cont { items: vec![item("Actor", Val::Str(KOKIRI.to_string())), item("Num", Val::Int(1))] }),
+    };
+    Ok(())
+}
+
 /// After the era change's equipment swap: if the child ended up with the Master Sword equipped,
 /// equip the Kokiri Sword when the pouch has it, or nothing.
 pub fn patch_return(b: &mut Bf) -> Res<usize> {

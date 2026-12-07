@@ -1,7 +1,7 @@
 use std::path::{Path as P, PathBuf as PB};
 
 use super::look::{self, model};
-use super::{held_of, item_of, painted, Colors};
+use super::{ring, Colors};
 use crate::byml::{Byml, Node};
 use crate::dungeon_packs::{Kind, Pack};
 use crate::dungeon_text::NAMES;
@@ -29,13 +29,15 @@ pub struct Twin {
     pub from: &'static str,
     pub name: String,
     pub pack: Pack,
+    pub project: String,
 }
 
 pub fn twins(c: Colors) -> Vec<Twin> {
     let mut out: Vec<Twin> = Vec::new();
     for (p, _) in c.painted() {
-        out.extend(item_of(p).map(|name| Twin { from: p.kind.vanilla(), name, pack: p }));
-        out.extend(held_of(p).map(|name| Twin { from: SMALL_KEY_SHOWN, name, pack: p }));
+        let Some(project) = c.item(p) else { continue };
+        out.push(Twin { from: p.kind.vanilla(), name: project.clone(), pack: p, project: project.clone() });
+        out.extend(c.held(p).map(|name| Twin { from: SMALL_KEY_SHOWN, name, pack: p, project: project.clone() }));
     }
     out
 }
@@ -44,9 +46,9 @@ fn info_path(name: &str) -> String {
     format!("Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml")
 }
 
-pub fn info(rf: &mut Romfs, p: Pack) -> Res<Entry> {
+pub fn info(rf: &mut Romfs, p: Pack, project: &str) -> Res<Entry> {
     let from: &str = p.kind.vanilla();
-    let name: String = item_of(p).ok_or_else(|| E::Msg(format!("key colours: {} has no colour", p.name())))?;
+    let name: String = project.to_string();
     let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(from))?)?;
     let e: &Entry = sarc::get(&es, &info_path(from)).ok_or_else(|| E::Msg(format!("key colours: the {from} pack has no model info")))?;
     let mut y: Byml = Byml::parse(&e.data)?;
@@ -84,12 +86,14 @@ pub fn twin(src: &[Entry], t: &Twin, info: &Entry) -> Res<Vec<Entry>> {
     Ok(es)
 }
 
-pub fn tint_row(r: &mut Node, p: Pack) -> Res<()> {
-    let project: String = item_of(p).ok_or_else(|| E::Msg(format!("key colours: {} has no colour", p.name())))?;
-    if r.get(PROJECT).and_then(|v| v.as_str()) != Some(model(p.kind)) {
+pub fn tint_row(r: &mut Node, kind: Kind, project: &str) -> Res<()> {
+    if r.get(PROJECT).and_then(|v| v.as_str()) != Some(model(kind)) {
         return Err(E::Msg(format!("key colours: the actor row {} names another model", rows::id(r).unwrap_or(""))));
     }
-    r.set(PROJECT, Node::Str(project));
+    r.set(PROJECT, Node::Str(project.to_string()));
+    if project.starts_with(super::ITEM_RING) {
+        ring::row(r)?;
+    }
     Ok(())
 }
 
@@ -99,7 +103,7 @@ pub fn add_row(y: &mut Byml, table: &str, t: &Twin) -> Res<()> {
     }
     let mut r: Node = rows::pouch_row(rows::need(y, t.from, table)?, &t.name);
     if table == ACTOR_INFO {
-        tint_row(&mut r, t.pack)?;
+        tint_row(&mut r, t.pack.kind, &t.project)?;
     }
     rows::insert(y, r)?;
     Ok(())
@@ -112,7 +116,7 @@ pub fn add_texts(raw: &[u8], c: Colors) -> Res<Vec<u8>> {
     for kind in [Kind::Small, Kind::Boss].into_iter().filter(|k| c.on(*k)) {
         for t in TEXTS {
             let Some(v) = m.raw(&format!("{}_{t}", kind.vanilla())).map(|b| b.to_vec()) else { continue };
-            for n in painted(kind).into_iter().filter_map(|(p, _)| item_of(p)) {
+            for n in c.painted().into_iter().filter(|(p, _)| p.kind == kind).filter_map(|(p, _)| c.item(p)) {
                 m.add_raw(&format!("{n}_{t}"), v.clone())?;
             }
         }
@@ -135,7 +139,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, c: Colors) -> Res<()
         }
         let src: String = pack_of(t.from);
         let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
-        let info: Entry = info(rf, t.pack)?;
+        let info: Entry = info(rf, t.pack, &t.project)?;
         let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&base), &src)?)?, t, &info)?)?;
         outs.push(Out { path, old: 0, new: raw.len(), z: zs::compress_raw(&raw, Some(id))? });
     }
@@ -159,7 +163,7 @@ mod tests {
     use super::*;
     use crate::pickup_pack::closure::Chain;
 
-    const ALL: Colors = Colors { small: true, boss: true };
+    const ALL: Colors = Colors { small: true, boss: true, rings: 0 };
 
     fn real() -> Option<Romfs> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -175,7 +179,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         for t in twins(ALL) {
             let src: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(t.from)).unwrap()).unwrap();
-            let i: Entry = info(&mut rf, t.pack).unwrap();
+            let i: Entry = info(&mut rf, t.pack, &t.project).unwrap();
             let es: Vec<Entry> = twin(&src, &t, &i).unwrap();
             assert_eq!(es.len(), src.len() + 1, "{}", t.name);
             assert!(sarc::get(&es, &actor_file(t.from)).is_none());
@@ -187,7 +191,7 @@ mod tests {
             assert_eq!(diff, [MODEL_REF], "{}", t.name);
             assert_eq!(old.comps.len(), new.comps.len());
             let y: Byml = Byml::parse(&sarc::get(&es, &i.name).unwrap().data).unwrap();
-            assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), item_of(t.pack).as_deref());
+            assert_eq!(y.root.get(PROJECT).and_then(|v| v.as_str()), Some(t.project.as_str()));
             assert_eq!(y.root.get("FmdbName").and_then(|v| v.as_str()), Some(model(t.pack.kind)));
             assert!(twin(&es, &t, &i).is_err());
         }
@@ -207,7 +211,7 @@ mod tests {
                 let mut back: Node = new.clone();
                 back.set(rows::ROW_ID, Node::Str(t.from.to_string()));
                 if table == ACTOR_INFO {
-                    assert_eq!(new.get(PROJECT).and_then(|v| v.as_str()), item_of(t.pack).as_deref());
+                    assert_eq!(new.get(PROJECT).and_then(|v| v.as_str()), Some(t.project.as_str()));
                     back.set(PROJECT, Node::Str(model(t.pack.kind).to_string()));
                 }
                 assert_eq!(&back, old, "{table} {}", t.name);
@@ -218,11 +222,33 @@ mod tests {
     }
 
     #[test]
+    fn a_ringed_dungeon_gets_keyring_twins_and_the_others_keep_their_keys() {
+        let Some(mut rf) = real() else { return };
+        let fire: Pack = Pack { kind: Kind::Small, dungeon: "FireTemple" };
+        let rings: u8 = crate::key_colors::ring_bits(|d| d == "FireTemple");
+        let plain: Vec<Twin> = twins(Colors { small: false, boss: false, rings });
+        assert_eq!(plain.iter().map(|t| t.name.as_str()).collect::<Vec<&str>>(), ["Item_KeyRing_Fire", "Obj_HeldRing_Fire"]);
+        assert!(plain.iter().all(|t| t.pack == fire && t.project == "Item_KeyRing_Fire"));
+        let all: Vec<Twin> = twins(Colors { small: true, boss: false, rings });
+        assert_eq!(all.len(), 16);
+        assert!(all.iter().any(|t| t.name == "Item_SmallKey_Water") && !all.iter().any(|t| t.name == "Item_SmallKey_Fire"));
+        let mut y: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        for t in &plain {
+            add_row(&mut y, ACTOR_INFO, t).unwrap();
+            let (old, new): (&Node, &Node) = (rows::need(&y, t.from, ACTOR_INFO).unwrap(), rows::need(&y, &t.name, ACTOR_INFO).unwrap());
+            assert_eq!(new.get(PROJECT).and_then(|v| v.as_str()), Some("Item_KeyRing_Fire"));
+            assert_eq!(new.get("FmdbName"), old.get("FmdbName"));
+            assert_ne!(new.get("ModelAabbMax"), old.get("ModelAabbMax"));
+            assert_eq!(old.get(rows::ACTOR_NAME), new.get(rows::ACTOR_NAME));
+        }
+    }
+
+    #[test]
     fn every_language_names_the_coloured_keys_like_the_plain_ones() {
         let Some(mut rf) = real() else { return };
         for l in crate::hints::languages(&mut rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = add_texts(&raw, Colors { small: true, boss: false }).unwrap();
+            let out: Vec<u8> = add_texts(&raw, Colors { small: true, boss: false, rings: 0 }).unwrap();
             let es: Vec<Entry> = sarc::parse(&out).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, NAMES).unwrap().data).unwrap();
             assert!(m.raw("Item_SmallKey_Fire_GetMessage").is_some(), "{l}");

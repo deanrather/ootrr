@@ -121,7 +121,7 @@ export class Host {
       this.jobs.clear();
       this.jobs.set("1", j);
       const state = JSON.parse(dec.decode(j.body)).state;
-      if (state === "done") this.built = files_under(dir_at(this.root, OUT), "", []);
+      if (state === "done") this.built = files_under(dir_at(this.root, OUT), "", []).map(([p, b]) => [p.replace(/^[0-9A-Fa-f]{16}\//, ""), b]).filter(([p]) => p);
     }
     return r;
   }

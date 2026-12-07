@@ -2,8 +2,9 @@ pub mod actor;
 pub mod look;
 pub mod pickup;
 pub mod place;
+pub mod ring;
 #[cfg(test)]
-mod whole;
+pub(crate) mod whole;
 
 use crate::dungeon_packs::{Kind, Pack};
 use crate::slice::dungeon_items::Keys;
@@ -11,6 +12,8 @@ use crate::slice::dungeon_items::Keys;
 pub const ITEM_SMALL: &str = "Item_SmallKey_";
 pub const ITEM_BOSS: &str = "Item_BossKey_";
 pub const HELD: &str = "Obj_HeldKey_";
+pub const ITEM_RING: &str = "Item_KeyRing_";
+pub const HELD_RING: &str = "Obj_HeldRing_";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Paint {
@@ -62,26 +65,55 @@ pub fn held_of(p: Pack) -> Option<String> {
     (p.kind == Kind::Small).then(|| of(p).map(|x| format!("{HELD}{}", x.name))).flatten()
 }
 
+pub fn ring_of(p: Pack) -> Option<String> {
+    (p.kind == Kind::Small).then(|| of(p).map(|x| format!("{ITEM_RING}{}", x.name))).flatten()
+}
+
+pub fn held_ring_of(p: Pack) -> Option<String> {
+    (p.kind == Kind::Small).then(|| of(p).map(|x| format!("{HELD_RING}{}", x.name))).flatten()
+}
+
 pub fn held_form(item: &str) -> Option<String> {
-    painted(Kind::Small).into_iter().find(|(p, _)| item_of(*p).as_deref() == Some(item)).and_then(|(p, _)| held_of(p))
+    painted(Kind::Small).into_iter().find_map(|(p, _)| {
+        if item_of(p).as_deref() == Some(item) {
+            held_of(p)
+        } else if ring_of(p).as_deref() == Some(item) {
+            held_ring_of(p)
+        } else {
+            None
+        }
+    })
+}
+
+pub fn ring_bits(on: impl Fn(&str) -> bool) -> u8 {
+    PAINTS.iter().enumerate().filter(|(_, x)| on(x.dungeon)).fold(0, |a, (i, _)| a | (1 << i))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Colors {
     pub small: bool,
     pub boss: bool,
+    pub rings: u8,
 }
 
 impl Colors {
     pub fn new(k: &Keys) -> Colors {
-        Colors { small: k.small.roams(), boss: k.boss.roams() || k.ganon.roams() }
+        Colors { small: k.small.roams(), boss: k.boss.roams() || k.ganon.roams(), rings: ring_bits(|d| crate::key_rings::amount(d) > 1) }
     }
 
     pub fn any(self) -> bool {
-        self.small || self.boss
+        self.small || self.boss || self.rings != 0
     }
 
     pub fn on(self, kind: Kind) -> bool {
+        match kind {
+            Kind::Small => self.small || self.rings != 0,
+            Kind::Boss => self.boss,
+            Kind::Map | Kind::Compass | Kind::Soul => false,
+        }
+    }
+
+    pub fn tinted(self, kind: Kind) -> bool {
         match kind {
             Kind::Small => self.small,
             Kind::Boss => self.boss,
@@ -89,12 +121,30 @@ impl Colors {
         }
     }
 
+    pub fn ring(self, p: Pack) -> bool {
+        p.kind == Kind::Small && PAINTS.iter().position(|x| x.dungeon == p.dungeon).is_some_and(|i| self.rings & (1 << i) != 0)
+    }
+
+    pub fn shown(self, p: Pack) -> bool {
+        of(p).is_some() && (self.tinted(p.kind) || self.ring(p))
+    }
+
     pub fn painted(self) -> Vec<(Pack, &'static Paint)> {
-        [Kind::Small, Kind::Boss].into_iter().filter(|k| self.on(*k)).flat_map(painted).collect()
+        [Kind::Small, Kind::Boss].into_iter().flat_map(painted).filter(|(p, _)| self.shown(*p)).collect()
     }
 
     pub fn item(self, p: Pack) -> Option<String> {
-        self.on(p.kind).then(|| item_of(p)).flatten()
+        if !self.shown(p) {
+            return None;
+        }
+        if self.ring(p) { ring_of(p) } else { item_of(p) }
+    }
+
+    pub fn held(self, p: Pack) -> Option<String> {
+        if !self.shown(p) {
+            return None;
+        }
+        if self.ring(p) { held_ring_of(p) } else { held_of(p) }
     }
 }
 
@@ -122,14 +172,14 @@ mod tests {
     fn a_soul_is_not_coloured_as_a_key() {
         let p: Pack = Pack { kind: Kind::Soul, dungeon: "ForestTemple" };
         assert!(of(p).is_none());
-        assert!(!(Colors { small: true, boss: true }).on(Kind::Soul));
-        assert_eq!((Colors { small: true, boss: true }).item(p), None);
+        assert!(!(Colors { small: true, boss: true, rings: 0 }).on(Kind::Soul));
+        assert_eq!((Colors { small: true, boss: true, rings: 0 }).item(p), None);
     }
 
     #[test]
     fn the_actor_names_are_short_and_distinct() {
         let mut names: Vec<String> = Vec::new();
-        for (p, _) in (Colors { small: true, boss: true }).painted() {
+        for (p, _) in (Colors { small: true, boss: true, rings: 0 }).painted() {
             names.extend(item_of(p));
             names.extend(held_of(p));
         }
@@ -142,6 +192,31 @@ mod tests {
         assert_eq!(held_form("Item_SmallKey_Gerudo").as_deref(), Some("Obj_HeldKey_Gerudo"));
         assert_eq!(held_form("Item_BossKey_Fire"), None);
         assert_eq!(held_form("Item_Dungeon_SmallKey"), None);
+    }
+
+    #[test]
+    fn a_ringed_dungeon_shows_its_keyring_with_or_without_colours() {
+        let (fire, water): (Pack, Pack) = (Pack { kind: Kind::Small, dungeon: "FireTemple" }, Pack { kind: Kind::Small, dungeon: "WaterTemple" });
+        let rings: u8 = ring_bits(|d| d == "FireTemple");
+        let plain: Colors = Colors { small: false, boss: false, rings };
+        assert!(plain.any() && plain.on(Kind::Small) && !plain.tinted(Kind::Small) && !plain.on(Kind::Boss));
+        assert_eq!(plain.item(fire).as_deref(), Some("Item_KeyRing_Fire"));
+        assert_eq!(plain.held(fire).as_deref(), Some("Obj_HeldRing_Fire"));
+        assert_eq!((plain.item(water), plain.held(water)), (None, None));
+        assert_eq!(plain.item(Pack { kind: Kind::Boss, dungeon: "FireTemple" }), None);
+        assert_eq!(plain.painted().len(), 1);
+        let both: Colors = Colors { small: true, boss: false, rings };
+        assert_eq!(both.item(fire).as_deref(), Some("Item_KeyRing_Fire"));
+        assert_eq!(both.item(water).as_deref(), Some("Item_SmallKey_Water"));
+        assert_eq!(both.held(water).as_deref(), Some("Obj_HeldKey_Water"));
+        assert_eq!(both.painted().len(), 8);
+        assert_eq!(held_form("Item_KeyRing_Fire").as_deref(), Some("Obj_HeldRing_Fire"));
+        assert_eq!(ring_bits(|_| false), 0);
+        for (p, _) in painted(Kind::Small) {
+            for n in [ring_of(p).unwrap(), held_ring_of(p).unwrap()] {
+                assert!(n.len() <= crate::ap::item::MAX_ACTOR && crate::pickup_pack::is_actor_name(&n), "{n}");
+            }
+        }
     }
 
     #[test]
@@ -163,10 +238,10 @@ mod tests {
         let with = |small: Keep, boss: Keep, ganon: Keep| Colors::new(&Keys { small, boss, map: Keep::Anywhere, ganon });
         assert!(!with(Keep::Dungeon, Keep::Dungeon, Keep::Lacs).any());
         assert!(!with(Keep::Vanilla, Keep::Start, Keep::Vanilla).any());
-        assert_eq!(with(Keep::Anywhere, Keep::Dungeon, Keep::Dungeon), Colors { small: true, boss: false });
-        assert_eq!(with(Keep::Dungeon, Keep::Overworld, Keep::Dungeon), Colors { small: false, boss: true });
-        assert_eq!(with(Keep::AnyDungeon, Keep::Dungeon, Keep::Regional), Colors { small: true, boss: true });
-        let c: Colors = Colors { small: true, boss: false };
+        assert_eq!(with(Keep::Anywhere, Keep::Dungeon, Keep::Dungeon), Colors { small: true, boss: false, rings: 0 });
+        assert_eq!(with(Keep::Dungeon, Keep::Overworld, Keep::Dungeon), Colors { small: false, boss: true, rings: 0 });
+        assert_eq!(with(Keep::AnyDungeon, Keep::Dungeon, Keep::Regional), Colors { small: true, boss: true, rings: 0 });
+        let c: Colors = Colors { small: true, boss: false, rings: 0 };
         assert_eq!(c.item(Pack { kind: Kind::Small, dungeon: "WaterTemple" }).as_deref(), Some("Item_SmallKey_Water"));
         assert_eq!(c.item(Pack { kind: Kind::Boss, dungeon: "WaterTemple" }), None);
         assert_eq!(c.item(Pack { kind: Kind::Map, dungeon: "WaterTemple" }), None);

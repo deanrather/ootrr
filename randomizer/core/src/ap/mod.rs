@@ -20,6 +20,7 @@ pub mod item;
 pub mod mailbox;
 pub mod markers;
 pub mod medal;
+pub mod pack;
 pub mod patch;
 pub mod pickup;
 pub mod saved;
@@ -70,7 +71,7 @@ pub fn give_need(rf: &Romfs) -> Res<Need> {
 /// Stages the markers, the mailbox for `recs` and the saved flags, `marks` (crate::ap::checks) with
 /// them. The flags in `given` are some of `marks`: the checks whose items a new game gives
 /// (crate::ap::checks::given), set together with the seed flag.
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record], marks: &[String], given: &[String]) -> Res<()> {
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record], marks: &[String], given: &[String], bag: crate::bombchu_bag::Bag) -> Res<()> {
     let seed_flag: String = markers::seed_flag(seed);
     let goal_flag: String = markers::goal_flag(seed);
     let mut names: Vec<String> = vec![seed_flag.clone(), goal_flag.clone()];
@@ -85,7 +86,7 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[
         return Ok(());
     }
     let need: Need = give_need(rf)?;
-    edit_staged(rf, outs, work, mailbox::GIVE_FILE, true, |raw| flow_edit(raw, "mailbox", |b| mailbox::add_entries(b, recs).map(|_| ())))?;
+    edit_staged(rf, outs, work, mailbox::GIVE_FILE, true, |raw| flow_edit(raw, "mailbox", |b| mailbox::add_entries(b, recs, bag).map(|_| ())))?;
     edit_staged(rf, outs, work, WINDOW_FILE, true, |raw| flow_edit(raw, "mailbox", mailbox::patch_window))?;
     edit_staged(rf, outs, work, SETTING_TABLE, true, |raw| table_edit(raw, |y| mailbox::add_settings(y, recs).map(|_| ())))?;
     edit_staged(rf, outs, work, ANALYZED_TABLE, true, |raw| table_edit(raw, |y| mailbox::add_analyzed(y, recs, &need).map(|_| ())))?;
@@ -117,7 +118,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let mut outs: Vec<Out> = Vec::new();
         let r: Record = Record::new("00000000a11e", "Item_Arrow_Fire").unwrap();
-        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg"), checks::flag("Song from Impa")], &[checks::flag("Song from Impa")]).unwrap();
+        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg"), checks::flag("Song from Impa")], &[checks::flag("Song from Impa")], crate::bombchu_bag::Bag::One).unwrap();
         let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
         for want in [crate::chest_slot::LIST, markers::SEED.file, markers::GOAL.file, mailbox::GIVE_FILE, WINDOW_FILE, SETTING_TABLE, ANALYZED_TABLE, watch::MAIN] {
             assert!(paths.contains(&want), "{want} missing from {paths:?}");

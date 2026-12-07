@@ -19,14 +19,14 @@ fn gone_kinds(p: &Plan) -> Vec<&'static str> {
     if p.keys.boss == Keep::Start {
         out.push("BossKey");
     }
-    if p.keys.ganon == Keep::Start {
+    if p.keys.ganon == Keep::Start || p.keys.ganon == Keep::Triforce {
         out.push("GanonBossKey");
     }
     out
 }
 
 pub fn active(p: &Plan) -> bool {
-    p.fire_loop_open() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
+    p.fire_loop_open() || p.rings.on() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
 }
 
 fn kind_of<'a>(d: &'a Data, w: &World, it: ItemId) -> &'a str {

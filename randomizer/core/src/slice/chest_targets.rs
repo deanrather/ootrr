@@ -111,6 +111,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
     }
     let pl: crate::slice::support::Plan = plan(&seed.settings()?.settings)?;
     let stripped: bool = crate::start_items::pool::active(&pl);
+    let hunt: bool = pl.triforce.is_some();
     let mut out: BM<String, String> = BM::new();
     for (item, locs) in &dests {
         let mut acts: Vec<String> = pool.get(item).cloned().unwrap_or_default();
@@ -121,7 +122,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             acts = vec![a; locs.len()];
         }
         adjust(d, item, net, &mut acts);
-        if stripped {
+        if stripped || hunt {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
         if pl.rewards.trade {
@@ -130,6 +131,11 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         crate::bombchu_bag::pool::fit_actors(item, locs.len(), &mut acts);
         if pl.souls.on() {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        if hunt && item == crate::triforce::ITEM {
+            while acts.len() < locs.len() {
+                acts.push(crate::triforce::CARRIER.to_string());
+            }
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {
             adjust(d, item, locs.len() as isize - acts.len() as isize, &mut acts);
@@ -172,6 +178,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let mut flows: Vec<Choice> = Vec::new();
     let mut same: usize = 0;
     let given: BM<String, String> = actors_for(d, seed)?;
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
@@ -271,7 +278,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() && !crate::boss_souls::is_item(item) {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d
@@ -296,7 +303,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         let l: &crate::catalog::Loc = d.cat.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not in the catalog")))?;
         // A bomb item in a chest that already held bombs still needs the bomb bag guard, or the
         // vanilla get event hands out a usable bomb bag along with the bombs.
-        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor) {
+        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) {
             same += 1;
             continue;
         }
@@ -316,8 +323,10 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             });
         }
     }
-    out.extend(unshuffled_bomb_chests(d, seed));
-    out.extend(unshuffled_bag_home(d, seed));
+    out.extend(unshuffled_bomb_chests(d, seed, bag));
+    if bag.on() {
+        out.extend(unshuffled_bag_home(d, seed));
+    }
     Ok((out, same, flows))
 }
 
@@ -347,9 +356,9 @@ fn unshuffled_bag_home(d: &Data, seed: &SeedFile) -> Vec<Target> {
 /// Chests that keep their vanilla bombs because this seed does not shuffle them. Opened before
 /// the bomb bag is found, their vanilla get event would hand out a usable bag with the bombs, so
 /// they take the same bomb bag guard as a shuffled bomb chest.
-fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile) -> Vec<Target> {
+fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile, bag: crate::bombchu_bag::Bag) -> Vec<Target> {
     let mut out: Vec<Target> = Vec::new();
-    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item) && !seed.placements.contains_key(&l.name)) {
+    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item, bag) && !seed.placements.contains_key(&l.name)) {
         if d.state_of(&l.name) != Some(State::Eligible) || d.keeps_event(&l.name) || special::sized(l.refs.first().map(|r| r.hash).unwrap_or(0)).is_some() {
             continue;
         }

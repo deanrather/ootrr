@@ -576,6 +576,59 @@ fn tables(c: &mut Ctx, fakes: &[(String, String)], ids: &BM<String, String>, gro
     Ok(out)
 }
 
+fn plain_name(m: &Msbt, actor: &str, fake: &str, seed: &str, english: bool) -> Res<Vec<crate::msbt::Tok>> {
+    Ok(match typo::old_name(fake).filter(|_| english) {
+        Some(n) => msbt::from_markup(n)?,
+        None => typo::name(&m.text(&format!("{actor}_Name"))?, &mut Rng::from_text(&format!("{seed}/{fake}/typo"))),
+    })
+}
+
+pub fn plain(seed: &SeedFile) -> SeedFile {
+    let mut s: SeedFile = seed.clone();
+    for loc in seed.cold.keys() {
+        s.placements.insert(loc.clone(), fake::RUPEE_ITEM.to_string());
+        if let Some(e) = s.shops.get_mut(loc).filter(|e| e.deal) {
+            e.item = fake::RUPEE_ITEM.to_string();
+        }
+    }
+    s
+}
+
+pub fn shown_names(rf: &mut Romfs, d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
+    let mut out: BM<String, String> = BM::new();
+    if seed.cold.is_empty() {
+        return Ok(out);
+    }
+    let Some(file) = crate::hints::languages(rf)?.into_iter().find(|f| crate::dungeon_text::is_english(f)) else {
+        return Ok(out);
+    };
+    let es: Vec<Entry> = sarc::parse(&rf.read_zs(&file)?)?;
+    let Some(m) = sarc::get(&es, POUCH_MSG).map(|e| msbt::parse(&e.data)).transpose()? else {
+        return Ok(out);
+    };
+    let places: Option<Msbt> = sarc::get(&es, crate::dungeon_text::PLACES).map(|e| msbt::parse(&e.data)).transpose()?;
+    for (loc, look) in &seed.cold {
+        let Some(actor) = keys::actor(d, look).or_else(|| d.item(look).filter(|i| i.tiers.is_empty()).and_then(|i| i.actor.clone())) else {
+            continue;
+        };
+        let fake: String = fake_name(&actor);
+        let t: Vec<crate::msbt::Tok> = match (keys::pack_of(&actor), places.as_ref()) {
+            (Some(p), Some(pl)) => keys::name(&m, pl, p, true, &mut Rng::from_text(&format!("{}/{fake}/typo", seed.seed)))?,
+            _ => {
+                // The label the build copies the stand-in's name from (`stage`): the look's
+                // name identity, which for a weapon or shield is not the pickup actor itself.
+                let id: String = fake::identity(&sarc::parse(&rf.read_zs(&pack_of(&actor))?)?, &actor)?;
+                if m.raw(&format!("{id}_Name")).is_none() {
+                    continue;
+                }
+                plain_name(&m, &id, &fake, &seed.seed, true)?
+            }
+        };
+        out.insert(loc.clone(), msbt::to_markup(&t));
+    }
+    Ok(out)
+}
+
 fn text(raw: &[u8], fakes: &[(String, String)], seed: &str, english: bool) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let b: Vec<u8> = sarc::get(&es, POUCH_MSG).ok_or(E::Format("a message archive has no PouchContent.msbt"))?.data.clone();
@@ -596,10 +649,7 @@ fn text(raw: &[u8], fakes: &[(String, String)], seed: &str, english: bool) -> Re
             if let Some(v) = m.raw(&format!("{look}{sfx}")).map(|x| x.to_vec()) {
                 m.add_raw(&own, v)?;
                 if sfx == "_Name" {
-                    let t: Vec<crate::msbt::Tok> = match typo::old_name(name).filter(|_| english) {
-                        Some(n) => msbt::from_markup(n)?,
-                        None => typo::name(&m.text(&own)?, &mut Rng::from_text(&format!("{seed}/{name}/typo"))),
-                    };
+                    let t: Vec<crate::msbt::Tok> = plain_name(&m, look, name, seed, english)?;
                     m.set_tokens(&own, &t)?;
                 }
             }
@@ -914,6 +964,35 @@ mod tests {
         }
     }
 
+    /// The report: the House of Skulltula promised "a Mirror Shield" for a trap that shows as a
+    /// misspelled one. A weapon's or shield's name sits under its weapon actor, not its pickup, so
+    /// the hint found no shown name and fell back to the real item's.
+    #[test]
+    fn a_hint_names_every_trap_look_the_way_its_get_shows_it() {
+        let Some(root) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs("Mals/USen.Product.110.sarc.zs").unwrap()).unwrap();
+        let m: Msbt = msbt::parse(&sarc::get(&es, POUCH_MSG).unwrap().data).unwrap();
+        let mut seed: SeedFile = SeedFile::parse(&generate_data(&d, &Settings::default(), "shown", &GenOpts::default()).unwrap().seed_file.to_text()).unwrap();
+        let looks: Vec<&str> = LOOKS.iter().copied().filter(|l| d.item(l).is_some_and(|i| i.tiers.is_empty() && i.actor.is_some())).collect();
+        assert!(looks.contains(&"Mirror Shield") && looks.contains(&"Kokiri Sword") && looks.contains(&"Biggoron Sword"), "{looks:?}");
+        for l in &looks {
+            seed.cold.insert(format!("spot of {l}"), l.to_string());
+        }
+        let shown: BM<String, String> = shown_names(&mut rf, &d, &seed).unwrap();
+        for l in &looks {
+            let actor: String = d.item(l).and_then(|i| i.actor.clone()).unwrap();
+            let id: String = fake::identity(&sarc::parse(&rf.read_zs(&pack_of(&actor)).unwrap()).unwrap(), &actor).unwrap();
+            let real: String = msbt::to_markup(&m.text(&format!("{id}_Name")).unwrap_or_else(|_| panic!("{l}: no name under {id}")));
+            let got: &String = shown.get(&format!("spot of {l}")).unwrap_or_else(|| panic!("{l} has no shown name"));
+            if typo::old_name(&fake_name(&actor)).is_none() {
+                assert_ne!(*got, real, "{l} is hinted with the real item's name");
+            }
+        }
+        assert_eq!(fake::identity(&sarc::parse(&rf.read_zs(&pack_of("Item_Shield_Mirror")).unwrap()).unwrap(), "Item_Shield_Mirror").unwrap(), "Weapon_Shield_Mirror");
+    }
+
     fn wide() -> Settings {
         let mut s: Settings = Settings::default();
         for (k, v) in [("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_rocks", "all"), ("shuffle_grass", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "all"), ("shuffle_songs", "anywhere"), ("shuffle_dungeon_rewards", "anywhere")] {
@@ -1011,7 +1090,7 @@ mod tests {
 
     #[test]
     fn prepared_seeds_hold_no_trap_and_pass_the_count_checks() {
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         let s: Settings = wide();
         for n in 0..3 {
             let g: Generated = generate_data(&d, &s, &format!("cold prepare {n}"), &on()).unwrap();

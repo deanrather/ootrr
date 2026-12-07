@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn a_bottle_with_milk_at_each_cow_makes_a_choice() {
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         for loc in LOCS.iter().chain(OTHER.iter()) {
             let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse(&format!("{loc}=Bottle with Milk")).unwrap()], ..GenOpts::default() };
             let g: Generated = generate_data(&d, &with(true), &format!("cow milk {loc}"), &o).unwrap();

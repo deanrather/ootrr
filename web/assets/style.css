@@ -188,6 +188,20 @@ table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 th { background: var(--card2); position: sticky; top: 0; }
 tr:last-child td { border-bottom: none; }
+.sortb { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; text-align: left; white-space: nowrap; display: inline-flex; align-items: baseline; gap: 4px; min-height: 0; min-width: 0; width: 100%; }
+.sortb:hover { text-decoration: underline; }
+.sortb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sortm { display: inline-block; width: 1em; font-size: 0.7em; }
+table.kinds { table-layout: fixed; }
+table.kinds .c1 { width: max(20%, 10.5rem); }
+table.kinds .c2 { width: 34%; }
+table.kinds .c3 { width: 8rem; }
+@media (max-width: 520px) {
+  table.kinds .c1 { width: 28%; }
+  table.kinds .c3 { width: 7rem; }
+  table.kinds th, table.kinds td { padding: 6px 8px; }
+  table.kinds { font-size: 0.85rem; }
+}
 
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 dl.kv dt { color: var(--muted); }

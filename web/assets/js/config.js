@@ -16,9 +16,13 @@ export function name_ok(s) {
 export function gen_missing() {
   const miss = [];
   if (!state.paths.game.trim()) miss.push("the extracted game folder");
-  if (state.info && state.info.dev && !(state.paths.dev || "").trim()) miss.push("the developer mod folder");
+  if (install_on() && !(state.paths.dev || "").trim()) miss.push("the install folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
   return miss.join(" and ");
+}
+
+export function install_on() {
+  return !!state.install_folder || !!(state.info && state.info.dev);
 }
 
 export function update_needed() {
@@ -59,8 +63,12 @@ const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
     tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
-  { id: "dev", page: CONFIG, section: "Folders", label: "Developer mod folder", dev: true,
-    tip: "Developer mode only. Every build goes straight into this folder, and the other OOTRR seeds in it are deleted first." },
+  { id: "install", page: CONFIG, section: "Folders", label: "Install directly to a folder",
+    tip: "Build the seed straight into your mods folder instead of downloading a zip." },
+  { id: "dev", page: CONFIG, section: "Folders", label: "Install folder",
+    tip: "The folder your mods go in. For Longshot, the profile's mods folder: the seed is added to that profile and switched on. For Lichii or Eden, right click the game and choose Open Mod Data Location." },
+  { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete other OOTRR seeds",
+    tip: "Delete the other OOTRR seeds in the install folder after each build. Other mods are left alone. When off, they stay, and Longshot switches them off so only the new seed is on." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
     tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
@@ -74,9 +82,11 @@ export const FIELDS = [
   { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
-  { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
+  { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
+    tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
+  { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
+    tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
+  { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -89,7 +99,7 @@ function set_status(el, kind, title) {
 
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
-  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others";
+  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others" || f.id === "install";
   const head = check
     ? h("div", { class: "wl" }, h("label", { class: "chk", for: `f_${f.id}` }, control, h("span", null, marked(f.label, terms))), tip)
     : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, badge || null);
@@ -264,7 +274,22 @@ export function field_el(f, terms = []) {
     const browse = pick_button(f.id === "game" ? "Browse for Extracted" : "Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
     const pack = f.id === "game" ? pick_button("Browse for .nup", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
     check();
-    return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
+    const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
+    if (f.id === "dev") {
+      el.classList.add("sub");
+      el.hidden = !install_on();
+    }
+    return el;
+  }
+  if (f.id === "install") {
+    const dev = !!(state.info && state.info.dev);
+    const box = h("input", { type: "checkbox", id: "f_install", checked: install_on(), disabled: dev, title: dev ? "Always on in developer mode" : null });
+    box.addEventListener("change", () => {
+      state.install_folder = box.checked;
+      for (const el of document.querySelectorAll('.w[data-id="dev"], .w[data-id="delete_others"]')) el.hidden = !box.checked;
+      touch();
+    });
+    return row(f, terms, box);
   }
   if (f.id === "merge") {
     const out = h("div", { class: "why err", "aria-live": "polite" });
@@ -330,7 +355,10 @@ export function field_el(f, terms = []) {
       state.delete_others = box.checked;
       touch();
     });
-    return row(f, terms, box);
+    const el = row(f, terms, box);
+    el.classList.add("sub");
+    el.hidden = !install_on();
+    return el;
   }
   if (f.id === "spoiler_log") {
     const box = h("input", { type: "checkbox", id: "f_spoiler_log", checked: state.spoiler_log });
@@ -356,6 +384,14 @@ export function field_el(f, terms = []) {
     });
     return row(f, terms, box);
   }
+  if (f.id === "hud_icon") {
+    const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
+    box.addEventListener("change", () => {
+      cos.icon = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
   if (f.id === "colors") return row(f, terms, colour_editor());
   if (f.id === "music" || f.id === "sfx") {
     return row(f, terms, select(f.id, f.choices, cos[f.id], (v) => {
@@ -363,7 +399,7 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colours each build" });
+  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colors each build" });
   inp.addEventListener("input", () => {
     cos.seed = inp.value;
     touch();
@@ -378,6 +414,8 @@ export function gen_line() {
     line.classList.toggle("ready", !miss);
     line.textContent = miss
       ? `Fill in ${miss}, then use Generate at the top right.`
+      : install_on()
+      ? `Generate, at the top right, builds the seed straight into the install folder${state.race_seed ? ", a race seed with no spoiler log" : ""}.`
       : `Generate, at the top right, builds the seed and downloads the mod as a zip${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr inside" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr inside" : ""}.`;
   };
   draw();
@@ -386,7 +424,7 @@ export function gen_line() {
 
 export function page_fields(page) {
   const secs = new Map();
-  for (const f of FIELDS.filter((x) => x.page === page && (!x.dev || (state.info && state.info.dev)))) {
+  for (const f of FIELDS.filter((x) => x.page === page)) {
     if (!secs.has(f.section)) secs.set(f.section, []);
     secs.get(f.section).push(f);
   }

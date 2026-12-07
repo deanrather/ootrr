@@ -13,6 +13,8 @@ use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
+pub const SETTING: &str = "bombchu_drops";
+pub const NUM: u16 = 251;
 pub const TABLE: &str = "Drop/DropSubTable/DropTable_ResourceSupply_00.game__drop__DropSubTable.bgyml";
 /// Every actor pack that carries [`TABLE`] (the same bytes in each one).
 pub const PACKS: [&str; 26] = [

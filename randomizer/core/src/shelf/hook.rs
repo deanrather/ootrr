@@ -574,7 +574,7 @@ const MESSAGE: &str = "MessageId";
 /// same way, as Bombchus bought without it would count as owning it. The
 /// game's refusal says the Gorons cannot get into the cavern, so once the Ruby is done it says
 /// [`crate::shelf::text::NO_BAG`] instead. Idempotent. Returns whether it changed the flow.
-pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
+pub fn bomb_bag(f: &mut Flow, bag: crate::bombchu_bag::Bag) -> Res<bool> {
     let bad = |what: &str| E::Msg(format!("bomb bag: {what}, the game files differ"));
     let answer = |f: &Flow, (i, name): (usize, &str)| -> Res<u16> {
         sort_switch_kind(f, i, name).and_then(|k| case_of(k, BOMBS)).ok_or_else(|| bad(&format!("event {i} is not the item category question {name}")))
@@ -605,7 +605,7 @@ pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
         }
         _ => return Err(bad("the refusal of Bombs names no message")),
     }
-    let bags: &[&str] = crate::progressive::bags_of("Item_Bomb").ok_or(E::Format("bomb bag: Bombs need no bag"))?;
+    let bags: &[&str] = crate::progressive::bags_of("Item_Bomb", bag).ok_or(E::Format("bomb bag: Bombs need no bag"))?;
     let mut ask: u16 = refuse;
     for b in bags.iter().rev() {
         ask = owned(f, b, pick, ask)?;
@@ -614,7 +614,7 @@ pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
     for s in BOMB_SHELVES.iter().rev() {
         head = is_name(f, s, ask, head)?;
     }
-    let chu_bags: &[&str] = crate::progressive::bags_of(crate::bombchu_bag::BUNDLE).ok_or(E::Format("bomb bag: Bombchus need no bag"))?;
+    let chu_bags: &[&str] = crate::progressive::bags_of(crate::bombchu_bag::BUNDLE, bag).ok_or(E::Format("bomb bag: Bombchus need no bag"))?;
     let mut ask_chu: u16 = refuse;
     for b in chu_bags.iter().rev() {
         ask_chu = owned(f, b, pick, ask_chu)?;
@@ -639,12 +639,13 @@ pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
     let sel: u16 = idx(AVAILABLE.0)?;
     let n: usize = f.events.len();
     let mut deal: u16 = sel;
-    for bs in [chu_bags, bags] {
+    let sets: Vec<&[&str]> = if chu_bags == bags { vec![bags] } else { vec![chu_bags, bags] };
+    for bs in sets {
         let mut has: u16 = say;
         for b in bs.iter().rev() {
             has = owned(f, b, sel, has)?;
         }
-        for a in crate::progressive::ammo_of(bs).iter().rev() {
+        for a in crate::progressive::ammo_of(bs, bag).iter().rev() {
             deal = is_name(f, a, has, deal)?;
         }
     }
@@ -1369,9 +1370,9 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
         let vanilla: Bf = Bf::parse(&raw).unwrap();
         let mut bf: Bf = vanilla.clone();
-        assert!(bomb_bag(&mut bf.flows[0]).unwrap());
+        assert!(bomb_bag(&mut bf.flows[0], crate::bombchu_bag::Bag::One).unwrap());
         let once: Bf = bf.clone();
-        assert!(!bomb_bag(&mut bf.flows[0]).unwrap());
+        assert!(!bomb_bag(&mut bf.flows[0], crate::bombchu_bag::Bag::One).unwrap());
         assert_eq!(bf, once);
         let patched: Vec<u8> = bf.write().unwrap();
         assert_eq!(Bf::parse(&patched).unwrap(), bf);
@@ -1385,7 +1386,7 @@ mod tests {
         let shelves: Vec<u8> = edit_with(&patched, &sold, &[], &[], &bs, true).unwrap();
         for f in [bf.flows[0].clone(), Bf::parse(&shelves).unwrap().flows.remove(0)] {
             let main: u16 = f.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
-            let bags: &[&str] = crate::progressive::bags_of("Item_Bomb").unwrap();
+            let bags: &[&str] = crate::progressive::bags_of("Item_Bomb", crate::bombchu_bag::Bag::One).unwrap();
             for name in BOMB_SHELVES {
                 for ruby in [false, true] {
                     assert_eq!(bombs_lead(&f, main, name, None, ruby), shut, "{name} {ruby}");

@@ -27,21 +27,17 @@ fn names(pid: &str) -> [String; 3] {
     [comm, exe, arg0]
 }
 
-pub fn pids(name: &str) -> Vec<u32> {
+pub fn processes() -> Vec<(u32, Vec<String>)> {
     let Ok(dir) = fs::read_dir("/proc") else {
         return Vec::new();
     };
-    let mut out: Vec<u32> = Vec::new();
+    let mut out: Vec<(u32, Vec<String>)> = Vec::new();
     for e in dir.flatten() {
         let n: String = e.file_name().to_string_lossy().to_string();
         let Ok(pid) = n.parse::<u32>() else { continue };
-        let ns: [String; 3] = names(&n);
-        let refs: [&str; 3] = [ns[0].as_str(), ns[1].as_str(), ns[2].as_str()];
-        if procmaps::names_match(name, &refs) {
-            out.push(pid);
-        }
+        out.push((pid, names(&n).to_vec()));
     }
-    out.sort_unstable();
+    out.sort_unstable_by_key(|p| p.0);
     out
 }
 
@@ -67,6 +63,12 @@ impl Proc {
     pub fn open(pid: u32) -> Option<Proc> {
         let path: String = format!("/proc/{pid}/mem");
         let mem: File = OpenOptions::new().read(true).write(true).open(&path).or_else(|_| File::open(&path)).ok()?;
+        let maps: Vec<Map> = procmaps::parse(&fs::read_to_string(format!("/proc/{pid}/maps")).ok()?);
+        Some(Proc { pid, mem, maps })
+    }
+
+    pub fn open_read(pid: u32) -> Option<Proc> {
+        let mem: File = File::open(format!("/proc/{pid}/mem")).ok()?;
         let maps: Vec<Map> = procmaps::parse(&fs::read_to_string(format!("/proc/{pid}/maps")).ok()?);
         Some(Proc { pid, mem, maps })
     }
@@ -109,6 +111,6 @@ mod tests {
         assert_eq!(r.state, COMMIT);
         assert!(r.base <= at && at < r.base + r.size);
         assert!(p.alive());
-        assert!(pids("definitely-not-a-process-name").is_empty());
+        assert!(processes().iter().any(|(pid, _)| *pid == std::process::id()));
     }
 }

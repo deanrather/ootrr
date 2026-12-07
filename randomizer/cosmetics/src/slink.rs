@@ -26,8 +26,12 @@ fn u32_at(b: &[u8], o: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
 }
 
+fn mask_at(b: &[u8], o: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(b.get(o..o + 8)?.try_into().ok()?))
+}
+
 fn u64_at(b: &[u8], o: usize) -> Option<usize> {
-    usize::try_from(u64::from_le_bytes(b.get(o..o + 8)?.try_into().ok()?)).ok()
+    usize::try_from(mask_at(b, o)?).ok()
 }
 
 fn text(b: &[u8], at: usize) -> Option<&str> {
@@ -76,7 +80,7 @@ impl Link {
                         return None;
                     }
                     let block: usize = params + u32_at(b, p + 0x20)? as usize;
-                    let mask: u64 = u64_at(b, block)? as u64;
+                    let mask: u64 = mask_at(b, block)?;
                     let mut words: Vec<usize> = Vec::new();
                     let bits: Vec<usize> = (0..64).filter(|i| mask >> i & 1 == 1).collect();
                     for (i, bit) in bits.iter().enumerate() {
@@ -106,7 +110,7 @@ impl Link {
     }
 
     fn group_word(&self, b: &[u8], c: &Call) -> Option<usize> {
-        let mask: u64 = u64_at(b, c.block)? as u64;
+        let mask: u64 = mask_at(b, c.block)?;
         (mask & 1 == 1 && mask >> GROUP & 1 == 1).then(|| c.block + 8 + 4 * (mask & ((1 << GROUP) - 1)).count_ones() as usize)
     }
 

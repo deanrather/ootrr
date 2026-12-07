@@ -34,6 +34,9 @@ impl<'a> Search<'a> {
         };
         for (i, c) in &w.start {
             s.cnt[*i] += *c;
+            if let Some((to, k)) = w.counts_as[*i] {
+                s.cnt[to] += *c * k;
+            }
         }
         for a in 0..2 {
             s.reach(a, w.root, None);
@@ -54,11 +57,17 @@ impl<'a> Search<'a> {
                 self.push(a, *s as usize, false);
             }
         }
+        if let Some((to, k)) = w.counts_as[i] {
+            self.add(to, n * k);
+        }
     }
 
     pub fn remove(&mut self, i: ItemId) {
         if self.cnt[i] > 0 {
             self.cnt[i] -= 1;
+            if let Some((to, k)) = self.w.counts_as[i] {
+                self.cnt[to] = self.cnt[to].saturating_sub(k);
+            }
         }
     }
 

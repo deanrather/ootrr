@@ -41,7 +41,7 @@
 
     "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop",
     "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
-    "found_bombchus": "Bombchu_Bag",
+    "found_bombchus": "Bombchu_Bag or (bombchu_bag == 'off' and Bomb_Bag)",
     "has_both_explosives": "Bombs and has_bombchus",
     # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
     # choices with the first Bomb Bag or the Bombchu Bag.
@@ -201,7 +201,8 @@
         (bridge == 'medallions' and has_medallions(bridge_medallions)) or
         (bridge == 'dungeons' and has_dungeon_rewards(bridge_rewards)) or
         (bridge == 'tokens' and (Gold_Skulltula_Token, bridge_tokens)) or
-        (bridge == 'hearts' and has_hearts(bridge_hearts)))",
+        (bridge == 'hearts' and has_hearts(bridge_hearts)) or
+        (bridge == 'triforce' and (Triforce_Piece, bridge_triforce)))",
     "can_trigger_lacs": "(
         (lacs_condition == 'vanilla' and medallion_gates and Shadow_Medallion and Spirit_Medallion) or
         (lacs_condition == 'vanilla' and not medallion_gates and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
@@ -209,7 +210,8 @@
         (lacs_condition == 'medallions' and has_medallions(lacs_medallions)) or
         (lacs_condition == 'dungeons' and has_dungeon_rewards(lacs_rewards)) or
         (lacs_condition == 'tokens' and (Gold_Skulltula_Token, lacs_tokens)) or
-        (lacs_condition == 'hearts' and has_hearts(lacs_hearts)))",
+        (lacs_condition == 'hearts' and has_hearts(lacs_hearts)) or
+        (lacs_condition == 'triforce' and (Triforce_Piece, lacs_triforce)))",
     "can_receive_ganon_bosskey": "(
         (shuffle_ganon_bosskey == 'stones' and has_stones(ganon_bosskey_stones)) or
         (shuffle_ganon_bosskey == 'medallions' and has_medallions(ganon_bosskey_medallions)) or

@@ -11,7 +11,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::bfevfl::{Cont, Flow, Kind, Val};
-use crate::dungeon_credit::{action_slot, add_int, flag, idx, push, set_bool, talk, HOLDER, SET, TALK, TALKER};
+use crate::dungeon_credit::{action_slot, flag, idx, push, set_bool, talk, HOLDER, SET, TALK, TALKER};
 use crate::dungeon_grant::{struct_of, Kind as Grant};
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
@@ -136,8 +136,8 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
         Item::Small => {
             let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
             let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD_INT)?;
-            push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })?;
-            push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
+            push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(crate::dungeon_credit::add_keys(d, "SmallKeyNum")) })?;
+            push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(crate::dungeon_credit::add_keys(d, "SmallKeyTotalNum")) })?;
             push(f, Kind::Action { next: at + 3, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_text::message_id(d))) })?;
         }

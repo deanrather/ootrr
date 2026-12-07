@@ -112,7 +112,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
     };
     let tag: &str = match i.kind.as_str() {
-        "SmallKey" | "HideoutSmallKey" => "SmallKey",
+        "SmallKey" | "HideoutSmallKey" | crate::key_rings::KIND => "SmallKey",
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",

@@ -44,6 +44,13 @@ fn setting_json(s: &Setting) -> Json {
                 if c.hidden {
                     x.put("hidden", Json::Bool(true));
                 }
+                if !c.needs.is_empty() {
+                    x.put("needs", Json::Arr(c.needs.iter().map(|alt| Json::Arr(alt.iter().map(dep_json).collect())).collect()));
+                    x.put("why", c.why.as_str().into());
+                }
+                if !c.group.is_empty() {
+                    x.put("group", c.group.as_str().into());
+                }
                 x
             })
             .collect();
@@ -103,7 +110,7 @@ mod tests {
         let n: usize = back.get("settings").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
         assert_eq!(n, schema().settings.len());
         let p: usize = back.get("presets").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
-        assert_eq!(p, 6);
+        assert_eq!(p, 7);
         assert_eq!(back.get("string_prefix").and_then(|x| x.as_str()), Some("OOTRR1-"));
     }
 
@@ -148,11 +155,12 @@ mod tests {
             .filter(|s| s.get("unsupported").and_then(|x| x.as_bool()) == Some(true))
             .filter_map(|s| s.get("id").and_then(|x| x.as_str()))
             .collect();
-        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt", "logic_rules"] {
+        for id in ["bridge_stones", "ganon_bosskey_medallions"] {
             assert!(marked.contains(&id), "{id}");
         }
         // The bridge applies Vanilla and Dungeon rewards (crate::rainbow_bridge).
         for id in [
+            "triforce_hunt",
             "starting_hearts",
             "starting_songs",
             "shuffle_chests",
@@ -161,10 +169,11 @@ mod tests {
             "bridge_rewards",
             "bridge_medallions",
             "gerudo_fortress",
+            "logic_rules",
         ] {
             assert!(!marked.contains(&id), "{id}");
         }
-        assert_eq!(marked.len(), 13);
+        assert_eq!(marked.len(), 9);
         for s in all {
             if let Some(u) = s.get("unsupported") {
                 assert_eq!(u.as_bool(), Some(true));

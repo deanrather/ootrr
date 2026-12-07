@@ -200,7 +200,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, d: &Da
         let a: String = a.to_string();
         crate::story_skip::stage_late_file(rf, late, work, PACK, |raw: &[u8]| holder(raw, &a))?;
     }
-    let bags: Option<Bags> = ammo::bags(d, &item);
+    let bags: Option<Bags> = ammo::bags(d, &item, crate::bombchu_bag::of(seed));
     if matches!(s, Show::Nothing(_)) || bags.is_some() {
         for flow in FLOWS {
             crate::story_skip::stage_late(rf, late, work, flow, |b| patch(b, &s, bags))?;
@@ -211,7 +211,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, d: &Da
 
 pub fn note(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Option<String> {
     let (item, s): (String, Show) = shown(d, seed, fixed)?;
-    let no_bag: &str = if ammo::bags(d, &item).is_some() { ", and nothing while Link has no bag for it (he gets rupees then)" } else { "" };
+    let no_bag: &str = if ammo::bags(d, &item, crate::bombchu_bag::of(seed)).is_some() { ", and nothing while Link has no bag for it (he gets rupees then)" } else { "" };
     Some(match s {
         Show::Shipped(a) => format!("Dampé's digging tour: {item} ({a}) rises from the hole at the big win{no_bag}."),
         Show::Built(_) => format!("Dampé's digging tour: {item} rises from the hole at the big win as {SHOWN}, a pickup pack of this mod{no_bag}."),
@@ -258,7 +258,7 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
         let out: Vec<u8> = holder(&raw, SHOWN).unwrap();
         assert!(holder(&out, "Obj_Bomb").is_err());
-        let bags: Bags = ammo::bags(&d, "Bombs (10)").unwrap();
+        let bags: Bags = ammo::bags(&d, "Bombs (10)", crate::bombchu_bag::Bag::One).unwrap();
         let s: Show = show(&d, "Bombs (10)", None);
         for f in FLOWS {
             let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{f}.bfevfl.zs")).unwrap()).unwrap();

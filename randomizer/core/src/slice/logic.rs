@@ -75,16 +75,26 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
+    if crate::key_rings::wanted(over) {
+        s.counts_as = crate::key_rings::counts();
+    }
+    let helpers: String = match crate::skull_repeat::wallets_of(over) {
+        Some(m) => crate::skull_repeat::gate(HELPERS, m),
+        None => HELPERS.to_string(),
+    };
     let kills: bool = crate::difficulty::kill_gen::wanted(over);
     if kills {
-        let mut base: Json = parse(HELPERS)?;
+        let mut base: Json = parse(&helpers)?;
         if let Json::Obj(fields) = &mut base {
             fields.retain(|(k, _)| !k.starts_with(crate::difficulty::kill_gen::PREFIX));
         }
         s.helpers.push(base);
         s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
     } else {
-        s.add_helpers(HELPERS)?;
+        s.add_helpers(&helpers)?;
+    }
+    if let Some(g) = crate::triforce::goal_rule(over) {
+        s.goal = g;
     }
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
@@ -102,6 +112,15 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
+    if crate::scrubs_b::logic::wanted(over) {
+        crate::scrubs_b::logic::apply(&mut files)?;
+    }
+    if let Some(n) = crate::skull_repeat::tokens_of(over) {
+        crate::skull_repeat::apply(&mut files, n)?;
+    }
+    if let Some(m) = crate::skull_repeat::wallets_of(over) {
+        crate::skull_repeat::gate_all(&mut files, m);
+    }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
         base.regions.extend(unique(files.clone()));
@@ -110,6 +129,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         crate::pot_slice::strict::apply(&mut files, d, &reach)?;
     }
     s.regions.extend(unique(files));
+    if crate::slice::no_logic::wanted(over) {
+        crate::slice::no_logic::open_all(&mut s.regions);
+    }
     Ok(s)
 }
 
@@ -117,8 +139,16 @@ pub fn world(d: &Data) -> Res<World> {
     world_with(d, &[])
 }
 
+/// A world with the shops left as they are. The vanilla shops still charge their vanilla prices
+/// (both tunics cost 600 rupees), so their slots need the same wallet rules a shuffled shop gets.
 pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
-    world_from(spec(d, over)?)
+    let mut s: Spec = spec(d, over)?;
+    crate::shops::logic::patch(&mut s, &crate::shops::layout::home()?)?;
+    // The shop rules come after spec() opened the No Logic world, so open it again.
+    if crate::slice::no_logic::wanted(over) {
+        crate::slice::no_logic::open_all(&mut s.regions);
+    }
+    world_from(s)
 }
 
 pub fn world_from(s: Spec) -> Res<World> {

@@ -2,6 +2,7 @@ mod banc;
 mod data;
 pub(crate) mod flow;
 mod gate;
+pub mod logic;
 mod sim;
 mod stage;
 

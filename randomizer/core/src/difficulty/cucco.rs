@@ -88,7 +88,7 @@ mod tests {
     use crate::ainb::show::show;
 
     fn game() -> Option<Romfs> {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         Romfs::open(&p).ok()
     }
 

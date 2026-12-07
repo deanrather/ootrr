@@ -176,7 +176,7 @@ mod tests {
         let [letter, song] = crate::start_state::KAKARIKO_LOCATIONS;
         let placed: BM<String, String> = [(letter.to_string(), label), (song.to_string(), "Boomerang".to_string())].into();
         let seed = crate::settings::seed::SeedFile::new("x", &crate::settings::Settings::default(), "game", placed).unwrap();
-        assert_eq!(crate::slice::edit::skipped_items(&d, &seed, &[letter, song]).unwrap(), ["Item_Boomerang"]);
+        assert_eq!(crate::slice::edit::skipped_items(&d, &seed, &[letter, song], crate::bombchu_bag::Bag::One).unwrap(), ["Item_Boomerang"]);
     }
 
     #[test]

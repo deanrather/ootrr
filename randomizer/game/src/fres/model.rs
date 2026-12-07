@@ -12,6 +12,7 @@ pub const MESH: usize = 0x38;
 pub const BONE: usize = 0x58;
 pub const BOX: usize = 24;
 pub const SPHERE: usize = 16;
+pub const SUB: usize = 8;
 /// A material's own place in the model's list (a u16). The game sizes and fills its per-material
 /// draw data by it, so two materials with one index run the actor's heap out.
 pub const MAT_INDEX: usize = 0xa0;
@@ -53,6 +54,9 @@ pub struct Mesh {
     pub format: u32,
     pub count: usize,
     pub first: usize,
+    pub subs: usize,
+    pub nsub: usize,
+    pub size: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +67,7 @@ pub struct Shape {
     pub skin_at: usize,
     pub boxes: usize,
     pub spheres: usize,
+    pub nsphere: usize,
     pub mat: u16,
     pub vbi: u16,
     pub meshes: Vec<Mesh>,
@@ -148,7 +153,16 @@ fn shape(b: &[u8], at: usize) -> Res<Shape> {
     let mut meshes: Vec<Mesh> = Vec::new();
     for k in 0..n {
         let m: usize = ma + MESH * k;
-        meshes.push(Mesh { at: m, offset: u32_at(b, m + 0x20)? as usize, format: u32_at(b, m + 0x28)?, count: u32_at(b, m + 0x2c)? as usize, first: u32_at(b, m + 0x30)? as usize });
+        meshes.push(Mesh {
+            at: m,
+            offset: u32_at(b, m + 0x20)? as usize,
+            format: u32_at(b, m + 0x28)?,
+            count: u32_at(b, m + 0x2c)? as usize,
+            first: u32_at(b, m + 0x30)? as usize,
+            subs: ptr_at(b, m)?,
+            nsub: u16_at(b, m + 0x34)? as usize,
+            size: u32_at(b, ptr_at(b, m + 0x18)?)? as usize,
+        });
     }
     Ok(Shape {
         at,
@@ -157,6 +171,7 @@ fn shape(b: &[u8], at: usize) -> Res<Shape> {
         skin_at: ptr_at(b, at + 0x20)?,
         boxes: ptr_at(b, at + 0x38)?,
         spheres: ptr_at(b, at + 0x40)?,
+        nsphere: (u16_at(b, at + 0x58)? as usize).max(1),
         mat: u16_at(b, at + 0x52)?,
         vbi: u16_at(b, at + 0x56)?,
         meshes,

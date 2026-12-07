@@ -1,0 +1,26 @@
+{
+  "id": "no_logic",
+  "name": "No Logic",
+  "tip": "Items are placed with no logic check, so the seed may need glitches or be impossible. Every area is opened except Gerudo Fortress, and seeds that lock an item behind itself are rolled again.",
+  "order": 50,
+  "settings": {
+    "logic_rules": "no_logic",
+    "no_logic_lockout_guard": true,
+    "remove_dungeon_blockages": true,
+    "open_forest": "open",
+    "skip_child_zelda": true,
+    "open_kakariko": "open",
+    "door_of_time_condition": "open",
+    "zora_fountain": "open",
+    "sleeping_waterfall": "open",
+    "jabu_open": true,
+    "gerudo_bridge_open": true,
+    "plant_beans": true,
+    "free_scarecrow": true,
+    "deku_bridge_safe": true,
+    "bridge": "dungeons",
+    "bridge_rewards": 0,
+    "shuffle_ganon_bosskey": "remove",
+    "skip_ganon_trials": true
+  }
+}

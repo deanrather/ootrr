@@ -128,9 +128,9 @@ pub fn route_guard(y: &mut Byml, actor: &str) -> Res<usize> {
     Ok(n)
 }
 
-pub fn guard_flow(b: &mut Bf, actor: &str) -> Res<()> {
+pub fn guard_flow(b: &mut Bf, actor: &str, bag: crate::bombchu_bag::Bag) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("treasure: the prize flow is missing"))?;
-    crate::progressive::guard_entry(f, &guard_entry_name(actor), ENTRY, actor)
+    crate::progressive::guard_entry(f, &guard_entry_name(actor), ENTRY, actor, bag)
 }
 
 pub fn guard_rows(y: &mut Byml, actor: &str, analyzed: bool) -> Res<usize> {
@@ -138,8 +138,8 @@ pub fn guard_rows(y: &mut Byml, actor: &str, analyzed: bool) -> Res<usize> {
     crate::progressive::add_rows(y, EVENT, &[(guard_event(actor), entry)])
 }
 
-pub fn stage_guard(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, actor: &str) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, FLOW, |b| guard_flow(b, actor))?;
+pub fn stage_guard(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, actor: &str, bag: crate::bombchu_bag::Bag) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, FLOW, |b| guard_flow(b, actor, bag))?;
     for (table, analyzed) in [(crate::progressive::SETTING_TABLE, false), (crate::progressive::ANALYZED_TABLE, true)] {
         crate::story_skip::stage_late_file(rf, late, work, table, |raw: &[u8]| {
             let mut y: Byml = Byml::parse(raw)?;

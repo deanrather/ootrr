@@ -572,7 +572,7 @@ mod tests {
         crate::story_skip::patch_fire_ending(&mut b).unwrap();
         let gives: Vec<(&str, &[&str], crate::story_skip::SceneGive)> = crate::story_skip::REWARD_SCENES
             .iter()
-            .map(|(_, scene, extra)| (*scene, *extra, crate::story_skip::SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }))
+            .map(|(_, scene, extra)| (*scene, *extra, crate::story_skip::SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One }))
             .collect();
         crate::story_skip::patch_reward_gives(&mut b, &gives).unwrap();
         b

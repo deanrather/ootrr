@@ -3,6 +3,7 @@ import { max_of, dep_text, effective, same, clone } from "./rules.js";
 import { post } from "./api.js";
 import { state } from "./store.js";
 import { tip_button } from "./tooltip.js";
+import { PLACES, choice_open, places } from "./places.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -106,28 +107,44 @@ function number(s, ctx, terms) {
 function multi(s, ctx, terms) {
   const boxes = new Map();
   const count = h("span", null);
-  const grid = h(
-    "div",
-    { class: "cgrid" },
-    s.choices.map((c) => {
-      const b = h("input", { type: "checkbox", value: c.id });
-      boxes.set(c.id, b);
-      b.addEventListener("change", () => ctx.set(s.id, [...boxes].filter(([, x]) => x.checked).map(([k]) => k)));
-      return h("label", { class: "chk", title: c.tip || null }, b, h("span", null, marked(c.label, terms)));
-    }),
-  );
-  const clear = h("button", { type: "button", class: "btn small", onclick: () => ctx.set(s.id, []) }, "Clear");
+  let have = [];
+  let open = new Set();
+  const store = (ticked) => ctx.set(s.id, [...have.filter((k) => !open.has(k)), ...ticked]);
+  const own = s.id === PLACES ? places(s, ctx) : null;
+  const labels = s.choices.map((c) => {
+    const b = h("input", { type: "checkbox", value: c.id });
+    boxes.set(c.id, b);
+    b.addEventListener("change", () => store([...boxes].filter(([k, x]) => open.has(k) && x.checked).map(([k]) => k)));
+    const text = h("span", null, marked(c.label, terms));
+    const el = h("label", { class: "chk", title: own ? null : c.tip || null }, b, text);
+    if (own) own.wire(c, el, b, text);
+    return el;
+  });
+  const grid = own ? own.grid(labels) : h("div", { class: "cgrid" }, labels);
+  const btn = (text, title, onclick) => h("button", { type: "button", class: "btn small", title, onclick }, text);
+  const preset = s.default.length > 0;
+  const none = btn(preset ? "None" : "Clear", preset ? "Untick every box" : null, () => store([]));
+  const all = preset ? btn("All", "Tick every box that can be ticked", () => store([...open])) : null;
   return {
     label: h("span", null, marked(s.label, terms)),
-    after: h("span", null, count, clear),
+    after: h("span", null, own ? own.warn : null, count, none, all),
     body: grid,
-    sync(v, on) {
-      for (const [k, b] of boxes) {
-        b.checked = v.includes(k);
-        b.disabled = !on;
-      }
-      clear.disabled = !on || v.length === 0;
-      count.textContent = `${v.length} of ${s.choices.length} selected`;
+    sync(v, on, vals) {
+      have = v;
+      open = new Set(s.choices.filter((c) => choice_open(c, vals || {})).map((c) => c.id));
+      let ticked = 0;
+      s.choices.forEach((c, i) => {
+        const b = boxes.get(c.id);
+        const ok = open.has(c.id);
+        b.checked = ok && v.includes(c.id);
+        b.disabled = !on || (!ok && !own);
+        labels[i].classList.toggle("shut", !ok);
+        ticked += b.checked ? 1 : 0;
+      });
+      if (own) own.sync(open);
+      none.disabled = !on || ticked === 0;
+      if (all) all.disabled = !on || ticked === open.size;
+      count.textContent = `${ticked} of ${open.size} selected`;
     },
   };
 }
@@ -234,6 +251,7 @@ export const is_wide = (s) => s.kind === "multi" || s.kind === "list";
 export function make_row(schema, s, ctx, opts = {}) {
   let vals = {};
   const c = KINDS[s.kind](s, ctx, opts.terms);
+  if (s.id === PLACES && !opts.keep) c.label.classList.add("vh");
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });

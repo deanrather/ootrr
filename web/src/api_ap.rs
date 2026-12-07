@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use ootrr_core::ap::build::{self as ap_build, Summary};
 use ootrr_core::ap::patch::Patch;
-use ootrr_core::ap::{export, world};
+use ootrr_core::ap::{export, pack, world};
 use ootrr_core::cosmetic::{self, Cosmetics};
 use ootrr_core::json::Json;
 use ootrr_core::settings::Settings;
@@ -93,7 +93,7 @@ fn note(s: &Summary) -> String {
     )
 }
 
-/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, music, sfx, colors, color_parts, cosmetic_seed}`.
+/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, hud_icon, music, sfx, colors, color_parts, cosmetic_seed}`.
 pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     let p: Patch = patch_of(b)?;
     let pl: Place = api_build::place(b)?;
@@ -102,6 +102,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     }
     let cos: Cosmetics = api_build::cosmetics(b)?;
     let title: bool = cos.title;
+    let icon: bool = cos.icon;
     let target: String = pathsafe::text(&pl.target);
     let n: usize = p.placements.len();
     let id: u64 = jobs.start(move |c: &Ctl| {
@@ -123,12 +124,29 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
             c.ok(10);
         }
+        if icon {
+            c.begin("Check that no other mod changes the menu textures");
+            if let Err(e) = ootrr_core::hud_icon::preflight(&pl.target, &romfs) {
+                return fail(c, &e.to_string());
+            }
+        }
         c.begin("Check the world with OOTRR's logic and build the mod");
         let (mut built, s) = match ap_build::build(&p, &romfs, &pl.load, &pl.name, pl.host) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };
         c.ok(80);
+        if icon {
+            c.begin("Draw the OOTRR icon on the item button");
+            match ootrr_core::hud_icon::apply(&built.root, &romfs) {
+                Ok(notes) => {
+                    for n in notes {
+                        built.report.push_str(&format!("{n}\n"));
+                    }
+                }
+                Err(e) => return fail(c, &e.to_string()),
+            }
+        }
         if title {
             c.begin("Draw the Randomizer line under the title logo");
             match ootrr_core::title_logo::apply(&built.root, &romfs) {
@@ -380,8 +398,6 @@ fn file_stem(name: &str) -> String {
     if t.is_empty() { "player".to_string() } else { t }
 }
 
-/// `POST /api/ap/player {name, settings}`: the player file for these settings. A built-in preset
-/// is named; anything else goes in as a settings string, checked first.
 pub fn player(b: &Json) -> Hr<Json> {
     let name: String = slot(b, "name", true)?;
     let s: Settings = api_settings::from_body(b)?.settings;
@@ -397,8 +413,9 @@ pub fn player(b: &Json) -> Hr<Json> {
         Some(p) => format!("  preset: {}\n", p.id),
         None => {
             let d: Data = Data::load()?;
-            export::export_with(&d, &s, "custom", export::SEED, 0).map_err(|e| refuse(&format!("Archipelago cannot use these settings: {e}")))?;
-            format!("  settings_string: {}\n", yaml_text(&text))
+            let seed: String = format!("ap-{}", crate::token::seed_text(12));
+            let (world, _) = export::export_with(&d, &s, "custom", &seed, 0).map_err(|e| refuse(&format!("Archipelago cannot use these settings: {e}")))?;
+            format!("  settings_string: {}\n  ootrr_world: {}\n", yaml_text(&text), yaml_text(&pack::world_text(&world)))
         }
     };
     let file: String = format!("name: {}\ngame: OOTRR\ndescription: Made by the OOTRR app {APP}\nOOTRR:\n{choice}{}", yaml_text(&name), plando_yaml(b)?);
@@ -562,6 +579,7 @@ mod tests {
         assert_eq!(own.get("preset").and_then(|x| x.as_str()), Some(""));
         let t: &str = own.get("text").and_then(|x| x.as_str()).unwrap();
         assert!(t.starts_with("name: \"A \\\"b\\\"\"\n") && t.contains("\n  settings_string: \"OOTRR1-"), "{t}");
+        assert!(t.contains(&format!("\n  ootrr_world: \"{}", pack::TAG)), "the world goes with the string, so the host needs no app");
         assert_eq!(own.get("file_name").and_then(|x| x.as_str()), Some("A__b_.yaml"));
         for bad in ["", "seventeen letters", "a\u{7}b"] {
             assert!(player(&Json::obj().with("name", bad.into()).with("settings", Json::obj())).is_err(), "{bad:?}");

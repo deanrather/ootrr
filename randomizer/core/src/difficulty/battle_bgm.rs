@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn the_game_edits_exactly_the_leever_and_moblin_packs() {
-        let Some(p) = std::env::var_os("OOTRR_ROMFS") else {
+        let Some(p) = ootrr_game::test_romfs::env_os() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };

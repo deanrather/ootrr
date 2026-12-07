@@ -45,6 +45,13 @@ impl Schema {
                 put_varint(&mut p, i as u64);
             }
             (Kind::Number, Value::Int(n)) => put_varint(&mut p, zig(*n)),
+            (Kind::Multi, Value::Set(xs)) if s.ticked => {
+                let off: Vec<usize> = (0..s.choices.len()).filter(|i| !xs.contains(&s.choices[*i].id)).collect();
+                put_varint(&mut p, off.len() as u64);
+                for i in off {
+                    put_varint(&mut p, i as u64);
+                }
+            }
             (Kind::Multi, Value::Set(xs)) => {
                 put_varint(&mut p, xs.len() as u64);
                 for c in xs {
@@ -126,6 +133,10 @@ impl Schema {
                         Some(c) => xs.push(c.id.clone()),
                         None => w.push(format!("setting {} has an unknown choice {i}, skipped", s.id)),
                     }
+                }
+                if s.ticked {
+                    let all: Vec<String> = s.choices.iter().map(|c| c.id.clone()).collect();
+                    xs = all.into_iter().filter(|c| !xs.contains(c)).collect();
                 }
                 Some(Value::Set(xs))
             }
@@ -592,5 +603,48 @@ mod tests {
         assert_eq!(l.settings.encode().unwrap(), crate::settings::Settings::default().encode().unwrap());
         assert_eq!(l.warnings.len(), 2);
         assert!(l.warnings.iter().all(|x| x.ends_with("was removed, its value is ignored")));
+    }
+
+    fn boxes(ids: &[&str]) -> Schema {
+        let mut s: Schema = sch();
+        let all: Vec<(&str, &str)> = ids.iter().map(|i| (*i, *i)).collect();
+        s.settings.push(Setting::multi(7, "places", "g", "Places").tip("t").opts(&all).all_ticked());
+        s
+    }
+
+    #[test]
+    fn a_ticked_multi_with_every_box_ticked_writes_nothing() {
+        let s: Schema = boxes(&["a", "b", "c"]);
+        assert_eq!(s.defaults().get("places"), Some(&Value::set(&["a", "b", "c"])));
+        assert_eq!(s.encode(&s.defaults()).unwrap(), sch().encode(&sch().defaults()).unwrap());
+        let t: String = s.encode(&s.defaults()).unwrap();
+        assert_eq!(s.decode(&t).unwrap().0, s.defaults());
+    }
+
+    #[test]
+    fn unticked_boxes_round_trip_and_a_missing_entry_reads_all_ticked() {
+        let s: Schema = boxes(&["a", "b", "c"]);
+        for on in [&["a", "c"][..], &["b"], &[]] {
+            let v: Vals = vals(&s, &[("places", Value::set(on))]);
+            let t: String = s.encode(&v).unwrap();
+            let (back, w): (Vals, Vec<String>) = s.decode(&t).unwrap();
+            assert_eq!(back, v, "{on:?}");
+            assert!(w.is_empty());
+            assert_eq!(s.encode(&back).unwrap(), t);
+        }
+        let none: String = s.encode(&vals(&s, &[("places", Value::set(&[]))])).unwrap();
+        assert_ne!(none, s.encode(&s.defaults()).unwrap());
+        assert_eq!(s.decode(&none).unwrap().0.get("places"), Some(&Value::set(&[])));
+        assert_eq!(s.decode(&sch().encode(&sch().defaults()).unwrap()).unwrap().0.get("places"), Some(&Value::set(&["a", "b", "c"])));
+    }
+
+    #[test]
+    fn a_box_added_later_reads_ticked_in_an_old_string() {
+        let old: Schema = boxes(&["a", "b", "c"]);
+        let new: Schema = boxes(&["a", "b", "c", "d"]);
+        let t: String = old.encode(&vals(&old, &[("places", Value::set(&["a"]))])).unwrap();
+        assert_eq!(new.decode(&t).unwrap().0.get("places"), Some(&Value::set(&["a", "d"])));
+        let none: String = old.encode(&vals(&old, &[("places", Value::set(&[]))])).unwrap();
+        assert_eq!(new.decode(&none).unwrap().0.get("places"), Some(&Value::set(&["d"])));
     }
 }

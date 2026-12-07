@@ -80,10 +80,14 @@ fn ask_name(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
     push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
 }
 
-fn ask_bag(f: &mut Flow, owned: u16, none: u16) -> Res<u16> {
+fn ask_bag(f: &mut Flow, bags: &[&str], owned: u16, none: u16) -> Res<u16> {
     let (a, q): (u16, u16) = crate::progressive::ensure(f, DATA, OWNS)?;
-    let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(CHU.to_string()))] };
-    push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: owned }, Case { val: 1, ev: none }], params: Some(c) })
+    let mut at: u16 = none;
+    for b in bags.iter().rev() {
+        let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(b.to_string()))] };
+        at = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: owned }, Case { val: 1, ev: at }], params: Some(c) })?;
+    }
+    Ok(at)
 }
 
 fn forget(f: &mut Flow, next: u16) -> Res<u16> {
@@ -129,7 +133,7 @@ fn refuse(f: &mut Flow, window: &Kind, own: &Kind, n: i32, then: u16) -> Res<u16
 /// Sends every Bombchu pack picked up through the get flow `f` past a bag question, just before
 /// the get window opens. `at` is the flow's pouch add, named `name`. Runs after pickup_tiers,
 /// whose own check needs the window right behind the naming event.
-pub fn patch(f: &mut Flow, at: usize, name: &str) -> Res<bool> {
+pub fn patch(f: &mut Flow, at: usize, name: &str, bags: &[&str]) -> Res<bool> {
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Ok(false);
     }
@@ -149,7 +153,7 @@ pub fn patch(f: &mut Flow, at: usize, name: &str) -> Res<bool> {
     let mut miss: u16 = open;
     for (bundle, n) in PACKS.iter().rev() {
         let none: u16 = refuse(f, &window, &own, *n, then)?;
-        let hit: u16 = ask_bag(f, open, none)?;
+        let hit: u16 = ask_bag(f, bags, open, none)?;
         for nm in names(bundle).iter().rev() {
             miss = ask_name(f, nm, hit, miss)?;
         }
@@ -174,9 +178,9 @@ fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
     b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("bombchu bag: no {name} flow")))
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path) -> Res<()> {
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path, bag: crate::bombchu_bag::Bag) -> Res<()> {
     for (flow, i, name) in GETS {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| patch(flow_mut(b, flow)?, i, name).map(|_| ()))?;
+        crate::story_skip::stage_late(rf, late, work, flow, |b| patch(flow_mut(b, flow)?, i, name, bag.bags()).map(|_| ()))?;
     }
     Ok(())
 }
@@ -285,16 +289,16 @@ mod tests {
         for (flow, i, name) in GETS {
             let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap();
             let mut plain: Bf = Bf::parse(&raw).unwrap();
-            assert!(patch(flow_mut(&mut plain, flow).unwrap(), i, name).unwrap());
+            assert!(patch(flow_mut(&mut plain, flow).unwrap(), i, name, crate::bombchu_bag::Bag::One.bags()).unwrap());
             let plain: Bf = Bf::parse(&plain.write().unwrap()).unwrap();
             check(plain.flows.iter().find(|x| x.name == flow).unwrap(), flow);
             let mut twice: Bf = plain.clone();
-            assert!(!patch(flow_mut(&mut twice, flow).unwrap(), i, name).unwrap());
+            assert!(!patch(flow_mut(&mut twice, flow).unwrap(), i, name, crate::bombchu_bag::Bag::One.bags()).unwrap());
             assert!(twice == plain);
             let mut tiered: Bf = Bf::parse(&raw).unwrap();
             let fams: BS<&str> = ["Strength", "BombBag"].into_iter().collect();
             assert!(crate::pickup_tiers::patch(flow_mut(&mut tiered, flow).unwrap(), i, name, &fams).unwrap());
-            assert!(patch(flow_mut(&mut tiered, flow).unwrap(), i, name).unwrap());
+            assert!(patch(flow_mut(&mut tiered, flow).unwrap(), i, name, crate::bombchu_bag::Bag::One.bags()).unwrap());
             let tiered: Bf = Bf::parse(&tiered.write().unwrap()).unwrap();
             check(tiered.flows.iter().find(|x| x.name == flow).unwrap(), flow);
         }
@@ -307,7 +311,7 @@ mod tests {
         for (flow, i, name) in GETS {
             let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
             let f: &mut Flow = flow_mut(&mut b, flow).unwrap();
-            patch(f, i, name).unwrap();
+            patch(f, i, name, crate::bombchu_bag::Bag::One.bags()).unwrap();
             let new: Vec<u16> = (0..f.events.len()).filter(|&k| f.events[k].name.starts_with(PREFIX) && is_window(&f.events[k].kind)).map(|k| idx(k).unwrap()).collect();
             assert_eq!(new.len(), PACKS.len(), "{flow}");
             for c in new {
@@ -336,7 +340,7 @@ mod tests {
         for item in ["Bombchus (5)", "Bombchus (10)", "Bombchus (20)", "Bombchus"] {
             let a: String = d.item(item).and_then(|i| i.actor.clone()).unwrap();
             assert!(replays(&a), "{item} is {a}");
-            assert!(crate::progressive::bags_of(&a).is_some(), "{item}");
+            assert!(crate::progressive::bags_of(&a, crate::bombchu_bag::Bag::One).is_some(), "{item}");
             assert!(crate::pot_slice::pickup::of(item).is_none(), "{item} would drop the shipped pickup, which plays its get event once");
             let p: crate::slice::key_spots::Pick = crate::slice::key_spots::resolve(&d, item, None).unwrap();
             let ns: Vec<String> = names(&a);

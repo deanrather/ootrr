@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn the_real_hair_decodes_and_an_unchanged_map_keeps_it_byte_for_byte() {
-        let Some(root) = std::env::var("OOTRR_ROMFS").map(std::path::PathBuf::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+        let Some(root) = crate::test_romfs::env_var().map(std::path::PathBuf::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
             return;
         };
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();

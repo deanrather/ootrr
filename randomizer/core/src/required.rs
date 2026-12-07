@@ -34,10 +34,12 @@ pub fn list(d: &Data) -> Vec<String> {
         out.extend(c.spots.iter().map(|s| s.file.clone()));
     }
     out.extend(crate::cow_clone::stage::sources());
+    out.extend(crate::triforce_look::sources());
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }
     out.extend(fast::FILES.iter().map(|s| s.to_string()));
+    out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());
     out.extend(crate::qol::files());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));

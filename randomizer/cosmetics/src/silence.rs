@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn the_real_files_leave_no_music_call_in_an_audible_music_group() {
-        let Some(root) = std::env::var("OOTRR_ROMFS").ok().map(PB::from).filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+        let Some(root) = ootrr_game::test_romfs::env_var().ok().map(PB::from).filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
             return;
         };
         let out: PB = std::env::temp_dir().join(format!("ootrr_silence_{}", std::process::id()));

@@ -91,6 +91,7 @@ fn op(j: &Json) -> Res<Op> {
             adult: j.get("adult").and_then(|v| v.as_bool()).unwrap_or(false),
             sub: text(j, "sub")?,
             params: params(j)?,
+            bag: crate::bombchu_bag::Bag::default(),
         }),
         "backfill" => How::Backfill(crate::flow_extra::op::Backfill {
             old: ev(j, "old")?,

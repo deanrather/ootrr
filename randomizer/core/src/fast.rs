@@ -9,6 +9,8 @@ use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::zs;
 
+pub mod reveal;
+
 pub const FACTOR: f32 = 0.4;
 pub const MIN: i32 = 10;
 pub const DICT: u32 = 1;

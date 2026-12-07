@@ -345,7 +345,7 @@ mod tests {
     }
 
     fn romfs() -> Option<PB> {
-        std::env::var_os("OOTRR_ROMFS").map(PB::from)
+        ootrr_game::test_romfs::env_os().map(PB::from)
     }
 
     #[test]

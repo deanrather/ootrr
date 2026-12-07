@@ -21,21 +21,23 @@ pub struct State<'a> {
     pub day_woke: usize,
     pub qol: crate::qol::Opts,
     pub qol_hits: [usize; 2],
+    pub triforce: BS<u64>,
+    pub triforce_hit: BS<u64>,
 }
 
 impl<'a> State<'a> {
     pub fn new(silver: &'a BM<u64, &'static str>, grants: &'a Grants, skulls: &'a [Drop]) -> State<'a> {
-        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2] }
+        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2], triforce: BS::new(), triforce_hit: BS::new() }
     }
 }
 
 pub type Pass = fn(&str, &[u8], Option<Edited>, &mut State) -> Res<Option<Edited>>;
 
-pub const PASSES: [(&str, Pass); 6] = [("silver rupees", silver), ("boss souls", souls), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps)];
+pub const PASSES: [(&str, Pass); 7] = [("silver rupees", silver), ("boss souls", souls), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps), ("triforce pieces", triforce)];
 
 pub type Check = fn(&State) -> Res<()>;
 
-pub const CHECKS: [(&str, Check); 6] = [("every boss soul chest was routed", souls_found), ("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found)];
+pub const CHECKS: [(&str, Check); 7] = [("every boss soul chest was routed", souls_found), ("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found), ("every triforce piece chest was marked", triforce_marked)];
 
 pub fn run(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
     let mut e: Option<Edited> = e;
@@ -50,6 +52,17 @@ pub fn finish(st: &State) -> Res<()> {
         c(st)?;
     }
     Ok(())
+}
+
+fn triforce(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
+    let want: BS<u64> = std::mem::take(&mut st.triforce);
+    let out: Res<Option<Edited>> = crate::triforce::apply(file, raw, e, &want, &mut st.triforce_hit);
+    st.triforce = want;
+    out
+}
+
+fn triforce_marked(st: &State) -> Res<()> {
+    crate::triforce::all_marked(&st.triforce, &st.triforce_hit)
 }
 
 fn silver(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {

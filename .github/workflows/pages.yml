@@ -12,6 +12,7 @@ on:
       - "randomizer/**"
       - "data/**"
       - "Cargo.lock"
+      - "race/page/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -60,6 +61,18 @@ jobs:
         run: |
           node site/make.mjs
           echo "$GITHUB_SHA" > site/dist/built-from.txt
+      # The race lobby page (race/page) at race/, pointed at the relay in the
+      # RACE_RELAY_URL repository variable.
+      - name: Race lobby page
+        env:
+          RACE_RELAY_URL: ${{ vars.RACE_RELAY_URL }}
+        run: |
+          cp -r race/page site/dist/race
+          if [ -n "$RACE_RELAY_URL" ]; then
+            printf 'window.OOTRR_RELAY = %s;\n' "$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$RACE_RELAY_URL")" > site/dist/race/config.js
+          else
+            echo "RACE_RELAY_URL is not set, so the race page has no relay." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:

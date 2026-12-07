@@ -78,6 +78,10 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
             need(r, "POST")?;
             api_generate::cancel(&sh.gens, &body::json(r)?)?
         }
+        "/api/settings/places" => {
+            need(r, "POST")?;
+            api_generate::places(&body::json(r)?)?
+        }
         "/api/plando/options" => {
             need(r, "POST")?;
             api_generate::options(&body::json(r)?)?

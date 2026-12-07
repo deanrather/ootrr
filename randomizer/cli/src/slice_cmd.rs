@@ -153,9 +153,14 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--no-hud-icon" {
+            cos.icon = false;
+            i += 1;
+            continue;
+        }
         if a[i] == "--color-part" {
-            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=colour after --color-part"))?;
-            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=colour, as boots=#804020, used with --colors custom"))?;
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=color after --color-part"))?;
+            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=color, as boots=#804020, used with --colors custom"))?;
             cos.parts.extend(colors::parse_picks(&[(k.to_string(), c.to_string())])?);
             i += 2;
             continue;
@@ -216,11 +221,26 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.title = false;
         }
     }
+    if cos.icon {
+        let target: std::path::PathBuf = if host.no_title() { P::new(load).join(name) } else { P::new(load).join(ootrr_core::TITLE_ID).join(name) };
+        let taken: Vec<String> = ootrr_core::mod_merge::icon_taken(P::new(load), name)?;
+        if taken.is_empty() {
+            ootrr_core::hud_icon::preflight(&target, romfs)?;
+        } else {
+            println!("Item button: menu textures kept from {}, so the OOTRR icon is not drawn.", taken.join(", "));
+            cos.icon = false;
+        }
+    }
     let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {
         for n in ootrr_core::title_logo::apply_with(&b.root, P::new(romfs), hash.as_deref())? {
+            println!("{n}");
+        }
+    }
+    if cos.icon {
+        for n in ootrr_core::hud_icon::apply(&b.root, P::new(romfs))? {
             println!("{n}");
         }
     }
@@ -231,7 +251,7 @@ pub fn build(a: &[String]) -> Res<()> {
     for n in &merged.notes {
         println!("{n}");
     }
-    ootrr_core::mod_out::write_mod_json(&b.root, name, &seed, &merged)?;
+    ootrr_core::mod_out::write_mod_toml(&b.root, name, &seed, &merged)?;
     if let (true, Some(s)) = (with_update, &source) {
         let n: usize = game_input::add_update(s, &b.root).map_err(Error::Msg)?;
         println!("added {n} v1.1.1 update files to the mod. Do not share this mod: it now holds game files.");
