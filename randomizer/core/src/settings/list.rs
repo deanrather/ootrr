@@ -274,10 +274,10 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter timers", "off")
-            .tip("Timed switches and torches give you less time. Eye switches are untested.")
+            .tip("Timed switches and torches give you less time, but enough to finish each puzzle. Eye switches are untested.")
             .opt("off", "Off", "Usual time.")
-            .opt("three_quarters", "75%", "Three quarters of the time.")
-            .opt("half", "50%", "Half the time."),
+            .opt("three_quarters", "75%", "Three quarters of the time, or the puzzle's minimum if more.")
+            .opt("half", "50%", "Half for torches; switches get the puzzle's minimum."),
         Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
             .tip("Enemies are swapped for other kinds."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
