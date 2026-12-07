@@ -25,6 +25,7 @@ pub fn waited(p: &Placement) -> bool {
     p.attachments.iter().any(|a| a.reads.iter().any(|r| DEATH_READS.contains(&r.as_str())))
 }
 
+pub const TESTED_COVERS: &[W] = &[W::RefLink, W::RefEvent, W::NameFlow, W::NameRead, W::ExtraKey];
 pub const PARTNER: &str = "Enemy_";
 pub const HELD_LINKERS: &[&str] = &["Event", "Scrub", "Manager", "Npc_", "Obj_EnemyCounter", "System", "Enemy_DeadHand"];
 
@@ -152,7 +153,7 @@ impl Wide {
                 continue;
             };
             let managed: bool = at.iter().any(|p| HELD_LINKERS.iter().any(|x| p.kind.contains(x)));
-            if !self.data.tested(*k) || self.foes.contains(k) || managed || at.iter().any(|p| self.shut(p)) {
+            if !TESTED_COVERS.contains(&held[k]) || !self.data.tested(*k) || self.foes.contains(k) || managed || at.iter().any(|p| self.shut(p)) {
                 continue;
             }
             h.insert(*k, W::Tested);
@@ -163,7 +164,7 @@ impl Wide {
     }
 
     pub fn stands(&self, k: &ed::Kind, p: &Placement) -> Result<(), String> {
-        if p.swap_test.is_some() {
+        if p.swap_test.is_some() && !p.attachments.iter().any(|a| a.link == Link::FlowName) {
             return ed::reads_met(k, p);
         }
         let flags: Option<&BS<String>> = p.hash.and_then(|h| self.presence.get(&h));
@@ -455,6 +456,7 @@ mod tests {
         let held: &Map<u64, W> = sc.held.as_ref().unwrap();
         let (seen, left): (Map<u64, u32>, Map<u64, W>) = w.lift(&sc.seen, held, &sc.links);
         let (mut want, mut kept_untested, mut unfree): (usize, usize, usize) = (0, 0, 0);
+        let mut tally: Tree<&str, usize> = Tree::new();
         for (h, why) in held {
             let Some(at) = w.at.get(h) else {
                 continue;
@@ -462,8 +464,13 @@ mod tests {
             let managed: bool = at.iter().any(|p| HELD_LINKERS.iter().any(|x| p.kind.contains(x)));
             let open: bool = !w.foes.contains(h) && !managed && !at.iter().any(|p| w.shut(p));
             if d.tested(*h) && open {
+                *tally.entry(why.key()).or_insert(0) += 1;
+                assert!(w.lifted.contains(h) == TESTED_COVERS.contains(why), "{h:016x} is tested, open and held for {}: lifted {}", why.key(), w.lifted.contains(h));
+                if !TESTED_COVERS.contains(why) {
+                    assert_eq!(left.get(h), Some(why));
+                    continue;
+                }
                 want += 1;
-                assert!(w.lifted.contains(h), "{h:016x} is tested, open and held for {} but not lifted", why.key());
                 assert!(!left.contains_key(h) || left.get(h) == Some(&W::Tested));
                 assert_eq!(seen.get(h), Some(&OWN));
                 for a in every.iter().filter(|a| crate::placement::hash_of(a) == Some(*h)) {
@@ -476,6 +483,10 @@ mod tests {
                 assert!(!w.lifted.contains(h), "{h:016x} is untested and held for {} but lifted", why.key());
                 assert_eq!(left.get(h), Some(why));
             }
+        }
+        println!("TESTED why tally over tested open held places: {tally:?}");
+        for bad in ["not_free_counter_link", "not_free_npc_link", "not_free_scrub_link", "not_free_kill_room_group"] {
+            assert!(w.lifted.iter().all(|h| held.get(h).is_none_or(|x| x.key() != bad)), "{bad} was lifted");
         }
         println!("TESTED lifted {} placements in all, {want} of them by a swap_test; {kept_untested} untested held places stay kept, {unfree} nodes checked with unfree_in", w.lifted.len());
         assert!(want > 0 && kept_untested > 0 && unfree > 0);

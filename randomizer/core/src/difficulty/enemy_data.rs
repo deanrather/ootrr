@@ -497,7 +497,7 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
-        swap_test: if j.get("swap_test").is_some() { maybe(j, w, "swap_test", text, "text")? } else { None },
+        swap_test: if j.get("swap_test").is_some() { maybe(j, w, "swap_test", text, "text")?.filter(|t: &String| !t.is_empty()) } else { None },
         id,
     })
 }
@@ -938,13 +938,14 @@ mod tests {
         println!("TESTED {} placements carry a swap_test", tested.len());
         assert!(!tested.is_empty());
         assert!(tested.iter().all(|p| p.swap_test.as_deref().is_some_and(|t| !t.is_empty())));
-        for p in &tested {
-            let h: u64 = p.hash.unwrap();
-            assert_eq!(d.tested(h), d.at_hash(h).iter().all(|q| q.swap_test.is_some()), "{}", p.id);
-        }
-        let plain: &Placement = d.placements.iter().find(|p| p.swap_test.is_none() && p.scope != Scope::DreamWorld && p.hash.is_some_and(|h| d.at_hash(h).iter().all(|q| q.swap_test.is_none()))).unwrap();
-        assert!(!d.tested(plain.hash.unwrap()));
+        let hashes: std::collections::BTreeSet<u64> = tested.iter().filter_map(|p| p.hash).filter(|h| d.tested(*h)).collect();
+        assert_eq!(tested.len(), 149);
+        assert_eq!(hashes.len(), 149);
+        assert!(d.tested(0x2b7b950018b17635));
+        assert!(!d.tested(0x47f597e7045bf703));
         assert!(!d.tested(0));
+        let blank: String = PLACEMENTS.replacen("\"swap_test\": \"", "\"swap_test\": \"\", \"swap_test_off\": \"", 1);
+        assert_eq!(Data::parse(KINDS, &blank, GATES).unwrap().placements.iter().filter(|p| p.swap_test.is_some()).count(), 148);
         let off: String = PLACEMENTS.replace("\"swap_test\": \"", "\"swap_test_off\": \"");
         let n: Data = Data::parse(KINDS, &off, GATES).unwrap();
         assert!(n.placements.iter().all(|p| p.swap_test.is_none()));
