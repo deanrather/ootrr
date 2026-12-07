@@ -5603,8 +5603,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "1fb8e72052e7163a",
@@ -6074,8 +6074,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "5834878c268d0519",
@@ -75971,8 +75971,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "0f06f8f52508006c",
@@ -77171,8 +77171,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "4b08aaeb6b969caa",
@@ -78805,8 +78805,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "9749c444aaa4d815",
