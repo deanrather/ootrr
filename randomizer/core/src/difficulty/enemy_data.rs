@@ -243,6 +243,7 @@ pub struct Placement {
     pub drop: Option<String>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
+    pub swap_test: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -496,6 +497,7 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
+        swap_test: if j.get("swap_test").is_some() { maybe(j, w, "swap_test", text, "text")? } else { None },
         id,
     })
 }
@@ -694,6 +696,11 @@ impl Data {
 
     pub fn keep(&self, h: u64) -> Option<&str> {
         self.keeps.get(&h).and_then(|i| self.placements[*i].cannot_be_swapped_reason.as_deref())
+    }
+
+    pub fn tested(&self, h: u64) -> bool {
+        let at: Vec<&Placement> = self.at_hash(h);
+        !at.is_empty() && at.iter().all(|p| p.swap_test.is_some())
     }
 
     pub fn kept(&self) -> Vec<&Placement> {
@@ -922,6 +929,28 @@ mod tests {
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
         assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
         assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
+    }
+
+    #[test]
+    fn a_hash_is_tested_when_every_placement_at_it_carries_a_swap_test() {
+        let d: &Data = data().unwrap();
+        let tested: Vec<&Placement> = d.placements.iter().filter(|p| p.swap_test.is_some() && p.scope != Scope::DreamWorld && p.hash.is_some()).collect();
+        println!("TESTED {} placements carry a swap_test", tested.len());
+        assert!(!tested.is_empty());
+        assert!(tested.iter().all(|p| p.swap_test.as_deref().is_some_and(|t| !t.is_empty())));
+        for p in &tested {
+            let h: u64 = p.hash.unwrap();
+            assert_eq!(d.tested(h), d.at_hash(h).iter().all(|q| q.swap_test.is_some()), "{}", p.id);
+        }
+        let plain: &Placement = d.placements.iter().find(|p| p.swap_test.is_none() && p.scope != Scope::DreamWorld && p.hash.is_some_and(|h| d.at_hash(h).iter().all(|q| q.swap_test.is_none()))).unwrap();
+        assert!(!d.tested(plain.hash.unwrap()));
+        assert!(!d.tested(0));
+        let off: String = PLACEMENTS.replace("\"swap_test\": \"", "\"swap_test_off\": \"");
+        let n: Data = Data::parse(KINDS, &off, GATES).unwrap();
+        assert!(n.placements.iter().all(|p| p.swap_test.is_none()));
+        assert!(tested.iter().all(|p| !n.tested(p.hash.unwrap())));
+        let nulled: String = PLACEMENTS.replace("\"swap_test\": \"", "\"swap_test\": null, \"swap_test_off\": \"");
+        assert!(Data::parse(KINDS, &nulled, GATES).unwrap().placements.iter().all(|p| p.swap_test.is_none()));
     }
 
     #[test]

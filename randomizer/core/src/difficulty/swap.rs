@@ -306,6 +306,15 @@ pub fn unfree_in(a: &Node, seen: &Map<u64, u32>, held: Option<&Map<u64, W>>) -> 
         return unfree(a, seen);
     };
     let b: Node = sr::undropped(a);
+    if let Some(h) = hash_of(a).filter(|h| why.get(h) == Some(&W::Tested)) {
+        return if !own_body(&b, h) {
+            Some(W::Phive)
+        } else if pos(&b).is_none() {
+            Some(W::NoPos)
+        } else {
+            None
+        };
+    }
     match unfree_by(&b, seen, &|x: &Node| sr::extra_why(x, why)) {
         Some(W::Tied) => Some(sr::tied_why(&b)),
         Some(W::Referenced) => Some(hash_of(a).and_then(|h| why.get(&h).copied()).unwrap_or(W::Referenced)),

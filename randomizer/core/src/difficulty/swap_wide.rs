@@ -146,10 +146,26 @@ impl Wide {
             }
             self.lifted.insert(*k);
         }
+        let todo: Vec<u64> = held.keys().filter(|k| h.contains_key(k)).copied().collect();
+        for k in &todo {
+            let Some(at) = self.at.get(k) else {
+                continue;
+            };
+            let managed: bool = at.iter().any(|p| HELD_LINKERS.iter().any(|x| p.kind.contains(x)));
+            if !self.data.tested(*k) || self.foes.contains(k) || managed || at.iter().any(|p| self.shut(p)) {
+                continue;
+            }
+            h.insert(*k, W::Tested);
+            s.insert(*k, OWN);
+            self.lifted.insert(*k);
+        }
         (s, h)
     }
 
     pub fn stands(&self, k: &ed::Kind, p: &Placement) -> Result<(), String> {
+        if p.swap_test.is_some() {
+            return ed::reads_met(k, p);
+        }
         let flags: Option<&BS<String>> = p.hash.and_then(|h| self.presence.get(&h));
         ed::stands_in_with(k, p, &|f: &str| flags.is_some_and(|s| s.contains(f)))
     }
@@ -234,7 +250,7 @@ mod tests {
 
     fn own_in(presence: &Map<u64, BS<String>>, p: &Placement) -> bool {
         let shown = |f: &str| -> bool { p.hash.and_then(|h| presence.get(&h)).is_some_and(|s| s.contains(f)) };
-        p.attachments.iter().any(|a| a.link == Link::FlowName || (a.reads.is_empty() && !a.target.contains('/') && (a.link == Link::Event || (a.link == Link::SaveFlag && !shown(&a.target)))))
+        p.swap_test.is_none() && p.attachments.iter().any(|a| a.link == Link::FlowName || (a.reads.is_empty() && !a.target.contains('/') && (a.link == Link::Event || (a.link == Link::SaveFlag && !shown(&a.target)))))
     }
 
     #[test]
@@ -247,7 +263,7 @@ mod tests {
             let c: Vec<&Kind> = w.cands(&p.map, p.hash.unwrap());
             for k in &c {
                 let kd: &ed::Kind = d.kind(k.gyaml).unwrap();
-                assert!(ed::stands_in(kd, p).is_ok(), "{} {} took {}: {:?}", p.map, p.id, k.gyaml, ed::stands_in(kd, p));
+                assert!(p.swap_test.is_some() || ed::stands_in(kd, p).is_ok(), "{} {} took {}: {:?}", p.map, p.id, k.gyaml, ed::stands_in(kd, p));
                 let has: &[String] = kd.outputs.as_deref().unwrap_or(&[]);
                 assert!(p.attachments.iter().filter(|a| matches!(a.link, Link::Event | Link::SaveFlag | Link::ActorLink)).all(|a| a.reads.iter().all(|r| has.contains(r))), "{} {} {}", p.map, p.id, k.gyaml);
                 assert!(!own(p), "{} {} has a flow name or an own key and took {}", p.map, p.id, k.gyaml);
@@ -424,6 +440,45 @@ mod tests {
             return None;
         };
         Some(Rf::open(std::path::Path::new(&root)).unwrap())
+    }
+
+    #[test]
+    fn a_tested_placement_with_attachments_is_let_through_and_an_untested_one_stays_kept() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let d: &Data = ed::data().unwrap();
+        let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
+        let every: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
+        let mut w: Wide = Wide::built(&rf, &every, &sc.seen).unwrap();
+        let held: &Map<u64, W> = sc.held.as_ref().unwrap();
+        let (seen, left): (Map<u64, u32>, Map<u64, W>) = w.lift(&sc.seen, held, &sc.links);
+        let (mut want, mut kept_untested, mut unfree): (usize, usize, usize) = (0, 0, 0);
+        for (h, why) in held {
+            let Some(at) = w.at.get(h) else {
+                continue;
+            };
+            let managed: bool = at.iter().any(|p| HELD_LINKERS.iter().any(|x| p.kind.contains(x)));
+            let open: bool = !w.foes.contains(h) && !managed && !at.iter().any(|p| w.shut(p));
+            if d.tested(*h) && open {
+                want += 1;
+                assert!(w.lifted.contains(h), "{h:016x} is tested, open and held for {} but not lifted", why.key());
+                assert!(!left.contains_key(h) || left.get(h) == Some(&W::Tested));
+                assert_eq!(seen.get(h), Some(&OWN));
+                for a in every.iter().filter(|a| crate::placement::hash_of(a) == Some(*h)) {
+                    let u: Option<W> = sw::unfree_in(a, &seen, Some(&left));
+                    assert!(matches!(u, None | Some(W::Phive | W::NoPos)), "{h:016x} is let through but unfree_in says {u:?}");
+                    unfree += 1;
+                }
+            } else if !d.tested(*h) && *why != W::RefLink {
+                kept_untested += 1;
+                assert!(!w.lifted.contains(h), "{h:016x} is untested and held for {} but lifted", why.key());
+                assert_eq!(left.get(h), Some(why));
+            }
+        }
+        println!("TESTED lifted {} placements in all, {want} of them by a swap_test; {kept_untested} untested held places stay kept, {unfree} nodes checked with unfree_in", w.lifted.len());
+        assert!(want > 0 && kept_untested > 0 && unfree > 0);
     }
 
     #[test]

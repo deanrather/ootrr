@@ -85,6 +85,7 @@ pub enum Why {
     PointUnchecked,
     Keep,
     GateGuards,
+    Tested,
 }
 
 pub const ALL: &[Why] = &[
@@ -170,6 +171,7 @@ pub const ALL: &[Why] = &[
     Why::PointUnchecked,
     Why::Keep,
     Why::GateGuards,
+    Why::Tested,
 ];
 
 impl Why {
@@ -257,6 +259,7 @@ impl Why {
             Why::PointUnchecked => "point_unchecked",
             Why::Keep => "keep_field",
             Why::GateGuards => "gate_guards_cannot_be_swapped",
+            Why::Tested => "tested_attachment",
         }
     }
 
@@ -344,6 +347,7 @@ impl Why {
             Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
             Why::Keep => "the enemy data keeps this placement as it is in every scope and mix: its can_be_swapped field says why",
             Why::GateGuards => "the enemy data does not allow this kill room's guards to be swapped: the gate's guards_cannot_be_swapped_reason says why",
+            Why::Tested => "its attachments are let through: the enemy data holds a passed game test for this place (swap_test); not a reason to keep it",
         }
     }
 }
