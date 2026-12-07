@@ -1009,8 +1009,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         assert!(stage(&mut rf, &Opts::default(), &none, "seed").unwrap().is_empty());
         let only: Vec<Out> = stage(&mut rf, &Opts { bowling: true, ..Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(only.len(), 1);
+        assert_eq!(only.len(), 2);
         assert_eq!(only[0].path, bowling::PACK);
+        assert_eq!(only[1].path, bowling::PACK_B);
         assert!(Opts { bowling: true, ..Opts::default() }.any());
         assert_eq!(Opts { bowling: true, ..Opts::default() }.notes(), vec![bowling::NOTE.to_string()]);
     }
@@ -1061,6 +1062,7 @@ mod tests {
             at(&f);
         }
         at(bowling::PACK);
+        at(bowling::PACK_B);
         assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
