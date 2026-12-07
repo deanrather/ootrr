@@ -816,7 +816,7 @@ mod tests {
                     let o: Vec<Peek> = peek(&orig, t.hash);
                     assert!(!p.is_empty() && p.len() == o.len(), "{} is still in {}", t.name, e.file);
                     for (x, w) in p.iter().zip(&o) {
-                        assert_eq!(x.drop, t.actor, "{} keeps its item", t.name);
+                        assert_eq!((&x.drop, &x.table), (&w.drop, &w.table), "{} keeps its item", t.name);
                         assert_eq!(x.gyaml, w.gyaml, "{} is not turned into a flying pot", t.name);
                     }
                     checked += 1;
