@@ -901,7 +901,7 @@ mod tests {
                 let g: &str = gyaml(a);
                 let p: String = format!("Pack/Actor/{g}.pack.zs");
                 let Some(k) = kind(&p) else { continue };
-                if g.contains(DREAM) || !rf.root.join(&p).is_file() {
+                if g.contains(DREAM) || !rf.has(&p).unwrap() {
                     continue;
                 }
                 let d: Option<&Node> = a.get("Dynamic");
@@ -933,7 +933,7 @@ mod tests {
             assert!(wired >= least, "{m}: only {wired} pots or tufts can give a surprise");
         }
         for e in POT_SURPRISES.iter().chain(GRASS_SURPRISES.iter()) {
-            assert!(rf.root.join(format!("Pack/Actor/{e}.pack.zs")).is_file(), "{e} has a pack");
+            assert!(rf.has(&format!("Pack/Actor/{e}.pack.zs")).unwrap(), "{e} has a pack");
         }
     }
 
