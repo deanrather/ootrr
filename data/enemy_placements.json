@@ -401,8 +401,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "bad0b41e0a1dae07",
@@ -39298,8 +39298,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "936f27de31ac9eb6",
@@ -40645,8 +40645,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "3e46ae4f1d37ca6b",
@@ -40711,8 +40711,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "fff39755f98f10f2",
@@ -62208,8 +62208,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "641fa6fefb26c4ca",
@@ -69222,8 +69222,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "983c4b25cff2b864",
@@ -69352,8 +69352,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "e098f6643e3f6005",
@@ -83469,8 +83469,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "1eb355d5ec718e75",
@@ -88882,8 +88882,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "79faa6ffead67571",
@@ -93429,8 +93429,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "8864ac67106405dc",
@@ -93711,8 +93711,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "a0973706f6415ecd",
@@ -94215,8 +94215,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "7f301d6b2c320293",
@@ -94386,8 +94386,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "437c50e43fde17d2",
