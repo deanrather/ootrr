@@ -748,7 +748,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
-            .tip("Blocks slide twice as fast."),
+            .tip("Blocks and Goron statues slide twice as fast."),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
