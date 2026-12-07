@@ -1057,4 +1057,38 @@ mod tests {
         assert!(d.kinds["Enemy_Wolfos"].dies_by_combo.is_empty());
         assert!(combos(&js::parse("[[\"sword\", \"nuts\"]]").unwrap()).is_none() && combos(&js::parse("[[\"sword\", \"sword\"]]").unwrap()).is_none());
     }
+
+    #[test]
+    fn enemy_fit_rule_matches_the_python_fits() {
+        let d: &Data = data().unwrap();
+        let t: J = js::parse(include_str!("../../../../tools/enemy_fit_verdicts.json")).unwrap();
+        let names: Vec<&str> = t.get("kinds").unwrap().as_arr().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
+        let ours: Vec<&str> = d.kinds.keys().map(|k| k.as_str()).collect();
+        assert_eq!(names, ours, "the kinds differ: run tools/enemy_fit_verdicts.py");
+        let rows: &[J] = t.get("placements").unwrap().as_arr().unwrap();
+        assert_eq!(rows.len(), d.placements.len(), "the placements differ: run tools/enemy_fit_verdicts.py");
+        let mut diff: Vec<String> = Vec::new();
+        let mut pairs: usize = 0;
+        let mut judged: usize = 0;
+        for (r, p) in rows.iter().zip(d.placements.iter()) {
+            assert_eq!(r.get("id").unwrap().as_str().unwrap(), p.id);
+            let line: &str = r.get("at_scale_1").unwrap().as_str().unwrap();
+            for (i, k) in d.kinds.values().enumerate() {
+                let py: bool = line.as_bytes()[i] == b'1';
+                pairs += 1;
+                if py != fits_at(k, p.spot.as_ref(), 1.0) {
+                    diff.push(format!("{} {} python {py}, rust {:?}", p.id, k.id, fit_why(k, p.spot.as_ref(), 1.0)));
+                }
+            }
+            if let Some(own) = r.get("own").and_then(|o| o.as_bool()) {
+                judged += 1;
+                let k: &Kind = &d.kinds[&p.kind];
+                if own != fits_at(k, p.spot.as_ref(), p.scale.unwrap_or(1.0)) {
+                    diff.push(format!("{} {} at its own scale: python {own}", p.id, k.id));
+                }
+            }
+        }
+        println!("FIT RULE {pairs} pairs, {judged} judged, {} differ", diff.len());
+        assert!(diff.is_empty(), "{} differ, first 20: {:#?}", diff.len(), &diff[..diff.len().min(20)]);
+    }
 }

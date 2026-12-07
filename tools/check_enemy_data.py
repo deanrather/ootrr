@@ -111,6 +111,11 @@ def validate(v, s, root, where, out):
             validate(v, s["then"], root, where, out)
 
 
+REGION = 3.0
+AIR_DROP = 0.6
+LANDS = ("flies", "walks", "hops", "hangs", "swims")
+
+
 def roomy(space, needs, scale):
     """True when a measured space holds a kind's needs; an unknown on either side is not a fit."""
     for f in ("clear_radius", "headroom"):
@@ -123,13 +128,19 @@ def fits(kind, spot, scale=1.0):
     """The fit rule: an offered anchor of the kind's with enough space, or else the nearest open place."""
     if not isinstance(spot, dict) or not kind.get("needs") or not kind.get("anchors"):
         return False
-    if kind.get("enters_voids") is True and spot.get("has_voids") is True:
+    offers = list(spot.get("offers") or [])
+    n = spot.get("nearest_open")
+    if n and n.get("distance", 0) <= REGION + 1e-6:
+        offers.append(n)
+    if not any(o.get("anchor") in kind["anchors"] and roomy(o, kind["needs"], scale) for o in offers):
         return False
-    for o in spot.get("offers") or []:
-        if o.get("anchor") in kind["anchors"] and roomy(o, kind["needs"], scale):
-            return True
-    n =spot.get("nearest_open")
-    return bool(n) and n.get("distance", 0) <= 3.0 and n.get("anchor") in kind["anchors"] and roomy(n, kind["needs"], scale)
+    wet = any(o.get("anchor") in ("water_surface", "underwater") for o in spot.get("offers") or [])
+    drop = spot.get("floor_drop")
+    if drop is not None and drop > AIR_DROP and not wet and kind.get("movement") not in LANDS:
+        return False
+    if kind.get("enters_voids") is True and (spot.get("has_voids") is True or spot.get("water_near") is True):
+        return False
+    return True
 
 
 def self_fit(kinds, places):
