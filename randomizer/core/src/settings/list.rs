@@ -258,7 +258,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemies block the way", false)
             .tip("Barriers block ten narrow paths until you beat their guards. Off with shuffled entrances."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
-            .tip("Hit a Cucco once and the whole flock attacks."),
+            .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling grass", false)
             .tip("Bombchu Bowling grass can't be broken."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder cucco game at Lon Lon Ranch", false)
