@@ -3724,8 +3724,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "1fbcf412c0a42dab",
@@ -4048,8 +4048,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "41cc0596659f9557",
@@ -4397,8 +4397,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "955239b99fcb4f86",
@@ -4830,8 +4830,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "d11af6a7136a7ebc",
@@ -57437,8 +57437,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "d9dd527fedcfe892",
@@ -81758,8 +81758,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "55f595b17492b7c5",
@@ -99421,8 +99421,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "968453fb5b4e651e",
@@ -99601,8 +99601,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "9e7ee22e29ff8fc3",
