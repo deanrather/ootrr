@@ -43,7 +43,7 @@ pub const GUAY: &str = "Enemy_Guay_Fixed";
 pub const BABY: &str = "Enemy_BabyDodongo";
 pub const SOURCES: &[&str] = &["Enemy_Dekubaba"];
 pub const PLACE_KEYS:&[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit"];
-pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
+pub const NOTE: &str = "Enemy randomizer: about four in five ordinary enemies that no door, counter, group, link or event is tied to become another kind from anywhere in the game that moves on the same kind of ground (walkers on flat ground, walkers on slopes, hoppers, fliers, ceiling enemies; Octoroks and Leevers keep their kind), spread so a room gets a mix. Fire Keese only appear where the game already has them, ceiling enemies only indoors and Guays only outdoors. Deku Babas keep their kind everywhere: the logic counts on them for Deku Sticks and Nuts. Child areas and rooms with an enemy counter only get kinds the Kokiri Sword alone can beat (a Deku Stick breaks after one hit, so sticks are not counted on). Wall Skulltulas, blue Tektites and Armos statues keep their kind. Bosses, minibosses, Gold Skulltulas, boss and miniboss rooms, Dodongo's Cavern's Dodongos and the enemies the game uses to open a way are left alone. The same seed gives the same enemies. Experimental, untested in the game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Beat {
@@ -280,7 +280,7 @@ pub fn swap_list(map: &str, list: &mut [Node], vanilla: &Set<u64>, pool: &Pool, 
         let Some(k) = class(&n) else {
             continue;
         };
-        if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || (g.child && SOURCES.contains(&n.as_str())) {
+        if !vanilla.contains(&h) || !free(a, seen) || (kept(map, &n) && n != BABY) || g.barred(a) || SOURCES.contains(&n.as_str()) {
             continue;
         }
         let opts: Vec<&'static Kind> = options(map, k, pool, g, g.blade(a));
@@ -586,7 +586,9 @@ mod tests {
         let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("InsideTheDekuTree", &babas, "a");
         assert_eq!(sw, vec![(0x6_0000_0012, "Enemy_ReDead".to_string(), "Enemy_Dekubaba".to_string())]);
         let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &babas, "a");
-        assert_eq!(sw.len(), 2);
+        assert_eq!(sw, vec![(0x6_0000_0012, "Enemy_ReDead".to_string(), "Enemy_Dekubaba".to_string())]);
+        let (_, sw): (Vec<Node>, Vec<(u64, String, String)>) = run("KokiriForest_Adult", &babas, "a");
+        assert!(sw.iter().all(|s| s.1 != "Enemy_Dekubaba"), "{sw:?}");
         let mut room: Vec<Node> = vec![foe("Enemy_Skulltula", 0x6_0000_0001, P, Some(4), Vec::new()), foe("Enemy_Wallmaster", 0x6_0000_0002, P, Some(4), Vec::new())];
         let (_, open): (Vec<Node>, Vec<(u64, String, String)>) = run("ForestTemple", &room, "a");
         assert_eq!(open.len(), 2);
@@ -706,9 +708,9 @@ mod tests {
                     keys.entry(kq.gyaml.to_string()).or_default().extend(d.iter().map(|e| e.0.clone()));
                     assert!(here.contains(kq.gyaml) || d.iter().all(|e| !PLACE_KEYS.iter().any(|x| e.0.contains(x))), "{map} {} carries a place key", kq.gyaml);
                 }
+                assert!(!SOURCES.contains(&kp.gyaml), "{map} lost a {}", kp.gyaml);
                 if child(&map) {
                     assert_eq!(beat(kq.gyaml), Beat::Blade, "{map} got {}", kq.gyaml);
-                    assert!(!SOURCES.contains(&kp.gyaml), "{map} lost a {}", kp.gyaml);
                 }
                 assert!(!horde::percher(kq.gyaml) || horde::percher(kp.gyaml), "{map}: a {} became a {}", kp.gyaml, kq.gyaml);
                 assert_eq!(room(p), room(q));
@@ -775,5 +777,180 @@ mod tests {
             eprintln!("{map}: {groups} AI groups, counters {counters:?}, enemies kept because something needs them {held:?}");
         }
         assert!(held_total > 0);
+    }
+
+    const LOGIC_FOES: &[(&str, &str)] = &[
+        ("Deku Baba", "Enemy_Dekubaba"),
+        ("Keese", "Enemy_Keese"),
+        ("Skulltula", "Enemy_Skulltula"),
+        ("Stalfos", "Enemy_Stalfos"),
+        ("Stalchild", "Enemy_Stalchild"),
+        ("Wolfos", "Enemy_Wolfos"),
+        ("Lizalfos", "Enemy_Lizalfos"),
+        ("Dinolfos", "Enemy_Dinolfos"),
+        ("Dodongo", "Enemy_Dodongo"),
+        ("Baby Dodongo", "Enemy_BabyDodongo"),
+        ("Octorok", "Enemy_Octorok"),
+        ("Tektite", "Enemy_Tektite"),
+        ("Leever", "Enemy_Leever"),
+        ("ReDead", "Enemy_ReDead"),
+        ("Redead", "Enemy_ReDead"),
+        ("Gibdo", "Enemy_Gibdo"),
+        ("Like Like", "Enemy_LikeLike"),
+        ("Floormaster", "Enemy_Floormaster"),
+        ("Wallmaster", "Enemy_Wallmaster"),
+        ("Poe", "Enemy_Poe"),
+        ("Big Poe", "Enemy_Poe_Big"),
+        ("Moblin", "Enemy_Moblin"),
+        ("Iron Knuckle", "Enemy_IronKnuckle"),
+        ("Armos", "Enemy_Amos"),
+        ("Beamos", "Enemy_Beamos"),
+        ("Biri", "Enemy_Biri"),
+        ("Bari", "Enemy_Bari"),
+        ("Shell Blade", "Enemy_ShellBlade"),
+        ("Spike", "Enemy_Spike"),
+        ("Freezard", "Enemy_Freezard"),
+        ("Anubis", "Enemy_Anubis"),
+        ("Bubble", "Enemy_Bubble"),
+        ("Guay", "Enemy_Guay"),
+        ("Torch Slug", "Enemy_TorchSlug"),
+        ("Shabom", "Enemy_Shabom"),
+        ("Mad Scrub", "Enemy_Scrub"),
+        ("Peahat", "Enemy_Peahat"),
+    ];
+
+    fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        es.sort();
+        for p in es {
+            if p.is_dir() {
+                logic_keys(&p, out);
+                continue;
+            }
+            let t: String = std::fs::read_to_string(&p).unwrap();
+            let f: String = p.file_name().unwrap().to_string_lossy().to_string();
+            let mut block: bool = false;
+            for l in t.lines() {
+                let s: &str = l.trim();
+                if s.starts_with("\"locations\"") || s.starts_with("\"events\"") {
+                    block = true;
+                    continue;
+                }
+                if s.starts_with('}') {
+                    block = false;
+                    continue;
+                }
+                if !block || !s.starts_with('"') {
+                    continue;
+                }
+                let k: &str = s[1..].split('"').next().unwrap_or("");
+                out.push((k.to_string(), f.clone()));
+            }
+        }
+    }
+
+    fn foe_events() -> Vec<(String, String, &'static str)> {
+        let dir: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/logic/World");
+        let mut keys: Vec<(String, String)> = Vec::new();
+        logic_keys(&dir, &mut keys);
+        let mut out: Vec<(String, String, &'static str)> = Vec::new();
+        for (k, f) in keys {
+            let mut best: Option<(&str, &'static str)> = None;
+            for (n, g) in LOGIC_FOES {
+                if k.starts_with(&format!("{n} ")) && best.is_none_or(|b| b.0.len() < n.len()) {
+                    best = Some((n, g));
+                }
+            }
+            if let Some((_, g)) = best {
+                out.push((k, f, g));
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    #[test]
+    fn the_logic_names_only_known_enemy_sources() {
+        let found: Vec<(String, String, &'static str)> = foe_events();
+        let names: Vec<String> = found.iter().map(|x| format!("{}|{}", x.0, x.1)).collect();
+        assert_eq!(names, vec!["Big Poe Kill|Hyrule Field.json", "Deku Baba Nuts|Deku Tree.json", "Deku Baba Nuts|Forest Temple.json", "Deku Baba Nuts|Kokiri Forest.json", "Deku Baba Sticks|Deku Tree.json", "Deku Baba Sticks|Forest Temple.json", "Deku Baba Sticks|Kokiri Forest.json"]);
+        for (_, _, g) in &found {
+            assert!(SOURCES.contains(g) || horde::KINDS.iter().all(|k| !k.gyaml.starts_with(g) || class(k.gyaml).is_none()), "{g} is a logic source the randomizer may swap");
+        }
+    }
+
+    #[test]
+    fn no_enemy_the_logic_counts_on_changes_in_twenty_seeds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let kinds: Vec<&'static str> = foe_events().into_iter().map(|x| x.2).collect();
+        let mut babas: usize = 0;
+        for f in files(&rf).unwrap() {
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                babas += l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).count();
+            }
+        }
+        assert!(babas > 0);
+        let mut total: usize = 0;
+        for i in 0..20 {
+            let seed: String = format!("logic-{i}");
+            let all: Vec<(Out, Vec<Swap>)> = made(&mut rf, &none, &seed).unwrap();
+            total += all.iter().map(|x| x.1.len()).sum::<usize>();
+            for s in all.iter().flat_map(|x| x.1.iter()) {
+                assert!(!kinds.iter().any(|g| s.from.starts_with(g)), "seed {seed}: {} {} {:x} became {}", s.map, s.from, s.hash, s.to);
+            }
+        }
+        assert!(total > 0);
+        eprintln!("{babas} Deku Babas placed, {total} swaps over 20 seeds, none of {kinds:?}");
+    }
+    #[test]
+    fn the_staged_forest_temple_keeps_every_deku_baba() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut was: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for f in files(&rf).unwrap() {
+            if !f.contains("ForestTemple") {
+                continue;
+            }
+            if let Some(l) = rf.read_byml(&f).unwrap().root.get("Actors").and_then(|l| l.as_arr()) {
+                let hs: Vec<u64> = l.iter().filter(|a| gyaml(a).starts_with(SOURCES[0])).filter_map(hash_of).collect();
+                was.insert(f, hs);
+            }
+        }
+        let placed: usize = was.values().map(|v| v.len()).sum();
+        assert!(placed >= 2, "{placed}");
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: true, extra: 100, ..crate::difficulty::Opts::default() };
+        let (mut read, mut left): (usize, usize) = (0, 0);
+        for i in 0..20 {
+            let seed: String = format!("logic-{i}");
+            let mut notes: Vec<String> = Vec::new();
+            let on: &crate::difficulty::Opts = if i < 15 { &alone } else { &more };
+            let outs: Vec<Out> = crate::difficulty::stage_noted(&mut rf, on, &none, &seed, &mut notes).unwrap();
+            assert!(!outs.is_empty());
+            for (f, hs) in &was {
+                let Some(o) = outs.iter().find(|o| &o.path == f) else {
+                    left += hs.len();
+                    continue;
+                };
+                let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let l: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
+                for h in hs {
+                    let a: &Node = l.iter().find(|a| hash_of(a) == Some(*h)).unwrap();
+                    assert!(gyaml(a).starts_with(SOURCES[0]), "seed {seed}: {f} {h:x} is now a {}", gyaml(a));
+                    read += 1;
+                }
+            }
+        }
+        eprintln!("{placed} Deku Babas placed in the Forest Temple; over 20 seeds (15 with the randomizer alone, 5 with More enemies 2x as well) {read} were read back as Deku Babas from a staged map file and {left} were in a file the mod leaves as the game's");
+        assert_eq!(read + left, placed * 20);
+        assert!(read >= placed, "{read}");
     }
 }
