@@ -86,13 +86,13 @@
           "type": "boolean"
         },
         "cannot_be_swapped_reason": {
-          "description": "Required when can_be_swapped is false: what it is, what was seen, or \"untested\". Who decided stays in the docs.",
-          "type": "string",
+          "description": "Required when can_be_swapped is false: what it is, what was seen, or \"untested\". Who decided stays in the docs. May be null or absent when it is true.",
+          "type": ["string", "null"],
           "minLength": 1
         }
       },
       "allOf": [
-        { "if": { "properties": { "can_be_swapped": { "const": false } } }, "then": { "required": ["cannot_be_swapped_reason"] } },
+        { "if": { "properties": { "can_be_swapped": { "const": false } } }, "then": { "required": ["cannot_be_swapped_reason"], "properties": { "cannot_be_swapped_reason": { "type": "string" } } } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "hash": { "type": "string" }, "setting": { "type": "null" } } } },
         { "if": { "properties": { "source": { "const": "extra" } } }, "then": { "properties": { "hash": { "type": "null" }, "id": { "pattern": "^extra/" }, "setting": { "type": "string", "minLength": 1 } } } }
       ]
