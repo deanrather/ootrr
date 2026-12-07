@@ -248,7 +248,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Two bottles can't hold the same thing."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
-            .tip("More enemies in each area, up to 10x, with new kinds from 5x. Towns and boss rooms are left alone."),
+            .tip("More enemies in each area, up to 10x, with new kinds from 5x. Towns and boss rooms get no extra enemies. Above 1x, about 1 in 4 broken pots and grass tufts anywhere holds one."),
         Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemies respawn sooner", false)
             .tip("Beaten enemies come back when you leave a room and return. Untested in game."),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Bosses spawn minibosses", false)
