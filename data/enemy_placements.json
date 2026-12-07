@@ -1863,7 +1863,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "One of Dead Hand's hands: they belong to his fight, and the randomizer refuses to swap them (rule dead_hand_hand)"
  },
  {
   "id": "95c6281cedf26cef",
@@ -2046,7 +2046,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "One of Dead Hand's hands: they belong to his fight, and the randomizer refuses to swap them (rule dead_hand_hand)"
  },
  {
   "id": "ed5409a38cbd9502",
@@ -2162,7 +2162,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "One of Dead Hand's hands: they belong to his fight, and the randomizer refuses to swap them (rule dead_hand_hand)"
  },
  {
   "id": "f3c1457e878575cf",
@@ -2253,7 +2253,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "One of Dead Hand's hands: they belong to his fight, and the randomizer refuses to swap them (rule dead_hand_hand)"
  },
  {
   "id": "add2ec76107dc677",
@@ -6680,8 +6680,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "b846608897049b15",
@@ -61653,8 +61653,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null
  },
  {
   "id": "b2901e4d3fbf876a",
@@ -73357,7 +73357,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "A water Octorok: no placeable kind fits its spot without being forced past no_floor"
  },
  {
   "id": "4fe02fb3c0a6ce7c",
@@ -74018,7 +74018,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "A water Octorok: no placeable kind fits its spot without being forced past no_floor"
  },
  {
   "id": "8af1fb9d49d1185c",
