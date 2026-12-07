@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml, Node};
@@ -160,10 +161,14 @@ fn copy(a: &Node, h: u64, srt: u32, p: [f32; 3]) -> Node {
 }
 
 pub fn add(y: &mut Byml, seen: &mut Map<u64, u32>, rng: &mut Rng, pct: i64) -> Vec<Made> {
-    add_in(y, seen, rng, pct, &[])
+    add_in(y, seen, rng, pct, &[], &[])
 }
 
-pub fn add_in(y: &mut Byml, seen: &mut Map<u64, u32>, rng: &mut Rng, pct: i64, skip: &[&str]) -> Vec<Made> {
+pub fn boss_rooms(y: &Byml) -> Vec<Option<i32>> {
+    y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| crate::difficulty::horde::BOSSY.iter().any(|b| gyaml(a).starts_with(b))).map(room).collect()
+}
+
+pub fn add_in(y: &mut Byml, seen: &mut Map<u64, u32>, rng: &mut Rng, pct: i64, skip: &[&str], banned: &[Option<i32>]) -> Vec<Made> {
     let mut out: Vec<Made> = Vec::new();
     let Some(list) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) else {
         return out;
@@ -173,7 +178,7 @@ pub fn add_in(y: &mut Byml, seen: &mut Map<u64, u32>, rng: &mut Rng, pct: i64, s
         let Some(up) = plain(a, seen) else {
             continue;
         };
-        if skip.contains(&gyaml(a)) {
+        if skip.contains(&gyaml(a)) || banned.contains(&room(a)) {
             continue;
         }
         if rng.below(100) as i64 >= pct {
@@ -212,11 +217,17 @@ pub fn files(rf: &Romfs) -> Res<Vec<String>> {
 pub fn made(rf: &mut Romfs, have: Have, seed: &str, pct: i64) -> Res<Vec<(Out, Vec<Made>)>> {
     let mut seen: Map<u64, u32> = Map::new();
     let mut todo: Vec<String> = Vec::new();
+    let mut bosses: BTreeMap<String, Vec<Option<i32>>> = BTreeMap::new();
     for f in files(rf)? {
         let y: Byml = Byml::parse(&raw(rf, have, &f)?.0)?;
         tally(&y.root, &mut seen);
+        let map: Option<String> = crate::difficulty::horde::map_of(&f);
+        if let Some(m) = &map {
+            bosses.entry(m.clone()).or_default().extend(boss_rooms(&y));
+        }
         let held: bool = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().any(|a| lift(gyaml(a)).is_some());
-        if held && f.ends_with(EXT) && !f.starts_with(SKIP_DIR) {
+        let town: bool = map.as_deref().is_some_and(|m| !crate::difficulty::horde::wanted(m));
+        if held && !town && f.ends_with(EXT) && !f.starts_with(SKIP_DIR) {
             todo.push(f);
         }
     }
@@ -226,7 +237,8 @@ pub fn made(rf: &mut Romfs, have: Have, seed: &str, pct: i64) -> Res<Vec<(Out, V
         let mut y: Byml = Byml::parse(&b)?;
         let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{f}"));
         let skip: &[&str] = if crate::difficulty::horde::NO_BLASTERS.iter().any(|m| f.contains(m)) { crate::difficulty::horde::BLASTERS } else { &[] };
-        let ms: Vec<Made> = add_in(&mut y, &mut seen, &mut rng, pct, skip);
+        let banned: &[Option<i32>] = crate::difficulty::horde::map_of(&f).and_then(|m| bosses.get(&m)).map(|v| v.as_slice()).unwrap_or(&[]);
+        let ms: Vec<Made> = add_in(&mut y, &mut seen, &mut rng, pct, skip, banned);
         if ms.is_empty() {
             continue;
         }
@@ -243,6 +255,28 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, pct: i64) -> Res<Vec<Out>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NO_COPY_MAPS: &[&str] = &[
+        "CrumblingGanonCastle",
+        "FinalBattleField",
+        "GerudoFortress_Adult",
+        "GerudoTrainingGround",
+        "GoronCity_Adult",
+        "GoronCity_Child",
+        "HountedWasteland_Child",
+        "HyruleCastle",
+        "KakarikoVillage_Adult",
+        "KakarikoVillage_Adult_Alternative",
+        "KakarikoVillage_Child",
+        "KokiriForest_Child",
+        "Market_Child",
+        "SageRoom",
+        "ZoraDomain_Adult",
+        "ZoraDomain_Adult_Alternative",
+        "ZoraDomain_Child",
+    ];
+    const LOST_IN_MAPS: &[(&str, usize)] = &[("GerudoTrainingGround", 1)];
+    const LOST_IN_BOSS_ROOMS: &[(&str, usize)] = &[("InsideJabuJabuBelly", 2)];
 
     fn foe(g: &str, h: u64, x: f32, z: f32, room: Option<i32>) -> Node {
         let mut m: Vec<(String, Node)> = Vec::new();
@@ -440,5 +474,124 @@ mod tests {
         let half: usize = made(&mut rf, &none, "game", 50).unwrap().iter().map(|x| x.1.len()).sum();
         assert!(half > n / 4 && half < n * 3 / 4, "{half} of {n}");
         assert!(stage(&mut rf, &none, "game", 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn towns_and_boss_rooms_get_no_copies() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut bosses: BTreeMap<String, Vec<Option<i32>>> = BTreeMap::new();
+        for f in files(&rf).unwrap() {
+            if let Some(m) = crate::difficulty::horde::map_of(&f) {
+                bosses.entry(m).or_default().extend(boss_rooms(&rf.read_byml(&f).unwrap()));
+            }
+        }
+        assert!(bosses.values().map(|v| v.len()).sum::<usize>() >= 8, "{bosses:?}");
+        let mut checked: usize = 0;
+        for seed in ["game", "a", "b", "c"] {
+            for (o, ms) in made(&mut rf, &none, seed, 100).unwrap() {
+                let m: String = crate::difficulty::horde::map_of(&o.path).unwrap();
+                assert!(crate::difficulty::horde::wanted(&m), "{seed}: {m} is a town and got {} copies", ms.len());
+                let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let banned: &[Option<i32>] = bosses.get(&m).map(|v| v.as_slice()).unwrap_or(&[]);
+                for c in &ms {
+                    let n: &Node = now.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| hash_of(a) == Some(c.hash)).unwrap();
+                    assert!(!banned.contains(&room(n)), "{seed}: {m} boss room {:?} got a {}", room(n), c.gyaml);
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 0);
+        let mut y: Byml = Byml { root: Node::Map(vec![("Actors".to_string(), Node::Arr(vec![foe("Enemy_Keese", 0x1_0000_0001, 0.0, 0.0, Some(4)), foe("Enemy_Keese", 0x1_0000_0002, 9.0, 0.0, Some(5))]))]), version: 7, big: false };
+        let mut s: Map<u64, u32> = seen(&y);
+        let ms: Vec<Made> = add_in(&mut y, &mut s, &mut Rng::from_text("x"), 100, &[], &[Some(4)]);
+        assert_eq!(ms.iter().map(|m| m.from).collect::<Vec<u64>>(), vec![0x1_0000_0002]);
+    }
+
+    #[test]
+    fn a_boss_without_a_room_bans_the_enemies_without_one() {
+        let boss: Node = foe("Enemy_MiddleBoss_Test", 0x1_0000_0009, 0.0, 0.0, None);
+        let mut y: Byml = Byml { root: Node::Map(vec![("Actors".to_string(), Node::Arr(vec![boss, foe("Enemy_Keese", 0x1_0000_0001, 0.0, 0.0, None), foe("Enemy_Keese", 0x1_0000_0002, 9.0, 0.0, Some(5))]))]), version: 7, big: false };
+        let banned: Vec<Option<i32>> = boss_rooms(&y);
+        assert_eq!(banned, vec![None]);
+        let mut s: Map<u64, u32> = seen(&y);
+        let ms: Vec<Made> = add_in(&mut y, &mut s, &mut Rng::from_text("x"), 100, &[], &banned);
+        assert_eq!(ms.iter().map(|m| m.from).collect::<Vec<u64>>(), vec![0x1_0000_0002]);
+    }
+
+    #[test]
+    fn the_game_bosses_without_a_room_are_counted() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut bare: Vec<String> = Vec::new();
+        let mut all: usize = 0;
+        for f in files(&rf).unwrap() {
+            let rooms: Vec<Option<i32>> = boss_rooms(&rf.read_byml(&f).unwrap());
+            all += rooms.len();
+            if rooms.contains(&None) {
+                bare.push(f);
+            }
+        }
+        eprintln!("{all} boss actors, files with a boss that has no room: {bare:?}");
+        assert!(all >= 8);
+        for f in &bare {
+            let m: String = crate::difficulty::horde::map_of(f).unwrap();
+            assert!(!crate::difficulty::horde::wanted(&m) || f.starts_with(SKIP_DIR), "{m} has a boss with no room: every enemy without a room there loses its copy");
+        }
+    }
+    #[test]
+    fn the_maps_that_get_no_copies_are_the_listed_ones() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let fs: Vec<String> = files(&rf).unwrap();
+        let mut s: Map<u64, u32> = Map::new();
+        let mut ys: Vec<(String, Byml)> = Vec::new();
+        for f in &fs {
+            let y: Byml = rf.read_byml(f).unwrap();
+            tally(&y.root, &mut s);
+            if f.ends_with(EXT) && !f.starts_with(SKIP_DIR) {
+                ys.push((f.clone(), y));
+            }
+        }
+        let mut bosses: BTreeMap<String, Vec<Option<i32>>> = BTreeMap::new();
+        for (f, y) in &ys {
+            if let Some(m) = crate::difficulty::horde::map_of(f) {
+                bosses.entry(m).or_default().extend(boss_rooms(y));
+            }
+        }
+        let mut lost: BTreeMap<String, usize> = BTreeMap::new();
+        let mut rooms: BTreeMap<String, usize> = BTreeMap::new();
+        for (f, y) in &ys {
+            let Some(m) = crate::difficulty::horde::map_of(f) else {
+                continue;
+            };
+            let acts: &[Node] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            if crate::difficulty::horde::wanted(&m) {
+                let banned: &[Option<i32>] = bosses.get(&m).map(|v| v.as_slice()).unwrap_or(&[]);
+                let n: usize = acts.iter().filter(|a| plain(a, &s).is_some() && banned.contains(&room(a))).count();
+                if n > 0 {
+                    *rooms.entry(m).or_insert(0) += n;
+                }
+                continue;
+            }
+            *lost.entry(m).or_insert(0) += acts.iter().filter(|a| plain(a, &s).is_some()).count();
+        }
+        eprintln!("maps that get no copies, with the enemies that could be copied there before: {lost:?}");
+        eprintln!("enemies in a boss or miniboss room that could be copied before: {rooms:?}");
+        let named: Vec<&str> = lost.keys().map(|k| k.as_str()).filter(|k| !k.starts_with("Demo_")).collect();
+        assert_eq!(named, NO_COPY_MAPS);
+        let had: Vec<(&str, usize)> = lost.iter().filter(|x| *x.1 > 0).map(|x| (x.0.as_str(), *x.1)).collect();
+        assert_eq!(had, LOST_IN_MAPS);
+        let in_rooms: Vec<(&str, usize)> = rooms.iter().map(|x| (x.0.as_str(), *x.1)).collect();
+        assert_eq!(in_rooms, LOST_IN_BOSS_ROOMS);
     }
 }
