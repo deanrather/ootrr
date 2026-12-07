@@ -1082,7 +1082,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, extra: i64, woken: bool) ->
         outs.push(Out { path: f.clone(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
     }
     if !woken && by.values().flatten().any(|s| s.gyaml == wake_kind()) {
-        outs.push(wake::stage(rf, have)?);
+        outs.extend(wake::stage(rf, have)?);
     }
     Ok(outs)
 }

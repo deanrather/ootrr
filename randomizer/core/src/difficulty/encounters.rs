@@ -337,7 +337,7 @@ fn files_of(places: &[Place]) -> Vec<(&'static str, &'static str)> {
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = stage_places(rf, have, &PLACES)?;
     if PLACES.iter().any(|p| p.what == What::IronKnuckle) {
-        outs.push(wake::stage(rf, have)?);
+        outs.extend(wake::stage(rf, have)?);
     }
     Ok(outs)
 }
