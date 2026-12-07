@@ -78,13 +78,13 @@ pub const OUT_OF_BOUNDS: &[&str] = &[
     "Enemy_FlyingPot",
     "Enemy_Shabom",
 ];
-pub const CALLS_NOBODY: &[&str] = &["Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Poe_SistersBase", "Enemy_Poe_Flat", "Enemy_Poe_Sharp", "Enemy_Scrub_Business", "Enemy_Scrub_ForestStage", "Enemy_Scrub_Mad_Leaf", "Enemy_Scrub_Deku_Leaf", "Enemy_Scrub_Deku_Brothers"];
+pub const CALLS_NOBODY: &[&str] = &["Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Poe_SistersBase", "Enemy_Poe_Flat", "Enemy_Poe_Sharp", "Enemy_Scrub_Business", "Enemy_Scrub_ForestStage", "Enemy_Scrub_Mad_Leaf", "Enemy_Scrub_Deku_Leaf", "Enemy_Scrub_Deku_Brothers", "Enemy_Floormaster"];
 pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
     ("Enemy_Stalfos_Weak", 3),
-    ("Enemy_Stalfos_ForChild", 2),
+    ("Enemy_Stalfos_ForChild", 0),
     ("Enemy_Stalfos", 5),
     ("Enemy_Stalchild", 0),
-    ("Enemy_Gibdo", 4),
+    ("Enemy_Gibdo", 0),
     ("Enemy_Wolfos_White", 16),
     ("Enemy_Wolfos", 7),
     ("Enemy_Freezard", 6),
@@ -98,10 +98,9 @@ pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
     ("Enemy_Scrub_Mad", 11),
     ("Enemy_Scrub_Deku", 10),
     ("Enemy_SkullKid", 3),
-    ("Enemy_Skulltula", 10),
+    ("Enemy_Skulltula", 0),
     ("Enemy_Gohma_Larva", 0),
-    ("Enemy_Floormaster", 12),
-    ("Enemy_Wallmaster", 12),
+    ("Enemy_Wallmaster", 0),
     ("Enemy_LikeLike", 12),
     ("Enemy_Poe", 0),
     ("Enemy_Amos", 0),
@@ -112,10 +111,11 @@ pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
     ("Enemy_Octorok", 0),
     ("Enemy_ShellBlade", 14),
     ("Enemy_Stinger", 14),
-    ("Enemy_Bari", 13),
+    ("Enemy_Bari", 0),
     ("Enemy_Biri", 0),
     ("Enemy_Tentacle", 14),
 ];
+pub const KIN: &[(&str, &str)] = &[("Skulltula", "Skullwalltula"), ("Floormaster", "Wallmaster"), ("Bari", "Biri"), ("Lizalfos", "Dinolfos"), ("Gibdo", "ReDead")];
 pub const FELL_BACK: &[&str] = &[];
 pub const FRAMES: f32 = 600.0;
 pub const RANDOM_FRAMES: f32 = 900.0;
@@ -290,6 +290,7 @@ pub fn holder_of(es: &[Entry], actor: &str) -> Res<Option<String>> {
 pub fn entry(helper: &str, max: i32) -> Node {
     Node::Map(vec![
         ("Actor".to_string(), Node::Str(format!("Work/Actor/{helper}.engine__actor__ActorParam.gyml"))),
+        ("IsAutoRecreate".to_string(), Node::Bool(false)),
         ("IsCreateFirstWithHolder".to_string(), Node::Bool(false)),
         ("IsEnableWaitCreateAndIgnition".to_string(), Node::Bool(false)),
         ("MaxActors".to_string(), Node::I32(max)),
@@ -328,6 +329,16 @@ pub fn add_key(raw: &[u8], helper: &str, max: i32) -> Res<Vec<u8>> {
 
 pub fn excluded(actor: &str) -> bool {
     OUT_OF_BOUNDS.iter().chain(CALLS_NOBODY).any(|p| actor.starts_with(p))
+}
+
+pub fn kind(actor: &str) -> &str {
+    let bare: &str = actor.strip_prefix(CALLERS).unwrap_or(actor);
+    bare.split('_').next().unwrap_or(bare)
+}
+
+pub fn same_kind(a: &str, b: &str) -> bool {
+    let (x, y): (&str, &str) = (kind(a), kind(b));
+    x == y || KIN.iter().any(|k| (k.0 == x && k.1 == y) || (k.0 == y && k.1 == x))
 }
 
 pub fn helper_of(actor: &str) -> usize {
@@ -600,6 +611,7 @@ mod tests {
         assert_eq!(e.get("Actor").and_then(Node::as_str), Some("Work/Actor/Enemy_Keese.engine__actor__ActorParam.gyml"));
         assert_eq!(e.get("IsCreateFirstWithHolder"), Some(&Node::Bool(false)));
         assert_eq!(e.get("MaxActors"), Some(&Node::I32(1)));
+        assert_eq!(e.get("IsAutoRecreate"), Some(&Node::Bool(false)), "a killed helper is not made again: one call is one helper, never a stream");
         assert_eq!(holder_file(HELPER, 1).unwrap(), holder_file(HELPER, 1).unwrap());
         assert_eq!(entry(HELPERS[1].0, HELPERS[1].2).get("MaxActors"), Some(&Node::I32(2)));
         assert!(HELPERS.iter().all(|h| h.1.starts_with(HOLDER_DIR) && h.1.ends_with(".game__component__ActorHolderParam.bgyml")));
@@ -607,6 +619,30 @@ mod tests {
         let files: Set<&str> = HELPERS.iter().map(|h| h.1).collect();
         assert_eq!(files.len(), HELPERS.len());
         assert!(NEW.starts_with(HOLDER_DIR));
+    }
+
+    #[test]
+    fn no_caller_calls_its_own_kind_or_a_variant_of_it() {
+        assert_eq!((kind("Enemy_Stalfos"), kind("Enemy_Stalfos_Weak"), kind("Enemy_Wolfos_White"), kind("Enemy_Keese_Ice")), ("Stalfos", "Stalfos", "Wolfos", "Keese"));
+        for (a, b) in [("Enemy_Stalfos", "Enemy_Stalfos_Weak"), ("Enemy_Stalfos_ForChild", "Enemy_Stalfos"), ("Enemy_Wolfos_White", "Enemy_Wolfos"), ("Enemy_Floormaster", "Enemy_Floormaster_Little"), ("Enemy_Wallmaster", "Enemy_Floormaster_Little"), ("Enemy_Skulltula", "Enemy_Skullwalltula"), ("Enemy_Bari", "Enemy_Biri"), ("Enemy_Gibdo", "Enemy_ReDead"), ("Enemy_Dinolfos", "Enemy_Lizalfos")] {
+            assert!(same_kind(a, b) && same_kind(b, a), "{a} {b}");
+        }
+        for (a, b) in [("Enemy_Stalfos", "Enemy_Stalchild"), ("Enemy_Stalfos", "Enemy_Wolfos"), ("Enemy_Wolfos_White", "Enemy_Stalfos"), ("Enemy_LikeLike", "Enemy_Floormaster_Little")] {
+            assert!(!same_kind(a, b), "{a} {b}");
+        }
+        let mut callers: Vec<String> = WHO_CALLS_WHOM.iter().map(|r| r.0.to_string()).collect();
+        for v in ["_ForChild", "_AlwaysRespawn", "_Weak", "_White", "_Big", "_Little", "_Red", "_Blue", "_Fixed", "_Withered", "_Club", "_Truth"] {
+            callers.extend(WHO_CALLS_WHOM.iter().map(|r| format!("{}{v}", r.0)));
+        }
+        if let Some(dir) = dump() {
+            let rf: Romfs = Romfs::open(&dir).unwrap();
+            callers.extend(rf.list("Pack/Actor").unwrap().iter().filter_map(|f| actor_of(f)).filter(|a| a.starts_with(CALLERS)).map(str::to_string));
+        }
+        for a in callers.iter().filter(|a| !excluded(a)) {
+            let h: &str = HELPERS[helper_of(a)].0;
+            assert!(!same_kind(a, h), "{a} calls {h}, its own kind");
+        }
+        assert!(excluded("Enemy_Floormaster") && excluded("Enemy_Floormaster_Truth"), "a Floormaster dies only when its hands are gone: it holds no helper of ours");
     }
 
     #[test]
@@ -620,7 +656,7 @@ mod tests {
         for a in ["Enemy_Leever", "Enemy_Leever_Big", "Enemy_Leever_Fixed", "Enemy_ReDead", "Enemy_ReDead_ClimaxOnly", "Enemy_Peahat", "Enemy_Peahat_Larva", "Enemy_Keese_Truth", "Enemy_Guay_Flock", "Enemy_Floormaster_Little_Truth"] {
             assert!(excluded(a), "{a} can never call");
         }
-        for a in ["Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_ReDead_AlwaysRespawn"] {
+        for a in ["Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_ReDead_AlwaysRespawn", "Enemy_Floormaster", "Enemy_Floormaster_Truth"] {
             assert!(excluded(a), "{a} calls nobody");
         }
         for a in ["Enemy_Scrub_Business", "Enemy_Scrub_Business_Leaf", "Enemy_Scrub_Business_Seed", "Enemy_Scrub_ForestStage", "Enemy_Scrub_ForestStage_Elder", "Enemy_Scrub_ForestStage_Leaf", "Enemy_Scrub_Mad_Leaf", "Enemy_Scrub_Deku_Leaf", "Enemy_Scrub_Deku_Brothers"] {
@@ -629,13 +665,13 @@ mod tests {
         for a in ["Enemy_Scrub_Mad", "Enemy_Scrub_Deku"] {
             assert!(!excluded(a), "{a} fights and may call");
         }
-        let option_3: [(&str, &str, i32); 43] = [
+        let option_3: [(&str, &str, i32); 42] = [
             ("Enemy_Stalfos", "Enemy_Wolfos", 1),
-            ("Enemy_Stalfos_ForChild", "Enemy_Stalfos_Weak", 1),
+            ("Enemy_Stalfos_ForChild", "Enemy_Keese", 1),
             ("Enemy_Stalfos_Weak", "Enemy_Stalchild", 1),
             ("Enemy_Stalchild", "Enemy_Keese", 1),
             ("Enemy_Stalchild_Big", "Enemy_Keese", 1),
-            ("Enemy_Gibdo", "Enemy_ReDead", 1),
+            ("Enemy_Gibdo", "Enemy_Keese", 1),
             ("Enemy_Wolfos", "Enemy_Lizalfos", 1),
             ("Enemy_Wolfos_White", "Enemy_Stalfos", 1),
             ("Enemy_Freezard", "Enemy_Keese_Ice", 1),
@@ -652,10 +688,9 @@ mod tests {
             ("Enemy_Scrub_Mad", "Enemy_Dekubaba", 1),
             ("Enemy_Scrub_Deku", "Enemy_Skullwalltula", 1),
             ("Enemy_SkullKid", "Enemy_Stalchild", 1),
-            ("Enemy_Skulltula", "Enemy_Skullwalltula", 1),
+            ("Enemy_Skulltula", "Enemy_Keese", 1),
             ("Enemy_Gohma_Larva", "Enemy_Keese", 1),
-            ("Enemy_Floormaster", "Enemy_Floormaster_Little", 1),
-            ("Enemy_Wallmaster", "Enemy_Floormaster_Little", 1),
+            ("Enemy_Wallmaster", "Enemy_Keese", 1),
             ("Enemy_LikeLike", "Enemy_Floormaster_Little", 1),
             ("Enemy_Poe", "Enemy_Keese", 1),
             ("Enemy_Poe_Big", "Enemy_Keese", 1),
@@ -671,14 +706,14 @@ mod tests {
             ("Enemy_Octorok", "Enemy_Keese", 1),
             ("Enemy_ShellBlade", "Enemy_Biri", 1),
             ("Enemy_Stinger", "Enemy_Biri", 1),
-            ("Enemy_Bari", "Enemy_Biri", 2),
+            ("Enemy_Bari", "Enemy_Keese", 1),
             ("Enemy_Biri", "Enemy_Keese", 1),
         ];
         for (a, helper, n) in option_3 {
             assert!(!excluded(a), "{a} calls");
             let h: (&str, &str, i32) = HELPERS[helper_of(a)];
             assert_eq!((h.0, h.2), (helper, n), "{a}");
-            assert!(h.0 != a, "{a} never calls its own kind");
+            assert!(!same_kind(a, h.0), "{a} never calls its own kind");
         }
         assert_eq!(HELPERS[helper_of("Enemy_Tentacle_Red")].0, "Enemy_Biri");
         assert_eq!(helper_of("Enemy_Unlisted"), 0);
@@ -938,6 +973,25 @@ mod tests {
     }
 
     #[test]
+    fn the_game_names_the_recreate_switch_our_holders_turn_off() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Floormaster.pack.zs").unwrap()).unwrap();
+        let held: Byml = Byml::parse(&sarc::get(&es, "Component/ActorHolderParam/Enemy_Floormaster.game__component__ActorHolderParam.bgyml").unwrap().data).unwrap();
+        let little: &Node = held.root.get(HELD).and_then(|h| h.get("Little")).unwrap();
+        assert_eq!(little.get("IsAutoRecreate"), Some(&Node::Bool(true)), "the game's own split keeps making small Floormasters");
+        for (h, f, n) in HELPERS {
+            let ours: Byml = Byml::parse(&holder_file(h, n).unwrap()).unwrap();
+            assert_eq!(ours.root.get(HELD).and_then(|x| x.get(KEY)).and_then(|k| k.get("IsAutoRecreate")), Some(&Node::Bool(false)), "{f}");
+        }
+        let added: Byml = Byml::parse(&add_key(&sarc::get(&es, "Component/ActorHolderParam/Enemy_Floormaster.game__component__ActorHolderParam.bgyml").unwrap().data, HELPER, 1).unwrap()).unwrap();
+        assert_eq!(added.root.get(HELD).and_then(|x| x.get(KEY)).and_then(|k| k.get("IsAutoRecreate")), Some(&Node::Bool(false)));
+    }
+
+    #[test]
     fn the_game_actors_that_run_a_caller_can_all_call_the_helper() {
         let Some(dir) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -1027,10 +1081,10 @@ mod tests {
         for a in &plan.off {
             assert!(excluded(a) && !plan.callers().any(|c| c == a), "{a}");
         }
-        for a in ["Enemy_Octorok", "Enemy_Bari", "Enemy_Biri", "Enemy_Stinger", "Enemy_Freezard", "Enemy_Gibdo", "Enemy_Wallmaster", "Enemy_Floormaster", "Enemy_Stalchild", "Enemy_Stalfos", "Enemy_Lizalfos", "Enemy_Wolfos", "Enemy_Moblin", "Enemy_Skulltula", "Enemy_Dekubaba", "Enemy_Scrub_Mad", "Enemy_Amos", "Enemy_TorchSlug", "Enemy_Tektite_Blue"] {
+        for a in ["Enemy_Octorok", "Enemy_Bari", "Enemy_Biri", "Enemy_Stinger", "Enemy_Freezard", "Enemy_Gibdo", "Enemy_Wallmaster", "Enemy_Stalchild", "Enemy_Stalfos", "Enemy_Lizalfos", "Enemy_Wolfos", "Enemy_Moblin", "Enemy_Skulltula", "Enemy_Dekubaba", "Enemy_Scrub_Mad", "Enemy_Amos", "Enemy_TorchSlug", "Enemy_Tektite_Blue"] {
             assert!(plan.callers().any(|c| c == a), "{a} is a caller");
         }
-        for a in ["Enemy_ReDead", "Enemy_ReDead_AlwaysRespawn", "Enemy_Leever", "Enemy_Peahat", "Enemy_Keese", "Enemy_Keese_Ice", "Enemy_Keese_Fire", "Enemy_BabyDodongo", "Enemy_Guay", "Enemy_Skullwalltula", "Enemy_Floormaster_Little", "Enemy_FlyingPot", "Enemy_Shabom", "Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle"] {
+        for a in ["Enemy_ReDead", "Enemy_ReDead_AlwaysRespawn", "Enemy_Leever", "Enemy_Peahat", "Enemy_Keese", "Enemy_Keese_Ice", "Enemy_Keese_Fire", "Enemy_BabyDodongo", "Enemy_Guay", "Enemy_Skullwalltula", "Enemy_Floormaster_Little", "Enemy_FlyingPot", "Enemy_Shabom", "Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Floormaster"] {
             assert!(!plan.callers().any(|c| c == a), "{a} never calls");
         }
         for (helper, _, _) in HELPERS {
