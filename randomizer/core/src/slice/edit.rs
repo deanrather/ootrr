@@ -775,6 +775,14 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.difficulty.no_bottles {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::battle_bgm::size(&mut rf, t)?;
+        }
+    }
     // The merged carpenter and Link the Goron schedules need their parsed size, not their file growth.
     if rst.is_none() {
         rst = Some(rsizetable::load(&mut rf)?);
