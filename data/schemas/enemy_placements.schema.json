@@ -85,6 +85,11 @@
           "description": "May the randomizer change this placement. False: it never changes, in any scope or mix, and plando onto it is refused. Only an ordinary enemy that was seen to work, or one whose attachments are all covered by a gate seen to work, is true.",
           "type": "boolean"
         },
+        "swap_test": {
+          "description": "the passed game test that lets this placement swap despite its attachments",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
         "cannot_be_swapped_reason": {
           "description": "Required when can_be_swapped is false: what it is, what was seen, or \"untested\". Who decided stays in the docs. May be null or absent when it is true.",
           "type": ["string", "null"],

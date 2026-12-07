@@ -147,7 +147,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "1a020e7a161974ed",
@@ -402,7 +403,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "bad0b41e0a1dae07",
@@ -2817,7 +2819,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "932d5ab7e32aded8",
@@ -2868,7 +2871,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "a35a6c2fda8bb4b0",
@@ -3119,7 +3123,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "d94286badfa37e5b",
@@ -3170,7 +3175,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "f04b57e715d9c818",
@@ -3659,7 +3665,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "1cdd78909046ab7d",
@@ -3725,7 +3732,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "1fbcf412c0a42dab",
@@ -4049,7 +4057,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "41cc0596659f9557",
@@ -4327,7 +4336,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "949ba17bbf33e0f6",
@@ -4398,7 +4408,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "955239b99fcb4f86",
@@ -4664,7 +4675,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "ba54d3d381b69858",
@@ -4831,7 +4843,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "d11af6a7136a7ebc",
@@ -5604,7 +5617,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D3 (Desert Colossus, Lost Woods adult), build er-batch (plando), C fork, new spot saves: the new kind, hash-matching, seen alive at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s42-9ef to s46-b5a)"
  },
  {
   "id": "1fb8e72052e7163a",
@@ -6075,7 +6089,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D3 (Desert Colossus, Lost Woods adult), build er-batch (plando), C fork, new spot saves: the new kind, hash-matching, seen alive at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s42-9ef to s46-b5a)"
  },
  {
   "id": "5834878c268d0519",
@@ -6681,7 +6696,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch L1 (mod erbatch, report tmp/2026-12-08/auto/mcp-reports/report-s54-fe2-20261208-022605.md): the new kind seen alive, hash matching, within 12 m"
  },
  {
   "id": "b846608897049b15",
@@ -7335,7 +7351,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "6df121511c8cd0fe",
@@ -32064,7 +32081,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "1edb52d2a5974bc2",
@@ -32115,7 +32133,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "5ffa4b998917341f",
@@ -32181,7 +32200,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "76a1fa24ad653a86",
@@ -32365,7 +32385,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "8e70305d9a6ba3b5",
@@ -32441,7 +32462,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "93b56df108fd332a",
@@ -32492,7 +32514,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "958a8b8637fe499a",
@@ -32598,7 +32621,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "9cca2e41f2551531",
@@ -32782,7 +32806,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "ebc4852cbd574191",
@@ -38714,7 +38739,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "daa00fb5d8406818",
@@ -39223,7 +39249,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "83f6b86e8f4f6d29",
@@ -39299,7 +39326,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "936f27de31ac9eb6",
@@ -39350,7 +39378,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "95909a6202a618f1",
@@ -39416,7 +39445,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "4d7e47789c6f2627",
@@ -40646,7 +40676,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "3e46ae4f1d37ca6b",
@@ -40712,7 +40743,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "fff39755f98f10f2",
@@ -49783,7 +49815,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D2 (overworld), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s33-457-20261208-013824.md, report-s34-4e3-20261208-014010.md, report-s35-54d-20261208-014102.md)"
  },
  {
   "id": "22c0f7dff5ebb86d",
@@ -50000,7 +50033,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "0217ef86e62da57f",
@@ -50446,7 +50480,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "0af4d6f063d3ae9f",
@@ -50606,7 +50641,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "101e03f9d3b6f17c",
@@ -50867,7 +50903,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "17c57e6baec854bc",
@@ -50918,7 +50955,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "193df07a716f3e6b",
@@ -51189,7 +51227,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec retry of failed places with a rule-clean kind (Biri), build er-batch mod erbatch2, C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s37-79b to s41-975)"
  },
  {
   "id": "1e38e8d23596eecf/HyruleField_Adult_Static",
@@ -51364,7 +51403,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "24c0f175a8f66a37",
@@ -51783,7 +51823,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "32fd5d111bf9bb58",
@@ -51839,7 +51880,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "35027341c3fd02c1",
@@ -51895,7 +51937,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec retry of failed places with a rule-clean kind (Biri), build er-batch mod erbatch2, C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s37-79b to s41-975)"
  },
  {
   "id": "350bfd6983ef55e3",
@@ -52361,7 +52404,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "48920b132860b3ae",
@@ -52553,7 +52597,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "4f5d555b753f87ad",
@@ -52653,7 +52698,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "50f4213734c82164",
@@ -52709,7 +52755,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "52c9efad0f416440",
@@ -52914,7 +52961,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "5dccb6fe0824925a",
@@ -53009,7 +53057,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "61576befd16c499a",
@@ -53411,7 +53460,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "6c94a1c9343a850d",
@@ -53513,7 +53563,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "7047f259b00b38a2",
@@ -53730,7 +53781,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "71bc7f4834cc3bd6",
@@ -54000,7 +54052,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "73a1f950cb7805f7",
@@ -54368,7 +54421,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "7c7f34e95f6fdc08",
@@ -54419,7 +54473,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "7d68f810c1db3a0e",
@@ -54702,7 +54757,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "8978c3f8418f92c3",
@@ -55439,7 +55495,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "9e5c61dcd64f5e7c",
@@ -56318,7 +56375,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "bb71947a32d248e5",
@@ -56369,7 +56427,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "bee2f96a24f42b0a",
@@ -56622,7 +56681,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "c377414e21712d70",
@@ -56879,7 +56939,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "c6cd6c847358c52d",
@@ -56984,7 +57045,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "c9d7cd4aa8d55bbe",
@@ -57035,7 +57097,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "cc19e05884902a06",
@@ -57086,7 +57149,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "cc76b7c4a56a3930",
@@ -57279,7 +57343,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "d368a7eed4c44275",
@@ -57438,7 +57503,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "d9dd527fedcfe892",
@@ -57533,7 +57599,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "db80b8383d084d69",
@@ -57688,7 +57755,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "e047b675ec7a5dc7",
@@ -57739,7 +57807,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "e060410fefa9b619",
@@ -57878,7 +57947,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "e6c74a4f9ca4cf92",
@@ -58139,7 +58209,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec retry of failed places with a rule-clean kind (Biri), build er-batch mod erbatch2, C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s37-79b to s41-975)"
  },
  {
   "id": "e9dd6bcf441a85ca",
@@ -58195,7 +58266,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "ecc86864cdc267d2",
@@ -58533,7 +58605,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "f3faf590e49308eb",
@@ -58853,7 +58926,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "fb4298f742c5c14b",
@@ -58904,7 +58978,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B2 (Hyrule Field adult), build er-batch (plando), C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/report-s15-c29-20261208-010333.md, report-s19-e41-20261208-011150.md)"
  },
  {
   "id": "fc8b7b0b8935a754",
@@ -58999,7 +59074,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch B1 (Hyrule Field child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s13-a5a-20261208-005502.md)"
  },
  {
   "id": "fd6c8585193a9ccf",
@@ -59729,7 +59805,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "4b7a76c85f7c89d3",
@@ -60061,7 +60138,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "ea66f974ac4befe9",
@@ -60127,7 +60205,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D1 (dungeons), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s32-279-20261208-012919.md)"
  },
  {
   "id": "f09ab274c51da2f9",
@@ -61654,7 +61733,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch L1 (mod erbatch, report tmp/2026-12-08/auto/mcp-reports/report-s54-fe2-20261208-022605.md): the new kind seen alive, hash matching, within 12 m"
  },
  {
   "id": "b2901e4d3fbf876a",
@@ -62209,7 +62289,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "641fa6fefb26c4ca",
@@ -64725,7 +64806,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "c231d634f744bca6",
@@ -64811,7 +64893,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "0a8f921427c0b7b4",
@@ -64872,7 +64955,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "44eb37ba382b8ae4",
@@ -65132,7 +65216,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "acc2a7a742bb2155",
@@ -65266,7 +65351,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "36dbebf04531adb3",
@@ -66580,7 +66666,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "f87b253f4aa51350",
@@ -68639,7 +68726,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "4aa3bab028173f0f",
@@ -69223,7 +69311,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "983c4b25cff2b864",
@@ -69353,7 +69442,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "e098f6643e3f6005",
@@ -70575,7 +70665,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec retry of failed places with a rule-clean kind (Biri), build er-batch mod erbatch2, C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s37-79b to s41-975)"
  },
  {
   "id": "6de27644868407f1",
@@ -72368,7 +72459,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "0286b51989353c02",
@@ -72525,7 +72617,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "1c7d810d9e6ccf13",
@@ -72586,7 +72679,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "1e500427436ab0cb",
@@ -72782,7 +72876,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "24d2634458f056af",
@@ -72965,7 +73060,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "2aeff97ee0b5388c",
@@ -73021,7 +73117,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "2b7b950018b17635",
@@ -73077,7 +73174,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "3a72abdb51f5d293",
@@ -73128,7 +73226,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "3f0bb048ed2d3cf5",
@@ -73245,7 +73344,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "493727fbb2ab1f88",
@@ -73413,7 +73513,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "59231b5db30ac98c",
@@ -73469,7 +73570,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "5a48d4c79b3cc036",
@@ -74183,7 +74285,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "954d22f0c0b29b75",
@@ -74244,7 +74347,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "963e73dd48b5eaca",
@@ -74371,7 +74475,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "98dbb6c1320be62a",
@@ -74488,7 +74593,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "9fc0b615f0b7f805",
@@ -74549,7 +74655,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "a46d124b198abdc1",
@@ -74827,7 +74934,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "c2afc4ecaf95d80d",
@@ -75056,7 +75164,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "d792d2fe1bd2d202",
@@ -75112,7 +75221,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "dceee037348031ea",
@@ -75249,7 +75359,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "e0acfaadea90024d",
@@ -75488,7 +75599,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "ecdc46b409ed7d38",
@@ -75624,7 +75736,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "f5f713563d5db41f",
@@ -75845,7 +75958,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5a (mod erbatch5, report tmp/2026-12-08/auto/mcp-reports/report-s56-c8-20261208-023304.md): the new kind seen alive at its spot; at 4 hanging Skulltula spots it stands on the floor below"
  },
  {
   "id": "0af9678c25570c1f",
@@ -75972,7 +76086,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D3 (Desert Colossus, Lost Woods adult), build er-batch (plando), C fork, new spot saves: the new kind, hash-matching, seen alive at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s42-9ef to s46-b5a)"
  },
  {
   "id": "0f06f8f52508006c",
@@ -77172,7 +77287,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D3 (Desert Colossus, Lost Woods adult), build er-batch (plando), C fork, new spot saves: the new kind, hash-matching, seen alive at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s42-9ef to s46-b5a)"
  },
  {
   "id": "4b08aaeb6b969caa",
@@ -78806,7 +78922,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch D3 (Desert Colossus, Lost Woods adult), build er-batch (plando), C fork, new spot saves: the new kind, hash-matching, seen alive at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s42-9ef to s46-b5a)"
  },
  {
   "id": "9749c444aaa4d815",
@@ -81212,7 +81329,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch C (Sacred Forest Meadow child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s20-ee3-20261208-011540.md)"
  },
  {
   "id": "1671480c27778737",
@@ -81577,7 +81695,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch C (Sacred Forest Meadow child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s20-ee3-20261208-011540.md)"
  },
  {
   "id": "4c269f430bf0ff99",
@@ -81708,7 +81827,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch C (Sacred Forest Meadow child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s20-ee3-20261208-011540.md)"
  },
  {
   "id": "551c6e33c0f3bc87",
@@ -81759,7 +81879,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "55f595b17492b7c5",
@@ -82651,7 +82772,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch C (Sacred Forest Meadow child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s20-ee3-20261208-011540.md)"
  },
  {
   "id": "a86190c278339ea5",
@@ -83335,7 +83457,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch C (Sacred Forest Meadow child), build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-s20-ee3-20261208-011540.md)"
  },
  {
   "id": "8f6b477983ab9177",
@@ -83470,7 +83593,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "1eb355d5ec718e75",
@@ -85225,7 +85349,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec retry of failed places with a rule-clean kind (Biri), build er-batch mod erbatch2, C fork: new kind seen at the spot (reports tmp/2026-12-08/auto/mcp-reports/, sessions s37-79b to s41-975)"
  },
  {
   "id": "1c2e21b8307eaa25",
@@ -88666,7 +88791,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "88469fe528b25caa",
@@ -88883,7 +89009,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "79faa6ffead67571",
@@ -89238,7 +89365,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "437ba3c8c323effe",
@@ -89368,7 +89496,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "b80f29b76e43f1bb",
@@ -91806,7 +91935,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "2f272eab478c992f",
@@ -91958,7 +92088,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "3e49558d8883de84",
@@ -92074,7 +92205,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "7630d0667c3004c9",
@@ -92155,7 +92287,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "7f86da539b907198",
@@ -92716,7 +92849,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "5cfd4884aa96cd46",
@@ -92777,7 +92911,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "b68918270fba1e4a",
@@ -92917,7 +93052,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "c0da347b6bad5545",
@@ -93430,7 +93566,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "8864ac67106405dc",
@@ -93712,7 +93849,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "a0973706f6415ecd",
@@ -94216,7 +94354,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "7f301d6b2c320293",
@@ -94262,7 +94401,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "9867d51437154cf1",
@@ -94387,7 +94527,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5b (mod erbatch5, sessions s58-22f to s61-336, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot's x and z (fliers and hanging spots at another y; one Baby Dodongo seen on its spot, then walking 6 m off)"
  },
  {
   "id": "437c50e43fde17d2",
@@ -95260,7 +95401,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "e2d65b49a94030df",
@@ -95306,7 +95448,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "fcf855844638dc06",
@@ -95352,7 +95495,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "1f3a866c017dbf42",
@@ -97425,7 +97569,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "1d7df26aace5a364",
@@ -97471,7 +97616,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "3d0de5adaeb73cc9",
@@ -97585,7 +97731,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch A, build er-batch (plando), C fork: new kind seen at the spot (report tmp/2026-12-08/auto/mcp-reports/report-run0-20261208-004901.md)"
  },
  {
   "id": "853b892663c0215d/ZoraDomain_Adult_Alternative_Static",
@@ -99422,7 +99569,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "968453fb5b4e651e",
@@ -99602,7 +99750,8 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "swap_test": "8 Dec batch M5c (mod erbatch5, sessions s62-439 to s65-541, reports tmp/2026-12-08/auto/mcp-reports/): the new kind seen alive at its spot, hash matching"
  },
  {
   "id": "9e7ee22e29ff8fc3",
