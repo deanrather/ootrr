@@ -81268,7 +81268,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "Swapping these five adult Sacred Forest Meadow enemies at once crashed the game at boot (8 Dec, test build erbatch, exit 7); the game's own build boots there. Which one is the cause is not yet known."
  },
  {
   "id": "211ef576940f6e2c",
@@ -81465,7 +81465,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "Swapping these five adult Sacred Forest Meadow enemies at once crashed the game at boot (8 Dec, test build erbatch, exit 7); the game's own build boots there. Which one is the cause is not yet known."
  },
  {
   "id": "317513dca107ff06",
@@ -82129,7 +82129,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "Swapping these five adult Sacred Forest Meadow enemies at once crashed the game at boot (8 Dec, test build erbatch, exit 7); the game's own build boots there. Which one is the cause is not yet known."
  },
  {
   "id": "75a83a3ae82ee110",
@@ -82190,7 +82190,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "Swapping these five adult Sacred Forest Meadow enemies at once crashed the game at boot (8 Dec, test build erbatch, exit 7); the game's own build boots there. Which one is the cause is not yet known."
  },
  {
   "id": "80c7f07df88e6030",
@@ -82875,7 +82875,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "Swapping these five adult Sacred Forest Meadow enemies at once crashed the game at boot (8 Dec, test build erbatch, exit 7); the game's own build boots there. Which one is the cause is not yet known."
  },
  {
   "id": "c8db3346f78ea31b",
