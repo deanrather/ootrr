@@ -3,6 +3,7 @@
   "name": "Armos",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Amos",
   "soul": "Armos",
@@ -48,6 +49,7 @@
   "name": "Amos (Always Respawn)",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Amos",
   "soul": "Armos",
@@ -87,6 +89,7 @@
  "Enemy_Amos_Dictionary": {
   "name": "Armos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Amos",
   "soul": null,
@@ -118,6 +121,7 @@
  "Enemy_Amos_Dictionary_Undefeated": {
   "name": "Armos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Amos",
   "soul": null,
@@ -150,6 +154,7 @@
   "name": "Anubis",
   "rank": 8,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Anubis",
   "soul": null,
@@ -190,6 +195,7 @@
  "Enemy_Anubis_Dictionary": {
   "name": "Anubis",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Anubis",
   "soul": null,
@@ -221,6 +227,7 @@
  "Enemy_Anubis_Dictionary_Undefeated": {
   "name": "Anubis",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Anubis",
   "soul": null,
@@ -253,6 +260,7 @@
   "name": "Baby Dodongo",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "BabyDodongo",
   "soul": "Baby_Dodongo",
@@ -298,6 +306,7 @@
  "Enemy_BabyDodongo_Dictionary": {
   "name": "Baby Dodongo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "BabyDodongo",
   "soul": null,
@@ -329,6 +338,7 @@
  "Enemy_BabyDodongo_Dictionary_Undefeated": {
   "name": "Baby Dodongo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "BabyDodongo",
   "soul": null,
@@ -361,6 +371,7 @@
   "name": "Bari",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bari",
   "soul": "Biri_and_Bari",
@@ -394,13 +405,17 @@
   "companions": [],
   "max_per_room": null,
   "drops": null,
-  "outputs": ["Dead", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": true,
   "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bari",
   "soul": null,
@@ -432,6 +447,7 @@
  "Enemy_Bari_Dictionary_Undefeated": {
   "name": "Bari",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bari",
   "soul": null,
@@ -464,6 +480,7 @@
   "name": "Beamos",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Beamos",
   "soul": "Beamos",
@@ -506,6 +523,7 @@
  "Enemy_Beamos_Dictionary": {
   "name": "Beamos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Beamos",
   "soul": null,
@@ -537,6 +555,7 @@
  "Enemy_Beamos_Dictionary_Undefeated": {
   "name": "Beamos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Beamos",
   "soul": null,
@@ -569,6 +588,7 @@
   "name": "Beamos (For, High, Place)",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Beamos",
   "soul": "Beamos",
@@ -612,6 +632,7 @@
   "name": "Temple Beamos",
   "rank": 1,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_Beamos",
   "family": "Beamos",
   "soul": "Beamos",
@@ -653,6 +674,7 @@
   "name": "Biri",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Biri",
   "soul": "Biri_and_Bari",
@@ -696,6 +718,7 @@
  "Enemy_Biri_Dictionary": {
   "name": "Biri",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Biri",
   "soul": null,
@@ -727,6 +750,7 @@
  "Enemy_Biri_Dictionary_Undefeated": {
   "name": "Biri",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Biri",
   "soul": null,
@@ -759,6 +783,7 @@
   "name": "Blue Bubble",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": "Bubble",
@@ -805,6 +830,7 @@
  "Enemy_Bubble_Blue_Dictionary": {
   "name": "Blue Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -836,6 +862,7 @@
  "Enemy_Bubble_Blue_Dictionary_Undefeated": {
   "name": "Blue Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -868,6 +895,7 @@
   "name": "Green Bubble",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": "Bubble",
@@ -914,6 +942,7 @@
   "name": "Green Bubble (Big)",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": "Bubble",
@@ -947,13 +976,20 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00",
-  "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
   "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\""
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
   "name": "Green Bubble (Big)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -985,6 +1021,7 @@
  "Enemy_Bubble_Green_Big_Dictionary_Undefeated": {
   "name": "Green Bubble (Big)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1016,6 +1053,7 @@
  "Enemy_Bubble_Green_Dictionary": {
   "name": "Green Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1047,6 +1085,7 @@
  "Enemy_Bubble_Green_Dictionary_Undefeated": {
   "name": "Green Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1079,6 +1118,7 @@
   "name": "Bubble (Green, Haribote)",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Bubble",
   "soul": "Bubble",
@@ -1119,6 +1159,7 @@
   "name": "Red Bubble",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1164,6 +1205,7 @@
  "Enemy_Bubble_Red_Dictionary": {
   "name": "Red Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1195,6 +1237,7 @@
  "Enemy_Bubble_Red_Dictionary_Undefeated": {
   "name": "Red Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1227,6 +1270,7 @@
   "name": "White Bubble",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1260,13 +1304,20 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
-  "outputs": ["Dead", "IsBattle", "IsDeadPerforming", "IsNotBattle", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
   "cannot_be_placed_reason": "needs fixing: seen in a game in the Graveyard: \"the white bubble does not aggro from far enough. it just spins in place til you get very close. placement worked tho\""
  },
  "Enemy_Bubble_White_Dictionary": {
   "name": "White Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1298,6 +1349,7 @@
  "Enemy_Bubble_White_Dictionary_Undefeated": {
   "name": "White Bubble",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Bubble",
   "soul": null,
@@ -1330,6 +1382,7 @@
   "name": "Flying Tile",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "CrazyFloorTile",
   "soul": null,
@@ -1369,6 +1422,7 @@
  "Enemy_CrazyFloorTile_Dictionary": {
   "name": "Flying Tile",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "CrazyFloorTile",
   "soul": null,
@@ -1400,6 +1454,7 @@
  "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
   "name": "Flying Tile",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "CrazyFloorTile",
   "soul": null,
@@ -1432,6 +1487,7 @@
   "name": "Dark Link (sees from afar)",
   "rank": 10,
   "source": "custom",
+  "type": "miniboss",
   "base": "Enemy_MiddleBoss_DarkLink",
   "family": "DarkLink",
   "soul": null,
@@ -1480,6 +1536,7 @@
   "name": "Dead Hand",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DeadHand",
   "soul": null,
@@ -1522,6 +1579,7 @@
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DeadHand",
   "soul": null,
@@ -1554,6 +1612,7 @@
   "name": "Dead Hand's hand",
   "rank": 2,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DeadHand",
   "soul": null,
@@ -1596,6 +1655,7 @@
  "Enemy_DeadHand_Hand_Dictionary": {
   "name": "Dead Hand's hand",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DeadHand",
   "soul": null,
@@ -1627,6 +1687,7 @@
  "Enemy_DeadHand_Hand_Sub_Dictionary": {
   "name": "Dead Hand Hand Sub Dictionary",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "DeadHand",
   "soul": null,
@@ -1659,6 +1720,7 @@
   "name": "Deku Baba",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": "Deku_Baba",
@@ -1703,6 +1765,7 @@
  "Enemy_Dekubaba_DekuStickDrop": {
   "name": "Dekubaba Deku Stick Drop",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": null,
@@ -1742,6 +1805,7 @@
  "Enemy_Dekubaba_Dictionary": {
   "name": "Deku Baba",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": null,
@@ -1773,6 +1837,7 @@
  "Enemy_Dekubaba_Dictionary_Undefeated": {
   "name": "Deku Baba",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": null,
@@ -1805,6 +1870,7 @@
   "name": "Deku Baba (Withered)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": "Deku_Baba",
@@ -1849,6 +1915,7 @@
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
   "name": "Dekubaba Withered Deku Stick Drop",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": null,
@@ -1888,6 +1955,7 @@
  "Enemy_Dekubaba_Withered_Dictionary": {
   "name": "Deku Baba (Withered)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dekubaba",
   "soul": null,
@@ -1920,6 +1988,7 @@
   "name": "Dinolfos",
   "rank": 6,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dinolfos",
   "soul": "Lizalfos_and_Dinalfos",
@@ -1962,6 +2031,7 @@
  "Enemy_Dinolfos_Dictionary": {
   "name": "Dinolfos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dinolfos",
   "soul": null,
@@ -1994,6 +2064,7 @@
   "name": "Dinolfos (Haribote)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Dinolfos",
   "soul": "Lizalfos_and_Dinalfos",
@@ -2034,6 +2105,7 @@
   "name": "Dodongo",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dodongo",
   "soul": "Dodongo",
@@ -2076,6 +2148,7 @@
  "Enemy_Dodongo_Dictionary": {
   "name": "Dodongo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dodongo",
   "soul": null,
@@ -2107,6 +2180,7 @@
  "Enemy_Dodongo_Dictionary_Undefeated": {
   "name": "Dodongo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Dodongo",
   "soul": null,
@@ -2138,6 +2212,7 @@
  "Enemy_DungeonBoss_Barinade": {
   "name": "Barinade",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Barinade",
   "soul": null,
@@ -2177,6 +2252,7 @@
  "Enemy_DungeonBoss_Barinade_Dictionary": {
   "name": "Barinade",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Barinade",
   "soul": null,
@@ -2208,6 +2284,7 @@
  "Enemy_DungeonBoss_Barinade_Jellyfish": {
   "name": "Bari (Barinade)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Barinade",
   "soul": null,
@@ -2247,6 +2324,7 @@
  "Enemy_DungeonBoss_Barinade_Jellyfish_Dictionary": {
   "name": "Bari (Barinade)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Barinade",
   "soul": null,
@@ -2278,6 +2356,7 @@
  "Enemy_DungeonBoss_BongoBongo": {
   "name": "Bongo Bongo",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2317,6 +2396,7 @@
  "Enemy_DungeonBoss_BongoBongo_Dictionary": {
   "name": "Bongo Bongo",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2348,6 +2428,7 @@
  "Enemy_DungeonBoss_BongoBongo_LeftHand": {
   "name": "Bongo Bongo (Left Hand)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2387,6 +2468,7 @@
  "Enemy_DungeonBoss_BongoBongo_LeftHand_Dictionary": {
   "name": "Bongo Bongo (Left Hand)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2418,6 +2500,7 @@
  "Enemy_DungeonBoss_BongoBongo_RightHand": {
   "name": "Bongo Bongo (Right Hand)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2457,6 +2540,7 @@
  "Enemy_DungeonBoss_BongoBongo_RightHand_Dictionary": {
   "name": "Bongo Bongo (Right Hand)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "BongoBongo",
   "soul": null,
@@ -2488,6 +2572,7 @@
  "Enemy_DungeonBoss_Dodongo": {
   "name": "King Dodongo",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Dodongo",
   "soul": null,
@@ -2527,6 +2612,7 @@
  "Enemy_DungeonBoss_Dodongo_Dictionary": {
   "name": "King Dodongo",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Dodongo",
   "soul": null,
@@ -2558,6 +2644,7 @@
  "Enemy_DungeonBoss_Dodongo_SpawnBabyDodongo": {
   "name": "Baby Dodongo (King Dodongo)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Dodongo",
   "soul": null,
@@ -2597,6 +2684,7 @@
  "Enemy_DungeonBoss_Ganon": {
   "name": "Ganon",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Ganon",
   "soul": null,
@@ -2628,6 +2716,7 @@
  "Enemy_DungeonBoss_Ganon_Dictionary": {
   "name": "Ganon",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Ganon",
   "soul": null,
@@ -2659,6 +2748,7 @@
  "Enemy_DungeonBoss_Ganon_SecondHalfBattle": {
   "name": "Ganon (Phase 2)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Ganon",
   "soul": null,
@@ -2690,6 +2780,7 @@
  "Enemy_DungeonBoss_Ganondorf": {
   "name": "Ganondorf",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Ganondorf",
   "soul": null,
@@ -2729,6 +2820,7 @@
  "Enemy_DungeonBoss_Ganondorf_Dictionary": {
   "name": "Ganondorf",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Ganondorf",
   "soul": null,
@@ -2760,6 +2852,7 @@
  "Enemy_DungeonBoss_Gohma": {
   "name": "Gohma",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -2799,6 +2892,7 @@
  "Enemy_DungeonBoss_Gohma_Dictionary": {
   "name": "Gohma",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -2830,6 +2924,7 @@
  "Enemy_DungeonBoss_Gohma_Egg": {
   "name": "Gohma Egg (Gohma)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -2869,6 +2964,7 @@
  "Enemy_DungeonBoss_Kotake": {
   "name": "Dungeon Boss (Kotake)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Kotake",
   "soul": null,
@@ -2908,6 +3004,7 @@
  "Enemy_DungeonBoss_Kotake_Dictionary": {
   "name": "Dungeon Boss (Kotake)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Kotake",
   "soul": null,
@@ -2939,6 +3036,7 @@
  "Enemy_DungeonBoss_Koume": {
   "name": "Dungeon Boss (Koume)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Koume",
   "soul": null,
@@ -2978,6 +3076,7 @@
  "Enemy_DungeonBoss_Koume_Dictionary": {
   "name": "Dungeon Boss (Koume)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Koume",
   "soul": null,
@@ -3009,6 +3108,7 @@
  "Enemy_DungeonBoss_Morpha": {
   "name": "Morpha",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Morpha",
   "soul": null,
@@ -3048,6 +3148,7 @@
  "Enemy_DungeonBoss_Morpha_Dictionary": {
   "name": "Morpha",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Morpha",
   "soul": null,
@@ -3079,6 +3180,7 @@
  "Enemy_DungeonBoss_Morpha_Tentacle": {
   "name": "Morpha (Tentacle)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Morpha",
   "soul": null,
@@ -3118,6 +3220,7 @@
  "Enemy_DungeonBoss_Morpha_Tentacle_Dictionary": {
   "name": "Morpha (Tentacle)",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Morpha",
   "soul": null,
@@ -3149,6 +3252,7 @@
  "Enemy_DungeonBoss_PhantomGanon": {
   "name": "Phantom Ganon",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "PhantomGanon",
   "soul": null,
@@ -3188,6 +3292,7 @@
  "Enemy_DungeonBoss_PhantomGanon_Dictionary": {
   "name": "Phantom Ganon",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "PhantomGanon",
   "soul": null,
@@ -3219,6 +3324,7 @@
  "Enemy_DungeonBoss_Twinrova": {
   "name": "Twinrova",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Twinrova",
   "soul": null,
@@ -3258,6 +3364,7 @@
  "Enemy_DungeonBoss_Twinrova_Dictionary": {
   "name": "Twinrova",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Twinrova",
   "soul": null,
@@ -3289,6 +3396,7 @@
  "Enemy_DungeonBoss_Volvagia": {
   "name": "Volvagia",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Volvagia",
   "soul": null,
@@ -3328,6 +3436,7 @@
  "Enemy_DungeonBoss_Volvagia_Dictionary": {
   "name": "Volvagia",
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "Volvagia",
   "soul": null,
@@ -3360,6 +3469,7 @@
   "name": "Flock Guay Manager",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "FlockGuayManager",
   "soul": null,
@@ -3398,6 +3508,7 @@
   "name": "Floormaster",
   "rank": 8,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": "Floormaster",
@@ -3440,6 +3551,7 @@
  "Enemy_Floormaster_Dictionary": {
   "name": "Floormaster",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": null,
@@ -3471,6 +3583,7 @@
  "Enemy_Floormaster_Dictionary_Undefeated": {
   "name": "Floormaster",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": null,
@@ -3502,6 +3615,7 @@
  "Enemy_Floormaster_Little": {
   "name": "Floormaster (Little)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": null,
@@ -3541,6 +3655,7 @@
  "Enemy_Floormaster_Little_Dictionary": {
   "name": "Floormaster (Little)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": null,
@@ -3572,6 +3687,7 @@
  "Enemy_Floormaster_Little_Truth": {
   "name": "Floormaster Little Truth",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": null,
@@ -3612,6 +3728,7 @@
   "name": "Floormaster (Truth)",
   "rank": 9,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Floormaster",
   "soul": "Floormaster",
@@ -3654,6 +3771,7 @@
  "Enemy_FlyingPot": {
   "name": "Flying Pot",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3693,6 +3811,7 @@
  "Enemy_FlyingPot_Dictionary": {
   "name": "Flying Pot",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3724,6 +3843,7 @@
  "Enemy_FlyingPot_Dictionary_Undefeated": {
   "name": "Flying Pot",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3756,6 +3876,7 @@
   "name": "Flying Pot (Ice Cavern)",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3799,6 +3920,7 @@
   "name": "Flying Pot (Shadow Temple)",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3842,6 +3964,7 @@
   "name": "Flying Pot (Spirit Temple)",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "FlyingPot",
   "soul": null,
@@ -3885,6 +4008,7 @@
   "name": "Freezard",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Freezard",
   "soul": "Freezard",
@@ -3927,6 +4051,7 @@
  "Enemy_Freezard_Dictionary": {
   "name": "Freezard",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Freezard",
   "soul": null,
@@ -3958,6 +4083,7 @@
  "Enemy_Freezard_Dictionary_Undefeated": {
   "name": "Freezard",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Freezard",
   "soul": null,
@@ -3990,6 +4116,7 @@
   "name": "Freezard (Fixed)",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Freezard",
   "soul": "Freezard",
@@ -4033,6 +4160,7 @@
   "name": "Gerudo fighter",
   "rank": 6,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_MiddleBoss_GerudoThief",
   "family": "GerudoThief",
   "soul": null,
@@ -4076,6 +4204,7 @@
   "name": "Ghost Picture Performer (Phantom Ganon)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PhantomGanon",
   "soul": null,
@@ -4116,6 +4245,7 @@
   "name": "Ghost Picture Performer (Phantom Ganon Horse)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PhantomGanonHorse",
   "soul": null,
@@ -4156,6 +4286,7 @@
   "name": "Ghost Picture Performer (Phantom Ganon Horse, Imitation)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PhantomGanonHorse",
   "soul": null,
@@ -4196,6 +4327,7 @@
   "name": "Ghost Picture Performer (Phantom Ganon Imitation)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PhantomGanonImitation",
   "soul": null,
@@ -4236,6 +4368,7 @@
   "name": "Ghost Picture Performer (Poe, Amy)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -4277,6 +4410,7 @@
   "name": "Ghost Picture Performer (Poe, Beth)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -4318,6 +4452,7 @@
   "name": "Ghost Picture Performer (Poe, Joelle)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -4359,6 +4494,7 @@
   "name": "Ghost Picture Performer (Poe, Meg)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -4400,6 +4536,7 @@
   "name": "Gibdo",
   "rank": 6,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gibdo",
   "soul": "Redead_and_Gibdo",
@@ -4445,6 +4582,7 @@
  "Enemy_Gibdo_Dictionary": {
   "name": "Gibdo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gibdo",
   "soul": null,
@@ -4476,6 +4614,7 @@
  "Enemy_Gibdo_Dictionary_Undefeated": {
   "name": "Gibdo",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gibdo",
   "soul": null,
@@ -4508,6 +4647,7 @@
   "name": "Gohma Egg",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gohma",
   "soul": "Gohma_Larvae",
@@ -4552,6 +4692,7 @@
  "Enemy_Gohma_Egg_Dictionary": {
   "name": "Gohma Egg",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -4583,6 +4724,7 @@
  "Enemy_Gohma_Larva": {
   "name": "Gohma Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -4622,6 +4764,7 @@
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -4653,6 +4796,7 @@
  "Enemy_Gohma_Larva_Dictionary_Undefeated": {
   "name": "Gohma Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Gohma",
   "soul": null,
@@ -4684,6 +4828,7 @@
  "Enemy_Guay": {
   "name": "Guay",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4723,6 +4868,7 @@
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4762,6 +4908,7 @@
  "Enemy_Guay_Boss_Dictionary": {
   "name": "Guay (Boss)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4793,6 +4940,7 @@
  "Enemy_Guay_Dictionary": {
   "name": "Guay",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4824,6 +4972,7 @@
  "Enemy_Guay_Dictionary_Undefeated": {
   "name": "Guay",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4856,6 +5005,7 @@
   "name": "Guay (Fixed)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Guay",
   "soul": "Guay",
@@ -4901,6 +5051,7 @@
  "Enemy_Guay_Flock": {
   "name": "Guay Flock",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Guay",
   "soul": null,
@@ -4941,6 +5092,7 @@
   "name": "Iron Knuckle (Two Iron Knuckles)",
   "rank": 8,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -4982,6 +5134,7 @@
   "name": "Iron Knuckle, black (stands up)",
   "rank": 8,
   "source": "custom",
+  "type": "miniboss",
   "base": "Enemy_IronKnuckle_Black",
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -5026,6 +5179,7 @@
  "Enemy_IronKnuckle_Black_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": null,
@@ -5058,6 +5212,7 @@
   "name": "Iron Knuckle",
   "rank": 8,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -5099,6 +5254,7 @@
   "name": "Iron Knuckle, silver (stands up)",
   "rank": 8,
   "source": "custom",
+  "type": "miniboss",
   "base": "Enemy_IronKnuckle_Silver",
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -5143,6 +5299,7 @@
  "Enemy_IronKnuckle_Silver_Dictionary": {
   "name": "Iron Knuckle",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": null,
@@ -5175,6 +5332,7 @@
   "name": "Iron Knuckle (Two Iron Knuckles)",
   "rank": 8,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -5216,6 +5374,7 @@
   "name": "Iron Knuckle, white (stands up)",
   "rank": 8,
   "source": "custom",
+  "type": "miniboss",
   "base": "Enemy_IronKnuckle_White",
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -5260,6 +5419,7 @@
  "Enemy_IronKnuckle_White_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": null,
@@ -5292,6 +5452,7 @@
   "name": "Keese",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": "Keese",
@@ -5336,6 +5497,7 @@
  "Enemy_Keese_Dictionary": {
   "name": "Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5367,6 +5529,7 @@
  "Enemy_Keese_Dictionary_Undefeated": {
   "name": "Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5399,6 +5562,7 @@
   "name": "Fire Keese",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": "Keese",
@@ -5443,6 +5607,7 @@
  "Enemy_Keese_Fire_Dictionary": {
   "name": "Fire Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5474,6 +5639,7 @@
  "Enemy_Keese_Fire_Dictionary_Undefeated": {
   "name": "Fire Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5506,6 +5672,7 @@
   "name": "Ice Keese",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": "Keese",
@@ -5550,6 +5717,7 @@
  "Enemy_Keese_Ice_Dictionary": {
   "name": "Ice Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5581,6 +5749,7 @@
  "Enemy_Keese_Ice_Dictionary_Undefeated": {
   "name": "Ice Keese",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": null,
@@ -5613,6 +5782,7 @@
   "name": "Keese (Truth)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Keese",
   "soul": "Keese",
@@ -5658,6 +5828,7 @@
   "name": "Kotake Koume Battle Manager",
   "rank": 2,
   "source": "vanilla",
+  "type": "boss",
   "base": null,
   "family": "KotakeKoumeBattleManager",
   "soul": null,
@@ -5695,6 +5866,7 @@
  "Enemy_Leever": {
   "name": "Leever",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5734,6 +5906,7 @@
  "Enemy_Leever_Big": {
   "name": "Leever (Big)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5773,6 +5946,7 @@
  "Enemy_Leever_Big_Dictionary": {
   "name": "Leever (Big)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5804,6 +5978,7 @@
  "Enemy_Leever_Big_Dictionary_Undefeated": {
   "name": "Leever (Big)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5835,6 +6010,7 @@
  "Enemy_Leever_Dictionary": {
   "name": "Leever",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5866,6 +6042,7 @@
  "Enemy_Leever_Dictionary_Undefeated": {
   "name": "Leever",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5898,6 +6075,7 @@
   "name": "Leever (fixed)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Leever",
   "soul": null,
@@ -5942,6 +6120,7 @@
   "name": "Ranch guard Leever",
   "rank": 1,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_Leever_Fixed",
   "family": "Leever",
   "soul": null,
@@ -5985,6 +6164,7 @@
   "name": "Giant ranch guard Leever",
   "rank": 1,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_Leever_Fixed",
   "family": "Leever",
   "soul": null,
@@ -6026,6 +6206,7 @@
   "name": "Like Like",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "LikeLike",
   "soul": "Like_Like",
@@ -6071,6 +6252,7 @@
  "Enemy_LikeLike_Dictionary": {
   "name": "Like Like",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "LikeLike",
   "soul": null,
@@ -6102,6 +6284,7 @@
  "Enemy_LikeLike_Dictionary_Undefeated": {
   "name": "Like Like",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "LikeLike",
   "soul": null,
@@ -6134,6 +6317,7 @@
   "name": "Mega Like Like",
   "rank": 6,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_LikeLike",
   "family": "LikeLike",
   "soul": "Like_Like",
@@ -6175,6 +6359,7 @@
   "name": "Lizalfos",
   "rank": 5,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Lizalfos",
   "soul": "Lizalfos_and_Dinalfos",
@@ -6218,6 +6403,7 @@
   "name": "Big Octo",
   "rank": 5,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "BigOcto",
   "soul": null,
@@ -6272,6 +6458,7 @@
  "Enemy_MiddleBoss_BigOcto_Dictionary": {
   "name": "Big Octo",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "BigOcto",
   "soul": null,
@@ -6307,6 +6494,7 @@
   "name": "Dark Link",
   "rank": 10,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DarkLink",
   "soul": null,
@@ -6355,6 +6543,7 @@
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "DarkLink",
   "soul": null,
@@ -6389,6 +6578,7 @@
  "Enemy_MiddleBoss_DarkLink_EffectLocater": {
   "name": "Middle Boss Dark Link Effect Locater",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "DarkLink",
   "soul": null,
@@ -6429,6 +6619,7 @@
   "name": "Flare Dancer",
   "rank": 9,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "FlareDancer",
   "soul": "Flare_Dancer",
@@ -6472,6 +6663,7 @@
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "FlareDancer",
   "soul": null,
@@ -6506,6 +6698,7 @@
  "Enemy_MiddleBoss_FlareDancer_FireBody": {
   "name": "Flare Dancer (Fire Body)",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "FlareDancer",
   "soul": null,
@@ -6545,6 +6738,7 @@
  "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
   "name": "Flare Dancer (Fire Body)",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "FlareDancer",
   "soul": null,
@@ -6580,6 +6774,7 @@
   "name": "Gerudo Thief (1)",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "GerudoThief",
   "soul": null,
@@ -6624,6 +6819,7 @@
   "name": "Gerudo Thief (2)",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "GerudoThief",
   "soul": null,
@@ -6667,6 +6863,7 @@
   "name": "Gerudo Thief (3)",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "GerudoThief",
   "soul": null,
@@ -6710,6 +6907,7 @@
   "name": "Gerudo Thief (4)",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "GerudoThief",
   "soul": null,
@@ -6752,6 +6950,7 @@
  "Enemy_MiddleBoss_GerudoThief_Dictionary": {
   "name": "Gerudo Thief (1)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "GerudoThief",
   "soul": null,
@@ -6787,6 +6986,7 @@
   "name": "Iron Knuckle (Nabooru)",
   "rank": 8,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": "Iron_Knuckle",
@@ -6830,6 +7030,7 @@
  "Enemy_MiddleBoss_IronKnuckle_Nabooru_Dictionary": {
   "name": "Iron Knuckle (Nabooru)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "IronKnuckle",
   "soul": null,
@@ -6865,6 +7066,7 @@
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
   "rank": 5,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Lizalfos",
   "soul": "Lizalfos_and_Dinalfos",
@@ -6908,6 +7110,7 @@
  "Enemy_MiddleBoss_Lizalfos_Dictionary": {
   "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Lizalfos",
   "soul": null,
@@ -6943,6 +7146,7 @@
   "name": "Meg (firstborn)",
   "rank": 7,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -6997,6 +7201,7 @@
  "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
   "name": "Meg (firstborn)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -7031,6 +7236,7 @@
  "Enemy_MiddleBoss_Poe_Meg_Dummy": {
   "name": "Meg, Firstborn (Dummy)",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -7071,6 +7277,7 @@
   "name": "Moblin",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7114,6 +7321,7 @@
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "MoblinClub",
   "soul": null,
@@ -7154,6 +7362,7 @@
   "name": "Club Moblin (Great Moblin)",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7197,6 +7406,7 @@
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7228,6 +7438,7 @@
  "Enemy_Moblin_Club_Dictionary_Undefeated": {
   "name": "Club Moblin (Great Moblin)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7259,6 +7470,7 @@
  "Enemy_Moblin_Dictionary": {
   "name": "Moblin",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7290,6 +7502,7 @@
  "Enemy_Moblin_Dictionary_Undefeated": {
   "name": "Moblin",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Moblin",
   "soul": null,
@@ -7322,11 +7535,12 @@
   "name": "Octorok",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Octorok",
   "soul": "Octorok",
   "can_kill": "can_kill_octorok",
-  "dies_by_sword": null,
+  "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
   "dies_by_stick": null,
@@ -7364,6 +7578,7 @@
  "Enemy_Octorok_Dictionary": {
   "name": "Octorok",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Octorok",
   "soul": null,
@@ -7395,6 +7610,7 @@
  "Enemy_Octorok_Dictionary_Undefeated": {
   "name": "Octorok",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Octorok",
   "soul": null,
@@ -7427,6 +7643,7 @@
   "name": "Peahat",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": "Peahat",
@@ -7470,6 +7687,7 @@
   "name": "Peahat (Flying)",
   "rank": 5,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": "Peahat",
@@ -7512,6 +7730,7 @@
  "Enemy_Peahat_Dictionary": {
   "name": "Peahat",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": null,
@@ -7543,11 +7762,12 @@
  "Enemy_Peahat_Dictionary_Undefeated": {
   "name": "Peahat",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": null,
   "can_kill": null,
-  "dies_by_sword": true,
+  "dies_by_sword": null,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
   "dies_by_stick": null,
@@ -7574,6 +7794,7 @@
  "Enemy_Peahat_Larva": {
   "name": "Peahat Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": null,
@@ -7614,6 +7835,7 @@
  "Enemy_Peahat_Larva_Dictionary": {
   "name": "Peahat Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": null,
@@ -7645,6 +7867,7 @@
  "Enemy_Peahat_Larva_Dictionary_Undefeated": {
   "name": "Peahat Larva",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": null,
@@ -7677,6 +7900,7 @@
   "name": "Peahat (Larva, Independent)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Peahat",
   "soul": "Peahat",
@@ -7710,13 +7934,17 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_00",
-  "outputs": ["Dead", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": true,
   "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query"
  },
  "Enemy_PhantomGanonHorse": {
   "name": "Phantom Ganon Horse",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PhantomGanonHorse",
   "soul": null,
@@ -7756,6 +7984,7 @@
  "Enemy_PhantomGanonHorse_Dictionary": {
   "name": "Phantom Ganon Horse Dictionary",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PhantomGanonHorse",
   "soul": null,
@@ -7788,6 +8017,7 @@
   "name": "Poe",
   "rank": 3,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -7831,6 +8061,7 @@
   "name": "Amy (fourth born)",
   "rank": 7,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -7864,13 +8095,17 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": ["Dead", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
   "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -7902,6 +8137,7 @@
  "Enemy_Poe_Amy_Dictionary_Undefeated": {
   "name": "Amy (fourth born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -7933,6 +8169,7 @@
  "Enemy_Poe_Base": {
   "name": "Poe Base",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -7973,6 +8210,7 @@
   "name": "Beth (third born)",
   "rank": 7,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8006,13 +8244,17 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": ["Dead", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
   "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8044,6 +8286,7 @@
  "Enemy_Poe_Beth_Dictionary_Undefeated": {
   "name": "Beth (third born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8076,6 +8319,7 @@
   "name": "Big Poe",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8115,6 +8359,7 @@
  "Enemy_Poe_Big_Dictionary": {
   "name": "Big Poe",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8146,6 +8391,7 @@
  "Enemy_Poe_Big_Dictionary_Undefeated": {
   "name": "Big Poe",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8177,6 +8423,7 @@
  "Enemy_Poe_Dictionary": {
   "name": "Poe",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8208,6 +8455,7 @@
  "Enemy_Poe_Dictionary_Undefeated": {
   "name": "Poe",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8240,6 +8488,7 @@
   "name": "Flat the Younger",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8279,6 +8528,7 @@
  "Enemy_Poe_Flat_Dictionary": {
   "name": "Flat the Younger",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8310,6 +8560,7 @@
  "Enemy_Poe_Flat_Dictionary_Undefeated": {
   "name": "Flat the Younger",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8342,6 +8593,7 @@
   "name": "Poe (Hyrule Field, fire Poe)",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8387,6 +8639,7 @@
  "Enemy_Poe_Hyrule_Dictionary": {
   "name": "Poe (Hyrule Field, fire Poe)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8418,6 +8671,7 @@
  "Enemy_Poe_Hyrule_Dictionary_Undefeated": {
   "name": "Poe (Hyrule Field, fire Poe)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8450,6 +8704,7 @@
   "name": "Joelle (Jo, second born)",
   "rank": 7,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8483,13 +8738,17 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_Enemy_RangedWeapon_00",
-  "outputs": ["Dead", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
   "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8521,6 +8780,7 @@
  "Enemy_Poe_Joelle_Dictionary_Undefeated": {
   "name": "Joelle (Jo, second born)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8553,6 +8813,7 @@
   "name": "Sharp the Elder",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8592,6 +8853,7 @@
  "Enemy_Poe_Sharp_Dictionary": {
   "name": "Sharp the Elder",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8623,6 +8885,7 @@
  "Enemy_Poe_Sharp_Dictionary_Undefeated": {
   "name": "Sharp the Elder",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Poe",
   "soul": null,
@@ -8654,6 +8917,7 @@
  "Enemy_Poe_SistersBase": {
   "name": "Poe Sisters Base",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "PoeSisters",
   "soul": null,
@@ -8694,6 +8958,7 @@
   "name": "ReDead",
   "rank": 9,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ReDead",
   "soul": "Redead_and_Gibdo",
@@ -8740,6 +9005,7 @@
   "name": "Re Dead (Always Respawn)",
   "rank": 9,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ReDead",
   "soul": "Redead_and_Gibdo",
@@ -8786,6 +9052,7 @@
   "name": "Re Dead (Climax Only)",
   "rank": 2,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ReDead",
   "soul": "Redead_and_Gibdo",
@@ -8831,6 +9098,7 @@
  "Enemy_ReDead_Dictionary": {
   "name": "ReDead",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ReDead",
   "soul": null,
@@ -8862,6 +9130,7 @@
  "Enemy_ReDead_Dictionary_Undefeated": {
   "name": "ReDead",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ReDead",
   "soul": null,
@@ -8894,6 +9163,7 @@
   "name": "Business Scrub",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -8933,6 +9203,7 @@
  "Enemy_Scrub_Business_Dictionary": {
   "name": "Business Scrub",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -8964,6 +9235,7 @@
  "Enemy_Scrub_Business_Dictionary_Undefeated": {
   "name": "Business Scrub",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -8995,6 +9267,7 @@
  "Enemy_Scrub_Business_Leaf": {
   "name": "Scrub (Business, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9034,6 +9307,7 @@
  "Enemy_Scrub_Business_Leaf_Dictionary": {
   "name": "Scrub (Business, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9065,6 +9339,7 @@
  "Enemy_Scrub_Business_Seed": {
   "name": "Scrub Business Seed",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9105,6 +9380,7 @@
   "name": "Deku Scrub",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -9145,6 +9421,7 @@
   "name": "Scrub (Deku, Brothers)",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -9184,6 +9461,7 @@
  "Enemy_Scrub_Deku_Dictionary": {
   "name": "Deku Scrub",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9215,6 +9493,7 @@
  "Enemy_Scrub_Deku_Dictionary_Undefeated": {
   "name": "Deku Scrub",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9246,6 +9525,7 @@
  "Enemy_Scrub_Deku_Leaf": {
   "name": "Scrub (Deku, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9285,6 +9565,7 @@
  "Enemy_Scrub_Deku_Leaf_Dictionary": {
   "name": "Scrub (Deku, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9317,6 +9598,7 @@
   "name": "Scrub (Forest Stage)",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -9357,6 +9639,7 @@
   "name": "Scrub (Forest Stage, Elder)",
   "rank": 1,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -9396,6 +9679,7 @@
  "Enemy_Scrub_ForestStage_Elder_Leaf": {
   "name": "Scrub (Forest Stage, Elder, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9435,6 +9719,7 @@
  "Enemy_Scrub_ForestStage_Leaf": {
   "name": "Scrub (Forest Stage, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9475,6 +9760,7 @@
   "name": "Mad Scrub",
   "rank": 2,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": "Deku_Scrub",
@@ -9515,6 +9801,7 @@
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9546,6 +9833,7 @@
  "Enemy_Scrub_Mad_Dictionary_Undefeated": {
   "name": "Mad Scrub",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9577,6 +9865,7 @@
  "Enemy_Scrub_Mad_Leaf": {
   "name": "Scrub (Mad, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9616,6 +9905,7 @@
  "Enemy_Scrub_Mad_Leaf_Dictionary": {
   "name": "Scrub (Mad, Leaf)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Scrub",
   "soul": null,
@@ -9648,6 +9938,7 @@
   "name": "Shabom",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Shabom",
   "soul": null,
@@ -9691,6 +9982,7 @@
   "name": "Shabom (Always Respawn)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Shabom",
   "soul": null,
@@ -9733,6 +10025,7 @@
  "Enemy_Shabom_BigOctoChild": {
   "name": "Shabom Big Octo Child",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Shabom",
   "soul": null,
@@ -9772,6 +10065,7 @@
  "Enemy_Shabom_Dictionary": {
   "name": "Shabom",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Shabom",
   "soul": null,
@@ -9803,6 +10097,7 @@
  "Enemy_Shabom_Dictionary_Undefeated": {
   "name": "Shabom",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Shabom",
   "soul": null,
@@ -9835,6 +10130,7 @@
   "name": "Shell Blade",
   "rank": 2,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ShellBlade",
   "soul": null,
@@ -9879,6 +10175,7 @@
  "Enemy_ShellBlade_Dictionary": {
   "name": "Shell Blade",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ShellBlade",
   "soul": null,
@@ -9910,6 +10207,7 @@
  "Enemy_ShellBlade_Dictionary_Undefeated": {
   "name": "Shell Blade",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "ShellBlade",
   "soul": null,
@@ -9942,6 +10240,7 @@
   "name": "Skull Kid",
   "rank": 5,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "SkullKid",
   "soul": null,
@@ -9982,6 +10281,7 @@
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "SkullKid",
   "soul": null,
@@ -10013,6 +10313,7 @@
  "Enemy_SkullKid_Dictionary_Undefeated": {
   "name": "Skull Kid",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "SkullKid",
   "soul": null,
@@ -10045,6 +10346,7 @@
   "name": "Skulltula",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skulltula",
   "soul": "Skulltula",
@@ -10087,6 +10389,7 @@
  "Enemy_Skulltula_Dictionary": {
   "name": "Skulltula",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skulltula",
   "soul": null,
@@ -10118,6 +10421,7 @@
  "Enemy_Skulltula_Dictionary_Undefeated": {
   "name": "Skulltula",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skulltula",
   "soul": null,
@@ -10149,6 +10453,7 @@
  "Enemy_Skulltula_Gold": {
   "name": "Gold Skulltula",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Skulltula",
   "soul": null,
@@ -10188,6 +10493,7 @@
  "Enemy_Skulltula_Gold_Dictionary": {
   "name": "Gold Skulltula",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Skulltula",
   "soul": null,
@@ -10219,6 +10525,7 @@
  "Enemy_Skulltula_Gold_Dictionary_Undefeated": {
   "name": "Gold Skulltula",
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Skulltula",
   "soul": null,
@@ -10251,6 +10558,7 @@
   "name": "Skulltula (Truth)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skulltula",
   "soul": "Skulltula",
@@ -10294,6 +10602,7 @@
   "name": "Skullwalltula",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skullwalltula",
   "soul": null,
@@ -10339,6 +10648,7 @@
  "Enemy_Skullwalltula_Dictionary": {
   "name": "Skullwalltula",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skullwalltula",
   "soul": null,
@@ -10370,6 +10680,7 @@
  "Enemy_Skullwalltula_Dictionary_Undefeated": {
   "name": "Skullwalltula",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Skullwalltula",
   "soul": null,
@@ -10402,6 +10713,7 @@
   "name": "Spike",
   "rank": 2,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Spike",
   "soul": null,
@@ -10444,6 +10756,7 @@
  "Enemy_Spike_Dictionary": {
   "name": "Spike",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Spike",
   "soul": null,
@@ -10475,6 +10788,7 @@
  "Enemy_Spike_Dictionary_Undefeated": {
   "name": "Spike",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Spike",
   "soul": null,
@@ -10506,6 +10820,7 @@
  "Enemy_Spike_Stone_Dictionary": {
   "name": "Spike Stone Dictionary",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Spike",
   "soul": null,
@@ -10537,6 +10852,7 @@
  "Enemy_Stalchild": {
   "name": "Stalchild",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalchild",
   "soul": null,
@@ -10576,6 +10892,7 @@
  "Enemy_Stalchild_Big": {
   "name": "Stalchild (Boss)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalchild",
   "soul": null,
@@ -10615,6 +10932,7 @@
  "Enemy_Stalchild_Big_Dictionary": {
   "name": "Stalchild (Boss)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalchild",
   "soul": null,
@@ -10646,6 +10964,7 @@
  "Enemy_Stalchild_Dictionary": {
   "name": "Stalchild",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalchild",
   "soul": null,
@@ -10677,6 +10996,7 @@
  "Enemy_Stalchild_Dictionary_Undefeated": {
   "name": "Stalchild",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalchild",
   "soul": null,
@@ -10709,6 +11029,7 @@
   "name": "Stalfos (Shadow Temple)",
   "rank": 6,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
@@ -10758,6 +11079,7 @@
   "name": "Stalfos (Always Respawn)",
   "rank": 6,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
@@ -10791,13 +11113,19 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_HighLevelEnemy_00_Stalfos",
-  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": true,
   "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner"
  },
  "Enemy_Stalfos_Dictionary": {
   "name": "Stalfos (Shadow Temple)",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalfos",
   "soul": null,
@@ -10830,6 +11158,7 @@
   "name": "Stalfos (For Child)",
   "rank": 6,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
@@ -10875,6 +11204,7 @@
   "name": "Stalfos (Haribote)",
   "rank": 6,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
@@ -10915,6 +11245,7 @@
   "name": "Stalfos (Forest Temple)",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Stalfos",
   "soul": "Stalfos",
@@ -10948,13 +11279,19 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_MiddleLevelEnemy_00",
-  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": true,
   "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
   "name": "Stalfos (Forest Temple)",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Stalfos",
   "soul": null,
@@ -10987,6 +11324,7 @@
   "name": "Stinger",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stinger",
   "soul": "Stinger",
@@ -11029,6 +11367,7 @@
  "Enemy_Stinger_Dictionary": {
   "name": "Stinger",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stinger",
   "soul": null,
@@ -11060,6 +11399,7 @@
  "Enemy_Stinger_Dictionary_Undefeated": {
   "name": "Stinger",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stinger",
   "soul": null,
@@ -11092,6 +11432,7 @@
   "name": "Stinger (Under Water)",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Stinger",
   "soul": "Stinger",
@@ -11125,7 +11466,12 @@
   "companions": [],
   "max_per_room": null,
   "drops": "Drop_LowLevelEnemy_01",
-  "outputs": ["Dead", "IsBattle", "IsNotBattle", "Logic_Alive"],
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": true,
   "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input"
  },
@@ -11133,6 +11479,7 @@
   "name": "Tailpasaran",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tailpasaran",
   "soul": "Tailpasaran",
@@ -11176,6 +11523,7 @@
  "Enemy_Tailpasaran_Dictionary": {
   "name": "Tailpasaran",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tailpasaran",
   "soul": null,
@@ -11207,6 +11555,7 @@
  "Enemy_Tailpasaran_Dictionary_Undefeated": {
   "name": "Tailpasaran",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tailpasaran",
   "soul": null,
@@ -11239,6 +11588,7 @@
   "name": "Blue Tektite",
   "rank": 2,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": "Tektite",
@@ -11282,6 +11632,7 @@
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": null,
@@ -11313,6 +11664,7 @@
  "Enemy_Tektite_Blue_Dictionary_Undefeated": {
   "name": "Blue Tektite",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": null,
@@ -11345,6 +11697,7 @@
   "name": "Blue Tektite (indoor)",
   "rank": 2,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_Tektite_Blue",
   "family": "Tektite",
   "soul": "Tektite",
@@ -11388,6 +11741,7 @@
   "name": "Red Tektite",
   "rank": 1,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": "Tektite",
@@ -11431,6 +11785,7 @@
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": null,
@@ -11462,6 +11817,7 @@
  "Enemy_Tektite_Red_Dictionary_Undefeated": {
   "name": "Red Tektite",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Tektite",
   "soul": null,
@@ -11494,6 +11850,7 @@
   "name": "Red Tektite (indoor)",
   "rank": 1,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_Tektite_Red",
   "family": "Tektite",
   "soul": "Tektite",
@@ -11538,6 +11895,7 @@
   "name": "\"Tentacle\" (Blue)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Tentacle",
   "soul": null,
@@ -11579,6 +11937,7 @@
   "name": "\"Tentacle\" (Green)",
   "rank": 3,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Tentacle",
   "soul": null,
@@ -11620,6 +11979,7 @@
   "name": "\"Tentacle\" (Red)",
   "rank": 2,
   "source": "vanilla",
+  "type": "other",
   "base": null,
   "family": "Tentacle",
   "soul": null,
@@ -11661,6 +12021,7 @@
   "name": "Torch Slug",
   "rank": 5,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "TorchSlug",
   "soul": "Torch_Slug",
@@ -11703,6 +12064,7 @@
  "Enemy_TorchSlug_Dictionary": {
   "name": "Torch Slug",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "TorchSlug",
   "soul": null,
@@ -11734,6 +12096,7 @@
  "Enemy_TorchSlug_Dictionary_Undefeated": {
   "name": "Torch Slug",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "TorchSlug",
   "soul": null,
@@ -11766,6 +12129,7 @@
   "name": "False Door",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11805,6 +12169,7 @@
  "Enemy_TrickyDoor_Dictionary": {
   "name": "False Door",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11836,6 +12201,7 @@
  "Enemy_TrickyDoor_Dictionary_Undefeated": {
   "name": "False Door",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11868,6 +12234,7 @@
   "name": "False Door (Spirit Temple)",
   "rank": 1,
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11907,6 +12274,7 @@
  "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
   "name": "False Door (Spirit Temple)",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11938,6 +12306,7 @@
  "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
   "name": "False Door (Spirit Temple)",
   "source": "vanilla",
+  "type": "mimic",
   "base": null,
   "family": "TrickyDoor",
   "soul": null,
@@ -11970,6 +12339,7 @@
   "name": "Roaming Volvagia",
   "rank": 9,
   "source": "custom",
+  "type": "ordinary",
   "base": "Enemy_DungeonBoss_Volvagia",
   "family": "Volvagia",
   "soul": null,
@@ -12011,6 +12381,7 @@
   "name": "Wallmaster",
   "rank": 4,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Wallmaster",
   "soul": "Wallmaster",
@@ -12018,8 +12389,8 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
   "dies_by_hookshot": null,
@@ -12055,6 +12426,7 @@
  "Enemy_Wallmaster_Dictionary": {
   "name": "Wallmaster",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Wallmaster",
   "soul": null,
@@ -12086,6 +12458,7 @@
  "Enemy_Wallmaster_Dictionary_Undefeated": {
   "name": "Wallmaster",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Wallmaster",
   "soul": null,
@@ -12118,6 +12491,7 @@
   "name": "Wolfos",
   "rank": 5,
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Wolfos",
   "soul": "Wolfos",
@@ -12160,6 +12534,7 @@
  "Enemy_Wolfos_Dictionary": {
   "name": "Wolfos",
   "source": "vanilla",
+  "type": "ordinary",
   "base": null,
   "family": "Wolfos",
   "soul": null,
@@ -12192,6 +12567,7 @@
   "name": "White Wolfos",
   "rank": 6,
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Wolfos",
   "soul": "Wolfos",
@@ -12199,8 +12575,8 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
+  "dies_by_stick": true,
+  "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
   "dies_by_hookshot": null,
@@ -12234,6 +12610,7 @@
  "Enemy_Wolfos_White_Dictionary": {
   "name": "White Wolfos",
   "source": "vanilla",
+  "type": "miniboss",
   "base": null,
   "family": "Wolfos",
   "soul": null,

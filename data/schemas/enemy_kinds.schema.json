@@ -11,11 +11,12 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
+      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
         "source": { "enum": ["vanilla", "custom"] },
+        "type": { "enum": ["ordinary", "miniboss", "boss", "mimic", "other"], "description": "What sort of actor the kind is: ordinary enemy; miniboss (its battle music is the miniboss one); boss (dungeon boss or its battle manager); mimic (false door, crazy floor tile, flying pot: placed by hand only); other (not an enemy as the Enemy Rando Goal means it: NPC scrub, painting ghost, prop, structural part, Gold Skulltula, helper part of a miniboss). Derived by modkit tools/data/write_kind_types.py; the loader ignores it." },
         "base": { "type": ["string", "null"] },
         "family": { "type": "string", "minLength": 1 },
         "soul": { "type": ["string", "null"] },
