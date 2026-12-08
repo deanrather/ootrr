@@ -595,6 +595,37 @@
       return;
     }
     s.appendChild(h('h3', { text: n.cls + (n.short ? ' (' + n.short + ')' : '') + (isOurs(n) ? ' (ours)' : '') }));
+    if (typeof NG.trace === 'function') {
+      var trBar = h('div', { class: 'pad' });
+      var trOut = h('div', { class: 'pad' });
+      trOut.style.display = 'none';
+      function runTrace(dir, title) {
+        var res = NG.trace(n.id, dir);
+        trOut.replaceChildren();
+        if (dir === 'both') { trOut.style.display = 'none'; return; }
+        trOut.style.display = 'block';
+        var others = (res.nodes || []).filter(function (id) { return id !== n.id && nodeById[id]; });
+        trOut.appendChild(h('div', { class: 'sec', text: title + ' (' + others.length + ' nodes, ' + (res.wires || 0) + ' wires)' }));
+        if (!others.length) { trOut.appendChild(h('div', { text: 'No connected nodes in this direction.' })); return; }
+        others.slice(0, 60).forEach(function (oid) {
+          var on = nodeById[oid], lbl = (on.actor && on.actor.gyaml) ? (on.actor.gyaml + ' (' + on.cls + ')') : (on.cls + (on.short ? ' · ' + on.short : ''));
+          var rowEl = h('div', { class: 'e' }, h('span', { class: 'lnk', text: lbl }));
+          rowEl.onclick = function () { jump(oid); };
+          trOut.appendChild(rowEl);
+        });
+      }
+      var bFwd = h('button', { text: 'Trace Forward →', title: 'Highlight everything downstream triggered by this node' });
+      bFwd.style.marginRight = '6px';
+      bFwd.onclick = function () { runTrace('fwd', 'Downstream'); };
+      var bBack = h('button', { text: '← Trace Backward', title: 'Highlight everything upstream that drives or unlocks this node' });
+      bBack.style.marginRight = '6px';
+      bBack.onclick = function () { runTrace('back', 'Upstream'); };
+      var bBoth = h('button', { text: 'Both', title: 'Reset highlight to both directions' });
+      bBoth.onclick = function () { runTrace('both', ''); };
+      trBar.appendChild(bFwd); trBar.appendChild(bBack); trBar.appendChild(bBoth);
+      s.appendChild(trBar);
+      s.appendChild(trOut);
+    }
     var t = h('table');
     t.appendChild(kv('id', n.id));
     if (n.module !== null && n.module !== undefined) t.appendChild(kv('frame', label(n.module)));

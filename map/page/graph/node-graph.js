@@ -545,30 +545,38 @@ var NodeGraph = (function () {
       });
     }
 
+    var hlDir = "both";
     /* ---- highlight: every wire and node on a path through the clicked node ---- */
-    function applyHl() {
-      var lit = null;
-      if (hl !== null && nodeById[hl]) {
-        var out = {}, inn = {}, V = {}, W = {};
-        V["n" + hl] = true;
-        wires.forEach(function (w, i) { (out[w.va] = out[w.va] || []).push(i); (inn[w.vb] = inn[w.vb] || []).push(i); });
-        var q = ["n" + hl], seen = { }, qi = 0;
+    function computeTrace(id, dir) {
+      var out = {}, inn = {}, V = {}, W = {};
+      if (id === null || id === undefined || !nodeById[id]) return null;
+      V["n" + id] = true;
+      wires.forEach(function (w, i) { (out[w.va] = out[w.va] || []).push(i); (inn[w.vb] = inn[w.vb] || []).push(i); });
+      var seen = {};
+      if (dir !== "back") {
+        var q = ["n" + id], qi = 0;
         seen["d" + q[0]] = true;
-        while (qi < q.length) {   // downstream
-          (out[q[qi++ ] ] || []).forEach(function (i) { W[i] = true; var v = wires[i].vb; V[v] = true; if (!seen["d" + v]) { seen["d" + v] = true; q.push(v); } });
+        while (qi < q.length) {
+          (out[q[qi++]] || []).forEach(function (i) { W[i] = true; var v = wires[i].vb; V[v] = true; if (!seen["d" + v]) { seen["d" + v] = true; q.push(v); } });
         }
-        q = ["n" + hl]; qi = 0; seen["u" + q[0]] = true;
-        while (qi < q.length) {   // upstream
-          (inn[q[qi++]] || []).forEach(function (i) { W[i] = true; var v = wires[i].va; V[v] = true; if (!seen["u" + v]) { seen["u" + v] = true; q.push(v); } });
-        }
-        var litF = {};
-        function mark(c) { while (c !== null && c !== undefined && frames[c]) { litF[c] = true; c = frames[c].parent; } }
-        Object.keys(V).forEach(function (v) {
-          if (v.charAt(0) === "n") mark(nodeById[v.slice(1)].module);
-          else mark(v.slice(1, v.indexOf("\u0000")));
-        });
-        lit = { V: V, W: W, F: litF };
       }
+      if (dir !== "fwd") {
+        var q2 = ["n" + id], qi2 = 0;
+        seen["u" + q2[0]] = true;
+        while (qi2 < q2.length) {
+          (inn[q2[qi2++]] || []).forEach(function (i) { W[i] = true; var v = wires[i].va; V[v] = true; if (!seen["u" + v]) { seen["u" + v] = true; q2.push(v); } });
+        }
+      }
+      var litF = {};
+      function mark(c) { while (c !== null && c !== undefined && frames[c]) { litF[c] = true; c = frames[c].parent; } }
+      Object.keys(V).forEach(function (v) {
+        if (v.charAt(0) === "n") mark(nodeById[v.slice(1)].module);
+        else mark(v.slice(1, v.indexOf("\u0000")));
+      });
+      return { V: V, W: W, F: litF };
+    }
+    function applyHl() {
+      var lit = (hl !== null && nodeById[hl]) ? computeTrace(hl, hlDir) : null;
       drawnNodes.forEach(function (b) { b.g.classList.toggle("ng-dim", !!lit && !lit.V["n" + b.n.id]); });
       drawnFrames.forEach(function (F) { if (F.g) F.g.classList.toggle("ng-dim", !!lit && !lit.F[F.id]); });
       wires.forEach(function (w, i) { if (w.g) w.g.classList.toggle("ng-dim", !!lit && !lit.W[i]); });
@@ -581,8 +589,13 @@ var NodeGraph = (function () {
         });
         it.label.classList.toggle("ng-dim", !any);
       });
+      return lit;
     }
-    function setHl(id) { hl = (id === null || id === undefined) ? null : id; applyHl(); }
+    function setHl(id, dir) {
+      hl = (id === null || id === undefined) ? null : id;
+      hlDir = dir || "both";
+      return applyHl();
+    }
 
     function select(sel, g) {
       if (selected) selected.classList.remove("ng-selected");
@@ -731,7 +744,13 @@ var NodeGraph = (function () {
       getView: function () { return { x: view.x, y: view.y, k: view.k }; },
       setView: function (x, y, k) { view.x = x; view.y = y; if (k !== undefined) view.k = Math.min(4, Math.max(0.1, k)); applyView(); },
       getDrawn: function () { return drawnNodes.map(function (b) { return { id: b.n.id, x: b.x, y: b.y, w: b.w, h: b.h, fam: b.fam }; }); },
-      highlight: function (id) { setHl(id); },
+      highlight: function (id, dir) { setHl(id, dir); },
+      trace: function (id, dir) {
+        var lit = setHl(id, dir || "both");
+        if (!lit) return { nodes: [], wires: 0 };
+        var ns = Object.keys(lit.V).filter(function (v) { return v.charAt(0) === "n"; }).map(function (v) { return v.slice(1); });
+        return { nodes: ns, wires: Object.keys(lit.W).length };
+      },
       select: function (id) {   // programmatic: the selection ring and the path highlight on a drawn node; no onSelect call (the caller already knows)
         var b = boxes[id];
         if (selected) selected.classList.remove("ng-selected");
