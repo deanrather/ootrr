@@ -72,6 +72,7 @@ pub struct Body {
     pub anchors: Vec<Anchor>,
     pub needs: Option<Space>,
     pub enters_voids: Option<bool>,
+    pub enters_water: Option<bool>,
     pub moves: Option<Movement>,
     pub room_cap: Option<u32>,
     pub map_cap: Option<u32>,
@@ -99,7 +100,7 @@ fn capped_at(caps: &[(&str, u32)], g: &str) -> Option<u32> {
 }
 
 pub fn body_of(k: &ed::Kind) -> Body {
-    Body { kind: k.id.clone(), anchors: k.anchors.clone(), needs: k.needs, enters_voids: k.enters_voids, moves: k.movement, room_cap: capped_at(ROOM_CAPS, &k.id), map_cap: capped_at(MAP_CAPS, &k.id) }
+    Body { kind: k.id.clone(), anchors: k.anchors.clone(), needs: k.needs, enters_voids: k.enters_voids, enters_water: k.enters_water, moves: k.movement, room_cap: capped_at(ROOM_CAPS, &k.id), map_cap: capped_at(MAP_CAPS, &k.id) }
 }
 
 fn bad(what: &str) -> Error {
@@ -181,7 +182,7 @@ pub fn fits(b: &Body, s: &Spot) -> Result<(), W> {
     } else if b.room_cap == Some(0) || b.map_cap == Some(0) {
         Err(W::FitCap)
     } else {
-        ed::why_at(&b.anchors, b.needs.as_ref(), b.enters_voids, b.moves, s.at.as_ref(), 1.0)?;
+        ed::why_at(&b.anchors, b.needs.as_ref(), b.enters_voids, b.enters_water, b.moves, s.at.as_ref(), 1.0)?;
         if radius(b) >= BIG && s.nearest.is_some_and(|n| n < 2.0 * radius(b)) { Err(W::FitNeighbour) } else { Ok(()) }
     }
 }
@@ -278,7 +279,7 @@ mod tests {
     fn each_reason_fires_on_its_own_measure() {
         let s: Spot = spot_of(Anchor::Floor, 3.0, 4.0, Some(true));
         let n: Space = Space { clear_radius: Some(1.0), headroom: Some(2.0) };
-        let b: Body = Body { kind: "K".to_string(), anchors: vec![Anchor::Floor], needs: Some(n), enters_voids: None, moves: None, room_cap: None, map_cap: None };
+        let b: Body = Body { kind: "K".to_string(), anchors: vec![Anchor::Floor], needs: Some(n), enters_voids: None, enters_water: None, moves: None, room_cap: None, map_cap: None };
         assert_eq!(fits(&b, &s), Ok(()));
         assert_eq!(fits(&b, &Spot { measured: false, ..s.clone() }), Err(W::FitUnmeasured));
         assert_eq!(fits(&b, &spot_of(Anchor::WaterSurface, 3.0, 4.0, None)), Err(W::FitMedium));

@@ -138,7 +138,9 @@ def fits(kind, spot, scale=1.0):
     drop = spot.get("floor_drop")
     if drop is not None and drop > AIR_DROP and not wet and kind.get("movement") not in LANDS:
         return False
-    if kind.get("enters_voids") is True and (spot.get("has_voids") is True or spot.get("water_near") is True):
+    if kind.get("enters_voids") is True and spot.get("has_voids") is True:
+        return False
+    if kind.get("enters_water") is True and spot.get("water_near") is True:
         return False
     return True
 

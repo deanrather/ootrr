@@ -58,9 +58,12 @@
         },
         "enters_voids": { "type": ["boolean", "null"], "description": "True: seen to walk, jump or fall into a void (a hole with no floor under it). False: seen to stop at a void's edge. Null: not seen." },
         "enters_voids_note": { "type": "string", "minLength": 1, "description": "Required when enters_voids is true or false: where and when it was seen." },
+        "enters_water": { "type": ["boolean", "null"], "description": "True: seen to walk into deep water and get stuck or stop fighting there. The kind is refused where water_near. Missing or null: not seen." },
+        "enters_water_note": { "type": "string", "minLength": 1, "description": "Required when enters_water is true or false: where and when it was seen." },
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
         "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
+        "max_per_map": { "type": ["integer", "null"], "minimum": 1, "description": "Optional: at most this many of the kind on one map." },
         "drops": { "type": ["string", "null"] },
         "outputs": {
           "description": "The logic outputs the node class in the kind's own actor file declares (Dead, Logic_Alive, IsBattle and so on). A room module that reads only these from a placement's node still reads them after the placement turns into this kind. Null: not read from the files.",
@@ -91,6 +94,7 @@
       "allOf": [
         { "if": { "properties": { "can_be_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
+        { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },
         { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "base": { "type": "null" } } } }
       ]

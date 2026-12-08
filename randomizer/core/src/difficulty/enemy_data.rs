@@ -176,9 +176,12 @@ pub struct Kind {
     pub needs: Option<Space>,
     pub enters_voids: Option<bool>,
     pub enters_voids_note: Option<String>,
+    pub enters_water: Option<bool>,
+    pub enters_water_note: Option<String>,
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
+    pub max_per_map: Option<u32>,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_placed: bool,
@@ -427,6 +430,11 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if voids.is_some() && seen.is_none() {
         return Err(bad(w, "enters_voids_note", "is missing, and enters_voids is not null"));
     }
+    let water: Option<bool> = if j.get("enters_water").is_some() { maybe(j, w, "enters_water", J::as_bool, "true, false or null")? } else { None };
+    let wet: Option<String> = reason(j, w, "enters_water", "enters_water_note", true)?;
+    if water.is_some() && wet.is_none() {
+        return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
+    }
     let k: Kind = Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
@@ -445,9 +453,12 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         needs: maybe(j, w, "needs", space, "an object with clear_radius and headroom")?,
         enters_voids: voids,
         enters_voids_note: seen,
+        enters_water: water,
+        enters_water_note: wet,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
+        max_per_map: if j.get("max_per_map").is_some() { maybe(j, w, "max_per_map", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n >= 1), "a whole number from 1")? } else { None },
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_placed: can,
@@ -558,7 +569,7 @@ pub fn aloft(s: &Spot) -> bool {
     s.floor_drop.is_some_and(|d| d > AIR_DROP) && !wet(s)
 }
 
-pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, moves: Option<Movement>, s: Option<&Spot>, scale: f64) -> Result<(), W> {
+pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, water: Option<bool>, moves: Option<Movement>, s: Option<&Spot>, scale: f64) -> Result<(), W> {
     let Some(n) = needs else {
         return Err(W::FitNoSize);
     };
@@ -577,7 +588,7 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, mo
         Err(W::FitAir)
     } else if voids == Some(true) && s.has_voids == Some(true) {
         Err(W::FitVoid)
-    } else if voids == Some(true) && s.water_near == Some(true) {
+    } else if water == Some(true) && s.water_near == Some(true) {
         Err(W::FitWater)
     } else {
         Ok(())
@@ -585,7 +596,7 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, mo
 }
 
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.movement, s, scale)
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)
 }
 
 pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
@@ -885,6 +896,38 @@ mod tests {
         assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
         let e: String = with("\"x\": null").unwrap_err().to_string();
         assert!(e.contains("field enters_voids is missing"), "{e}");
+    }
+
+    #[test]
+    fn a_kind_entering_water_is_refused_near_water_and_one_entering_voids_is_not() {
+        let mut s: Spot = spot_of(Anchor::Floor, Some(2.0), Some(3.0), None);
+        s.water_near = Some(true);
+        let with = |v: &str| -> Kind { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, v), "[]", "{}").unwrap().kind("Enemy_K").unwrap().clone() };
+        let wet: Kind = with(r#""enters_voids": null, "enters_water": true, "enters_water_note": "seen stuck""#);
+        let dry: Kind = with(r#""enters_voids": true, "enters_voids_note": "seen""#);
+        let plain: Kind = with(r#""enters_voids": null"#);
+        assert_eq!(fit_why(&wet, Some(&s), 1.0), Err(W::FitWater));
+        assert_eq!(fit_why(&dry, Some(&s), 1.0), Ok(()));
+        assert_eq!(fit_why(&plain, Some(&s), 1.0), Ok(()));
+        s.water_near = Some(false);
+        assert_eq!(fit_why(&wet, Some(&s), 1.0), Ok(()));
+        s.has_voids = Some(true);
+        assert_eq!(fit_why(&dry, Some(&s), 1.0), Err(W::FitVoid));
+        assert_eq!(fit_why(&wet, Some(&s), 1.0), Ok(()));
+        let e: String = Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, r#""enters_voids": null, "enters_water": true"#), "[]", "{}").unwrap_err().to_string();
+        assert!(e.contains("field enters_water_note is missing, and enters_water is not null"), "{e}");
+    }
+
+    #[test]
+    fn max_per_map_loads_and_is_optional() {
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
+        assert_eq!(Data::parse(&one_kind("true"), "[]", "{}").unwrap().kind("Enemy_K").unwrap().max_per_map, None);
+        assert_eq!(with(r#""max_per_map": 2"#).unwrap().kind("Enemy_K").unwrap().max_per_map, Some(2));
+        assert_eq!(with(r#""max_per_map": null"#).unwrap().kind("Enemy_K").unwrap().max_per_map, None);
+        for bad in [r#""max_per_map": 0"#, r#""max_per_map": -1"#, r#""max_per_map": "one""#] {
+            let e: String = with(bad).unwrap_err().to_string();
+            assert!(e.contains(KINDS_FILE) && e.contains("field max_per_map"), "{bad}: {e}");
+        }
     }
 
     #[test]
