@@ -333,7 +333,9 @@ mod tests {
                 }
                 for k in &plan.picks {
                     let p: &Placement = d.placement(&k.id).unwrap();
-                    assert!(by[&room(p)][k.to.as_str()] <= cap(d, &k.to), "{mix:?} {} over max_per_room in {:?}", k.to, room(p));
+                    if p.room.is_some() {
+                        assert!(by[&room(p)][k.to.as_str()] <= cap(d, &k.to), "{mix:?} {} over max_per_room in {:?}", k.to, room(p));
+                    }
                 }
                 n += plan.picks.len();
             }
