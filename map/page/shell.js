@@ -2,9 +2,113 @@
   "use strict";
   let currentTab = "map";
   let graphLoaded = false;
+  let graphReady = false;
+  let graphState = "";
+  let pendingGraphState = null;
   let pendingGraphCb = null;
+  let lastAppliedHash = null;
 
   const byId = id => document.getElementById(id);
+  const GRAPH_KEYS = new Set(["m", "g", "n", "f", "fm", "fg", "fe", "ff", "fk", "fs", "fd", "fv", "gate", "gv", "gm", "nb", "no", "c", "gd", "h", "d"]);
+
+  function parseHash(raw) {
+    let s = String(raw || "").replace(/^#/, "");
+    if (!s) return { tab: "map", graph: "", params: new URLSearchParams() };
+    const qm = s.indexOf("?");
+    if (qm >= 0) {
+      const head = s.slice(0, qm).toLowerCase(), tail = s.slice(qm + 1);
+      if (head === "logic-graphs" || head === "graph" || head === "gate-graphs") {
+        return { tab: "graph", graph: tail, params: new URLSearchParams(tail) };
+      }
+      if (head === "enemy-tables" || head === "data") {
+        return { tab: "data", graph: "", params: new URLSearchParams(tail) };
+      }
+      if (head === "kills") {
+        const p = new URLSearchParams(tail);
+        p.set("sub", "kinds");
+        p.set("goal", "kills");
+        return { tab: "data", graph: "", params: p };
+      }
+    }
+    if (s === "kills") {
+      const p = new URLSearchParams();
+      p.set("sub", "kinds");
+      p.set("goal", "kills");
+      return { tab: "data", graph: "", params: p };
+    }
+    const p = new URLSearchParams(s);
+    const t = (p.get("tab") || "").toLowerCase();
+    if (t === "graph") {
+      const gp = new URLSearchParams(s);
+      gp.delete("tab");
+      return { tab: "graph", graph: gp.toString(), params: p };
+    }
+    if (t === "data" || t === "logic" || t === "settings" || t === "map") {
+      return { tab: t, graph: "", params: p };
+    }
+    if (t === "deps") {
+      const lp = new URLSearchParams(s);
+      lp.set("sub", "deps");
+      return { tab: "logic", graph: "", params: lp };
+    }
+    if ((p.get("ltab") || "").toLowerCase() === "settings") {
+      return { tab: "settings", graph: "", params: p };
+    }
+    if (!p.has("map") && !p.has("cam")) {
+      for (const k of p.keys()) {
+        if (GRAPH_KEYS.has(k)) return { tab: "graph", graph: s, params: p };
+      }
+    }
+    return { tab: "map", graph: "", params: p };
+  }
+
+  function writeHash(h, push) {
+    const next = h ? (h.startsWith("#") ? h : "#" + h) : "";
+    if (next === location.hash) { lastAppliedHash = next; return; }
+    lastAppliedHash = next;
+    const url = next || (location.pathname + location.search);
+    try {
+      if (push) history.pushState(null, "", url);
+      else history.replaceState(null, "", url);
+    } catch {
+      try { location.hash = next; } catch { /* ignore */ }
+    }
+  }
+
+  function syncHash(push) {
+    if (currentTab === "map") {
+      if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.hashText) {
+        writeHash(window.mapview.hashText(), push);
+      } else {
+        writeHash("#tab=map", push);
+      }
+      return;
+    }
+    if (currentTab === "graph") {
+      writeHash(graphState ? "#tab=graph&" + graphState : "#tab=graph", push);
+      return;
+    }
+    if (currentTab === "data") {
+      const s = window.DataStudio && window.DataStudio.getHashParams ? window.DataStudio.getHashParams() : "";
+      writeHash(s ? "#tab=data&" + s : "#tab=data", push);
+      return;
+    }
+    if (currentTab === "logic") {
+      const s = window.LogicEditor && window.LogicEditor.getHashParams ? window.LogicEditor.getHashParams() : "";
+      writeHash(s ? "#tab=logic&" + s : "#tab=logic", push);
+      return;
+    }
+    if (currentTab === "settings") {
+      writeHash("#tab=settings", push);
+    }
+  }
+
+  function postGraph(op, s) {
+    const f = byId("graph-frame");
+    const w = f && f.contentWindow;
+    if (!w) return;
+    try { w.postMessage({ t: "ootrr-parent", v: 1, op, s: String(s || "") }, "*"); } catch { /* ignore */ }
+  }
 
   function closeMapPops() {
     document.querySelectorAll(".m-pop").forEach(p => { p.style.display = "none"; });
@@ -25,7 +129,8 @@
     btn.classList.add("on");
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, opts) {
+    opts = opts || {};
     currentTab = tab;
     closeMapPops();
     const tabs = ["map", "graph", "data", "logic", "settings"];
@@ -36,11 +141,12 @@
       if (p) p.style.display = t === tab ? "flex" : "none";
     });
     if (tab === "graph") ensureGraphFrame();
-    if (tab === "data" && window.DataStudio) window.DataStudio.open();
-    if (tab === "logic" && window.LogicEditor) window.LogicEditor.open();
+    if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
+    if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
     }
+    if (!opts.skipHash) syncHash(!!opts.push);
   }
 
   function ensureGraphFrame(cb) {
@@ -67,9 +173,41 @@
     w._pendingBridge = cb;
   }
 
+  function applyHashRoute(raw, isInit) {
+    const h = String(raw || "");
+    if (!isInit && h === lastAppliedHash) return;
+    lastAppliedHash = h;
+    const r = parseHash(h);
+    if (r.tab === "graph") {
+      graphState = r.graph;
+      switchTab("graph", { skipHash: true });
+      if (graphReady) postGraph("link", r.graph);
+      else { pendingGraphState = r.graph; ensureGraphFrame(); }
+      return;
+    }
+    if (r.tab === "data") {
+      switchTab("data", { skipHash: true, skipOpen: true });
+      if (window.DataStudio && window.DataStudio.applyHash) window.DataStudio.applyHash(r.params);
+      else if (window.DataStudio) window.DataStudio.open();
+      return;
+    }
+    if (r.tab === "logic") {
+      switchTab("logic", { skipHash: true, skipOpen: true });
+      if (window.LogicEditor && window.LogicEditor.applyHash) window.LogicEditor.applyHash(r.params);
+      else if (window.LogicEditor) window.LogicEditor.open();
+      return;
+    }
+    if (r.tab === "settings") {
+      switchTab("settings", { skipHash: true });
+      return;
+    }
+    switchTab("map", { skipHash: true });
+    if (!isInit && window.mapview && window.mapview.applyMapHash) window.mapview.applyMapHash();
+  }
+
   async function openMapActor(mapName, actorHash, opts) {
     opts = opts || {};
-    switchTab("map");
+    switchTab("map", { push: true });
     if (!window.mapview) return;
     const mv = window.mapview;
     if (mapName && (!mv.S.map || (mv.S.map.name !== mapName && mv.S.map.area !== mapName))) {
@@ -84,6 +222,7 @@
         mv.S.t = mv.S.rows[i].p.slice();
         mv.S.d = Math.min(mv.S.d || 30, 28);
         mv.select(i);
+        syncHash(false);
         return;
       }
     }
@@ -91,30 +230,57 @@
       mv.S.t = opts.pos.slice();
       mv.S.d = Math.min(mv.S.d || 30, 28);
       mv.draw();
+      syncHash(false);
     }
   }
 
   function openGraph(key, opts) {
-    switchTab("graph");
+    if (!graphReady) { graphState = ""; pendingGraphState = ""; }
+    switchTab("graph", { push: true });
     ensureGraphFrame(b => b.openGroup(key, opts || {}));
   }
 
   function openGraphKind(kind) {
-    switchTab("graph");
+    if (!graphReady) { graphState = ""; pendingGraphState = ""; }
+    switchTab("graph", { push: true });
     ensureGraphFrame(b => b.openKind(kind));
   }
 
   function openData(sub, filter) {
-    switchTab("data");
+    switchTab("data", { push: true, skipOpen: true });
     if (window.DataStudio) window.DataStudio.open(sub, filter);
   }
 
   function openLogic(opts) {
     opts = opts || {};
-    switchTab("logic");
+    switchTab("logic", { push: true, skipOpen: true });
     if (window.LogicEditor) window.LogicEditor.open(opts);
     if (opts.dep && typeof depRoot === "function") depRoot(opts.dep);
   }
+
+  window.addEventListener("message", ev => {
+    const f = byId("graph-frame");
+    if (!f || ev.source !== f.contentWindow) return;
+    const m = ev.data;
+    if (!m || typeof m !== "object" || m.t !== "ootrr-table" || m.v !== 1) return;
+    if (m.op === "ready") {
+      graphReady = true;
+      const initStr = pendingGraphState !== null ? pendingGraphState : graphState;
+      pendingGraphState = null;
+      postGraph("init", initStr);
+      if (pendingGraphCb) { const fn = pendingGraphCb; pendingGraphCb = null; runOnBridge(fn); }
+      return;
+    }
+    if (m.op === "state") {
+      graphState = String(m.s || "");
+      if (currentTab === "graph") {
+        writeHash(graphState ? "#tab=graph&" + graphState : "#tab=graph", !!m.push);
+      }
+    }
+  });
+
+  window.addEventListener("hashchange", () => applyHashRoute(location.hash, false));
+  window.addEventListener("popstate", () => applyHashRoute(location.hash, false));
 
   window.DevTools = {
     switchTab,
@@ -124,13 +290,15 @@
     openData,
     openLogic,
     closeMapPops,
+    syncHash,
+    parseHashTab: raw => parseHash(raw).tab,
     currentTab: () => currentTab
   };
 
   document.addEventListener("DOMContentLoaded", () => {
     ["map", "graph", "data", "logic", "settings"].forEach(t => {
       const b = byId("tab-" + t);
-      if (b) b.addEventListener("click", () => switchTab(t));
+      if (b) b.addEventListener("click", () => switchTab(t, { push: true }));
     });
     document.querySelectorAll("#map-ribbon button[data-pop]").forEach(b => {
       b.addEventListener("click", e => { e.stopPropagation(); toggleMapPop(b); });
@@ -141,5 +309,6 @@
     window.addEventListener("keydown", e => { if (e.key === "Escape") closeMapPops(); });
     const mapsEl = byId("maps");
     if (mapsEl) mapsEl.addEventListener("click", () => setTimeout(closeMapPops, 40));
+    if (location.hash) applyHashRoute(location.hash, true);
   });
 })();

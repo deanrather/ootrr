@@ -230,7 +230,7 @@
     if (D.sub === "kinds") chips.push(["kills", "Kill Tracker (" + cGoal + ")"]);
     box.replaceChildren(...chips.map(([k, label]) => {
       const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
-      b.addEventListener("click", () => { D.goal = k; render(); });
+      b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
       return b;
     }));
   }
@@ -251,7 +251,7 @@
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " rows";
     const thead = mk("thead", {}, mk("tr", {}, ...spec.cols.map(c => {
       const th = mk("th", { textContent: c.l + (D.sort === c.k ? (D.asc ? " ▲" : " ▼") : "") });
-      if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); }); }
+      if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); }); }
       return th;
     })));
     const tbody = mk("tbody", {}, ...shown.map(r => mk("tr", {}, ...spec.cols.map(c => {
@@ -261,14 +261,45 @@
     wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
   }
 
+  function syncHash(push) {
+    if (window.DevTools && window.DevTools.currentTab() === "data") window.DevTools.syncHash(!!push);
+  }
+
+  function getHashParams() {
+    const p = new URLSearchParams();
+    if (D.sub && D.sub !== "kinds") p.set("sub", D.sub);
+    if (D.goal && D.goal !== "all") p.set("goal", D.goal);
+    if (D.q) p.set("q", D.q);
+    if (D.map) p.set("map", D.map);
+    if (D.sort) { p.set("sort", D.sort); if (!D.asc) p.set("asc", "0"); }
+    return p.toString();
+  }
+
+  async function applyHash(p) {
+    const validSubs = new Set(["kinds", "placements", "gates", "checks"]);
+    const sub = p.get("sub") || "kinds";
+    D.sub = validSubs.has(sub) ? sub : "kinds";
+    D.goal = p.get("goal") || "all";
+    D.q = p.get("q") || "";
+    D.map = p.get("map") || "";
+    D.sort = p.get("sort") || "";
+    D.asc = p.get("asc") !== "0";
+    const q = byId("dt-q"), mp = byId("dt-map");
+    if (q) q.value = D.q;
+    if (mp) mp.value = D.map;
+    await ensureLoaded();
+    if (mp) mp.value = D.map;
+    render();
+  }
+
   function initDataTab() {
     document.querySelectorAll("#dt-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.goal = "all"; D.sort = ""; D.asc = true; render(); });
+      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.goal = "all"; D.sort = ""; D.asc = true; render(); syncHash(true); });
     });
     const q = byId("dt-q"), mp = byId("dt-map"), clr = byId("dt-clear");
-    if (q) q.addEventListener("input", () => { D.q = q.value; render(); });
-    if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); });
-    if (clr) clr.addEventListener("click", () => { D.q = ""; D.map = ""; D.goal = "all"; if (q) q.value = ""; if (mp) mp.value = ""; render(); });
+    if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
+    if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); syncHash(false); });
+    if (clr) clr.addEventListener("click", () => { D.q = ""; D.map = ""; D.goal = "all"; if (q) q.value = ""; if (mp) mp.value = ""; render(); syncHash(false); });
   }
 
   window.DataStudio = {
@@ -277,7 +308,10 @@
       if (filter !== undefined) { D.q = String(filter || ""); const q = byId("dt-q"); if (q) q.value = D.q; }
       await ensureLoaded();
       render();
+      syncHash(false);
     },
+    getHashParams,
+    applyHash,
     reload: function () { D.loaded = false; return ensureLoaded(); }
   };
   document.addEventListener("DOMContentLoaded", initDataTab);

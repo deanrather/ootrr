@@ -228,10 +228,24 @@
   var PV = PackView.attach({   // the pack view of an enemy kind (packview.js)
     $: $, h: h, NG: NG, base: BASE, getJson: getJson, S: function () { return S; }, save: save, framed: function () { return framed; }, post: post,
     hint: function (t) { $('hint').textContent = t; }, note: note, side: function (p) { drawHead(); side(p); }, hasKind: function (id) { return !!(BYKEY[id] && BYKEY[id].type === 'kind'); },
-    pickKind: function (id) { pickKind(id); }, openGraph: function (key) { if (BYKEY[key]) pickGroup(key); else note('No AI graph is listed for that file.'); }
+    pickKind: function (id) { pickKind(id); }, openGraph: function (key) { if (BYKEY[key] || ensureAiEntry(key)) pickGroup(key); else note('No AI graph is listed for that file.'); }
   });
+  function parseAiKey(k) {
+    if (!k || String(k).slice(0, 3) !== 'ai:') return null;
+    var rest = String(k).slice(3), i = rest.indexOf(':');
+    if (i < 1 || i >= rest.length - 1) return null;
+    return { kind: rest.slice(0, i), file: rest.slice(i + 1) };
+  }
+  function ensureAiEntry(k) {
+    if (BYKEY[k]) return BYKEY[k];
+    var p = parseAiKey(k);
+    if (!p || !BYKEY[p.kind] || BYKEY[p.kind].type !== 'kind') return null;
+    var e = { key: k, type: 'ai', kind: p.kind, file: p.file, title: p.file.replace(/^AI\//, ''), map: '', classes: {} };
+    BYKEY[k] = e;
+    return e;
+  }
   function openGroup(key, fresh) {
-    var g = BYKEY[key], my = ++token;
+    var g = BYKEY[key] || ensureAiEntry(key), my = ++token;
     if (/^g[mv]:/.test(key)) return openGateGraph(key, fresh);   // gm:<map> (whole map) or gv:<gate id> (the gate's own graph)
     GVIEW = null; document.body.classList.remove('gview');
     clearAiDiff(); closeGFind(); closePops();
@@ -1162,7 +1176,7 @@
     }).observe($('stage'));
   }
 
-  function knownKey(k) { return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind'); }
+  function knownKey(k) { return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind') || !!ensureAiEntry(k); }
   function routeGate() {   // gate=<id, module or tail> names the group that holds the gate: g and m follow it; an unknown gate is dropped with a note
     if (!S.gate) return;
     var id = resolveGate(S.gate);

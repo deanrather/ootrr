@@ -558,8 +558,17 @@ function hashText() {
   return "#" + p;
 }
 let linkTimer = 0;
-function changed() { touch(); if (S.map && !linkTimer) linkTimer = setTimeout(() => { linkTimer = 0; if (S.map) history.replaceState(null, "", hashText()); }, 300); }
+function changed() {
+  touch();
+  if (S.map && !linkTimer) linkTimer = setTimeout(() => {
+    linkTimer = 0;
+    if (S.map && (!window.DevTools || window.DevTools.currentTab() === "map")) history.replaceState(null, "", hashText());
+  }, 300);
+}
 function readHash() {
+  if (window.DevTools && window.DevTools.parseHashTab && window.DevTools.parseHashTab(location.hash) !== "map") {
+    return { map: null, view: null };
+  }
   const p = new URLSearchParams(location.hash.slice(1)), c = (p.get("cam") || "").split(",");
   if (p.has("show")) { const l = p.get("show").split(","); for (const k in TAGS) S.on[k] = l.includes(k); if (!p.has("kinds")) for (const k of KINDS) S.on[kindTag(k.id)] = l.includes("base"); }
   if (p.has("kinds")) { const l = p.get("kinds").split(","); for (const k of KINDS) S.on[kindTag(k.id)] = l.includes(k.id); }
@@ -577,7 +586,11 @@ function readHash() {
   const v = c.slice(1).map(Number);
   return { map: p.get("map"), view: v.length === 6 && v.every(isFinite) && ["orbit", "fly"].includes(c[0]) ? { mode: c[0], t: v.slice(0, 3), d: Math.max(0.5, v[3]), yaw: v[4], pitch: v[5] } : null };
 }
-window.addEventListener("hashchange", () => { const h = readHash(); showFilters(); rebuild(); showMods(); if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view); else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); } });
+function applyMapHash() {
+  const h = readHash(); showFilters(); rebuild(); showMods();
+  if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
+  else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); }
+}
 $("label").append(...Object.entries(LABELS).map(([value, text]) => el("option", { value, textContent: "Names: " + text })));
 $("label").addEventListener("change", () => { S.label = $("label").value; $("label").blur(); rebuild(); if (S.sel >= 0) select(S.sel); changed(); });
 async function copy(text, b) {
@@ -827,4 +840,4 @@ async function loadMaps() {
   showFilters(); listMaps(); showMods(); notes(); status(); absentShow(); rebuild();
   return true;
 }
-window.mapview = { S, bench, frame, project, pickActor, pickGround, openMap, two, labelOf, select, draw, hashText };
+window.mapview = { S, bench, frame, project, pickActor, pickGround, openMap, two, labelOf, select, draw, hashText, applyMapHash };

@@ -230,13 +230,57 @@
     updateBatchBar();
   }
 
+  function syncHash(push) {
+    if (window.DevTools && window.DevTools.currentTab() === "logic") window.DevTools.syncHash(!!push);
+  }
+
+  function getHashParams() {
+    const p = new URLSearchParams();
+    if (E.sub === "deps") {
+      p.set("sub", "deps");
+      if (typeof D !== "undefined" && D.root) p.set("dep", D.root);
+      return p.toString();
+    }
+    if (E.q) p.set("q", E.q);
+    if (E.kind) p.set("kind", E.kind);
+    if (E.area) p.set("area", E.area);
+    if (E.file) p.set("file", E.file);
+    if (E.ver) p.set("ver", E.ver);
+    return p.toString();
+  }
+
+  async function applyHash(p) {
+    const sub = p.get("sub") === "deps" || p.get("tab") === "deps" ? "deps" : "edit";
+    E.sub = sub;
+    E.q = p.get("q") || "";
+    E.kind = p.get("kind") || "";
+    E.area = p.get("area") || "";
+    E.file = p.get("file") || "";
+    E.ver = p.get("ver") || "";
+    if (byId("le-q")) byId("le-q").value = E.q;
+    if (byId("le-ver")) byId("le-ver").value = E.ver;
+    await ensureLoaded(false);
+    if (byId("le-kind")) byId("le-kind").value = E.kind;
+    if (byId("le-area")) byId("le-area").value = E.area;
+    if (byId("le-file")) byId("le-file").value = E.file;
+    render();
+    if (sub === "deps") {
+      const dep = p.get("dep") || "";
+      if (typeof D !== "undefined") D.on = true;
+      if (dep) {
+        if (typeof P !== "undefined" && P.checks && P.checks.length && typeof depRoot === "function") depRoot(dep);
+        else if (typeof D !== "undefined") D.want = dep;
+      }
+    }
+  }
+
   function initEditor() {
     document.querySelectorAll("#logic-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { E.sub = b.dataset.sub; render(); });
+      b.addEventListener("click", () => { E.sub = b.dataset.sub; render(); syncHash(true); });
     });
     const bind = (id, key, ev) => {
       const e = byId(id);
-      if (e) e.addEventListener(ev || "change", () => { E[key] = e.value; render(); });
+      if (e) e.addEventListener(ev || "change", () => { E[key] = e.value; render(); syncHash(false); });
     };
     bind("le-q", "q", "input"); bind("le-kind", "kind"); bind("le-area", "area"); bind("le-file", "file"); bind("le-ver", "ver");
     const pat = byId("le-pat"), st = byId("le-start");
@@ -248,6 +292,7 @@
       E.q = E.kind = E.area = E.file = E.ver = "";
       ["le-q", "le-kind", "le-area", "le-file", "le-ver"].forEach(id => { const x = byId(id); if (x) x.value = ""; });
       render();
+      syncHash(false);
     });
 
     const qUnvGs = byId("le-preset-gs");
@@ -256,6 +301,7 @@
       if (byId("le-kind")) byId("le-kind").value = "gs";
       if (byId("le-ver")) byId("le-ver").value = "unverified";
       render();
+      syncHash(true);
     });
 
     const bRename = byId("le-apply-name");
@@ -299,7 +345,10 @@
         if (opts.area) { E.area = opts.area; if (byId("le-area")) byId("le-area").value = opts.area; }
       }
       render();
-    }
+      syncHash(false);
+    },
+    getHashParams,
+    applyHash
   };
   document.addEventListener("DOMContentLoaded", initEditor);
 })();

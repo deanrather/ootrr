@@ -13,7 +13,13 @@ function depGet(ref) {
   return D.cache.get(ref);
 }
 
-function depHash() { if (S.map || D.on) history.replaceState(null, "", hashText()); }
+function depHash() {
+  if (window.DevTools) {
+    if (window.DevTools.currentTab() === "logic") window.DevTools.syncHash(false);
+    return;
+  }
+  if (S.map || D.on) history.replaceState(null, "", hashText());
+}
 function depTab(on) {
   D.on = on;
   if (window.DevTools) {

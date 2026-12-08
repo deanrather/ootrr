@@ -4,7 +4,11 @@ function ltabShow(name) {
   S.ltab = name === "settings" ? "settings" : "map";
   if (S.ltab === "settings" && window.DevTools) window.DevTools.switchTab("settings");
 }
-function ltabPick(name) { ltabShow(name); history.replaceState(null, "", hashText()); }
+function ltabPick(name) {
+  ltabShow(name);
+  if (window.DevTools) window.DevTools.switchTab(name === "settings" ? "settings" : "map", { push: true });
+  else history.replaceState(null, "", hashText());
+}
 function helpShow(on) {
   const h = $("help"), b = $("helpbtn");
   if (!h || !b) return;
