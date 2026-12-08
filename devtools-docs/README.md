@@ -1,0 +1,38 @@
+# OOTRR DevTools (`ootrr-devtools`)
+
+Unified browser-based developer studio for Ocarina of Time Remake Randomizer, built directly into the `map/` workspace crate (`ootrr-devtools` and `ootrr-map` binaries). Zero external crates beyond the workspace, no frontend build step, and no derived data committed to the repository.
+
+## Quick Start
+
+```powershell
+# Build
+cargo build --release -p ootrr-map --bin ootrr-devtools
+
+# Run against an extracted romfs (standalone)
+target/release/ootrr-devtools <romfs_dir>
+
+# Run with a mod overlay and optional modkit Enemy Rando metadata
+target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> --port 47840 --no-browser
+```
+
+- Set `OOTRR_ROMFS` to omit `<romfs_dir>` from the command line.
+- Runs locally on `127.0.0.1` (default port `47822`, configurable with `--port`).
+- Passing `--no-live` disables polling for a running game process.
+- All game files and `--mod` folders are **read-only**. The only write endpoint is the Logic Editor (`POST /api/editor/apply`), which is origin-checked and allow-listed to the five catalog JSONs under `data/`.
+
+## Tabs & Guides
+
+| Tab | Guide | What it does |
+|---|---|---|
+| **Map** | [devtools-map.md](devtools-map.md) | 3D collision & actor viewer, mod diff overlay, linked actors, live game tracking / warp, Shift+Click multi-select, and CLI geometry tools |
+| **Graph** | [devtools-graph.md](devtools-graph.md) | Unreal Blueprint-style AINB logic graph viewer (`AiGroup` map logic & Actor Pack AI brains) with vanilla vs `--mod` diffing |
+| **Data** | [devtools-data.md](devtools-data.md) | Live searchable tables for Enemy Kinds, Kill Tracker, Placements, Gates & AiGroups, and Checks |
+| **Logic** | [devtools-logic.md](devtools-logic.md) | Repo `data/*.json` catalog editor (verification search, batch pot/actor naming, single-row editing) + Check Dependency Tree |
+| **Settings** | [devtools-settings.md](devtools-settings.md) | Game/mod source switcher, running-game bridge status, seed/settings reachability tester |
+
+All five tabs share a stationary top navigation bar and inter-link directly (e.g. `Data` → `Graph`, `Data` → `Map`, `Graph` → `Map`, `Map` Shift+Click → `Logic Editor`).
+
+## Architecture
+
+- **Backend (`map/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB parsing (`graph.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
+- **Frontend (`map/page/`):** Vanilla ES modules/IIFEs with zero `innerHTML` or `eval`, verified by `page::tests` (`cargo test -p ootrr-map --bin ootrr-devtools`).
