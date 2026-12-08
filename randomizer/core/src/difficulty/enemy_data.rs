@@ -1178,18 +1178,33 @@ mod tests {
     }
 
     #[test]
-    fn all_three_enemy_data_files_match_their_json_schemas() {
-        let pairs: [(&str, &str, &str); 3] = [
-            (KINDS_FILE, KINDS, include_str!("../../../../data/schemas/enemy_kinds.schema.json")),
-            (PLACEMENTS_FILE, PLACEMENTS, include_str!("../../../../data/schemas/enemy_placements.schema.json")),
-            (GATES_FILE, GATES, include_str!("../../../../data/schemas/gates.schema.json")),
-        ];
-        for (name, raw, schema_raw) in pairs {
-            let doc: J = parsed(raw, name).unwrap();
-            let schema: J = parsed(schema_raw, name).unwrap();
+    fn all_data_files_with_schemas_match_their_json_schemas() {
+        let root: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let dir: std::path::PathBuf = root.join("schemas");
+        let mut schemas: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".schema.json")))
+            .collect();
+        schemas.sort();
+        assert!(!schemas.is_empty(), "no schema files in {}", dir.display());
+        let mut checked: usize = 0;
+        for sp in schemas {
+            let fname: &str = sp.file_name().unwrap().to_str().unwrap();
+            let stem: &str = fname.strip_suffix(".schema.json").unwrap();
+            let dp: std::path::PathBuf = root.join(format!("{stem}.json"));
+            if !dp.exists() {
+                continue;
+            }
+            let raw: String = std::fs::read_to_string(&dp).unwrap();
+            let schema_raw: String = std::fs::read_to_string(&sp).unwrap();
+            let doc: J = parsed(&raw, stem).unwrap();
+            let schema: J = parsed(&schema_raw, fname).unwrap();
             let mut errs: Vec<String> = Vec::new();
-            validate_schema(&doc, &schema, &schema, name, &mut errs);
-            assert!(errs.is_empty(), "{name}: {} schema errors, first 20: {:#?}", errs.len(), &errs[..errs.len().min(20)]);
+            validate_schema(&doc, &schema, &schema, stem, &mut errs);
+            assert!(errs.is_empty(), "{stem}.json: {} schema errors, first 20: {:#?}", errs.len(), &errs[..errs.len().min(20)]);
+            checked += 1;
         }
+        assert!(checked >= 3, "expected at least 3 schema-checked data files, got {checked}");
     }
 }
