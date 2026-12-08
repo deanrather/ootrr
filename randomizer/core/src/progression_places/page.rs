@@ -15,7 +15,7 @@ use crate::world::{LocId, Placement, World};
 use super::{box_of, cond, is_open, Need, Open, Tally, BOXES, OPEN};
 
 pub const SEED: &str = "key item locations";
-const MOST: L = L::Deals(4);
+const MOST: L = L::Deals(crate::shops::plan::MOST);
 const LEAST: L = L::Shuffle;
 const LETTER: &str = "LH Underwater Item";
 const GROTTO: &str = "HF Deku Scrub Grotto";

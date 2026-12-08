@@ -4,7 +4,6 @@ use crate::settings::seed::SeedFile;
 use crate::settings::Loaded;
 use crate::slice::data::Data;
 use crate::slice::fill::vanilla_place;
-use crate::slice::logic::world_with;
 use crate::slice::support::{plan, Plan};
 use crate::start_reward::pick as pick_start;
 use crate::world::{Placement, World};
@@ -37,18 +36,14 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
     let lay: Option<crate::shops::Layout> = crate::shops::seed::layout(seed)?;
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let mut w: World = match &lay {
-        Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-        None => world_with(d, &p.logic())?,
-    };
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, &p, &seed.seed);
+    let mut w: World = crate::slice::logic::world_for(d, &p.logic(), lay.as_ref(), &priced)?;
     if crate::slice::generate::settle_keys(d, &mut p, &w) {
-        w = match &lay {
-            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-            None => world_with(d, &p.logic())?,
-        };
+        w = crate::slice::logic::world_for(d, &p.logic(), lay.as_ref(), &priced)?;
     }
     add(d, &p, &mut w, &seed.seed)?;
     crate::entr::restore(&mut w, &seed.entrances)?;
+    crate::spawn::restore(&mut w, &seed.spawns)?;
     let mut place: Placement = vanilla_place(&w, d)?;
     if crate::start_items::pool::active(&p) {
         let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());

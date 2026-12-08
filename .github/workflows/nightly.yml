@@ -68,6 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       SINCE: ${{ needs.plan.outputs.since }}
@@ -146,6 +147,8 @@ jobs:
             while read -r old; do
               git push origin --delete "refs/heads/nightly-builds/$old"
             done
+      - name: Site
+        run: gh workflow run pages.yml --ref nightly
       - name: Discord
         if: env.DISCORD_WEBHOOK != ''
         env:

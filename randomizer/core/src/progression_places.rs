@@ -77,7 +77,7 @@ const REWARDS: Need = ("shuffle_rewards", &["supported"]);
 const SWITCHED: &[&str] = &["on"];
 const WIDE: &[&str] = &["overworld", "dungeons", "all"];
 const NO_DUNGEON_ROCKS: &[&str] = &["overworld", "all"];
-const DEALS: &[&str] = &["deals_1", "deals_2", "deals_3", "deals_4", "random"];
+const DEALS: &[&str] = &crate::shops::plan::DEAL_LEVELS;
 const SKULLS: &[&str] = &[crate::slice::skulls::ALL, crate::slice::skulls::DUNGEONS];
 
 pub const OPEN: [Open; 18] = [

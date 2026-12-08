@@ -16,7 +16,8 @@ use crate::rsizetable::{self, Rst, TABLE_PATH};
 use crate::sarc::{self, Entry};
 use crate::shelf::actor::{self, int, Shelf};
 use crate::shelf::goods::{self, Edit};
-use crate::shelf::{banc, counters, hook, inner, signs, split, text, Job, What, BASE, KEEPER_PACKS};
+use crate::shelf::banc::Gate;
+use crate::shelf::{banc, counters, hook, inner, signs, split, text, view, Job, What, BASE, KEEPER_PACKS};
 use crate::staging::{BANC_DICT, MARGIN};
 use crate::zs;
 use crate::TITLE_ID;
@@ -75,7 +76,11 @@ fn base_of(base: Option<&P>) -> Res<Option<PB>> {
 
 fn shelves(c: &mut Ctx, jobs: &[Job]) -> Res<Vec<Shelf>> {
     let mut out: Vec<Shelf> = Vec::new();
+    let mut all: Vec<Job> = jobs.to_vec();
     for j in jobs {
+        all.extend(view::variants(j)?);
+    }
+    for j in &all {
         let What::Deal { item, price, model } = &j.what else {
             continue;
         };
@@ -204,7 +209,7 @@ fn counts(rf: &mut Romfs, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, String
     Ok(out)
 }
 
-fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
+fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<(Vec<File>, Vec<(Gate, &'static str)>)> {
     let mut bancs: BS<String> = BS::new();
     for j in jobs {
         bancs.extend(j.bancs.iter().cloned());
@@ -214,6 +219,7 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
     let lift: BM<String, f32> = seats(c, made)?;
     let mut hits: BM<(String, usize), usize> = BM::new();
     let mut out: Vec<File> = Vec::new();
+    let mut gates: Vec<(Gate, &'static str)> = Vec::new();
     for (b, vanilla) in bancs.iter().zip(&stock) {
         let mut n: usize = 0;
         let file: File = c.file(b, |r: &[u8]| {
@@ -229,6 +235,19 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
                     n += h;
                 }
             }
+            for j in jobs.iter().filter(|j| j.bancs.contains(b)) {
+                let Some(f) = j.tiered else {
+                    continue;
+                };
+                let vs: Vec<Job> = view::variants(j)?;
+                let ts: Vec<(String, f32)> = vs.iter().map(|v| (v.shelf_actor(), lift.get(&v.shelf_actor()).copied().unwrap_or(0.0))).collect();
+                let own: usize = ts.iter().position(|t| t.0 == j.shelf_actor()).ok_or_else(|| E::Msg(format!("{} stands with no tier of {f}", j.label)))?;
+                for k in &j.keepers {
+                    let gs: Vec<Gate> = banc::spread(&mut y, vanilla, k, j.slot, &ts, own, &view::flag)?;
+                    n += gs.len();
+                    gates.extend(gs.into_iter().map(|g| (g, f)));
+                }
+            }
             y.write()
         })?;
         if n > 0 {
@@ -242,7 +261,7 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
             }
         }
     }
-    Ok(out)
+    Ok((out, gates))
 }
 
 fn table_files(c: &mut Ctx, made: &[Shelf]) -> Res<Vec<File>> {
@@ -262,14 +281,15 @@ fn table_files(c: &mut Ctx, made: &[Shelf]) -> Res<Vec<File>> {
     Ok(out)
 }
 
-fn counter_file(c: &mut Ctx, jobs: &[Job]) -> Res<Option<File>> {
+fn counter_file(c: &mut Ctx, jobs: &[Job], gates: &[(Gate, &'static str)]) -> Res<Option<File>> {
     let names: Vec<String> = jobs.iter().filter(|j| j.once()).flat_map(|j| j.counters.iter().cloned()).collect();
-    if names.is_empty() {
+    if names.is_empty() && gates.is_empty() {
         return Ok(None);
     }
     let f: File = c.file(LIST, |r: &[u8]| {
         let mut y: Byml = Byml::parse(r)?;
         counters::keep(&mut y, &names)?;
+        view::formulas(&mut y, gates)?;
         y.write()
     })?;
     Ok(Some(f))
@@ -323,8 +343,9 @@ pub fn run_with(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Hos
     let mut files: Vec<File> = table_files(&mut c, &made)?;
     let (keepers, refs): (Vec<File>, BM<String, String>) = keeper_files(&mut c, jobs)?;
     files.extend(keepers);
-    files.extend(banc_files(&mut c, jobs, &made)?);
-    files.extend(counter_file(&mut c, jobs)?);
+    let (bancs, gates): (Vec<File>, Vec<(Gate, &'static str)>) = banc_files(&mut c, jobs, &made)?;
+    files.extend(bancs);
+    files.extend(counter_file(&mut c, jobs, &gates)?);
     // Every shelf build lets a child buy a tunic, wherever the shuffle puts one.
     let sold: Vec<hook::Sold> = hook::plan(jobs);
     let shared: Vec<Vec<String>> = hook::shared(jobs);
@@ -557,7 +578,7 @@ mod tests {
         };
         let d: Data = Data::load().unwrap();
         let t: &crate::shops::Table = crate::shops::table().unwrap();
-        let js: Vec<Job> = crate::shops::jobs::of(&d, &crate::shops::layout::home().unwrap()).unwrap();
+        let js: Vec<Job> = crate::shops::jobs::of(&d, &crate::shops::layout::home().unwrap(), &std::collections::BTreeMap::new()).unwrap();
         let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_home_{}", std::process::id()));
         let _ = fs::remove_dir_all(&load);
         let done: Done = run(&root, None, &load, "home", Host::Hookshot, &js).unwrap();
@@ -632,7 +653,7 @@ mod tests {
         let t = crate::shops::table().unwrap();
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut want: Vec<(String, Option<String>)> = Vec::new();
-        for i in d.items.iter().filter(|i| crate::shops::rules::class(&d, &i.name).is_some() && i.name != crate::bombchu_bag::ITEM) {
+        for i in d.items.iter().filter(|i| crate::shops::rules::class(&d, &i.name).is_some() && i.name != crate::bombchu_bag::ITEM && i.name != crate::master_sword::ITEM) {
             match crate::shops::rules::class(&d, &i.name).unwrap() {
                 crate::shops::rules::Class::Upgrade => want.extend(i.tiers.iter().map(|a| (a.clone(), crate::shops::jobs::donor(t, a)))),
                 crate::shops::rules::Class::Song => want.push((i.actor.clone().unwrap(), t.song_models.first().cloned())),
@@ -661,5 +682,203 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:#?}");
         assert!(want.len() > 30, "{}", want.len());
+    }
+
+    fn built(rf: &mut Romfs, back: &PB, path: &str) -> Byml {
+        Byml::parse(&rf.zs.decompress(&fs::read(back.join(path)).unwrap()).unwrap()).unwrap()
+    }
+
+    fn deal_at(loc: &str, item: &str, price: i32, f: &'static str) -> Job {
+        let t: &crate::shops::Table = crate::shops::table().unwrap();
+        let mut j: Job = crate::shops::jobs::job(t, t.slot(loc).unwrap(), What::Deal { item: item.into(), price, model: crate::shops::jobs::donor(t, item) }).unwrap();
+        j.tiered = Some(f);
+        j
+    }
+
+    fn presence_of(y: &Byml, h: u64) -> Option<crate::byml::Node> {
+        banc::actors(y).iter().find(|n| crate::placement::hash_of(n) == Some(h)).and_then(|n| n.get("Presence")).cloned()
+    }
+
+    fn holds(db: &crate::flow_sim::db::Db, s: &crate::flow_sim::state::State, p: &crate::byml::Node) -> Option<bool> {
+        let name: &str = p.get("FlagName").and_then(|v| v.as_str())?;
+        let neg: bool = p.get("IsNegation") == Some(&crate::byml::Node::Bool(true));
+        crate::flow_sim::expr::truth(db, s, crate::flags::hash_name(name), 0).map(|v| v != neg)
+    }
+
+    fn shows_next(rf: &mut Romfs, back: &PB, js: &[Job]) -> (usize, usize, Vec<String>) {
+        use crate::flow_sim::db::Db;
+        use crate::flow_sim::state::{State, V};
+        let db: Db = Db::from_list(&built(rf, back, LIST)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut slots: usize = 0;
+        let mut lit: usize = 0;
+        for j in js.iter().filter(|j| j.tiered.is_some()) {
+            let f: &'static str = j.tiered.unwrap();
+            let vs: Vec<String> = view::variants(j).unwrap().iter().map(Job::shelf_actor).collect();
+            let o: &[&str] = crate::progressive::owners(f).unwrap();
+            assert_eq!(o.len(), vs.len(), "{f}");
+            for b in &j.bancs {
+                let y: Byml = built(rf, back, b);
+                let v: Byml = Byml::parse(&rf.read_zs(b).unwrap()).unwrap();
+                for k in &j.keepers {
+                    let orig: Vec<u64> = banc::shelves(&v, k, j.slot);
+                    let now: Vec<u64> = banc::shelves(&y, k, j.slot);
+                    if orig.is_empty() {
+                        continue;
+                    }
+                    slots += 1;
+                    if now.len() != orig.len() * vs.len() {
+                        bad.push(format!("{} {k} {b}: {} shelf placements for {} vanilla ones and {} tiers", j.label, now.len(), orig.len(), vs.len()));
+                    }
+                    for h in &orig {
+                        let base: Option<crate::byml::Node> = presence_of(&v, *h);
+                        if banc::actors(&y).iter().find(|n| crate::placement::hash_of(n) == Some(*h)).map(banc::gyaml) != Some(j.shelf_actor().as_str()) {
+                            bad.push(format!("{} {k} {b}: placement {h:x} no longer stands with {}", j.label, j.shelf_actor()));
+                        }
+                        let mut group: Vec<(String, String)> = Vec::new();
+                        for t in 0..vs.len() {
+                            let fl: String = view::flag(*h, t);
+                            let hits: Vec<&crate::byml::Node> = banc::actors(&y).iter().filter(|n| n.get("Presence").and_then(|p| p.get("FlagName")).and_then(|v| v.as_str()) == Some(fl.as_str())).collect();
+                            if hits.len() != 1 || !crate::placement::hash_of(hits[0]).is_some_and(|x| now.contains(&x)) || banc::gyaml(hits[0]) != vs[t] {
+                                bad.push(format!("{} {k} {b}: tier {t} of {h:x} stands as {:?}", j.label, hits.iter().map(|n| banc::gyaml(n)).collect::<Vec<&str>>()));
+                                continue;
+                            }
+                            group.push((fl, vs[t].clone()));
+                        }
+                        for mask in 0..(1usize << o.len()) {
+                            let own: Vec<bool> = (0..o.len()).map(|t| mask & (1 << t) != 0).collect();
+                            let n: usize = own.iter().take_while(|x| **x).count();
+                            let in_order: bool = own.iter().filter(|x| **x).count() == n;
+                            let mut s: State = State::new();
+                            for (x, has) in o.iter().zip(&own) {
+                                s.v.insert(crate::flags::hash_name(&format!("IsGet.{x}")), V::B(*has));
+                            }
+                            let up: Option<bool> = base.as_ref().map_or(Some(true), |p| holds(&db, &s, p));
+                            let Some(up) = up else {
+                                bad.push(format!("{} {k} {b}: the old presence of {h:x} cannot be evaluated", j.label));
+                                continue;
+                            };
+                            let mut shown: Vec<String> = Vec::new();
+                            for (fl, a) in &group {
+                                match crate::flow_sim::expr::truth(&db, &s, crate::flags::hash_name(fl), 0) {
+                                    Some(true) => shown.push(a.clone()),
+                                    Some(false) => {}
+                                    None => bad.push(format!("{} {k} {b}: {fl} has no formula the game can read", j.label)),
+                                }
+                            }
+                            let tier: usize = if in_order { n.min(vs.len() - 1) } else { crate::tier_chain::resolve(&crate::tier_chain::of(f, o.len()), &own).unwrap() };
+                            let want: Vec<String> = if up { vec![vs[tier].clone()] } else { Vec::new() };
+                            if up {
+                                lit += 1;
+                            }
+                            if shown != want {
+                                bad.push(format!("{} {k} {b} {h:x} with {own:?} of {f} owned: shows {shown:?}, want {want:?}", j.label));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (slots, lit, bad)
+    }
+
+    #[test]
+    fn tiered_deals_stand_a_copy_per_tier_and_the_game_shows_exactly_the_next_tier_you_lack() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut js: Vec<Job> = vec![deal_at("GC Shop Left Side Top Left", "Item_Gauntlet_Silver", 10, "Strength"), deal_at("KF Shop Right Side Top Left", "Item_Wallet_Large", 55, "Wallet")];
+        js.extend(jobs(&d, &["KF Shop Right Side Bottom Left=Boomerang@20"]));
+        let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_tiers_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let done: Done = run(&root, None, &load, "tiers", Host::Hookshot, &js).unwrap();
+        for a in ["Shop_OOTRR_Item_Gauntlet_Goron_10", "Shop_OOTRR_Item_Gauntlet_Silver_10", "Shop_OOTRR_Item_Gauntlet_Gold_10", "Shop_OOTRR_Item_Wallet_Medium_55", "Shop_OOTRR_Item_Wallet_Large_55"] {
+            assert!(done.shelves.iter().any(|s| s == a), "{a}: {:?}", done.shelves);
+        }
+        let back: PB = done.root.join("romfs");
+        let lines: Vec<String> = audit::run(&root, &back, &js).unwrap();
+        assert!(lines.iter().any(|l| l.contains("0 problems")), "{lines:?}");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (slots, lit, bad): (usize, usize, Vec<String>) = shows_next(&mut rf, &back, &js);
+        println!("{slots} tiered keeper slots, {lit} lit states, {} problems", bad.len());
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(slots >= 2 && lit > 0, "{slots} {lit}");
+        let gdl: Byml = built(&mut rf, &back, LIST);
+        for cn in js.iter().filter(|j| j.once()).flat_map(|j| j.counters.iter()) {
+            assert_eq!(counters::reset_of(&gdl, cn), Some(counters::KEPT as i64), "{cn}");
+        }
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn a_build_with_no_tiered_deal_adds_no_tier_copies_and_no_formulas() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let js: Vec<Job> = jobs(&d, &["KF Shop Right Side Bottom Left=Boomerang@20", "GC Shop Left Side Top Left=Item_Gauntlet_Silver@10", "Market Bombchu Shop Left Side Top Left=Hover Boots@250"]);
+        assert!(js.iter().all(|j| j.tiered.is_none()));
+        let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_untiered_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let done: Done = run(&root, None, &load, "untiered", Host::Hookshot, &js).unwrap();
+        let back: PB = done.root.join("romfs");
+        audit::run(&root, &back, &js).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let exps = |y: &Byml| -> Vec<crate::byml::Node> { y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(|v| v.as_arr()).unwrap().to_vec() };
+        assert!(exps(&built(&mut rf, &back, LIST)) == exps(&Byml::parse(&rf.read_zs(LIST).unwrap()).unwrap()), "the formulas changed");
+        for j in &js {
+            for b in &j.bancs {
+                let y: Byml = built(&mut rf, &back, b);
+                let v: Byml = Byml::parse(&rf.read_zs(b).unwrap()).unwrap();
+                assert!(!banc::actors(&y).iter().any(|n| n.get("Presence").and_then(|p| p.get("FlagName")).and_then(|v| v.as_str()).is_some_and(|f| f.starts_with("OOTRR_Shelf_"))), "{b}");
+                for k in &j.keepers {
+                    assert_eq!(banc::shelves(&y, k, j.slot), banc::shelves(&v, k, j.slot), "{} {k} {b}", j.label);
+                    for h in banc::shelves(&v, k, j.slot) {
+                        assert_eq!(presence_of(&y, h), presence_of(&v, h), "{} {k} {b} {h:x}", j.label);
+                    }
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn a_deals_seed_with_upgrade_deals_shows_exactly_the_next_tier_you_lack_in_every_tiered_slot() {
+        use crate::settings::seed::SeedFile;
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        for (k, v) in [("shuffle_shops", "deals_4"), ("shuffle_chests", "all"), ("shopsanity_prices", "adult")] {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        let mut js: Vec<Job> = Vec::new();
+        for n in 0..6 {
+            let g: Generated = generate_data(&d, &s, &format!("upgrades {n}"), &GenOpts::default()).unwrap();
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let l: crate::shops::layout::Layout = crate::shops::seed::layout(&back).unwrap().unwrap();
+            js = crate::shops::jobs::of(&d, &l, &crate::slice::tier_order::shelf_views(&d, &back).unwrap()).unwrap();
+            if js.iter().filter(|j| j.tiered.is_some()).count() >= 2 {
+                break;
+            }
+        }
+        let tiered: Vec<String> = js.iter().filter(|j| j.tiered.is_some()).map(|j| format!("{} {}", j.label, j.shelf_actor())).collect();
+        assert!(!tiered.is_empty(), "no seed held a tiered deal");
+        let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_tier_seed_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let done: Done = run(&root, None, &load, "tierseed", Host::Hookshot, &js).unwrap();
+        let back: PB = done.root.join("romfs");
+        let lines: Vec<String> = audit::run(&root, &back, &js).unwrap();
+        assert!(lines.iter().any(|l| l.contains("0 problems")), "{lines:?}");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (slots, lit, bad): (usize, usize, Vec<String>) = shows_next(&mut rf, &back, &js);
+        println!("tiered deals {tiered:?}: {slots} keeper slots, {lit} lit states, {} problems", bad.len());
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(slots > 0 && lit > 0, "{slots} {lit}");
+        let _ = fs::remove_dir_all(&load);
     }
 }

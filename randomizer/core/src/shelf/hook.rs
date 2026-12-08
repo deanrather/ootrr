@@ -1,20 +1,18 @@
 //! Shelf deals of progressive upgrades sell the next tier the player lacks, once per shelf.
 //!
-//! A seed shelf that holds an upgrade family copy (shops::jobs::of marks its job `tiered`) stands
-//! with the family's first tier. The shared shelf shop flow DisplayShop gets two entries:
+//! The shared shelf shop flow DisplayShop gets two entries:
 //!
 //! - [`PICK`] runs right after the player says yes to a purchase, before the shop asks whether the
-//!   item can be carried (event 280). When Shop_SelectItemName names the first tier of such a
+//!   item can be carried (event 280). When Shop_SelectItemName names a tier of such a
 //!   family, it asks each of the family's shelves whether one of its sold counters (Shop_SoldNum,
-//!   one per keeper, kept across saves by shelf::counters) is above 0. Once every shelf sold, it
-//!   leaves the first tier. Otherwise it writes the next tier the player lacks (the chest chain's
+//!   one per keeper, kept across saves by shelf::counters) is above 0. Otherwise it writes the next tier the player lacks (the chest chain's
 //!   question, progressive::chain) into Shop_SelectItemName, which the get scene, its fanfare and
 //!   the get window and the grant all read (the keeper's AI adds the actor it names). A player who
 //!   owns the top tier gets the top tier named. Game data writes are queued and land on a later
 //!   frame, so [`PICK`] waits a few frames after its write before the shop goes on. Only the shelf
 //!   cursor writes Shop_SelectItemName, and it has closed by then, so the name stays.
-//! - The shop asks whether the pouch has room twice: when the player picks a shelf ([`AVAILABLE`],
-//!   before [`PICK`] runs, so about the first tier) and after the purchase question ([`ROOM`]). An
+//! - The shop asks whether the pouch has room twice: when the player picks a shelf ([`AVAILABLE`])
+//!   and after the purchase question ([`ROOM`]). An
 //!   owned Hookshot answers "full" (seen in the game), so the shop refused the Longshot.
 //!   [`tier_sales`] passes both questions while the family's shelves have a tier the player lacks,
 //!   whichever of its tiers is named; only the price is asked. Otherwise the game's own answer
@@ -284,12 +282,25 @@ fn next_tier(f: &mut Flow, family: &str) -> Res<u16> {
 fn pick_entry(f: &mut Flow, sold: &[Sold]) -> Res<u16> {
     let mut miss: u16 = NONE;
     for s in sold.iter().rev() {
-        let first: &str = owners(s.family)?.first().copied().ok_or(E::Format("shelf tiers: a family has no tier"))?;
         let open: u16 = next_tier(f, s.family)?;
         let gate: u16 = sold_gate(f, &s.shelves, NONE, open)?;
-        miss = is_name(f, first, gate, miss)?;
+        for x in owners(s.family)?.iter().rev() {
+            miss = is_name(f, x, gate, miss)?;
+        }
     }
     Ok(miss)
+}
+
+fn distinct(sold: &[Sold]) -> Res<()> {
+    for (i, a) in sold.iter().enumerate() {
+        let oa: &[&str] = owners(a.family)?;
+        for b in &sold[i + 1..] {
+            if owners(b.family)?.iter().any(|x| oa.contains(x)) {
+                return Err(E::Msg(format!("shelf tiers: {} and {} share a tier name and cannot be sold in one shop flow", a.family, b.family)));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn give_entry(f: &mut Flow, sold: &[Sold]) -> Res<u16> {
@@ -364,6 +375,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
     if sold.is_empty() && shared.is_empty() && credits.is_empty() {
         return Err(E::Format("shelf tiers: no family is sold tier by tier and no slot is shared"));
     }
+    distinct(sold)?;
     if f.entries.iter().any(|e| e.name == PICK || e.name == GIVE || e.name == SYNC || e.name == CREDIT) {
         return Err(E::Format("shelf tiers: the shop flow already holds the shelf entries"));
     }
@@ -847,7 +859,7 @@ fn no_dead_end(f: &mut Flow) -> Res<()> {
 }
 
 /// Sells the next tier of a family to a player who owns the first one: the pouch room questions
-/// of the selection ([`AVAILABLE`], about the first tier) and of the purchase ([`ROOM`], about the
+/// of the selection ([`AVAILABLE`]) and of the purchase ([`ROOM`], about the
 /// tier [`PICK`] named) pass while there is a tier the player lacks. Both ask the same, whichever
 /// tier is named, so a shelf that can be picked can be bought. The selection still asks the price.
 /// A full pouch at the purchase goes back to the shelves. Returns how many families it covers.
@@ -855,6 +867,7 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     if sold.is_empty() {
         return Ok(0);
     }
+    distinct(sold)?;
     if !f.entries.iter().any(|e| e.name == AVAILABLE_ENTRY) {
         return Err(E::Msg(format!("tier sales: the shop flow has no entry {AVAILABLE_ENTRY}, the game files differ")));
     }
@@ -875,11 +888,10 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     let (mut at_pick, mut at_room): (u16, u16) = (pick, room);
     for s in sold.iter().rev() {
         let o: &[&str] = owners(s.family)?;
-        let first: &str = o.first().copied().ok_or(E::Format("tier sales: a family has no tier"))?;
         let picks: u16 = on_sale(f, s, pay, pick)?;
-        at_pick = is_name(f, first, picks, at_pick)?;
         let buys: u16 = on_sale(f, s, go, room)?;
         for x in o.iter().rev() {
+            at_pick = is_name(f, x, picks, at_pick)?;
             at_room = is_name(f, x, buys, at_room)?;
         }
     }
@@ -1129,11 +1141,24 @@ mod tests {
         let a: Flow = Bf::parse(&raw).unwrap().flows[0].clone();
         let is_error = |f: &Flow, t: u16| matches!(&f.events[t as usize].kind, Kind::Action { actor, act, .. } if action_name(f, *actor, *act) == Some((SYSTEM, ERROR)));
         assert!(is_error(&a, target_of(&a, ROOM.0, 2)), "a full pouch after the purchase question is an error in the game's own flow");
+        for sold in two_lists() {
+            purchase_reads_the_named_tier(&raw, &a, &sold);
+        }
+    }
+
+    fn two_lists() -> Vec<Vec<Sold>> {
         let fams: Vec<&'static str> = crate::progressive::FAMILIES.iter().map(|x| x.0).collect();
-        let sold: Vec<Sold> = fams.iter().map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect();
-        let out: Vec<u8> = edit(&raw, &sold, &[], true).unwrap();
+        [crate::child_wallet::FAMILY, "Wallet"]
+            .iter()
+            .map(|out| fams.iter().filter(|x| *x != out).map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect())
+            .collect()
+    }
+
+    fn purchase_reads_the_named_tier(raw: &[u8], a: &Flow, sold: &[Sold]) {
+        let fams: Vec<&'static str> = sold.iter().map(|s| s.family).collect();
+        let out: Vec<u8> = edit(raw, sold, &[], true).unwrap();
         let f: Flow = Bf::parse(&out).unwrap().flows[0].clone();
-        let (room, goes, back): (u16, u16, u16) = (ROOM.0 as u16, target_of(&a, ROOM.0, 0), target_of(&a, CHOICE.0, 1));
+        let (room, goes, back): (u16, u16, u16) = (ROOM.0 as u16, target_of(a, ROOM.0, 0), target_of(a, CHOICE.0, 1));
         let yes: u16 = target_of(&f, CHOICE.0, 0);
         let check: u16 = CHECK.0 as u16;
         for fam in &fams {
@@ -1156,7 +1181,7 @@ mod tests {
         assert_eq!(walk_buy(&f, yes, &other, &[goes, back]).0, back, "a full pouch of any item goes back to the shelves");
         assert_eq!(walk_buy(&f, yes, &Buyer { has: &[], ..other }, &[goes, back]).0, goes);
         for v in [0, 1] {
-            assert_eq!(target_of(&f, ROOM.0, v), target_of(&a, ROOM.0, v), "the other answers stay");
+            assert_eq!(target_of(&f, ROOM.0, v), target_of(a, ROOM.0, v), "the other answers stay");
         }
         for e in f.entries.iter().filter(|e| e.name != PICK && reach(&f, e.main).contains(&room)) {
             assert!(e.subs.contains(&back), "{} preloads the way back", e.name);
@@ -1172,6 +1197,20 @@ mod tests {
         }
     }
 
+    fn child_wallet_base(rf: &mut Romfs) -> std::path::PathBuf {
+        let b: std::path::PathBuf = std::env::temp_dir().join("ocw-shelf");
+        let _ = std::fs::remove_dir_all(&b);
+        std::fs::create_dir_all(&b).unwrap();
+        let mut outs: Vec<crate::staging::Out> = Vec::new();
+        crate::child_wallet::look::stage(rf, &b, &mut outs).unwrap();
+        let path: String = crate::pickup_pack::pack_of(crate::child_wallet::TIERS[0]);
+        let o: &crate::staging::Out = outs.iter().find(|o| o.path == path).unwrap();
+        let f: std::path::PathBuf = path.split('/').fold(b.clone(), |a, x| a.join(x));
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, &o.z).unwrap();
+        b
+    }
+
     #[test]
     fn a_shelf_sells_the_next_tier_of_every_family_to_a_player_who_owns_the_first() {
         let Some(mut rf) = real() else { return };
@@ -1180,8 +1219,23 @@ mod tests {
         let t = crate::shops::data::table().unwrap();
         let fams: Vec<&'static str> = crate::progressive::FAMILIES.iter().map(|x| x.0).collect();
         assert!(fams.iter().all(|x| t.upgrades.iter().any(|u| u == x)) && fams.len() == t.upgrades.len(), "every upgrade a shelf sells is covered");
-        let sold: Vec<Sold> = fams.iter().map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect();
-        let f: Flow = Bf::parse(&edit(&raw, &sold, &[], true).unwrap()).unwrap().flows[0].clone();
+        let lists: Vec<Vec<Sold>> = two_lists();
+        let held: BS<&str> = lists.iter().flatten().map(|s| s.family).collect();
+        assert_eq!(held, t.upgrades.iter().map(|u| u.as_str()).collect::<BS<&str>>(), "the two edits cover every upgrade");
+        for l in &lists {
+            let names: Vec<&str> = l.iter().map(|s| s.family).collect();
+            assert!(!(names.contains(&"Wallet") && names.contains(&crate::child_wallet::FAMILY)), "{names:?}");
+        }
+        let base: std::path::PathBuf = child_wallet_base(&mut rf);
+        for fam in &fams {
+            let (tier, o): (&[&str], &[&str]) = (tiers(fam).unwrap(), owners(fam).unwrap());
+            for (j, x) in tier.iter().enumerate() {
+                let d: Option<String> = crate::shops::jobs::donor(t, x);
+                let b: Option<&std::path::PathBuf> = (*x == crate::child_wallet::TIERS[0]).then_some(&base);
+                let sh = crate::shelf::actor::make(&mut rf, b, x, d.as_deref(), &crate::shelf::shelf_name(x, 10), 10).unwrap();
+                assert_eq!(sh.who, o[j], "{fam}: the shop names the shelf of tier {j} by the tier the hook asks about");
+            }
+        }
         let main = |f: &Flow| f.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
         let (check, room): (u16, u16) = (CHECK.0 as u16, ROOM.0 as u16);
         let free = Buyer { name: "Item_Boomerang", has: &[], sold: &[], poor: false };
@@ -1190,33 +1244,50 @@ mod tests {
         let dear: u16 = walk_sale(&a, main(&a), &Buyer { poor: true, ..free }, &[]);
         let goes: u16 = target_of(&a, ROOM.0, 0);
         assert!(sells != full && sells != dear && full != dear);
-        for fam in &fams {
-            let (tier, o): (&[&str], &[&str]) = (tiers(fam).unwrap(), owners(fam).unwrap());
-            let d: Option<String> = crate::shops::jobs::donor(t, tier[0]);
-            let sh = crate::shelf::actor::make(&mut rf, None, tier[0], d.as_deref(), &crate::shelf::shelf_name(tier[0], 10), 10).unwrap();
-            assert_eq!(sh.who, o[0], "{fam}: the shop names the shelf by the tier the hook asks about");
-            let (one, all): (Vec<String>, Vec<String>) = (vec![format!("{fam}.A"), format!("{fam}.B")], vec![format!("{fam}.B"), format!("{fam}.C")]);
-            let (one, all): (Vec<&str>, Vec<&str>) = (one.iter().map(|x| x.as_str()).collect(), all.iter().map(|x| x.as_str()).collect());
-            for k in 0..o.len() {
-                for s in [&[][..], &one[..]] {
-                    let b = Buyer { name: o[0], has: &o[..k], sold: s, poor: false };
-                    assert_eq!(walk_sale(&f, main(&f), &b, &[]), sells, "{fam} owning {k} tiers, sold {s:?}");
-                    assert_eq!(walk_sale(&f, main(&f), &Buyer { poor: true, ..b }, &[]), dear, "{fam} owning {k} tiers without the rupees");
-                    let next: String = run_pick(&f, o[0], &|x: &str| o[..k].contains(&x), &|c: &str| i32::from(s.contains(&c))).unwrap();
-                    assert_eq!(next, o[k], "{fam} owning {k} tiers");
-                    assert_eq!(walk_sale(&f, check, &Buyer { name: &next, ..b }, &[room, goes]), goes, "{fam} buying {next}");
+        for sold in &lists {
+            let f: Flow = Bf::parse(&edit(&raw, sold, &[], true).unwrap()).unwrap().flows[0].clone();
+            for s in sold {
+                let fam: &str = s.family;
+                let o: &[&str] = owners(fam).unwrap();
+                let (one, all): (Vec<String>, Vec<String>) = (vec![format!("{fam}.A"), format!("{fam}.B")], vec![format!("{fam}.B"), format!("{fam}.C")]);
+                let (one, all): (Vec<&str>, Vec<&str>) = (one.iter().map(|x| x.as_str()).collect(), all.iter().map(|x| x.as_str()).collect());
+                for j in 0..o.len() {
+                    for k in 0..o.len() {
+                        for s in [&[][..], &one[..]] {
+                            let b = Buyer { name: o[j], has: &o[..k], sold: s, poor: false };
+                            assert_eq!(walk_sale(&f, main(&f), &b, &[]), sells, "{fam} shelf {j}, owning {k} tiers, sold {s:?}");
+                            assert_eq!(walk_sale(&f, main(&f), &Buyer { poor: true, ..b }, &[]), dear, "{fam} shelf {j}, owning {k} tiers without the rupees");
+                            let next: String = run_pick(&f, o[j], &|x: &str| o[..k].contains(&x), &|c: &str| i32::from(s.contains(&c))).unwrap();
+                            assert_eq!(next, o[k], "{fam} shelf {j}, owning {k} tiers, sold {s:?}");
+                            assert_eq!(walk_sale(&f, check, &Buyer { name: &next, ..b }, &[room, goes]), goes, "{fam} shelf {j} buying {next}");
+                        }
+                        let kept: String = run_pick(&f, o[j], &|x: &str| o[..k].contains(&x), &|c: &str| i32::from(all.contains(&c))).unwrap();
+                        assert_eq!(kept, o[j], "{fam} shelf {j}, owning {k} tiers, every shelf sold");
+                    }
+                    let done = Buyer { name: o[j], has: o, sold: &[], poor: false };
+                    assert_eq!(walk_sale(&f, main(&f), &done, &[]), full, "{fam} shelf {j}: the top tier is owned");
+                    assert_eq!(walk_sale(&f, main(&f), &Buyer { has: &o[..=j], sold: &all, ..done }, &[]), full, "{fam} shelf {j}: every shelf sold");
+                    assert_eq!(walk_sale(&f, check, &done, &[room, goes]), room, "{fam} shelf {j}: an owned tier asks the pouch");
                 }
             }
-            let done = Buyer { name: o[0], has: o, sold: &[], poor: false };
-            assert_eq!(walk_sale(&f, main(&f), &done, &[]), full, "{fam}: the top tier is owned");
-            assert_eq!(walk_sale(&f, main(&f), &Buyer { has: &o[..1], sold: &all, ..done }, &[]), full, "{fam}: every shelf sold");
-            assert_eq!(walk_sale(&f, check, &done, &[room, goes]), room, "{fam}: an owned tier asks the pouch");
+            let owned = Buyer { has: &["Item_Boomerang"], ..free };
+            let poor = Buyer { poor: true, ..free };
+            for b in [&free, &owned, &poor] {
+                assert_eq!(walk_sale(&f, main(&f), b, &[]), walk_sale(&a, main(&a), b, &[]), "Item_Boomerang has {:?} poor {}", b.has, b.poor);
+                assert_eq!(walk_sale(&f, check, b, &[room, goes]), walk_sale(&a, check, b, &[room, goes]), "Item_Boomerang has {:?} poor {}", b.has, b.poor);
+            }
+            assert_eq!(run_pick(&f, "Item_Boomerang", &|_: &str| true, &|_: &str| 0).unwrap(), "Item_Boomerang");
+            assert_eq!(f.events.iter().filter(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if action_name(&f, *actor, *act) == Some((STARTER, GRANT)))).count(), GRANTS.len(), "every grant of the shop is hooked");
         }
-        let owned = Buyer { has: &["Item_Boomerang"], ..free };
-        assert_eq!(walk_sale(&f, main(&f), &free, &[]), sells);
-        assert_eq!(walk_sale(&f, main(&f), &owned, &[]), full, "other items keep the pouch question");
-        assert_eq!(walk_sale(&f, check, &owned, &[room, goes]), room);
-        assert_eq!(f.events.iter().filter(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if action_name(&f, *actor, *act) == Some((STARTER, GRANT)))).count(), GRANTS.len(), "every grant of the shop is hooked");
+    }
+
+    #[test]
+    fn an_edit_that_sells_both_wallet_families_names_both() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let sold: Vec<Sold> = ["Wallet", crate::child_wallet::FAMILY].iter().map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A")]] }).collect();
+        let e: String = edit(&raw, &sold, &[], false).err().map(|x| x.to_string()).unwrap_or_default();
+        assert!(e.contains(crate::child_wallet::FAMILY) && e.replace(crate::child_wallet::FAMILY, "").contains("Wallet"), "{e}");
     }
 
     #[test]

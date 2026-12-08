@@ -1,5 +1,7 @@
 use super::drops::{Cut, HEART};
 use crate::error::{Error, Res};
+use crate::romfs::Romfs;
+use crate::staging::Out;
 
 pub const FILE: &str = "GameParameter/DropGlobalParam/Default.game__drop__DropGlobalParam.bgyml";
 pub const MASTER: &str = "DropLotteryMasterData";
@@ -10,6 +12,14 @@ pub const SWAP_LIST: &str = "ReplaceActor";
 pub const HEART_SLOTS: [&str; 1] = ["HpActor"];
 pub const HEART_ACTOR: &str = "Work/Actor/Obj_Heart.engine__actor__ActorParam.gyml";
 pub const FILLER: &str = "Work/Actor/Obj_Rupee_Green.engine__actor__ActorParam.gyml";
+pub const UNLOCKS: &str = "DropUnlockCondition";
+pub const UNLOCK_ACTOR: &str = "Actor";
+pub const SWAP_TARGET: &str = "TargetActor";
+pub const BUG_ACTOR: &str = "Work/Actor/Animal_Insect.engine__actor__ActorParam.gyml";
+/// The lists [`free_bugs`] takes the bug out of, with the key naming each row's actor and how
+/// many bug rows the game has there: the unlock row (game data `ScrubBusinessSeed_IsSellingBug`)
+/// and the two swaps to a green rupee (conditions `Unlock` and the unnamed 857670252).
+pub const BUG_ROWS: [(&str, &str, usize); 2] = [(UNLOCKS, UNLOCK_ACTOR, 1), (SWAPS, SWAP_TARGET, 2)];
 
 const STR: u8 = 0xA0;
 const ARR: u8 = 0xC0;
@@ -132,6 +142,59 @@ pub(super) fn find(m: &[(String, Slot)], k: &str) -> Option<Slot> {
     m.iter().find(|e| e.0 == k).map(|e| e.1)
 }
 
+/// Rewrites the array at `o` to hold only `items`, in place: the new layout is never longer than
+/// the old one, so every other node keeps its offset and the file keeps its size.
+fn pack_arr(out: &mut [u8], o: usize, items: &[Slot]) -> Res<()> {
+    let n: usize = items.len();
+    out.get_mut(o..o + 4).ok_or_else(cut)?.copy_from_slice(&(u32::from(ARR) | ((n as u32) << 8)).to_le_bytes());
+    let vo: usize = (o + 4 + n + 3) & !3;
+    for (i, x) in items.iter().enumerate() {
+        *out.get_mut(o + 4 + i).ok_or_else(cut)? = x.ty;
+    }
+    out.get_mut(o + 4 + n..vo).ok_or_else(cut)?.fill(0);
+    for (i, x) in items.iter().enumerate() {
+        out.get_mut(vo + 4 * i..vo + 4 * i + 4).ok_or_else(cut)?.copy_from_slice(&x.val.to_le_bytes());
+    }
+    Ok(())
+}
+
+/// Bug drops without the bottle lock. The game locks the bug behind the game data
+/// `ScrubBusinessSeed_IsSellingBug`, which is `IsGet` of the empty Bottle, Bottle with Bugs or
+/// Ruto's Letter only, and swaps a locked bug for a green rupee. A seed whose first bottle comes
+/// filled (a Bottle with Milk, say) never sets those, so grass and bug rocks hand out rupees for
+/// good while the logic expects bugs. This drops the bug's unlock row and both rules that swap
+/// the bug for a rupee; the game data itself stays, since the Deku Scrub sales read it too.
+/// Refuses a file whose bug rows differ from the game's (a second pass included).
+pub fn free_bugs(raw: &[u8]) -> Res<Vec<u8>> {
+    let d: Doc = Doc::open(raw)?;
+    let top: Vec<(String, Slot)> = d.map(d.root()?)?;
+    let master: Vec<(String, Slot)> = d.map(find(&top, MASTER).ok_or(Error::Format("bug drops: the drop lottery file has no master data"))?)?;
+    let mut out: Vec<u8> = raw.to_vec();
+    for (list, key, want) in BUG_ROWS {
+        let s: Slot = find(&master, list).filter(|s| s.ty == ARR).ok_or_else(|| Error::Msg(format!("bug drops: the drop lottery file has no {list} list")))?;
+        let all: Vec<Slot> = d.arr(s)?;
+        let mut keep: Vec<Slot> = Vec::new();
+        for x in &all {
+            let bug: bool = x.ty == MAP && find(&d.map(*x)?, key).and_then(|t| d.text(t)) == Some(BUG_ACTOR);
+            if !bug {
+                keep.push(*x);
+            }
+        }
+        let gone: usize = all.len() - keep.len();
+        if gone != want {
+            return Err(Error::Msg(format!("bug drops: {list} has {gone} bug rows, expected {want}")));
+        }
+        pack_arr(&mut out, s.val as usize, &keep)?;
+    }
+    Ok(out)
+}
+
+/// Stages [`free_bugs`] on top of what is already staged in `more` or written to `work`. Always on:
+/// the difficulty drop edits read the staged file and apply on top.
+pub fn stage_free_bugs(rf: &mut Romfs, more: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
+    crate::staging::edit_staged(rf, more, work, FILE, false, free_bugs)
+}
+
 pub fn edit(raw: &[u8], c: Cut) -> Res<Option<Vec<u8>>> {
     if !c.any() {
         return Ok(None);
@@ -231,6 +294,58 @@ mod tests {
     fn game() -> Option<Vec<u8>> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         Romfs::open(&p).ok()?.read(FILE).ok()
+    }
+
+    /// Each row of `list` as (its actor under `key`, the rest of its fields as text).
+    fn rows(raw: &[u8], list: &str, key: &str) -> Vec<(Option<String>, Vec<String>)> {
+        let d: Doc = Doc::open(raw).unwrap();
+        let master: Vec<(String, Slot)> = d.map(find(&d.map(d.root().unwrap()).unwrap(), MASTER).unwrap()).unwrap();
+        let mut out: Vec<(Option<String>, Vec<String>)> = Vec::new();
+        for r in d.arr(find(&master, list).unwrap()).unwrap() {
+            let m: Vec<(String, Slot)> = d.map(r).unwrap();
+            let actor: Option<String> = find(&m, key).and_then(|s| d.text(s)).map(|s| s.to_string());
+            let rest: Vec<String> = m.iter().filter(|e| e.0 != key).map(|(k, s)| format!("{k}={}", d.text(*s).map(|t| t.to_string()).unwrap_or_else(|| format!("{}:{}", s.ty, s.val)))).collect();
+            out.push((actor, rest));
+        }
+        out
+    }
+
+    #[test]
+    fn bugs_lose_their_bottle_lock_and_nothing_else_moves() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let out: Vec<u8> = free_bugs(&raw).unwrap();
+        assert_eq!(out.len(), raw.len());
+        for (list, key, want) in BUG_ROWS {
+            let was = rows(&raw, list, key);
+            let now = rows(&out, list, key);
+            let not_bug = |r: &&(Option<String>, Vec<String>)| r.0.as_deref() != Some(BUG_ACTOR);
+            assert_eq!(was.iter().filter(|r| !not_bug(r)).count(), want, "{list}");
+            assert_eq!(now.iter().collect::<Vec<_>>(), was.iter().filter(not_bug).collect::<Vec<_>>(), "{list} keeps every other row in order");
+        }
+        assert!(rows(&raw, UNLOCKS, UNLOCK_ACTOR).iter().any(|r| r.1.iter().any(|f| f == "GameDataName=ScrubBusinessSeed_IsSellingBug")));
+        assert!(!rows(&out, UNLOCKS, UNLOCK_ACTOR).iter().any(|r| r.1.iter().any(|f| f == "GameDataName=ScrubBusinessSeed_IsSellingBug")));
+        let d: Doc = Doc::open(&raw).unwrap();
+        let master: Vec<(String, Slot)> = d.map(find(&d.map(d.root().unwrap()).unwrap(), MASTER).unwrap()).unwrap();
+        let mut spans: Vec<(usize, usize)> = Vec::new();
+        for (list, _, _) in BUG_ROWS {
+            let s: Slot = find(&master, list).unwrap();
+            let n: usize = d.arr(s).unwrap().len();
+            let o: usize = s.val as usize;
+            spans.push((o, ((o + 4 + n + 3) & !3) + 4 * n));
+        }
+        for (i, (a, b)) in raw.iter().zip(&out).enumerate() {
+            if a != b {
+                assert!(spans.iter().any(|(s, e)| (*s..*e).contains(&i)), "byte {i:#x} outside the two lists changed");
+            }
+        }
+        assert_eq!(actor_of(&out, "InsectActorName").unwrap().as_deref(), Some(BUG_ACTOR), "the lottery still names the bug");
+        assert!(free_bugs(&out).is_err(), "a second pass is refused");
+        let hearts: Vec<u8> = edit(&out, Cut { hearts: true, ammo: false }).unwrap().unwrap();
+        assert_eq!(actor_of(&hearts, "HpActor").unwrap().as_deref(), Some(FILLER));
+        assert_eq!(rows(&hearts, UNLOCKS, UNLOCK_ACTOR), rows(&out, UNLOCKS, UNLOCK_ACTOR), "the heart cut applies on top");
     }
 
     #[test]

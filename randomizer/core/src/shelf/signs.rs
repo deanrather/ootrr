@@ -82,7 +82,7 @@ fn groups(y: &mut Byml) -> Vec<&mut Vec<Node>> {
     m.iter_mut().filter(|(k, _)| GROUPS.contains(&k.as_str())).filter_map(|(_, v)| v.as_arr_mut()).flat_map(|l| l.iter_mut()).filter_map(|g| g.as_arr_mut()).collect()
 }
 
-fn join(y: &mut Byml, shelf: u64, sign: u64) {
+pub fn join(y: &mut Byml, shelf: u64, sign: u64) {
     for g in groups(y) {
         if g.contains(&Node::U64(shelf)) && !g.contains(&Node::U64(sign)) {
             let i: usize = g.iter().position(|n| matches!(n, Node::U64(h) if *h > sign)).unwrap_or(g.len());

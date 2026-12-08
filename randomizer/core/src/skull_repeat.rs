@@ -9,13 +9,14 @@ use crate::settings::{Setting, Settings};
 use crate::staging::Out;
 use crate::start_defaults::Edit;
 
-pub const SETTING: &str = "skull_repeat_reward";
-pub const NUM: u16 = 240;
+pub const SETTING: &str = "shuffle_100_gs_reward";
+pub const NUM: u16 = 244;
+pub const OLD: (u16, &str) = (240, "skull_repeat_reward");
 pub const TOKENS: &str = "skull_repeat_tokens";
 pub const TOKENS_NUM: u16 = 241;
 pub const SHOPS: &str = "skull_repeat_shops";
 pub const SHOPS_NUM: u16 = 242;
-pub const DEFAULT_TOKENS: i64 = 50;
+pub const DEFAULT_TOKENS: i64 = 100;
 pub const MAX_TOKENS: i64 = 100;
 
 pub const LOC: &str = "Kak 100 Gold Skulltula Reward";
@@ -36,7 +37,7 @@ const NONE: u16 = 0xFFFF;
 const VANILLA: i32 = 100;
 const CHAIN: [i32; 5] = [10, 20, 30, 40, 50];
 
-pub const NOTE: &str = "Skulltula repeat reward: the 100 Gold Skulltula reward is not shuffled. With enough tokens the father in the House of Skulltula turns human and gives 200 Rupees every time you talk to him.";
+pub const NOTE: &str = "100 GS Reward: the father in the House of Skulltula turns human with fewer than 100 tokens, gives the 100 token reward, then 200 Rupees every time you talk to him.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shops {
@@ -57,34 +58,31 @@ impl Shops {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Repeat {
+    pub shuffled: bool,
     pub tokens: u8,
     pub shops: Shops,
 }
 
 pub fn settings() -> Vec<Setting> {
     vec![
-        Setting::toggle(NUM, SETTING, "shuffle", "Skulltula repeat reward", false)
-            .tip("The 100 token reward isn't shuffled. Once you have enough tokens, the father in the House of Skulltula turns human and gives 200 Rupees every time you talk to him. Untested in game."),
-        Setting::number(TOKENS_NUM, TOKENS, "shuffle", "Tokens for the repeat reward", DEFAULT_TOKENS, 1, MAX_TOKENS)
-            .tip("How many Gold Skulltula Tokens turn the father human and start the 200 Rupees. The other token rewards still come as usual.")
-            .when_on(SETTING),
-        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Pricey purchases need it", "off")
-            .tip("Logic won't expect you to buy anything expensive (shop items, Great Fairies, Magic Beans) until you can collect the repeat reward, so you never have to farm rupees for it.")
-            .opt("off", "Off", "Logic never counts on the repeat reward.")
-            .opt("adult", "Adult's Wallet or bigger", "Anything that needs the Adult's Wallet or bigger to buy also needs the repeat reward.")
-            .opt("giant", "Giant's Wallet only", "Anything that needs the Giant's Wallet to buy also needs the repeat reward.")
-            .when_on(SETTING),
+        Setting::toggle(NUM, SETTING, "shuffle", "Shuffle 100 GS Reward", false)
+            .tip("The House of Skulltula's 100 token reward is a random item. After it, the father gives 200 Rupees every time you talk to him.")
+            .when("shuffle_rewards", "supported"),
+        Setting::number(TOKENS_NUM, TOKENS, "shuffle", "Tokens for the 100 GS Reward", DEFAULT_TOKENS, 1, MAX_TOKENS)
+            .tip("How many Gold Skulltula Tokens the 100 GS Reward needs. The 200 Rupees after it need the same."),
+        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Expensive purchases need the 100 GS Reward", "off")
+            .tip("The logic won't expect you to buy anything expensive until you have the tokens for the 100 GS Reward, so its 200 Rupees can pay.")
+            .opt("off", "Off", "The logic never counts on the 200 Rupees.")
+            .opt("adult", "Adult's Wallet or bigger", "Anything that needs the Adult's Wallet or bigger also needs the 100 GS Reward.")
+            .opt("giant", "Giant's Wallet only", "Anything that needs the Giant's Wallet also needs the 100 GS Reward."),
     ]
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Repeat> {
-    let on: bool = s.flag(SETTING).unwrap_or_else(|e| {
+    let shuffled: bool = s.flag(SETTING).unwrap_or_else(|e| {
         bad.push(e.to_string());
         false
     });
-    if !on {
-        return None;
-    }
     let n: i64 = s.int(TOKENS).unwrap_or_else(|e| {
         bad.push(e.to_string());
         DEFAULT_TOKENS
@@ -105,7 +103,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Repeat> {
             Shops::Off
         }
     };
-    Some(Repeat { tokens: n.clamp(1, MAX_TOKENS) as u8, shops })
+    Some(Repeat { shuffled, tokens: n.clamp(1, MAX_TOKENS) as u8, shops })
 }
 
 fn num(n: u8) -> &'static str {
@@ -115,8 +113,15 @@ fn num(n: u8) -> &'static str {
 }
 
 impl Repeat {
+    pub fn moved(&self) -> bool {
+        i64::from(self.tokens) != MAX_TOKENS
+    }
+
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
-        let mut out: Vec<(&'static str, &'static str)> = vec![(KEY_TOKENS, num(self.tokens))];
+        let mut out: Vec<(&'static str, &'static str)> = Vec::new();
+        if self.moved() || self.shops != Shops::Off {
+            out.push((KEY_TOKENS, num(self.tokens)));
+        }
         match self.shops.wallets() {
             Some(1) => out.push((KEY_SHOPS, "1")),
             Some(_) => out.push((KEY_SHOPS, "2")),

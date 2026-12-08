@@ -140,7 +140,7 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    crate::ap::pickup::pick(content).or_else(|| picks().get(content).cloned())
+    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| picks().get(content).cloned())
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,
@@ -160,7 +160,7 @@ pub fn kit_pick(content: &str) -> Option<Pick> {
 
 /// The pick that builds the pickup pack `pack`.
 pub fn by_pack(pack: &str) -> Option<Pick> {
-    crate::ap::pickup::by_pack(pack).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
+    crate::ap::pickup::by_pack(pack).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
 }
 
 fn family(i: &Item) -> Option<&'static str> {
@@ -190,9 +190,9 @@ pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
     if item.starts_with(crate::ap::item::LABEL) {
         return d.item(item).and_then(crate::ap::pickup::pick_of_item).is_some();
     }
-    static M: OnceLock<Mutex<HM<(String, Spot), bool>>> = OnceLock::new();
-    let m: &Mutex<HM<(String, Spot), bool>> = M.get_or_init(|| Mutex::new(HM::new()));
-    let k: (String, Spot) = (item.to_string(), at);
+    static M: OnceLock<Mutex<HM<(String, Vec<String>, Spot), bool>>> = OnceLock::new();
+    let m: &Mutex<HM<(String, Vec<String>, Spot), bool>> = M.get_or_init(|| Mutex::new(HM::new()));
+    let k: (String, Vec<String>, Spot) = (item.to_string(), d.item(item).map(|i| i.tiers.clone()).unwrap_or_default(), at);
     if let Some(v) = m.lock().ok().and_then(|g| g.get(&k).copied()) {
         return v;
     }
@@ -458,5 +458,18 @@ mod tests {
         assert_eq!(k.heap, Some(199928));
         assert!(pick("Item_Range_Bow").unwrap().kit_spec().is_err());
     }
-}
 
+    #[test]
+    fn a_wallet_answer_for_one_wallet_family_is_never_reused_for_the_other() {
+        let mut on: crate::settings::Settings = crate::settings::Settings::default();
+        on.set(crate::child_wallet::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let off: Data = d();
+        let child: Data = crate::child_wallet::load(&on).unwrap();
+        assert_eq!(child.family("Progressive Wallet"), Some("WalletChild"));
+        for at in [Spot::Free, Spot::Pot, Spot::Skull] {
+            for x in [&off, &child, &off, &child] {
+                assert_eq!(placeable(x, "Progressive Wallet", at), judge(x, "Progressive Wallet", at), "{at:?} {:?}", x.family("Progressive Wallet"));
+            }
+        }
+    }
+}

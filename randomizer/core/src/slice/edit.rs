@@ -98,6 +98,9 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
         let k: usize = *given.get(name).unwrap_or(&0);
         let actor: Option<String> = if i.tiers.is_empty() { i.actor.clone() } else { i.tiers.get(k).cloned() };
         let actor: String = actor.ok_or_else(|| E::Msg(format!("{loc} holds {name}, which cannot be given when a new game starts")))?;
+        // The Master Sword's item actor is a pickup built for the world (crate::master_sword::item);
+        // the new game puts the sword itself in the pouch.
+        let actor: String = if actor == crate::master_sword::item::ACTOR { crate::master_sword::SWORD.to_string() } else { actor };
         given.insert(name.clone(), k + 1);
         out.push(actor);
     }
@@ -123,8 +126,21 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
 /// plus flow guards), so start_state::fountain is not used here.
 pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<crate::start_state::Ops> {
     let mut ops: crate::start_state::Ops = crate::start_state::Ops::default();
+    let given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
+    let adult: bool = p.age == crate::start_age::Age::Adult;
+    let found: bool = given.iter().any(|g| g == crate::master_sword::SWORD);
+    // A rolled start sends the adult to his own place instead of the temple.
+    let home: (&str, &str) = match crate::spawn::Roll::from_map(&seed.spawns)? {
+        Some(r) if adult => r.start(true)?,
+        _ => crate::qol::navi_return::HOME_ADULT,
+    };
+    let age_ops: Option<crate::start_state::Ops> = match (p.gates.zelda, adult) {
+        (true, true) => Some(crate::start_age::ops(&[], p.master_sword, found, home)),
+        (false, true) => Some(crate::start_age::ops(&given, p.master_sword, found, home)),
+        _ => None,
+    };
     if p.gates.zelda {
-        ops.extend(crate::start_state::kakariko(&skipped_items(d, seed, &crate::start_state::KAKARIKO_LOCATIONS, p.bag)?));
+        ops.extend(crate::start_state::kakariko(&given));
     }
     if p.intro {
         ops.extend(crate::start_state::first_visit());
@@ -138,6 +154,9 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
         ops.extend(crate::story_skip::start());
     }
     ops.extend(crate::key_log::start_ops());
+    if let Some(a) = age_ops {
+        ops.extend(a);
+    }
     let seen: crate::start_state::Ops = crate::start_state::visits(&ops);
     ops.extend(seen);
     Ok(ops)
@@ -145,7 +164,11 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
 
 /// The locations whose items a plan gives at new game instead of in the world.
 pub fn skipped_locations(p: &crate::slice::support::Plan) -> Vec<&'static str> {
-    if p.gates.zelda { crate::start_state::KAKARIKO_LOCATIONS.to_vec() } else { Vec::new() }
+    let mut out: Vec<&'static str> = if p.gates.zelda { crate::start_state::KAKARIKO_LOCATIONS.to_vec() } else { Vec::new() };
+    if p.age == crate::start_age::Age::Adult {
+        out.push(crate::story_skip::RAURU_LOC);
+    }
+    out
 }
 
 pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -> Res<Built> {
@@ -168,8 +191,8 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::spots::after(&seed, romfs, load, mod_name, host, b)?;
-    let on: bool = crate::slice::support::plan(&seed.settings()?.settings)?.full_wallet;
-    let mut b: Built = crate::full_wallet::after(on, romfs, load, mod_name, host, b)?;
+    let sp: crate::slice::support::Plan = crate::slice::support::plan(&seed.settings()?.settings)?;
+    let mut b: Built = crate::full_wallet::after(sp.full_wallet, sp.child_wallet, romfs, load, mod_name, host, b)?;
     if let Some(full) = &race {
         b.report = crate::race::build_report(&b.root, full);
         b.chests.clear();
@@ -183,14 +206,34 @@ pub fn build_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     build_data(Data::load()?, seed, romfs, load, mod_name, host, extra, None)
 }
 
+/// The plan a build works from, with Navi's trips home moved to the seed's rolled start, and
+/// that roll.
+pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate::slice::support::Plan, Option<crate::spawn::Roll>)> {
+    let mut p: crate::slice::support::Plan = plan(s)?;
+    let spawn: Option<crate::spawn::Roll> = crate::spawn::Roll::from_map(&seed.spawns)?;
+    if p.spawn != spawn.is_some() {
+        return Err(E::Format("this seed's start location does not match its settings, generate it again with this build"));
+    }
+    if let Some(r) = &spawn {
+        p.qol.homes = r.homes()?;
+    }
+    Ok((p, spawn))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
     let loaded = seed.settings()?;
+    let p = plan(&loaded.settings)?;
+    let d: Data = crate::slice::treasure::with(d, p.treasure);
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
-    let p = plan(&loaded.settings)?;
+    let (p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    if p.age == crate::start_age::Age::Unsettled {
+        return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
+    }
     let d: Data = crate::bombchu_bag::pool::with(crate::slice::treasure::with(d, p.treasure), p.bag);
+    let d: Data = crate::child_wallet::with(d, p.child_wallet);
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -545,9 +588,18 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::start_state::add_is_get(&mut state, |n| l.by_hash(crate::flags::hash_name(n) as u64).is_some());
     }
     let clock: bool = p.gates.zelda || p.open.time;
-    if p.intro || !state.is_empty() || p.opening_step().is_some() || clock {
+    // A child save boots at his place; an adult save boots as a plain adult start does and the
+    // opening's map change (start_state above) sends him to his.
+    let start: Option<crate::spawn::pool::Leg> = match &spawn {
+        Some(r) => r.boot(p.age == crate::start_age::Age::Adult)?,
+        None => None,
+    };
+    if p.intro || !state.is_empty() || p.opening_step().is_some() || clock || start.is_some() {
         let o: crate::intro_skip::Opts = if p.intro { crate::intro_skip::Opts::FULL } else { crate::intro_skip::Opts::default() };
-        let (mut outs, _): (Vec<crate::staging::Out>, crate::intro_skip::Report) = crate::intro_skip::stage_with(&mut rf, o, &state)?;
+        let (mut outs, _): (Vec<crate::staging::Out>, crate::intro_skip::Report) = crate::intro_skip::stage_all(&mut rf, o, &state, start.is_some())?;
+        if let Some(to) = start {
+            outs.extend(crate::spawn::boot::stage(&mut rf, to)?);
+        }
         if let Some(st) = p.opening_step() {
             crate::start_defaults::opening::stage(&mut rf, &mut outs, st)?;
         }
@@ -576,6 +628,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.chu_drops {
         crate::chu_drops::stage(&mut rf, &mut late, &work)?;
     }
+    // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
+    crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
     let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
@@ -627,6 +681,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         // Mido's flow, staged later, applies on top).
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::MIDO_FLOW, crate::story_skip::cut_mido_scene)?;
     }
+    crate::crater_sheik::stage_flow(&mut rf, &mut late, &work)?;
     crate::fairy_prices::stage(&mut rf, &mut late, &work, p.rewards.fairy_prices, seed)?;
     if p.bridge {
         late.extend(crate::deku_bridge::worked(&mut rf, &pk)?);
@@ -665,7 +720,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
         crate::skull_dad::stage(&mut rf, &mut late, &work, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
     }
-    if let Some(r) = p.skull_repeat.as_ref() {
+    if let Some(r) = p.skull_repeat.as_ref().filter(|r| r.moved()) {
         crate::skull_repeat::stage(&mut rf, &mut late, &work, r)?;
     }
     if p.qol.free_scarecrow {
@@ -689,6 +744,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
     crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
+    // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
+    crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
@@ -732,6 +789,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
+    // Always: the Kokiri weeding and rock lifting rewards stay open for the whole childhood, on top
+    // of their location edits and the Open Forest pins.
+    crate::open_world::kokiri_gifts::stage_late(&mut rf, &mut late, &work)?;
     crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::door_open::SWAP_ENTRY, crate::door_open::patch_swap)?;
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
@@ -877,6 +937,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let mut key_outs: Vec<crate::staging::Out> = Vec::new();
     crate::key_colors::actor::stage(&mut rf, &work, &mut key_outs, colors)?;
+    if p.child_wallet {
+        crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
+    }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
     for o in key_outs {
         pk.write_romfs(&o.path, &o.z)?;
@@ -1299,12 +1362,20 @@ mod tests {
             let mut after: Vec<String> = Vec::new();
             for (loc, actor) in &given {
                 let v: &str = &d.cat.by_name(loc).unwrap().item;
+                // crate::green_rupees turns all shuffled green rupees but one blue, so the two
+                // rupee kinds count as one here.
+                let rupee = |a: &str| -> String {
+                    match a {
+                        "TBox_Rupee_Green" | "TBox_Rupee_Blue" | "Obj_Rupee_Green" | "Obj_Rupee_Blue" => "rupee 1 or 5".to_string(),
+                        _ => a.to_string(),
+                    }
+                };
                 before.push(match v {
                     "Obj_GerudoValley_Heart_Piece" => "Obj_Heart_Piece".to_string(),
                     "Obj_Bottle_Letter" => "Item_Bottle_Letter".to_string(),
-                    _ => v.to_string(),
+                    _ => rupee(v),
                 });
-                after.push(actor.clone());
+                after.push(rupee(actor));
             }
             before.sort();
             after.sort();
@@ -1624,5 +1695,171 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:#?}");
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    fn aged(age: &str, skip: bool) -> crate::settings::Settings {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::start_age::SETTING, crate::settings::Value::s(age)).unwrap();
+        s.set(crate::door_gate::SETTING, crate::settings::Value::s(crate::door_gate::OPEN)).unwrap();
+        s.set("open_forest", crate::settings::Value::s("open")).unwrap();
+        s.set(crate::open_world::zelda::SKIP, crate::settings::Value::Bool(skip)).unwrap();
+        s
+    }
+
+    fn seed_of(d: &Data, s: &crate::settings::Settings) -> SeedFile {
+        crate::slice::generate::generate_data(d, s, "a", &crate::slice::generate::GenOpts::default()).unwrap_or_else(|e| panic!("{e}")).seed_file
+    }
+
+    fn pair(a: &str, b: &str) -> (String, String) {
+        (a.to_string(), b.to_string())
+    }
+
+    #[test]
+    fn a_default_start_writes_no_adult_state() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = crate::settings::Settings::default();
+        let p: crate::slice::support::Plan = plan(&s).unwrap();
+        let o: crate::start_state::Ops = start_state(&d, &seed_of(&d, &s), &p).unwrap();
+        assert_eq!(o.warp, None);
+        assert!(!o.items.iter().any(|i| i == "Weapon_Sword_Master"), "{:?}", o.items);
+        assert!(!o.flags.iter().any(|(n, _)| n == "Sequence_IsChildhood"), "{:?}", o.flags);
+    }
+
+    #[test]
+    fn an_adult_start_gives_the_master_sword_and_rauru_item_and_warps_to_the_temple() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = aged("adult", false);
+        let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        let mut seed: SeedFile = seed_of(&d, &s);
+        seed.placements.insert(crate::story_skip::RAURU_LOC.to_string(), "Progressive Hookshot".to_string());
+        let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+        assert!(o.items.iter().any(|i| i == "Weapon_Sword_Master"), "{:?}", o.items);
+        assert!(o.items.iter().any(|i| i == "Item_Hookshot"), "{:?}", o.items);
+        assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
+        assert!(o.flags.contains(&("Sequence_IsChildhood".to_string(), false)), "{:?}", o.flags);
+    }
+
+    #[test]
+    fn an_adult_start_with_the_zelda_meeting_skipped_steps_two_hookshots_through_both_tiers() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = aged("adult", true);
+        let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        let mut seed: SeedFile = seed_of(&d, &s);
+        seed.placements.insert(crate::open_world::zelda::LETTER_LOC.to_string(), "Progressive Hookshot".to_string());
+        seed.placements.insert(crate::story_skip::RAURU_LOC.to_string(), "Progressive Hookshot".to_string());
+        let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+        let n = |a: &str| o.items.iter().filter(|i| i.as_str() == a).count();
+        assert_eq!(n("Item_Hookshot"), 1, "{:?}", o.items);
+        assert_eq!(n("Item_Longshot"), 1, "{:?}", o.items);
+        assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
+    }
+
+    fn sworded(age: &str, skip: bool, shuffled: bool) -> crate::settings::Settings {
+        let mut s: crate::settings::Settings = aged(age, skip);
+        s.set(crate::master_sword::SETTING, crate::settings::Value::Bool(shuffled)).unwrap();
+        s
+    }
+
+    fn equip_of(o: &crate::start_state::Ops) -> Vec<String> {
+        o.strs.iter().filter(|(k, _)| k == "PlayerStatus.EquipWeapon").map(|(_, v)| v.clone()).collect()
+    }
+
+    fn swords_in(o: &crate::start_state::Ops) -> usize {
+        o.items.iter().filter(|i| i.as_str() == crate::master_sword::SWORD).count()
+    }
+
+    fn sword_free(d: &Data, s: &crate::settings::Settings, skip: bool) -> SeedFile {
+        let mut seed: SeedFile = seed_of(d, s);
+        seed.placements.insert(crate::story_skip::RAURU_LOC.to_string(), "Progressive Hookshot".to_string());
+        if skip {
+            for (l, i) in crate::start_state::KAKARIKO_LOCATIONS.iter().zip(["Hover Boots", "Iron Boots"]) {
+                seed.placements.insert(l.to_string(), i.to_string());
+            }
+        }
+        seed
+    }
+
+    #[test]
+    fn an_adult_start_with_the_sword_shuffled_gives_no_master_sword_and_equips_nothing() {
+        let d: Data = Data::load().unwrap();
+        for skip in [false, true] {
+            let s: crate::settings::Settings = sworded("adult", skip, true);
+            let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+            let seed: SeedFile = sword_free(&d, &s, skip);
+            let mut o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(swords_in(&o), 0, "skip {skip}: {:?}", o.items);
+            assert_eq!(equip_of(&o), vec![String::new()], "skip {skip}");
+            assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")), "skip {skip}");
+            crate::start_state::add_is_get(&mut o, |_| true);
+            assert!(!o.flags.iter().any(|(n, _)| n == crate::master_sword::GOT), "skip {skip}: {:?}", o.flags);
+        }
+    }
+
+    #[test]
+    fn an_adult_start_with_the_sword_shuffled_onto_rauru_gives_and_equips_it_once() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = sworded("adult", false, true);
+        let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        let mut seed: SeedFile = sword_free(&d, &s, false);
+        seed.placements.insert(crate::story_skip::RAURU_LOC.to_string(), crate::master_sword::ITEM.to_string());
+        let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(swords_in(&o), 1, "{:?}", o.items);
+        assert_eq!(equip_of(&o), vec![crate::master_sword::SWORD.to_string()]);
+        assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_sword_shuffled_onto_a_kakariko_skip_gives_and_equips_it_once() {
+        let d: Data = Data::load().unwrap();
+        let s: crate::settings::Settings = sworded("adult", true, true);
+        let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        for l in crate::start_state::KAKARIKO_LOCATIONS {
+            let mut seed: SeedFile = sword_free(&d, &s, true);
+            seed.placements.insert(l.to_string(), crate::master_sword::ITEM.to_string());
+            let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(swords_in(&o), 1, "{l}: {:?}", o.items);
+            assert_eq!(equip_of(&o), vec![crate::master_sword::SWORD.to_string()], "{l}");
+        }
+    }
+
+    #[test]
+    fn an_adult_start_without_the_sword_shuffle_still_gives_and_equips_the_master_sword() {
+        let d: Data = Data::load().unwrap();
+        for skip in [false, true] {
+            let s: crate::settings::Settings = sworded("adult", skip, false);
+            let p: crate::slice::support::Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+            let seed: SeedFile = sword_free(&d, &s, skip);
+            let mut o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(swords_in(&o), 1, "skip {skip}: {:?}", o.items);
+            assert_eq!(equip_of(&o), vec![crate::master_sword::SWORD.to_string()], "skip {skip}");
+            crate::start_state::add_is_get(&mut o, |_| true);
+            assert!(o.flags.iter().any(|(n, _)| n == crate::master_sword::GOT), "skip {skip}: {:?}", o.flags);
+        }
+    }
+
+    #[test]
+    fn a_child_start_is_the_same_with_the_sword_shuffle_on_or_off() {
+        let d: Data = Data::load().unwrap();
+        for skip in [false, true] {
+            let on: crate::settings::Settings = sworded("child", skip, true);
+            let off: crate::settings::Settings = sworded("child", skip, false);
+            let seed: SeedFile = seed_of(&d, &on);
+            let a: crate::start_state::Ops = start_state(&d, &seed, &plan(&on).unwrap()).unwrap_or_else(|e| panic!("{e}"));
+            let b: crate::start_state::Ops = start_state(&d, &seed, &plan(&off).unwrap()).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(a, b, "skip {skip}");
+            assert_eq!(a.warp, None, "skip {skip}");
+            assert!(equip_of(&a).is_empty(), "skip {skip}: {:?}", a.strs);
+            assert!(!a.flags.iter().any(|(n, _)| n == "Sequence_IsChildhood"), "skip {skip}");
+        }
+    }
+
+    #[test]
+    fn a_seed_file_with_an_unsettled_age_must_be_generated_again_before_a_build() {
+        let s: crate::settings::Settings = aged("random", false);
+        let seed: SeedFile = SeedFile::new("x", &s, "oot-remake:test", BM::new()).unwrap();
+        let tmp: PB = std::env::temp_dir().join("ootrr-unsettled-age-test");
+        let r: Res<Built> = build_data(Data::load().unwrap(), &seed, &tmp.join("no game"), &tmp.join("load"), "m", Host::Eden, &Extra::default(), None);
+        let e: String = r.err().unwrap_or_else(|| panic!("the build was made")).to_string();
+        assert!(e.contains("generate"), "{e}");
     }
 }

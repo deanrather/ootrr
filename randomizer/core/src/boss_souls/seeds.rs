@@ -9,8 +9,7 @@ mod tests {
     use crate::settings::presets::{builtin, Preset};
     use crate::settings::{Settings, Value};
     use crate::slice::data::Data;
-    use crate::slice::fill::vanilla_place;
-    use crate::slice::generate::{allowed, generate_data, GenOpts, Generated};
+    use crate::slice::generate::{allowed, generate_data, prepare, GenOpts, Generated, Prep};
     use crate::slice::logic::world_with;
     use crate::slice::support::{plan, Plan};
     use crate::world::{LocId, Placement, World};
@@ -24,19 +23,28 @@ mod tests {
         s
     }
 
-    fn placed(d: &Data, s: &Settings, g: &Generated) -> (World, Placement) {
-        let p: Plan = plan(s).unwrap();
-        let w: World = world_with(d, &p.logic()).unwrap();
-        let mut pl: Placement = vanilla_place(&w, d).unwrap();
+    fn placed(d: &Data, s: &Settings, g: &Generated, plando: &[crate::slice::plando::Entry]) -> Prep {
+        let seed: &str = &g.seed_file.seed;
+        let aged: Settings = crate::start_age::settle(s, seed).unwrap();
+        let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(&aged, seed).unwrap();
+        let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(&aged);
+        let mut pr: Prep = prepare(d, s, seed, plando).unwrap();
         for (loc, item) in &g.seed_file.placements {
-            pl.put(w.loc(loc).unwrap(), w.item(item).unwrap());
+            let l: LocId = pr.w.loc(loc).unwrap();
+            let it: ItemId = pr.w.item(item).unwrap();
+            pr.base.put(l, it);
         }
-        (w, pl)
+        pr
     }
 
     pub fn check(d: &Data, s: &Settings, g: &Generated, full: bool, by: &mut BM<Carrier, usize>) -> bool {
-        let p: Plan = plan(s).unwrap();
-        let (w, pl): (World, Placement) = placed(d, s, g);
+        check_with(d, s, g, &[], full, by)
+    }
+
+    fn check_with(d: &Data, s: &Settings, g: &Generated, plando: &[crate::slice::plando::Entry], full: bool, by: &mut BM<Carrier, usize>) -> bool {
+        let pr: Prep = placed(d, s, g, plando);
+        let (p, w, pl): (&Plan, &World, &Placement) = (&pr.p, &pr.w, &pr.base);
+        let gd: &Data = pr.owned.as_ref().unwrap_or(d);
         let souls: Vec<(&str, &str)> = g.seed_file.placements.iter().filter(|(_, i)| is_item(i)).map(|(l, i)| (l.as_str(), i.as_str())).collect();
         assert_eq!(souls.len(), p.souls.bosses().len(), "{souls:?}");
         for b in p.souls.bosses() {
@@ -48,7 +56,7 @@ mod tests {
             let c: Carrier = of(d, loc).unwrap_or_else(|| panic!("{item} at {loc} has no carrier"));
             *by.entry(c).or_default() += 1;
             let l: LocId = w.loc(loc).unwrap();
-            assert!(allowed(d, &w, &p, w.item(item).unwrap(), l), "{item} at {loc}");
+            assert!(allowed(gd, w, p, w.item(item).unwrap(), l), "{item} at {loc}");
         }
         assert_eq!(g.report.contains(NOTE), p.souls.dungeons());
         assert_eq!(g.report.contains(crate::boss_souls::GANON_NOTE), p.souls.ganon());
@@ -56,7 +64,7 @@ mod tests {
         if p.no_logic {
             return false;
         }
-        let won: bool = explore(&w, &pl, &[]).won();
+        let won: bool = explore(w, pl, &[]).won();
         assert!(won || !full, "the seed cannot be won");
         if !won {
             return false;
@@ -65,12 +73,12 @@ mod tests {
             let l: LocId = w.loc(loc).unwrap();
             let mut less: Placement = pl.clone();
             less.put(l, junk);
-            assert!(explore(&w, &less, &[]).loc_access(l), "{item} at {loc} needs itself");
+            assert!(explore(w, &less, &[]).loc_access(l), "{item} at {loc} needs itself");
             let b: &crate::boss_souls::Boss = crate::boss_souls::of_item(item).unwrap();
             let boss: LocId = w.loc(if b.table == crate::boss_souls::LOCATIONS { b.event } else { b.name }).unwrap();
-            assert!(!explore(&w, &less, &[]).loc_access(boss), "{} is reachable without its soul", b.name);
+            assert!(!explore(w, &less, &[]).loc_access(boss), "{} is reachable without its soul", b.name);
             if b.tag == "Ganon" {
-                assert!(!explore(&w, &less, &[]).won(), "the seed is won without Ganondorf's soul");
+                assert!(!explore(w, &less, &[]).won(), "the seed is won without Ganondorf's soul");
             }
         }
         true
@@ -245,10 +253,13 @@ mod tests {
         s
     }
 
+    fn plando_entries() -> Vec<crate::slice::plando::Entry> {
+        PLANDO.iter().map(|(l, i, _)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect()
+    }
+
     pub fn plando_seed(d: &Data) -> Generated {
         let s: Settings = plando_settings();
-        let es: Vec<crate::slice::plando::Entry> = PLANDO.iter().map(|(l, i, _)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect();
-        generate_data(d, &s, "souls plando", &GenOpts { plando: es, ..GenOpts::default() }).unwrap()
+        generate_data(d, &s, "souls plando", &GenOpts { plando: plando_entries(), ..GenOpts::default() }).unwrap()
     }
 
     #[test]
@@ -266,7 +277,7 @@ mod tests {
         let off: Generated = generate_data(&d, &Settings::default(), "souls off", &GenOpts::default()).unwrap();
         assert!(crate::boss_souls::tbox::wanted(&d, &off.seed_file).is_empty());
         let mut by: BM<Carrier, usize> = BM::new();
-        assert!(check(&d, &s, &g, true, &mut by));
+        assert!(check_with(&d, &s, &g, &plando_entries(), true, &mut by));
         let mut pots: Settings = s.clone();
         pots.set("shuffle_pots", Value::s("all")).unwrap();
         let p: Plan = plan(&pots).unwrap();

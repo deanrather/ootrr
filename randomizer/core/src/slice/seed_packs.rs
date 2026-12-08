@@ -117,8 +117,12 @@ fn opts(host: Host, base: Option<PB>, dry: bool) -> Opts {
 }
 
 fn job(w: &Want, dry: bool) -> Res<Job> {
-    let (spec, mut layers): (Spec, Layers) = w.spec()?;
+    let (mut spec, mut layers): (Spec, Layers) = w.spec()?;
     layers.spin = true;
+    if dry {
+        // The Master Sword item actor is written with the mod: a check without it reads its twin.
+        spec.item = crate::master_sword::item::dry(&spec.item).to_string();
+    }
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
     }
@@ -190,7 +194,7 @@ pub fn build(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -
 }
 
 pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>) -> Res<Built> {
-    let d: Data = Data::load()?;
+    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
     let wants: BM<String, Want> = need(&d, seed, &order.assign)?;
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;

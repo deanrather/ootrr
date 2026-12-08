@@ -47,6 +47,8 @@ pub struct Opts {
     pub anju: bool,
     pub poe: bool,
     pub navi: navi_return::Mode,
+    /// Where Navi's trip home leads. The build sets it from the seed's rolled start (crate::spawn).
+    pub homes: navi_return::Homes,
     pub bunny: bunny::Mode,
     pub big_chests: bool,
     pub blocks: bool,
@@ -221,7 +223,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -283,7 +285,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     if o.poe {
         outs.push(poe::stage(rf, have)?);
     }
-    outs.extend(navi_return::stage(rf, o.navi, have)?);
+    outs.extend(navi_return::stage_to(rf, o.navi, &o.homes, have)?);
     outs.extend(bunny::stage(rf, o.bunny, have)?);
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);

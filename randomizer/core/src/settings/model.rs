@@ -156,6 +156,10 @@ pub struct Setting {
     pub wire: Option<Value>,
     pub legacy: bool,
     pub ticked: bool,
+    /// Shown after "Needs " in place of the text the builder makes from `deps`.
+    pub needs_text: String,
+    /// The builder hides the row, not only greys it, while its deps are unmet.
+    pub hide_off: bool,
 }
 
 impl Setting {
@@ -182,6 +186,8 @@ impl Setting {
             wire: None,
             legacy: false,
             ticked: false,
+            needs_text: String::new(),
+            hide_off: false,
         }
     }
 
@@ -288,6 +294,16 @@ impl Setting {
 
     pub fn when_off(self, on: &str) -> Setting {
         self.dep(on, Cond::Is(Value::Bool(false)))
+    }
+
+    pub fn needs_text(mut self, t: &str) -> Setting {
+        self.needs_text = t.to_string();
+        self
+    }
+
+    pub fn hide_off(mut self) -> Setting {
+        self.hide_off = true;
+        self
     }
 
     pub fn legacy(mut self) -> Setting {

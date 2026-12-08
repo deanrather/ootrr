@@ -11,6 +11,7 @@
     "skip_child_zelda": true,
     "open_kakariko": "open",
     "door_of_time_condition": "open",
+    "door_of_time_escape": "moat",
     "zora_fountain": "open",
     "sleeping_waterfall": "open",
     "jabu_open": true,

@@ -10,7 +10,6 @@
 
 use crate::error::{Error as E, Res};
 use crate::slice::data::Data;
-use crate::slice::logic::world_with;
 use crate::slice::support::Plan;
 use crate::logic_json::Json;
 use crate::logic_items::ItemId;
@@ -76,15 +75,15 @@ pub const GUARD_TRIES: u32 = 20;
 
 /// The world the seed would have under the real logic: the same settings, shop layout, starting
 /// items and entrances as the No Logic world `p` was filled on, with the rules left as they are.
-pub fn real_world(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, gates: Option<&crate::entr::Layout>) -> Res<World> {
+pub fn real_world(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, gates: Option<&crate::entr::Layout>, spawn: Option<&crate::spawn::Roll>) -> Res<World> {
     let logic: Vec<(&'static str, &'static str)> = p.logic().into_iter().filter(|(k, _)| *k != LOGIC_KEY).collect();
-    let mut w: World = match lay {
-        Some(l) => crate::shops::logic::world(d, &logic, l)?,
-        None => world_with(d, &logic)?,
-    };
+    let mut w: World = crate::slice::logic::world_for(d, &logic, lay, &crate::wallet_prices::priced(d, p, seed))?;
     crate::slice::starts::add(d, p, &mut w, seed)?;
     if let Some(g) = gates {
         crate::entr::restore(&mut w, &g.to_map())?;
+    }
+    if let Some(r) = spawn {
+        crate::spawn::logic::apply(&mut w, r)?;
     }
     Ok(w)
 }
@@ -218,8 +217,9 @@ pub fn guard_failed(tries: u32, last: &[(String, String)]) -> E {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::slice::logic::world_with;
     use crate::search::explore;
     use crate::settings::Value;
     use crate::slice::fill::vanilla_place;
@@ -245,6 +245,11 @@ mod tests {
         (w, place)
     }
 
+    pub(crate) fn shut<'a>(w: &'a World, p: &Placement) -> Vec<&'a str> {
+        let bare: Search = explore(w, p, &[]);
+        w.real.iter().filter(|l| !bare.loc_access(**l)).map(|l| w.locs[*l].name.as_str()).collect()
+    }
+
     #[test]
     fn every_rule_of_the_no_logic_world_is_open() {
         let d: Data = Data::load().unwrap();
@@ -253,8 +258,7 @@ mod tests {
         // Triforce at Ganon) comes from the placement.
         let s: Search = explore(&w, &vanilla_place(&w, &d).unwrap(), &[]);
         assert!(s.won(), "the goal is not reached");
-        let bare: Search = explore(&w, &Placement::new(w.locs.len()), &[]);
-        let shut: Vec<&str> = w.real.iter().filter(|l| !bare.loc_access(**l)).map(|l| w.locs[*l].name.as_str()).collect();
+        let shut: Vec<&str> = shut(&w, &Placement::new(w.locs.len()));
         assert!(shut.is_empty(), "{} spots still shut, e.g. {:?}", shut.len(), &shut[..shut.len().min(5)]);
     }
 

@@ -102,6 +102,23 @@ pub const STAY: [&str; 30] = [
 pub const HOME_CHILD: (&str, &str) = ("KokiriForest_Child", "EntrancePos");
 pub const HOME_ADULT: (&str, &str) = ("Market_Adult", "LightPrelude");
 
+/// Where the trip home leads for each age, as map and start point. The places are named in
+/// Navi's question when the trip does not lead to the usual forest or temple
+/// (crate::spawn rolls them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Homes {
+    pub child: (&'static str, &'static str),
+    pub adult: (&'static str, &'static str),
+    pub child_place: Option<&'static str>,
+    pub adult_place: Option<&'static str>,
+}
+
+impl Default for Homes {
+    fn default() -> Homes {
+        Homes { child: HOME_CHILD, adult: HOME_ADULT, child_place: None, adult_place: None }
+    }
+}
+
 pub const TIMER_ACTOR: &str = "ChallengeSystemActor";
 pub const TIMER: &str = "EventQueryMiniGameTimerIsCounting";
 const SYSTEM: &str = "GameSystemActor";
@@ -199,7 +216,8 @@ fn talk(label: &str) -> Cont {
     ])
 }
 
-fn warp(banc: &str, start: &str) -> Cont {
+/// A map change to start point `start` of map `banc`, with the fade the game's own trips use.
+pub fn warp(banc: &str, start: &str) -> Cont {
     cont(vec![
         ("FadePattern", Val::Int(1)),
         ("IsWaitEnd", Val::Bool(1)),
@@ -254,6 +272,10 @@ fn is_nothing(f: &Flow, i: usize) -> bool {
 }
 
 pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
+    patch_flow_to(b, mode, &Homes::default())
+}
+
+pub fn patch_flow_to(b: &mut Bf, mode: Mode, homes: &Homes) -> Res<usize> {
     if mode == Mode::Off {
         return Err(Error::Format("navi return: the option is off"));
     }
@@ -278,8 +300,8 @@ pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
     };
     let mut tail: u16 = stay;
     if mode == Mode::Everywhere {
-        let kid: u16 = offer(f, &s, ASK_CHILD, HOME_CHILD, stay)?;
-        let adult: u16 = offer(f, &s, ASK_ADULT, HOME_ADULT, stay)?;
+        let kid: u16 = offer(f, &s, ASK_CHILD, homes.child, stay)?;
+        let adult: u16 = offer(f, &s, ASK_ADULT, homes.adult, stay)?;
         tail = push(f, Kind::Switch { actor: s.child.0, query: s.child.1, cases: two(kid, adult), params: None })?;
         for m in STAY.iter().rev() {
             tail = is_map(f, &s, m, stay, tail)?;
@@ -302,8 +324,12 @@ pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
 }
 
 pub fn patch(raw: &[u8], mode: Mode) -> Res<Vec<u8>> {
+    patch_to(raw, mode, &Homes::default())
+}
+
+pub fn patch_to(raw: &[u8], mode: Mode, homes: &Homes) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
-    patch_flow(&mut b, mode)?;
+    patch_flow_to(&mut b, mode, homes)?;
     let out: Vec<u8> = b.write()?;
     if Bf::parse(&out)? != b {
         return Err(Error::Format("navi return: the written flow does not parse back to the edited model"));
@@ -311,17 +337,27 @@ pub fn patch(raw: &[u8], mode: Mode) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn ask(label: &str) -> &'static str {
-    match label {
-        ASK_DUNGEON => "Should we head back to the entrance?",
-        ASK_CHILD => "Should we head back home to the forest?",
-        _ => "Should we head back to the Temple of Time?",
+fn ask(label: &str, homes: &Homes) -> String {
+    let place: Option<&str> = match label {
+        ASK_CHILD => homes.child_place,
+        ASK_ADULT => homes.adult_place,
+        _ => None,
+    };
+    match (label, place) {
+        (_, Some(p)) => format!("Should we head back to {p}?"),
+        (ASK_DUNGEON, _) => "Should we head back to the entrance?".to_string(),
+        (ASK_CHILD, _) => "Should we head back home to the forest?".to_string(),
+        _ => "Should we head back to the Temple of Time?".to_string(),
     }
 }
 
 /// Adds the questions in English and copies the localized "Let's go!" and "Not yet..."
 /// answers that the Deku Tree warp uses into the NaviHint texts of one language archive.
 pub fn apply_text(raw: &[u8], mode: Mode) -> Res<Vec<u8>> {
+    apply_text_to(raw, mode, &Homes::default())
+}
+
+pub fn apply_text_to(raw: &[u8], mode: Mode, homes: &Homes) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let from: Msbt = msbt::parse(&sarc::get(&es, CHOICES_FROM).ok_or(Error::Format("navi return: the language archive has no Get_StoneOfForest texts"))?.data)?;
     let mut m: Msbt = msbt::parse(&sarc::get(&es, MSG).ok_or(Error::Format("navi return: the language archive has no NaviHint texts"))?.data)?;
@@ -330,7 +366,7 @@ pub fn apply_text(raw: &[u8], mode: Mode) -> Res<Vec<u8>> {
         labels.extend([ASK_CHILD, ASK_ADULT]);
     }
     for l in labels {
-        m.put_markup(l, &format!("{VOICE}{}", ask(l)))?;
+        m.put_markup(l, &format!("{VOICE}{}", ask(l, homes)))?;
     }
     for c in [YES, NO] {
         let v: Vec<u8> = from.raw(c).ok_or(Error::Format("navi return: the Deku Tree warp has no answer texts"))?.to_vec();
@@ -472,12 +508,16 @@ fn early_navi(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage(rf: &mut Romfs, mode: Mode, have: Have) -> Res<Vec<Out>> {
+    stage_to(rf, mode, &Homes::default(), have)
+}
+
+pub fn stage_to(rf: &mut Romfs, mode: Mode, homes: &Homes, have: Have) -> Res<Vec<Out>> {
     if mode == Mode::Off {
         return Ok(Vec::new());
     }
-    let mut outs: Vec<Out> = vec![edit_zs(rf, have, FILE, |raw| patch(raw, mode))?, edit_plain(rf, have, SEQ, patch_seq)?, edit_zs(rf, have, LIST, early_navi)?];
+    let mut outs: Vec<Out> = vec![edit_zs(rf, have, FILE, |raw| patch_to(raw, mode, homes))?, edit_plain(rf, have, SEQ, patch_seq)?, edit_zs(rf, have, LIST, early_navi)?];
     for l in crate::hints::languages(rf)? {
-        outs.push(edit_zs(rf, have, &l, |raw| apply_text(raw, mode))?);
+        outs.push(edit_zs(rf, have, &l, |raw| apply_text_to(raw, mode, homes))?);
     }
     Ok(outs)
 }
@@ -599,6 +639,35 @@ mod tests {
             assert_eq!(walk(f, m, true, true), None, "{m}");
             assert_eq!(walk(f, m, false, true), None, "{m}");
         }
+    }
+
+    #[test]
+    fn rolled_homes_replace_both_overworld_trips_and_name_their_places() {
+        let homes: Homes = Homes { child: ("ZoraDomain_Child", "ZoraDomain_FromZoraRiver"), adult: ("KakarikoVillage_Adult", "KakarikoVillage_Entrance"), child_place: Some("Zora's Domain"), adult_place: Some("Kakariko Village") };
+        let mut b: Bf = sample();
+        patch_flow_to(&mut b, Mode::Everywhere, &homes).unwrap();
+        let f: &Flow = &b.flows[0];
+        let home = |p: (&str, &str)| Some((p.0.to_string(), p.1.to_string()));
+        assert_eq!(walk(f, "HyruleField_Child", true, true), home(homes.child));
+        assert_eq!(walk(f, "GoronCity_Adult", false, true), home(homes.adult));
+        assert_eq!(walk(f, "HyruleField_Child", true, false), None);
+        for (map, banc, start) in DUNGEONS {
+            assert_eq!(walk(f, map, true, true), Some((banc.to_string(), start.to_string())), "{map}");
+        }
+        for m in STAY {
+            assert_eq!(walk(f, m, false, true), None, "{m}");
+        }
+        assert_eq!(ask(ASK_CHILD, &homes), "Should we head back to Zora's Domain?");
+        assert_eq!(ask(ASK_ADULT, &homes), "Should we head back to Kakariko Village?");
+        assert_eq!(ask(ASK_DUNGEON, &homes), "Should we head back to the entrance?");
+        let plain: Homes = Homes::default();
+        assert_eq!((plain.child, plain.adult), (HOME_CHILD, HOME_ADULT));
+        assert_eq!(ask(ASK_CHILD, &plain), "Should we head back home to the forest?");
+        assert_eq!(ask(ASK_ADULT, &plain), "Should we head back to the Temple of Time?");
+        // The dungeon-only mode has no trip home to move.
+        let mut b: Bf = sample();
+        patch_flow_to(&mut b, Mode::Dungeons, &homes).unwrap();
+        assert_eq!(walk(&b.flows[0], "HyruleField_Child", true, true), None);
     }
 
     #[test]

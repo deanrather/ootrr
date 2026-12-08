@@ -31,6 +31,7 @@ pub enum Entry {
     View(&'static View),
     Plain(&'static str),
     Hidden(&'static str),
+    Each(&'static str),
 }
 
 pub struct View {
@@ -98,9 +99,9 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Start as child or adult. Adult starts with the Master Sword.\n\nSome settings force child.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
+    opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition!=vanilla"), yes("Random", "random")],
 };
 
 const BIG_POE: View = View {
@@ -140,15 +141,14 @@ const RAINBOW_BRIDGE: View = View {
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
         broken("Tokens", "tokens"),
-        yes("Triforce Pieces", "triforce"),
-        missing("Greg"),
+        needs("Triforce Pieces", "triforce", "triforce_hunt"),
     ],
 };
 
 const GANON_BK: View = View {
     id: "shuffle_ganon_bosskey",
     label: "Ganon's Boss Key",
-    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions. Untested in game.\n\nLACS - Medallions - The same, counting only Medallions. Untested in game.\n\nSame Region - In Ganon's Castle or an area near it.",
+    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions.\n\nLACS - Medallions - The same, counting only Medallions.\n\nSame Region - In Ganon's Castle or an area near it.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -159,7 +159,7 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
-        yes("LACS - Triforce Pieces", "lacs_triforce"),
+        needs("LACS - Triforce Pieces", "lacs_triforce", "triforce_hunt"),
         broken("Trigger-Stones", "stones"),
         broken("Trigger-Medallions", "medallions"),
         broken("Trigger-Rewards", "dungeons"),
@@ -173,7 +173,7 @@ const GANON_BK: View = View {
 const FOREST: View = View {
     id: "open_forest",
     label: "Kokiri Forest",
-    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.",
+    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.\n\nOn an adult start, Kokiri Forest is open. Untested in game.",
     kind: Kind::Pick,
     // Skip Zelda Meeting needs the forest open (settings/list.rs), so the closed choice locks out.
     opts: &[yes("Open", "open"), needs("Closed", "closed", "!skip_child_zelda")],
@@ -182,7 +182,7 @@ const FOREST: View = View {
 const GV_BRIDGE: View = View {
     id: "gerudo_bridge_open",
     label: "Gerudo Valley Bridge",
-    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start. Untested in game.",
+    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "false"), yes("Repaired", "true")],
 };
@@ -190,11 +190,11 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.",
+    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game.",
     kind: Kind::Pick,
     opts: &[
-        yes("Closed - Vanilla", "vanilla"),
-        yes("Closed - Classic", "stones"),
+        needs("Closed - Vanilla", "vanilla", "starting_age!=adult"),
+        needs("Closed - Classic", "stones", "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
         yes("Closed - Song Only", "song"),
         yes("Open", "open"),
     ],
@@ -203,7 +203,7 @@ const DOOR_OF_TIME: View = View {
 const ZORAS_FOUNTAIN: View = View {
     id: "zora_fountain",
     label: "Zora's Fountain",
-    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is taken out of the item pool.",
+    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is replaced by an empty Bottle.",
     kind: Kind::Pick,
     opts: &[yes("Closed", "closed"), broken("Closed as child", "adult"), yes("Open", "open")],
 };
@@ -231,7 +231,7 @@ const CARPENTERS: View = View {
 const TRIALS: View = View {
     id: "skip_ganon_trials",
     label: "Ganon's Trials",
-    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it. Untested in game.",
+    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it.",
     kind: Kind::Pick,
     opts: &[also("Skip", "true", "trials_random=false"), also("Set Number", "false", "trials_random=false"), also("Random", "false", "trials_random=true")],
 };
@@ -252,9 +252,25 @@ const DUNGEON_ENTRANCES: View = View {
     opts: &[yes("Off", "off"), yes("On", "dungeons"), missing("On + Ganon")],
 };
 
-const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
+const WIN_CONDITION_PICK: View = View {
+    id: "triforce_hunt",
+    label: "Win Condition",
+    tip: "What finishes the game.\n\nDefeat Ganon - Beat Ganon, as usual.\n\nTriforce Hunt - Collect the needed Triforce Pieces.\n\nTriforce Hunt, then Ganon - The last needed piece gives Ganon's Boss Key, and you win by beating Ganon.\n\nThe other choices aren't available yet.",
+    kind: Kind::Pick,
+    opts: &[
+        also("Defeat Ganon", "false", "triforce_hunt_ganon=false"),
+        also("Triforce Hunt", "true", "triforce_hunt_ganon=false"),
+        also("Triforce Hunt, then Ganon", "true", "triforce_hunt_ganon=true"),
+        missing("Anywhere"),
+        missing("Trigger-Stones"),
+        missing("Trigger-Medallions"),
+        missing("Trigger-Rewards"),
+        missing("Trigger-Dungeons"),
+        missing("Trigger-Tokens"),
+    ],
+};
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
 
 const MAPS: View = View {
@@ -323,9 +339,11 @@ const BOSS_KEYS: View = View {
 const DUNGEON_REWARDS: View = View {
     id: "shuffle_dungeon_rewards",
     label: "Dungeon Rewards",
-    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.",
+    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.
+
+On an adult start, Door of Time Closed - Classic needs Dungeon Rewards shuffled, so you can find the Stones as an adult. Otherwise the closed choices need only the Song of Time. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
+    opts: &[needs("Vanilla", "vanilla", "starting_age!=adult|door_of_time_condition!=stones"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
 };
 
 const GERUDO_KEYS: View = View {
@@ -361,11 +379,14 @@ pub const SOH_PORT: &str = "SOH Port";
 pub const PORT: &[PortPage] = &[];
 
 pub const MOVED: &[(&str, &[PortSection])] = &[
-    ("win", &[LOGIC, WIN_CONDITION]),
-    ("world", &[AREA_ACCESS, port("Entrances", &[Entry::View(&DUNGEON_ENTRANCES)])]),
-    ("locations", LOCATIONS_TAB),
+    ("win", &[LOGIC, ITEM_CHANGES, WIN_CONDITION, TRIFORCE_HUNT]),
+    ("hints", HINTS_TAB),
+    ("world", WORLD_TAB),
     ("dungeon", DUNGEONS_TAB),
+    ("locations", LOCATIONS_TAB),
     ("experimental", EXPERIMENTAL_TAB),
+    ("starting", STARTING_TAB),
+    ("timesavers", TIMESAVERS_TAB),
 ];
 
 /// A warning shown at the top of a page, above its settings.
@@ -375,92 +396,160 @@ pub const UNSTABLE: &str = "These settings have known unexpected behavior that c
 
 pub const HIDDEN: &[&str] = &[];
 
+pub const NOTES: &[(&str, &str)] = &[
+    ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
+    ("door_of_time_condition", "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled."),
+    ("shuffle_dungeon_rewards", "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic."),
+    ("bridge", "Triforce Pieces needs Win Condition as Triforce Hunt."),
+    ("shuffle_ganon_bosskey", "LACS - Triforce Pieces needs Win Condition as Triforce Hunt."),
+];
+
 const LOGIC: PortSection = port(
-                "Logic",
-                &[
-                    Entry::View(&NO_LOGIC),
-                    Entry::Plain(crate::slice::no_logic::GUARD),
-                    Entry::Plain(crate::dungeon_blockages::SETTING),
-                    Entry::View(&STARTING_AGE),
-                    Entry::Plain(crate::arrow_gimmicks::BLUE),
-                    Entry::Plain(crate::arrow_gimmicks::SUN),
-                    Entry::Plain(crate::full_wallet::SETTING),
-                    Entry::View(&PLANT_BEANS),
-                    Entry::View(&EPONA),
-                    Entry::Plain("night_skulls_suns_song"),
-                    Entry::Plain("bombchus_in_logic"),
-                    Entry::Plain("nocturne_trigger"),
-                    Entry::Plain("prelude_trigger"),
-                ],
-            );
+    "Logic",
+    &[
+        Entry::View(&NO_LOGIC),
+        Entry::Plain(crate::slice::no_logic::GUARD),
+        Entry::Plain(crate::dungeon_blockages::SETTING),
+        Entry::Plain("bombchus_in_logic"),
+        Entry::Plain("night_skulls_suns_song"),
+        Entry::Plain(crate::skull_repeat::SHOPS),
+    ],
+);
+
+const ITEM_CHANGES: PortSection = port(
+    "Item changes",
+    &[Entry::Plain(crate::arrow_gimmicks::BLUE), Entry::Plain(crate::arrow_gimmicks::SUN), Entry::Plain(crate::full_wallet::SETTING)],
+);
 
 const WIN_CONDITION: PortSection = port(
-                "Goal",
-                &[
-                    gray_pick(
-                        "Triforce Hunt Pieces Location",
-                        &["Any Dungeon", "Overworld", "Anywhere"],
-                        2,
-                        "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
-                    ),
-                    Entry::View(&GANON_BK),
-                    Entry::Plain("lacs_rewards"),
-                    Entry::Plain("lacs_medallions"),
-                    Entry::Hidden("ganon_bosskey_stones"),
-                    Entry::Hidden("ganon_bosskey_medallions"),
-                    Entry::Hidden("ganon_bosskey_rewards"),
-                    Entry::Hidden("ganon_bosskey_tokens"),
-                    Entry::Hidden("ganon_bosskey_hearts"),
-                    gray_pick(
-                        "GBK Reward Options",
-                        &["Standard Reward", "Greg as Reward", "Greg as Wildcard"],
-                        0,
-                        "Standard Reward - Greg doesn't count.\n\nGreg as Reward - Greg counts as one more reward, and the logic may expect him.\n\nGreg as Wildcard - Greg counts, but the logic never expects him.",
-                    ),
-                    gray_pick(
-                        "Ganon's Soul",
-                        &["Start With", "Any Dungeon", "Overworld", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        "Where Ganon's Soul is. Ganon won't appear until you have it.",
-                    ),
-                    gray_pick(
-                        "Win Condition",
-                        &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        WIN_CONDITION_TIP,
-                    ),
-                ],
-            );
+    "Win Condition",
+    &[
+        Entry::View(&WIN_CONDITION_PICK),
+        Entry::Hidden(crate::triforce::GANON_SETTING),
+        Entry::View(&GANON_BK),
+        Entry::Plain("lacs_rewards"),
+        Entry::Plain("lacs_medallions"),
+        Entry::Plain(crate::triforce::LACS_COUNT),
+        Entry::Hidden("ganon_bosskey_stones"),
+        Entry::Hidden("ganon_bosskey_medallions"),
+        Entry::Hidden("ganon_bosskey_rewards"),
+        Entry::Hidden("ganon_bosskey_tokens"),
+        Entry::Hidden("ganon_bosskey_hearts"),
+    ],
+);
 
-const AREA_ACCESS: PortSection = port(
-                "Area Access",
-                &[
-                    Entry::View(&FOREST),
-                    Entry::Plain("skip_child_zelda"),
-                    Entry::Plain("open_kakariko"),
-                    Entry::View(&DOOR_OF_TIME),
-                    Entry::Plain("door_of_time_escape"),
-                    Entry::Plain("door_of_time_song"),
-                    Entry::Hidden("open_door_of_time"),
-                    // Always on now (open_world::read); kept for old settings strings.
-                    Entry::Hidden("time_always_passes"),
-                    Entry::View(&ZORAS_FOUNTAIN),
-                    Entry::View(&JABU),
-                    Entry::Plain(crate::bombchu_open::SETTING),
-                    gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
-                    Entry::View(&CARPENTERS),
-                    Entry::View(&GV_BRIDGE),
-                    Entry::View(&RAINBOW_BRIDGE),
-                    Entry::Plain("bridge_rewards"),
-                    Entry::Plain("bridge_medallions"),
-                    Entry::Hidden("bridge_stones"),
-                    Entry::Hidden("bridge_tokens"),
-                    Entry::Hidden("bridge_hearts"),
-                    Entry::View(&TRIALS),
-                    Entry::View(&TRIAL_COUNT),
-                    Entry::Hidden("trials_random"),
-                ],
-            );
+// Kept as number views so the rows stay on the page, greyed with their Needs text, while the
+// Win Condition is not a Triforce Hunt. A plain number row hides instead.
+const TRIFORCE_COUNT: View = View {
+    id: "triforce_count_per_world",
+    label: "Triforce pieces in the pool",
+    tip: "How many Triforce pieces are placed in the world.",
+    kind: Kind::Number(1, crate::triforce::MAX_SETTING, true, ""),
+    opts: &[],
+};
+
+const TRIFORCE_GOAL: View = View {
+    id: "triforce_goal_per_world",
+    label: "Triforce pieces needed",
+    tip: "How many Triforce pieces you must collect. It cannot exceed the number in the pool.",
+    kind: Kind::Number(1, crate::triforce::MAX_SETTING, true, ""),
+    opts: &[],
+};
+
+const TRIFORCE_HUNT: PortSection = port(
+    "Triforce Hunt",
+    &[
+        Entry::View(&TRIFORCE_COUNT),
+        Entry::View(&TRIFORCE_GOAL),
+        gray_pick(
+            "Triforce Hunt Pieces Location",
+            &["Any Dungeon", "Overworld", "Anywhere"],
+            2,
+            "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
+        ),
+    ],
+);
+
+const GANONS_CASTLE: PortSection = port(
+    "Ganon's Castle",
+    &[
+        Entry::View(&RAINBOW_BRIDGE),
+        Entry::Plain("bridge_rewards"),
+        Entry::Plain("bridge_medallions"),
+        Entry::Plain(crate::triforce::BRIDGE_COUNT),
+        Entry::Hidden("bridge_stones"),
+        Entry::Hidden("bridge_tokens"),
+        Entry::Hidden("bridge_hearts"),
+        Entry::View(&TRIALS),
+        Entry::View(&TRIAL_COUNT),
+        Entry::Hidden("trials_random"),
+    ],
+);
+
+const WORLD_TAB: &[PortSection] = &[
+    port(
+        "Triggers",
+        &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger"), Entry::Plain(crate::bombchu_open::SETTING)],
+    ),
+    GANONS_CASTLE,
+    port(
+        "Market",
+        &[
+            Entry::View(&DOOR_OF_TIME),
+            Entry::Plain("door_of_time_song"),
+            Entry::Hidden("open_door_of_time"),
+            // Always on now (open_world::read); kept for old settings strings.
+            Entry::Hidden("time_always_passes"),
+        ],
+    ),
+    port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
+    port("Zora's Domain", &[Entry::Plain(crate::open_world::WATERFALL), Entry::View(&ZORAS_FOUNTAIN), Entry::View(&JABU)]),
+    port("Gerudo Valley", &[Entry::View(&GV_BRIDGE), Entry::View(&CARPENTERS)]),
+    port(
+        "Entrances and doors",
+        &[Entry::View(&DUNGEON_ENTRANCES), gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys.")],
+    ),
+];
+
+const STARTING_TAB: &[PortSection] = &[
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
+    port("Songs", &[Entry::Plain("starting_songs")]),
+    port("Items", &[Entry::Plain("starting_items")]),
+];
+
+const HINTS_TAB: &[PortSection] = &[
+    port("Gossip Stones", &[Entry::Plain("gossip_hints")]),
+    port("Character hints", &[Entry::Each(crate::npc_hints::SETTING)]),
+    port("Rewards and shops", &[Entry::Plain(crate::prize_text::SETTING), Entry::Plain(crate::prize_text::REVEAL), Entry::Plain(crate::scrub_prices::HINT)]),
+    port("Chests", &[Entry::Plain(crate::chest_size::SETTING)]),
+];
+
+const TIMESAVERS_TAB: &[PortSection] = &[
+    port(
+        "Cutscenes",
+        &[
+            Entry::Plain("skip_intro"),
+            Entry::Plain("skip_cutscenes"),
+            Entry::Plain("skip_story_scenes"),
+            Entry::Plain("faster_chests"),
+            Entry::Plain("skip_first_pickup_text"),
+            Entry::Plain("skip_area_intros"),
+        ],
+    ),
+    port(
+        "Side quests",
+        &[
+            Entry::Plain("skip_child_zelda"),
+            Entry::View(&EPONA),
+            Entry::View(&PLANT_BEANS),
+            Entry::Plain("skip_mask_quest"),
+            Entry::Plain("anju_one_cucco"),
+            Entry::Plain("skulls_by_day"),
+            Entry::Plain("free_scarecrow"),
+        ],
+    ),
+    port("Dungeons", &[Entry::Plain("deku_bridge_safe"), Entry::Plain("skip_tower_escape"), Entry::Plain("faster_blocks")]),
+];
 
 const DUNGEONS_TAB: &[PortSection] = &[
             port(
@@ -471,14 +560,9 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
                     Entry::View(&GERUDO_KEYS),
-                    gray_pick(
-                        "Shuffle Boss Souls",
-                        &["Off", "On"],
-                        0,
-                        "Each boss stays away until you find its soul.",
-                    ),
                 ],
             ),
+            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
         ];
 
@@ -509,7 +593,7 @@ const COWS: View = View {
 const SCRUBS: View = View {
     id: "shuffle_scrubs_a",
     label: "Shuffle Scrubs",
-    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Every Business Scrub. Each sells its item once. Untested in game.",
+    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Every Business Scrub. Each sells its item once.",
     kind: Kind::Pick,
     opts: &[also("Off", "false", "shuffle_scrubs_b=false"), also("One-Time Sales", "true", "shuffle_scrubs_b=false"), also("All", "true", "shuffle_scrubs_b=true")],
 };
@@ -517,7 +601,7 @@ const SCRUBS: View = View {
 const SCRUB_PRICES: View = View {
     id: "scrub_prices",
     label: "Scrubs Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it. Only scrubs with a single sale. Scrubs with a menu keep their price.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -525,7 +609,7 @@ const SCRUB_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -540,7 +624,7 @@ const SCRUB_FIXED: View = View {
 const MERCHANT_PRICES: View = View {
     id: "merchant_prices",
     label: "Merchant Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -548,7 +632,7 @@ const MERCHANT_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -563,7 +647,7 @@ const MERCHANT_FIXED: View = View {
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
     label: "Great Fairy Prices",
-    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet. Untested in game.",
+    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -571,7 +655,7 @@ const FAIRY_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -599,7 +683,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once. Untested in game.",
+    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-8 Items - Also 1 to 8 special deals per shop. From 5, some refills (bugs, fish, blue fire, potions) may not be sold anywhere. At 8 only one Bombchu shelf in the Bombchu Shop is not a deal.\n\nRandom - Also 0 to 8 special deals per shop, the Bombchu Shop at most 7 and the Kokiri Shop at least one.\n\nA special deal sells a random item once. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -608,6 +692,10 @@ const SHOPSANITY: View = View {
         yes("2 Items", "deals_2"),
         yes("3 Items", "deals_3"),
         yes("4 Items", "deals_4"),
+        yes("5 Items", "deals_5"),
+        yes("6 Items", "deals_6"),
+        yes("7 Items", "deals_7"),
+        yes("8 Items", "deals_8"),
         yes("Random", "random"),
     ],
 };
@@ -619,7 +707,7 @@ const BOMBCHU_BAG: View = View {
 
 None - Bombchus use your Bomb Bag, as in the original game.
 
-One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game.
+One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees.
 
 Progressive Bag - Not available yet.",
     kind: Kind::Pick,
@@ -629,12 +717,12 @@ Progressive Bag - Not available yet.",
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
-    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.",
+    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.\n\nSet By Wallet - Each deal needs a wallet picked by the weights set under it. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant")],
+    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant"), yes("Set By Wallet", "wallet")],
 };
 
-const LOCATIONS_TAB: &[PortSection] = &[
+pub const LOCATIONS_TAB: &[PortSection] = &[
     port(
         "Chests",
         &[
@@ -648,6 +736,41 @@ const LOCATIONS_TAB: &[PortSection] = &[
         ],
     ),
     port(
+        "Shops",
+        &[
+            Entry::View(&SHOPSANITY),
+            Entry::View(&SHOPSANITY_PRICES),
+            Entry::Plain("shop_wallet_none"),
+            Entry::Plain("shop_wallet_child"),
+            Entry::Plain("shop_wallet_adult"),
+            Entry::Plain("shop_wallet_giant"),
+            Entry::Plain("shop_wallet_affordable"),
+            Entry::View(&SCRUBS),
+            Entry::View(&SCRUB_PRICES),
+            Entry::View(&SCRUB_FIXED),
+            Entry::Plain("scrub_wallet_none"),
+            Entry::Plain("scrub_wallet_child"),
+            Entry::Plain("scrub_wallet_adult"),
+            Entry::Plain("scrub_wallet_giant"),
+            Entry::Plain("scrub_wallet_affordable"),
+            Entry::View(&MERCHANTS),
+            Entry::View(&MERCHANT_PRICES),
+            Entry::View(&MERCHANT_FIXED),
+            Entry::Plain("merchant_wallet_none"),
+            Entry::Plain("merchant_wallet_child"),
+            Entry::Plain("merchant_wallet_adult"),
+            Entry::Plain("merchant_wallet_giant"),
+            Entry::Plain("merchant_wallet_affordable"),
+            Entry::View(&FAIRY_PRICES),
+            Entry::View(&FAIRY_FIXED),
+            Entry::Plain("fairy_wallet_none"),
+            Entry::Plain("fairy_wallet_child"),
+            Entry::Plain("fairy_wallet_adult"),
+            Entry::Plain("fairy_wallet_giant"),
+            Entry::Plain("fairy_wallet_affordable"),
+        ],
+    ),
+    port(
         "Items",
         &[
             Entry::Plain("shuffle_songs"),
@@ -656,27 +779,15 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_kokiri_sword"),
             Entry::Plain(crate::master_sword::SETTING),
             Entry::Plain("shuffle_gerudo_card"),
-            Entry::View(&SKULLTULAS),
-            Entry::Plain(crate::frost::SETTING),
-            Entry::Plain(crate::frost::COUNT),
-            Entry::View(&BOMBCHU_BAG),
-            Entry::Plain(crate::chu_drops::SETTING),
         ],
     ),
     port(
-        "Shops",
-        &[
-            Entry::View(&SHOPSANITY),
-            Entry::View(&SHOPSANITY_PRICES),
-            Entry::View(&SCRUBS),
-            Entry::View(&SCRUB_PRICES),
-            Entry::View(&SCRUB_FIXED),
-            Entry::View(&MERCHANTS),
-            Entry::View(&MERCHANT_PRICES),
-            Entry::View(&MERCHANT_FIXED),
-            Entry::View(&FAIRY_PRICES),
-            Entry::View(&FAIRY_FIXED),
-        ],
+        "Gold Skulltulas",
+        &[Entry::View(&SKULLTULAS), Entry::Plain(crate::skull_repeat::SETTING), Entry::Plain(crate::skull_repeat::TOKENS)],
+    ),
+    port(
+        "Item Pool",
+        &[Entry::Plain(crate::frost::SETTING), Entry::Plain(crate::frost::COUNT), Entry::View(&BOMBCHU_BAG), Entry::Plain(crate::chu_drops::SETTING), Entry::Plain(crate::child_wallet::SETTING)],
     ),
     port(
         "Rewards",
@@ -753,34 +864,30 @@ pub const MENU: &[Page] = &[
         id: "starting",
         label: "Starting inventory",
         heading: RANDOMIZER,
-        sections: &[sec("Start", &["starting_hearts", "start_reward"]), sec("Songs", &["starting_songs"]), sec("Items", &["starting_items"])],
+        sections: &[],
     },
     Page { id: "excluded", label: "Excluded locations", heading: RANDOMIZER, sections: &[sec("Excluded locations", &["disabled_locations"])] },
     Page {
         id: "timesavers",
         label: "Time savers",
         heading: GAMEPLAY,
-        sections: &[
-            sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
-            sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow"]),
-            sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
-            sec("Puzzles", &["faster_blocks"]),
-        ],
+        sections: &[],
     },
     Page {
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {
         id: "difficulty",
         label: "Difficulty",
         heading: GAMEPLAY,
         sections: &[
-            sec("Enemies", &["enemy_health", "enemy_damage", "damage_taken", "enemy_speed", "enemy_regen", "enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemies_respawn_sooner", "enemy_gates", "volvagia_roams"]),
-            sec("Player", &["no_z_targeting", "lose_heart_on_death", "random_fuses"]),
+            sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
+            sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),
@@ -788,25 +895,8 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
-    Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
-    Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
-    Page {
-        id: "triforce_hunt",
-        label: "Triforce Hunt",
-        heading: IN_DEV,
-        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
-    },
-    Page {
-        id: "skull_repeat",
-        label: "Skulltula Repeat Reward",
-        heading: IN_DEV,
-        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
-    },
-    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
-
 pub fn problems(sch: &Schema) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut placed: Set<&str> = Set::new();
@@ -822,7 +912,7 @@ pub fn problems(sch: &Schema) -> Vec<String> {
             for e in s.entries {
                 let id: Option<&str> = match e {
                     Entry::View(v) => Some(v.id),
-                    Entry::Hidden(id) | Entry::Plain(id) => Some(id),
+                    Entry::Hidden(id) | Entry::Plain(id) | Entry::Each(id) => Some(id),
                     Entry::Stub(..) => None,
                 };
                 if let Some(id) = id {
@@ -862,7 +952,7 @@ pub fn control(id: &str) -> Option<Control> {
     MENU.iter().find_map(|page| {
         let moved: Option<Control> = MOVED.iter().filter(|(p, _)| *p == page.id).flat_map(|(_, tab)| tab.iter()).flat_map(|s| s.entries.iter()).find_map(|e| match e {
             Entry::View(v) if v.id == id => Some(Control { page, view: Some(v) }),
-            Entry::Plain(x) if *x == id => Some(Control { page, view: None }),
+            Entry::Plain(x) | Entry::Each(x) if *x == id => Some(Control { page, view: None }),
             _ => None,
         });
         moved.or_else(|| page.sections.iter().flat_map(|s| s.ids.iter()).find(|x| **x == id && !HIDDEN.contains(x)).map(|_| Control { page, view: None }))
@@ -919,7 +1009,11 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
                     ids.push(id);
                     items.push(Json::obj().with("id", (*id).into()));
                 }
-                Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) => {}
+                Entry::Each(id) if have.contains(id) && placed.insert(id) => {
+                    ids.push(id);
+                    items.push(Json::obj().with("id", (*id).into()).with("each", true.into()));
+                }
+                Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) | Entry::Each(_) => {}
                 Entry::Stub(label, w, tip) => items.push(stub_json(label, w).with("tip", (*tip).into())),
             }
         }
@@ -941,7 +1035,10 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
 fn view_json(v: &View) -> Json {
     let opts: Vec<Json> =
         v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into()).with("also", o.also.into())).collect();
-    let j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    let mut j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    if let Some((_, n)) = NOTES.iter().find(|(id, _)| *id == v.id) {
+        j = j.with("note", (*n).into());
+    }
     match v.kind {
         Kind::Pick => j.with("kind", "pick".into()),
         Kind::Check => j.with("kind", "check".into()),
@@ -1023,22 +1120,27 @@ mod tests {
     }
 
     #[test]
-    fn sleeping_waterfall_sits_alone_on_its_in_dev_page_and_the_area_access_placeholder_is_gone() {
-        let p: &Page = MENU.iter().find(|p| p.id == "sleeping_waterfall").unwrap();
-        assert_eq!(p.label, "Sleeping Waterfall");
-        assert_eq!(p.heading, IN_DEV);
-        let ids: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
-        assert_eq!(ids, vec!["sleeping_waterfall"]);
-        let homes: usize = MENU.iter().flat_map(|p| p.sections.iter()).filter(|s| s.ids.contains(&"sleeping_waterfall")).count();
-        assert_eq!(homes, 1);
-        let stubs: Vec<&str> = AREA_ACCESS.entries.iter().filter_map(|e| match e {
-            Entry::Stub(label, _, _) => Some(*label),
-            _ => None,
-        }).collect();
-        assert!(!stubs.contains(&"Sleeping Waterfall"), "{stubs:?}");
+    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
+        let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
+        assert_eq!(in_dev, Vec::<&str>::new());
+        for (id, page) in [
+            (crate::child_wallet::SETTING, "locations"),
+            ("shop_wallet_none", "locations"),
+            ("fairy_wallet_affordable", "locations"),
+            ("sleeping_waterfall", "world"),
+            ("triforce_hunt", "win"),
+            (crate::triforce::BRIDGE_COUNT, "world"),
+            (crate::triforce::LACS_COUNT, "win"),
+            (crate::boss_souls::GANON_SETTING, "dungeon"),
+            (crate::boss_souls::SETTING, "dungeon"),
+            (crate::skull_repeat::SETTING, "locations"),
+            (crate::sot_swap::SETTING, "tweaks"),
+            ("prize_text", "hints"),
+            ("prize_reveal", "hints"),
+        ] {
+            assert_eq!(control(id).map(|c| c.page.id), Some(page), "{id}");
+        }
         let j: Json = menu_json(schema());
-        let page: &Json = j.as_arr().unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("sleeping_waterfall")).unwrap();
-        assert_eq!(page.get("heading").and_then(|v| v.as_str()), Some(IN_DEV));
         assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
     }
 
@@ -1082,6 +1184,21 @@ mod tests {
         out
     }
 
+    fn views(j: &Json) -> Vec<(String, Json)> {
+        json_views(j)
+    }
+
+    fn view(id: &str) -> Json {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let hits: Vec<Json> = all.into_iter().filter(|(k, _)| k == id).map(|(_, v)| v).collect();
+        assert_eq!(hits.len(), 1, "{id}");
+        hits.into_iter().next().unwrap()
+    }
+
+    fn opts(v: &Json) -> Vec<(String, bool, String)> {
+        opt_rows(v).into_iter().map(|(_, o, _, l, n)| (o, l, n)).collect()
+    }
+
     fn opt_rows(v: &Json) -> Vec<(String, String, String, bool, String)> {
         v.get("opts")
             .and_then(|x| x.as_arr())
@@ -1097,6 +1214,148 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    fn row(ours: &str, live: bool, needs: &str) -> (String, bool, String) {
+        (ours.to_string(), live, needs.to_string())
+    }
+
+    #[test]
+    fn starting_age_greys_only_adult_against_closed_vanilla() {
+        let got: Vec<(String, bool, String)> = opts(&view("starting_age"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("child", true, ""),
+            row("adult", true, "door_of_time_condition!=vanilla"),
+            row("random", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn closed_vanilla_greys_against_an_adult_start_and_closed_classic_against_adult_with_vanilla_rewards() {
+        let got: Vec<(String, bool, String)> = opts(&view("door_of_time_condition"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age!=adult"),
+            row("stones", true, "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
+            row("song", true, ""),
+            row("open", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn dungeon_rewards_vanilla_greys_against_an_adult_start_with_closed_classic() {
+        let got: Vec<(String, bool, String)> = opts(&view("shuffle_dungeon_rewards"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age!=adult|door_of_time_condition!=stones"),
+            row("dungeons", true, ""),
+            row("anywhere", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_starting_age_door_and_dungeon_rewards_notes_name_their_locks() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let notes: Vec<(String, String)> =
+            all.iter().filter_map(|(id, v)| v.get("note").map(|n| (id.clone(), n.as_str().unwrap().to_string()))).collect();
+        let want: Vec<(String, String)> = vec![
+            ("starting_age".to_string(), "Adult cannot be used with Door of Time Closed - Vanilla.".to_string()),
+            (
+                "door_of_time_condition".to_string(),
+                "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled.".to_string(),
+            ),
+            (
+                "shuffle_dungeon_rewards".to_string(),
+                "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic.".to_string(),
+            ),
+            ("bridge".to_string(), "Triforce Pieces needs Win Condition as Triforce Hunt.".to_string()),
+            ("shuffle_ganon_bosskey".to_string(), "LACS - Triforce Pieces needs Win Condition as Triforce Hunt.".to_string()),
+        ];
+        let mut got: Vec<(String, String)> = notes;
+        let mut exp: Vec<(String, String)> = want;
+        got.sort();
+        exp.sort();
+        assert_eq!(got, exp);
+    }
+
+    #[test]
+    fn notes_name_only_views_that_exist() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let ids: Vec<&str> = NOTES.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids.len(), 5);
+        for id in ids {
+            assert!(all.iter().any(|(k, _)| k == id), "{id}");
+        }
+    }
+
+    fn tip(id: &str) -> String {
+        view(id).get("tip").and_then(|x| x.as_str()).unwrap().to_string()
+    }
+
+    fn says_the_adult_start_door_rule(id: &str, t: &str) {
+        assert!(t.contains("Closed - Classic"), "{id}: {t}");
+        assert!(t.contains("Dungeon Rewards"), "{id}: {t}");
+        assert!(t.contains("shuffled"), "{id}: {t}");
+        assert!(t.contains("only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("whatever closed choice"), "{id}: {t}");
+        assert!(!t.contains("a closed door needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
+    #[test]
+    fn the_starting_age_door_and_dungeon_rewards_tips_explain_closed_classic_on_an_adult_start() {
+        let age: String = tip("starting_age");
+        says_the_adult_start_door_rule("starting_age", &age);
+        assert!(
+            age.starts_with("Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\n"),
+            "{age}"
+        );
+        assert!(age.contains("Adult cannot be used with Closed - Vanilla."), "{age}");
+        assert!(age.contains("On an adult start, Kokiri Forest is open."), "{age}");
+        assert!(age.ends_with("Untested in game."), "{age}");
+        let door: String = tip("door_of_time_condition");
+        says_the_adult_start_door_rule("door_of_time_condition", &door);
+        assert!(
+            door.starts_with("What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\n"),
+            "{door}"
+        );
+        assert!(door.contains("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
+        assert!(door.ends_with("Untested in game."), "{door}");
+        let rew: String = tip("shuffle_dungeon_rewards");
+        says_the_adult_start_door_rule("shuffle_dungeon_rewards", &rew);
+        assert!(
+            rew.starts_with("Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item."),
+            "{rew}"
+        );
+    }
+
+    #[test]
+    fn the_kokiri_forest_tip_says_an_adult_start_opens_the_forest() {
+        let tip: String = view("open_forest").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
+        assert!(tip.ends_with("On an adult start, Kokiri Forest is open. Untested in game."), "{tip}");
+    }
+
+    #[test]
+    fn no_view_tip_or_note_has_a_semicolon_or_an_em_dash() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        assert!(all.len() > 2);
+        for (id, v) in &all {
+            for k in ["tip", "note"] {
+                let t: &str = v.get(k).and_then(|x| x.as_str()).unwrap_or("");
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id} {k}: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_starting_age_view_tip_says_master_sword_shuffle_leaves_an_adult_start_with_no_sword() {
+        let t: String = tip("starting_age");
+        assert!(t.contains("Master Sword Shuffle"), "{t}");
+        assert!(t.to_lowercase().contains("no sword"), "{t}");
+        assert!(t.ends_with("Untested in game."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 
     #[test]
@@ -1121,7 +1380,7 @@ mod tests {
     fn every_other_view_has_an_empty_also_on_every_option() {
         let vs: Vec<&View> = rust_views();
         assert!(vs.len() > 5, "{}", vs.len());
-        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials") {
+        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials" && v.id != "triforce_hunt") {
             for o in v.opts {
                 assert_eq!(o.also, "", "{} {}", v.id, o.label);
             }
@@ -1133,7 +1392,7 @@ mod tests {
         for (id, v) in jv.iter() {
             for (label, _, also, _, _) in opt_rows(v) {
                 seen += 1;
-                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" {
+                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" && id != "triforce_hunt" {
                     assert_eq!(also, "", "{id} {label}");
                 }
             }
@@ -1160,7 +1419,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shuffle_scrubs_tip_has_one_line_per_option_and_says_all_is_untested() {
+    fn the_shuffle_scrubs_tip_has_one_line_per_option() {
         let lines: Vec<&str> = SCRUBS.tip.split("\n\n").collect();
         assert_eq!(lines.len(), SCRUBS.opts.len());
         for (l, o) in lines.iter().zip(SCRUBS.opts) {
@@ -1168,7 +1427,7 @@ mod tests {
         }
         assert!(!SCRUBS.tip.contains("Not built yet"));
         assert!(lines[2].contains("Every Business Scrub") && lines[2].contains("sells its item once"), "{}", lines[2]);
-        assert!(SCRUBS.tip.ends_with("Untested in game."));
+        assert!(!SCRUBS.tip.contains("ntested"));
     }
 
     #[test]
@@ -1186,6 +1445,112 @@ mod tests {
             }
         }
         assert_eq!((shown, hid), (0, 1));
+    }
+
+    fn view_of(j: &Json, id: &str) -> Json {
+        let vs: Vec<(String, Json)> = json_views(j);
+        let hits: Vec<&(String, Json)> = vs.iter().filter(|(x, _)| x == id).collect();
+        assert_eq!(hits.len(), 1, "{id}");
+        hits[0].1.clone()
+    }
+
+    #[test]
+    fn the_wallet_weights_sit_under_their_price_in_the_shuffle_shops_section_and_hide_while_off() {
+        assert!(!MENU.iter().any(|p| p.id == "wallet_prices"));
+        let shops: &PortSection = LOCATIONS_TAB.iter().find(|s| s.label == "Shops").unwrap();
+        let ids: Vec<&str> = shops
+            .entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::View(v) => Some(v.id),
+                Entry::Plain(x) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        for (key, after) in [("shop", "shopsanity_prices"), ("scrub", "scrub_price_fixed"), ("merchant", "merchant_price_fixed"), ("fairy", "fairy_price_fixed")] {
+            let at: usize = ids.iter().position(|x| *x == after).unwrap();
+            let want: Vec<String> = ["none", "child", "adult", "giant", "affordable"].iter().map(|k| format!("{key}_wallet_{k}")).collect();
+            let got: Vec<String> = ids[at + 1..at + 6].iter().map(|x| x.to_string()).collect();
+            assert_eq!(got, want, "{key}");
+        }
+        for n in 263..=282u16 {
+            let s: &super::super::model::Setting = schema().by_num(n).unwrap_or_else(|| panic!("no setting {n}"));
+            assert!(ids.contains(&s.id.as_str()), "{n} {}", s.id);
+            assert_eq!(control(&s.id).map(|c| c.page.id), Some("locations"), "{}", s.id);
+            assert!(s.kind == super::super::model::Kind::Number || s.hide_off, "{} hides while Set By Wallet is not picked", s.id);
+            assert!(s.deps.iter().any(|d| d.cond == super::super::model::Cond::Is(super::super::model::Value::s("wallet"))), "{}", s.id);
+        }
+        assert_eq!(problems(schema()), Vec::<String>::new());
+        for v in [&SHOPSANITY_PRICES, &SCRUB_PRICES, &MERCHANT_PRICES, &FAIRY_PRICES] {
+            assert!(!v.tip.contains("Set By Wallet prices page"), "{}", v.id);
+        }
+    }
+
+    #[test]
+    fn triforce_choices_and_rows_need_the_triforce_hunt_win_condition() {
+        assert_eq!(RAINBOW_BRIDGE.opts.iter().find(|o| o.ours == crate::triforce::BRIDGE_VALUE).map(|o| o.needs), Some("triforce_hunt"));
+        assert_eq!(GANON_BK.opts.iter().find(|o| o.ours == crate::triforce::LACS_VALUE).map(|o| o.needs), Some("triforce_hunt"));
+        for id in ["triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING] {
+            assert_eq!(schema().get(id).unwrap().needs_text, "Win Condition as Triforce Hunt", "{id}");
+        }
+        for v in [&TRIFORCE_COUNT, &TRIFORCE_GOAL] {
+            let s = schema().get(v.id).unwrap();
+            assert_eq!((v.label, v.tip), (s.label.as_str(), s.tip.as_str()), "{}", v.id);
+            assert_eq!(control(v.id).map(|c| c.page.id), Some("win"), "{}", v.id);
+            let Kind::Number(min, max, live, needs) = v.kind else { panic!("{} is not a number view", v.id) };
+            assert_eq!((min, max, live, needs), (s.min, s.max, true, ""), "{}", v.id);
+        }
+        let j: Json = crate::settings::export::schema_json(schema(), &[]);
+        let row: &Json = j.get("settings").and_then(|x| x.as_arr()).unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("triforce_goal_per_world")).unwrap();
+        assert_eq!(row.get("needs_text").and_then(|x| x.as_str()), Some("Win Condition as Triforce Hunt"));
+    }
+
+    #[test]
+    fn the_shopsanity_view_lists_off_0_to_8_items_and_random_all_live() {
+        let j: Json = menu_json(schema());
+        let rows: Vec<(String, String, bool)> = opt_rows(&view_of(&j, "shuffle_shops")).into_iter().map(|(l, o, _, live, _)| (l, o, live)).collect();
+        let want: Vec<(String, String, bool)> = [
+            ("Off", "off"),
+            ("0 Items", "shuffle"),
+            ("1 Item", "deals_1"),
+            ("2 Items", "deals_2"),
+            ("3 Items", "deals_3"),
+            ("4 Items", "deals_4"),
+            ("5 Items", "deals_5"),
+            ("6 Items", "deals_6"),
+            ("7 Items", "deals_7"),
+            ("8 Items", "deals_8"),
+            ("Random", "random"),
+        ]
+        .iter()
+        .map(|(l, o)| (l.to_string(), o.to_string(), true))
+        .collect();
+        assert_eq!(rows, want);
+    }
+
+    #[test]
+    fn each_price_view_has_a_live_set_by_wallet_option_and_none_is_not_built() {
+        let j: Json = menu_json(schema());
+        for id in ["shopsanity_prices", "scrub_prices", "merchant_prices", "fairy_prices"] {
+            let rows: Vec<(String, String, String, bool, String)> = opt_rows(&view_of(&j, id));
+            let hits: Vec<&(String, String, String, bool, String)> = rows.iter().filter(|r| r.0 == "Set By Wallet").collect();
+            assert_eq!(hits.len(), 1, "{id}: {rows:?}");
+            assert_eq!((hits[0].1.as_str(), hits[0].3), ("wallet", true), "{id}");
+            assert!(schema().get(id).unwrap().choice_index("wallet").is_some(), "{id}");
+        }
+        for (id, v) in json_views(&j) {
+            for (label, _, _, live, _) in opt_rows(&v) {
+                assert!(!(label == "Set By Wallet" && !live), "{id} lists Set By Wallet as not built");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shop_and_price_view_tips_end_untested_in_game_with_no_semicolon_or_em_dash() {
+        for v in [&SHOPSANITY, &SHOPSANITY_PRICES, &SCRUB_PRICES, &MERCHANT_PRICES, &FAIRY_PRICES] {
+            assert!(v.tip.ends_with("Untested in game."), "{}: {}", v.id, v.tip);
+            assert!(!v.tip.contains(';') && !v.tip.contains('\u{2014}'), "{}: {}", v.id, v.tip);
+        }
     }
 
     #[test]
@@ -1209,14 +1574,13 @@ mod tests {
         for (l, o) in lines.iter().zip(TRIALS.opts) {
             assert!(l.starts_with(&format!("{} - ", o.label)), "{l}");
         }
-        assert!(TRIALS.tip.ends_with("Untested in game."), "{}", TRIALS.tip);
     }
 
     #[test]
     fn the_random_trials_setting_is_hidden_in_the_section_of_the_trials_count() {
         assert_eq!(problems(schema()), Vec::<String>::new());
-        let hidden: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
-        let count: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
+        let hidden: usize = GANONS_CASTLE.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
+        let count: usize = GANONS_CASTLE.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
         assert_eq!((hidden, count), (1, 1));
         let j: Json = menu_json(schema());
         let mut shown: usize = 0;

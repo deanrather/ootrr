@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(s.default, Value::Bool(false));
         assert_eq!(s.group, "goal");
         assert_eq!(sch.by_num(218).unwrap().id, RANDOM);
-        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
+        assert!(!s.tip.contains("ntested"), "{}", s.tip);
         assert_eq!(sch.problems(), Vec::<String>::new());
     }
 

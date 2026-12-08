@@ -5,7 +5,7 @@ pub const NUM: u16 = 231;
 pub const LABEL: &str = "Remove Blockages from Dungeons";
 pub const LOGIC_KEY: &str = "remove_dungeon_blockages";
 
-pub const TIP: &str = "Takes away what keeps one age out of a dungeon entrance. The logic may send you through the entrances this opens.\n\nDeku Tree - The wall and the debris in the adult tree's mouth are gone, so you can walk in as an adult.\n\nBottom of the Well - You can enter as an adult. The well stays full until you play the Song of Storms in the windmill as a child.\n\nFire Temple - The boulders and invisible walls between the Bolero warp pad and the door are gone, so you can walk in as a child.\n\nForest Temple - The child's invisible walls at the gate are gone. The gate still takes the Hookshot to reach, so the logic never sends you there as a child.\n\nUntested in game.";
+pub const TIP: &str = "Takes away what keeps one age out of a dungeon entrance. The logic may send you through the entrances this opens.\n\nDeku Tree - The wall and the debris in the adult tree's mouth are gone, so you can walk in as an adult.\n\nBottom of the Well - You can enter as an adult. The well stays full until you play the Song of Storms in the windmill as a child.\n\nFire Temple - The boulders and invisible walls between the Bolero warp pad and the door are gone, so you can walk in as a child.\n\nForest Temple - The child's invisible walls at the gate are gone. The gate still takes the Hookshot to reach, so the logic never sends you there as a child.";
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     s.flag(SETTING).unwrap_or_else(|e| {

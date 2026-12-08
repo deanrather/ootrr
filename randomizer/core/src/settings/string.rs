@@ -602,6 +602,52 @@ mod tests {
         assert!(l.warnings.iter().all(|x| x.ends_with("was removed, its value is ignored")));
     }
 
+    const ADULT_CLOSED: &str = "OOTRR1-AIAQCJQBAETQCAJTAEAU4AICNEAQBBYBAEACMTI";
+    const ADULT_OPEN: &str = "OOTRR1-AIAQCAYBAATACAJHAEATGAIBJYAQE2IBACDQCAIAQMIQ";
+
+    fn aged(age: &str, f: &str) -> crate::settings::Settings {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set("starting_age", Value::s(age)).unwrap();
+        s.set("open_forest", Value::s(f)).unwrap();
+        s.finish().unwrap()
+    }
+
+    #[test]
+    fn the_default_string_is_unchanged() {
+        let t: String = crate::settings::Settings::default().encode().unwrap();
+        assert_eq!(t, "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B");
+    }
+
+    #[test]
+    fn child_and_random_strings_with_either_forest_are_unchanged() {
+        let want: [(&str, &str, &str); 4] = [
+            ("child", "closed", "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B"),
+            ("child", "open", "OOTRR1-AMAQAJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBABK4Y"),
+            ("random", "closed", "OOTRR1-AIAQEJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBAAQ3U"),
+            ("random", "open", "OOTRR1-AIAQEAYBAATACAJHAEATGAIBJYAQE2IBACDQCAIA7IAQCAAO2Q"),
+        ];
+        for (age, f, t) in want {
+            assert_eq!(aged(age, f).encode().unwrap(), t, "{age} {f}");
+        }
+    }
+
+    #[test]
+    fn old_adult_strings_decode_to_an_open_forest_without_a_warning() {
+        for t in [ADULT_CLOSED, ADULT_OPEN] {
+            let l: crate::settings::Loaded = crate::settings::Settings::decode(t).unwrap();
+            assert!(l.warnings.is_empty(), "{t}: {:?}", l.warnings);
+            assert_eq!(l.settings.get("starting_age"), Some(&Value::s("adult")), "{t}");
+            assert_eq!(l.settings.get("open_forest"), Some(&Value::s("open")), "{t}");
+        }
+    }
+
+    #[test]
+    fn adult_with_an_open_forest_encodes_to_the_adult_closed_string() {
+        let want: &str = "OOTRR1-AIAQCJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBACNAO";
+        assert_eq!(aged("adult", "open").encode().unwrap(), want);
+        assert_eq!(aged("adult", "closed").encode().unwrap(), want);
+    }
+
     fn boxes(ids: &[&str]) -> Schema {
         let mut s: Schema = sch();
         let all: Vec<(&str, &str)> = ids.iter().map(|i| (*i, *i)).collect();

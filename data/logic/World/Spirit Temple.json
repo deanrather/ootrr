@@ -27,7 +27,7 @@
         "dungeon": "Spirit Temple",
         "locations": {
             "Spirit Temple Child Bridge Chest": "True",
-            "Spirit Temple Child Early Torches Chest": "Sticks or can_use(Dins_Fire)",
+            "Spirit Temple Child Early Torches Chest": "child_only(Sticks) or can_use(Dins_Fire)",
             "Spirit Temple Child Bridge Flying Pot 1": "True",
             "Spirit Temple Child Bridge Flying Pot 2": "True",
             "Spirit Temple Child Anubis Pot 1": "True",
@@ -40,9 +40,9 @@
             "Spirit Temple Child Early Torches Silver Rupee Top Left": "True",
             "Spirit Temple Child Early Torches Silver Rupee Near Torch": "True",
             "Spirit Temple GS Metal Fence": "
-                Boomerang or (logic_spirit_fence_gs and Kokiri_Sword) or
+                child_only(Boomerang) or (logic_spirit_fence_gs and child_only(Kokiri_Sword)) or
                 (((Silver_Rupee_Spirit_Temple_Child_Early_Torches, 5) or logic_spirit_fence_gs) and
-                    (Sticks or Bombs or Slingshot or can_use(Dins_Fire)))",
+                    (child_only(Sticks) or Bombs or child_only(Slingshot) or can_use(Dins_Fire)))",
             "Deku Shield Pot": "fix_broken_drops"
         }
     },
@@ -81,7 +81,7 @@
             "Spirit Temple Adult Boulder Silver Rupee Front Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Left": "can_play(Song_of_Time)",
-            "Spirit Temple GS Boulder Room": "can_play(Song_of_Time)"
+            "Spirit Temple GS Boulder Room": "(can_play(Song_of_Time)) and armed_any"
         }
     },
     # In the following two regions, child and adult reachability actually means age-unknown, but with
@@ -121,7 +121,7 @@
                     (spirit_keys(3) or
                     (spirit_keys(2) and free_bombchu_drops))) or
                 has_projectile(both) or can_use(Dins_Fire) or
-                (can_take_damage and (Sticks or Kokiri_Sword or has_projectile(child)))"
+                (can_take_damage and (child_only(Sticks) or child_only(Kokiri_Sword) or has_projectile(child)))"
         },
         "exits": {
             "Spirit Temple Central Chamber": "Bombs",
@@ -259,7 +259,7 @@
                 logic_lens_spirit or can_use(Lens_of_Truth)",
             "Spirit Temple Hallway Right Invisible Chest": "
                 logic_lens_spirit or can_use(Lens_of_Truth)",
-            "Spirit Temple Mirror Shield Chest": "True"
+            "Spirit Temple Mirror Shield Chest": "armed_melee"
         }
     },
     {

@@ -22,6 +22,8 @@ pub struct SeedFile {
     pub placements: Map<String, String>,
     pub shops: Map<String, ShopEntry>,
     pub entrances: Map<String, String>,
+    /// The rolled start of each age (crate::spawn::Roll), empty when the start is the usual one.
+    pub spawns: Map<String, String>,
     pub copies: Map<String, i64>,
     pub named: Map<String, String>,
     pub tiers: Map<String, String>,
@@ -83,6 +85,7 @@ impl SeedFile {
             placements,
             shops: Map::new(),
             entrances: Map::new(),
+            spawns: Map::new(),
             copies: Map::new(),
             named: Map::new(),
             tiers: Map::new(),
@@ -126,6 +129,14 @@ impl SeedFile {
                 return Err(bad(&format!("entrance {k:?} to {v:?} has an id that is empty, too long or has odd characters")));
             }
         }
+        if self.spawns.len() > 2 {
+            return Err(bad("too many start locations"));
+        }
+        for (k, v) in &self.spawns {
+            if !ident_ok(k) || !ident_ok(v) {
+                return Err(bad(&format!("start location {k:?} at {v:?} has an id that is empty, too long or has odd characters")));
+            }
+        }
         Settings::decode(&self.settings_string)
             .map_err(|e| bad(&format!("the settings string is not usable: {e}")))?;
         Ok(())
@@ -149,6 +160,9 @@ impl SeedFile {
         }
         for (k, v) in &self.entrances {
             t.push_str(&format!("E\t{k}\t{v}\n"));
+        }
+        for (k, v) in &self.spawns {
+            t.push_str(&format!("W\t{k}\t{v}\n"));
         }
         if let Some(g) = &self.giver_test {
             t.push_str(&format!("G\t{}\n", g.item));
@@ -187,6 +201,10 @@ impl SeedFile {
         if !self.entrances.is_empty() {
             let e: Vec<(String, Json)> = self.entrances.iter().map(|(k, v)| (k.clone(), Json::Str(v.clone()))).collect();
             j = j.with("entrances", Json::Obj(e));
+        }
+        if !self.spawns.is_empty() {
+            let e: Vec<(String, Json)> = self.spawns.iter().map(|(k, v)| (k.clone(), Json::Str(v.clone()))).collect();
+            j = j.with("spawns", Json::Obj(e));
         }
         if let Some(g) = &self.giver_test {
             let c: Vec<(String, Json)> = g.copies.iter().map(|(k, v)| (k.clone(), Json::Int(*v))).collect();
@@ -287,6 +305,17 @@ impl SeedFile {
                 entrances.insert(k.clone(), to.to_string());
             }
         }
+        let mut spawns: Map<String, String> = Map::new();
+        if let Some(e) = j.get("spawns") {
+            let m: &[(String, Json)] = e.as_obj().ok_or_else(|| bad("field spawns must be an object"))?;
+            if m.len() > 2 {
+                return Err(bad("too many start locations"));
+            }
+            for (k, v) in m {
+                let to: &str = v.as_str().ok_or_else(|| bad(&format!("start location {k:?} must name its place as a string")))?;
+                spawns.insert(k.clone(), to.to_string());
+            }
+        }
         let f: SeedFile = SeedFile {
             seed: field(j, "seed")?.to_string(),
             settings_string: field(j, "settings")?.to_string(),
@@ -299,6 +328,7 @@ impl SeedFile {
             placements,
             shops: SeedFile::shops_from(j)?,
             entrances,
+            spawns,
             copies: Map::new(),
             named: Map::new(),
             tiers: Map::new(),

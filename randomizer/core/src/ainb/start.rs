@@ -128,6 +128,18 @@ pub fn add_item(a: &mut Ainb, name: &str, num: i32) -> Res<usize> {
     Ok(id)
 }
 
+pub fn remove_item(a: &mut Ainb, name: &str) -> Res<()> {
+    let path: String = actor_path(name);
+    let els: Vec<usize> = items(a).into_iter().filter(|i| i.actor == path || i.actor == name).map(|i| i.el).collect();
+    for p in 0..a.els.len() {
+        if let Some(j) = a.params[p].group(CHILD).iter().position(|g| els.contains(&(g.a as usize))) {
+            a.params[p].remove_plug(CHILD, j)?;
+            return Ok(());
+        }
+    }
+    Err(Error::Msg(format!("ainb: the start module has no plugged push of {name}")))
+}
+
 pub fn flags(a: &Ainb) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for i in a.find_els(SET_FLAG) {
@@ -201,7 +213,7 @@ pub fn patch(a: &mut Ainb, h: Option<i32>, add: &[(String, i32)]) -> Res<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::ainb::audit;
     use crate::ainb::tests::synth;
@@ -345,5 +357,62 @@ mod tests {
         assert!(check_flag(&l, "Warp").is_err());
         assert!(check_flag(&l, "Num").is_err());
         assert!(check_flag(&l, "Missing").is_err());
+    }
+
+    fn real() -> Option<std::path::PathBuf> {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            Some(p)
+        } else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            None
+        }
+    }
+
+    pub(crate) fn plugged(a: &Ainb) -> Vec<(String, i32)> {
+        let kids: Vec<usize> = (0..a.els.len()).flat_map(|p| a.params[p].group(CHILD).iter().map(|g| g.a as usize).collect::<Vec<usize>>()).collect();
+        items(a).into_iter().filter(|x| kids.contains(&x.el)).map(|x| (x.actor, x.num)).collect()
+    }
+
+    #[test]
+    fn removing_an_item_unplugs_its_push_and_keeps_the_other_children() {
+        let mut a: Ainb = synth();
+        remove_item(&mut a, "Item_Synthetic_A").unwrap();
+        let c: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        assert_eq!(Ainb::parse(&c.write().unwrap()).unwrap(), c);
+        assert!(audit(&c).is_empty());
+        let kids: Vec<u32> = c.params[0].group(CHILD).iter().map(|g| g.a).collect();
+        assert_eq!(kids, vec![2, 3]);
+        assert!(plugged(&c).is_empty());
+        assert_eq!(game_int(&c, "Life"), Some(12));
+    }
+
+    #[test]
+    fn removing_an_item_with_no_push_is_an_error_that_names_it() {
+        let mut a: Ainb = synth();
+        let e: String = remove_item(&mut a, "Item_Not_Pushed").unwrap_err().to_string();
+        assert!(e.contains("Item_Not_Pushed"), "{e}");
+        assert_eq!(plugged(&a).len(), 1);
+    }
+
+    #[test]
+    fn removing_the_small_wallet_from_the_game_start_module_unplugs_only_its_push() {
+        let Some(root) = real() else {
+            return;
+        };
+        let rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let mut a: Ainb = Ainb::parse(&rf.read(MODULE).unwrap()).unwrap();
+        let was: Vec<(String, i32)> = plugged(&a);
+        let small = |x: &(String, i32)| x.0.contains("/Item_Wallet_Small.");
+        assert_eq!(was.iter().filter(|x| small(x)).count(), 1, "{was:?}");
+        let want: Vec<(String, i32)> = was.iter().filter(|x| !small(x)).cloned().collect();
+        assert!(!want.is_empty());
+        let h: Option<i32> = hearts(&a);
+        remove_item(&mut a, "Item_Wallet_Small").unwrap();
+        let c: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        assert_eq!(Ainb::parse(&c.write().unwrap()).unwrap(), c);
+        assert!(audit(&c).is_empty());
+        assert_eq!(plugged(&c), want);
+        assert_eq!(hearts(&c), h);
     }
 }

@@ -127,7 +127,7 @@
         "locations": {
             # The remake's skulltula behind the first cracked wall takes the N64 falling
             # platform name; the falling platform room has none.
-            "Water Temple GS Falling Platform Room": "True",
+            "Water Temple GS Falling Platform Room": "armed_any",
             # A second cracked wall and a crystal switch further east.
             "Water Temple Compass Room Chest": "True"
         }
@@ -156,7 +156,7 @@
         "region_name": "Water Temple Falling Platform Room",
         "dungeon": "Water Temple",
         "exits": {
-            "Water Temple Dark Link Region": "can_use(Hookshot)"
+            "Water Temple Dark Link Region": "(can_use(Hookshot)) and armed_melee"
         }
     },
     {
@@ -179,7 +179,7 @@
             "Water Temple River Pot 1": "True",
             "Water Temple River Pot 2": "True",
             # On a rock wall, taken with the Longshot.
-            "Water Temple GS River": "True",
+            "Water Temple GS River": "armed_any",
             "Fairy Pot": "has_bottle"
         },
         "exits": {
@@ -200,7 +200,7 @@
             "Water Temple North Basement Block Puzzle Pot 1": "True",
             "Water Temple North Basement Block Puzzle Pot 2": "True",
             # In the passage beside the Boss Key chest.
-            "Water Temple GS Near Boss Key Chest": "True"
+            "Water Temple GS Near Boss Key Chest": "armed_any"
         },
         "exits": {
             # A cracked wall, then a block to push.

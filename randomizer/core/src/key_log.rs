@@ -1,4 +1,5 @@
 use crate::bfevfl::flow::NONE;
+use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
 use crate::boss_souls::{Boss, Mode};
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
@@ -35,7 +36,6 @@ const ROW_ID: &str = "__RowId";
 const TEMPLATE_ROW: &str = "Work/Challenge/SubEvent_GetMelodySun.game__challenge__Challenge.gyml";
 const TEMPLATE_FLAG: &str = "Step_SubEvent_GetMelodySun";
 const TEMPLATE_TEXT: &str = "ChallengeMsg/Info_Meet_DekuTree.msbt";
-const EXP_TEMPLATE: &str = "SageOfForest_IsCompleted_Exp";
 const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
 const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
 const DESCRIPTION: &str = "Total keys earned for this location.";
@@ -56,9 +56,6 @@ const PREFIX: &str = "OOTRRKeys";
 const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", "IsDisplayGameDataFalse"];
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
-const OP_BOOL: u64 = 0;
-const OP_OR: u64 = 4;
-const OP_NOT: u64 = 5;
 pub const PARSE_ROOM: u64 = 0x400;
 pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", false);
 const SILVER_HEADING: &str = "Silver Rupees";
@@ -449,10 +446,6 @@ pub fn added_hashes(souls: Mode) -> Vec<u32> {
     ids(souls, false).iter().map(|q| hash_name(&flag(q))).chain(formula_names(souls).iter().map(|n| hash_name(n))).collect()
 }
 
-fn tok(op: u64, a: Option<u64>) -> Node {
-    Node::Arr(std::iter::once(Node::U64(op)).chain(a.map(Node::U64)).collect())
-}
-
 pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Enum")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no Enum table"))?;
     let k: u32 = hash_name(TEMPLATE_FLAG);
@@ -472,9 +465,6 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
         r.set("SaveFileIndex", Node::I32(-1));
         list.push(r);
     }
-    let k: u32 = hash_name(EXP_TEMPLATE);
-    let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no BoolExp table"))?;
-    let base: Node = exps.iter().find(|r| hash_of(r) == Some(k)).cloned().ok_or(Error::Format("key log: no template formula"))?;
     let mut formulas: Vec<(String, Vec<Node>)> = vec![(ALWAYS.to_string(), always())];
     for dn in DUNGEONS.iter().filter(|d| d.boss) {
         formulas.push((no_boss(dn), vec![tok(OP_BOOL, Some(hash_name(&key_flag(dn, "IsGetBossKey")) as u64)), tok(OP_NOT, None)]));
@@ -485,16 +475,7 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
     for b in souls.bosses() {
         formulas.push((no_soul(b), vec![tok(OP_BOOL, Some(hash_name(b.flag) as u64)), tok(OP_NOT, None)]));
     }
-    for (name, terms) in &formulas {
-        let h: u32 = hash_name(name);
-        if exps.iter().any(|r| hash_of(r) == Some(h)) {
-            return Err(Error::Msg(format!("key log: {name} clashes with a game formula")));
-        }
-        let mut r: Node = base.clone();
-        r.set("Hash", Node::U32(h));
-        r.set("Values", Node::Arr(terms.clone()));
-        exps.push(r);
-    }
+    crate::bool_exp::add(y, &formulas, "key log")?;
     Ok(qs.len() + formulas.len())
 }
 
@@ -960,6 +941,68 @@ mod tests {
             let now: u32 = t.get(MENU_FILE).unwrap();
             assert!(if raised { now >= 2 * was } else { now == was }, "{was} {now}");
         }
+    }
+
+    fn opening() -> Bf {
+        let actor = |n: &str, acts: &[&str]| crate::bfevfl::Actor {
+            name: n.to_string(),
+            sub: String::new(),
+            arg: String::new(),
+            actions: acts.iter().map(|s| s.to_string()).collect(),
+            queries: Vec::new(),
+            params: Some(Cont { items: vec![("EventMemberCreateMethod".to_string(), Val::Int(0))] }),
+            ep: 0xFFFF,
+            cut: 1,
+        };
+        let plain = |n: &str, next: u16| Event { name: n.to_string(), kind: Kind::Action { next, actor: 0, act: 0, params: None } };
+        let anchor: Event = Event {
+            name: "E1".to_string(),
+            kind: Kind::Action {
+                next: 2,
+                actor: 1,
+                act: 0,
+                params: Some(Cont {
+                    items: vec![
+                        ("ChallengeName".to_string(), Val::Str(crate::start_state::ANCHOR_CHALLENGE.to_string())),
+                        ("StepName".to_string(), Val::Str(crate::start_state::ANCHOR_STEP.to_string())),
+                    ],
+                }),
+            },
+        };
+        let f: Flow = Flow {
+            name: crate::start_state::FLOW.to_string(),
+            actors: vec![actor("EventSystemActor", &["EventWait"]), actor("ChallengeSystemActor", &["EventExecuteProgressChallengeStep"])],
+            events: vec![plain("E0", 1), anchor, plain("E2", NONE), plain(crate::start_state::TAIL, NONE)],
+            entries: vec![Entry { name: "Opening_Introduction".to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }],
+        };
+        Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: crate::start_state::FLOW.to_string(), flows: vec![f], tls: Vec::new() }
+    }
+
+    #[test]
+    fn the_opening_hook_goes_after_the_state_writes_and_before_the_map_change() {
+        let mut b: Bf = opening();
+        let ops: crate::start_state::Ops = crate::start_state::Ops {
+            flags: vec![("HavePlayedEvent.Dm_Kokiri_0045".to_string(), true)],
+            strs: vec![("PlayerStatus.EquipWeapon".to_string(), "Weapon_Sword_Master".to_string())],
+            warp: Some(("Market_Adult".to_string(), "LightPrelude".to_string())),
+            ..crate::start_state::Ops::default()
+        };
+        crate::start_state::patch(&mut b.flows[0], &ops).unwrap();
+        hook_opening(&mut b).unwrap();
+        let f: &Flow = &b.flows[0];
+        let only = |v: Vec<usize>, what: &str| -> usize {
+            assert_eq!(v.len(), 1, "{what}: {v:?}");
+            v[0]
+        };
+        let sub: usize = only((0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { entry, .. } if entry == INTRO)).collect(), "sub");
+        let change: usize = only((0..f.events.len()).filter(|&i| f.events[i].name.starts_with(crate::start_state::WARP_PREFIX)).collect(), "change");
+        let before: usize = only((0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![sub as u16]).collect(), "before");
+        assert!(f.events[before].name.starts_with(crate::start_state::PREFIX), "{}", f.events[before].name);
+        assert_eq!(next_of(&f.events[sub].kind), vec![change as u16]);
+        assert_eq!(next_of(&f.events[change].kind), vec![3]);
+        assert_eq!(f.events[3].name, crate::start_state::TAIL);
+        let into: Vec<usize> = (0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![change as u16]).collect();
+        assert_eq!(into, vec![sub]);
     }
 
     fn panels(y: &Byml) -> Vec<String> {

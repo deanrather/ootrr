@@ -17,7 +17,7 @@
         "dungeon": "Bottom of the Well",
         "locations": {
             "Bottom of the Well Front Center Bombable Chest": "Bombs",
-            "Bottom of the Well Freestanding Key": "((Progressive_Scale, 2) or can_play(Zeldas_Lullaby)) and (Sticks or can_use(Dins_Fire))",
+            "Bottom of the Well Freestanding Key": "((Progressive_Scale, 2) or can_play(Zeldas_Lullaby)) and (child_only(Sticks) or can_use(Dins_Fire))",
             "Bottom of the Well Map Chest": "
                 Bombs or
                 (Progressive_Strength_Upgrade and
@@ -62,7 +62,7 @@
             # on the way to the Deku Shield chest or the Like Like cage.
             "Bottom of the Well Fire Keese Chest": "True",
             "Bottom of the Well Fire Keese Pot": "True",
-            "Bottom of the Well GS Like Like Cage": "Boomerang"
+            "Bottom of the Well GS Like Like Cage": "child_only(Boomerang)"
         },
         "exits": {
             "Bottom of the Well Left Side": "True",
@@ -74,7 +74,7 @@
         "region_name": "Bottom of the Well Dead Hand Area",
         "dungeon": "Bottom of the Well",
         "locations": {
-            "Bottom of the Well Lens of Truth Chest": "Kokiri_Sword",
+            "Bottom of the Well Lens of Truth Chest": "child_only(Kokiri_Sword) or (shuffle_master_sword and adult_sword)",
             # Up a hidden ladder above the Dead Hand pit.
             "Bottom of the Well Invisible Chest": "logic_lens_botw or can_use(Lens_of_Truth)",
             "Bottom of the Well Underwater Left Chest": "True",
@@ -101,8 +101,8 @@
             "Bottom of the Well West Inner Room Flying Pot 3": "True",
             # In the west inner room.
             "Bottom of the Well Basement Pot 11": "True",
-            "Bottom of the Well GS West Inner Room": "Boomerang",
-            "Bottom of the Well GS East Inner Room": "Boomerang"
+            "Bottom of the Well GS West Inner Room": "child_only(Boomerang)",
+            "Bottom of the Well GS East Inner Room": "child_only(Boomerang)"
         }
     }
 ]

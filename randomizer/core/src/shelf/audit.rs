@@ -103,9 +103,21 @@ pub fn run(romfs: &P, root: &P, jobs: &[Job]) -> Res<Vec<String>> {
     let mut langs: Vec<String> = rf.list("Mals")?.into_iter().filter(|f| f.ends_with(text::ARCHIVE_TAIL)).collect();
     langs.sort();
     let mals: Vec<Vec<u8>> = if jobs.iter().any(|j| matches!(j.what, What::Deal { .. })) { langs.iter().map(|f| read(&mut rf, root, f)).collect::<Res<Vec<Vec<u8>>>>()? } else { Vec::new() };
+    let formulas: Vec<u64> = gdl.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(|v| v.as_arr()).unwrap_or(&[]).iter().filter_map(|r| int(r, "Hash")).map(|h| h as u64).collect();
     for j in jobs {
         let want: String = j.shelf_actor();
+        let tiers: Vec<String> = crate::shelf::view::variants(j)?.iter().map(Job::shelf_actor).collect();
         for k in &j.keepers {
+            if !tiers.is_empty() {
+                for b in &j.bancs {
+                    for h in banc::shelves(&bancs[b], k, j.slot) {
+                        let f: Option<&str> = banc::actors(&bancs[b]).iter().find(|n| crate::placement::hash_of(n) == Some(h)).and_then(|n| n.get("Presence")).and_then(|p| p.get("FlagName")).and_then(|v| v.as_str());
+                        if !f.is_some_and(|f| formulas.contains(&u64::from(crate::flags::hash_name(f)))) {
+                            bad.push(format!("{} {k} slot {} in {b}: placement {h:x} shows its tier by {f:?}, which has no formula", j.label, j.slot));
+                        }
+                    }
+                }
+            }
             let es: &Vec<Entry> = packs.get(k).ok_or_else(|| E::Msg(format!("{k} is not a shelf keeper")))?;
             let f: String = goods::shop_ref(es, k)?;
             let g: Vec<Node> = goods::goods(&sarc::get(es, &f).ok_or_else(|| E::Msg(format!("{k} lost {f}")))?.data)?;
@@ -120,7 +132,8 @@ pub fn run(romfs: &P, root: &P, jobs: &[Job]) -> Res<Vec<String>> {
                 What::Goods { .. } => int(e, "StockNum").is_none_or(|s| s < 0),
             };
             let shelf: Vec<String> = j.bancs.iter().flat_map(|b| banc::on_shelf(&bancs[b], k, j.slot)).collect();
-            let ok: bool = ga == want && g.len() == 8 && price == j.price() as i64 && conds == 0 && !rel && stock_ok && !shelf.is_empty() && shelf.iter().all(|x| *x == want);
+            let looks: bool = if tiers.is_empty() { shelf.iter().all(|x| *x == want) } else { tiers.iter().all(|t| shelf.contains(t)) && shelf.iter().all(|x| tiers.contains(x)) };
+            let ok: bool = ga == want && g.len() == 8 && price == j.price() as i64 && conds == 0 && !rel && stock_ok && !shelf.is_empty() && looks;
             if !ok {
                 bad.push(format!("{} {k} slot {}: goods {ga} price {price} stock {:?} gates {rel} discounts {conds} shelf {shelf:?}, want {want} at {}", j.label, j.slot, int(e, "StockNum"), j.price()));
             }
@@ -138,17 +151,18 @@ pub fn run(romfs: &P, root: &P, jobs: &[Job]) -> Res<Vec<String>> {
                 }
             }
         }
-        if let What::Deal { .. } = j.what {
-            let es: Vec<Entry> = sarc::parse(&read(&mut rf, root, &pack_of(&want))?)?;
+        let looks: Vec<String> = if tiers.is_empty() { vec![want.clone()] } else { tiers.clone() };
+        for want in looks.iter().filter(|_| matches!(j.what, What::Deal { .. })) {
+            let es: Vec<Entry> = sarc::parse(&read(&mut rf, root, &pack_of(want))?)?;
             let mut p: Pool = Pool::default();
             p.add_pack(&es)?;
-            let c: Chain = chain(&p, &want)?;
+            let c: Chain = chain(&p, want)?;
             let parent: bool = c.files.get(1).is_some_and(|f| f == &actor_file(BASE));
-            let q: Byml = p.byml(&pouch_file(&want))?;
+            let q: Byml = p.byml(&pouch_file(want))?;
             let who: String = q.root.get(POUCH_ACTOR).and_then(|v| v.as_str()).map(actor_of).unwrap_or("").to_string();
-            let own: Option<i64> = p.byml(&price_file(&want)).ok().and_then(|y| int(&y.root, "BuyingPrice"));
-            let rows_ok: bool = ts.iter().all(|y| rows::find(y, &want).is_some());
-            let sized: bool = [pack_of(&want), actor_file(&want), pouch_file(&want), price_file(&want), table_file(&want)].iter().all(|f| rst.get(f).is_some());
+            let own: Option<i64> = p.byml(&price_file(want)).ok().and_then(|y| int(&y.root, "BuyingPrice"));
+            let rows_ok: bool = ts.iter().all(|y| rows::find(y, want).is_some());
+            let sized: bool = [pack_of(want), actor_file(want), pouch_file(want), price_file(want), table_file(want)].iter().all(|f| rst.get(f).is_some());
             let named: usize = mals.iter().filter(|m| text::has(m, &who).unwrap_or(false)).count();
             if !(parent && rows_ok && sized && own == Some(j.price() as i64) && !who.is_empty() && named == mals.len() && !mals.is_empty()) {
                 bad.push(format!("{} shelf actor {want}: parent {parent} rows {rows_ok} sizes {sized} own price {own:?} identity {who:?} text in {named} of {} archives", j.label, mals.len()));
