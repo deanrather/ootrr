@@ -1,50 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Gates",
-  "description": "One entry per gate, keyed by gate id: what it opens and which placements it watches. The kill rule of a watched placement is derived from its kind (logic/LogicHelpers.json), never stored here.",
+  "description": "One entry per enemy gate, keyed by gate id: what it opens and which placements it watches. The kill rule of a watched placement is derived from its kind (logic/LogicHelpers.json), never stored here.",
   "type": "object",
   "propertyNames": { "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+$" },
   "additionalProperties": { "$ref": "#/$defs/gate" },
   "$defs": {
     "names": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
-    "ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "foe": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["hash", "kind", "counted", "node", "options"],
-      "properties": {
-        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-        "kind": { "type": "string", "minLength": 1 },
-        "counted": { "description": "The room's enemy counter links to this enemy.", "type": "boolean" },
-        "node": { "type": "string", "minLength": 1 },
-        "options": { "description": "The kinds the Enemy randomizer may put there: the floor, size, map and medium rules of the Any kind choice, from the navigation mesh.", "$ref": "#/$defs/ids" },
-        "name": { "description": "The placed name of an enemy that an event flow or a logic module reads by name (the lists in swap_refs). Written only for those, and the kill-room plan never changes them.", "type": "string", "minLength": 1 },
-        "reads": { "description": "The outputs of this node the room module reads, from the module file. Written wherever the enemy stands on a node of the module, whatever its class.", "$ref": "#/$defs/ids" },
-        "safe": { "description": "It reads nothing but Dead and Logic_Alive, or IsDeadNotDelay only through an OperateOR that also takes the same node's Dead, so another kind bound to the node opens the room the same way (difficulty::gate_reads).", "type": "boolean" },
-        "all_kinds": { "description": "The same as options under the All kinds choice, whose map rule also opens the maps in swap::SWAP_ONLY and whose timed rooms take only sword-beatable kinds. Written only where it differs from options.", "$ref": "#/$defs/ids" },
-        "every_kind": { "description": "The kinds of the enemy data's bag outside the kill table that fit the spot by the enemy data and pass the spot rules Every enemy uses elsewhere (difficulty::swap_wide, swap_any::wide_why). The kill-room plan applies its own room and logic rules on top. Written only where there is one.", "$ref": "#/$defs/ids" }
-      }
-    },
-    "scan": {
-      "description": "Written by the test difficulty::gate_scan::tests::the_shipped_gate_catalog_matches_the_game (run it with OOTRR_UPDATE_PINS=1), never by hand: it rewrites this property and leaves every other one as it is. Present on a gate whose map logic group names a fighting enemy and something it drives. Identifiers only.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["map", "room", "mech", "boss", "locking", "drives", "chests", "foes"],
-      "properties": {
-        "map": { "description": "The map the logic group belongs to. It can differ from the map property, which is the map the placements stand on.", "type": "string", "minLength": 1 },
-        "room": { "type": ["integer", "null"] },
-        "mech": { "description": "counter: the group holds an enemy counter. typed: an enemy sits on a node class of its own kind. counter+typed: both. simple: generic nodes only. other: none of these.", "enum": ["counter", "counter+typed", "typed", "simple", "other"] },
-        "boss": { "type": "boolean" },
-        "locking": { "type": "boolean" },
-        "drives": { "$ref": "#/$defs/ids" },
-        "chests": { "$ref": "#/$defs/ids" },
-        "foes": { "type": "array", "items": { "$ref": "#/$defs/foe" } }
-      }
-    },
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "room", "type", "module", "locks_player_in", "timed", "opens", "watches", "requires", "pattern", "is_gate", "not_a_gate_reason", "evidence", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
+      "required": ["map", "room", "module", "timed", "opens", "watches", "requires", "is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
       "allOf": [
         { "if": { "properties": { "is_gate": { "const": true } } }, "then": { "properties": { "not_a_gate_reason": { "type": "null" } } } },
         { "if": { "properties": { "is_gate": { "const": false } } }, "then": { "properties": { "not_a_gate_reason": { "type": "string" } } } },
@@ -54,12 +20,10 @@
       "properties": {
         "map": { "type": "string", "minLength": 1 },
         "room": { "type": ["integer", "null"] },
-        "type": { "enum": ["kill_all", "counter", "timed", "event", "silver_rupees"] },
         "module": { "type": ["string", "null"] },
-        "locks_player_in": { "type": ["boolean", "null"] },
         "timed": { "type": "boolean" },
         "opens": {
-          "description": "What the gate guards. null: not traced yet, so a kill-room change keeps every way the old kind is killed. An object with three empty lists: traced, the gate guards nothing, so the room takes the full bag with no logic term.",
+          "description": "What the gate guards. null: not traced yet, so its guards stay vanilla. An object with three empty lists: traced, the gate guards nothing.",
           "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["locations", "exits", "entries"],
@@ -83,28 +47,24 @@
           }
         },
         "requires": { "type": ["string", "null"] },
-        "pattern": { "type": ["string", "null"] },
         "is_gate": {
-          "description": "False where nothing in the game files reads the enemies' deaths, or the kill only sets a flag nothing is seen to read: the randomizer treats the group's enemies as ordinary placements.",
+          "description": "False where nothing in the game files reads the enemies' deaths, or the kill only sets a flag nothing is seen to read.",
           "type": "boolean"
         },
         "not_a_gate_reason": {
           "description": "Why the group is no gate, when is_gate is false; null when it is true.",
-          "type": ["string", "null"], "minLength": 1
-        },
-        "evidence": {
-          "description": "\"trace only\" where only the game's own trace, not the graph of its logic files, shows the kill opening something; null otherwise.",
-          "enum": ["trace only", null]
+          "type": ["string", "null"],
+          "minLength": 1
         },
         "guards_can_be_swapped": {
-          "description": "True where nothing in the data or the code blocks another enemy in a guard's place. When false, the reason starts \"needs fixing: \" and names each blocker, or says the guards are no ordinary enemies.",
+          "description": "True where the gate's enemies may be swapped as-is. When false, the reason says why or starts \"needs fixing: \".",
           "type": "boolean"
         },
         "guards_cannot_be_swapped_reason": {
           "description": "Why not, when guards_can_be_swapped is false; null when it is true.",
-          "type": ["string", "null"], "minLength": 1
-        },
-        "scan": { "$ref": "#/$defs/scan" }
+          "type": ["string", "null"],
+          "minLength": 1
+        }
       }
     }
   }

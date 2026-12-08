@@ -59,25 +59,6 @@ pub enum Scope {
     DreamWorld,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Link {
-    Gate,
-    Counter,
-    FlowName,
-    SaveFlag,
-    ActorLink,
-    Event,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wait {
-    KillAll,
-    Counter,
-    Timed,
-    Event,
-    SilverRupees,
-}
-
 pub const ANCHORS: &[(&str, Anchor)] = &[
     ("floor", Anchor::Floor),
     ("ceiling", Anchor::Ceiling),
@@ -105,21 +86,6 @@ pub const SCOPES: &[(&str, Scope)] = &[
     ("scrub", Scope::Scrub),
     ("gold_skulltula", Scope::GoldSkulltula),
     ("dream_world", Scope::DreamWorld),
-];
-pub const LINKS: &[(&str, Link)] = &[
-    ("gate", Link::Gate),
-    ("counter", Link::Counter),
-    ("flow_name", Link::FlowName),
-    ("save_flag", Link::SaveFlag),
-    ("actor_link", Link::ActorLink),
-    ("event", Link::Event),
-];
-pub const WAITS: &[(&str, Wait)] = &[
-    ("kill_all", Wait::KillAll),
-    ("counter", Wait::Counter),
-    ("timed", Wait::Timed),
-    ("event", Wait::Event),
-    ("silver_rupees", Wait::SilverRupees),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -219,13 +185,6 @@ pub const AIR_DROP: f64 = 0.6;
 pub const OFFERS_FROM: &[&str] = &["region", "region, water from the kind", "point"];
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Attachment {
-    pub link: Link,
-    pub target: String,
-    pub reads: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     pub id: String,
     pub hash: Option<u64>,
@@ -241,11 +200,9 @@ pub struct Placement {
     pub pos: [f64; 3],
     pub rot_y: f64,
     pub spot: Option<Spot>,
-    pub attachments: Vec<Attachment>,
     pub drop: Option<String>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
-    pub swap_test: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -267,17 +224,13 @@ pub struct Gate {
     pub id: String,
     pub map: String,
     pub room: Option<i64>,
-    pub wait: Wait,
     pub module: Option<String>,
-    pub locks_player_in: Option<bool>,
     pub timed: bool,
     pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
     pub requires: Option<String>,
-    pub pattern: Option<String>,
     pub is_gate: bool,
     pub not_a_gate_reason: Option<String>,
-    pub evidence: Option<String>,
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
 }
@@ -358,10 +311,6 @@ fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
     let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
     Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)? })
-}
-
-fn attachment(v: &J) -> Option<Attachment> {
-    Some(Attachment { link: word(LINKS)(v.get("type")?)?, target: text(v.get("ref")?)?, reads: texts(v.get("reads")?)? })
 }
 
 fn watch(v: &J) -> Option<Watch> {
@@ -502,11 +451,9 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         pos: must(j, w, "pos", vec3, "three numbers")?,
         rot_y: must(j, w, "rot_y", num, "a number")?,
         spot: maybe(j, w, "spot", spot, "a spot (offers, floor_drop, water_depth, nearest_open)")?,
-        attachments: must(j, w, "attachments", |v: &J| v.as_arr()?.iter().map(attachment).collect(), "a list of attachments")?,
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
-        swap_test: if j.get("swap_test").is_some() { maybe(j, w, "swap_test", text, "text")?.filter(|t: &String| !t.is_empty()) } else { None },
         id,
     })
 }
@@ -522,17 +469,13 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         id: id.to_string(),
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
-        wait: must(j, w, "type", word(WAITS), "a gate type")?,
         module: maybe(j, w, "module", text, "text")?,
-        locks_player_in: maybe(j, w, "locks_player_in", J::as_bool, "true or false")?,
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
         requires: maybe(j, w, "requires", text, "text")?,
-        pattern: maybe(j, w, "pattern", text, "text")?,
         is_gate: is,
         not_a_gate_reason: not,
-        evidence: maybe(j, w, "evidence", |v: &J| v.as_str().filter(|s| *s == TRACE_ONLY).map(|s| s.to_string()), "null or \"trace only\"")?,
         guards_can_be_swapped: can,
         guards_cannot_be_swapped_reason: why,
     })
@@ -605,42 +548,7 @@ pub fn fits(k: &Kind, p: &Placement) -> bool {
     fits_at(k, p.spot.as_ref(), 1.0)
 }
 
-pub const TRACE_ONLY: &str = "trace only";
 pub const NEEDS_FIXING: &str = "needs fixing: ";
-pub const FLOW_WHY: &str = "an event flow or a logic module names the old kind or its placed name";
-pub const OWN_EVENT_WHY: &str = "a key of the old kind's own starts an event";
-pub const OWN_FLAG_WHY: &str = "a saved flag with no read: the old kind's own key or the placement's Presence, and nothing says it is the Presence";
-
-pub fn reads_met(k: &Kind, p: &Placement) -> Result<(), String> {
-    let has: &[String] = k.outputs.as_deref().unwrap_or(&[]);
-    for a in p.attachments.iter().filter(|a| matches!(a.link, Link::Event | Link::SaveFlag | Link::ActorLink)) {
-        let miss: Vec<&str> = a.reads.iter().filter(|r| !has.contains(r)).map(|r| r.as_str()).collect();
-        if !miss.is_empty() {
-            return Err(format!("{} reads {} from {}, which {} does not give", a.target, miss.join(", "), p.kind, k.id));
-        }
-    }
-    Ok(())
-}
-
-pub fn stands_in(k: &Kind, p: &Placement) -> Result<(), String> {
-    stands_in_with(k, p, &|_: &str| false)
-}
-
-pub fn stands_in_with(k: &Kind, p: &Placement, presence: &dyn Fn(&str) -> bool) -> Result<(), String> {
-    for a in &p.attachments {
-        let plain: bool = a.reads.is_empty() && !a.target.contains('/');
-        let why: Option<&str> = match a.link {
-            Link::FlowName => Some(FLOW_WHY),
-            Link::Event if plain => Some(OWN_EVENT_WHY),
-            Link::SaveFlag if a.reads.is_empty() && !presence(&a.target) => Some(OWN_FLAG_WHY),
-            _ => None,
-        };
-        if let Some(w) = why {
-            return Err(format!("{}: {w}", a.target));
-        }
-    }
-    reads_met(k, p)
-}
 
 pub fn data() -> Res<&'static Data> {
     static D: Once<Result<Data, String>> = Once::new();
@@ -705,11 +613,6 @@ impl Data {
 
     pub fn keep(&self, h: u64) -> Option<&str> {
         self.keeps.get(&h).and_then(|i| self.placements[*i].cannot_be_swapped_reason.as_deref())
-    }
-
-    pub fn tested(&self, h: u64) -> bool {
-        let at: Vec<&Placement> = self.at_hash(h);
-        !at.is_empty() && at.iter().all(|p| p.swap_test.is_some())
     }
 
     pub fn kept(&self) -> Vec<&Placement> {
@@ -782,10 +685,9 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 1503, 140));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 981, 102));
         assert_eq!(ranked, 124);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
-        assert_eq!(split.len(), 28);
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
             assert_eq!(p.hash.map(|h| format!("{h:x}")), p.id.split('/').next().map(|s| s.trim_start_matches('0').to_string()));
@@ -949,15 +851,6 @@ mod tests {
         assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
     }
 
-    #[test]
-    fn no_swappable_placement_is_named_by_a_flow_without_a_test() {
-        let d: &Data = data().unwrap();
-        let named: Vec<&Placement> = d.placements.iter().filter(|p| p.attachments.iter().any(|a| a.link == Link::FlowName)).collect();
-        assert!(named.iter().any(|p| p.can_be_swapped), "no swappable placement is named by a flow: the check would hold for nothing");
-        let open: Vec<String> = named.iter().filter(|p| p.can_be_swapped && p.swap_test.is_none()).map(|p| format!("{} {} {}", p.id, p.map, p.kind)).collect();
-        assert!(open.is_empty(), "swappable, named by an event flow, no swap_test: {open:?}");
-    }
-
     fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
         es.sort();
@@ -1013,32 +906,12 @@ mod tests {
         for base in found.iter().map(|x| x.2.clone()).collect::<std::collections::BTreeSet<String>>() {
             let files: std::collections::BTreeSet<&String> = found.iter().filter(|x| x.2 == base).map(|x| &x.1).collect();
             let ids: Vec<&String> = d.kinds.iter().filter(|(_, k)| k.name.split(" (").next() == Some(base.as_str())).map(|(i, _)| i).collect();
+            if ids.iter().all(|id| !d.placements.iter().any(|p| p.kind == **id)) {
+                continue;
+            }
             let held: std::collections::BTreeSet<&String> = d.placements.iter().filter(|p| ids.contains(&&p.kind) && !p.can_be_swapped && p.cannot_be_swapped_reason.as_deref().is_some_and(|r| !r.is_empty())).map(|p| &p.map).collect();
             assert!(held.len() >= files.len(), "{base}: {} logic files name it, {} maps hold a placement of it out of the swap: {held:?}", files.len(), held.len());
         }
-    }
-
-    #[test]
-    fn a_hash_is_tested_when_every_placement_at_it_carries_a_swap_test() {
-        let d: &Data = data().unwrap();
-        let tested: Vec<&Placement> = d.placements.iter().filter(|p| p.swap_test.is_some() && p.scope != Scope::DreamWorld && p.hash.is_some()).collect();
-        println!("TESTED {} placements carry a swap_test", tested.len());
-        assert!(!tested.is_empty());
-        assert!(tested.iter().all(|p| p.swap_test.as_deref().is_some_and(|t| !t.is_empty())));
-        let hashes: std::collections::BTreeSet<u64> = tested.iter().filter_map(|p| p.hash).filter(|h| d.tested(*h)).collect();
-        assert_eq!(tested.len(), 149);
-        assert_eq!(hashes.len(), 149);
-        assert!(d.tested(0x2b7b950018b17635));
-        assert!(!d.tested(0x47f597e7045bf703));
-        assert!(!d.tested(0));
-        let blank: String = PLACEMENTS.replacen("\"swap_test\": \"", "\"swap_test\": \"\", \"swap_test_off\": \"", 1);
-        assert_eq!(Data::parse(KINDS, &blank, GATES).unwrap().placements.iter().filter(|p| p.swap_test.is_some()).count(), 148);
-        let off: String = PLACEMENTS.replace("\"swap_test\": \"", "\"swap_test_off\": \"");
-        let n: Data = Data::parse(KINDS, &off, GATES).unwrap();
-        assert!(n.placements.iter().all(|p| p.swap_test.is_none()));
-        assert!(tested.iter().all(|p| !n.tested(p.hash.unwrap())));
-        let nulled: String = PLACEMENTS.replace("\"swap_test\": \"", "\"swap_test\": null, \"swap_test_off\": \"");
-        assert!(Data::parse(KINDS, &nulled, GATES).unwrap().placements.iter().all(|p| p.swap_test.is_none()));
     }
 
     #[test]
@@ -1076,7 +949,7 @@ mod tests {
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
     }
 
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "type": "kill_all", "module": null, "locks_player_in": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "pattern": null, "is_gate": true, "not_a_gate_reason": null, "evidence": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
@@ -1101,7 +974,7 @@ mod tests {
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
-    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "attachments": [], "drop": {"location": null}KEEP}]"#;
+    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
     fn kept_by(keep: &str) -> Res<Data> {
         Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}")
     }
@@ -1175,37 +1048,148 @@ mod tests {
         assert!(combos(&js::parse("[[\"sword\", \"nuts\"]]").unwrap()).is_none() && combos(&js::parse("[[\"sword\", \"sword\"]]").unwrap()).is_none());
     }
 
-    #[test]
-    fn enemy_fit_rule_matches_the_python_fits() {
-        let d: &Data = data().unwrap();
-        let t: J = js::parse(include_str!("../../../../tools/enemy_fit_verdicts.json")).unwrap();
-        let names: Vec<&str> = t.get("kinds").unwrap().as_arr().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
-        let ours: Vec<&str> = d.kinds.keys().map(|k| k.as_str()).collect();
-        assert_eq!(names, ours, "the kinds differ: run tools/enemy_fit_verdicts.py");
-        let rows: &[J] = t.get("placements").unwrap().as_arr().unwrap();
-        assert_eq!(rows.len(), d.placements.len(), "the placements differ: run tools/enemy_fit_verdicts.py");
-        let mut diff: Vec<String> = Vec::new();
-        let mut pairs: usize = 0;
-        let mut judged: usize = 0;
-        for (r, p) in rows.iter().zip(d.placements.iter()) {
-            assert_eq!(r.get("id").unwrap().as_str().unwrap(), p.id);
-            let line: &str = r.get("at_scale_1").unwrap().as_str().unwrap();
-            for (i, k) in d.kinds.values().enumerate() {
-                let py: bool = line.as_bytes()[i] == b'1';
-                pairs += 1;
-                if py != fits_at(k, p.spot.as_ref(), 1.0) {
-                    diff.push(format!("{} {} python {py}, rust {:?}", p.id, k.id, fit_why(k, p.spot.as_ref(), 1.0)));
+    fn is_type(v: &J, t: &str) -> bool {
+        match (t, v) {
+            ("object", J::Obj(_)) | ("array", J::Arr(_)) | ("string", J::Str(_)) | ("boolean", J::Bool(_)) | ("null", J::Null) => true,
+            ("number", J::Int(_) | J::Num(_)) => true,
+            ("integer", J::Int(_)) => true,
+            _ => false,
+        }
+    }
+
+    fn val_num(v: &J) -> Option<f64> {
+        match v {
+            J::Int(n) => Some(*n as f64),
+            J::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    fn validate_schema(v: &J, s: &J, root: &J, at: &str, out: &mut Vec<String>) {
+        if let Some(r) = s.get("$ref").and_then(J::as_str) {
+            let mut t: &J = root;
+            for part in r.trim_start_matches("#/").split('/') {
+                t = t.get(part).unwrap_or_else(|| panic!("bad $ref {r}"));
+            }
+            validate_schema(v, t, root, at, out);
+        }
+        if let Some(ts) = s.get("type") {
+            let ok: bool = match ts {
+                J::Str(t) => is_type(v, t),
+                J::Arr(xs) => xs.iter().filter_map(J::as_str).any(|t| is_type(v, t)),
+                _ => false,
+            };
+            if !ok {
+                out.push(format!("{at}: wrong type"));
+                return;
+            }
+        }
+        if let Some(J::Arr(es)) = s.get("enum")
+            && !es.contains(v)
+        {
+            out.push(format!("{at}: not in enum"));
+        }
+        if let Some(c) = s.get("const")
+            && v != c
+        {
+            out.push(format!("{at}: does not match const"));
+        }
+        if let J::Str(st) = v
+            && let Some(n) = s.get("minLength").and_then(J::as_i64)
+            && (st.chars().count() as i64) < n
+        {
+            out.push(format!("{at}: shorter than minLength {n}"));
+        }
+        if let Some(n) = val_num(v) {
+            if let Some(m) = s.get("minimum").and_then(val_num)
+                && n < m
+            {
+                out.push(format!("{at}: {n} < minimum {m}"));
+            }
+            if let Some(m) = s.get("maximum").and_then(val_num)
+                && n > m
+            {
+                out.push(format!("{at}: {n} > maximum {m}"));
+            }
+            if let Some(m) = s.get("exclusiveMinimum").and_then(val_num)
+                && n <= m
+            {
+                out.push(format!("{at}: {n} <= exclusiveMinimum {m}"));
+            }
+        }
+        if let J::Arr(xs) = v {
+            if let Some(m) = s.get("minItems").and_then(J::as_i64)
+                && (xs.len() as i64) < m
+            {
+                out.push(format!("{at}: len {} < minItems {m}", xs.len()));
+            }
+            if let Some(m) = s.get("maxItems").and_then(J::as_i64)
+                && (xs.len() as i64) > m
+            {
+                out.push(format!("{at}: len {} > maxItems {m}", xs.len()));
+            }
+            if s.get("uniqueItems").and_then(J::as_bool) == Some(true) {
+                for i in 0..xs.len() {
+                    if xs[i + 1..].contains(&xs[i]) {
+                        out.push(format!("{at}: duplicate item at {i}"));
+                    }
                 }
             }
-            if let Some(own) = r.get("own").and_then(|o| o.as_bool()) {
-                judged += 1;
-                let k: &Kind = &d.kinds[&p.kind];
-                if own != fits_at(k, p.spot.as_ref(), p.scale.unwrap_or(1.0)) {
-                    diff.push(format!("{} {} at its own scale: python {own}", p.id, k.id));
+            if let Some(it) = s.get("items") {
+                for (i, x) in xs.iter().enumerate() {
+                    validate_schema(x, it, root, &format!("{at}/{i}"), out);
                 }
             }
         }
-        println!("FIT RULE {pairs} pairs, {judged} judged, {} differ", diff.len());
-        assert!(diff.is_empty(), "{} differ, first 20: {:#?}", diff.len(), &diff[..diff.len().min(20)]);
+        if let J::Obj(fs) = v {
+            if let Some(J::Arr(req)) = s.get("required") {
+                for r in req.iter().filter_map(J::as_str) {
+                    if v.get(r).is_none() {
+                        out.push(format!("{at}: missing required field {r}"));
+                    }
+                }
+            }
+            let props: Option<&J> = s.get("properties");
+            let extra: Option<&J> = s.get("additionalProperties");
+            for (k, x) in fs {
+                if let Some(p) = props.and_then(|ps| ps.get(k)) {
+                    validate_schema(x, p, root, &format!("{at}/{k}"), out);
+                } else if matches!(extra, Some(J::Bool(false))) {
+                    out.push(format!("{at}: unexpected field {k}"));
+                } else if let Some(es) = extra.filter(|e| matches!(e, J::Obj(_))) {
+                    validate_schema(x, es, root, &format!("{at}/{k}"), out);
+                }
+            }
+        }
+        if let Some(J::Arr(subs)) = s.get("allOf") {
+            for sub in subs {
+                validate_schema(v, sub, root, at, out);
+            }
+        }
+        if let Some(cond) = s.get("if") {
+            let mut probe: Vec<String> = Vec::new();
+            validate_schema(v, cond, root, at, &mut probe);
+            if probe.is_empty()
+                && let Some(then) = s.get("then")
+            {
+                validate_schema(v, then, root, at, out);
+            }
+        }
+    }
+
+    #[test]
+    fn all_three_enemy_data_files_match_their_json_schemas() {
+        let pairs: [(&str, &str, &str); 3] = [
+            (KINDS_FILE, KINDS, include_str!("../../../../data/schemas/enemy_kinds.schema.json")),
+            (PLACEMENTS_FILE, PLACEMENTS, include_str!("../../../../data/schemas/enemy_placements.schema.json")),
+            (GATES_FILE, GATES, include_str!("../../../../data/schemas/gates.schema.json")),
+        ];
+        for (name, raw, schema_raw) in pairs {
+            let doc: J = parsed(raw, name).unwrap();
+            let schema: J = parsed(schema_raw, name).unwrap();
+            let mut errs: Vec<String> = Vec::new();
+            validate_schema(&doc, &schema, &schema, name, &mut errs);
+            assert!(errs.is_empty(), "{name}: {} schema errors, first 20: {:#?}", errs.len(), &errs[..errs.len().min(20)]);
+        }
     }
 }

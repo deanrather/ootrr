@@ -811,7 +811,7 @@ mod tests {
         assert!(!ids.iter().any(|i| *i == "enemy_mix"));
         let r: &crate::json::Json = all.iter().find(|x| x.get("id").and_then(|i| i.as_str()) == Some(RANDOMIZER)).unwrap();
         let shown: Vec<&str> = r.get("choices").and_then(|x| x.as_arr()).unwrap().iter().filter(|c| c.get("hidden").is_none()).filter_map(|c| c.get("id").and_then(|i| i.as_str())).collect();
-        assert_eq!(shown, vec!["off", "random", "shuffle", "even", "easier", "harder", "nightmare"]);
+        assert_eq!(shown, vec!["off", "shuffle", "easier", "random", "harder", "nightmare"]);
     }
 
     #[test]

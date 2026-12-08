@@ -636,7 +636,6 @@ mod tests {
             let mut kinds: Vec<usize> = Vec::new();
             let mut ranks: Vec<f64> = Vec::new();
             let mut off: Vec<usize> = Vec::new();
-            let mut unread: Vec<usize> = Vec::new();
             let mut all_kinds: Set<String> = Set::new();
             let mut kept: Tree<Keep, usize> = Tree::new();
             let per: &mut Tree<String, u32> = out.entry(mix.name().to_string()).or_default();
@@ -660,12 +659,11 @@ mod tests {
                 kinds.push(seen.len());
                 ranks.push(mean_rank(d, &plan.picks));
                 off.push(bal.iter().filter(|(k, v)| vanilla.get(*k).copied().unwrap_or(0) != **v).count());
-                unread.push(plan.picks.iter().filter(|k| ed::reads_met(d.kind(&k.to).unwrap(), d.placement(&k.id).unwrap()).is_err()).count());
                 assert_eq!(plan.picks.len() + plan.kept.len(), present_n, "{mix:?} census-{s}");
             }
             let n: f64 = 20.0;
             println!(
-                "CENSUS-ROW {}: changed mean {:.1} min {} max {}, distinct kinds mean {:.1} (all seeds {}), mean rank {:.2}, shuffle kinds out of balance mean {:.1}, placements ever changed {}, picks whose watcher reads an output the new kind lacks mean {:.1}",
+                "CENSUS-ROW {}: changed mean {:.1} min {} max {}, distinct kinds mean {:.1} (all seeds {}), mean rank {:.2}, shuffle kinds out of balance mean {:.1}, placements ever changed {}",
                 mix.name(),
                 counts.iter().sum::<usize>() as f64 / n,
                 counts.iter().min().unwrap(),
@@ -674,8 +672,7 @@ mod tests {
                 all_kinds.len(),
                 ranks.iter().sum::<f64>() / n,
                 off.iter().sum::<usize>() as f64 / n,
-                per.len(),
-                unread.iter().sum::<usize>() as f64 / n
+                per.len()
             );
             let reasons: Vec<String> = kept.iter().map(|(k, v)| format!("{} {:.1}", k.name(), *v as f64 / n)).collect();
             println!("CENSUS-KEPT {}: present {present_n}, kept mean per reason: {}", mix.name(), reasons.join(", "));
