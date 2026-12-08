@@ -14,24 +14,32 @@ pub const RANKS: usize = RANK_MAX as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PartialOrd, Ord)]
 pub enum Mix {
-    #[default]
-    Random,
+    Vanilla,
     Shuffle,
-    Even,
+    #[default]
+    PureRandom,
     Easier,
     Harder,
     Nightmare,
 }
 
-pub const MIXES: &[(&str, Mix)] = &[("random", Mix::Random), ("shuffle", Mix::Shuffle), ("even", Mix::Even), ("easier", Mix::Easier), ("harder", Mix::Harder), ("nightmare", Mix::Nightmare)];
+pub const OFF: &str = "off";
+pub const MIXES: &[(&str, Mix)] = &[("random", Mix::PureRandom), ("shuffle", Mix::Shuffle), ("even", Mix::PureRandom), ("easier", Mix::Easier), ("harder", Mix::Harder), ("nightmare", Mix::Nightmare)];
+pub const MODES: &[Mix] = &[Mix::Vanilla, Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
 
 impl Mix {
+    #[allow(non_upper_case_globals)]
+    pub const Random: Mix = Mix::PureRandom;
+
     pub fn from_setting(v: &str) -> Mix {
         MIXES.iter().find(|m| m.0 == v).map(|m| m.1).unwrap_or_default()
     }
 
     pub fn name(self) -> &'static str {
-        MIXES.iter().find(|m| m.1 == self).map(|m| m.0).unwrap_or("random")
+        match self {
+            Mix::Vanilla => OFF,
+            _ => MIXES.iter().find(|m| m.1 == self).map(|m| m.0).unwrap_or("random"),
+        }
     }
 
     pub fn ranked(self) -> bool {
@@ -62,9 +70,9 @@ pub fn merge_old(v: &mut crate::settings::Vals, old: Option<Mix>, warn: &mut Vec
 
 pub fn note(m: Mix) -> String {
     let how: &str = match m {
-        Mix::Random => "each new kind is drawn at random from the kinds that fit, spread so a room gets a mix",
-        Mix::Shuffle => "each place's own changeable enemies are dealt back onto its spots, each only where it fits, and one with no spot to trade stays where it was",
-        Mix::Even => "each new kind is the one placed least often so far in the seed among those that fit",
+        Mix::Vanilla => "every enemy stays as the game ships it",
+        Mix::PureRandom => "each new kind is drawn with an equal chance from the kinds that fit",
+        Mix::Shuffle => "the game's changeable enemies are dealt back onto spots across the whole game, each only where it fits, the same number of each kind as before, and one with no spot to trade stays where it was",
         Mix::Easier | Mix::Harder | Mix::Nightmare => "each new kind is drawn with a weight by its difficulty rank",
     };
     format!("Enemy mix ({}): {how}. Kinds come only from those marked can_be_placed in {}, with their ranks; weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE)
@@ -132,7 +140,7 @@ impl Deal {
     }
 
     pub fn plain() -> Deal {
-        Deal { mix: Mix::Random, data: None, row: [1; RANKS], placed: Map::new(), dealt: Map::new() }
+        Deal { mix: Mix::PureRandom, data: None, row: [1; RANKS], placed: Map::new(), dealt: Map::new() }
     }
 
     pub fn shuffle(&mut self, spots: &[Spot], rng: &mut Rng) {
@@ -167,22 +175,15 @@ impl Deal {
 
     pub fn pick(&mut self, names: &[&str], hash: u64, rng: &mut Rng) -> Option<usize> {
         let i: Option<usize> = match self.mix {
-            Mix::Random => (!names.is_empty()).then(|| rng.below(names.len() as u64) as usize),
+            Mix::Vanilla => None,
+            Mix::PureRandom => (!names.is_empty()).then(|| rng.below(names.len() as u64) as usize),
             Mix::Shuffle => self.dealt.get(&hash).and_then(|k| names.iter().position(|n| n == k)),
-            Mix::Even => self.least(names, rng),
             _ => self.ranked(names, rng),
         };
         if let Some(i) = i {
             *self.placed.entry(names[i].to_string()).or_insert(0) += 1;
         }
         i
-    }
-
-    fn least(&self, names: &[&str], rng: &mut Rng) -> Option<usize> {
-        let count = |g: &str| -> u32 { self.placed.get(g).copied().unwrap_or(0) };
-        let low: u32 = names.iter().map(|n| count(n)).min()?;
-        let tied: Vec<usize> = (0..names.len()).filter(|i| count(names[*i]) == low).collect();
-        Some(tied[rng.below(tied.len() as u64) as usize])
     }
 
     fn ranked(&self, names: &[&str], rng: &mut Rng) -> Option<usize> {
@@ -199,7 +200,7 @@ impl Deal {
     }
 }
 
-fn at(w: &[u64], mut t: u64) -> usize {
+pub fn at(w: &[u64], mut t: u64) -> usize {
     for (i, x) in w.iter().enumerate() {
         if t < *x {
             return i;
@@ -343,30 +344,6 @@ mod tests {
     }
 
     #[test]
-    fn even_spreads_kinds_more_evenly_than_random() {
-        let spread = |mix: Mix| -> u64 {
-            let mut total: u64 = 0;
-            for seed in 0..200 {
-                let r: Vec<(&str, &str)> = run(mix, seed);
-                let mut m: Tree<&str, u32> = Tree::new();
-                for s in fixture() {
-                    for c in s.cands.into_iter().filter(|c| ed::data().unwrap().can_be_placed(c)) {
-                        m.entry(c).or_insert(0);
-                    }
-                }
-                for p in r.iter().filter(|p| p.0 != p.1) {
-                    *m.entry(p.1).or_insert(0) += 1;
-                }
-                total += (m.values().max().unwrap() - m.values().min().unwrap()) as u64;
-            }
-            total
-        };
-        let (even, random): (u64, u64) = (spread(Mix::Even), spread(Mix::Random));
-        println!("SPREAD even {even} random {random} over 200 seeds");
-        assert!(even < random);
-    }
-
-    #[test]
     fn easier_is_gentler_than_random_and_harder_and_nightmare_are_tougher() {
         let m: Vec<f64> = [Mix::Easier, Mix::Random, Mix::Harder, Mix::Nightmare].iter().map(|x| mean_rank(*x)).collect();
         println!("MEAN RANK easier {:.2} random {:.2} harder {:.2} nightmare {:.2}", m[0], m[1], m[2], m[3]);
@@ -398,8 +375,14 @@ mod tests {
     fn the_setting_names_every_mix() {
         for (n, m) in MIXES {
             assert_eq!(Mix::from_setting(n), *m);
-            assert_eq!(m.name(), *n);
+            assert_eq!(of(n), Some(*m));
+            assert_eq!(m.name(), if *n == "even" { "random" } else { *n });
         }
-        assert_eq!(Mix::from_setting("nonsense"), Mix::Random);
+        assert_eq!(Mix::from_setting("nonsense"), Mix::PureRandom);
+        assert_eq!(Mix::Vanilla.name(), OFF);
+        assert_eq!(of(OFF), None);
+        let named: Vec<&str> = MODES.iter().map(|m| m.name()).collect();
+        assert_eq!(named, vec!["off", "shuffle", "random", "easier", "harder", "nightmare"]);
+        assert_eq!(old_index(2), Some(Mix::PureRandom));
     }
 }

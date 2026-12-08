@@ -1,0 +1,542 @@
+use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
+
+use crate::difficulty::enemy_data::{self as ed, Data, Kind, Placement, Scope, Source, RANK_MIN};
+use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
+use crate::difficulty::swap_plando::Entry;
+use crate::error::{Error as E, Res};
+use crate::rng::Rng;
+
+pub const PASSES: usize = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    pub id: String,
+    pub map: String,
+    pub hash: u64,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Keep {
+    NotSwappable,
+    GateNotTraced,
+    GateGuardsOff,
+    NoHash,
+    NotPlaceable,
+    NoKindFits,
+    Cap,
+    NoTrade,
+}
+
+impl Keep {
+    pub fn name(self) -> &'static str {
+        match self {
+            Keep::NotSwappable => "can_be_swapped false",
+            Keep::GateNotTraced => "gate not traced",
+            Keep::GateGuardsOff => "gate guards_can_be_swapped false",
+            Keep::NoHash => "no hash",
+            Keep::NotPlaceable => "shuffle: its kind has can_be_placed false",
+            Keep::NoKindFits => "no other kind fits",
+            Keep::Cap => "max_per_room",
+            Keep::NoTrade => "shuffle: no spot to trade with",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    pub picks: Vec<Pick>,
+    pub kept: Vec<(String, Keep)>,
+}
+
+pub struct Fits<'a> {
+    pub at: Vec<Vec<&'a Kind>>,
+}
+
+type Room<'a> = (&'a str, Option<i64>);
+
+pub fn present(d: &Data) -> impl Iterator<Item = (usize, &Placement)> + '_ {
+    d.placements.iter().enumerate().filter(|(_, p)| p.source == Source::Vanilla && p.scope == Scope::Enemy)
+}
+
+pub fn fits_of(d: &Data) -> Fits<'_> {
+    let pool: Vec<&Kind> = d.placeable();
+    let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
+    for (i, p) in present(d) {
+        at[i] = pool.iter().copied().filter(|k| ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()).collect();
+    }
+    Fits { at }
+}
+
+pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
+    let mut m: Map<&str, Keep> = Map::new();
+    for g in d.gates.values().filter(|g| g.is_gate) {
+        let why: Option<Keep> = if g.opens.is_none() {
+            Some(Keep::GateNotTraced)
+        } else if !g.guards_can_be_swapped {
+            Some(Keep::GateGuardsOff)
+        } else {
+            None
+        };
+        let Some(k) = why else {
+            continue;
+        };
+        for w in &g.watches {
+            let e: &mut Keep = m.entry(w.placement.as_str()).or_insert(k);
+            *e = (*e).min(k);
+        }
+    }
+    m
+}
+
+pub fn plan(seed: &str, mix: Mix, d: &Data, forced: &[Entry]) -> Res<Vec<Pick>> {
+    Ok(planned(seed, mix, d, &fits_of(d), forced)?.picks)
+}
+
+fn cap(d: &Data, kind: &str) -> u32 {
+    d.kind(kind).and_then(|k| k.max_per_room).unwrap_or(u32::MAX)
+}
+
+fn room(p: &Placement) -> Room<'_> {
+    (p.map.as_str(), p.room)
+}
+
+struct Rooms<'a> {
+    n: Tree<Room<'a>, Tree<&'a str, u32>>,
+}
+
+impl<'a> Rooms<'a> {
+    fn of(d: &'a Data) -> Rooms<'a> {
+        let mut n: Tree<Room<'a>, Tree<&'a str, u32>> = Tree::new();
+        for (_, p) in present(d) {
+            *n.entry(room(p)).or_default().entry(p.kind.as_str()).or_insert(0) += 1;
+        }
+        Rooms { n }
+    }
+
+    fn count(&self, r: Room<'a>, kind: &str) -> u32 {
+        self.n.get(&r).and_then(|m| m.get(kind)).copied().unwrap_or(0)
+    }
+
+    fn room_for(&self, d: &Data, r: Room<'a>, kind: &str) -> bool {
+        self.count(r, kind) < cap(d, kind)
+    }
+
+    fn put(&mut self, r: Room<'a>, from: &'a str, to: &'a str) {
+        let m: &mut Tree<&'a str, u32> = self.n.entry(r).or_default();
+        if let Some(c) = m.get_mut(from) {
+            *c = c.saturating_sub(1);
+        }
+        *m.entry(to).or_insert(0) += 1;
+    }
+}
+
+pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
+    let mut out: Plan = Plan::default();
+    let mut rooms: Rooms<'a> = Rooms::of(d);
+    let mut done: Set<&str> = Set::new();
+    for e in forced {
+        let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| e.map.as_ref().is_none_or(|m| *m == p.map)).collect();
+        if hit.is_empty() {
+            return Err(E::Msg(format!("enemy plan: the forced entry {e} names no placement in {}", ed::PLACEMENTS_FILE)));
+        }
+        for p in hit {
+            if !done.insert(p.id.as_str()) {
+                continue;
+            }
+            rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
+            if p.kind != e.kind {
+                out.picks.push(Pick { id: p.id.clone(), map: p.map.clone(), hash: e.hash, from: p.kind.clone(), to: e.kind.clone() });
+            }
+        }
+    }
+    if mix == Mix::Vanilla {
+        return Ok(out);
+    }
+    let gates: Map<&str, Keep> = gate_keeps(d);
+    let mut open: Vec<(usize, &'a Placement)> = Vec::new();
+    for (i, p) in present(d).filter(|(_, p)| !done.contains(p.id.as_str())) {
+        let why: Option<Keep> = if !p.can_be_swapped {
+            Some(Keep::NotSwappable)
+        } else if let Some(k) = gates.get(p.id.as_str()) {
+            Some(*k)
+        } else if p.hash.is_none() {
+            Some(Keep::NoHash)
+        } else {
+            None
+        };
+        match why {
+            Some(k) => out.kept.push((p.id.clone(), k)),
+            None => open.push((i, p)),
+        }
+    }
+    if mix == Mix::Shuffle {
+        shuffle(seed, d, f, &open, &mut rooms, &mut out);
+    } else {
+        draw(seed, mix, d, f, &open, &mut rooms, &mut out)?;
+    }
+    Ok(out)
+}
+
+fn pick(p: &Placement, to: &str) -> Pick {
+    Pick { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap_or(0), from: p.kind.clone(), to: to.to_string() }
+}
+
+fn row(mix: Mix) -> Res<[u32; RANKS]> {
+    if !mix.ranked() {
+        return Ok([1; RANKS]);
+    }
+    mx::weights()?.get(&mix).copied().ok_or_else(|| E::Msg(format!("enemy plan: {} has no weights in {}", mix.name(), mx::WEIGHTS_FILE)))
+}
+
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
+    let w: [u32; RANKS] = row(mix)?;
+    for &(i, p) in open {
+        let other: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id != p.kind).collect();
+        if other.is_empty() {
+            out.kept.push((p.id.clone(), Keep::NoKindFits));
+            continue;
+        }
+        let ok: Vec<&Kind> = other.into_iter().filter(|k| rooms.room_for(d, room(p), &k.id)).collect();
+        let ws: Vec<u64> = ok.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect();
+        let total: u64 = ws.iter().sum();
+        if total == 0 {
+            out.kept.push((p.id.clone(), Keep::Cap));
+            continue;
+        }
+        let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
+        let k: &Kind = ok[mx::at(&ws, rng.below(total))];
+        rooms.put(room(p), p.kind.as_str(), k.id.as_str());
+        out.picks.push(pick(p, &k.id));
+    }
+    Ok(())
+}
+
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) {
+    let mut live: Vec<&'a Placement> = Vec::new();
+    let mut fit: Vec<Set<&str>> = Vec::new();
+    for &(i, p) in open {
+        if !d.can_be_placed(&p.kind) {
+            out.kept.push((p.id.clone(), Keep::NotPlaceable));
+            continue;
+        }
+        live.push(p);
+        fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
+    }
+    let orig: Vec<&'a str> = live.iter().map(|p| p.kind.as_str()).collect();
+    let mut cur: Vec<&'a str> = orig.clone();
+    let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|shuffle"));
+    for _ in 0..PASSES {
+        let mut order: Vec<usize> = (0..live.len()).filter(|i| cur[*i] == orig[*i]).collect();
+        rng.shuffle(&mut order);
+        for i in order {
+            if cur[i] != orig[i] {
+                continue;
+            }
+            let (ri, a): (Room<'a>, &'a str) = (room(live[i]), cur[i]);
+            let mates: Vec<usize> = (0..live.len())
+                .filter(|j| {
+                    let (rj, b): (Room<'a>, &'a str) = (room(live[*j]), cur[*j]);
+                    b != a && b != orig[i] && a != orig[*j] && fit[i].contains(b) && fit[*j].contains(a) && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
+                })
+                .collect();
+            if mates.is_empty() {
+                continue;
+            }
+            let j: usize = mates[rng.below(mates.len() as u64) as usize];
+            let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
+            rooms.put(ri, a, b);
+            rooms.put(rj, b, a);
+            cur.swap(i, j);
+        }
+    }
+    for (i, p) in live.iter().enumerate() {
+        if cur[i] == orig[i] {
+            out.kept.push((p.id.clone(), Keep::NoTrade));
+        } else {
+            out.picks.push(pick(p, cur[i]));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::difficulty::enemy_data::Gate;
+
+    const DRAWN: &[Mix] = &[Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
+
+    fn data() -> &'static Data {
+        ed::data().unwrap()
+    }
+
+    fn mean_rank(d: &Data, picks: &[Pick]) -> f64 {
+        let sum: u64 = picks.iter().map(|p| d.rank(&p.to).unwrap_or(mx::NO_RANK) as u64).sum();
+        sum as f64 / picks.len().max(1) as f64
+    }
+
+    fn closed(d: &Data) -> Set<&str> {
+        gate_keeps(d).into_keys().collect()
+    }
+
+    #[test]
+    fn every_pick_is_placeable_and_fits_its_spot() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let mut n: usize = 0;
+        for mix in DRAWN {
+            for s in 0..5 {
+                let plan: Plan = planned(&format!("fit-{s}"), *mix, d, &f, &[]).unwrap();
+                let mut by: Tree<Room, Tree<&str, u32>> = Tree::new();
+                for (_, p) in present(d) {
+                    *by.entry(room(p)).or_default().entry(p.kind.as_str()).or_insert(0) += 1;
+                }
+                for k in &plan.picks {
+                    let p: &Placement = d.placement(&k.id).unwrap();
+                    let kind: &Kind = d.kind(&k.to).unwrap();
+                    assert!(kind.can_be_placed, "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
+                    assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
+                    assert_ne!(k.from, k.to);
+                    let m: &mut Tree<&str, u32> = by.entry(room(p)).or_default();
+                    *m.get_mut(k.from.as_str()).unwrap() -= 1;
+                    *m.entry(k.to.as_str()).or_insert(0) += 1;
+                }
+                for k in &plan.picks {
+                    let p: &Placement = d.placement(&k.id).unwrap();
+                    assert!(by[&room(p)][k.to.as_str()] <= cap(d, &k.to), "{mix:?} {} over max_per_room in {:?}", k.to, room(p));
+                }
+                n += plan.picks.len();
+            }
+        }
+        println!("PICKS checked {n}");
+        assert!(n > 0);
+    }
+
+    #[test]
+    fn a_watched_placement_of_a_closed_gate_is_never_picked() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let shut: Set<&str> = closed(d);
+        let gated: Vec<&Gate> = d.gates.values().filter(|g| g.is_gate && g.opens.is_some() && g.guards_can_be_swapped).collect();
+        let open_watched: Set<&str> = gated.iter().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).filter(|p| !shut.contains(p)).collect();
+        assert!(!shut.is_empty() && !open_watched.is_empty());
+        let mut swapped_guards: usize = 0;
+        for mix in DRAWN {
+            for s in 0..5 {
+                let plan: Plan = planned(&format!("gate-{s}"), *mix, d, &f, &[]).unwrap();
+                for k in &plan.picks {
+                    assert!(!shut.contains(k.id.as_str()), "{mix:?} picked {} of a closed gate", k.id);
+                }
+                swapped_guards += plan.picks.iter().filter(|k| open_watched.contains(k.id.as_str())).count();
+                let kept: Set<&str> = plan.kept.iter().filter(|k| matches!(k.1, Keep::GateNotTraced | Keep::GateGuardsOff)).map(|k| k.0.as_str()).collect();
+                let want: Set<&str> = shut.iter().copied().filter(|id| d.placement(id).is_some_and(|p| p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla)).collect();
+                assert_eq!(kept, want, "{mix:?}");
+            }
+        }
+        println!("CLOSED watched {} OPEN watched {} swapped guards {swapped_guards}", shut.len(), open_watched.len());
+        assert!(swapped_guards > 0);
+        let mut g: Gate = d.gates.values().find(|g| g.is_gate && g.opens.is_some() && g.guards_can_be_swapped && !g.watches.is_empty()).unwrap().clone();
+        let mut alt: Data = d.clone();
+        alt.gates.clear();
+        g.opens = None;
+        alt.gates.insert(g.id.clone(), g.clone());
+        assert!(g.watches.iter().all(|w| gate_keeps(&alt).get(w.placement.as_str()) == Some(&Keep::GateNotTraced)));
+        g.opens = d.gates[&g.id].opens.clone();
+        g.guards_can_be_swapped = false;
+        alt.gates.insert(g.id.clone(), g.clone());
+        assert!(g.watches.iter().all(|w| gate_keeps(&alt).get(w.placement.as_str()) == Some(&Keep::GateGuardsOff)));
+        g.is_gate = false;
+        alt.gates.insert(g.id.clone(), g.clone());
+        assert!(gate_keeps(&alt).is_empty());
+    }
+
+    #[test]
+    fn shuffle_keeps_every_kinds_count() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let mut before: Tree<&str, i64> = Tree::new();
+        for (_, p) in present(d) {
+            *before.entry(p.kind.as_str()).or_insert(0) += 1;
+        }
+        for s in 0..20 {
+            let plan: Plan = planned(&format!("census-{s}"), Mix::Shuffle, d, &f, &[]).unwrap();
+            let mut after: Tree<&str, i64> = before.clone();
+            for k in &plan.picks {
+                *after.get_mut(k.from.as_str()).unwrap() -= 1;
+                *after.entry(k.to.as_str()).or_insert(0) += 1;
+            }
+            after.retain(|_, v| *v != 0);
+            let want: Tree<&str, i64> = before.iter().filter(|(_, v)| **v != 0).map(|(k, v)| (*k, *v)).collect();
+            assert_eq!(after, want, "seed {s}");
+            assert!(plan.picks.len() > 100, "seed {s}: {}", plan.picks.len());
+        }
+    }
+
+    #[test]
+    fn pure_random_draws_each_fitting_kind_alike() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let shut: Map<&str, Keep> = gate_keeps(d);
+        let (i, p): (usize, &Placement) = present(d).filter(|(_, p)| p.can_be_swapped && p.hash.is_some() && !shut.contains_key(p.id.as_str())).max_by_key(|(i, _)| f.at[*i].len()).unwrap();
+        let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).filter(|k| *k != p.kind).collect();
+        let runs: usize = 2000;
+        let mut seen: Tree<&str, u32> = kinds.iter().map(|k| (*k, 0)).collect();
+        for s in 0..runs {
+            let plan: Plan = planned(&format!("chi-{s}"), Mix::PureRandom, d, &f, &[]).unwrap();
+            let k: &Pick = plan.picks.iter().find(|k| k.id == p.id).unwrap();
+            *seen.get_mut(k.to.as_str()).unwrap() += 1;
+        }
+        let e: f64 = runs as f64 / kinds.len() as f64;
+        let chi: f64 = seen.values().map(|o| (*o as f64 - e).powi(2) / e).sum();
+        let df: f64 = (kinds.len() - 1) as f64;
+        let z: f64 = 3.09;
+        let crit: f64 = df * (1.0 - 2.0 / (9.0 * df) + z * (2.0 / (9.0 * df)).sqrt()).powi(3);
+        println!("CHI {} with {} kinds over {runs} seeds: chi-square {chi:.1}, df {df}, p=0.001 limit {crit:.1}, min {} max {}", p.id, kinds.len(), seen.values().min().unwrap(), seen.values().max().unwrap());
+        assert!(kinds.len() >= 10 && e >= 5.0, "{}", kinds.len());
+        assert!(chi < crit, "{chi} >= {crit}");
+    }
+
+    #[test]
+    fn mean_rank_rises_from_easier_to_nightmare() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let at = |mix: Mix| -> f64 {
+            let picks: Vec<Pick> = (0..10).flat_map(|s| planned(&format!("rank-{s}"), mix, d, &f, &[]).unwrap().picks).collect();
+            mean_rank(d, &picks)
+        };
+        let m: Vec<f64> = [Mix::Easier, Mix::PureRandom, Mix::Harder, Mix::Nightmare].iter().map(|x| at(*x)).collect();
+        println!("MEAN RANK easier {:.2} random {:.2} harder {:.2} nightmare {:.2}", m[0], m[1], m[2], m[3]);
+        assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3], "{m:?}");
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_plan() {
+        let d: &Data = data();
+        for mix in DRAWN {
+            let a: Vec<Pick> = plan("same", *mix, d, &[]).unwrap();
+            assert_eq!(a, plan("same", *mix, d, &[]).unwrap(), "{mix:?}");
+            assert_ne!(a, plan("other", *mix, d, &[]).unwrap(), "{mix:?}");
+        }
+    }
+
+    #[test]
+    fn vanilla_plans_nothing() {
+        let d: &Data = data();
+        assert!(plan("v", Mix::Vanilla, d, &[]).unwrap().is_empty());
+        let p: &Placement = present(d).map(|x| x.1).find(|p| p.hash.is_some_and(|h| d.at_hash(h).len() == 1) && p.kind != "Enemy_Keese").unwrap();
+        let e: Entry = Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: "Enemy_Keese".to_string(), at: None, yaw: None };
+        let got: Vec<Pick> = plan("v", Mix::Vanilla, d, std::slice::from_ref(&e)).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].id.as_str(), got[0].to.as_str()), (p.id.as_str(), "Enemy_Keese"));
+    }
+
+    #[test]
+    fn a_forced_entry_wins_over_the_draw() {
+        let d: &Data = data();
+        let shut: Set<&str> = closed(d);
+        let p: &Placement = present(d).map(|x| x.1).find(|p| shut.contains(p.id.as_str()) && p.hash.is_some_and(|h| d.at_hash(h).len() == 1)).unwrap();
+        let e: Entry = Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        for mix in DRAWN {
+            let got: Vec<Pick> = plan("forced", *mix, d, std::slice::from_ref(&e)).unwrap();
+            let mine: Vec<&Pick> = got.iter().filter(|k| k.id == p.id).collect();
+            assert_eq!(mine.len(), usize::from(p.kind != "Enemy_Wolfos"), "{mix:?}");
+            assert!(mine.iter().all(|k| k.to == "Enemy_Wolfos"));
+        }
+        let none: Entry = Entry { map: Some("Nowhere".to_string()), ..e };
+        assert!(plan("forced", Mix::PureRandom, d, &[none]).is_err());
+    }
+
+    #[test]
+    fn census_twenty_seeds() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let present_n: usize = present(d).count();
+        let gates: Vec<&Gate> = d.gates.values().collect();
+        let traced = |g: &Gate| -> bool { g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())) };
+        let empty = |g: &Gate| -> bool { g.opens.as_ref().is_some_and(|o| o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()) };
+        println!(
+            "GATES {}: is_gate false {}, opens null {}, opens empty {} ({} with guards on), opens named {} ({} on, {} off)",
+            gates.len(),
+            gates.iter().filter(|g| !g.is_gate).count(),
+            gates.iter().filter(|g| g.is_gate && g.opens.is_none()).count(),
+            gates.iter().filter(|g| g.is_gate && empty(g)).count(),
+            gates.iter().filter(|g| g.is_gate && empty(g) && g.guards_can_be_swapped).count(),
+            gates.iter().filter(|g| g.is_gate && traced(g)).count(),
+            gates.iter().filter(|g| g.is_gate && traced(g) && g.guards_can_be_swapped).count(),
+            gates.iter().filter(|g| g.is_gate && traced(g) && !g.guards_can_be_swapped).count()
+        );
+        let vanilla: Tree<&str, i64> = present(d).fold(Tree::new(), |mut m: Tree<&str, i64>, (_, p)| {
+            *m.entry(p.kind.as_str()).or_insert(0) += 1;
+            m
+        });
+        for (why, k) in [("gate not traced", Keep::GateNotTraced), ("gate guards_can_be_swapped false", Keep::GateGuardsOff)] {
+            let ids: Vec<&str> = gate_keeps(d).into_iter().filter(|x| x.1 == k).map(|x| x.0).filter(|id| present(d).any(|(_, p)| p.id == *id)).collect();
+            let also: usize = ids.iter().filter(|id| d.placement(id).is_some_and(|p| !p.can_be_swapped)).count();
+            println!("CENSUS-GATES {why}: {} present placements watched, {also} of them also can_be_swapped false, {} kept for this reason alone", ids.len(), ids.len() - also);
+        }
+        let mut never: Set<&str> = d.placeable().iter().map(|k| k.id.as_str()).collect();
+        let mut out: Tree<String, Tree<String, u32>> = Tree::new();
+        for mix in DRAWN {
+            let mut counts: Vec<usize> = Vec::new();
+            let mut kinds: Vec<usize> = Vec::new();
+            let mut ranks: Vec<f64> = Vec::new();
+            let mut off: Vec<usize> = Vec::new();
+            let mut unread: Vec<usize> = Vec::new();
+            let mut all_kinds: Set<String> = Set::new();
+            let mut kept: Tree<Keep, usize> = Tree::new();
+            let per: &mut Tree<String, u32> = out.entry(mix.name().to_string()).or_default();
+            for s in 0..20 {
+                let plan: Plan = planned(&format!("census-{s}"), *mix, d, &f, &[]).unwrap();
+                let seen: Set<&str> = plan.picks.iter().map(|k| k.to.as_str()).collect();
+                let mut bal: Tree<&str, i64> = vanilla.clone();
+                for k in &plan.picks {
+                    *per.entry(k.id.clone()).or_insert(0) += 1;
+                    *bal.entry(k.from.as_str()).or_insert(0) -= 1;
+                    *bal.entry(k.to.as_str()).or_insert(0) += 1;
+                }
+                for k in &plan.picks {
+                    never.remove(k.to.as_str());
+                }
+                for (_, w) in &plan.kept {
+                    *kept.entry(*w).or_insert(0) += 1;
+                }
+                all_kinds.extend(seen.iter().map(|k| k.to_string()));
+                counts.push(plan.picks.len());
+                kinds.push(seen.len());
+                ranks.push(mean_rank(d, &plan.picks));
+                off.push(bal.iter().filter(|(k, v)| vanilla.get(*k).copied().unwrap_or(0) != **v).count());
+                unread.push(plan.picks.iter().filter(|k| ed::reads_met(d.kind(&k.to).unwrap(), d.placement(&k.id).unwrap()).is_err()).count());
+                assert_eq!(plan.picks.len() + plan.kept.len(), present_n, "{mix:?} census-{s}");
+            }
+            let n: f64 = 20.0;
+            println!(
+                "CENSUS-ROW {}: changed mean {:.1} min {} max {}, distinct kinds mean {:.1} (all seeds {}), mean rank {:.2}, shuffle kinds out of balance mean {:.1}, placements ever changed {}, picks whose watcher reads an output the new kind lacks mean {:.1}",
+                mix.name(),
+                counts.iter().sum::<usize>() as f64 / n,
+                counts.iter().min().unwrap(),
+                counts.iter().max().unwrap(),
+                kinds.iter().sum::<usize>() as f64 / n,
+                all_kinds.len(),
+                ranks.iter().sum::<f64>() / n,
+                off.iter().sum::<usize>() as f64 / n,
+                per.len(),
+                unread.iter().sum::<usize>() as f64 / n
+            );
+            let reasons: Vec<String> = kept.iter().map(|(k, v)| format!("{} {:.1}", k.name(), *v as f64 / n)).collect();
+            println!("CENSUS-KEPT {}: present {present_n}, kept mean per reason: {}", mix.name(), reasons.join(", "));
+            if *mix == Mix::Shuffle {
+                assert_eq!(off.iter().sum::<usize>(), 0);
+            }
+        }
+        let unfit: Vec<&str> = never.iter().copied().filter(|k| !present(d).any(|(i, _)| f.at[i].iter().any(|x| x.id == *k))).collect();
+        println!("CENSUS-KINDS placeable {}, never drawn in any mode {}: {never:?}; of those fitting no present placement {}: {unfit:?}", d.placeable().len(), never.len(), unfit.len());
+        if let Ok(dir) = std::env::var("OOTRR_ENEMY_CENSUS_OUT") {
+            let body: Vec<String> = out.iter().map(|(m, p)| format!("  {m:?}: {{{}}}", p.iter().map(|(k, v)| format!("{k:?}: {v}")).collect::<Vec<String>>().join(", "))).collect();
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(std::path::Path::new(&dir).join("after.json"), format!("{{\n{}\n}}\n", body.join(",\n"))).unwrap();
+        }
+    }
+}
