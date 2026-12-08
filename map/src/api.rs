@@ -33,6 +33,7 @@ pub struct Answer {
 struct Shown {
     name: String,
     lib: Library,
+    flags: Option<crate::flags::FlagIndex>,
 }
 
 pub struct Api {
@@ -221,7 +222,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, lib });
+        *slot = Some(Shown { name, lib, flags: None });
         Ok(n)
     }
 
@@ -343,6 +344,22 @@ impl Api {
                     None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
                 };
                 Answer::json(&self.with(|s| crate::eventflow::eventflow_graph(&mut s.lib, name, mi))?)
+            }
+            "/api/flags/summary" => Answer::json(&self.with(|s| {
+                if s.flags.is_none() {
+                    s.flags = Some(crate::flags::FlagIndex::build(&mut s.lib)?);
+                }
+                Ok(s.flags.as_ref().unwrap().summary_json())
+            })?),
+            "/api/flags/detail" => {
+                let q: &str = p("q")?;
+                let res: Option<Json> = self.with(|s| {
+                    if s.flags.is_none() {
+                        s.flags = Some(crate::flags::FlagIndex::build(&mut s.lib)?);
+                    }
+                    Ok(s.flags.as_ref().unwrap().detail_json(q))
+                })?;
+                Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
                 let mk: Option<PB> = self.modkit.clone();

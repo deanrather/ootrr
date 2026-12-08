@@ -178,6 +178,20 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #depkey span { display: inline-block; padding-left: 8px; border-left: 3px solid; }
 #depkey .all { border-color: #4c9aff; } #depkey .one { border-color: #3fd0a0; }
 
+/* Flags tab */
+#panel-flags { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
+#fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#fl-q { width: 280px; max-width: 100%; }
+#fl-meta { display: flex; gap: 6px; align-items: center; }
+#fl-status { color: var(--soft); font-size: 12px; margin-left: auto; }
+#fl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#fl-main { display: flex; flex: 1; min-height: 0; }
+#fl-table { flex: 1; min-width: 0; overflow: auto; }
+#fl-table tr.fl-sel td { background: #1f3550; }
+#fl-detail { width: 390px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+#fl-detail h3 { margin-top: 8px; }
+.fl-ref { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+
 /* Settings tab */
 #panel-settings { display: none; flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); }
 .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; max-width: 1100px; width: 100%; align-content: start; }
@@ -193,6 +207,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <button id="tab-map" class="on">Map</button>
     <button id="tab-graph">Graph</button>
     <button id="tab-data">Data</button>
+    <button id="tab-flags">Flags</button>
     <button id="tab-logic">Logic</button>
     <button id="tab-settings">Settings</button>
   </div>
@@ -337,6 +352,20 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     </div></div>
   </div>
 
+  <div id="panel-flags">
+    <div id="fl-bar">
+      <input type="text" id="fl-q" placeholder="Search flags by name, hex hash, or decimal hash" autocomplete="off">
+      <button id="fl-clear">Clear</button>
+      <div id="fl-meta"></div>
+      <span id="fl-status"></span>
+    </div>
+    <div id="fl-chips"></div>
+    <div id="fl-main">
+      <div id="fl-table"></div>
+      <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
+    </div>
+  </div>
+
   <div id="panel-settings">
     <div class="set-grid">
       <div class="set-card"><h3>Game</h3><div id="game"></div></div>
@@ -354,6 +383,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="live.js"></script>
 <script src="deps.js"></script>
 <script src="data.js"></script>
+<script src="flags.js"></script>
 <script src="editor.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>

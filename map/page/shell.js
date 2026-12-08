@@ -43,7 +43,7 @@
       gp.delete("tab");
       return { tab: "graph", graph: gp.toString(), params: p };
     }
-    if (t === "data" || t === "logic" || t === "settings" || t === "map") {
+    if (t === "data" || t === "flags" || t === "logic" || t === "settings" || t === "map") {
       return { tab: t, graph: "", params: p };
     }
     if (t === "deps") {
@@ -93,6 +93,11 @@
       writeHash(s ? "#tab=data&" + s : "#tab=data", push);
       return;
     }
+    if (currentTab === "flags") {
+      const s = window.FlagsStudio && window.FlagsStudio.getHashParams ? window.FlagsStudio.getHashParams() : "";
+      writeHash(s ? "#tab=flags&" + s : "#tab=flags", push);
+      return;
+    }
     if (currentTab === "logic") {
       const s = window.LogicEditor && window.LogicEditor.getHashParams ? window.LogicEditor.getHashParams() : "";
       writeHash(s ? "#tab=logic&" + s : "#tab=logic", push);
@@ -133,7 +138,7 @@
     opts = opts || {};
     currentTab = tab;
     closeMapPops();
-    const tabs = ["map", "graph", "data", "logic", "settings"];
+    const tabs = ["map", "graph", "data", "flags", "logic", "settings"];
     document.body.dataset.tab = tab;
     tabs.forEach(t => {
       const b = byId("tab-" + t), p = byId("panel-" + t);
@@ -142,6 +147,7 @@
     });
     if (tab === "graph") ensureGraphFrame();
     if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
+    if (tab === "flags" && window.FlagsStudio && !opts.skipOpen) window.FlagsStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
@@ -189,6 +195,12 @@
       switchTab("data", { skipHash: true, skipOpen: true });
       if (window.DataStudio && window.DataStudio.applyHash) window.DataStudio.applyHash(r.params);
       else if (window.DataStudio) window.DataStudio.open();
+      return;
+    }
+    if (r.tab === "flags") {
+      switchTab("flags", { skipHash: true, skipOpen: true });
+      if (window.FlagsStudio && window.FlagsStudio.applyHash) window.FlagsStudio.applyHash(r.params);
+      else if (window.FlagsStudio) window.FlagsStudio.open();
       return;
     }
     if (r.tab === "logic") {
@@ -246,6 +258,17 @@
     ensureGraphFrame(b => b.openKind(kind));
   }
 
+  function openEventFlow(name) {
+    if (!graphReady) { graphState = ""; pendingGraphState = ""; }
+    switchTab("graph", { push: true });
+    ensureGraphFrame(b => b.openEventFlow(name));
+  }
+
+  function openFlag(query) {
+    switchTab("flags", { push: true, skipOpen: true });
+    if (window.FlagsStudio) window.FlagsStudio.open(query);
+  }
+
   function openData(sub, filter) {
     switchTab("data", { push: true, skipOpen: true });
     if (window.DataStudio) window.DataStudio.open(sub, filter);
@@ -287,7 +310,9 @@
     openMapActor,
     openGraph,
     openGraphKind,
+    openEventFlow,
     openData,
+    openFlag,
     openLogic,
     closeMapPops,
     syncHash,
@@ -296,7 +321,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
-    ["map", "graph", "data", "logic", "settings"].forEach(t => {
+    ["map", "graph", "data", "flags", "logic", "settings"].forEach(t => {
       const b = byId("tab-" + t);
       if (b) b.addEventListener("click", () => switchTab(t, { push: true }));
     });

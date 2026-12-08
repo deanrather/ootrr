@@ -18,6 +18,7 @@ mod diff;
 mod editor;
 mod eventflow;
 mod files;
+mod flags;
 mod graph;
 mod help;
 mod land;
