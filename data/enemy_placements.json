@@ -8476,8 +8476,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "9cbd9c524b24df87",
@@ -8593,8 +8593,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "668a130677f9947d",
@@ -39027,7 +39027,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "921691d2cb1ba63b",
@@ -39120,7 +39121,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "567bf3fa73e47d72",
@@ -39506,8 +39508,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "641d2f1b96b3da0c",
@@ -40489,8 +40491,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "137683de37a18db6",
@@ -41070,8 +41072,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "4445c556718883ae",
@@ -62459,8 +62461,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "164b76c70f673f9b",
@@ -62525,8 +62527,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "16ad0a48fa885da2",
@@ -62661,8 +62663,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "2a457ff51d695e73",
@@ -62742,8 +62744,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "2dbdca0357821c33",
@@ -62873,8 +62875,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "7a31decf81854833",
@@ -62939,8 +62941,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "7bbfd5f0fee1df36",
@@ -63010,8 +63012,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "9360737c9b818fbd",
@@ -63091,8 +63093,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "98c0b68d138afa85",
@@ -63157,8 +63159,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "d4983cde9534a161",
@@ -63223,8 +63225,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "f12b951fe45ab14a",
@@ -63289,8 +63291,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "fb671b27190cbe84",
@@ -63370,8 +63372,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "2fbb4e6cf39c0cd6",
@@ -81770,8 +81772,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "4cd1a6a866b41ca8",
@@ -84573,7 +84575,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "184428fecb3b2988",
@@ -90749,8 +90752,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "b37e7041ad787e3a",
@@ -93979,8 +93982,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "5eee4fec87940cc0",
@@ -94081,8 +94084,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "ae096987198c2824",
@@ -94168,8 +94171,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "c49f1804fd042fa4",
@@ -94224,8 +94227,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "e03a2965df9f7b30",
@@ -95080,8 +95083,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "87376287b68eff0b",
@@ -95283,8 +95286,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "f7e48e7ca54be316",
@@ -95354,8 +95357,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "ca0b6ad1db9fa38f",
@@ -95590,8 +95593,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "addb2f749646fa73",
@@ -95695,8 +95698,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "bb20b521e933092a",
@@ -95790,8 +95793,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "5f377adab5e5bcd5",
@@ -96459,8 +96462,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "ad38cd0218194092",
@@ -96540,8 +96543,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "e793836a093ced12",
@@ -96645,8 +96648,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "2ee9779f4f50fbb0",
@@ -97043,7 +97046,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
  },
  {
   "id": "ffcd72146bf02283",
