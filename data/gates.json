@@ -2209,8 +2209,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: the kill-room plan refuses the room: a kill room where a waited enemy stands on a node the swap cannot keep",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "FireTemple",
    "room": 3,
@@ -8628,7 +8628,7 @@
   "not_a_gate_reason": null,
   "evidence": "trace only",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: kept room: a Jabu tentacle room: its module reads IsWaitState, which only a tentacle node has",
+  "guards_cannot_be_swapped_reason": "needs fixing: the room opened with five Wolfos (8 Dec), but DieObstacleTentacle_Blue stayed 0: the blue tentacle blocking the way elsewhere may stay; hands-on h5 checks it",
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 11,
