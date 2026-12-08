@@ -335,7 +335,7 @@ pub fn stage(rf: &mut Romfs, have: Have, plando: &[Entry], forced: &[Change], no
             return Err(E::Msg(format!("enemy plando: {map} {:016x}: the placement is not in the staged map files once", x.0)));
         }
     }
-    let mut out: Vec<Out> = swap_ceiling::fix(rf, have, all)?;
+    let mut out: Vec<Out> = swap_ceiling::fix(rf, have, swap::wrote(all))?;
     if woke && !out.iter().any(|o| o.path == wake::PACK) && !wake::done(rf, have)? {
         out.push(wake::stage(rf, have)?);
     }

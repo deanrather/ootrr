@@ -16,6 +16,7 @@ pub mod dupes;
 pub mod encounters;
 pub mod enemy_data;
 pub mod enemy_plan;
+pub mod enemy_write;
 pub mod extras;
 pub mod ground;
 pub mod horde;

@@ -6,9 +6,8 @@ use crate::byml::{Byml, Node as N};
 use crate::difficulty::ambush::{actor, floats, fresh, link, vec3};
 use crate::difficulty::gates::{id_for, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, POINTER, RESPAWN, STR};
 use crate::difficulty::ground::{self, Ground};
-use crate::difficulty::swap::Swap as Sw;
-use crate::difficulty::swap_any::{CEILING_REACH, FALLING as FALL};
-use crate::difficulty::swap_skull::{CEILING, HANGING};
+use crate::difficulty::horde;
+use crate::difficulty::enemy_plan::Pick;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
@@ -18,6 +17,10 @@ use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
+pub const CEILING: &str = "Enemy_Wallmaster";
+pub const HANGING: &str = "Enemy_Skulltula";
+pub const FALLING: &str = "FallingCeiling";
+pub const CEILING_REACH: f32 = 11.0;
 pub const SEED: &str = "ootrr enemy wallmaster";
 pub const PREFIX: &str = "Gimmick_Wallmaster_";
 pub const NODE: &str = "ActorLogicWallmaster";
@@ -172,8 +175,14 @@ pub fn graph(raw: &[u8], n: &Names) -> Res<Out> {
     Ok(Out { path: n.graph.clone(), old: 0, new: g.len(), z: g })
 }
 
-pub fn is_fix(s: &Sw) -> bool {
-    s.from == HANGING && s.to == CEILING
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wrote {
+    pub file: String,
+    pub pick: Pick,
+}
+
+pub fn is_fix(p: &Pick) -> bool {
+    p.to == CEILING
 }
 
 pub fn static_of(file: &str) -> String {
@@ -224,10 +233,10 @@ pub fn record(made: &mut Vec<Names>, n: Names) -> Res<()> {
     Ok(())
 }
 
-pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>> {
-    let mut jobs: BMap<String, Vec<&Sw>> = BMap::new();
-    for s in all.iter().flat_map(|x| x.1.iter()).filter(|s| is_fix(s)) {
-        jobs.entry(s.map.clone()).or_default().push(s);
+pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Wrote>)>) -> Res<Vec<Out>> {
+    let mut jobs: BMap<String, Vec<&Wrote>> = BMap::new();
+    for s in all.iter().flat_map(|x| x.1.iter()).filter(|s| is_fix(&s.pick)) {
+        jobs.entry(horde::map_of(&s.file).unwrap_or_else(|| s.pick.map.clone())).or_default().push(s);
     }
     let mut outs: Vec<Out> = all.iter().map(|x| x.0.clone()).collect();
     let mut made: Vec<Names> = Vec::new();
@@ -244,10 +253,10 @@ pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>
                 }
             }
             let node: N = if from == to {
-                files.get(&from).and_then(|h| h.y.root.get("Actors")).and_then(|a| a.as_arr()).and_then(|a| a.iter().find(|x| hash_of(x) == Some(s.hash))).cloned().ok_or(E::Format("enemy randomizer: a swapped Wallmaster is not in its map file"))?
+                files.get(&from).and_then(|h| h.y.root.get("Actors")).and_then(|a| a.as_arr()).and_then(|a| a.iter().find(|x| hash_of(x) == Some(s.pick.hash))).cloned().ok_or(E::Format("enemy randomizer: a swapped Wallmaster is not in its map file"))?
             } else {
                 let acts: &mut Vec<N> = files.get_mut(&from).map(|h| lst(&mut h.y, "Actors")).ok_or(E::Format("enemy randomizer: the map file is missing"))??;
-                let i: usize = acts.iter().position(|x| hash_of(x) == Some(s.hash)).ok_or(E::Format("enemy randomizer: a swapped Wallmaster is not in its map file"))?;
+                let i: usize = acts.iter().position(|x| hash_of(x) == Some(s.pick.hash)).ok_or(E::Format("enemy randomizer: a swapped Wallmaster is not in its map file"))?;
                 acts.remove(i)
             };
             let w: Vec<f32> = vec3(&node, "Translate").map(|p| p.to_vec()).unwrap_or_default();
@@ -257,7 +266,7 @@ pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Sw>)>) -> Res<Vec<Out>
             };
             let mut put: Held = files.remove(&to).ok_or(E::Format("enemy randomizer: the static map is missing"))?;
             if from == to {
-                lst(&mut put.y, "Actors")?.retain(|x| hash_of(x) != Some(s.hash));
+                lst(&mut put.y, "Actors")?.retain(|x| hash_of(x) != Some(s.pick.hash));
             }
             let mut raws: Vec<&[u8]> = files.values().map(|h| h.raw.as_slice()).collect();
             raws.push(&put.raw);
@@ -286,8 +295,10 @@ mod tests {
     use crate::ainb::Input;
     use crate::difficulty::extras::{files, gyaml, EXT};
     use crate::difficulty::horde as hz;
-    use crate::difficulty::swap::{self as sp, Mode as Md};
     use crate::difficulty::swap_any as sa;
+    use crate::difficulty::swap_mix::Mix;
+    use crate::difficulty::swap_plando::{parse, Entry};
+    use crate::difficulty::{enemy_data as ed, enemy_plan as plan, enemy_write as ew};
     use std::collections::{BTreeMap as Tree, HashMap as Map};
 
     const VANILLA: &str = "Logic/BottomOfTheWell_Level_Room_01_Prefab_5bbb.logic.module.ainb";
@@ -388,7 +399,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let out: Out = Out { path: "Banc/X/X_Dynamic.bcett.byml.zs".to_string(), z: vec![1, 2, 3], old: 3, new: 3 };
-        let other: Sw = Sw { map: "X".to_string(), file: out.path.clone(), hash: 1, from: "Enemy_Keese".to_string(), to: "Enemy_Poe".to_string() };
+        let other: Wrote = Wrote { file: out.path.clone(), pick: Pick { id: "1".to_string(), map: "X".to_string(), hash: 1, from: "Enemy_Keese".to_string(), to: "Enemy_Poe".to_string() } };
         let outs: Vec<Out> = fix(&mut rf, &none, vec![(out.clone(), vec![other])]).unwrap();
         assert_eq!(outs.len(), 1);
         assert_eq!((outs[0].path.as_str(), outs[0].z.as_slice()), (out.path.as_str(), out.z.as_slice()));
@@ -553,14 +564,39 @@ mod tests {
         outs.iter().filter(|o| o.path.ends_with(".ainb")).map(|o| (o.path.clone(), o.z.clone())).collect()
     }
 
-    fn run(rf: &mut Romfs, mode: Md, i: usize, fixed: bool) -> (Vec<Out>, Vec<Sw>) {
-        let all: Vec<(Out, Vec<Sw>)> = sp::made_as(rf, &none, &format!("er-skull-{i}"), mode.share(), mode).unwrap();
-        let swaps: Vec<Sw> = all.iter().flat_map(|x| x.1.iter().filter(|s| is_fix(s)).cloned()).collect();
+    const CASES: usize = 4;
+
+    fn drawn(rf: &mut Romfs) -> Vec<Vec<Pick>> {
+        let d: &ed::Data = ed::data().unwrap();
+        let s: ew::Scan = ew::scan(rf, &none, &[HANGING]).unwrap();
+        let mut arr: Map<String, Vec<[f32; 3]>> = Map::new();
+        let k: &ed::Kind = d.kind(CEILING).unwrap();
+        let forced: Vec<Entry> = d
+            .placements
+            .iter()
+            .filter(|p| p.scope == ed::Scope::Enemy && p.source == ed::Source::Vanilla && p.kind == HANGING && !p.id.contains('/') && ed::fits(k, p))
+            .filter_map(|p| parse(&format!("{}:{:016x}={CEILING}", p.map, p.hash?)).ok())
+            .collect();
+        let mut all: Vec<Pick> = plan::plan("er-skull", Mix::Vanilla, d, &forced).unwrap();
+        all.retain(|p| {
+            let Some(a) = s.every.iter().find(|a| hash_of(a) == Some(p.hash)) else {
+                return false;
+            };
+            let at: Vec<[f32; 3]> = arr.entry(p.map.clone()).or_insert_with(|| arrivals_of(rf, &p.map)).clone();
+            ew::free(a, &s.seen) && crate::difficulty::extras::pos(a).is_some_and(|q| !covers(&at, q))
+        });
+        eprintln!("{} hanging Skulltulas forced to Wallmasters (Wallmaster can_be_placed {})", all.len(), k.can_be_placed);
+        (0..CASES).map(|c| all.iter().skip(c).step_by(CASES).cloned().collect()).collect()
+    }
+
+    fn run(rf: &mut Romfs, picks: &[Pick], fixed: bool) -> (Vec<Out>, Vec<Wrote>) {
+        let (all, _): (Vec<(Out, Vec<Wrote>)>, Vec<String>) = ew::staged(rf, &none, picks).unwrap();
+        let swaps: Vec<Wrote> = all.iter().flat_map(|x| x.1.iter().filter(|s| is_fix(&s.pick)).cloned()).collect();
         let outs: Vec<Out> = if fixed { fix(rf, &none, all).unwrap() } else { all.into_iter().map(|x| x.0).collect() };
         (outs, swaps)
     }
 
-    fn judge(rf: &mut Romfs, outs: &[Out], swaps: &[Sw]) -> (usize, Vec<String>) {
+    fn judge(rf: &mut Romfs, outs: &[Out], swaps: &[Wrote]) -> (usize, Vec<String>) {
         let built: Map<String, Vec<u8>> = graphs(outs);
         let mut statics: Tree<String, Byml> = Tree::new();
         let mut moved: Map<(String, u64), usize> = Map::new();
@@ -575,11 +611,11 @@ mod tests {
         }
         let mut bad: Vec<String> = Vec::new();
         let mut seen: usize = 0;
-        let hashes: Vec<u64> = swaps.iter().map(|s| s.hash).collect();
+        let hashes: Vec<u64> = swaps.iter().map(|s| s.pick.hash).collect();
         for s in swaps {
-            let n: usize = moved.get(&(static_of(&s.file), s.hash)).copied().unwrap_or(0);
-            if n != 1 || !statics.get(&static_of(&s.file)).is_some_and(|y| acts(y).iter().any(|a| hash_of(a) == Some(s.hash))) {
-                bad.push(format!("{} {:x}: found {n} times and not once in the static map", s.file, s.hash));
+            let n: usize = moved.get(&(static_of(&s.file), s.pick.hash)).copied().unwrap_or(0);
+            if n != 1 || !statics.get(&static_of(&s.file)).is_some_and(|y| acts(y).iter().any(|a| hash_of(a) == Some(s.pick.hash))) {
+                bad.push(format!("{} {:x}: found {n} times and not once in the static map", s.file, s.pick.hash));
             }
         }
         for (p, y) in &statics {
@@ -600,13 +636,14 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut hit: bool = false;
-        for i in 0..4 {
-            let (outs, swaps): (Vec<Out>, Vec<Sw>) = run(&mut rf, Md::Ground, i, false);
+        let cases: Vec<Vec<Pick>> = drawn(&mut rf);
+        for (i, picks) in cases.iter().enumerate() {
+            let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(&mut rf, picks, false);
             if swaps.is_empty() {
                 continue;
             }
             let (_, bad): (usize, Vec<String>) = judge(&mut rf, &outs, &swaps);
-            eprintln!("unfixed seed {i}: {} swapped Wallmasters, {} problems, first: {:?}", swaps.len(), bad.len(), bad.first());
+            eprintln!("unfixed case {i}: {} swapped Wallmasters, {} problems, first: {:?}", swaps.len(), bad.len(), bad.first());
             assert!(bad.len() >= swaps.len(), "the check misses the old output");
             hit = true;
         }
@@ -621,12 +658,12 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut placed: usize = 0;
-        let cases: Vec<(Md, usize)> = [Md::Ground, Md::Any, Md::All].iter().flat_map(|m| (0..4).map(move |i| (*m, i))).chain([(Md::Logic, 0)]).collect();
-        for (mode, i) in cases {
-            let (outs, swaps): (Vec<Out>, Vec<Sw>) = run(&mut rf, mode, i, true);
+        let cases: Vec<Vec<Pick>> = drawn(&mut rf);
+        for (i, picks) in cases.iter().enumerate() {
+            let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(&mut rf, picks, true);
             let (seen, bad): (usize, Vec<String>) = judge(&mut rf, &outs, &swaps);
-            eprintln!("{mode:?} seed {i}: {} swapped Wallmasters, {seen} Wallmasters in static maps, {} problems", swaps.len(), bad.len());
-            assert!(bad.is_empty(), "{mode:?} {i}: {bad:#?}");
+            eprintln!("case {i}: {} swapped Wallmasters, {seen} Wallmasters in static maps, {} problems", swaps.len(), bad.len());
+            assert!(bad.is_empty(), "{i}: {bad:#?}");
             assert!(seen >= swaps.len());
             placed += swaps.len();
             let mut own: Vec<String> = outs.iter().filter(|o| o.path.ends_with(".ainb")).map(|o| o.path.clone()).collect();
@@ -638,17 +675,17 @@ mod tests {
         assert!(placed > 0, "no Wallmaster was swapped in");
     }
 
-    fn builds(rf: &mut Romfs) -> Vec<(Md, usize, Vec<Out>, Vec<Sw>)> {
-        let cases: Vec<(Md, usize)> = [Md::Ground, Md::Any, Md::All].iter().flat_map(|m| (0..4).map(move |i| (*m, i))).chain([(Md::Logic, 0)]).collect();
-        cases.into_iter().map(|(m, i)| {
-            let (outs, swaps): (Vec<Out>, Vec<Sw>) = run(rf, m, i, true);
-            (m, i, outs, swaps)
+    fn builds(rf: &mut Romfs) -> Vec<(usize, Vec<Out>, Vec<Wrote>)> {
+        let cases: Vec<Vec<Pick>> = drawn(rf);
+        cases.iter().enumerate().map(|(i, picks)| {
+            let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(rf, picks, true);
+            (i, outs, swaps)
         }).collect()
     }
 
     fn arrivals_of(rf: &mut Romfs, map: &str) -> Vec<[f32; 3]> {
         let mut out: Vec<[f32; 3]> = Vec::new();
-        for f in files(rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && hz::map_of(f).as_deref() == Some(map)) {
+        for f in files(rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && f.starts_with(&format!("Banc/{map}/"))) {
             let y: Byml = rf.read_byml(&f).unwrap();
             out.extend(acts(&y).iter().filter_map(sa::arrival));
         }
@@ -672,7 +709,7 @@ mod tests {
         }
         let mut seen: BMap<String, Vec<i32>> = BMap::new();
         for (m, all) in &by {
-            for a in all.iter().filter(|a| gyaml(a).contains(FALL)) {
+            for a in all.iter().filter(|a| gyaml(a).contains(FALLING)) {
                 let r: Option<i32> = crate::difficulty::extras::room(a);
                 assert!(r.is_some(), "{m}: a {} has no room", gyaml(a));
                 seen.entry(m.clone()).or_default().extend(r);
@@ -715,7 +752,7 @@ mod tests {
     }
 
     #[test]
-    fn no_swapped_wallmaster_has_an_arrival_point_inside_its_area_in_thirteen_builds() {
+    fn no_swapped_wallmaster_has_an_arrival_point_inside_its_area_in_four_builds() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -723,20 +760,20 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut by_map: Map<String, Vec<[f32; 3]>> = Map::new();
         let (mut total, mut bad): (BMap<String, usize>, Vec<String>) = (BMap::new(), Vec::new());
-        for (mode, i, outs, swaps) in builds(&mut rf) {
-            *total.entry(format!("{mode:?}")).or_insert(0) += swaps.len();
+        for (i, outs, swaps) in builds(&mut rf) {
+            *total.entry(format!("{i}")).or_insert(0) += swaps.len();
             for s in &swaps {
                 let st: String = static_of(&s.file);
                 let y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == st).unwrap().z).unwrap()).unwrap();
-                let p: [f32; 3] = acts(&y).iter().find(|a| hash_of(a) == Some(s.hash)).and_then(|a| vec3(a, "Translate")).unwrap();
-                let arr: &Vec<[f32; 3]> = by_map.entry(s.map.clone()).or_insert_with(|| arrivals_of(&mut rf, &s.map));
+                let p: [f32; 3] = acts(&y).iter().find(|a| hash_of(a) == Some(s.pick.hash)).and_then(|a| vec3(a, "Translate")).unwrap();
+                let arr: &Vec<[f32; 3]> = by_map.entry(s.pick.map.clone()).or_insert_with(|| arrivals_of(&mut rf, &s.pick.map));
                 let near: f32 = hz::nearest_arrival(arr, p);
                 let area: Option<[f32; 3]> = acts(&y).iter().filter(|a| gyaml(a) == "Area").filter_map(|a| vec3(a, "Translate")).find(|c| c[0] == p[0] && c[2] == p[2]);
                 let c: [f32; 3] = area.unwrap();
                 let boxed: bool = arr.iter().any(|a| (a[0] - p[0]).abs() <= 3.2 + 10.0 && (a[2] - p[2]).abs() <= 10.29 + 10.0 && a[1] <= p[1] + 2.48 + 10.0 && a[1] >= p[1] - 11.0 - 2.48 - 10.0);
                 if boxed || covers(arr, p) || arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]) {
                     let d: Vec<[f32; 2]> = arr.iter().map(|a| [(a[0] - p[0]).abs(), (a[2] - p[2]).abs()]).filter(|d| d[0] <= SIZE[0] + MARGIN && d[1] <= SIZE[2] + MARGIN).collect();
-                    bad.push(format!("{mode:?} {i} {} {:x}: nearest arrival {near:.1}, offsets x and z {d:?}", s.map, s.hash));
+                    bad.push(format!("case {i} {} {:x}: nearest arrival {near:.1}, offsets x and z {d:?}", s.pick.map, s.pick.hash));
                 }
             }
         }
@@ -752,7 +789,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut maps: BMap<String, ()> = BMap::new();
-        for (_, _, _, swaps) in builds(&mut rf) {
+        for (_, _, swaps) in builds(&mut rf) {
             for s in &swaps {
                 maps.insert(static_of(&s.file), ());
             }

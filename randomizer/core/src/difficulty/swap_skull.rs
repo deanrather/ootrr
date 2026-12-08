@@ -7,9 +7,8 @@ use crate::difficulty::swap_rules as rl;
 use crate::difficulty::swap_why::Why as W;
 use std::sync::OnceLock as Once;
 
-pub const HANGING: &str = "Enemy_Skulltula";
+pub use crate::difficulty::swap_ceiling::{CEILING, HANGING};
 pub const WALL: &str = "Enemy_Skullwalltula";
-pub const CEILING: &str = "Enemy_Wallmaster";
 
 pub const BOOT_KEY: &str = "Wallmaster_BootEventName";
 pub const BOOT_EVENT: &str = "Enemy_Wallmaster_ReturnToEntrance";

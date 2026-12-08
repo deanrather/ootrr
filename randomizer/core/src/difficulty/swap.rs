@@ -852,7 +852,16 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: Mode, draw: Mix, ever
     let all: Vec<(Out, Vec<Swap>)> = made_mixed(rf, have, seed, mode.share(), mode, draw, every)?;
     *gates |= gates_placed(&all);
     notes.push(summary(&all));
-    swap_ceiling::fix(rf, have, all)
+    swap_ceiling::fix(rf, have, wrote(all))
+}
+
+pub fn wrote(all: Vec<(Out, Vec<Swap>)>) -> Vec<(Out, Vec<swap_ceiling::Wrote>)> {
+    all.into_iter().map(|(o, v)| (o, v.iter().map(wrote_one).collect())).collect()
+}
+
+pub fn wrote_one(s: &Swap) -> swap_ceiling::Wrote {
+    let pick: crate::difficulty::enemy_plan::Pick = crate::difficulty::enemy_plan::Pick { id: format!("{:016x}", s.hash), map: s.map.clone(), hash: s.hash, from: s.from.clone(), to: s.to.clone() };
+    swap_ceiling::Wrote { file: s.file.clone(), pick }
 }
 
 #[cfg(test)]
@@ -1349,7 +1358,7 @@ mod tests {
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         let own: Set<&str> = all.iter().map(|x| x.0.path.as_str()).collect();
         assert!(own.iter().all(|p| staged.iter().any(|s| s.path == *p)));
-        let fixes: Vec<&Swap> = all.iter().flat_map(|x| x.1.iter()).filter(|s| swap_ceiling::is_fix(s)).collect();
+        let fixes: Vec<&Swap> = all.iter().flat_map(|x| x.1.iter()).filter(|s| swap_ceiling::is_fix(&wrote_one(s).pick)).collect();
         let want: Set<String> = fixes.iter().flat_map(|s| [swap_ceiling::static_of(&s.file), swap_ceiling::names(&s.map, s.hash).graph]).filter(|p| !own.contains(p.as_str())).collect();
         let extra: Set<String> = staged.iter().filter(|s| !own.contains(s.path.as_str())).map(|s| s.path.clone()).collect();
         assert_eq!(extra, want);
