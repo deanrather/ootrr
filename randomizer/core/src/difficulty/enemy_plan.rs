@@ -22,9 +22,9 @@ pub enum Keep {
     NotSwappable,
     GateNotTraced,
     GateGuardsOff,
-    NoHash,
     NotPlaceable,
     NoKindFits,
+    DrewOwnKind,
     Cap,
     NoTrade,
 }
@@ -35,9 +35,9 @@ impl Keep {
             Keep::NotSwappable => "can_be_swapped false",
             Keep::GateNotTraced => "gate not traced",
             Keep::GateGuardsOff => "gate guards_can_be_swapped false",
-            Keep::NoHash => "no hash",
             Keep::NotPlaceable => "shuffle: its kind has can_be_placed false",
-            Keep::NoKindFits => "no other kind fits",
+            Keep::NoKindFits => "no kind fits",
+            Keep::DrewOwnKind => "drew_its_own_kind",
             Keep::Cap => "max_per_room",
             Keep::NoTrade => "shuffle: no spot to trade with",
         }
@@ -115,12 +115,8 @@ impl<'a> Rooms<'a> {
         Rooms { n }
     }
 
-    fn count(&self, r: Room<'a>, kind: &str) -> u32 {
-        self.n.get(&r).and_then(|m| m.get(kind)).copied().unwrap_or(0)
-    }
-
     fn room_for(&self, d: &Data, r: Room<'a>, kind: &str) -> bool {
-        self.count(r, kind) < cap(d, kind)
+        r.1.is_none() || self.n.get(&r).and_then(|m| m.get(kind)).copied().unwrap_or(0) < cap(d, kind)
     }
 
     fn put(&mut self, r: Room<'a>, from: &'a str, to: &'a str) {
@@ -161,8 +157,6 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
             Some(Keep::NotSwappable)
         } else if let Some(k) = gates.get(p.id.as_str()) {
             Some(*k)
-        } else if p.hash.is_none() {
-            Some(Keep::NoHash)
         } else {
             None
         };
@@ -193,12 +187,11 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     for &(i, p) in open {
-        let other: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id != p.kind).collect();
-        if other.is_empty() {
+        if f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
             continue;
         }
-        let ok: Vec<&Kind> = other.into_iter().filter(|k| rooms.room_for(d, room(p), &k.id)).collect();
+        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id == p.kind || rooms.room_for(d, room(p), &k.id)).collect();
         let ws: Vec<u64> = ok.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect();
         let total: u64 = ws.iter().sum();
         if total == 0 {
@@ -207,6 +200,10 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         }
         let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
         let k: &Kind = ok[mx::at(&ws, rng.below(total))];
+        if k.id == p.kind {
+            out.kept.push((p.id.clone(), Keep::DrewOwnKind));
+            continue;
+        }
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
         out.picks.push(pick(p, &k.id));
     }
@@ -381,14 +378,21 @@ mod tests {
         let f: Fits = fits_of(d);
         let shut: Map<&str, Keep> = gate_keeps(d);
         let (i, p): (usize, &Placement) = present(d).filter(|(_, p)| p.can_be_swapped && p.hash.is_some() && !shut.contains_key(p.id.as_str())).max_by_key(|(i, _)| f.at[*i].len()).unwrap();
-        let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).filter(|k| *k != p.kind).collect();
+        let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).collect();
+        assert!(kinds.contains(&p.kind.as_str()));
         let runs: usize = 2000;
         let mut seen: Tree<&str, u32> = kinds.iter().map(|k| (*k, 0)).collect();
+        let mut own: u32 = 0;
         for s in 0..runs {
             let plan: Plan = planned(&format!("chi-{s}"), Mix::PureRandom, d, &f, &[]).unwrap();
-            let k: &Pick = plan.picks.iter().find(|k| k.id == p.id).unwrap();
-            *seen.get_mut(k.to.as_str()).unwrap() += 1;
+            let to: &str = plan.picks.iter().find(|k| k.id == p.id).map_or(p.kind.as_str(), |k| k.to.as_str());
+            if to == p.kind {
+                own += 1;
+                assert!(plan.kept.contains(&(p.id.clone(), Keep::DrewOwnKind)));
+            }
+            *seen.get_mut(to).unwrap() += 1;
         }
+        assert!(own > 0);
         let e: f64 = runs as f64 / kinds.len() as f64;
         let chi: f64 = seen.values().map(|o| (*o as f64 - e).powi(2) / e).sum();
         let df: f64 = (kinds.len() - 1) as f64;
@@ -397,6 +401,53 @@ mod tests {
         println!("CHI {} with {} kinds over {runs} seeds: chi-square {chi:.1}, df {df}, p=0.001 limit {crit:.1}, min {} max {}", p.id, kinds.len(), seen.values().min().unwrap(), seen.values().max().unwrap());
         assert!(kinds.len() >= 10 && e >= 5.0, "{}", kinds.len());
         assert!(chi < crit, "{chi} >= {crit}");
+    }
+
+    fn over_cap(d: &Data, picks: &[Pick], kind: &str) -> usize {
+        let mut n: Tree<Room, i64> = Tree::new();
+        let mut start: Tree<Room, i64> = Tree::new();
+        for (_, p) in present(d).filter(|(_, p)| p.kind == kind && p.room.is_some()) {
+            *start.entry(room(p)).or_insert(0) += 1;
+        }
+        n.extend(start.iter().map(|(r, c)| (*r, *c)));
+        for k in picks {
+            let p: &Placement = d.placement(&k.id).unwrap();
+            if p.room.is_none() {
+                continue;
+            }
+            if k.from == kind {
+                *n.entry(room(p)).or_insert(0) -= 1;
+            }
+            if k.to == kind {
+                *n.entry(room(p)).or_insert(0) += 1;
+            }
+        }
+        n.iter().filter(|(r, c)| **c > (*start.get(*r).unwrap_or(&0)).max(1)).count()
+    }
+
+    #[test]
+    fn max_per_room_holds_when_a_kind_is_capped_at_one() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let mut vanilla: Tree<&str, usize> = Tree::new();
+        for (_, p) in present(d).filter(|(_, p)| p.can_be_swapped && p.room.is_some()) {
+            *vanilla.entry(p.kind.as_str()).or_insert(0) += 1;
+        }
+        let kind: &str = d.placeable().iter().map(|k| k.id.as_str()).max_by_key(|k| (vanilla.get(k).copied().unwrap_or(0), f.at.iter().filter(|a| a.iter().any(|x| x.id == *k)).count())).unwrap();
+        let mut alt: Data = d.clone();
+        alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
+        let g: Fits = fits_of(&alt);
+        for mix in [Mix::PureRandom, Mix::Shuffle] {
+            let (mut free, mut capped): (usize, usize) = (0, 0);
+            for s in 0..20 {
+                let seed: String = format!("cap-{s}");
+                free += over_cap(d, &planned(&seed, mix, d, &f, &[]).unwrap().picks, kind);
+                capped += over_cap(&alt, &planned(&seed, mix, &alt, &g, &[]).unwrap().picks, kind);
+            }
+            println!("CAP {kind} at 1 in {mix:?}: rooms over the cap, uncapped {free}, capped {capped}");
+            assert!(free > 0, "{mix:?}: the cap never binds");
+            assert_eq!(capped, 0, "{mix:?}");
+        }
     }
 
     #[test]
