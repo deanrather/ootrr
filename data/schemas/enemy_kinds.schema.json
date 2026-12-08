@@ -63,7 +63,6 @@
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
         "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
-        "max_per_map": { "type": ["integer", "null"], "minimum": 1, "description": "Optional: at most this many of the kind on one map." },
         "drops": { "type": ["string", "null"] },
         "outputs": {
           "description": "The logic outputs the node class in the kind's own actor file declares (Dead, Logic_Alive, IsBattle and so on). A room module that reads only these from a placement's node still reads them after the placement turns into this kind. Null: not read from the files.",

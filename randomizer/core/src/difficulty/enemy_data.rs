@@ -181,7 +181,6 @@ pub struct Kind {
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
-    pub max_per_map: Option<u32>,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_placed: bool,
@@ -458,7 +457,6 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
-        max_per_map: if j.get("max_per_map").is_some() { maybe(j, w, "max_per_map", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n >= 1), "a whole number from 1")? } else { None },
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_placed: can,
@@ -794,8 +792,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (334, 1503, 140));
-        assert_eq!(ranked, 123);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 1503, 140));
+        assert_eq!(ranked, 124);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         assert_eq!(split.len(), 28);
         for p in &split {
@@ -919,18 +917,6 @@ mod tests {
     }
 
     #[test]
-    fn max_per_map_loads_and_is_optional() {
-        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
-        assert_eq!(Data::parse(&one_kind("true"), "[]", "{}").unwrap().kind("Enemy_K").unwrap().max_per_map, None);
-        assert_eq!(with(r#""max_per_map": 2"#).unwrap().kind("Enemy_K").unwrap().max_per_map, Some(2));
-        assert_eq!(with(r#""max_per_map": null"#).unwrap().kind("Enemy_K").unwrap().max_per_map, None);
-        for bad in [r#""max_per_map": 0"#, r#""max_per_map": -1"#, r#""max_per_map": "one""#] {
-            let e: String = with(bad).unwrap_err().to_string();
-            assert!(e.contains(KINDS_FILE) && e.contains("field max_per_map"), "{bad}: {e}");
-        }
-    }
-
-    #[test]
     fn links_not_needed_is_optional_text_saying_why_and_an_empty_or_null_one_is_refused() {
         let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
         assert!(!Data::parse(&one_kind("true"), "[]", "{}").unwrap().links_not_needed("Enemy_K"));
@@ -972,6 +958,75 @@ mod tests {
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
         assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
         assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
+    }
+
+    #[test]
+    fn no_swappable_placement_is_named_by_a_flow_without_a_test() {
+        let d: &Data = data().unwrap();
+        let named: Vec<&Placement> = d.placements.iter().filter(|p| p.attachments.iter().any(|a| a.link == Link::FlowName)).collect();
+        assert!(named.iter().any(|p| p.can_be_swapped), "no swappable placement is named by a flow: the check would hold for nothing");
+        let open: Vec<String> = named.iter().filter(|p| p.can_be_swapped && p.swap_test.is_none()).map(|p| format!("{} {} {}", p.id, p.map, p.kind)).collect();
+        assert!(open.is_empty(), "swappable, named by an event flow, no swap_test: {open:?}");
+    }
+
+    fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        es.sort();
+        for p in es {
+            if p.is_dir() {
+                logic_keys(&p, out);
+                continue;
+            }
+            let t: String = std::fs::read_to_string(&p).unwrap();
+            let f: String = p.file_name().unwrap().to_string_lossy().to_string();
+            let mut block: bool = false;
+            for l in t.lines() {
+                let s: &str = l.trim();
+                if s.starts_with("\"locations\"") || s.starts_with("\"events\"") {
+                    block = true;
+                    continue;
+                }
+                if s.starts_with('}') {
+                    block = false;
+                    continue;
+                }
+                if block && s.starts_with('"') {
+                    out.push((s[1..].split('"').next().unwrap_or("").to_string(), f.clone()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_logic_names_only_known_enemy_sources() {
+        let d: &Data = data().unwrap();
+        let dir: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/logic/World");
+        let mut keys: Vec<(String, String)> = Vec::new();
+        logic_keys(&dir, &mut keys);
+        assert!(keys.len() > 1000, "{}", keys.len());
+        let bases: Vec<String> = d.kinds.values().map(|k| k.name.split(" (").next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).collect();
+        let mut found: Vec<(String, String, String)> = Vec::new();
+        for (k, f) in &keys {
+            let mut best: Option<&String> = None;
+            for b in &bases {
+                if k.starts_with(&format!("{b} ")) && best.is_none_or(|x| x.len() < b.len()) {
+                    best = Some(b);
+                }
+            }
+            if let Some(b) = best {
+                found.push((k.clone(), f.clone(), b.clone()));
+            }
+        }
+        found.sort();
+        found.dedup();
+        let names: Vec<String> = found.iter().map(|x| format!("{}|{}", x.0, x.1)).collect();
+        assert_eq!(names, vec!["Big Poe Kill|Hyrule Field.json", "Deku Baba Nuts|Deku Tree.json", "Deku Baba Nuts|Forest Temple.json", "Deku Baba Nuts|Kokiri Forest.json", "Deku Baba Sticks|Deku Tree.json", "Deku Baba Sticks|Forest Temple.json", "Deku Baba Sticks|Kokiri Forest.json", "Ganon Trial Clear|Ganons Castle.json", "Ganondorf Hint|Bosses.json"]);
+        for base in found.iter().map(|x| x.2.clone()).collect::<std::collections::BTreeSet<String>>() {
+            let files: std::collections::BTreeSet<&String> = found.iter().filter(|x| x.2 == base).map(|x| &x.1).collect();
+            let ids: Vec<&String> = d.kinds.iter().filter(|(_, k)| k.name.split(" (").next() == Some(base.as_str())).map(|(i, _)| i).collect();
+            let held: std::collections::BTreeSet<&String> = d.placements.iter().filter(|p| ids.contains(&&p.kind) && !p.can_be_swapped && p.cannot_be_swapped_reason.as_deref().is_some_and(|r| !r.is_empty())).map(|p| &p.map).collect();
+            assert!(held.len() >= files.len(), "{base}: {} logic files name it, {} maps hold a placement of it out of the swap: {held:?}", files.len(), held.len());
+        }
     }
 
     #[test]
