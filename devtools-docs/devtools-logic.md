@@ -4,7 +4,7 @@ Combines a repo-backed **Logic Editor** for maintaining `ootrr/data/*.json` cata
 
 ## Logic Editor
 
-Reads and edits the five location catalog files in `data/` directly (`map/src/editor.rs`):
+Reads and edits the five location catalog files in `data/` directly (`map/src/editor.rs`). Pass `--data <dir>` (or set `OOTRR_DATA_DIR`) to target a specific worktree's `data/` folder when running a shared pre-built binary:
 - `locations.json`
 - `pots_catalog.json`
 - `pots_remake.json`

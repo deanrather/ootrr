@@ -13,7 +13,20 @@ pub const CATALOG_FILES: [&str; 5] = [
     "rocks_catalog.json",
 ];
 
-pub fn data_dir() -> Option<PB> {
+pub const DATA_ENV: &str = "OOTRR_DATA_DIR";
+
+pub fn data_dir(override_dir: Option<&P>) -> Option<PB> {
+    if let Some(d) = override_dir
+        && d.is_dir()
+    {
+        return Some(d.to_path_buf());
+    }
+    if let Some(v) = std::env::var_os(DATA_ENV).filter(|x| !x.is_empty()) {
+        let d: PB = PB::from(v);
+        if d.is_dir() {
+            return Some(d);
+        }
+    }
     let manifest_parent: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data");
     if manifest_parent.is_dir() {
         return Some(manifest_parent);
@@ -70,8 +83,8 @@ fn status_of(row: &Json, verified: bool) -> &'static str {
     "unverified"
 }
 
-pub fn catalog() -> Res<Json> {
-    let dir: PB = data_dir().ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
+pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
+    let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let mut rows: Vec<Json> = Vec::new();
     let mut files_read: Vec<String> = Vec::new();
 
@@ -173,8 +186,8 @@ fn format_pretty(j: &Json, indent: usize, out: &mut String) {
     }
 }
 
-pub fn apply_edits(body: &Json) -> Res<Json> {
-    let dir: PB = data_dir().ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
+pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
+    let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let edits: &[Json] = body.get("edits").and_then(Json::as_arr).ok_or_else(|| Error::Msg("edits array is missing".into()))?;
     if edits.is_empty() {
         return Ok(Json::obj().with("updated", Json::Int(0)).with("files", Json::Arr(Vec::new())));

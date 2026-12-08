@@ -46,6 +46,7 @@ pub struct Api {
     look: bool,
     tools: Option<PB>,
     modkit: Option<PB>,
+    data_dir: Option<PB>,
     warps: Warps,
     finder: Finder,
 }
@@ -94,7 +95,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, warps: Warps::default(), finder: Finder::default() }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default() }
     }
 
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
@@ -104,6 +105,11 @@ impl Api {
 
     pub fn with_modkit(mut self, modkit: Option<PB>) -> Api {
         self.modkit = modkit.filter(|p| p.is_dir());
+        self
+    }
+
+    pub fn with_data_dir(mut self, data_dir: Option<PB>) -> Api {
+        self.data_dir = data_dir.filter(|p| p.is_dir());
         self
     }
 
@@ -320,7 +326,7 @@ impl Api {
                 let mk: Option<PB> = self.modkit.clone();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
             }
-            "/api/editor/catalog" => Answer::json(&crate::editor::catalog()?),
+            "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
@@ -371,7 +377,7 @@ impl Api {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("logic edits are accepted from this program's own page only"));
                 }
-                Answer::json(&crate::editor::apply_edits(&j)?)
+                Answer::json(&crate::editor::apply_edits(self.data_dir.as_deref(), &j)?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })

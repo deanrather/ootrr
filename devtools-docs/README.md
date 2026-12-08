@@ -11,11 +11,12 @@ cargo build --release -p ootrr-map --bin ootrr-devtools
 # Run against an extracted romfs (standalone)
 target/release/ootrr-devtools <romfs_dir>
 
-# Run with a mod overlay and optional modkit Enemy Rando metadata
-target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> --port 47840 --no-browser
+# Run with a mod overlay, optional modkit metadata, and an explicit Logic Editor data folder
+target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> --data <ootrr_data_dir> --port 47840 --no-browser
 ```
 
 - Set `OOTRR_ROMFS` to omit `<romfs_dir>` from the command line.
+- Set `--data <dir>` (or `OOTRR_DATA_DIR`) to point the Logic Editor at any worktree's `data/` folder without rebuilding `ootrr-devtools`.
 - Runs locally on `127.0.0.1` (default port `47822`, configurable with `--port`).
 - Passing `--no-live` disables polling for a running game process.
 - All game files and `--mod` folders are **read-only**. The only write endpoint is the Logic Editor (`POST /api/editor/apply`), which is origin-checked and allow-listed to the five catalog JSONs under `data/`.
