@@ -193,8 +193,6 @@ pub struct Opts {
     pub spawn_combo: bool,
     pub volvagia: bool,
     pub mega_like: bool,
-    pub randomizer: swap::Mode,
-    pub every: bool,
     pub mix: swap_mix::Mix,
     pub sizes: sizes::Range,
     pub sized_health: bool,
@@ -208,7 +206,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, randomizer: swap::Mode::Off, every: false, mix: swap_mix::Mix::Random, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
     }
 }
 
@@ -226,10 +224,6 @@ impl Opts {
         self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
     }
 
-    pub fn mix_now(&self) -> swap_mix::Mix {
-        if self.randomizer.on() { self.mix } else { swap_mix::Mix::Vanilla }
-    }
-
     pub fn gate_list(&self) -> Vec<gates::Gate> {
         if !self.gates {
             return Vec::new();
@@ -242,7 +236,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.randomizer.on() || self.sizes.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates()
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.sizes.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates()
     }
 
     pub fn notes(&self) -> Vec<String> {
@@ -339,7 +333,7 @@ impl Opts {
         if self.mega_like {
             out.push(mega_like::NOTE.to_string());
         }
-        if self.randomizer.on() {
+        if self.mix.on() {
             out.push(enemy_write::NOTE.to_string());
             out.push(swap_mix::note(self.mix));
         }
@@ -405,20 +399,16 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), randomizer: swap::Mode::Off, every: false, mix: swap_mix::Mix::Random, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
     let closed: bool = s.text(FOREST).map(|t| t == "closed").unwrap_or(true);
     let mido_gone: bool = !closed && s.flag(KAKARIKO).unwrap_or(false);
-    let scope: Option<&str> = chosen(s.text(RANDOMIZER), bad);
-    let randomizer: swap::Mode = scope.map(swap::Mode::from_setting).unwrap_or_default();
-    let mixed: Option<swap_mix::Mix> = scope.and_then(swap_mix::of);
-    let every: bool = mixed.is_some();
-    let mix: swap_mix::Mix = mixed.unwrap_or_default();
+    let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, randomizer, every, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
 
 }
 
@@ -552,7 +542,7 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
-    enemy_plan::plan(seed, o.mix_now(), enemy_data::data()?, plando)
+    enemy_plan::plan(seed, o.mix, enemy_data::data()?, plando)
 }
 
 pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
@@ -655,17 +645,18 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if !gl.is_empty() {
         step(rf, &mut outs, have, |rf, have| gates::stage(rf, have, &gl))?;
     }
-    if o.randomizer.on() || !plando.is_empty() {
+    if o.mix.on() || !plando.is_empty() {
         let picked: Vec<enemy_plan::Pick> = picks(o, seed, plando)?;
         let w: enemy_write::Written = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            enemy_write::write(rf, &seen, &picked)?
+            enemy_write::write_forced(rf, &seen, &picked, plando)?
         };
         notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
+        notes.extend(w.points);
         *gates |= w.leevers;
         merge(&mut outs, w.outs);
     }
-    if o.randomizer.on() || !plando.is_empty() {
+    if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
         step(rf, &mut outs, have, gate_redirect::stage)?;
     }

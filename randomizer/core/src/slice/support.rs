@@ -294,7 +294,7 @@ impl Plan {
         if self.souls.on() {
             out.push((crate::boss_souls::logic::KEY, self.souls.id()));
         }
-        if self.difficulty.mix_now() != crate::difficulty::swap_mix::Mix::Vanilla {
+        if self.difficulty.mix.on() {
             out.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
         }
         if self.rewards.dungeon_rewards {

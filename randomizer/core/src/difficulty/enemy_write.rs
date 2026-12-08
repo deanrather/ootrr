@@ -4,7 +4,8 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::vec3;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Source as Src};
-use crate::difficulty::enemy_plan::Pick;
+use crate::difficulty::enemy_plan::{self as plan, Pick};
+use crate::difficulty::swap_why::Why as W;
 use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote};
 use crate::difficulty::swap_plando::Entry;
@@ -31,7 +32,7 @@ pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
-pub type Done = (Vec<(Out, Vec<Wrote>)>, Vec<String>, Vec<(String, Fate)>);
+pub type Done = (Vec<(Out, Vec<Wrote>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
 
 #[derive(Clone, Debug)]
 pub struct Written {
@@ -39,6 +40,7 @@ pub struct Written {
     pub leevers: bool,
     pub linked: Vec<String>,
     pub fates: Vec<(String, Fate)>,
+    pub points: Vec<String>,
 }
 
 pub struct Scan {
@@ -379,6 +381,9 @@ fn built(a: &Nd, p: &Pick, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr
     let (s, _): &(Vec<(String, Nd)>, bool) = sh.get(&p.to).ok_or_else(|| E::Msg(format!("enemy write: {}: no parameters for {}", p.id, p.to)))?;
     let d: &ed::Data = ed::data()?;
     let (from, to): (&ed::Kind, &ed::Kind) = (kind(d, &p.id, &p.from)?, kind(d, &p.id, &p.to)?);
+    if p.from == p.to {
+        return Ok((a.clone(), Fate::Kept));
+    }
     let mut n: Nd = generic(a, &p.to, s);
     let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), d.placement(&p.id).and_then(|x| x.spot.as_ref()), g);
     Ok((n, fate))
@@ -394,14 +399,41 @@ fn reorients(a: &Nd, p: &Pick, tilts: &Map<String, bool>) -> Res<bool> {
     Ok(!from.anchors.contains(&ed::Anchor::Floor) && mount_of(a).is_some() && !clings(to) && !tilts.get(&p.to).copied().unwrap_or(false))
 }
 
-pub fn staged(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<(Vec<(Out, Vec<Wrote>)>, Vec<String>)> {
-    let (all, notes, _): Done = staged_with(rf, have, picks)?;
-    Ok((all, notes))
+pub fn forced_for<'a>(forced: &'a [Entry], p: &Pick) -> Option<&'a Entry> {
+    let pl: &ed::Placement = ed::data().ok()?.placement(&p.id)?;
+    forced.iter().find(|e| e.hash == p.hash && plan::names(e, pl))
 }
 
-pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
+fn point_notes(a: &Nd, p: &Pick, e: &Entry, to: &ed::Kind, van: &[Nd], g: Option<&Gr>) -> Vec<String> {
+    let Some(at) = e.at else {
+        return Vec::new();
+    };
+    let head: String = format!("Enemy plando: {} {:016x} ({} -> {})", e.map(), e.hash, p.from, p.to);
+    let mut ws: Vec<W> = Vec::new();
+    if let Some(r) = room(a)
+        && room_near(van, hash_of(a), at) != Some(r)
+    {
+        ws.push(W::PointRoom);
+    }
+    if to.anchors.contains(&ed::Anchor::Floor) {
+        match g {
+            None => ws.push(W::PointUnchecked),
+            Some(g) => {
+                if g.floor_near(at[0], at[1], at[2], FLOOR_BAND, FLOOR_BAND).is_none() {
+                    ws.push(W::NoFloor);
+                }
+            }
+        }
+    }
+    ws.into_iter().map(|w| format!("{head} is forced past {}: {}", w.key(), w.text())).collect()
+}
+
+pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry]) -> Res<Done> {
+    if let Some(e) = forced.iter().find(|e| e.moves() && !picks.iter().any(|p| forced_for(std::slice::from_ref(*e), p).is_some())) {
+        return Err(E::Msg(format!("enemy write: the forced entry {e} has a point or a facing but no pick: its kind is the kind already there, so nothing would be written")));
+    }
     if picks.is_empty() {
-        return Ok((Vec::new(), Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()));
     }
     let mut ids: Vec<&str> = picks.iter().map(|p| p.id.as_str()).collect();
     ids.sort();
@@ -423,6 +455,8 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
     let mut notes: Vec<String> = Vec::new();
     let mut fates: Vec<(String, Fate)> = Vec::new();
     let mut grounds: Map<String, Option<Gr>> = Map::new();
+    let mut vans: Map<String, Vec<Nd>> = Map::new();
+    let mut points: Vec<String> = Vec::new();
     let tilts: Map<String, bool> = picks.iter().map(|p| (p.to.clone(), tilted(&s, &p.to))).collect();
     for (map, ps) in by {
         let dir: String = format!("{BANC}{map}/");
@@ -431,6 +465,7 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
             return Err(E::Msg(format!("enemy write: the game files have no map files under {dir}")));
         }
         let mut done: Vec<&str> = Vec::new();
+        let all_fs: Vec<&String> = fs.clone();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: By = By::parse(&b)?;
@@ -438,6 +473,7 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
                 continue;
             };
             let mut sw: Vec<Wrote> = Vec::new();
+            let mut stayed: bool = false;
             for a in acts.iter_mut() {
                 let Some(h) = hash_of(a) else {
                     continue;
@@ -446,21 +482,39 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
                     continue;
                 };
                 let stem: Option<String> = horde::map_of(f);
+                let to: Option<&Entry> = forced_for(forced, p);
+                let pointed: bool = to.is_some_and(|e| e.at.is_some());
                 if let Some(st) = &stem {
-                    if !grounds.contains_key(st) && reorients(a, p, &tilts)? {
+                    if !grounds.contains_key(st) && (pointed || reorients(a, p, &tilts)?) {
                         grounds.insert(st.clone(), ground::load(rf, st)?);
                     }
                 }
-                let (n, fate): (Nd, Fate) = built(a, p, &sh, &tilts, stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref()))?;
+                let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
+                let (mut n, fate): (Nd, Fate) = built(a, p, &sh, &tilts, g)?;
+                if let Some(e) = to {
+                    moved(&mut n, e);
+                    if pointed {
+                        let st: &str = stem.as_deref().unwrap_or(map);
+                        if !vans.contains_key(st) {
+                            vans.insert(st.to_string(), vanilla_of(rf, &all_fs, st)?);
+                        }
+                        let k: &ed::Kind = kind(ed::data()?, &p.id, &p.to)?;
+                        points.extend(point_notes(a, p, e, k, vans.get(st).map_or(&[], |v| v.as_slice()), g));
+                    }
+                }
                 *a = n;
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
+                if p.from == p.to {
+                    stayed = true;
+                    continue;
+                }
                 sw.push(Wrote { file: f.to_string(), pick: (*p).clone() });
                 if sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
                 }
             }
-            if !sw.is_empty() {
+            if !sw.is_empty() || stayed {
                 let new: Vec<u8> = y.write()?;
                 all.push((Out { path: f.to_string(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
@@ -469,17 +523,29 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Done> {
             return Err(E::Msg(format!("enemy write: {}: the placement is not in the staged map files of {map} once", p.id)));
         }
     }
-    Ok((all, notes, fates))
+    Ok((all, notes, fates, points))
+}
+
+fn vanilla_of(rf: &mut Romfs, fs: &[&String], stem: &str) -> Res<Vec<Nd>> {
+    let mut v: Vec<Nd> = Vec::new();
+    for f in fs.iter().filter(|f| horde::map_of(f).as_deref() == Some(stem)) {
+        v.extend(rf.read_byml(f)?.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
+    }
+    Ok(v)
 }
 
 pub fn write(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Written> {
-    let (all, linked, fates): Done = staged_with(rf, have, picks)?;
+    write_forced(rf, have, picks, &[])
+}
+
+pub fn write_forced(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry]) -> Res<Written> {
+    let (all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     let mut outs: Vec<Out> = sc::fix(rf, have, all)?;
     let woke: bool = picks.iter().any(|p| p.to == horde::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wake::PACK) && !wake::done(rf, have)? {
         outs.push(wake::stage(rf, have)?);
     }
-    Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates })
+    Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
 }
 
 #[cfg(test)]
@@ -642,6 +708,55 @@ mod tests {
         moved(&mut n, &parse("M:1=Enemy_Keese @ 4, 5, 6, 90").unwrap());
         assert_eq!(pos(&n), Some([4.0, 5.0, 6.0]));
         assert_eq!(rot(&n), Some(vec![0.0, 90f32.to_radians(), 0.0]));
+    }
+
+    #[test]
+    fn a_forced_enemy_stands_at_its_at_and_yaw() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let from: &ed::Placement = d.placements.iter().find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && !p.id.contains('/') && d.at_hash(p.hash.unwrap()).len() == 1).unwrap();
+        let old: [f32; 3] = [from.pos[0] as f32, from.pos[1] as f32, from.pos[2] as f32];
+        let goal: [f32; 3] = [old[0] + 2.0, old[1] + 0.25, old[2] - 3.0];
+        let mk = |at: Option<[f32; 3]>, yaw: Option<f32>| Entry { map: Some(from.map.clone()), hash: from.hash.unwrap(), kind: "Enemy_Stalfos".to_string(), at, yaw };
+        let both: Entry = mk(Some(goal), Some(90.0));
+        let picks: Vec<Pick> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&both)).unwrap();
+        assert_eq!(picks.len(), 1);
+        let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&both)).unwrap();
+        let n: Nd = written_of(&mut rf, &w, &picks[0]);
+        assert_eq!(gyaml(&n), "Enemy_Stalfos");
+        assert_eq!(at(&n), goal);
+        assert_eq!(rot(&n), Some(vec![0.0, 90f32.to_radians(), 0.0]));
+        println!("point notes: {:?}", w.points);
+        let only_at: Entry = mk(Some(goal), None);
+        let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&only_at)).unwrap();
+        let m: Nd = written_of(&mut rf, &w, &picks[0]);
+        assert_eq!(at(&m), goal);
+        let plain: Written = write(&mut rf, &none, &picks).unwrap();
+        let p: Nd = written_of(&mut rf, &plain, &picks[0]);
+        assert_ne!(at(&p), goal, "without the entry the enemy stays at the old spot");
+        assert!(plain.points.is_empty());
+        let spin: Entry = mk(None, Some(180.0));
+        let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&spin)).unwrap();
+        let s: Nd = written_of(&mut rf, &w, &picks[0]);
+        assert_eq!((at(&s), rot(&s)), (at(&p), Some(vec![0.0, 180f32.to_radians(), 0.0])));
+        let same: Entry = Entry { kind: "Enemy_Keese".to_string(), ..both };
+        let e: String = format!("{}", write_forced(&mut rf, &none, &[], std::slice::from_ref(&same)).unwrap_err());
+        assert!(e.contains("no pick") && e.contains("already there"), "{e}");
+        let kept: Vec<Pick> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&same)).unwrap();
+        assert_eq!((kept.len(), kept[0].from.as_str(), kept[0].to.as_str()), (1, "Enemy_Keese", "Enemy_Keese"));
+        let w: Written = write_forced(&mut rf, &none, &kept, std::slice::from_ref(&same)).unwrap();
+        let k: Nd = written_of(&mut rf, &w, &kept[0]);
+        let v: Nd = vanilla(&mut rf, &kept[0]);
+        assert_eq!(at(&k), goal);
+        assert_eq!(rot(&k), Some(vec![0.0, 90f32.to_radians(), 0.0]));
+        let (mut was, mut now): (Nd, Nd) = (v, k);
+        for x in [&mut was, &mut now] {
+            x.set("Translate", Nd::Arr(Vec::new()));
+            x.set("Rotate", Nd::Arr(Vec::new()));
+        }
+        assert_eq!(was, now, "a same-kind entry changes the point and the facing and nothing else");
     }
 
     fn donor(h: u64) -> Nd {

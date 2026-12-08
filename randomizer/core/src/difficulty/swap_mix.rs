@@ -45,13 +45,34 @@ impl Mix {
     pub fn ranked(self) -> bool {
         matches!(self, Mix::Easier | Mix::Harder | Mix::Nightmare)
     }
+
+    pub fn on(self) -> bool {
+        self != Mix::Vanilla
+    }
 }
 
+pub const EVERY: &str = "every";
+pub const OLD_SCOPES: &[&str] = &["ground", "any", "logic", "all", EVERY];
+
 pub fn of(v: &str) -> Option<Mix> {
-    if v == crate::difficulty::swap_wide::EVERY {
+    if v == EVERY {
         return Some(Mix::Random);
     }
     MIXES.iter().find(|m| m.0 == v).map(|m| m.1)
+}
+
+pub fn read(v: &str) -> Mix {
+    if OLD_SCOPES.contains(&v) {
+        return Mix::Random;
+    }
+    of(v).unwrap_or(Mix::Vanilla)
+}
+
+pub fn legacy(k: &str, x: crate::settings::Value) -> crate::settings::Value {
+    match x {
+        crate::settings::Value::Bool(b) if k == crate::difficulty::RANDOMIZER => crate::settings::Value::s(if b { "ground" } else { "off" }),
+        x => x,
+    }
 }
 
 pub fn old_index(i: u64) -> Option<Mix> {
@@ -60,7 +81,7 @@ pub fn old_index(i: u64) -> Option<Mix> {
 
 pub fn merge_old(v: &mut crate::settings::Vals, old: Option<Mix>, warn: &mut Vec<String>) {
     let k: &str = crate::difficulty::RANDOMIZER;
-    let every: bool = v.get(k) == Some(&crate::settings::Value::s(crate::difficulty::swap_wide::EVERY));
+    let every: bool = v.get(k) == Some(&crate::settings::Value::s(EVERY));
     if every {
         v.insert(k.to_string(), crate::settings::Value::s(old.unwrap_or_default().name()));
     } else if old.is_some() {

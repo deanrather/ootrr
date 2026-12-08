@@ -54,7 +54,7 @@ impl Preset {
             let s: &Setting = schema()
                 .get(k)
                 .ok_or_else(|| Error::Msg(format!("preset {id}: unknown setting {k}")))?;
-            let v: Value = crate::difficulty::swap::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("preset {id}: {k}: {e}")))?);
+            let v: Value = crate::difficulty::swap_mix::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("preset {id}: {k}: {e}")))?);
             s.check(&v).map_err(|e| Error::Msg(format!("preset {id}: {e}")))?;
             values.push((k.clone(), v));
         }
