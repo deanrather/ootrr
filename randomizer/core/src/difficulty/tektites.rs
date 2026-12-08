@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(classes(&[BLUE_CLONE]), vec![BLUE_CLONE]);
         assert_eq!(classes(&[RED_CLONE, BLUE_CLONE]), vec![RED_CLONE, BLUE_CLONE]);
         assert_eq!(classes(&[RED]), Vec::<&str>::new());
-        assert!(PAIRS.iter().all(|p| p.1.starts_with(crate::difficulty::swap_rules::SHY)));
+        assert!(PAIRS.iter().all(|p| p.1.starts_with("Enemy_Tektite")));
     }
 
     #[test]
@@ -434,43 +434,6 @@ mod tests {
 
     fn gyaml_of(a: &Node) -> String {
         a.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string()
-    }
-
-    #[test]
-    #[ignore = "needs can_be_placed true for Enemy_Tektite_Red in data/enemy_kinds.json"]
-    fn every_red_tektite_the_randomizer_places_is_the_clone_and_it_is_staged_only_then() {
-        let Some(root) = dump() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let mut with_clone: Vec<String> = Vec::new();
-        for mode in [crate::difficulty::swap::Mode::Ground, crate::difficulty::swap::Mode::Any] {
-            for i in 0..8 {
-                let seed: String = format!("tek-{i}");
-                let all: Vec<(Out, Vec<crate::difficulty::swap::Swap>)> = crate::difficulty::swap::made_as(&mut rf, &none, &seed, crate::difficulty::swap::SHARE, mode).unwrap();
-                let mut reds: usize = 0;
-                for (o, ss) in &all {
-                    let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-                    let list: &[Node] = now.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
-                    for s in ss.iter().filter(|s| s.to == RED) {
-                        let a: &Node = list.iter().find(|a| crate::placement::hash_of(a) == Some(s.hash)).unwrap();
-                        assert_eq!(gyaml_of(a), RED_CLONE, "{mode:?} {seed} {}", s.file);
-                        reds += 1;
-                    }
-                    assert!(list.iter().all(|a| gyaml_of(a) != BLUE_CLONE));
-                }
-                let outs: Vec<Out> = all.into_iter().map(|x| x.0).collect();
-                let got: Vec<&str> = placed(&mut rf, &outs).unwrap();
-                assert_eq!(got.contains(&RED_CLONE), reds > 0, "{mode:?} {seed}");
-                assert!(!got.contains(&BLUE_CLONE));
-                if reds > 0 {
-                    with_clone.push(format!("{mode:?}/{seed}: {reds}"));
-                }
-            }
-        }
-        eprintln!("seeds with a red clone placed: {}", with_clone.join(", "));
-        assert!(!with_clone.is_empty());
     }
 
     #[test]

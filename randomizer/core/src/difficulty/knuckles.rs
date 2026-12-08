@@ -78,7 +78,7 @@ mod tests {
             assert_eq!(base_of(c), Some(b));
             assert_eq!(origin(c), b);
             assert_eq!(origin(b), b);
-            assert!(c.starts_with(crate::difficulty::horde::KNIGHT_PREFIX) && crate::difficulty::swap::not_ready(c).is_none());
+            assert!(c.starts_with(crate::difficulty::horde::KNIGHT_PREFIX) && crate::difficulty::enemy_data::data().unwrap().kind(c).is_some_and(|k| k.can_be_placed));
         }
         assert_eq!(base_of("Enemy_IronKnuckle_Silver"), None);
         assert_eq!(shape(), vec![(wake::KEY.to_string(), Node::Bool(true))]);

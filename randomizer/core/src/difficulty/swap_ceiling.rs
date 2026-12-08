@@ -296,7 +296,7 @@ mod tests {
     use crate::ainb::Input;
     use crate::difficulty::extras::{files, gyaml, EXT};
     use crate::difficulty::horde as hz;
-    use crate::difficulty::swap_any as sa;
+    use crate::difficulty::extras::pos as pos_of;
     use crate::difficulty::swap_mix::Mix;
     use crate::difficulty::swap_plando::{parse, Entry};
     use crate::difficulty::{enemy_data as ed, enemy_plan as plan, enemy_write as ew};
@@ -684,11 +684,21 @@ mod tests {
         }).collect()
     }
 
+    fn arrival(a: &N) -> Option<[f32; 3]> {
+        let n: &str = gyaml(a);
+        let p: [f32; 3] = pos_of(a)?;
+        if p[0].abs() < 0.01 && p[2].abs() < 0.01 {
+            return None;
+        }
+        let named: bool = n == hz::ARRIVAL_ANCHOR && a.get("Name").and_then(|v| v.as_str()).is_some_and(|t| hz::ARRIVAL_NAMES.iter().any(|x| t.starts_with(x)));
+        if hz::ARRIVALS.contains(&n) || named { Some(p) } else { None }
+    }
+
     fn arrivals_of(rf: &mut Romfs, map: &str) -> Vec<[f32; 3]> {
         let mut out: Vec<[f32; 3]> = Vec::new();
         for f in files(rf).unwrap().into_iter().filter(|f| f.ends_with(EXT) && f.starts_with(&format!("Banc/{map}/"))) {
             let y: Byml = rf.read_byml(&f).unwrap();
-            out.extend(acts(&y).iter().filter_map(sa::arrival));
+            out.extend(acts(&y).iter().filter_map(arrival));
         }
         out
     }

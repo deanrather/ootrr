@@ -446,7 +446,9 @@ mod tests {
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
-        assert!(crate::difficulty::swap::not_ready(CLASS).is_none() && crate::difficulty::swap::not_ready(BASE).is_some());
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        assert!(d.kind(CLASS).is_some_and(|k| k.can_be_placed));
+        assert!(d.kinds.iter().filter(|(g, _)| g.starts_with(BASE)).all(|(_, k)| !k.can_be_placed));
         assert_eq!(parent_of(&actor_file(CLASS)), actor_file(BASE));
         assert_eq!(parent_of(&boss_file(CLASS)), boss_file(BASE));
         assert_eq!(parent_of(&table_file(CLASS)), table_file(BASE));

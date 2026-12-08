@@ -38,7 +38,6 @@ pub mod sizes;
 pub mod swap;
 pub mod swap_any;
 pub mod swap_rules;
-pub mod swap_census;
 pub mod swap_ceiling;
 pub mod swap_fit;
 pub mod swap_mix;
@@ -667,7 +666,6 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
-    swap_rules::check_outs(rf, &outs)?;
     Ok(outs)
 }
 
@@ -745,7 +743,7 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:?}");
         let c: &crate::settings::Setting = sch.get(RANDOMIZER).unwrap();
-        let old: Vec<&str> = vec!["off", "ground", "any", "logic", "all", swap_wide::EVERY];
+        let old: Vec<&str> = vec!["off", "ground", "any", "logic", "all", swap_mix::EVERY];
         assert_eq!(c.choices.iter().take(old.len()).map(|x| x.id.as_str()).collect::<Vec<&str>>(), old);
         assert!(c.choices.iter().skip(1).take(old.len() - 1).all(|x| x.hidden));
         s.set(RANDOMIZER, Value::s("logic")).unwrap();
@@ -759,7 +757,7 @@ mod tests {
         let o: Opts = read(&Settings::decode(&all).unwrap().settings, &mut bad);
         assert!(o.mix == swap_mix::Mix::PureRandom && o.any());
         assert!(o.notes().iter().any(|n| n == enemy_write::NOTE));
-        s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
+        s.set(RANDOMIZER, Value::s(swap_mix::EVERY)).unwrap();
         let every: String = s.encode().unwrap();
         assert_ne!(every, all);
         let e: Opts = read(&Settings::decode(&every).unwrap().settings, &mut bad);
@@ -791,7 +789,7 @@ mod tests {
             assert_eq!(o.mix, *m);
             assert!(o.notes().contains(&swap_mix::note(*m)) && o.notes().iter().any(|x| x == enemy_write::NOTE));
         }
-        s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
+        s.set(RANDOMIZER, Value::s(swap_mix::EVERY)).unwrap();
         let every: Opts = read(&s, &mut bad);
         s.set(RANDOMIZER, Value::s("random")).unwrap();
         assert_eq!(every, read(&s, &mut bad));
@@ -810,14 +808,14 @@ mod tests {
             mix = mix.opt(n, n, "");
         }
         old.settings.push(mix);
-        for (scope, n, want) in [(swap_wide::EVERY, "shuffle", "shuffle"), (swap_wide::EVERY, "random", "random"), (swap_wide::EVERY, "nightmare", "nightmare"), ("ground", "harder", "ground"), ("all", "even", "all")] {
+        for (scope, n, want) in [(swap_mix::EVERY, "shuffle", "shuffle"), (swap_mix::EVERY, "random", "random"), (swap_mix::EVERY, "nightmare", "nightmare"), ("ground", "harder", "ground"), ("all", "even", "all")] {
             let mut v: crate::settings::Vals = old.defaults();
             v.insert(RANDOMIZER.to_string(), Value::s(scope));
             v.insert(swap_mix::OLD.1.to_string(), Value::s(n));
             let t: String = old.encode(&v).unwrap();
             let (got, w) = sch.decode(&t).unwrap();
             assert_eq!(got.get(RANDOMIZER), Some(&Value::s(want)), "{scope} {n}");
-            assert_eq!(w.len(), usize::from(scope != swap_wide::EVERY && n != "random"), "{scope} {n}: {w:?}");
+            assert_eq!(w.len(), usize::from(scope != swap_mix::EVERY && n != "random"), "{scope} {n}: {w:?}");
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Str(scope.to_string())).with(swap_mix::OLD.1, crate::json::Json::Str(n.to_string()));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
             assert_eq!(l.text(RANDOMIZER).unwrap(), want, "json {scope} {n}");

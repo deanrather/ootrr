@@ -262,7 +262,7 @@ pub fn map_of(file: &str) -> Option<String> {
 }
 
 pub fn wanted(map: &str) -> bool {
-    crate::difficulty::swap_why::map(map).is_none()
+    !SKIP_PREFIX.iter().any(|p| map.starts_with(p)) && !SKIP_MAPS.contains(&map) && !PEACEFUL.contains(&map)
 }
 
 pub fn target(vanilla: usize, extra: i64, open: f32) -> usize {

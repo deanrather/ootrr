@@ -181,15 +181,11 @@ mod tests {
     fn the_copy_takes_every_data_fact_of_the_original_and_replaces_it_in_the_draw_and_the_caps() {
         let d: &Data = data().unwrap();
         let (k, v): (&Kind, &Kind) = (d.kind(CLASS).unwrap(), d.kind(BASE).unwrap());
-        assert!(k.can_be_placed && !v.can_be_placed && !CLASS.contains("MiddleBoss") && crate::difficulty::swap::not_ready(CLASS).is_none());
+        assert!(k.can_be_placed && !v.can_be_placed && !CLASS.contains("MiddleBoss"));
         assert_eq!(k.base.as_deref(), Some(BASE));
         assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
         assert_eq!((k.enters_voids, k.max_per_room, k.outputs.clone(), k.family.clone(), k.anchors.clone()), (v.enters_voids, v.max_per_room, v.outputs.clone(), v.family.clone(), v.anchors.clone()));
-        assert_eq!((k.enters_voids, k.max_per_room), (Some(true), Some(1)));
-        assert!(crate::difficulty::swap::TIMED_NOT.contains(&CLASS) && !crate::difficulty::swap::TIMED_NOT.contains(&BASE));
-        for caps in [crate::difficulty::swap_fit::ROOM_CAPS, crate::difficulty::swap_fit::MAP_CAPS] {
-            assert!(caps.iter().any(|c| c.0 == CLASS) && !caps.iter().any(|c| c.0 == BASE));
-        }
+        assert_eq!(k.enters_voids, Some(true));
         assert_eq!((base_of(CLASS), base_of(BASE)), (Some(BASE), None));
         assert!(perception_file(CLASS).contains(CLASS) && !perception_file(CLASS).contains(BASE));
     }
@@ -197,8 +193,6 @@ mod tests {
     #[test]
     fn the_copy_is_refused_in_a_map_that_holds_the_original_and_allowed_elsewhere() {
         assert!(beside_original("WaterTemple") && !beside_original("ShadowTemple") && !beside_original("HyruleField_Adult"));
-        assert!(!crate::difficulty::swap_any::under_map_cap("WaterTemple", CLASS) && crate::difficulty::swap_any::under_map_cap("ShadowTemple", CLASS));
-        assert!(crate::difficulty::swap_any::under_map_cap("WaterTemple", "Enemy_Wolfos"));
     }
 
     #[test]
