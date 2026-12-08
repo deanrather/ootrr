@@ -386,7 +386,7 @@ pub fn share(m: swap::Mode) -> u64 {
 }
 
 pub fn plan_for(seed: &str, m: swap::Mode) -> Res<Vec<Change>> {
-    plan_with(seed, m, Mix::Random)
+    plan_with(seed, m, Mix::PureRandom)
 }
 
 pub fn plan_with(seed: &str, m: swap::Mode, draw: Mix) -> Res<Vec<Change>> {
@@ -1097,7 +1097,7 @@ mod tests {
         assert!(blank(deku));
         let (mut n, mut at, mut kinds): (usize, usize, Vec<String>) = (0, 0, Vec::new());
         for i in 0..200 {
-            for c in plan_every(&format!("deku{i}"), swap::Mode::All, Mix::Random, true).unwrap() {
+            for c in plan_every(&format!("deku{i}"), swap::Mode::All, Mix::PureRandom, true).unwrap() {
                 if !blank(&c.gate) || !(c.hash == skull || crate::difficulty::gate_swap::wide(&c.to)) {
                     continue;
                 }
@@ -1258,7 +1258,7 @@ mod tests {
         }
         let (mut wide, mut off): (usize, usize) = (0, 0);
         for i in 0..100 {
-            for c in plan_every(&format!("plan-pin-{i}"), swap::Mode::All, Mix::Random, true).unwrap() {
+            for c in plan_every(&format!("plan-pin-{i}"), swap::Mode::All, Mix::PureRandom, true).unwrap() {
                 if gate_kills::sword(&c.to) {
                     continue;
                 }
@@ -1280,7 +1280,7 @@ mod tests {
             let mut n: usize = 0;
             for i in 0..100 {
                 let seed: String = format!("plan-pin-{i}");
-                for c in plan_every(&seed, m, Mix::Random, every).unwrap() {
+                for c in plan_every(&seed, m, Mix::PureRandom, every).unwrap() {
                     got.insert(format!("{name} {seed} {} {:016x}", c.gate, c.hash), format!("{} -> {}", c.from, c.to));
                     n += 1;
                 }
@@ -1306,7 +1306,7 @@ mod tests {
         for (name, m, every) in [("logic", swap::Mode::Logic, false), ("all", swap::Mode::All, false), ("every", swap::Mode::All, true)] {
             let mut n: usize = 0;
             for i in 0..100 {
-                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::Random, every).unwrap() {
+                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::PureRandom, every).unwrap() {
                     n += 1;
                     let at: Vec<&ed::Placement> = d.at_hash(c.hash);
                     if !at.is_empty() && !d.kind(&c.to).is_some_and(|k| at.iter().all(|p| ed::fits(k, p))) {
@@ -1339,7 +1339,7 @@ mod tests {
         let mut seen: usize = 0;
         for (name, m, every) in [("logic", swap::Mode::Logic, false), ("all", swap::Mode::All, false), ("every", swap::Mode::All, true)] {
             for i in 0..100 {
-                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::Random, every).unwrap().into_iter().filter(|c| timed(&c.gate)) {
+                for c in plan_every(&format!("plan-pin-{i}"), m, Mix::PureRandom, every).unwrap().into_iter().filter(|c| timed(&c.gate)) {
                     seen += 1;
                     if slow.contains(&c.to.as_str()) {
                         *bad.entry(format!("{name} {} -> {}", c.gate, c.to)).or_insert(0) += 1;

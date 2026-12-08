@@ -616,7 +616,7 @@ mod tests {
         let entries: Vec<Entry> = sp::parse_all(&lines).unwrap();
         assert_eq!(sp::resolve(&entries).unwrap().iter().map(|f| f.entry.clone()).collect::<Vec<Entry>>(), entries);
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        for mode in [crate::difficulty::swap_mix::Mix::Vanilla, crate::difficulty::swap_mix::Mix::Random] {
+        for mode in [crate::difficulty::swap_mix::Mix::Vanilla, crate::difficulty::swap_mix::Mix::PureRandom] {
             let o: Opts = Opts { mix: mode, ..Opts::default() };
             let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
             let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "plando", &entries, &mut notes, &mut gates).unwrap();

@@ -183,7 +183,7 @@ pub fn woken(a: &mut Node) {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, mode: swap::Mode, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    stage_with(rf, have, seed, mode, Mix::Random, false, &[], &[], notes)
+    stage_with(rf, have, seed, mode, Mix::PureRandom, false, &[], &[], notes)
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,5 +1,24 @@
 use crate::difficulty::horde;
-use crate::difficulty::swap;
+
+pub const BOSS: &str = "Enemy_DungeonBoss";
+pub const MINIBOSS: &str = "Enemy_MiddleBoss";
+pub const SWAP_ONLY: &[&str] = &[
+    "Market_Child",
+    "HyruleCastle",
+    "GerudoFortress_Adult",
+    "ZoraDomain_Child",
+    "ZoraDomain_Adult",
+    "ZoraDomain_Adult_Alternative",
+    "GoronCity_Child",
+    "GoronCity_Adult",
+    "CrumblingGanonCastle",
+    "GerudoTrainingGround",
+    "HountedWasteland_Child",
+    "KokiriForest_Child",
+    "KakarikoVillage_Child",
+    "KakarikoVillage_Adult",
+    "KakarikoVillage_Adult_Alternative",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
@@ -365,13 +384,13 @@ pub fn map(map: &str) -> Option<Why> {
 }
 
 pub fn map_as(m: &str, all: bool) -> Option<Why> {
-    if all && swap::SWAP_ONLY.contains(&m) { None } else { map(m) }
+    if all && SWAP_ONLY.contains(&m) { None } else { map(m) }
 }
 
 pub fn kind(g: &str) -> Why {
-    if g.starts_with(swap::BOSS) {
+    if g.starts_with(BOSS) {
         Why::Boss
-    } else if g.starts_with(swap::MINIBOSS) {
+    } else if g.starts_with(MINIBOSS) {
         Why::Miniboss
     } else if g.contains("Gold") {
         Why::GoldSkulltula

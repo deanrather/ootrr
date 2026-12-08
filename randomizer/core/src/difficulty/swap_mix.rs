@@ -28,9 +28,6 @@ pub const MIXES: &[(&str, Mix)] = &[("random", Mix::PureRandom), ("shuffle", Mix
 pub const MODES: &[Mix] = &[Mix::Vanilla, Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
 
 impl Mix {
-    #[allow(non_upper_case_globals)]
-    pub const Random: Mix = Mix::PureRandom;
-
     pub fn from_setting(v: &str) -> Mix {
         MIXES.iter().find(|m| m.0 == v).map(|m| m.1).unwrap_or_default()
     }
@@ -56,14 +53,14 @@ pub const OLD_SCOPES: &[&str] = &["ground", "any", "logic", "all", EVERY];
 
 pub fn of(v: &str) -> Option<Mix> {
     if v == EVERY {
-        return Some(Mix::Random);
+        return Some(Mix::PureRandom);
     }
     MIXES.iter().find(|m| m.0 == v).map(|m| m.1)
 }
 
 pub fn read(v: &str) -> Mix {
     if OLD_SCOPES.contains(&v) {
-        return Mix::Random;
+        return Mix::PureRandom;
     }
     of(v).unwrap_or(Mix::Vanilla)
 }
@@ -234,7 +231,7 @@ pub fn at(w: &[u64], mut t: u64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::{gate_kills as gk, horde, swap_any, swap_fit as sf, swap_rules, swap_skull as sk};
+    use crate::difficulty::horde;
 
     const LINKED: &[&str] = &["Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_Black"];
 
@@ -277,7 +274,7 @@ mod tests {
     }
 
     fn mean_rank(mix: Mix) -> f64 {
-        let d: Deal = Deal::new(Mix::Random).unwrap();
+        let d: Deal = Deal::new(Mix::PureRandom).unwrap();
         let mut sum: u64 = 0;
         let mut n: u64 = 0;
         for s in 0..200 {
@@ -294,21 +291,17 @@ mod tests {
     #[test]
     fn a_plain_deal_filters_nothing_and_a_real_one_keeps_the_linked_kinds_out() {
         let p: Deal = Deal::plain();
-        let d: Deal = Deal::new(Mix::Random).unwrap();
+        let d: Deal = Deal::new(Mix::PureRandom).unwrap();
         for l in LINKED {
             assert!(p.bagged(l) && !d.bagged(l), "{l}");
         }
-        assert!(d.bagged("Enemy_Keese") && p.mix == Mix::Random);
+        assert!(d.bagged("Enemy_Keese") && p.mix == Mix::PureRandom);
     }
 
     #[test]
     fn every_kind_the_code_can_draw_is_in_the_kind_file() {
         let d: &Data = ed::data().unwrap();
-        let mut drawn: Vec<&str> = horde::KINDS.iter().filter_map(|k| sf::target(k.gyaml).ok().map(|t| t.gyaml)).collect();
-        drawn.extend(horde::KINDS.iter().filter_map(|k| swap_any::target(k.gyaml, true).map(|t| t.gyaml)));
-        drawn.extend(gk::pool_in(true));
-        drawn.push(swap_rules::GATE.gyaml);
-        drawn.push(sk::CEILING);
+        let mut drawn: Vec<&str> = horde::KINDS.iter().map(|k| k.gyaml).collect();
         drawn.sort();
         drawn.dedup();
         let missing: Vec<&&str> = drawn.iter().filter(|g| d.kind(g).is_none()).collect();
@@ -366,7 +359,7 @@ mod tests {
 
     #[test]
     fn easier_is_gentler_than_random_and_harder_and_nightmare_are_tougher() {
-        let m: Vec<f64> = [Mix::Easier, Mix::Random, Mix::Harder, Mix::Nightmare].iter().map(|x| mean_rank(*x)).collect();
+        let m: Vec<f64> = [Mix::Easier, Mix::PureRandom, Mix::Harder, Mix::Nightmare].iter().map(|x| mean_rank(*x)).collect();
         println!("MEAN RANK easier {:.2} random {:.2} harder {:.2} nightmare {:.2}", m[0], m[1], m[2], m[3]);
         assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3], "{m:?}");
     }

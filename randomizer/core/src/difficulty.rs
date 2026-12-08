@@ -731,13 +731,13 @@ mod tests {
         s.set(RANDOMIZER, Value::s("ground")).unwrap();
         assert_eq!(s.encode().unwrap(), was);
         let back: Settings = Settings::decode(&was).unwrap().settings;
-        assert_eq!(read(&back, &mut bad).mix, swap_mix::Mix::Random);
+        assert_eq!(read(&back, &mut bad).mix, swap_mix::Mix::PureRandom);
         s.set(RANDOMIZER, Value::s("any")).unwrap();
         let any: String = s.encode().unwrap();
         assert_ne!(any, was);
         let o: Opts = read(&Settings::decode(&any).unwrap().settings, &mut bad);
-        assert!(o.mix == swap_mix::Mix::Random && o.any() && !o.packs());
-        assert_eq!(o.notes(), vec![enemy_write::NOTE.to_string(), swap_mix::note(swap_mix::Mix::Random)]);
+        assert!(o.mix == swap_mix::Mix::PureRandom && o.any() && !o.packs());
+        assert_eq!(o.notes(), vec![enemy_write::NOTE.to_string(), swap_mix::note(swap_mix::Mix::PureRandom)]);
         for (v, want) in [(true, "ground"), (false, "off")] {
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
@@ -750,20 +750,20 @@ mod tests {
         assert!(c.choices.iter().skip(1).take(old.len() - 1).all(|x| x.hidden));
         s.set(RANDOMIZER, Value::s("logic")).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.mix == swap_mix::Mix::Random && o.any());
+        assert!(o.mix == swap_mix::Mix::PureRandom && o.any());
         assert!(o.notes().iter().any(|n| n == enemy_write::NOTE));
         let logic: String = s.encode().unwrap();
         s.set(RANDOMIZER, Value::s("all")).unwrap();
         let all: String = s.encode().unwrap();
         assert_ne!(all, logic);
         let o: Opts = read(&Settings::decode(&all).unwrap().settings, &mut bad);
-        assert!(o.mix == swap_mix::Mix::Random && o.any());
+        assert!(o.mix == swap_mix::Mix::PureRandom && o.any());
         assert!(o.notes().iter().any(|n| n == enemy_write::NOTE));
         s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
         let every: String = s.encode().unwrap();
         assert_ne!(every, all);
         let e: Opts = read(&Settings::decode(&every).unwrap().settings, &mut bad);
-        assert!(e.mix == swap_mix::Mix::Random);
+        assert!(e.mix == swap_mix::Mix::PureRandom);
         assert_eq!(e.notes().len(), o.notes().len());
         assert!(e.notes().iter().any(|n| n == enemy_write::NOTE));
         assert_eq!(e, o);
@@ -778,7 +778,7 @@ mod tests {
         s.set(RANDOMIZER, Value::s("ground")).unwrap();
         let old: String = s.encode().unwrap();
         let o: Opts = read(&Settings::decode(&old).unwrap().settings, &mut bad);
-        assert_eq!(o.mix, swap_mix::Mix::Random);
+        assert_eq!(o.mix, swap_mix::Mix::PureRandom);
         let mut seen: Vec<String> = Vec::new();
         for (n, m) in swap_mix::MIXES {
             s.set(RANDOMIZER, Value::s(n)).unwrap();
@@ -841,7 +841,7 @@ mod tests {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_old_rando_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        for (v, want) in [(true, swap_mix::Mix::Random), (false, swap_mix::Mix::Vanilla)] {
+        for (v, want) in [(true, swap_mix::Mix::PureRandom), (false, swap_mix::Mix::Vanilla)] {
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
             assert_eq!(read(&l, &mut bad).mix, want);
@@ -856,7 +856,7 @@ mod tests {
         let ps: Vec<crate::settings::presets::Preset> = crate::settings::presets::load_dir(&d).unwrap();
         let got: Vec<swap_mix::Mix> = ps.iter().map(|p| read(&p.apply(&Settings::default()).unwrap(), &mut bad).mix).collect();
         let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(got, vec![swap_mix::Mix::Vanilla, swap_mix::Mix::Random]);
+        assert_eq!(got, vec![swap_mix::Mix::Vanilla, swap_mix::Mix::PureRandom]);
         assert!(bad.is_empty(), "{bad:?}");
     }
 
@@ -936,7 +936,7 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&back, &mut bad);
         assert!(bad.is_empty());
-        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, fireballs: true, spawn_combo: true, mix: swap_mix::Mix::Random, fuses: true, mega_like: true, volvagia: true, ..Opts::default() });
+        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, fireballs: true, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, volvagia: true, ..Opts::default() });
         assert!(o.any() && o.packs());
         assert_eq!(o.notes().len(), 31);
         assert_eq!(o.notes().iter().collect::<std::collections::BTreeSet<&String>>().len(), o.notes().len());

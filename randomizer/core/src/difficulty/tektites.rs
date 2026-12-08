@@ -396,7 +396,7 @@ mod tests {
         let one: Made = made(&mut rf, &[RED_CLONE]);
         let ones: Vec<&str> = one.outs.iter().map(|o| o.path.as_str()).collect();
         assert!(ones.contains(&pack_of(RED_CLONE).as_str()) && !ones.contains(&pack_of(BLUE_CLONE).as_str()));
-        let o: crate::difficulty::Opts = crate::difficulty::Opts { mix: crate::difficulty::swap_mix::Mix::Random, ..crate::difficulty::Opts::default() };
+        let o: crate::difficulty::Opts = crate::difficulty::Opts { mix: crate::difficulty::swap_mix::Mix::PureRandom, ..crate::difficulty::Opts::default() };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         assert!(!outs.is_empty());
         assert!(outs.iter().all(|x| !vanilla.contains(&x.path) && !x.path.contains("_Indoor")));

@@ -1080,4 +1080,51 @@ mod tests {
         }
         println!("{} floor places, each tried as a Skulltula and as a Skullwalltula: {opened} written at a nearest open point, {stayed} stay where they are (no open point of that anchor in the data)", places.len());
     }
+
+    #[test]
+    fn a_forced_point_notes_its_room_and_floor() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut found: Option<(String, u64, String, Vec<Nd>, Option<Gr>)> = None;
+        for pl in d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.kind == "Enemy_Stalfos" && !p.id.contains('/')) {
+            let Some(h) = pl.hash else {
+                continue;
+            };
+            let v: Vec<Nd> = actors_of(&mut rf, &pl.map);
+            if !v.iter().any(|x| hash_of(x) == Some(h) && room(x).is_some()) {
+                continue;
+            }
+            let Some(g) = ground::load(&mut rf, &pl.map).unwrap() else {
+                continue;
+            };
+            let ok: bool = staged_with(&mut rf, &none, &[pick_of(&pl.id, "Enemy_Stalfos")], &[parse(&format!("{}:{h:016x}=Enemy_Stalfos @ 0, -1000, 0", pl.map)).unwrap()]).is_ok();
+            if ok {
+                found = Some((pl.map.clone(), h, pl.id.clone(), v, Some(g)));
+                break;
+            }
+        }
+        let (map, hash, id, van, gr): (String, u64, String, Vec<Nd>, Option<Gr>) = found.expect("no changeable Stalfos placement with a room and a ground");
+        let pick: Pick = pick_of(&id, "Enemy_Stalfos");
+        let a: Nd = van.iter().find(|x| hash_of(x) == Some(hash)).cloned().unwrap();
+        println!("{map} {hash:016x} room {:?}", room(&a));
+        let stal: &ed::Kind = d.kind("Enemy_Stalfos").unwrap();
+        assert!(stal.anchors.contains(&ed::Anchor::Floor));
+        let flew: &ed::Kind = d.kind("Enemy_Keese").unwrap();
+        assert!(!flew.anchors.contains(&ed::Anchor::Floor));
+        let far: Entry = parse(&format!("{map}:{hash:016x}=Enemy_Stalfos @ 0, -1000, 0")).unwrap();
+        let own: Entry = Entry { at: pos(&a), ..far.clone() };
+        let keys = |l: Vec<String>| -> Vec<bool> { [W::PointRoom, W::NoFloor, W::PointUnchecked].iter().map(|w| l.iter().any(|x| x.contains(&format!("forced past {}:", w.key())))).collect() };
+        assert_eq!(keys(point_notes(&a, &pick, &far, stal, &van, gr.as_ref())), [true, true, false]);
+        assert_eq!(keys(point_notes(&a, &pick, &far, stal, &van, None)), [true, false, true]);
+        assert_eq!(keys(point_notes(&a, &pick, &far, flew, &van, gr.as_ref())), [true, false, false]);
+        assert_eq!(keys(point_notes(&a, &pick, &own, stal, &van, gr.as_ref())), [false, false, false]);
+        let mut loose: Entry = far.clone();
+        loose.at = None;
+        assert!(point_notes(&a, &pick, &loose, stal, &van, gr.as_ref()).is_empty());
+        let (_, _, _, points): Done = staged_with(&mut rf, &none, std::slice::from_ref(&pick), std::slice::from_ref(&far)).unwrap();
+        println!("{points:#?}");
+        assert_eq!(keys(points), [true, true, false]);
+    }
 }

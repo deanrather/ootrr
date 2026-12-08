@@ -505,7 +505,7 @@ mod tests {
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let mut guards: Map<String, sw::Guard> = Map::new();
         let scoped: usize = d.placements.iter().filter(|p| p.scope == ed::Scope::Enemy).count();
-        let base: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, false).unwrap();
+        let base: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::PureRandom, false).unwrap();
         let old: BS<&str> = base.iter().flat_map(|x| x.1.iter().map(|s| s.to.as_str())).collect();
         println!("WIDE all kinds (Random, no wide bag): {} changed, {} kinds drawn", base.iter().map(|x| x.1.len()).sum::<usize>(), old.len());
         let mut total_wide: usize = 0;
@@ -516,7 +516,7 @@ mod tests {
             let (mut wide, mut rank, mut linked): (usize, u64, usize) = (0, 0, 0);
             let mut young: Tree<&str, usize> = Tree::new();
             let mut child: usize = 0;
-            let deal: Deal = Deal::new(Mix::Random).unwrap();
+            let deal: Deal = Deal::new(Mix::PureRandom).unwrap();
             for s in &swaps {
                 kinds.insert(s.to.as_str());
                 rank += deal.rank(&s.to) as u64;
@@ -625,9 +625,9 @@ mod tests {
                 rows.entry(h).or_insert(r);
             }
         }
-        let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::Random, true).unwrap();
+        let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "wide-0", sw::Mode::All.share(), sw::Mode::All, Mix::PureRandom, true).unwrap();
         let swapped: Map<u64, String> = out.iter().flat_map(|x| x.1.iter()).map(|s| (s.hash, s.to.clone())).collect();
-        let killed: BS<u64> = gp::plan_every("wide-0", sw::Mode::All, Mix::Random, true).unwrap().into_iter().map(|g| g.hash).collect();
+        let killed: BS<u64> = gp::plan_every("wide-0", sw::Mode::All, Mix::PureRandom, true).unwrap().into_iter().map(|g| g.hash).collect();
         let sc: sw::Scan = sw::scan(&mut rf, &none, sw::Mode::All).unwrap();
         let all: Vec<Nd> = sc.vans.values().flatten().cloned().collect();
         let mut wd: Wide = Wide::built(&rf, &all, &sc.seen).unwrap();
@@ -1137,8 +1137,8 @@ mod tests {
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let kept: BS<u64> = ed::data().unwrap().kept().iter().filter_map(|p| p.hash).collect();
         for m in [sw::Mode::Ground, sw::Mode::Any, sw::Mode::Logic, sw::Mode::All] {
-            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "keep0", m.share(), m, Mix::Random, false).unwrap();
-            let plan: Vec<gp::Change> = gp::plan_every("keep0", m, Mix::Random, false).unwrap();
+            let out: Vec<(crate::staging::Out, Vec<sw::Swap>)> = sw::made_mixed(&mut rf, &none, "keep0", m.share(), m, Mix::PureRandom, false).unwrap();
+            let plan: Vec<gp::Change> = gp::plan_every("keep0", m, Mix::PureRandom, false).unwrap();
             let hit: Vec<u64> = out.iter().flat_map(|x| x.1.iter().map(|s| s.hash)).chain(plan.iter().map(|c| c.hash)).filter(|h| kept.contains(h)).collect();
             println!("KEEP {m:?}: {} changes, {} kept placements changed", out.iter().map(|x| x.1.len()).sum::<usize>() + plan.len(), hit.len());
             assert!(hit.is_empty(), "{m:?}: {hit:x?}");

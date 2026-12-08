@@ -428,7 +428,7 @@ pub fn spread(opts: &[&'static Kind], here: Option<&Map<String, u32>>, rng: &mut
 }
 
 pub fn drawn(opts: &[&'static Kind], h: u64, here: Option<&Map<String, u32>>, rng: &mut Rng, deal: &mut Deal) -> Option<&'static Kind> {
-    if deal.mix == Mix::Random {
+    if deal.mix == Mix::PureRandom {
         return (!opts.is_empty()).then(|| spread(opts, here, rng));
     }
     let names: Vec<&str> = opts.iter().map(|o| o.gyaml).collect();
@@ -736,7 +736,7 @@ pub fn scan(rf: &mut Romfs, have: Have, mode: Mode) -> Res<Scan> {
 }
 
 pub fn made_as(rf: &mut Romfs, have: Have, seed: &str, share: u64, mode: Mode) -> Res<Vec<(Out, Vec<Swap>)>> {
-    made_mixed(rf, have, seed, share, mode, Mix::Random, false)
+    made_mixed(rf, have, seed, share, mode, Mix::PureRandom, false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1353,7 +1353,7 @@ mod tests {
         assert!(to.len() >= 5, "{to:?}");
         let mut keys: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
         assert!(crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "game").unwrap().is_empty());
-        let on: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, ..crate::difficulty::Opts::default() };
+        let on: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::PureRandom, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         let own: Set<&str> = all.iter().map(|x| x.0.path.as_str()).collect();
@@ -1683,8 +1683,8 @@ mod tests {
         }
         let placed: usize = was.values().map(|v| v.len()).sum();
         assert!(placed >= 2, "{placed}");
-        let alone: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, ..crate::difficulty::Opts::default() };
-        let more: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, extra: 100, ..crate::difficulty::Opts::default() };
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::PureRandom, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::PureRandom, extra: 100, ..crate::difficulty::Opts::default() };
         let (mut read, mut left): (usize, usize) = (0, 0);
         for i in 0..20 {
             let seed: String = format!("logic-{i}");
@@ -1782,7 +1782,7 @@ mod tests {
             means.push((*m, sum / n.max(1) as f64));
         }
         let at = |m: Mix| -> f64 { means.iter().find(|x| x.0 == m).map(|x| x.1).unwrap_or(0.0) };
-        assert!(at(Mix::Easier) < at(Mix::Random) && at(Mix::Random) < at(Mix::Harder) && at(Mix::Harder) < at(Mix::Nightmare), "{means:?}");
+        assert!(at(Mix::Easier) < at(Mix::PureRandom) && at(Mix::PureRandom) < at(Mix::Harder) && at(Mix::Harder) < at(Mix::Nightmare), "{means:?}");
     }
 
     #[test]
@@ -1795,7 +1795,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let seeds: usize = std::env::var("OOTRR_ENEMY_CENSUS_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
-        let mixes: [(&str, Mix); 5] = [("random", Mix::Random), ("shuffle", Mix::Shuffle), ("easier", Mix::Easier), ("harder", Mix::Harder), ("nightmare", Mix::Nightmare)];
+        let mixes: [(&str, Mix); 5] = [("random", Mix::PureRandom), ("shuffle", Mix::Shuffle), ("easier", Mix::Easier), ("harder", Mix::Harder), ("nightmare", Mix::Nightmare)];
         let mut out: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
         for (name, m) in mixes {
             let mut counts: Vec<usize> = Vec::new();
