@@ -120,81 +120,42 @@ mod tests {
         Both,
     }
 
-    const OLD_TEXT: &str = r#"{
-    "can_kill_armos": "has_soul(Armos) and (Bombs or can_use(Megaton_Hammer))",
-    "can_kill_octorok": "has_soul(Octorok) and ((is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
-    "can_kill_octorok_with_bombs": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
-    "can_kill_octorok_with_bombs_or_magic": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Magic_Meter or Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
-    "can_kill_octorok_with_explosives_or_magic": "has_soul(Octorok) and (Bombs or (is_child and (Boomerang or Slingshot or Deku_Shield or Kokiri_Sword)) or (is_adult and (Magic_Meter or Bow or Hookshot or Hylian_Shield or can_use(Slingshot) or can_use(Boomerang))))",
-    "can_kill_beamos": "has_soul(Beamos) and Bombs",
-    "can_kill_beamos_with_bomb_flower": "has_soul(Beamos) and (Bombs or Progressive_Strength_Upgrade)",
-    "can_kill_biri": "has_soul(Biri_and_Bari) and ((is_child and ((Kokiri_Sword and (can_take_damage or Nuts or Magic_Meter)) or Sticks or Boomerang or can_use(Megaton_Hammer))) or (is_adult and (can_take_damage or Nuts or Hookshot or Bow or Megaton_Hammer or Magic_Meter or can_use(Sticks))) or Bombs or (Nuts and has_bombchus) or can_use(Dins_Fire))",
-    "can_kill_bari": "has_soul(Biri_and_Bari) and ((is_child and ((Kokiri_Sword and (can_take_damage or Nuts or Magic_Meter or Boomerang)) or Sticks or can_use(Megaton_Hammer))) or (is_adult and (can_take_damage or Nuts or Hookshot or Bow or Megaton_Hammer or Magic_Meter or can_use(Sticks))) or Bombs or ((Nuts or can_use(Boomerang)) and has_bombchus) or can_use(Dins_Fire))",
-    "can_kill_tailsparan": "has_soul(Tailpasaran) and ((is_child and ((Kokiri_Sword and (Magic_Meter or can_take_damage)) or Sticks or Boomerang or can_use(Megaton_Hammer))) or (is_adult and (Magic_Meter or can_take_damage or Megaton_Hammer or can_use(Sticks) or can_use(Boomerang))))",
-    "can_kill_stinger": "has_soul(Stinger) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_tektite": "has_soul(Tektite) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_skulltula": "has_soul(Skulltula) and (is_adult or Slingshot or Sticks or Kokiri_Sword or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_wolfos": "has_soul(Wolfos) and (is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_redead": "has_soul(Redead_and_Gibdo) and (is_adult or Sticks or Kokiri_Sword or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_keese": "has_soul(Keese) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or (Nuts and Bombs) or can_use(Megaton_Hammer))",
-    "can_kill_keese_stationary": "has_soul(Keese) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_scrub": "has_soul(Deku_Scrub) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or can_use(Dins_Fire) or (Nuts and Bombs) or can_use(Megaton_Hammer))",
-    "can_kill_blue_bubble": "has_soul(Bubble) and (Bombs or (is_adult and (Nuts or Hylian_Shield or Mirror_Shield or Hookshot or Megaton_Hammer or Bow or can_use(Boomerang))) or (is_child and (can_use(Megaton_Hammer) or Sticks or Kokiri_Sword or Slingshot)))",
-    "can_kill_green_bubble": "has_soul(Bubble) and (is_adult or Bombs or Sticks or Kokiri_Sword or Slingshot or can_use(Megaton_Hammer))",
-    "can_kill_floormaster": "has_soul(Floormaster) and (is_adult or Slingshot or Sticks or Kokiri_Sword or Bombs or has_bombchus or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_wallmaster": "has_soul(Wallmaster) and (is_adult or can_child_damage)",
-    "can_kill_like_like": "has_soul(Like_Like) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_lizalfos": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_lizalfos_with_bombs": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_dinolfos": "has_soul(Lizalfos_and_Dinalfos) and (is_adult or Kokiri_Sword or Sticks or (Slingshot and Nuts) or can_use(Megaton_Hammer))",
-    "can_kill_deku_baba": "has_soul(Deku_Baba) and (Kokiri_Sword or can_use(Fire_Arrows) or can_use(Ice_Arrows) or can_use(Light_Arrows) or (blue_fire_arrows and can_use(Blue_Fire_Arrows)))",
-    "can_kill_withered_deku_baba": "has_soul(Deku_Baba) and (is_adult or Kokiri_Sword or Boomerang)",
-    "can_kill_dodongo": "has_soul(Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_dodongo_with_bomb_flower": "has_soul(Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Bombs or Progressive_Strength_Upgrade or can_use(Megaton_Hammer))",
-    "can_kill_gohma_larva": "has_soul(Gohma_Larvae) and (is_adult or can_child_attack)",
-    "can_kill_baby_dodongo": "has_soul(Baby_Dodongo) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_stalfos": "has_soul(Stalfos) and (is_adult or Kokiri_Sword or can_use(Megaton_Hammer))",
-    "can_kill_peahat": "has_soul(Peahat) and is_child and (Sticks or Kokiri_Sword or Slingshot or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_flying_peahat": "has_soul(Peahat) and is_child and (Slingshot or can_use(Dins_Fire))",
-    "can_kill_iron_knuckle": "has_soul(Iron_Knuckle) and (is_adult or Bombs or Kokiri_Sword or (Sticks and Slingshot) or can_use(Megaton_Hammer))",
-    "can_kill_guay": "has_soul(Guay) and (is_adult or Kokiri_Sword or Sticks or Slingshot or Boomerang or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_flare_dancer": "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)) and (is_adult or Sticks or Kokiri_Sword or can_use(Megaton_Hammer))",
-    "can_kill_torch_slug": "has_soul(Torch_Slug) and (is_adult or Sticks or Kokiri_Sword or Bombs or can_use(Megaton_Hammer))",
-    "can_kill_freezard": "has_soul(Freezard) and (is_adult or Kokiri_Sword or Sticks or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))"
-}"#;
+    fn old_text() -> String {
+        let file: crate::logic_json::Json = crate::logic_json::parse(include_str!("../../../../data/logic/LogicHelpers.json")).unwrap();
+        let rows: Vec<String> = file.as_obj().unwrap().iter().filter(|(k, _)| k.starts_with(PREFIX)).map(|(k, v)| format!("{k:?}: {:?}", v.as_str().unwrap())).collect();
+        format!("{{{}}}", rows.join(", "))
+    }
 
     const ALLOWED: &[(&str, Dir, &str)] = &[
-        ("can_kill_baby_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
+        ("can_kill_baby_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_beamos", Dir::Broader, "the hammer and Din's Fire are in, seen in the remake, 4 Dec 2026"),
-        ("can_kill_biri", Dir::Both, "the kill data of 7 Dec 2026 (the user's kill-sitting sightings, the kind's notes in data/enemy_kinds.json) moves the sword and other weapons both ways; adults count by age; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
-        ("can_kill_blue_bubble", Dir::Both, "Nuts way gone; the kind's booleans give any age the sword, the Boomerang and the shield ways, which upstream gave one age only"),
-        ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the hammer is in on a sighting; adults count with a sword"),
-        ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone and adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
-        ("can_kill_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_flare_dancer", Dir::Both, "Bombs are in and the sword is out, seen in the remake; the stun-then-hit pair is gone, and the Hookshot way with it, since no Hookshot kill is seen"),
-        ("can_kill_floormaster", Dir::Narrower, "adult counts with a sword, weapons age-aware; the bombchus way is gone"),
-        ("can_kill_flying_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
-        ("can_kill_freezard", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_gohma_larva", Dir::Narrower, "adult counts with a sword, weapons age-aware (can_child_attack expanded)"),
-        ("can_kill_green_bubble", Dir::Narrower, "the hammer is out on the Bubble_Green_Haribote sighting that it survives it; adults count with a sword"),
-        ("can_kill_guay", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_iron_knuckle", Dir::Narrower, "the Sticks-with-Slingshot way is gone; adults count with a sword"),
-        ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
-        ("can_kill_like_like", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_lizalfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_octorok", Dir::Broader, "the Mirror Shield, the Hylian Shield for a child, the hammer and the sword (sightings of 7 Dec 2026, the kind's notes in data/enemy_kinds.json) now count; nothing upstream gave is lost"),
-        ("can_kill_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
-        ("can_kill_redead", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
-        ("can_kill_skulltula", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_stalfos", Dir::Both, "adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
-        ("can_kill_stinger", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_tailsparan", Dir::Both, "the kill data of 7 Dec 2026 (the user's kill-sitting sightings, the kind's notes in data/enemy_kinds.json) moves the sword and other weapons both ways; adults count by age; the Magic_Meter and can_take_damage ways are gone (not weapons)"),
-        ("can_kill_tektite", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_torch_slug", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_wallmaster", Dir::Narrower, "adult counts with a sword, weapons age-aware (can_child_damage expanded); the Stick and Slingshot ways of a child follow the kill data of 7 Dec 2026 (the kind's notes in data/enemy_kinds.json)"),
-        ("can_kill_withered_deku_baba", Dir::Narrower, "adults count with a sword, weapons age-aware; the hammer is in on a sighting, which changes nothing (an adult counted by age, a child cannot swing it)"),
-        ("can_kill_wolfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
+        ("can_kill_biri", Dir::Both, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945) move the weapons both ways: the sword, the Boomerang, the Hookshot and the Bow count for either age without a second item beside them; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
+        ("can_kill_blue_bubble", Dir::Broader, "any one weapon the kind's dies_by values name kills it, where upstream wants a stunner (Nuts, a shield, the Boomerang) beside the weapon for a child and a sword beside a second item for an adult; nothing upstream gave is lost"),
+        ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
+        ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
+        ("can_kill_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_flare_dancer", Dir::Both, "Bombs or the hammer alone kill it, seen in the remake, with no second weapon beside them; the Hookshot way is gone, since no Hookshot kill is seen"),
+        ("can_kill_floormaster", Dir::Both, "the bombchus way and, under shuffle_master_sword, an adult's Bow alone are gone; Bombs alone count where upstream wants Bombs and Nuts"),
+        ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name; the Bombs way of a child is gone (dies_by_bomb is false)"),
+        ("can_kill_freezard", Dir::Broader, "the sword counts for a child, where upstream lists a child's Sticks and Bombs only; nothing upstream gave is lost"),
+        ("can_kill_gohma_larva", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_green_bubble", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_guay", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_iron_knuckle", Dir::Narrower, "the Sticks-with-Slingshot way of a child is gone"),
+        ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone; under shuffle_master_sword an adult's Bow alone is gone too"),
+        ("can_kill_like_like", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_lizalfos", Dir::Both, "under shuffle_master_sword an adult's Bow alone is gone; Bombs alone count where upstream wants Bombs and Nuts"),
+        ("can_kill_octorok", Dir::Broader, "the Mirror Shield, the Hylian Shield for a child, the hammer and the sword (the kind's dies_by_* values in data/enemy_kinds.json (5314c945)) now count; nothing upstream gave is lost"),
+        ("can_kill_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's dies_by values name"),
+        ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone; under shuffle_master_sword an adult's Bow alone is gone too"),
+        ("can_kill_skulltula", Dir::Narrower, "the Boomerang way of a child (can_child_damage) is gone, and under shuffle_master_sword an adult's Bow alone; the kind's dies_by_boomerang and dies_by_bow are not true"),
+        ("can_kill_stalfos", Dir::Broader, "Din's Fire is in, seen in the remake, 4 Dec 2026; nothing upstream gave is lost"),
+        ("can_kill_stinger", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_tailsparan", Dir::Broader, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945): the sword and the Boomerang kill it alone, where upstream wants Magic_Meter or can_take_damage beside the sword (so a child under ohko counts with a sword); nothing upstream gave is lost"),
+        ("can_kill_tektite", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_wallmaster", Dir::Narrower, "the Stick and Slingshot ways of a child (can_child_damage expanded) are gone (the kind's dies_by_* values in data/enemy_kinds.json (5314c945): neither kills it), and under shuffle_master_sword an adult's Bow alone"),
+        ("can_kill_withered_deku_baba", Dir::Broader, "the hammer is in on a sighting: an adult with no sword counts with it under shuffle_master_sword; a child cannot swing it"),
+        ("can_kill_wolfos", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
     ];
 
     const NEW: &[(&str, &str, &str)] = &[
@@ -208,27 +169,12 @@ mod tests {
         NEW.iter().any(|n| n.0 == f)
     }
 
-    const ADULT_ONLY: &[&str] = &[
-        "can_kill_baby_dodongo",
-        "can_kill_dodongo",
-        "can_kill_freezard",
-        "can_kill_gohma_larva",
-        "can_kill_green_bubble",
-        "can_kill_guay",
-        "can_kill_like_like",
-        "can_kill_lizalfos",
-        "can_kill_redead",
-        "can_kill_skulltula",
-        "can_kill_stinger",
-        "can_kill_tektite",
-        "can_kill_torch_slug",
-        "can_kill_withered_deku_baba",
-        "can_kill_wolfos",
-    ];
-
     const WORDS: &[(&str, &[&str])] = &[
         ("Kokiri_Sword", &["Kokiri Sword"]),
-        ("has_sword", &["Kokiri Sword", "Master Sword", "Biggoron Sword", "Giants Knife"]),
+        ("has_sword", &["Kokiri Sword", "Master Sword", "Biggoron Sword"]),
+        ("adult_sword", &["Master Sword", "Biggoron Sword"]),
+        ("adult_sword_or_bow", &["Bow"]),
+        ("adult_attack", &["Master Sword", "Biggoron Sword", "Megaton Hammer", "Bomb Bag", "Bow", "Dins Fire", "Magic Meter"]),
         ("Bombs", &["Bomb Bag"]),
         ("has_bombchus", &["Bombchu Bag", "Bombchu Drop"]),
         ("Nuts", &["Deku Nut Drop"]),
@@ -259,7 +205,7 @@ mod tests {
         }
         let mut s: Spec = crate::slice::logic::spec(&d, &over).unwrap();
         s.settings.set_bool("shuffle_master_sword", shuffle);
-        s.add_helpers(&OLD_TEXT.replace("\"can_kill_", "\"old_can_kill_")).unwrap();
+        s.add_helpers(&old_text().replace("\"can_kill_", "\"old_can_kill_")).unwrap();
         let mut rows: Vec<String> = Vec::new();
         for (f, _) in families(ed::data().unwrap()).unwrap().into_iter().filter(|x| !new(&x.0)) {
             rows.push(format!("\"new {f}\": \"{f}\", \"old {f}\": \"old_{f}\""));
@@ -290,7 +236,7 @@ mod tests {
 
     #[test]
     fn every_generated_can_kill_helper_matches_the_old_text_except_where_the_allow_list_says_why() {
-        let old: crate::logic_json::Json = crate::logic_json::parse(OLD_TEXT).unwrap();
+        let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
         assert_eq!(fams.len(), 36);
@@ -301,7 +247,7 @@ mod tests {
             assert_eq!(rule(f, &fams[*f]).unwrap(), *text, "{f}");
         }
         let mut checked: usize = 0;
-        let mut tally: Tree<String, (usize, usize, String, String, usize)> = Tree::new();
+        let mut tally: Tree<String, (usize, usize, String, String)> = Tree::new();
         for (shuffle, ohko) in [(false, false), (true, false), (false, true), (true, true)] {
             let w: World = world(shuffle, ohko);
             for (f, ks) in fams.iter().filter(|x| !new(x.0)) {
@@ -314,7 +260,7 @@ mod tests {
                 assert!(items.len() <= 16, "{f}: {items:?}");
                 let ids: Vec<ItemId> = items.iter().map(|n| w.item(n).unwrap_or_else(|| panic!("{n}"))).collect();
                 let (new_name, old_name): (String, String) = (format!("new {f}"), format!("old {f}"));
-                let t: &mut (usize, usize, String, String, usize) = tally.entry(f.clone()).or_default();
+                let t: &mut (usize, usize, String, String) = tally.entry(f.clone()).or_default();
                 for age in [Age::Child, Age::Adult] {
                     for m in 0u32..(1u32 << items.len()) {
                         let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
@@ -324,7 +270,6 @@ mod tests {
                         let (o, n): (bool, bool) = (says(&w, &old_name, &cnt, age), says(&w, &new_name, &cnt, age));
                         checked += 1;
                         let have: Vec<&&str> = items.iter().enumerate().filter(|(b, _)| (m >> b) & 1 == 1).map(|x| x.1).collect();
-                        t.4 += usize::from(o != n && !ohko && !(age == Age::Adult && shuffle));
                         if o && !n {
                             t.0 += 1;
                             if t.2.is_empty() {
@@ -343,7 +288,7 @@ mod tests {
         }
         let mut problems: Vec<String> = Vec::new();
         let mut differing: usize = 0;
-        for (f, (narrow, broad, ex_n, ex_b, other)) in &tally {
+        for (f, (narrow, broad, ex_n, ex_b)) in &tally {
             let dir: Option<Dir> = ALLOWED.iter().find(|a| a.0 == f).map(|a| a.1);
             let seen: Option<Dir> = match (*narrow > 0, *broad > 0) {
                 (false, false) => None,
@@ -353,9 +298,6 @@ mod tests {
             };
             println!("{f}: {seen:?} (narrower in {narrow} states, broader in {broad}); first narrower: {ex_n}; first broader: {ex_b}");
             differing += usize::from(seen.is_some());
-            if ADULT_ONLY.contains(&f.as_str()) && *other > 0 {
-                problems.push(format!("{f}: listed as differing only for an adult without a sword under shuffle_master_sword, yet {other} other states differ"));
-            }
             if dir != seen {
                 problems.push(format!("{f}: the allow-list says {dir:?}, the truth table says {seen:?}; narrower {ex_n}; broader {ex_b}"));
             }

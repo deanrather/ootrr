@@ -434,7 +434,7 @@ mod tests {
         use crate::slice::generate::{generate_data, GenOpts, Generated};
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
-        assert_eq!(all.len(), 7,"add a part for the new built-in preset");
+        assert_eq!(all.len(), 7, "add a part for the new built-in preset");
         let p: &crate::settings::presets::Preset = &all[k];
         let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
         let with = |v: &str| -> crate::settings::Settings {
@@ -454,7 +454,7 @@ mod tests {
             rooms += gate_plan::terms(&changes).unwrap().len();
             items += changes.iter().any(|c| gate_kills::of(&c.to).is_some_and(gate_kills::needs_items)) as usize;
             let won = |patched: bool| -> bool {
-                let mut s: Spec = crate::slice::logic::spec(&d, &plan.logic()).unwrap();
+                let mut s: Spec = crate::slice::logic::world_spec(&d, &plan.logic(), None, &crate::wallet_prices::priced(&d, &plan, &seed)).unwrap();
                 if patched {
                     patch(&mut s, &seed).unwrap();
                 }
@@ -479,6 +479,7 @@ mod tests {
                 }
             }
         }
+        assert!(checked > 0, "{}: no seed was replayed in a rebuilt world", p.id);
         println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
     }
 
