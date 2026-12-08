@@ -236,7 +236,8 @@ pub fn record(made: &mut Vec<Names>, n: Names) -> Res<()> {
 pub fn fix(rf: &mut Romfs, have: Have, all: Vec<(Out, Vec<Wrote>)>) -> Res<Vec<Out>> {
     let mut jobs: BMap<String, Vec<&Wrote>> = BMap::new();
     for s in all.iter().flat_map(|x| x.1.iter()).filter(|s| is_fix(&s.pick)) {
-        jobs.entry(horde::map_of(&s.file).unwrap_or_else(|| s.pick.map.clone())).or_default().push(s);
+        let m: String = horde::map_of(&s.file).ok_or_else(|| E::Msg(format!("enemy randomizer: {}: the map of {} is not known, so the Wallmaster's area cannot be placed", s.pick.id, s.file)))?;
+        jobs.entry(m).or_default().push(s);
     }
     let mut outs: Vec<Out> = all.iter().map(|x| x.0.clone()).collect();
     let mut made: Vec<Names> = Vec::new();
@@ -566,7 +567,7 @@ mod tests {
 
     const CASES: usize = 4;
 
-    fn drawn(rf: &mut Romfs) -> Vec<Vec<Pick>> {
+    fn drawn(rf: &mut Romfs, clear: bool) -> Vec<Vec<Pick>> {
         let d: &ed::Data = ed::data().unwrap();
         let s: ew::Scan = ew::scan(rf, &none, &[HANGING]).unwrap();
         let mut arr: Map<String, Vec<[f32; 3]>> = Map::new();
@@ -583,7 +584,7 @@ mod tests {
                 return false;
             };
             let at: Vec<[f32; 3]> = arr.entry(p.map.clone()).or_insert_with(|| arrivals_of(rf, &p.map)).clone();
-            ew::free(a, &s.seen) && crate::difficulty::extras::pos(a).is_some_and(|q| !covers(&at, q))
+            ew::free(a, &s.seen) && crate::difficulty::extras::pos(a).is_some_and(|q| !clear || !covers(&at, q))
         });
         eprintln!("{} hanging Skulltulas forced to Wallmasters (Wallmaster can_be_placed {})", all.len(), k.can_be_placed);
         (0..CASES).map(|c| all.iter().skip(c).step_by(CASES).cloned().collect()).collect()
@@ -636,7 +637,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut hit: bool = false;
-        let cases: Vec<Vec<Pick>> = drawn(&mut rf);
+        let cases: Vec<Vec<Pick>> = drawn(&mut rf, true);
         for (i, picks) in cases.iter().enumerate() {
             let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(&mut rf, picks, false);
             if swaps.is_empty() {
@@ -658,7 +659,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut placed: usize = 0;
-        let cases: Vec<Vec<Pick>> = drawn(&mut rf);
+        let cases: Vec<Vec<Pick>> = drawn(&mut rf, true);
         for (i, picks) in cases.iter().enumerate() {
             let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(&mut rf, picks, true);
             let (seen, bad): (usize, Vec<String>) = judge(&mut rf, &outs, &swaps);
@@ -675,8 +676,8 @@ mod tests {
         assert!(placed > 0, "no Wallmaster was swapped in");
     }
 
-    fn builds(rf: &mut Romfs) -> Vec<(usize, Vec<Out>, Vec<Wrote>)> {
-        let cases: Vec<Vec<Pick>> = drawn(rf);
+    fn builds(rf: &mut Romfs, clear: bool) -> Vec<(usize, Vec<Out>, Vec<Wrote>)> {
+        let cases: Vec<Vec<Pick>> = drawn(rf, clear);
         cases.iter().enumerate().map(|(i, picks)| {
             let (outs, swaps): (Vec<Out>, Vec<Wrote>) = run(rf, picks, true);
             (i, outs, swaps)
@@ -752,15 +753,15 @@ mod tests {
     }
 
     #[test]
-    fn no_swapped_wallmaster_has_an_arrival_point_inside_its_area_in_four_builds() {
+    fn the_covers_predicate_agrees_with_an_independent_box_over_unfiltered_wallmaster_builds_and_no_build_code_keeps_an_area_off_an_arrival_point() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut by_map: Map<String, Vec<[f32; 3]>> = Map::new();
-        let (mut total, mut bad): (BMap<String, usize>, Vec<String>) = (BMap::new(), Vec::new());
-        for (i, outs, swaps) in builds(&mut rf) {
+        let (mut total, mut bad, mut hit): (BMap<String, usize>, Vec<String>, usize) = (BMap::new(), Vec::new(), 0);
+        for (i, outs, swaps) in builds(&mut rf, false) {
             *total.entry(format!("{i}")).or_insert(0) += swaps.len();
             for s in &swaps {
                 let st: String = static_of(&s.file);
@@ -771,12 +772,17 @@ mod tests {
                 let area: Option<[f32; 3]> = acts(&y).iter().filter(|a| gyaml(a) == "Area").filter_map(|a| vec3(a, "Translate")).find(|c| c[0] == p[0] && c[2] == p[2]);
                 let c: [f32; 3] = area.unwrap();
                 let boxed: bool = arr.iter().any(|a| (a[0] - p[0]).abs() <= 3.2 + 10.0 && (a[2] - p[2]).abs() <= 10.29 + 10.0 && a[1] <= p[1] + 2.48 + 10.0 && a[1] >= p[1] - 11.0 - 2.48 - 10.0);
-                if boxed || covers(arr, p) || arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]) {
+                let under: bool = arr.iter().any(|a| (a[0] - c[0]).abs() <= SIZE[0] && (a[1] - c[1]).abs() <= SIZE[1] && (a[2] - c[2]).abs() <= SIZE[2]);
+                if boxed != covers(arr, p) {
                     let d: Vec<[f32; 2]> = arr.iter().map(|a| [(a[0] - p[0]).abs(), (a[2] - p[2]).abs()]).filter(|d| d[0] <= SIZE[0] + MARGIN && d[1] <= SIZE[2] + MARGIN).collect();
                     bad.push(format!("case {i} {} {:x}: nearest arrival {near:.1}, offsets x and z {d:?}", s.pick.map, s.pick.hash));
                 }
+                if boxed || under {
+                    hit += 1;
+                }
             }
         }
+        eprintln!("{hit} of {} unfiltered swapped Wallmasters have an arrival point in or near their area: nothing in the build keeps them off it", total.values().sum::<usize>());
         assert!(bad.is_empty(), "{bad:#?}");
         assert!(total.values().sum::<usize>() > 0);
     }
@@ -789,7 +795,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut maps: BMap<String, ()> = BMap::new();
-        for (_, _, swaps) in builds(&mut rf) {
+        for (_, _, swaps) in builds(&mut rf, true) {
             for s in &swaps {
                 maps.insert(static_of(&s.file), ());
             }
