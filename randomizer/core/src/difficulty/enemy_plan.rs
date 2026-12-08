@@ -60,11 +60,17 @@ pub fn present(d: &Data) -> impl Iterator<Item = (usize, &Placement)> + '_ {
     d.placements.iter().enumerate().filter(|(_, p)| p.source == Source::Vanilla && p.scope == Scope::Enemy)
 }
 
+pub fn termed(d: &Data) -> Set<&str> {
+    d.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
+}
+
 pub fn fits_of(d: &Data) -> Fits<'_> {
     let pool: Vec<&Kind> = d.placeable();
+    let held: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
-        at[i] = pool.iter().copied().filter(|k| ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()).collect();
+        let logged: bool = held.contains(p.id.as_str());
+        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()).collect();
     }
     Fits { at }
 }
@@ -128,12 +134,26 @@ impl<'a> Rooms<'a> {
     }
 }
 
+fn names(e: &Entry, p: &Placement) -> bool {
+    let Some(m) = e.map.as_deref() else {
+        return true;
+    };
+    if m == p.map {
+        return true;
+    }
+    match (m.strip_suffix("_Child"), m.strip_suffix("_Adult")) {
+        (Some(s), _) => s == p.map && p.age != ed::Age::Adult,
+        (_, Some(s)) => s == p.map && p.age != ed::Age::Child,
+        _ => false,
+    }
+}
+
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
     let mut done: Set<&str> = Set::new();
     for e in forced {
-        let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| e.map.as_ref().is_none_or(|m| *m == p.map)).collect();
+        let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| names(e, p)).collect();
         if hit.is_empty() {
             return Err(E::Msg(format!("enemy plan: the forced entry {e} names no placement in {}", ed::PLACEMENTS_FILE)));
         }

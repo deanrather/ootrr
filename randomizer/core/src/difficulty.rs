@@ -226,6 +226,10 @@ impl Opts {
         self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
     }
 
+    pub fn mix_now(&self) -> swap_mix::Mix {
+        if self.randomizer.on() { self.mix } else { swap_mix::Mix::Vanilla }
+    }
+
     pub fn gate_list(&self) -> Vec<gates::Gate> {
         if !self.gates {
             return Vec::new();
@@ -335,22 +339,8 @@ impl Opts {
         if self.mega_like {
             out.push(mega_like::NOTE.to_string());
         }
-        if self.randomizer == swap::Mode::Ground {
-            out.push(swap::NOTE.to_string());
-        }
-        if self.randomizer.gated() {
-            out.push(gate_swap::NOTE.to_string());
-        }
-        if self.randomizer == swap::Mode::All {
-            out.push(swap::ALL_NOTE.to_string());
-        }
-        if self.every {
-            out.push(swap_wide::NOTE.to_string());
-        }
-        if self.randomizer.any_kind() {
-            out.push(swap_any::NOTE.to_string());
-        }
         if self.randomizer.on() {
+            out.push(enemy_write::NOTE.to_string());
             out.push(swap_mix::note(self.mix));
         }
         if self.sizes.on() {
@@ -561,6 +551,10 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
     stage_planned(rf, o, have, seed, &[], notes, gates)
 }
 
+pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
+    enemy_plan::plan(seed, o.mix_now(), enemy_data::data()?, plando)
+}
+
 pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
@@ -661,15 +655,15 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if !gl.is_empty() {
         step(rf, &mut outs, have, |rf, have| gates::stage(rf, have, &gl))?;
     }
-    if o.randomizer.on() {
-        step(rf, &mut outs, have, |rf, have| swap::stage(rf, have, seed, o.randomizer, o.mix, o.every, notes, gates))?;
-    }
-    let forced: Vec<gate_plan::Change> = swap_plando::gate_changes(plando)?;
-    if o.randomizer.gated() || !forced.is_empty() {
-        step(rf, &mut outs, have, |rf, have| gate_swap::stage_with(rf, have, seed, o.randomizer, o.mix, o.every, &forced, plando, notes))?;
-    }
-    if !plando.is_empty() {
-        step(rf, &mut outs, have, |rf, have| swap_plando_stage::stage(rf, have, plando, &forced, notes, gates))?;
+    if o.randomizer.on() || !plando.is_empty() {
+        let picked: Vec<enemy_plan::Pick> = picks(o, seed, plando)?;
+        let w: enemy_write::Written = {
+            let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
+            enemy_write::write(rf, &seen, &picked)?
+        };
+        notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
+        *gates = w.leevers;
+        merge(&mut outs, w.outs);
     }
     if o.randomizer.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
@@ -751,7 +745,7 @@ mod tests {
         assert_ne!(any, was);
         let o: Opts = read(&Settings::decode(&any).unwrap().settings, &mut bad);
         assert!(o.randomizer == swap::Mode::Any && o.any() && !o.packs());
-        assert_eq!(o.notes(), vec![swap_any::NOTE.to_string(), swap_mix::note(swap_mix::Mix::Random)]);
+        assert_eq!(o.notes(), vec![enemy_write::NOTE.to_string(), swap_mix::note(swap_mix::Mix::Random)]);
         for (v, want) in [(true, "ground"), (false, "off")] {
             let j: crate::json::Json = crate::json::Json::obj().with(RANDOMIZER, crate::json::Json::Bool(v));
             let l: Settings = Settings::from_json(&j).unwrap().settings;
@@ -765,23 +759,22 @@ mod tests {
         s.set(RANDOMIZER, Value::s("logic")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.randomizer == swap::Mode::Logic && o.randomizer.any_kind() && o.any());
-        assert!(o.notes().iter().any(|n| n == gate_swap::NOTE) && o.notes().iter().any(|n| n == swap_any::NOTE));
-        assert!(!o.notes().iter().any(|n| n == swap::ALL_NOTE));
+        assert!(o.notes().iter().any(|n| n == enemy_write::NOTE));
         let logic: String = s.encode().unwrap();
         s.set(RANDOMIZER, Value::s("all")).unwrap();
         let all: String = s.encode().unwrap();
         assert_ne!(all, logic);
         let o: Opts = read(&Settings::decode(&all).unwrap().settings, &mut bad);
         assert!(o.randomizer == swap::Mode::All && o.randomizer.any_kind() && o.randomizer.gated() && o.any());
-        assert!(o.notes().iter().any(|n| n == gate_swap::NOTE) && o.notes().iter().any(|n| n == swap_any::NOTE) && o.notes().iter().any(|n| n == swap::ALL_NOTE));
-        assert!(!o.every && !o.notes().iter().any(|n| n == swap_wide::NOTE));
+        assert!(o.notes().iter().any(|n| n == enemy_write::NOTE));
+        assert!(!o.every);
         s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
         let every: String = s.encode().unwrap();
         assert_ne!(every, all);
         let e: Opts = read(&Settings::decode(&every).unwrap().settings, &mut bad);
         assert!(e.every && e.randomizer == swap::Mode::All);
-        assert_eq!(e.notes().len(), o.notes().len() + 1);
-        assert!(e.notes().iter().any(|n| n == swap_wide::NOTE) && e.notes().iter().any(|n| n == swap::ALL_NOTE));
+        assert_eq!(e.notes().len(), o.notes().len());
+        assert!(e.notes().iter().any(|n| n == enemy_write::NOTE));
         assert_eq!(Opts { every: false, ..e }, o);
         assert_eq!((swap::Mode::All.share(), swap::Mode::Logic.share(), swap::Mode::Any.share()), (100, swap::SHARE, swap::SHARE));
         assert_eq!((gate_plan::share(swap::Mode::All), gate_plan::share(swap::Mode::Logic)), (100, gate_plan::SHARE));
@@ -807,7 +800,7 @@ mod tests {
             assert_eq!(back.text(RANDOMIZER).unwrap(), *n);
             let o: Opts = read(&back, &mut bad);
             assert_eq!((o.randomizer, o.mix, o.every), (swap::Mode::All, *m, true));
-            assert!(o.notes().contains(&swap_mix::note(*m)) && o.notes().iter().any(|x| x == swap_wide::NOTE));
+            assert!(o.notes().contains(&swap_mix::note(*m)) && o.notes().iter().any(|x| x == enemy_write::NOTE));
         }
         s.set(RANDOMIZER, Value::s(swap_wide::EVERY)).unwrap();
         let every: Opts = read(&s, &mut bad);

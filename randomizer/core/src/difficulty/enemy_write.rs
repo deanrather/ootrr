@@ -20,6 +20,7 @@ pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
 pub const LINKED: &str = "copied from a linked placement without its links (unproven)";
+pub const NOTE: &str = "Enemy randomizer: one plan per seed, made from the enemy data alone, changes the kind of the enemies the data lets change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental, not yet played in the game.";
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
 

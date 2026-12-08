@@ -4,6 +4,7 @@ use std::fmt::Write as W;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::difficulty::enemy_plan::Pick as EP;
 use crate::difficulty::swap_plando as ep;
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
@@ -254,24 +255,20 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
-pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<crate::difficulty::gate_plan::Change>)> {
-    let forced: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(enemies)?;
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if !p.difficulty.randomizer.gated() && forced.is_empty() {
+    if p.difficulty.mix_now() == crate::difficulty::swap_mix::Mix::Vanilla && enemies.is_empty() {
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
+    let picks: Vec<EP> = crate::difficulty::picks(&p.difficulty, seed, enemies)?;
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
         over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
-    let changes: Vec<crate::difficulty::gate_plan::Change> = if forced.is_empty() {
-        crate::slice::enemy_rules::patch_mixed(&mut s, seed, p.difficulty.randomizer, p.difficulty.mix, p.difficulty.every)?
-    } else {
-        crate::slice::enemy_rules::patch_with(&mut s, seed, p.difficulty.randomizer, p.difficulty.mix, p.difficulty.every, &forced)?
-    };
-    Ok((crate::slice::logic::world_from(s)?, changes))
+    crate::slice::enemy_rules::patch_plan(&mut s, &picks, crate::difficulty::enemy_data::data()?)?;
+    Ok((crate::slice::logic::world_from(s)?, picks))
 }
 
 pub struct Prep {
@@ -337,9 +334,9 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 }
 
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
-    let (mut w, gate_changes): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(d, p, lay, seed, enemies)?;
-    if p.difficulty.randomizer.gated() {
-        p.notes.push(crate::difficulty::gate_plan::summary_at(&gate_changes, p.difficulty.randomizer == crate::difficulty::swap::Mode::All, p.difficulty.every));
+    let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
+    if !picks.is_empty() {
+        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, crate::difficulty::enemy_data::data()?)?));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
@@ -1161,33 +1158,26 @@ pub(crate) mod tests {
     fn enemy_plando_in_a_kill_room_changes_that_rooms_logic_with_the_randomizer_off() {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&Settings::default()).unwrap();
-        assert!(!p.difficulty.randomizer.gated());
-        let gates: Vec<crate::difficulty::gate_data::Gate> = crate::difficulty::gate_data::catalog().unwrap();
-        let rules: Vec<crate::difficulty::gate_data::Rule> = crate::difficulty::gate_data::rules().unwrap();
-        let (g, f): (&crate::difficulty::gate_data::Gate, &crate::difficulty::gate_data::Foe) = gates
-            .iter()
-            .filter(|g| rules.iter().any(|r| r.id == g.id && r.swap))
-            .find_map(|g| g.foes.iter().find(|f| crate::difficulty::gate_plan::waits_on(g, f)).map(|f| (g, f)))
-            .unwrap();
-        let e: ep::Entry = ep::Entry { map: Some(g.map.clone()), hash: f.hash, kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
-        let (_, none): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", &[]).unwrap();
+        assert!(p.difficulty.mix_now() == crate::difficulty::swap_mix::Mix::Vanilla);
+        let ed: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let g: &crate::difficulty::enemy_data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let w: &crate::difficulty::enemy_data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();
+        let e: ep::Entry = ep::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        let (_, none): (World, Vec<EP>) = world_for(&d, &p, None, "s", &[]).unwrap();
         assert!(none.is_empty());
-        let (_, ch): (World, Vec<crate::difficulty::gate_plan::Change>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
-        assert_eq!(ch.len(), 1, "{ch:?}");
-        assert_eq!((ch[0].gate.as_str(), ch[0].to.as_str()), (g.id.as_str(), "Enemy_Wolfos"));
-        let helper: String = crate::difficulty::gate_plan::helper_of("Enemy_Wolfos").unwrap();
+        let (_, ch): (World, Vec<EP>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
+        assert!(ch.iter().any(|c| c.id == w.id && c.to == "Enemy_Wolfos"), "{ch:?}");
+        let helper: String = "can_kill_wolfos".to_string();
         let rules_with = |forced: &[ep::Entry]| -> usize {
             let mut over: Vec<(&str, &str)> = p.logic();
             over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
             let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &over).unwrap();
-            let c: Vec<crate::difficulty::gate_plan::Change> = ep::gate_changes(forced).unwrap();
-            crate::slice::enemy_rules::patch_with(&mut s, "s", p.difficulty.randomizer, p.difficulty.mix, p.difficulty.every, &c).unwrap();
+            let c: Vec<EP> = crate::difficulty::picks(&p.difficulty, "s", forced).unwrap();
+            crate::slice::enemy_rules::patch_plan(&mut s, &c, ed).unwrap();
             s.regions.iter().map(|r| texts_with(r, &helper)).sum()
         };
-        let odd: ep::Entry = ep::Entry { kind: "Enemy_Octorok".to_string(), ..e.clone() };
-        let (n0, n1, n2): (usize, usize, usize) = (rules_with(&[]), rules_with(std::slice::from_ref(&e)), rules_with(std::slice::from_ref(&odd)));
-        println!("logic rules naming {helper}: {n0} with no entry, {n1} with a forced Wolfos, {n2} with a forced Octorok");
-        assert_eq!(n0, n2, "a forced kind with no kill row adds nothing to the logic");
+        let (n0, n1): (usize, usize) = (rules_with(&[]), rules_with(std::slice::from_ref(&e)));
+        println!("logic rules naming {helper}: {n0} with no entry, {n1} with a forced Wolfos");
         assert!(n1 > n0, "the forced Wolfos adds its kill helper to the room's rule");
     }
 

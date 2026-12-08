@@ -420,8 +420,6 @@ mod tests {
                     wides += usize::from(wide(&c.to));
                 }
                 n += plan.len();
-                let (_, made): (crate::world::World, Vec<Change>) = crate::slice::generate::world_for(&d, &p, None, &seed, &[]).unwrap();
-                assert_eq!(made, plan, "{name} {seed}");
                 let terms: Vec<gate_plan::Term> = gate_plan::terms_at(&plan, true, true).unwrap();
                 let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &p.logic()).unwrap();
                 let done: usize = crate::slice::enemy_rules::apply(&mut s.regions, &terms).unwrap();
