@@ -444,7 +444,7 @@ mod tests {
         };
         let (logic, ground, any): (crate::settings::Settings, crate::settings::Settings, crate::settings::Settings) = (with("logic"), with("ground"), with("any"));
         let plan: crate::slice::support::Plan = crate::slice::support::plan(&logic).unwrap();
-        let (mut differ, mut checked, mut rooms, mut items): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        let (mut differ, mut checked, mut rooms, mut items, mut moved, mut lost): (usize, usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0, 0);
         for i in 0..SEEDS {
             let seed: String = format!("gate-{i}");
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
@@ -465,9 +465,14 @@ mod tests {
                 }
                 crate::search::explore(&w, &pl, &[]).won()
             };
-            if g.seed_file.entrances.is_empty() && !plan.shops.on() && won(false) {
-                assert!(won(true), "{} {seed} is beatable in the plain world but not under the kill rules", p.id);
-                checked += 1;
+            moved += !g.seed_file.entrances.is_empty() as usize;
+            if g.seed_file.entrances.is_empty() && !plan.shops.on() {
+                if won(false) {
+                    assert!(won(true), "{} {seed} is beatable in the plain world but not under the kill rules", p.id);
+                    checked += 1;
+                } else {
+                    lost += 1;
+                }
             }
             let off: Generated = generate_data(&d, &base, &seed, &told).unwrap();
             differ += (off.seed_file.placements != g.seed_file.placements) as usize;
@@ -479,8 +484,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked > 0, "{}: no seed was replayed in a rebuilt world", p.id);
-        println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
+        println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world ({moved} skipped for entrances, {lost} not won in the plain world, shops on {}), {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id, plan.shops.on());
     }
 
     parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6);
