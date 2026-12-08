@@ -41,6 +41,8 @@ pub mod swap_plando;
 pub mod swap_why;
 pub mod kill_gen;
 pub mod knuckles;
+pub mod club_turn;
+pub mod club;
 pub mod copies;
 pub mod gerudo;
 pub mod darklink;
