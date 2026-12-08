@@ -1777,6 +1777,74 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "reads the game files and builds the swap plan for 20 seeds and 5 mixes"]
+    fn census_twenty_seeds_before() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let seeds: usize = std::env::var("OOTRR_ENEMY_CENSUS_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
+        let mixes: [(&str, Mix); 5] = [("random", Mix::Random), ("shuffle", Mix::Shuffle), ("easier", Mix::Easier), ("harder", Mix::Harder), ("nightmare", Mix::Nightmare)];
+        let mut out: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+        for (name, m) in mixes {
+            let mut counts: Vec<usize> = Vec::new();
+            let mut kinds: Vec<usize> = Vec::new();
+            let mut ranks: Vec<f64> = Vec::new();
+            let mut off: Vec<usize> = Vec::new();
+            let mut unmatched: usize = 0;
+            let per: &mut BTreeMap<String, u32> = out.entry(name.to_string()).or_default();
+            for i in 0..seeds {
+                let seed: String = format!("census-{i}");
+                let t: std::time::Instant = std::time::Instant::now();
+                let all: Vec<(Out, Vec<Swap>)> = made_mixed(&mut rf, &none, &seed, Mode::All.share(), Mode::All, m, true).unwrap();
+                let plan: Vec<crate::difficulty::gate_plan::Change> = crate::difficulty::gate_plan::plan_every(&seed, Mode::All, m, true).unwrap();
+                let rows: Vec<(&String, u64, &String, &String)> = all.iter().flat_map(|x| x.1.iter()).map(|s| (&s.map, s.hash, &s.from, &s.to)).chain(plan.iter().map(|c| (&c.map, c.hash, &c.from, &c.to))).collect();
+                let mut seen: Set<&str> = Set::new();
+                let mut sum: f64 = 0.0;
+                let mut bal: BTreeMap<&String, Map<&String, i64>> = BTreeMap::new();
+                for (map, h, from, to) in &rows {
+                    let id: String = match d.at_hash(*h).into_iter().find(|p| &p.map == *map).or_else(|| d.by_hash(*h)) {
+                        Some(p) => p.id.clone(),
+                        None => {
+                            unmatched += 1;
+                            format!("{map}:{h:x}")
+                        }
+                    };
+                    *per.entry(id).or_insert(0) += 1;
+                    seen.insert(to.as_str());
+                    sum += d.rank(to).unwrap_or(mx::NO_RANK) as f64;
+                    let e: &mut Map<&String, i64> = bal.entry(*map).or_default();
+                    *e.entry(*from).or_insert(0) += 1;
+                    *e.entry(*to).or_insert(0) -= 1;
+                }
+                counts.push(rows.len());
+                kinds.push(seen.len());
+                ranks.push(sum / rows.len().max(1) as f64);
+                off.push(bal.values().flat_map(|e| e.values()).map(|v| v.unsigned_abs() as usize).sum::<usize>());
+                println!("CENSUS {name} {seed}: {} changed, {} kinds, {:.1}s", rows.len(), seen.len(), t.elapsed().as_secs_f64());
+            }
+            let n: f64 = seeds.max(1) as f64;
+            println!(
+                "CENSUS-ROW {name}: changed mean {:.1} min {} max {}, distinct kinds mean {:.1}, mean rank {:.2}, shuffle kinds out of balance mean {:.1}, placements ever changed {}, no data placement {unmatched}",
+                counts.iter().sum::<usize>() as f64 / n,
+                counts.iter().min().copied().unwrap_or(0),
+                counts.iter().max().copied().unwrap_or(0),
+                kinds.iter().sum::<usize>() as f64 / n,
+                ranks.iter().sum::<f64>() / n,
+                off.iter().sum::<usize>() as f64 / n,
+                per.len()
+            );
+        }
+        if let Ok(dir) = std::env::var("OOTRR_ENEMY_CENSUS_OUT") {
+            let body: Vec<String> = out.iter().map(|(m, p)| format!("  {m:?}: {{{}}}", p.iter().map(|(k, v)| format!("{k:?}: {v}")).collect::<Vec<String>>().join(", "))).collect();
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(std::path::Path::new(&dir).join("before.json"), format!("{{\n{}\n}}\n", body.join(",\n"))).unwrap();
+        }
+    }
+
+    #[test]
     fn every_miniboss_kind_but_dark_link_is_not_ready_and_says_why() {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
         let minis: Vec<&str> = d.kinds.keys().map(|k| k.as_str()).filter(|k| k.starts_with(MINIBOSS)).collect();
