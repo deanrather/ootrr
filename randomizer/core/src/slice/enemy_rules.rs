@@ -454,12 +454,15 @@ mod tests {
             rooms += gate_plan::terms(&changes).unwrap().len();
             items += changes.iter().any(|c| gate_kills::of(&c.to).is_some_and(gate_kills::needs_items)) as usize;
             let won = |patched: bool| -> bool {
-                let mut s: Spec = crate::slice::logic::world_spec(&d, &plan.logic(), None, &crate::wallet_prices::priced(&d, &plan, &seed)).unwrap();
+                let own: Option<crate::slice::data::Data> = crate::slice::generate::seed_data(&d, &plan, None).unwrap();
+                let dd: &crate::slice::data::Data = own.as_ref().unwrap_or(&d);
+                let mut s: Spec = crate::slice::logic::world_spec(dd, &plan.logic(), None, &crate::wallet_prices::priced(dd, &plan, &seed)).unwrap();
                 if patched {
                     patch(&mut s, &seed).unwrap();
                 }
-                let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
-                let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+                let mut w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
+                crate::slice::starts::add(dd, &plan, &mut w, &seed).unwrap();
+                let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&w, dd).unwrap();
                 for (loc, item) in &g.seed_file.placements {
                     pl.put(w.loc(loc).unwrap(), w.item(item).unwrap());
                 }
@@ -484,6 +487,8 @@ mod tests {
                 }
             }
         }
+        assert_eq!(lost, 0, "{}: seeds the generator wins but the replay does not", p.id);
+        assert!(checked > 0 || plan.shops.on() || moved == SEEDS, "{}: no seed was replayed", p.id);
         println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world ({moved} skipped for entrances, {lost} not won in the plain world, shops on {}), {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id, plan.shops.on());
     }
 

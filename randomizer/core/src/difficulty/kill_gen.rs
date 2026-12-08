@@ -129,7 +129,7 @@ mod tests {
     const ALLOWED: &[(&str, Dir, &str)] = &[
         ("can_kill_baby_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_beamos", Dir::Broader, "the hammer and Din's Fire are in, seen in the remake, 4 Dec 2026"),
-        ("can_kill_biri", Dir::Both, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945) move the weapons both ways: the sword, the Boomerang, the Hookshot and the Bow count for either age without a second item beside them; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
+        ("can_kill_biri", Dir::Both, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945) move the weapons both ways: the sword, the Boomerang, the Hookshot and the Bow count for either age without a second item beside them; only the Nuts-with-bombchus way is lost (upstream's other Nuts, Magic_Meter and can_take_damage ways also need a sword, which now counts alone); the Hookshot and the Bow are adult items"),
         ("can_kill_blue_bubble", Dir::Broader, "any one weapon the kind's dies_by values name kills it, where upstream wants a stunner (Nuts, a shield, the Boomerang) beside the weapon for a child and a sword beside a second item for an adult; nothing upstream gave is lost"),
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
@@ -153,7 +153,7 @@ mod tests {
         ("can_kill_stinger", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_tailsparan", Dir::Broader, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945): the sword and the Boomerang kill it alone, where upstream wants Magic_Meter or can_take_damage beside the sword (so a child under ohko counts with a sword); nothing upstream gave is lost"),
         ("can_kill_tektite", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_wallmaster", Dir::Narrower, "the Stick and Slingshot ways of a child (can_child_damage expanded) are gone (the kind's dies_by_* values in data/enemy_kinds.json (5314c945): neither kills it), and under shuffle_master_sword an adult's Bow alone"),
+        ("can_kill_wallmaster", Dir::Narrower, "the Stick and Slingshot ways of a child (can_child_damage expanded) are gone (the kind's dies_by_* values in data/enemy_kinds.json (5314c945): dies_by_stick and dies_by_slingshot are not true), and under shuffle_master_sword an adult's Bow alone"),
         ("can_kill_withered_deku_baba", Dir::Broader, "the hammer is in on a sighting: an adult with no sword counts with it under shuffle_master_sword; a child cannot swing it"),
         ("can_kill_wolfos", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
     ];
