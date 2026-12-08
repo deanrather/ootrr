@@ -5,6 +5,7 @@ use crate::difficulty::ambush::vec3 as v3;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Source as Src};
 use crate::difficulty::enemy_plan::{self as plan, Pick as Pk};
+use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::swap_why::Why as W;
 use crate::difficulty::extras::{files, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
@@ -13,6 +14,7 @@ use crate::difficulty::{copies as cp, horde as hd, leevers as lv, tektites as tk
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
+use crate::rng::Rng;
 use crate::romfs::Romfs as Rf;
 use crate::staging::{Out as Ot, BANC_DICT};
 use crate::zs as zp;
@@ -458,14 +460,17 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
     let mut vans: Map<String, Vec<Nd>> = Map::new();
     let mut points: Vec<String> = Vec::new();
     let tilts: Map<String, bool> = picks.iter().map(|p| (p.to.clone(), tilted(&s, &p.to))).collect();
+    let mut seen: Map<u64, u32> = s.seen;
     for (map, ps) in by {
         let dir: String = format!("{BANC}{map}/");
-        let fs: Vec<&String> = list.iter().filter(|f| f.starts_with(&dir) && f.ends_with(EXT)).collect();
+        let mut fs: Vec<&String> = list.iter().filter(|f| f.starts_with(&dir) && f.ends_with(EXT)).collect();
         if fs.is_empty() {
             return Err(E::Msg(format!("enemy write: the game files have no map files under {dir}")));
         }
         let mut done: Vec<&str> = Vec::new();
         let all_fs: Vec<&String> = fs.clone();
+        fs.sort_by_key(|f| f.ends_with(&format!("_Static{EXT}")));
+        let mut rails: Map<String, Vec<Nd>> = Map::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: By = By::parse(&b)?;
@@ -484,8 +489,9 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 let stem: Option<String> = hd::map_of(f);
                 let to: Option<&En> = forced_for(forced, p);
                 let pointed: bool = to.is_some_and(|e| e.at.is_some());
+                let walks: bool = p.from != p.to && rl::walks(kind(ed::data()?, &p.id, &p.to)?);
                 if let Some(st) = &stem {
-                    if !grounds.contains_key(st) && (pointed || reorients(a, p, &tilts)?) {
+                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)?) {
                         grounds.insert(st.clone(), ground::load(rf, st)?);
                     }
                 }
@@ -502,6 +508,20 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         points.extend(point_notes(a, p, e, k, vans.get(st).map_or(&[], |v| v.as_slice()), g));
                     }
                 }
+                if walks {
+                    let l: rl::Lane = g.and_then(|g| rl::lane_of(g, &n)).ok_or_else(|| E::Msg(format!("enemy write: {}: no floor for a {} m rail of the {} near {:?}", p.id, rl::MIN, p.to, pos(&n))))?;
+                    let mut rng: Rng = Rng::from_text(&format!("{}|{}", rl::SALT, p.id));
+                    let (rh, rail): (u64, Nd) = rl::build(&l, &mut seen, &mut rng);
+                    rl::attach(&mut n, rh, l.yaw);
+                    let into: String = rl::static_of(f, EXT);
+                    if !list.contains(&into) {
+                        return Err(E::Msg(format!("enemy write: {}: the game files have no {into} to hold the rail", p.id)));
+                    }
+                    if into != *f {
+                        notes.push(format!("Enemy randomizer: {map} {:016x}: {}: its rail is in the map's _Static file and the enemy in the _Dynamic file (unproven in the game)", p.hash, p.to));
+                    }
+                    rails.entry(into).or_default().push(rail);
+                }
                 *a = n;
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
@@ -510,14 +530,24 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     continue;
                 }
                 sw.push(Wr { file: f.to_string(), pick: (*p).clone() });
-                if sh.get(&p.to).is_some_and(|x| x.1) {
+                if !walks && sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
                 }
             }
-            if !sw.is_empty() || stayed {
+            let railed: bool = match rails.remove(f.as_str()) {
+                Some(v) => {
+                    rl::add(&mut y.root, v);
+                    true
+                }
+                None => false,
+            };
+            if !sw.is_empty() || stayed || railed {
                 let new: Vec<u8> = y.write()?;
                 all.push((Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
+        }
+        if let Some(f) = rails.keys().next() {
+            return Err(E::Msg(format!("enemy write: a rail for {f} was never written")));
         }
         if let Some(p) = ps.iter().find(|p| done.iter().filter(|d| **d == p.id.as_str()).count() != 1) {
             return Err(E::Msg(format!("enemy write: {}: the placement is not in the staged map files of {map} once", p.id)));

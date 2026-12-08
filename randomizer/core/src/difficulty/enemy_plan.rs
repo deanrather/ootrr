@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_data::{self as ed, Data, Kind, Placement, Scope, Source, RANK_MIN};
+use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::enemy_write::clings as cl;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
 use crate::difficulty::swap_plando::Entry;
@@ -71,9 +72,13 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
         let logged: bool = held.contains(p.id.as_str());
-        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p)).collect();
+        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
     Fits { at }
+}
+
+pub fn rails(k: &Kind, p: &Placement) -> bool {
+    !rl::walks(k) || p.spot.as_ref().is_some_and(rl::room_for)
 }
 
 pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {

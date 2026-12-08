@@ -165,6 +165,8 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);
+    } else if !plan::rails(k, p) {
+        ws.push(W::FitRail);
     }
     for g in gates_of(d, p) {
         if !g.guards_can_be_swapped {
