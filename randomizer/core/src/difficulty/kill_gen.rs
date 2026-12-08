@@ -89,7 +89,7 @@ pub fn pair_terms(kinds: &[&Kind]) -> Vec<String> {
 
 pub const KEY: &str = "enemy_kill_rules";
 pub const ON: &str = "on";
-pub const SWORD: &str = "(is_child and Kokiri_Sword) or (is_adult and (not shuffle_master_sword or Master_Sword or Biggoron_Sword or Giants_Knife))";
+pub const SWORD: &str = "adult_sword or child_only(Kokiri_Sword)";
 pub const GROTTOS: [(&str, &str); 2] = [("KF Storms Grotto Chest", "has_shield"), ("GV Octorok Grotto Chest", "can_use(Iron_Boots)")];
 
 pub fn wanted(over: &[(&str, &str)]) -> bool {
@@ -166,7 +166,7 @@ mod tests {
     const ALLOWED: &[(&str, Dir, &str)] = &[
         ("can_kill_baby_dodongo", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_beamos", Dir::Broader, "the hammer and Din's Fire are in, seen in the remake, 4 Dec 2026"),
-        ("can_kill_biri", Dir::Narrower, "the sword is out, since it hurts the player: Biri is beaten with the boomerang and other weapons; adults count by age; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
+        ("can_kill_biri", Dir::Both, "the kill data of 7 Dec 2026 (the user's kill-sitting sightings, data/enemy-evidence/kill-notes.json in modkit) moves the sword and other weapons both ways; adults count by age; the Nuts, Magic_Meter, can_take_damage and Nuts-with-bombchus ways are gone (not weapons)"),
         ("can_kill_blue_bubble", Dir::Both, "Nuts way gone; the kind's booleans give any age the sword, the Boomerang and the shield ways, which upstream gave one age only"),
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the hammer is in on a sighting; adults count with a sword"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone and adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
@@ -182,17 +182,17 @@ mod tests {
         ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
         ("can_kill_like_like", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_lizalfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_octorok", Dir::Both, "the Mirror Shield, the Hylian Shield for a child and the hammer (a sighting) now count; a sword does not, since no sword kill of an Octorok is seen, so a child with only the Kokiri Sword no longer counts"),
+        ("can_kill_octorok", Dir::Broader, "the Mirror Shield, the Hylian Shield for a child, the hammer and the sword (sightings of 7 Dec 2026, data/enemy-evidence/kill-notes.json in modkit) now count; nothing upstream gave is lost"),
         ("can_kill_peahat", Dir::Broader, "upstream says child only; an adult now counts with the weapons the kind's booleans name"),
         ("can_kill_redead", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone; adults count with a sword"),
         ("can_kill_skulltula", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_stalfos", Dir::Both, "adults count with a sword; Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_stinger", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_tailsparan", Dir::Narrower, "the sword is out, since it hurts the player: it is beaten with the boomerang and other weapons; adults count by age; the Magic_Meter and can_take_damage ways are gone (not weapons)"),
+        ("can_kill_tailsparan", Dir::Both, "the kill data of 7 Dec 2026 (the user's kill-sitting sightings, data/enemy-evidence/kill-notes.json in modkit) moves the sword and other weapons both ways; adults count by age; the Magic_Meter and can_take_damage ways are gone (not weapons)"),
         ("can_kill_tektite", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
         ("can_kill_torch_slug", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
-        ("can_kill_wallmaster", Dir::Narrower, "adult counts with a sword, weapons age-aware (can_child_damage expanded)"),
+        ("can_kill_wallmaster", Dir::Narrower, "adult counts with a sword, weapons age-aware (can_child_damage expanded); the Stick and Slingshot ways of a child follow the kill data of 7 Dec 2026 (data/enemy-evidence/kill-notes.json in modkit)"),
         ("can_kill_withered_deku_baba", Dir::Narrower, "adults count with a sword, weapons age-aware; the hammer is in on a sighting, which changes nothing (an adult counted by age, a child cannot swing it)"),
         ("can_kill_wolfos", Dir::Narrower, "adult counts with a sword, weapons age-aware"),
     ];
@@ -222,7 +222,6 @@ mod tests {
         "can_kill_stinger",
         "can_kill_tektite",
         "can_kill_torch_slug",
-        "can_kill_wallmaster",
         "can_kill_withered_deku_baba",
         "can_kill_wolfos",
     ];
@@ -371,10 +370,10 @@ mod tests {
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
-        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
+        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (has_sword or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
         assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer))");
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
-        assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![None]);
+        assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![Some(true)]);
         for (f, ks) in &fams {
             let text: String = pair_terms(ks).iter().fold(rule(f, ks).unwrap(), |t, p| t.replace(p.as_str(), ""));
             for (name, pick, term) in WEAPONS {
