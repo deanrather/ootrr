@@ -10,7 +10,13 @@ pub const SPOTS: &[&str] = &["locations", "events"];
 pub const EXITS: &str = "exits";
 pub const ARROW: &str = " -> ";
 
-pub use crate::difficulty::gate_plan::Term;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Term {
+    pub gate: String,
+    pub term: String,
+    pub locations: Vec<String>,
+    pub exits: Vec<(String, String)>,
+}
 
 fn and(rule: &mut Json, term: &str, what: &str) -> Res<()> {
     let Json::Str(old) = rule else {

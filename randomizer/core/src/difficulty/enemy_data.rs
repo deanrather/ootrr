@@ -767,10 +767,6 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::swap_fit as sf;
-
-    use crate::difficulty::{gate_kills as gk, gate_scan as gs};
-
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     fn one_kind(can: &str) -> String {
@@ -779,12 +775,6 @@ mod tests {
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
         Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None }
-    }
-
-    fn drawn_today(id: &str) -> bool {
-        let swapped: bool = sf::target(id).is_ok_and(|k| k.gyaml == id);
-        let gated: bool = gk::pool_in(true).contains(&id) && gs::target(id).is_some_and(|k| k.gyaml == id);
-        swapped || gated
     }
 
     #[test]
@@ -935,13 +925,12 @@ mod tests {
         assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
             assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
-            let held: bool = (["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none()) || crate::difficulty::swap::not_ready(&k.id).is_some();
+            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none();
             assert!(!(held && k.can_be_placed), "{}", k.id);
             if k.can_be_placed {
                 assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);
             }
         }
-        assert!(drawn_today("Enemy_IronKnuckle_Silver"), "the data no longer takes anything out the code could draw");
         for m in ["Enemy_DarkLink_Roam", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
             assert!(d.can_be_placed(m), "{m}");
         }
@@ -1153,7 +1142,7 @@ mod tests {
         let bag: Vec<&Kind> = d.placeable();
         for k in &bag {
             let o: &[String] = k.outputs.as_deref().unwrap_or(&[]);
-            for r in [crate::difficulty::gate_reads::DEAD, crate::difficulty::gate_reads::ALIVE] {
+            for r in ["Dead", "Logic_Alive"] {
                 assert!(o.iter().any(|x| x == r), "{} lacks {r}: {o:?}", k.id);
             }
         }

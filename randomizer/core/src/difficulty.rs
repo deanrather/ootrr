@@ -35,34 +35,15 @@ pub mod stats;
 pub mod scrub_leaf;
 pub mod surprises;
 pub mod sizes;
-pub mod swap;
-pub mod swap_any;
-pub mod swap_rules;
 pub mod swap_ceiling;
-pub mod swap_fit;
 pub mod swap_mix;
 pub mod swap_plando;
-pub mod swap_plando_old;
-pub mod swap_plando_stage;
-pub mod swap_refs;
-pub mod swap_skull;
 pub mod swap_why;
-pub mod swap_wide;
-pub mod gate_data;
-pub mod gate_derive;
-pub mod gate_kills;
 pub mod kill_gen;
 pub mod knuckles;
 pub mod copies;
 pub mod gerudo;
 pub mod darklink;
-pub mod gate_scan;
-pub mod gate_plan;
-pub mod gate_refuse;
-pub mod gate_reads;
-pub mod gate_redirect;
-pub mod gate_rewire;
-pub mod gate_swap;
 pub mod target;
 pub mod tektites;
 pub mod timers;
@@ -658,7 +639,6 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
-        step(rf, &mut outs, have, gate_redirect::stage)?;
     }
     if o.extra > horde::FROM {
         step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;
