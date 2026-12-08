@@ -163,6 +163,15 @@ mod tests {
         ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "(has_sword and can_use(Boomerang))"),
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri_and_Bari) and (has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer)"),
+        ("can_kill_leever_gate", "no upstream helper: the gate Leever is placed only by the enemy randomizer", "Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
+        ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
+        ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Megaton_Hammer)"),
+        ("can_kill_shabom", "no upstream helper: the Shabom, with its always-respawning copy, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)"),
+        ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
     ];
 
     fn new(f: &str) -> bool {
@@ -239,7 +248,7 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 36);
+        assert_eq!(fams.len(), 45);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         for (f, why, text) in NEW {
