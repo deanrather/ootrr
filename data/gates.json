@@ -11919,8 +11919,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: the room reads IsBattle from its Iron Knuckle, which 36 of 61 placeable kinds do not give",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "scan": {
    "map": "SpiritTemple",
    "room": 11,
