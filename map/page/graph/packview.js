@@ -153,21 +153,24 @@ var PackView = (function () {
 
   function attach(env) {
     var h = env.h, $ = env.$;
-    var DATA = null, asked = null;
+    var DATA = { mod: '', kinds: {} }, askedOne = {};
     var C = { kind: '', rec: null, built: null, hid: {}, only: false, sel: '', wire: null };
     var mem = { kind: '', h: '', d: '', n: '' };
     function S() { return env.S(); }
     function isKey(g) { return typeof g === 'string' && g.indexOf('kind:') === 0 && g.length > 5; }
     function kindOf(g) { return isKey(g) ? g.slice(5) : ''; }
     function active() { return isKey(S().g); }
-    function loadKinds() {
-      if (!asked) {
-        asked = env.getJson(env.base + 'kinds.json').then(function (d) {
-          if (!d || typeof d !== 'object' || !d.kinds) throw new Error('kinds.json has no kinds. Make it with python -I -u tools/data/logic_graphs.py.');
-          DATA = d; return d;
-        }).catch(function (e) { asked = null; throw e; });
+    function loadOne(kid) {
+      if (DATA.kinds[kid]) return Promise.resolve(DATA.kinds[kid]);
+      if (!askedOne[kid]) {
+        askedOne[kid] = env.getJson('/api/graph/pack?kind=' + encodeURIComponent(kid)).then(function (d) {
+          if (!d || typeof d !== 'object' || !d.kind) throw new Error('No actor pack record for ' + kid);
+          if (d.mod) DATA.mod = d.mod;
+          DATA.kinds[kid] = d.kind;
+          return d.kind;
+        }).catch(function (e) { delete askedOne[kid]; throw e; });
       }
-      return asked;
+      return askedOne[kid];
     }
     function row(k, v) { return h('div', { class: 'row' }, h('span', { class: 'k', text: k + ': ' }), typeof v === 'string' ? document.createTextNode(v) : v); }
     function kv(k, v) { return h('tr', {}, h('td', { text: k }), h('td', {}, typeof v === 'string' ? document.createTextNode(v) : v)); }
@@ -262,11 +265,10 @@ var PackView = (function () {
     function open(kid, alive) {
       env.NG.show(null, {});
       document.body.classList.add('pack');
-      env.hint('loading the kind data...');
-      return loadKinds().then(function (d) {
+      env.hint('loading actor pack ' + kid + '...');
+      return loadOne(kid).then(function (rec) {
         if (!alive()) return null;
-        var rec = d.kinds[kid];
-        if (!rec) throw new Error('kinds.json has no record for ' + kid + '. Make it with python -I -u tools/data/logic_graphs.py.');
+        if (!rec) throw new Error('No actor pack record for ' + kid);
         C.kind = kid; C.rec = rec; C.hid = parseHidden(S().h);
         draw(); remember();
         return C.built.record;

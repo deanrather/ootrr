@@ -322,6 +322,19 @@ impl Api {
                 let kind: &str = p("kind")?;
                 Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
             }
+            "/api/graph/pack" => {
+                let kind: &str = p("kind")?;
+                Answer::json(&self.with(|s| crate::graph::pack_one(&mut s.lib, kind))?)
+            }
+            "/api/graph/ainb" => {
+                let rel: &str = p("path")?;
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
+                };
+                Answer::json(&self.with(|s| crate::graph::standalone_ainb(&mut s.lib, rel, mi))?)
+            }
             "/api/tables/summary" => {
                 let mk: Option<PB> = self.modkit.clone();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)

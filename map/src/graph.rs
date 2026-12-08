@@ -14,7 +14,7 @@ const MAX_BYML_FIELDS: usize = 100;
 const MAX_BYML_DIFFS: usize = 60;
 const MAX_DEPTH: usize = 10;
 
-fn ainb_type_name(ty: u16) -> Option<&'static str> {
+pub(crate) fn ainb_type_name(ty: u16) -> Option<&'static str> {
     Some(match ty {
         1 => "S32Selector",
         2 => "Sequential",
@@ -109,24 +109,24 @@ fn read_val(b: &[u8], pool: usize, k: usize, o: usize) -> Json {
     }
 }
 
-struct AinbIn {
-    k: usize,
-    name: String,
-    val: Json,
-    src: Vec<(usize, String)>,
+pub(crate) struct AinbIn {
+    pub(crate) k: usize,
+    pub(crate) name: String,
+    pub(crate) val: Json,
+    pub(crate) src: Vec<(usize, String)>,
 }
 
-struct AinbEl {
-    i: usize,
-    ty: u16,
-    cls: String,
-    props: BM<String, Json>,
-    ins: Vec<AinbIn>,
-    outs: Vec<(usize, String)>,
-    plugs: Vec<(u8, usize, String)>,
+pub(crate) struct AinbEl {
+    pub(crate) i: usize,
+    pub(crate) ty: u16,
+    pub(crate) cls: String,
+    pub(crate) props: BM<String, Json>,
+    pub(crate) ins: Vec<AinbIn>,
+    pub(crate) outs: Vec<(usize, String)>,
+    pub(crate) plugs: Vec<(u8, usize, String)>,
 }
 
-fn parse_ainb(b: &[u8]) -> Res<Vec<AinbEl>> {
+pub(crate) fn parse_ainb(b: &[u8]) -> Res<Vec<AinbEl>> {
     if b.len() < 0x74 || &b[..4] != b"AIB " || u32_le(b, 4)? != 0x408 {
         return Err(Error::Format("not an ainb 0x408"));
     }
@@ -279,7 +279,7 @@ fn pin_list(names: &[String]) -> Json {
     Json::Arr(out)
 }
 
-fn flag_of(e: &AinbEl) -> Option<String> {
+pub(crate) fn flag_of(e: &AinbEl) -> Option<String> {
     for nm in ["GameDataNameBool", "GameDataNameBoolExp", "GameDataNameInt", "GameDataNameEnum"] {
         for x in &e.ins {
             if x.name == nm && x.k == 3
@@ -292,106 +292,447 @@ fn flag_of(e: &AinbEl) -> Option<String> {
     None
 }
 
+struct ActorRefs<'a> {
+    by_id: HM<String, (&'a Node, u64)>,
+    by_path: HM<String, (&'a Node, u64)>,
+    sub_prefix: HM<String, String>,
+}
+
+impl<'a> ActorRefs<'a> {
+    fn from_group(g: &Node, all_actors: &HM<u64, &'a Node>) -> (Self, Vec<u64>) {
+        let mut by_id: HM<String, (&'a Node, u64)> = HM::new();
+        let mut by_path: HM<String, (&'a Node, u64)> = HM::new();
+        let mut sub_prefix: HM<String, String> = HM::new();
+        let mut refs: Vec<u64> = Vec::new();
+        for r in g.get("References").and_then(Node::as_arr).unwrap_or(&[]) {
+            let rh: Option<u64> = match r.get("Reference") {
+                Some(Node::U64(h)) => Some(*h),
+                Some(Node::I64(h)) => Some(*h as u64),
+                _ => None,
+            };
+            let id_opt: Option<&str> = r.get("Id").and_then(Node::as_str);
+            let path_opt: Option<&str> = r.get("Path").and_then(Node::as_str);
+            if let (Some(id), Some(path)) = (id_opt, path_opt)
+                && let Some(pref) = path.strip_suffix("AiGroup")
+            {
+                sub_prefix.insert(id.to_string(), pref.to_string());
+                sub_prefix.insert(path.trim_end_matches("/AiGroup").to_string(), pref.to_string());
+            }
+            if let Some(h) = rh {
+                refs.push(h);
+                if let Some(a) = all_actors.get(&h) {
+                    if let Some(id) = id_opt {
+                        by_id.insert(id.to_string(), (*a, h));
+                    }
+                    if let Some(path) = path_opt {
+                        by_path.insert(path.to_string(), (*a, h));
+                    }
+                }
+            }
+        }
+        (Self { by_id, by_path, sub_prefix }, refs)
+    }
+
+    fn resolve(&self, ref_prefix: &str, inst: &str) -> Option<(&'a Node, u64)> {
+        if !ref_prefix.is_empty() {
+            let full: String = format!("{ref_prefix}{inst}");
+            if let Some(v) = self.by_path.get(&full) {
+                return Some(*v);
+            }
+        }
+        self.by_path.get(inst).or_else(|| self.by_id.get(inst)).copied()
+    }
+
+    fn child_prefix(&self, ref_prefix: &str, inst: &str) -> String {
+        if !ref_prefix.is_empty() {
+            let full: String = format!("{ref_prefix}{inst}");
+            if let Some(p) = self.sub_prefix.get(&full) {
+                return p.clone();
+            }
+        }
+        if let Some(p) = self.sub_prefix.get(inst) {
+            return p.clone();
+        }
+        format!("{ref_prefix}{inst}/")
+    }
+}
+
+fn read_ainb_module(lib: &mut Library, cls: &str, base_dir: &str, mod_idx: Option<usize>) -> Option<(String, Vec<u8>)> {
+    let clean: &str = cls.trim_start_matches("Work/");
+    let fname: String = if clean.ends_with(".ainb") {
+        clean.to_string()
+    } else if clean.ends_with(".ain") {
+        format!("{clean}b")
+    } else {
+        format!("{clean}.ainb")
+    };
+    let mut tries: Vec<String> = Vec::new();
+    if fname.contains('/') {
+        tries.push(fname.clone());
+    }
+    let tail: &str = fname.rsplit('/').next().unwrap_or(&fname);
+    for dir in [base_dir, "Logic", "AI", "Sequence"] {
+        let rel: String = format!("{dir}/{tail}");
+        if !tries.contains(&rel) {
+            tries.push(rel);
+        }
+    }
+    for rel in tries {
+        if let Some(mi) = mod_idx
+            && let Some(m) = lib.mods.get(mi)
+            && let Ok(Some(b)) = m.read(&rel)
+        {
+            return Some((rel, b));
+        }
+        if let Ok(Some(b)) = lib.fs.read_opt(&rel) {
+            return Some((rel, b));
+        }
+    }
+    None
+}
+
+fn el_cls(e: &AinbEl) -> String {
+    if !e.cls.is_empty() {
+        e.cls.clone()
+    } else if e.ty != 0 {
+        ainb_type_name(e.ty).map(str::to_string).unwrap_or_else(|| format!("NodeType_{}", e.ty))
+    } else {
+        String::new()
+    }
+}
+
+fn border_pin_name(e: &AinbEl, fallback: &str) -> String {
+    e.props
+        .get("Name")
+        .and_then(Json::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| e.outs.first().map(|x| x.1.as_str()).filter(|s| !s.is_empty()))
+        .or_else(|| e.ins.first().map(|x| x.name.as_str()).filter(|s| !s.is_empty()))
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+struct GraphBuild {
+    nodes_out: Vec<Json>,
+    frames_out: Vec<Json>,
+    wires_set: BS<(String, String, String, String, &'static str, String)>,
+    gd_reads: BM<String, Vec<String>>,
+    gd_writes: BM<String, Vec<String>>,
+    classes: BM<String, usize>,
+    enemies: BM<String, usize>,
+    rep: HM<u64, String>,
+    node_ins: HM<String, Vec<String>>,
+    node_outs: HM<String, Vec<String>>,
+    frame_ins: HM<String, Vec<String>>,
+    frame_outs: HM<String, Vec<String>>,
+}
+
+impl GraphBuild {
+    fn new() -> Self {
+        Self {
+            nodes_out: Vec::new(),
+            frames_out: Vec::new(),
+            wires_set: BS::new(),
+            gd_reads: BM::new(),
+            gd_writes: BM::new(),
+            classes: BM::new(),
+            enemies: BM::new(),
+            rep: HM::new(),
+            node_ins: HM::new(),
+            node_outs: HM::new(),
+            frame_ins: HM::new(),
+            frame_outs: HM::new(),
+        }
+    }
+
+    fn expand(
+        &mut self,
+        els: &[AinbEl],
+        prefix: &str,
+        parent_frame: Option<&str>,
+        ref_prefix: &str,
+        depth: usize,
+        include_plugs: bool,
+        base_dir: &str,
+        lib: Option<&mut Library>,
+        mod_idx: Option<usize>,
+        actor_refs: Option<&ActorRefs<'_>>,
+    ) {
+        let mut lib_opt: Option<&mut Library> = lib;
+        let id_of = |i: usize| -> String {
+            if prefix.is_empty() { i.to_string() } else { format!("{prefix}/{i}") }
+        };
+
+        let mut in_border: HM<usize, String> = HM::new();
+        let mut out_border: HM<usize, String> = HM::new();
+        let mut sub_calls: HM<usize, (String, String, Vec<AinbEl>, String)> = HM::new();
+
+        for e in els {
+            let cls: String = el_cls(e);
+            if let Some(pf) = parent_frame {
+                if cls.starts_with("ModuleIF_Input_") {
+                    let pin: String = border_pin_name(e, "in");
+                    in_border.insert(e.i, pin.clone());
+                    let fins: &mut Vec<String> = self.frame_ins.entry(pf.to_string()).or_default();
+                    if !fins.contains(&pin) {
+                        fins.push(pin);
+                    }
+                    continue;
+                }
+                if cls.starts_with("ModuleIF_Output_") {
+                    let pin: String = border_pin_name(e, "out");
+                    out_border.insert(e.i, pin.clone());
+                    let fouts: &mut Vec<String> = self.frame_outs.entry(pf.to_string()).or_default();
+                    if !fouts.contains(&pin) {
+                        fouts.push(pin);
+                    }
+                    continue;
+                }
+            }
+            if depth < MAX_DEPTH
+                && (cls.ends_with(".module") || cls.ends_with(".module.ainb"))
+                && let Some(l) = lib_opt.as_deref_mut()
+                && let Some((rel, bytes)) = read_ainb_module(l, &cls, base_dir, mod_idx)
+                && let Ok(child_els) = parse_ainb(&bytes)
+            {
+                let fid: String = id_of(e.i);
+                let inst: String = e.props.get("InstanceName").and_then(Json::as_str).unwrap_or("").to_string();
+                let fins: &mut Vec<String> = self.frame_ins.entry(fid.clone()).or_default();
+                for x in &e.ins {
+                    if !fins.contains(&x.name) {
+                        fins.push(x.name.clone());
+                    }
+                }
+                let fouts: &mut Vec<String> = self.frame_outs.entry(fid.clone()).or_default();
+                for (_, op) in &e.outs {
+                    if !fouts.contains(op) {
+                        fouts.push(op.clone());
+                    }
+                }
+                sub_calls.insert(e.i, (fid, rel, child_els, inst));
+            }
+        }
+
+        for e in els {
+            if in_border.contains_key(&e.i) {
+                continue;
+            }
+            let nid: String = id_of(e.i);
+            let cls: String = el_cls(e);
+            let is_out_b: bool = out_border.contains_key(&e.i);
+            let is_sub: bool = sub_calls.contains_key(&e.i);
+
+            if !is_out_b && !is_sub {
+                *self.classes.entry(cls.clone()).or_insert(0) += 1;
+            }
+
+            let mut ins: Vec<String> = e.ins.iter().map(|x| x.name.clone()).collect();
+            let mut outs: Vec<String> = e.outs.iter().map(|x| x.1.clone()).collect();
+
+            for x in &e.ins {
+                for (s, op) in &x.src {
+                    let (src_id, src_pin): (String, String) = if let Some(bp) = in_border.get(s)
+                        && let Some(pf) = parent_frame
+                    {
+                        (pf.to_string(), bp.clone())
+                    } else if let Some((sfid, _, _, _)) = sub_calls.get(s) {
+                        (sfid.clone(), op.clone())
+                    } else {
+                        (id_of(*s), op.clone())
+                    };
+                    let (dst_id, dst_pin): (String, String) = if let Some(bp) = out_border.get(&e.i)
+                        && let Some(pf) = parent_frame
+                    {
+                        (pf.to_string(), bp.clone())
+                    } else if let Some((sfid, _, _, _)) = sub_calls.get(&e.i) {
+                        (sfid.clone(), x.name.clone())
+                    } else {
+                        (nid.clone(), x.name.clone())
+                    };
+                    self.wires_set.insert((src_id, src_pin, dst_id, dst_pin, "signal", String::new()));
+                }
+            }
+
+            if include_plugs && !e.plugs.is_empty() && !is_out_b {
+                let unnamed_exec: usize = e.plugs.iter().filter(|(g, _, t)| (*g == 2 || *g == 3) && t.is_empty()).count();
+                let mut ci: usize = 0;
+                for (g, tgt, txt) in &e.plugs {
+                    if *tgt >= els.len() || in_border.contains_key(tgt) {
+                        continue;
+                    }
+                    let is_exec: bool = *g == 2 || *g == 3;
+                    let kind: &'static str = if is_exec { "exec" } else { "signal" };
+                    let out_pin: String = if !txt.is_empty() {
+                        txt.clone()
+                    } else if is_exec {
+                        ci += 1;
+                        if unnamed_exec > 1 { format!("Child {ci}") } else { "Exec".to_string() }
+                    } else if *g == 0 {
+                        "Out".to_string()
+                    } else if *g == 4 {
+                        "Msg".to_string()
+                    } else if *g == 5 {
+                        "Input".to_string()
+                    } else {
+                        format!("Plug{g}")
+                    };
+                    let in_pin: String = if is_exec { "Exec".to_string() } else { "In".to_string() };
+                    let dst_id: String = if let Some((sfid, _, _, _)) = sub_calls.get(tgt) {
+                        let fins: &mut Vec<String> = self.frame_ins.entry(sfid.clone()).or_default();
+                        if !fins.contains(&in_pin) {
+                            fins.insert(0, in_pin.clone());
+                        }
+                        sfid.clone()
+                    } else {
+                        id_of(*tgt)
+                    };
+                    self.wires_set.insert((nid.clone(), out_pin.clone(), dst_id.clone(), in_pin.clone(), kind, txt.clone()));
+                    if is_exec {
+                        if !outs.contains(&out_pin) {
+                            outs.insert(0, out_pin);
+                        }
+                        if !sub_calls.contains_key(tgt) {
+                            let tin: &mut Vec<String> = self.node_ins.entry(dst_id).or_default();
+                            if !tin.contains(&in_pin) {
+                                tin.insert(0, in_pin);
+                            }
+                        }
+                    } else {
+                        if !outs.contains(&out_pin) {
+                            outs.push(out_pin);
+                        }
+                        if !sub_calls.contains_key(tgt) {
+                            let tin: &mut Vec<String> = self.node_ins.entry(dst_id).or_default();
+                            if !tin.contains(&in_pin) {
+                                tin.push(in_pin);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if is_out_b || is_sub {
+                continue;
+            }
+
+            if let Some(fl) = flag_of(e) {
+                if cls.starts_with("Hold") {
+                    self.gd_reads.entry(fl).or_default().push(nid.clone());
+                } else if cls.starts_with("Trigger") {
+                    self.gd_writes.entry(fl).or_default().push(nid.clone());
+                }
+            }
+
+            if let (Some(arefs), Some(inst)) = (actor_refs, e.props.get("InstanceName").and_then(Json::as_str))
+                && let Some((_, h)) = arefs.resolve(ref_prefix, inst)
+            {
+                self.rep.entry(h).or_insert_with(|| nid.clone());
+            }
+
+            self.node_ins.entry(nid.clone()).or_default().extend(ins.drain(..));
+            self.node_outs.entry(nid.clone()).or_default().extend(outs.drain(..));
+        }
+
+        let mut ordered_subs: Vec<(usize, String, String, Vec<AinbEl>, String)> =
+            sub_calls.into_iter().map(|(i, (fid, rel, cels, inst))| (i, fid, rel, cels, inst)).collect();
+        ordered_subs.sort_by_key(|x| x.0);
+        for (_, fid, rel, child_els, inst) in ordered_subs {
+            let child_pref: String = if let Some(arefs) = actor_refs && !inst.is_empty() {
+                arefs.child_prefix(ref_prefix, &inst)
+            } else {
+                String::new()
+            };
+            self.expand(
+                &child_els,
+                &fid,
+                Some(&fid),
+                &child_pref,
+                depth + 1,
+                include_plugs,
+                base_dir,
+                lib_opt.as_deref_mut(),
+                mod_idx,
+                actor_refs,
+            );
+            let fins: Json = pin_list(self.frame_ins.get(&fid).map_or(&[], Vec::as_slice));
+            let fouts: Json = pin_list(self.frame_outs.get(&fid).map_or(&[], Vec::as_slice));
+            let fobj: Json = Json::obj()
+                .with("id", fid.as_str().into())
+                .with("file", rel.as_str().into())
+                .with("parent", parent_frame.map(Json::from).unwrap_or(Json::Null))
+                .with("ins", fins)
+                .with("outs", fouts);
+            self.frames_out.push(fobj);
+        }
+
+        for e in els {
+            if in_border.contains_key(&e.i) || out_border.contains_key(&e.i) {
+                continue;
+            }
+            let nid: String = id_of(e.i);
+            if self.frame_ins.contains_key(&nid) || self.frame_outs.contains_key(&nid) {
+                continue;
+            }
+            let cls: String = el_cls(e);
+            let mut params: Json = Json::obj();
+            for (k, v) in &e.props {
+                params.put(k, v.clone());
+            }
+            for x in &e.ins {
+                if (x.k == 3 || x.src.is_empty()) && !matches!(&x.val, Json::Null) && x.val.as_str() != Some("") {
+                    params.put(&x.name, x.val.clone());
+                }
+            }
+            let mut nobj: Json = Json::obj()
+                .with("id", nid.as_str().into())
+                .with("cls", cls.as_str().into())
+                .with("module", parent_frame.map(Json::from).unwrap_or(Json::Null))
+                .with("params", params)
+                .with("ins", pin_list(self.node_ins.get(&nid).map_or(&[], Vec::as_slice)))
+                .with("outs", pin_list(self.node_outs.get(&nid).map_or(&[], Vec::as_slice)));
+            if let Some(sh) = short_op(&cls) {
+                nobj.put("short", sh.into());
+            }
+            if include_plugs && e.ty != 0 {
+                nobj.put("ntype", Json::Int(e.ty as i64));
+            }
+            if let (Some(arefs), Some(inst)) = (actor_refs, e.props.get("InstanceName").and_then(Json::as_str))
+                && let Some((a, h)) = arefs.resolve(ref_prefix, inst)
+            {
+                let mut act: Json = Json::obj()
+                    .with("gyaml", a.get("Gyaml").and_then(Node::as_str).unwrap_or("").into())
+                    .with("hash", format!("{h:016x}").into())
+                    .with("dec_hash", h.to_string().into())
+                    .with("instance", inst.into());
+                if let Some(p) = vec3(a.get("Translate")) {
+                    act.put("pos", Json::Arr(p.iter().map(|v| Json::Num((v * 1000.0).round() / 1000.0)).collect()));
+                }
+                if let Some(sc) = vec3(a.get("Scale")) {
+                    act.put("scale", Json::Arr(sc.iter().map(|v| Json::Num((v * 1000.0).round() / 1000.0)).collect()));
+                }
+                if let Some(ev) = a.get("Dynamic").and_then(|d| d.get("RequestEventName")).and_then(Node::as_str) {
+                    act.put("dynamic", Json::obj().with("RequestEventName", ev.into()));
+                }
+                nobj.put("actor", act);
+            }
+            self.nodes_out.push(nobj);
+        }
+    }
+}
+
 fn build_ainb_record(
     els: &[AinbEl],
     key: &str,
     include_plugs: bool,
-    actor_map: Option<&HM<String, (&Node, u64)>>,
+    base_dir: &str,
+    lib: Option<&mut Library>,
+    mod_idx: Option<usize>,
+    actor_refs: Option<&ActorRefs<'_>>,
     refs: &[u64],
     all_actors: Option<&HM<u64, &Node>>,
 ) -> (Json, BM<String, usize>, BM<String, usize>) {
-    let mut nodes_out: Vec<Json> = Vec::new();
-    let mut wires_set: BS<(String, String, String, String, &'static str, String)> = BS::new();
-    let mut gd_reads: BM<String, Vec<String>> = BM::new();
-    let mut gd_writes: BM<String, Vec<String>> = BM::new();
-    let mut classes: BM<String, usize> = BM::new();
-    let mut enemies: BM<String, usize> = BM::new();
-    let mut rep: HM<u64, String> = HM::new();
-    let mut node_ins: HM<String, Vec<String>> = HM::new();
-    let mut node_outs: HM<String, Vec<String>> = HM::new();
-
-    for e in els {
-        let nid: String = e.i.to_string();
-        let cls: String = if !e.cls.is_empty() {
-            e.cls.clone()
-        } else if e.ty != 0 {
-            ainb_type_name(e.ty).map(str::to_string).unwrap_or_else(|| format!("NodeType_{}", e.ty))
-        } else {
-            String::new()
-        };
-        *classes.entry(cls.clone()).or_insert(0) += 1;
-
-        let mut ins: Vec<String> = e.ins.iter().map(|x| x.name.clone()).collect();
-        let mut outs: Vec<String> = e.outs.iter().map(|x| x.1.clone()).collect();
-
-        for x in &e.ins {
-            for (s, op) in &x.src {
-                wires_set.insert((s.to_string(), op.clone(), nid.clone(), x.name.clone(), "signal", String::new()));
-            }
-        }
-
-        if include_plugs && !e.plugs.is_empty() {
-            let unnamed_exec: usize = e.plugs.iter().filter(|(g, _, t)| (*g == 2 || *g == 3) && t.is_empty()).count();
-            let mut ci: usize = 0;
-            for (g, tgt, txt) in &e.plugs {
-                if *tgt >= els.len() {
-                    continue;
-                }
-                let is_exec: bool = *g == 2 || *g == 3;
-                let kind: &'static str = if is_exec { "exec" } else { "signal" };
-                let out_pin: String = if !txt.is_empty() {
-                    txt.clone()
-                } else if is_exec {
-                    ci += 1;
-                    if unnamed_exec > 1 { format!("Child {ci}") } else { "Exec".to_string() }
-                } else if *g == 0 {
-                    "Out".to_string()
-                } else if *g == 4 {
-                    "Msg".to_string()
-                } else if *g == 5 {
-                    "Input".to_string()
-                } else {
-                    format!("Plug{g}")
-                };
-                let in_pin: String = if is_exec { "Exec".to_string() } else { "In".to_string() };
-                wires_set.insert((nid.clone(), out_pin.clone(), tgt.to_string(), in_pin.clone(), kind, txt.clone()));
-                if is_exec {
-                    if !outs.contains(&out_pin) {
-                        outs.insert(0, out_pin);
-                    }
-                    let tin: &mut Vec<String> = node_ins.entry(tgt.to_string()).or_default();
-                    if !tin.contains(&in_pin) {
-                        tin.insert(0, in_pin);
-                    }
-                } else {
-                    if !outs.contains(&out_pin) {
-                        outs.push(out_pin);
-                    }
-                    let tin: &mut Vec<String> = node_ins.entry(tgt.to_string()).or_default();
-                    if !tin.contains(&in_pin) {
-                        tin.push(in_pin);
-                    }
-                }
-            }
-        }
-
-        if let Some(fl) = flag_of(e) {
-            if cls.starts_with("Hold") {
-                gd_reads.entry(fl).or_default().push(nid.clone());
-            } else if cls.starts_with("Trigger") {
-                gd_writes.entry(fl).or_default().push(nid.clone());
-            }
-        }
-
-        if let (Some(amap), Some(inst)) = (actor_map, e.props.get("InstanceName").and_then(Json::as_str))
-            && let Some((_, h)) = amap.get(inst)
-        {
-            rep.entry(*h).or_insert_with(|| nid.clone());
-        }
-
-        node_ins.entry(nid.clone()).or_default().extend(ins.drain(..));
-        node_outs.entry(nid.clone()).or_default().extend(outs.drain(..));
-    }
+    let mut gb: GraphBuild = GraphBuild::new();
+    gb.expand(els, "", None, "", 0, include_plugs, base_dir, lib, mod_idx, actor_refs);
 
     if let Some(all_a) = all_actors {
         let ref_set: BS<u64> = refs.iter().copied().collect();
@@ -400,9 +741,9 @@ fn build_ainb_record(
                 if let Some(gy) = a.get("Gyaml").and_then(Node::as_str)
                     && gy.starts_with("Enemy_")
                 {
-                    *enemies.entry(gy.to_string()).or_insert(0) += 1;
+                    *gb.enemies.entry(gy.to_string()).or_insert(0) += 1;
                 }
-                if let Some(a_nid) = rep.get(&h) {
+                if let Some(a_nid) = gb.rep.get(&h).cloned() {
                     for l in a.get("Links").and_then(Node::as_arr).unwrap_or(&[]) {
                         let dst: Option<u64> = hash_of(l.get("Dst").unwrap_or(&Node::Null)).or_else(|| match l.get("Dst") {
                             Some(Node::U64(v)) => Some(*v),
@@ -411,12 +752,12 @@ fn build_ainb_record(
                         });
                         if let Some(d) = dst
                             && ref_set.contains(&d)
-                            && let Some(b_nid) = rep.get(&d)
+                            && let Some(b_nid) = gb.rep.get(&d).cloned()
                         {
                             let nm: String = l.get("Name").and_then(Node::as_str).unwrap_or("").to_string();
-                            wires_set.insert((a_nid.clone(), "Links".into(), b_nid.clone(), "Links".into(), "link", nm));
-                            node_outs.entry(a_nid.clone()).or_default().push("Links".into());
-                            node_ins.entry(b_nid.clone()).or_default().push("Links".into());
+                            gb.wires_set.insert((a_nid.clone(), "Links".into(), b_nid.clone(), "Links".into(), "link", nm));
+                            gb.node_outs.entry(a_nid.clone()).or_default().push("Links".into());
+                            gb.node_ins.entry(b_nid).or_default().push("Links".into());
                         }
                     }
                 }
@@ -424,61 +765,19 @@ fn build_ainb_record(
         }
     }
 
-    for e in els {
-        let nid: String = e.i.to_string();
-        let cls: String = if !e.cls.is_empty() {
-            e.cls.clone()
-        } else if e.ty != 0 {
-            ainb_type_name(e.ty).map(str::to_string).unwrap_or_else(|| format!("NodeType_{}", e.ty))
-        } else {
-            String::new()
-        };
-        let mut params: Json = Json::obj();
-        for (k, v) in &e.props {
-            params.put(k, v.clone());
-        }
-        for x in &e.ins {
-            if (x.k == 3 || x.src.is_empty()) && !matches!(&x.val, Json::Null) && x.val.as_str() != Some("") {
-                params.put(&x.name, x.val.clone());
+    for nobj in &mut gb.nodes_out {
+        if let Some(nid) = nobj.get("id").and_then(Json::as_str).map(str::to_string) {
+            if let Some(v) = gb.node_ins.get(&nid) {
+                nobj.put("ins", pin_list(v));
+            }
+            if let Some(v) = gb.node_outs.get(&nid) {
+                nobj.put("outs", pin_list(v));
             }
         }
-        let mut nobj: Json = Json::obj()
-            .with("id", nid.as_str().into())
-            .with("cls", cls.as_str().into())
-            .with("module", Json::Null)
-            .with("params", params)
-            .with("ins", pin_list(node_ins.get(&nid).map_or(&[], Vec::as_slice)))
-            .with("outs", pin_list(node_outs.get(&nid).map_or(&[], Vec::as_slice)));
-        if let Some(sh) = short_op(&cls) {
-            nobj.put("short", sh.into());
-        }
-        if include_plugs && e.ty != 0 {
-            nobj.put("ntype", Json::Int(e.ty as i64));
-        }
-        if let (Some(amap), Some(inst)) = (actor_map, e.props.get("InstanceName").and_then(Json::as_str))
-            && let Some((a, h)) = amap.get(inst)
-        {
-            let mut act: Json = Json::obj()
-                .with("gyaml", a.get("Gyaml").and_then(Node::as_str).unwrap_or("").into())
-                .with("hash", format!("{h:016x}").into())
-                .with("dec_hash", h.to_string().into())
-                .with("instance", inst.into());
-            if let Some(p) = vec3(a.get("Translate")) {
-                act.put("pos", Json::Arr(p.iter().map(|v| Json::Num((v * 1000.0).round() / 1000.0)).collect()));
-            }
-            if let Some(sc) = vec3(a.get("Scale")) {
-                act.put("scale", Json::Arr(sc.iter().map(|v| Json::Num((v * 1000.0).round() / 1000.0)).collect()));
-            }
-            if let Some(ev) = a.get("Dynamic").and_then(|d| d.get("RequestEventName")).and_then(Node::as_str) {
-                act.put("dynamic", Json::obj().with("RequestEventName", ev.into()));
-            }
-            nobj.put("actor", act);
-        }
-        nodes_out.push(nobj);
     }
 
-    let mut wires_out: Vec<Json> = Vec::with_capacity(wires_set.len());
-    for (fa, fp, ta, tp, kind, nm) in wires_set {
+    let mut wires_out: Vec<Json> = Vec::with_capacity(gb.wires_set.len());
+    for (fa, fp, ta, tp, kind, nm) in gb.wires_set {
         let mut w: Json = Json::obj()
             .with("from", Json::Arr(vec![fa.into(), fp.into()]))
             .with("to", Json::Arr(vec![ta.into(), tp.into()]))
@@ -490,23 +789,23 @@ fn build_ainb_record(
     }
 
     let mut gd: Json = Json::obj();
-    let flags: BS<&String> = gd_reads.keys().chain(gd_writes.keys()).collect();
+    let flags: BS<&String> = gb.gd_reads.keys().chain(gb.gd_writes.keys()).collect();
     for fl in flags {
-        let r: Vec<Json> = gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
-        let w: Vec<Json> = gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
+        let r: Vec<Json> = gb.gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
+        let w: Vec<Json> = gb.gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         gd.put(fl, Json::obj().with("reads", Json::Arr(r)).with("writes", Json::Arr(w)));
     }
 
     let rec: Json = Json::obj()
         .with("key", key.into())
-        .with("nodes", Json::Arr(nodes_out))
-        .with("frames", Json::Arr(Vec::new()))
+        .with("nodes", Json::Arr(gb.nodes_out))
+        .with("frames", Json::Arr(gb.frames_out))
         .with("wires", Json::Arr(wires_out))
         .with("gamedata", gd);
-    (rec, classes, enemies)
+    (rec, gb.classes, gb.enemies)
 }
 
-fn read_logic_bytes(lib: &mut Library, logic_path: &str, mod_idx: Option<usize>) -> Option<Vec<u8>> {
+pub(crate) fn read_logic_bytes(lib: &mut Library, logic_path: &str, mod_idx: Option<usize>) -> Option<Vec<u8>> {
     let stem: &str = logic_path.rsplit('/').next().unwrap_or(logic_path);
     let fname: String = if stem.ends_with(".ainb") {
         stem.to_string()
@@ -525,11 +824,7 @@ fn read_logic_bytes(lib: &mut Library, logic_path: &str, mod_idx: Option<usize>)
     lib.fs.read_opt(&rel).ok().flatten()
 }
 
-fn def_by_map<'a>(lib: &'a Library, map_name: &str) -> Option<Def> {
-    lib.defs.iter().find(|d| d.base == map_name || d.area == map_name).cloned()
-}
-
-fn read_banc_docs(lib: &mut Library, d: &Def, mod_idx: Option<usize>) -> Vec<(String, Node)> {
+pub(crate) fn read_banc_docs(lib: &mut Library, d: &Def, mod_idx: Option<usize>) -> Vec<(String, Node)> {
     let mut out: Vec<(String, Node)> = Vec::new();
     for k in KINDS {
         let rel: String = d.banc_rel(k);
@@ -545,6 +840,16 @@ fn read_banc_docs(lib: &mut Library, d: &Def, mod_idx: Option<usize>) -> Vec<(St
         }
     }
     out
+}
+
+fn room_of(g: &Node) -> Json {
+    match g.get("Dynamic").and_then(|d| d.get("DungeonRoomID")) {
+        Some(Node::I32(v)) => Json::Int(*v as i64),
+        Some(Node::U32(v)) => Json::Int(*v as i64),
+        Some(Node::I64(v)) => Json::Int(*v),
+        Some(Node::U64(v)) => Json::Int(*v as i64),
+        _ => Json::Null,
+    }
 }
 
 pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> Res<Json> {
@@ -577,27 +882,23 @@ pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> 
                 let Ok(els) = parse_ainb(&bytes) else {
                     continue;
                 };
-                let mut actor_map: HM<String, (&Node, u64)> = HM::new();
-                let mut refs: Vec<u64> = Vec::new();
-                for r in g.get("References").and_then(Node::as_arr).unwrap_or(&[]) {
-                    let rh: Option<u64> = match r.get("Reference") {
-                        Some(Node::U64(h)) => Some(*h),
-                        Some(Node::I64(h)) => Some(*h as u64),
-                        _ => None,
-                    };
-                    if let Some(h) = rh {
-                        refs.push(h);
-                        if let (Some(id), Some(a)) = (r.get("Id").and_then(Node::as_str), all_actors.get(&h)) {
-                            actor_map.insert(id.to_string(), (*a, h));
-                        }
-                    }
-                }
-                let (mut rec, _, enemies) = build_ainb_record(&els, &key, false, Some(&actor_map), &refs, Some(&all_actors));
+                let (actor_refs, refs): (ActorRefs<'_>, Vec<u64>) = ActorRefs::from_group(g, &all_actors);
+                let (mut rec, _, enemies) = build_ainb_record(
+                    &els,
+                    &key,
+                    false,
+                    "Logic",
+                    Some(lib),
+                    mod_idx,
+                    Some(&actor_refs),
+                    &refs,
+                    Some(&all_actors),
+                );
                 rec.put("map", d.area.as_str().into());
                 rec.put("scene", d.base.as_str().into());
                 rec.put("file", file_stem.as_str().into());
                 rec.put("logic", logic.rsplit('/').next().unwrap_or(logic).trim_end_matches(".ain").trim_end_matches(".ainb").into());
-                rec.put("room", Json::Null);
+                rec.put("room", room_of(g));
                 rec.put("hash", format!("{gh:016x}").into());
                 rec.put("gates", Json::Arr(Vec::new()));
                 let mut eobj: Json = Json::obj();
@@ -671,12 +972,35 @@ fn node_to_json(n: &Node) -> Json {
     }
 }
 
-fn list_enemy_packs(lib: &Library) -> Vec<(String, Option<usize>)> {
+fn actor_category(stem: &str) -> &'static str {
+    if stem.starts_with("Enemy_") { return "Enemy"; }
+    if stem.starts_with("Npc_") { return "Npc"; }
+    if stem.starts_with("DgnObj_") { return "DgnObj"; }
+    if stem.starts_with("FldObj_") { return "FldObj"; }
+    if stem.starts_with("Obj_") { return "Obj"; }
+    if stem.starts_with("Weapon_") || stem.starts_with("Item_") { return "Item"; }
+    if stem.starts_with("Player") { return "Player"; }
+    if stem.starts_with("Area") || stem.starts_with("Event") { return "Logic"; }
+    "Other"
+}
+
+fn actor_title(stem: &str) -> String {
+    let trimmed: &str = stem
+        .strip_prefix("Enemy_")
+        .or_else(|| stem.strip_prefix("Npc_"))
+        .or_else(|| stem.strip_prefix("DgnObj_"))
+        .or_else(|| stem.strip_prefix("FldObj_"))
+        .or_else(|| stem.strip_prefix("Obj_"))
+        .unwrap_or(stem);
+    trimmed.replace('_', " ")
+}
+
+fn list_actor_packs(lib: &Library, only_enemies: bool) -> Vec<(String, Option<usize>)> {
     let mut found: BM<String, Option<usize>> = BM::new();
     if let Ok(files) = lib.fs.list("Pack/Actor") {
         for f in files {
             if let Some(stem) = f.strip_prefix("Pack/Actor/").and_then(|s| s.strip_suffix(".pack.zs"))
-                && stem.starts_with("Enemy_")
+                && (!only_enemies || stem.starts_with("Enemy_"))
             {
                 found.insert(stem.to_string(), None);
             }
@@ -687,9 +1011,32 @@ fn list_enemy_packs(lib: &Library) -> Vec<(String, Option<usize>)> {
         for e in fs::read_dir(dir).into_iter().flatten().flatten() {
             let nm: String = e.file_name().to_string_lossy().into_owned();
             if let Some(stem) = nm.strip_suffix(".pack.zs")
-                && stem.starts_with("Enemy_")
+                && (!only_enemies || stem.starts_with("Enemy_"))
             {
                 found.insert(stem.to_string(), Some(mi));
+            }
+        }
+    }
+    found.into_iter().collect()
+}
+
+fn list_standalone_ainb(lib: &Library) -> Vec<(String, &'static str)> {
+    let mut found: BM<String, &'static str> = BM::new();
+    for (dir, label) in [("Sequence", "Sequence"), ("AI", "AI")] {
+        if let Ok(files) = lib.fs.list(dir) {
+            for f in files {
+                if f.ends_with(".ainb") {
+                    found.insert(f, label);
+                }
+            }
+        }
+        for m in &lib.mods {
+            let root = m.root.join(dir);
+            for e in fs::read_dir(root).into_iter().flatten().flatten() {
+                let nm: String = e.file_name().to_string_lossy().into_owned();
+                if nm.ends_with(".ainb") {
+                    found.insert(format!("{dir}/{nm}"), label);
+                }
             }
         }
     }
@@ -720,6 +1067,28 @@ fn read_pack_members(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> R
     Ok((out, sz, false))
 }
 
+pub fn standalone_ainb(lib: &mut Library, rel: &str, mod_idx: Option<usize>) -> Res<Json> {
+    if !rel.ends_with(".ainb") || (!rel.starts_with("Sequence/") && !rel.starts_with("AI/") && !rel.starts_with("Logic/")) {
+        return Err(Error::Msg(format!("unsupported ainb path {rel}")));
+    }
+    let bytes: Vec<u8> = if let Some(mi) = mod_idx
+        && let Some(m) = lib.mods.get(mi)
+        && let Ok(Some(b)) = m.read(rel)
+    {
+        b
+    } else {
+        lib.fs.read(rel)?
+    };
+    let els: Vec<AinbEl> = parse_ainb(&bytes)?;
+    let base_dir: &str = rel.split('/').next().unwrap_or("Sequence");
+    let key: String = format!("seq:{rel}");
+    let (mut rec, _, _) = build_ainb_record(&els, &key, true, base_dir, Some(lib), mod_idx, None, &[], None);
+    rec.put("type", "seq".into());
+    rec.put("file", rel.into());
+    rec.put("title", rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".ainb").into());
+    Ok(rec)
+}
+
 pub fn ai_graphs(lib: &mut Library, kind: &str) -> Res<Json> {
     let mod_idx: Option<usize> = lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i);
     let (members, _, _) = read_pack_members(lib, kind, mod_idx)?;
@@ -732,7 +1101,8 @@ pub fn ai_graphs(lib: &mut Library, kind: &str) -> Res<Json> {
             continue;
         };
         let key: String = format!("ai:{kind}:{name}");
-        let (mut rec, _, _) = build_ainb_record(&els, &key, true, None, &[], None);
+        let base_dir: &str = name.split('/').next().unwrap_or("AI");
+        let (mut rec, _, _) = build_ainb_record(&els, &key, true, base_dir, Some(lib), mod_idx, None, &[], None);
         rec.put("type", "ai".into());
         rec.put("kind", kind.into());
         rec.put("file", name.as_str().into());
@@ -742,54 +1112,112 @@ pub fn ai_graphs(lib: &mut Library, kind: &str) -> Res<Json> {
     Ok(Json::obj().with("kind", kind.into()).with("graphs", graphs))
 }
 
+fn build_pack_record(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<Json> {
+    let rel: String = format!("Pack/Actor/{kind}.pack.zs");
+    let has_vanilla: bool = lib.fs.read_opt(&rel).ok().flatten().is_some();
+    let custom: bool = mod_idx.is_some() && !has_vanilla;
+    let (members, sz, from_mod): (BM<String, Vec<u8>>, usize, bool) = read_pack_members(lib, kind, mod_idx)?;
+    let vanilla_members: Option<BM<String, Vec<u8>>> = if from_mod && has_vanilla {
+        read_pack_members(lib, kind, None).ok().map(|(m, _, _)| m)
+    } else {
+        None
+    };
+    let mut mems: Vec<Json> = Vec::with_capacity(members.len());
+    let mut d_changed: i64 = 0;
+    let mut d_added: i64 = 0;
+    let mut d_removed: i64 = 0;
+    for (nm, data) in &members {
+        let mut m: Json = Json::obj()
+            .with("name", nm.as_str().into())
+            .with("type", classify_member(nm).into())
+            .with("size", Json::Int(data.len() as i64))
+            .with("hash", format!("{:08x}", data.len()).into());
+        if let Some(vm) = &vanilla_members {
+            match vm.get(nm) {
+                None => {
+                    m.put("differ", "added".into());
+                    d_added += 1;
+                }
+                Some(old) if old != data => {
+                    m.put("differ", "changed".into());
+                    d_changed += 1;
+                }
+                _ => {}
+            }
+        }
+        if nm.ends_with(".ainb") {
+            m.put("graph", format!("ai:{kind}:{nm}").into());
+        } else if nm.ends_with(".bgyml") && from_mod
+            && let Ok(parsed) = Byml::view(data)
+        {
+            let mut flat: BM<String, Json> = BM::new();
+            flatten_node(&parsed, "", &mut flat);
+            if !flat.is_empty() {
+                let mut fo: Json = Json::obj();
+                for (fk, fv) in flat {
+                    fo.put(&fk, fv);
+                }
+                m.put("fields", fo);
+            }
+        }
+        mems.push(m);
+    }
+    if let Some(vm) = &vanilla_members {
+        for (nm, old) in vm {
+            if !members.contains_key(nm) {
+                d_removed += 1;
+                mems.push(
+                    Json::obj()
+                        .with("name", nm.as_str().into())
+                        .with("type", classify_member(nm).into())
+                        .with("size", Json::Int(old.len() as i64))
+                        .with("hash", format!("{:08x}", old.len()).into())
+                        .with("differ", "removed".into()),
+                );
+            }
+        }
+    }
+    let differs: Json = if d_changed + d_added + d_removed > 0 {
+        Json::obj()
+            .with("changed", Json::Int(d_changed))
+            .with("added", Json::Int(d_added))
+            .with("removed", Json::Int(d_removed))
+    } else {
+        Json::Null
+    };
+    let cat: &'static str = actor_category(kind);
+    Ok(Json::obj()
+        .with("key", kind.into())
+        .with("type", "kind".into())
+        .with("kind", kind.into())
+        .with("category", cat.into())
+        .with("title", actor_title(kind).into())
+        .with("custom", custom.into())
+        .with("goal", (cat == "Enemy").into())
+        .with("goal_tag", if custom { "custom copy in mod" } else { cat }.into())
+        .with("in_build", true.into())
+        .with("pack", Json::obj().with("path", rel.into()).with("bytes", Json::Int(sz as i64)).with("source", if from_mod { "mod" } else { "game" }.into()))
+        .with("members", Json::Arr(mems))
+        .with("refs", Json::Arr(Vec::new()))
+        .with("external", Json::Arr(Vec::new()))
+        .with("differs", differs))
+}
+
+pub fn pack_one(lib: &mut Library, kind: &str) -> Res<Json> {
+    let mod_idx: Option<usize> = lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i);
+    let mod_name: String = lib.mods.first().map(|m| m.name.clone()).unwrap_or_default();
+    let rec: Json = build_pack_record(lib, kind, mod_idx)?;
+    Ok(Json::obj().with("mod", mod_name.into()).with("kind", rec))
+}
+
 pub fn kinds(lib: &mut Library) -> Res<Json> {
-    let list: Vec<(String, Option<usize>)> = list_enemy_packs(lib);
+    let list: Vec<(String, Option<usize>)> = list_actor_packs(lib, true);
     let mut kobj: Json = Json::obj();
     let mod_name: String = lib.mods.first().map(|m| m.name.clone()).unwrap_or_default();
     for (kind, mod_idx) in list {
-        let custom: bool = mod_idx.is_some() && lib.fs.read_opt(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_none();
-        let Ok((members, sz, from_mod)) = read_pack_members(lib, &kind, mod_idx) else {
-            continue;
-        };
-        let mut mems: Vec<Json> = Vec::with_capacity(members.len());
-        for (nm, data) in &members {
-            let mut m: Json = Json::obj()
-                .with("name", nm.as_str().into())
-                .with("type", classify_member(nm).into())
-                .with("size", Json::Int(data.len() as i64))
-                .with("hash", format!("{:08x}", data.len()).into());
-            if nm.ends_with(".ainb") {
-                m.put("graph", format!("ai:{kind}:{nm}").into());
-            } else if nm.ends_with(".bgyml") && from_mod
-                && let Ok(parsed) = Byml::view(data)
-            {
-                let mut flat: BM<String, Json> = BM::new();
-                flatten_node(&parsed, "", &mut flat);
-                if !flat.is_empty() {
-                    let mut fo: Json = Json::obj();
-                    for (fk, fv) in flat {
-                        fo.put(&fk, fv);
-                    }
-                    m.put("fields", fo);
-                }
-            }
-            mems.push(m);
+        if let Ok(rec) = build_pack_record(lib, &kind, mod_idx) {
+            kobj.put(&kind, rec);
         }
-        let rec: Json = Json::obj()
-            .with("key", kind.as_str().into())
-            .with("type", "kind".into())
-            .with("kind", kind.as_str().into())
-            .with("title", kind.trim_start_matches("Enemy_").replace('_', " ").into())
-            .with("custom", custom.into())
-            .with("goal", true.into())
-            .with("goal_tag", if custom { "custom copy in mod" } else { "vanilla enemy" }.into())
-            .with("in_build", true.into())
-            .with("pack", Json::obj().with("path", format!("Pack/Actor/{kind}.pack.zs").into()).with("bytes", Json::Int(sz as i64)).with("source", if from_mod { "mod" } else { "game" }.into()))
-            .with("members", Json::Arr(mems))
-            .with("refs", Json::Arr(Vec::new()))
-            .with("external", Json::Arr(Vec::new()))
-            .with("differs", Json::Null);
-        kobj.put(&kind, rec);
     }
     Ok(Json::obj().with("mod", mod_name.into()).with("kinds", kobj))
 }
@@ -854,7 +1282,7 @@ pub fn index(lib: &mut Library) -> Res<Json> {
                             .with("scene", d.base.as_str().into())
                             .with("file", file_stem.as_str().into())
                             .with("logic", stem.into())
-                            .with("room", Json::Null)
+                            .with("room", room_of(g))
                             .with("counts", Json::obj())
                             .with("classes", Json::obj())
                             .with("gates", Json::Arr(Vec::new()))
@@ -870,21 +1298,37 @@ pub fn index(lib: &mut Library) -> Res<Json> {
         }
     }
 
-    for (kind, mod_idx) in list_enemy_packs(lib) {
+    for (kind, mod_idx) in list_actor_packs(lib, false) {
         let custom: bool = mod_idx.is_some() && lib.fs.read_opt(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_none();
+        let cat: &'static str = actor_category(&kind);
         groups.push(
             Json::obj()
                 .with("key", kind.as_str().into())
                 .with("type", "kind".into())
-                .with("title", kind.trim_start_matches("Enemy_").replace('_', " ").into())
+                .with("category", cat.into())
+                .with("title", actor_title(&kind).into())
                 .with("kind", kind.as_str().into())
                 .with("custom", custom.into())
-                .with("differs", Json::Null)
+                .with("differs", if mod_idx.is_some() { Json::obj().with("changed", Json::Int(1)) } else { Json::Null })
                 .with("classes", Json::obj()),
         );
     }
 
-    let _ = (MAX_BYML_DIFFS, MAX_DEPTH, def_by_map);
+    for (rel, folder) in list_standalone_ainb(lib) {
+        let key: String = format!("seq:{rel}");
+        let title: &str = rel.rsplit('/').next().unwrap_or(&rel).trim_end_matches(".ainb");
+        groups.push(
+            Json::obj()
+                .with("key", key.as_str().into())
+                .with("type", "seq".into())
+                .with("folder", folder.into())
+                .with("file", rel.as_str().into())
+                .with("title", title.into())
+                .with("classes", Json::obj()),
+        );
+    }
+
+    let _ = MAX_BYML_DIFFS;
     Ok(Json::obj().with("schema", "live from romfs via ootrr-devtools".into()).with("maps", maps_obj).with("groups", Json::Arr(groups)))
 }
 
@@ -902,6 +1346,15 @@ mod tests {
         assert_eq!(short_op("OperateOR"), Some("OR"));
         assert_eq!(short_op("OperateInvertBool"), Some("InvertBool"));
         assert_eq!(short_op("HoldActorObserver"), None);
+    }
+
+    #[test]
+    fn actor_categories_and_titles_classify_packs() {
+        assert_eq!(actor_category("Enemy_Lizalfos_Junior"), "Enemy");
+        assert_eq!(actor_category("Npc_Zelda_Child"), "Npc");
+        assert_eq!(actor_category("DgnObj_Shutter"), "DgnObj");
+        assert_eq!(actor_category("Obj_TBox_Dungeon_Wood"), "Obj");
+        assert_eq!(actor_title("Obj_TBox_Dungeon_Wood"), "TBox Dungeon Wood");
     }
 
     #[test]

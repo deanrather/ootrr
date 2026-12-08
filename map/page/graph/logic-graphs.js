@@ -66,6 +66,16 @@
     if (!CACHE[k]) { CACHE[k] = getJson(BASE + 'ai/' + enc(kind) + '.json').catch(function (e) { delete CACHE[k]; throw e; }); }
     return CACHE[k];
   }
+  function loadSeq(file) {
+    var k = 'seq:' + file;
+    if (!CACHE[k]) { CACHE[k] = getJson('/api/graph/ainb?path=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; }); }
+    return CACHE[k];
+  }
+  function loadEvFlow(file) {
+    var k = 'evflow:' + file;
+    if (!CACHE[k]) { CACHE[k] = getJson('/api/graph/eventflow?name=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; }); }
+    return CACHE[k];
+  }
   function loadMap(m) {
     if (!CACHE[m]) { CACHE[m] = getJson(BASE + enc(IDX.maps[m].file)).catch(function (e) { delete CACHE[m]; throw e; }); }
     return CACHE[m];
@@ -258,11 +268,12 @@
     }
     PV.leave();
     if (!g) { REC = null; NG.show(null, {}); drawHead(); drawChips(); side(); updateDiffBtn(); refreshOverlays(); return Promise.resolve(); }
-    var isAi = g.type === 'ai';
-    $('hint').textContent = 'loading ' + (isAi ? g.kind : g.map) + '...';
-    return (isAi ? loadAi(g.kind) : loadMap(g.map)).then(function (f) {
+    var isAi = g.type === 'ai', isSeq = g.type === 'seq', isEv = g.type === 'evflow';
+    $('hint').textContent = 'loading ' + (isAi ? g.kind : (isSeq || isEv ? g.title || g.file : g.map)) + '...';
+    var loader = isAi ? loadAi(g.kind) : isSeq ? loadSeq(g.file) : isEv ? loadEvFlow(g.file) : loadMap(g.map);
+    return loader.then(function (f) {
       if (my !== token) return;
-      REC = isAi ? ((f.graphs || {})[g.file] || null) : (f.groups[key] || null);
+      REC = isAi ? ((f.graphs || {})[g.file] || null) : (isSeq || isEv) ? f : (f.groups[key] || null);
       nodeById = {}; frameById = {};
       if (REC) { (REC.nodes || []).forEach(function (n) { nodeById[n.id] = n; }); (REC.frames || []).forEach(function (fr) { frameById[fr.id] = fr; }); }
       if (!REC) { fail(isAi ? 'The AI file of ' + g.kind + ' has no graph ' + g.file : 'The map file ' + g.map + ' has no group ' + key); return; }
@@ -444,8 +455,10 @@
 
   // ---- the head, the chips, the side panel
   function row(k, v) { return h('div', { class: 'row' }, h('span', { class: 'k', text: k + ': ' }), typeof v === 'string' ? document.createTextNode(v) : v); }
-  function crumbParts(g) {   // source › item › graph, e.g. Map › IceCavern › Room01 logic, Enemy kind › Enemy_Gerudo_Fighter › brain.root
-    if (g.type === 'ai') return ['Enemy kind', g.kind || '', String(g.file || '').replace(/^AI\//, '').replace(/\.ainb$/, '').replace(/^.*?\.(brain\.)/, '$1')];
+  function crumbParts(g) {   // source › item › graph, e.g. Map › IceCavern › Room01 logic, Actor › Enemy_Gerudo_Fighter › brain.root
+    if (g.type === 'ai') return ['Actor', g.kind || '', String(g.file || '').replace(/^AI\//, '').replace(/\.ainb$/, '').replace(/^.*?\.(brain\.)/, '$1')];
+    if (g.type === 'seq') return [g.folder || 'Sequence', g.title || g.file || ''];
+    if (g.type === 'evflow') return ['EventFlow', g.title || g.file || ''];
     return ['Map', g.map || '', String(g.logic || g.file || '').replace(/\.logic\.module$/, '') + (g.room === null || g.room === undefined ? '' : ' · room ' + g.room)];
   }
   function factsText(g) {
@@ -471,7 +484,7 @@
     var pack = PV.active(), g = pack ? BYKEY[PV.kindOf(S.g)] : BYKEY[S.g];
     $('start').hidden = !!(g && REC);
     if (!g || !REC) { b.textContent = 'Logic Graphs'; b.removeAttribute('title'); return; }
-    var ps = pack ? ['Enemy kind', g.kind] : crumbParts(g);
+    var ps = pack ? [g.category || 'Actor', g.kind] : crumbParts(g);
     ps.forEach(function (p, i) {
       if (i) b.appendChild(h('span', { class: 'sepc', text: '›' }));
       var s = h('span', { text: p });
@@ -484,8 +497,8 @@
   }
   function factsBox() {   // the facts that used to be the head: the key, the size, the gate and the enemies
     var g = BYKEY[S.g], b = h('div', { class: 'facts' }), c = g.counts || {};
-    if (g.type === 'ai') {
-      b.appendChild(row('AI graph', g.key));
+    if (g.type === 'ai' || g.type === 'seq' || g.type === 'evflow') {
+      b.appendChild(row(g.type === 'evflow' ? 'EventFlow' : g.type === 'seq' ? (g.folder || 'Sequence') : 'AI graph', g.key));
       b.appendChild(row('size', (REC.nodes || []).length + ' nodes, ' + (REC.wires || []).length + ' wires' + (c.exec ? ' (' + c.exec + ' exec, ' + (c.signal || 0) + ' signal)' : '') + ', ' + (REC.frames || []).length + ' frames'));
       if (AI_DIFF.on && AI_DIFF.summary) {
         var sm = AI_DIFF.summary;
@@ -1229,7 +1242,7 @@
       var m = /^(\S+) room (\S+) - ([\s\S]*)$/.exec(g.title || '');   // fallback for an older index: the human title
       if (m) GINFO[g.key.slice(5)] = { room: m[2] === '?' ? '?' : m[2], module: m[3], map: g.map || m[1] };
     });
-    GROUPS = IDX.groups.filter(function (g) { var t = g.type || 'map'; return t === 'map' || t === 'kind' || t === 'ai' || t === 'gate' || t === 'gatemap'; }).sort(function (a, b) { var x = a.logic || a.file || a.key, y = b.logic || b.file || b.key; return a.map < b.map ? -1 : a.map > b.map ? 1 : x < y ? -1 : x > y ? 1 : (a.key < b.key ? -1 : 1); });
+    GROUPS = IDX.groups.filter(function (g) { var t = g.type || 'map'; return t === 'map' || t === 'kind' || t === 'ai' || t === 'seq' || t === 'evflow' || t === 'gate' || t === 'gatemap'; }).sort(function (a, b) { var x = a.logic || a.file || a.key, y = b.logic || b.file || b.key; return a.map < b.map ? -1 : a.map > b.map ? 1 : x < y ? -1 : x > y ? 1 : (a.key < b.key ? -1 : 1); });
     var ks = {}; GROUPS.forEach(function (g) { BYKEY[g.key] = g; gateIds(g).forEach(function (id) { GATEOF[id] = g.key; }); Object.keys(g.enemies || {}).forEach(function (k) { ks[k] = 1; }); });
     MAPS = Object.keys(IDX.maps).sort(); KINDS = Object.keys(ks).sort();
     GROUPS.forEach(function (g) {

@@ -6,8 +6,10 @@
   'use strict';
   var PER = 5;   // rows shown per group before "show all"
   var GROUPS = [   // the fixed order of the groups
-    { id: 'kind', title: 'Enemy kinds' },
+    { id: 'kind', title: 'Actor packs' },
     { id: 'ai', title: 'AI graphs' },
+    { id: 'seq', title: 'Sequence & AI' },
+    { id: 'evflow', title: 'EventFlows' },
     { id: 'map', title: 'Map logic' },
     { id: 'maps', title: 'Maps' },
     { id: 'gate', title: 'Gates' },
@@ -53,16 +55,21 @@
     var out = [];
     (src.groups || []).forEach(function (g) {
       var t = g.type || 'map';
-      if (t !== 'map' && t !== 'kind' && t !== 'ai' && t !== 'gate' && t !== 'gatemap') return;
+      if (t !== 'map' && t !== 'kind' && t !== 'ai' && t !== 'seq' && t !== 'evflow' && t !== 'gate' && t !== 'gatemap') return;
       if (t === 'gate') {   // a gate (its title is "<map> room N - <module>"): picking one opens its group, as the gate= link does
         out.push({ grp: 'gate', key: g.key, label: g.title || g.key, sub: (g.verdict || '?') + ' · gate', primary: words(g.title || g.key), hay: hayOf([g.title, g.key, g.map, g.verdict]), custom: false, map: g.map });
       } else if (t === 'gatemap') {   // every gate of a map drawn together
         var cn = g.counts || {};
         out.push({ grp: 'gatemap', key: g.key, label: g.map + ': every gate of the map', sub: Object.keys(cn).sort().map(function (v) { return cn[v] + ' ' + v; }).join(', '), primary: words(g.map + ' whole map every gate'), hay: hayOf([g.title, g.key, g.map, 'whole map']), custom: false, map: g.map });
       } else if (t === 'kind') {
-        out.push({ grp: 'kind', key: g.key, label: g.title || g.kind, sub: (g.custom ? 'custom copy · ' : '') + g.kind, primary: words((g.title || '') + ' ' + g.kind), hay: hayOf([g.title, g.kind]), custom: !!g.custom });
+        var cat = g.category ? g.category + ' · ' : '';
+        out.push({ grp: 'kind', key: g.key, label: g.title || g.kind, sub: (g.custom ? 'custom copy · ' : '') + cat + g.kind, primary: words((g.title || '') + ' ' + g.kind), hay: hayOf([g.title, g.kind, g.category]), custom: !!g.custom });
       } else if (t === 'ai') {
         out.push({ grp: 'ai', key: g.key, label: g.title || g.file, sub: g.kind, primary: words((g.title || g.file) + ' ' + g.kind), hay: hayOf([g.title, g.file, g.kind]), custom: false });
+      } else if (t === 'seq') {
+        out.push({ grp: 'seq', key: g.key, label: g.title || g.file, sub: (g.folder || 'Sequence') + ' · ' + (g.file || ''), primary: words((g.title || '') + ' ' + (g.file || '')), hay: hayOf([g.title, g.file, g.folder]), custom: false });
+      } else if (t === 'evflow') {
+        out.push({ grp: 'evflow', key: g.key, label: g.title || g.file, sub: 'EventFlow · ' + (g.file || ''), primary: words((g.title || '') + ' ' + (g.file || '')), hay: hayOf([g.title, g.file]), custom: false });
       } else {
         var en = Object.keys(g.enemies || {}), c = g.counts || {};
         out.push({
