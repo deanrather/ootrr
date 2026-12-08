@@ -126,8 +126,7 @@ pub fn build(l: &Lane, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (u64, Nd) {
 pub fn attach(a: &mut Nd, rail: u64, yaw: f32) {
     let r: Nd = Nd::Map(vec![("Dst".to_string(), Nd::U64(rail)), ("Gyaml".to_string(), Nd::Str("Reference".to_string())), ("Name".to_string(), Nd::Str("Reference".to_string()))]);
     a.set("Rails", Nd::Arr(vec![r]));
-    let rot: [f32; 3] = v3(a, "Rotate").unwrap_or([0.0; 3]);
-    a.set("Rotate", arr([rot[0], yaw, rot[2]]));
+    a.set("Rotate", arr([0.0, yaw, 0.0]));
 }
 
 pub fn add(root: &mut Nd, rails: Vec<Nd>) {
@@ -233,6 +232,18 @@ mod tests {
         assert_eq!(static_of("Banc/M/M_Adult_Static.bcett.byml.zs", EXT), "Banc/M/M_Adult_Static.bcett.byml.zs");
     }
 
+    #[test]
+    fn a_moblin_on_a_tilted_or_flipped_donor_is_written_upright_facing_its_rail() {
+        let donors: Vec<[f32; 3]> = vec![[2.6895525, -1.1539509, -2.5632856], [std::f32::consts::PI, -1.168, std::f32::consts::PI], [-std::f32::consts::PI, 0.0, -std::f32::consts::PI], [3.101, 1.401, 3.039], [0.0, 0.7, 0.0]];
+        for d in donors {
+            let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(KIND.to_string())), ("Rotate".to_string(), arr(d))]);
+            attach(&mut a, 7, -0.3685527);
+            let r: [f32; 3] = v3(&a, "Rotate").unwrap();
+            assert_eq!(r, [0.0, -0.3685527, 0.0], "{d:?}");
+            assert_eq!(ew::up_of(r), [0.0, 1.0, 0.0], "{d:?}");
+        }
+    }
+
     fn none(_: &str) -> Option<Vec<u8>> {
         None
     }
@@ -296,6 +307,7 @@ mod tests {
         assert!(added.iter().all(|r| r.0.contains("_Static")), "a rail outside a _Static file");
         let mut hashes: Vec<u64> = Vec::new();
         let mut grounds: Map<String, Option<Gr>> = Map::new();
+        let mut tilted: Vec<String> = Vec::new();
         for (f, a) in &moblins {
             let refs: &[Nd] = a.get("Rails").and_then(|r| r.as_arr()).unwrap();
             assert_eq!(refs.len(), 1, "{f}");
@@ -318,6 +330,10 @@ mod tests {
             let to: [f32; 3] = [ps[1][0] - ps[0][0], 0.0, ps[1][2] - ps[0][2]];
             let n: f32 = to[0].hypot(to[2]);
             assert!((yaw.sin() * to[0] / n + yaw.cos() * to[2] / n) > 0.999, "{f}: the Moblin does not face the second point");
+            let rot: [f32; 3] = v3(a, "Rotate").unwrap();
+            if rot[0] != 0.0 || rot[2] != 0.0 {
+                tilted.push(format!("{f} {:?}", rot));
+            }
             let stem: String = hd::map_of(f).unwrap();
             if !grounds.contains_key(&stem) {
                 grounds.insert(stem.clone(), ground::load(&mut rf, &stem).unwrap());
@@ -334,6 +350,8 @@ mod tests {
             assert_eq!(next.iter().flatten().count(), pts.len() - 1);
             assert!(next.iter().flatten().zip(legs.iter()).all(|(a, b)| (a - b).abs() < 1e-3));
         }
+        println!("{} of {} Moblins written with a donor's x or z rotation: {tilted:#?}", tilted.len(), moblins.len());
+        assert!(tilted.is_empty(), "{} Moblins are not upright (Rotate x and z must be 0, as in the meadow)", tilted.len());
         let uniq: Set<u64> = hashes.iter().copied().collect();
         assert_eq!(uniq.len(), hashes.len(), "a rail or point hash is used twice");
         assert!(uniq.iter().all(|h| !seen.contains_key(h)), "a new hash was already in the game's map files");
