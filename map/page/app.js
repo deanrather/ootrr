@@ -739,10 +739,12 @@ function select(i) {
       b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
       nav.append(b);
     }
-    if (isEnemy(r.n)) {
-      const bp = el("button", { className: "dt-linkbtn", textContent: "Graph: Enemy Pack / AI" });
+    if (r.n) {
+      const bp = el("button", { className: "dt-linkbtn", textContent: isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack" });
       bp.addEventListener("click", () => window.DevTools.openGraphKind(r.n));
       nav.append(bp);
+    }
+    if (isEnemy(r.n)) {
       const bd = el("button", { className: "dt-linkbtn", textContent: "Data: Placements" });
       bd.addEventListener("click", () => window.DevTools.openData("placements", r.h || r.n));
       nav.append(bd);

@@ -254,8 +254,24 @@
     BYKEY[k] = e;
     return e;
   }
+  function ensureEvFlowEntry(k) {
+    if (BYKEY[k]) return BYKEY[k];
+    if (!k || String(k).slice(0, 7) !== 'evflow:') return null;
+    var name = String(k).slice(7);
+    if (!name) return null;
+    var e = { key: k, type: 'evflow', file: name, title: name, map: '', classes: {} };
+    BYKEY[k] = e;
+    return e;
+  }
+  function openEventFlow(name) {
+    var clean = String(name || '').replace(/^evflow:/, '');
+    if (!clean) return;
+    var key = 'evflow:' + clean;
+    ensureEvFlowEntry(key);
+    pickGroup(key);
+  }
   function openGroup(key, fresh) {
-    var g = BYKEY[key] || ensureAiEntry(key), my = ++token;
+    var g = BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key), my = ++token;
     if (/^g[mv]:/.test(key)) return openGateGraph(key, fresh);   // gm:<map> (whole map) or gv:<gate id> (the gate's own graph)
     GVIEW = null; document.body.classList.remove('gview');
     clearAiDiff(); closeGFind(); closePops();
@@ -610,8 +626,38 @@
         s.appendChild(dft);
       }
     }
-    var flags = []; Object.keys(REC.gamedata || {}).forEach(function (f) { var d = REC.gamedata[f]; if ((d.reads || []).indexOf(n.id) >= 0) flags.push('reads ' + f); if ((d.writes || []).indexOf(n.id) >= 0) flags.push('writes ' + f); });
-    if (flags.length) { s.appendChild(h('div', { class: 'sec', text: 'GameData flag' })); flags.forEach(function (f) { s.appendChild(h('div', { class: 'pad', text: f })); }); }
+    var flags = []; Object.keys(REC.gamedata || {}).forEach(function (f) { var d = REC.gamedata[f]; if ((d.reads || []).indexOf(n.id) >= 0) flags.push({ dir: 'reads', name: f }); if ((d.writes || []).indexOf(n.id) >= 0) flags.push({ dir: 'writes', name: f }); });
+    if (flags.length) {
+      s.appendChild(h('div', { class: 'sec', text: 'GameData flag' }));
+      flags.forEach(function (fl) {
+        var rowEl = h('div', { class: 'pad' }, h('span', { text: fl.dir + ' ' }));
+        var lnk = h('span', { class: 'lnk', text: fl.name, title: 'Inspect this flag across the whole game in the Flags tab' });
+        lnk.onclick = function () {
+          try { if (window.parent && window.parent.DevTools && window.parent.DevTools.openFlag) window.parent.DevTools.openFlag(fl.name); } catch (e) { /* ignore */ }
+        };
+        rowEl.appendChild(lnk);
+        s.appendChild(rowEl);
+      });
+    }
+    var jumps = [];
+    if (n.actor && n.actor.gyaml && BYKEY[n.actor.gyaml]) {
+      var jb = h('button', { text: 'Actor Pack: ' + n.actor.gyaml });
+      jb.onclick = function () { pickKind(n.actor.gyaml); };
+      jumps.push(jb);
+    }
+    var evName = (n.actor && n.actor.dynamic && n.actor.dynamic.RequestEventName)
+      || (n.params && (n.params.RequestEventName || n.params.EventName || n.params.flow)) || '';
+    if (evName && typeof evName === 'string') {
+      var eb = h('button', { text: 'Open EventFlow: ' + evName });
+      eb.onclick = function () { openEventFlow(evName); };
+      jumps.push(eb);
+    }
+    if (jumps.length) {
+      s.appendChild(h('div', { class: 'sec', text: 'Jump to' }));
+      var jp = h('div', { class: 'pad' });
+      jumps.forEach(function (b) { b.style.marginRight = '6px'; b.style.marginBottom = '4px'; jp.appendChild(b); });
+      s.appendChild(jp);
+    }
     renderRelatedMapLinks(s, n);
     var gpos = GVIEW && n.params && Array.isArray(n.params.pos) ? n.params.pos : null;   // a gate drawing keeps the position among the parameters
     if (n.actor || gpos) { s.appendChild(h('div', { class: 'sec', text: 'Map & Data' })); s.appendChild(mapBox((gpos && n.params.map) || REC.map, n.actor ? n.actor.pos : gpos, n.actor)); }
@@ -1189,7 +1235,7 @@
     }).observe($('stage'));
   }
 
-  function knownKey(k) { return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind') || !!ensureAiEntry(k); }
+  function knownKey(k) { return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind') || !!ensureAiEntry(k) || !!ensureEvFlowEntry(k); }
   function routeGate() {   // gate=<id, module or tail> names the group that holds the gate: g and m follow it; an unknown gate is dropped with a note
     if (!S.gate) return;
     var id = resolveGate(S.gate);
@@ -1287,7 +1333,8 @@
           }, 260);
         }
       },
-      openKind: function (kind) { if (BYKEY[kind]) pickKind(kind); else note('No enemy kind ' + kind); }
+      openKind: function (kind) { if (BYKEY[kind]) pickKind(kind); else note('No actor pack ' + kind); },
+      openEventFlow: function (name) { openEventFlow(name); }
     };
     if (window._pendingBridge) { var fn = window._pendingBridge; window._pendingBridge = null; fn(window.GraphBridge); }
   }).catch(function (e) { fail(String(e && e.message || e)); });

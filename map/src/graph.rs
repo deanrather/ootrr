@@ -1328,6 +1328,19 @@ pub fn index(lib: &mut Library) -> Res<Json> {
         );
     }
 
+    for (stem, mod_idx) in crate::eventflow::list_eventflows(lib) {
+        let key: String = format!("evflow:{stem}");
+        groups.push(
+            Json::obj()
+                .with("key", key.as_str().into())
+                .with("type", "evflow".into())
+                .with("file", stem.as_str().into())
+                .with("title", stem.as_str().into())
+                .with("differs", if mod_idx.is_some() { Json::obj().with("changed", Json::Int(1)) } else { Json::Null })
+                .with("classes", Json::obj()),
+        );
+    }
+
     let _ = MAX_BYML_DIFFS;
     Ok(Json::obj().with("schema", "live from romfs via ootrr-devtools".into()).with("maps", maps_obj).with("groups", Json::Arr(groups)))
 }

@@ -16,6 +16,7 @@ mod cut;
 mod deps;
 mod diff;
 mod editor;
+mod eventflow;
 mod files;
 mod graph;
 mod help;
