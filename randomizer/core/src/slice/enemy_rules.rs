@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Scope, Source};
-use crate::difficulty::enemy_plan::Pick;
+use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Scope as Sc, Source as Sr};
+use crate::difficulty::enemy_plan::Pick as Pk;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
 use crate::world::Spec;
@@ -90,7 +90,7 @@ fn term_of(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Option<String>> {
             continue;
         };
         let picked: Option<&str> = by.get(w.placement.as_str()).copied();
-        if picked.is_none() && (p.source != Source::Vanilla || p.scope != Scope::Enemy) {
+        if picked.is_none() && (p.source != Sr::Vanilla || p.scope != Sc::Enemy) {
             continue;
         }
         let kind: &str = picked.unwrap_or(p.kind.as_str());
@@ -105,7 +105,7 @@ fn term_of(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Option<String>> {
     Ok(if hs.is_empty() { None } else { Some(hs.into_iter().collect::<Vec<String>>().join(" and ")) })
 }
 
-pub fn terms(picks: &[Pick], d: &Ed) -> Res<Vec<Term>> {
+pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
     let mut out: Vec<Term> = Vec::new();
     for g in d.gates.values() {
@@ -124,13 +124,13 @@ pub fn terms(picks: &[Pick], d: &Ed) -> Res<Vec<Term>> {
     Ok(out)
 }
 
-pub fn patch_plan(s: &mut Spec, picks: &[Pick], d: &Ed) -> Res<Vec<Term>> {
+pub fn patch_plan(s: &mut Spec, picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
     let t: Vec<Term> = terms(picks, d)?;
     apply(&mut s.regions, &t)?;
     Ok(t)
 }
 
-pub fn summary(picks: &[Pick], terms: &[Term]) -> String {
+pub fn summary(picks: &[Pk], terms: &[Term]) -> String {
     let maps: Set<&str> = picks.iter().map(|p| p.map.as_str()).collect();
     let spots: usize = terms.iter().map(|t| t.locations.len() + t.exits.len()).sum();
     format!("Enemy randomizer: {} enemies change kind in {} maps. {} rooms with a door or chest behind their enemies ask the logic for what kills the new kinds, on {spots} spots.", picks.len(), maps.len(), terms.len())
@@ -141,7 +141,7 @@ mod tests {
     use super::*;
     use crate::difficulty::enemy_data as ed;
     use crate::difficulty::enemy_plan as plan;
-    use crate::difficulty::swap_mix::Mix;
+    use crate::difficulty::swap_mix::Mix as Mx;
     use crate::logic_json::parse;
 
     const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
@@ -170,15 +170,15 @@ mod tests {
         assert_eq!(rule(&f, "B", "exits", "C"), "True");
     }
 
-    fn all_to(gate: &str, kind: &str) -> Vec<Pick> {
+    fn all_to(gate: &str, kind: &str) -> Vec<Pk> {
         let d: &ed::Data = ed::data().unwrap();
         d.gate(gate)
             .unwrap()
             .watches
             .iter()
             .filter_map(|w| d.placement(&w.placement))
-            .filter(|p| p.source == Source::Vanilla && p.scope == Scope::Enemy)
-            .map(|p| Pick { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap_or(0), from: p.kind.clone(), to: kind.to_string() })
+            .filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy)
+            .map(|p| Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap_or(0), from: p.kind.clone(), to: kind.to_string() })
             .collect()
     }
 
@@ -297,7 +297,7 @@ mod tests {
         let mut rooms: usize = 0;
         for i in 0..20 {
             let seed: String = format!("terms{i}");
-            let picks: Vec<Pick> = plan::plan(&seed, Mix::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
             let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let ts: Vec<Term> = patch_plan(&mut s, &picks, ed).unwrap();
             let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
@@ -332,12 +332,12 @@ mod tests {
         let p: crate::slice::support::Plan = crate::slice::support::plan(&on).unwrap();
         assert!(p.logic().contains(&KILLS[0]));
         let plain: String = format!("{:?}", crate::slice::logic::world_with(&d, &off.logic()).unwrap().locs);
-        let (w0, n0): (crate::world::World, Vec<Pick>) = world_for(&d, &off, None, "kill-1", &[]).unwrap();
+        let (w0, n0): (crate::world::World, Vec<Pk>) = world_for(&d, &off, None, "kill-1", &[]).unwrap();
         assert!(n0.is_empty() && format!("{:?}", w0.locs) == plain, "the option off builds the plain world");
         let (mut differ, mut picked): (usize, usize) = (0, 0);
         for i in 1..=10 {
             let seed: String = format!("kill-{i}");
-            let (w, ps): (crate::world::World, Vec<Pick>) = world_for(&d, &p, None, &seed, &[]).unwrap();
+            let (w, ps): (crate::world::World, Vec<Pk>) = world_for(&d, &p, None, &seed, &[]).unwrap();
             let t: bool = !terms(&ps, ed).unwrap().is_empty();
             let mut base: crate::world::World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
             crate::slice::starts::add(&d, &p, &mut base, &seed).unwrap();
@@ -350,18 +350,18 @@ mod tests {
         println!("10 random seeds: {picked} with picks, {differ} with a kill term");
         assert!(picked == 10 && differ > 0);
         let g: &ed::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
-        let w: &ed::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.source == Source::Vanilla && p.kind != "Enemy_Wolfos").unwrap();
+        let w: &ed::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.source == Sr::Vanilla && p.kind != "Enemy_Wolfos").unwrap();
         let e: crate::difficulty::swap_plando::Entry = crate::difficulty::swap_plando::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
-        let (_, ps): (crate::world::World, Vec<Pick>) = world_for(&d, &off, None, "kill-1", std::slice::from_ref(&e)).unwrap();
+        let (_, ps): (crate::world::World, Vec<Pk>) = world_for(&d, &off, None, "kill-1", std::slice::from_ref(&e)).unwrap();
         assert!(!ps.is_empty() && !terms(&ps, ed).unwrap().is_empty(), "a plando entry in a gate room adds its rule with the option off");
     }
 
     #[test]
     fn the_logic_and_the_written_maps_agree_on_three_seeds() {
         use crate::byml::Byml as By;
-        use crate::difficulty::enemy_write::{write, Written, BANC};
-        use crate::difficulty::extras::{gyaml, EXT};
-        use crate::placement::hash_of;
+        use crate::difficulty::enemy_write::{write as wr, Written as Wn, BANC};
+        use crate::difficulty::extras::{gyaml as gy, EXT};
+        use crate::placement::hash_of as hof;
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             eprintln!("OOTRR_ROMFS is not set: this game-file test is skipped");
             return;
@@ -371,16 +371,16 @@ mod tests {
         let none = |_: &str| -> Option<Vec<u8>> { None };
         for i in 0..3 {
             let seed: String = format!("census-{i}");
-            let picks: Vec<Pick> = plan::plan(&seed, Mix::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
             let ts: Vec<Term> = terms(&picks, ed).unwrap();
-            let w: Written = write(&mut rf, &none, &picks).unwrap();
+            let w: Wn = wr(&mut rf, &none, &picks).unwrap();
             let mut seen: Map<(String, u64), Vec<String>> = Map::new();
             for o in w.outs.iter().filter(|o| o.path.ends_with(EXT) && o.path.starts_with(BANC)) {
                 let map: String = o.path.split('/').nth(1).unwrap_or("").to_string();
                 let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 for a in y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
-                    if let Some(h) = hash_of(a) {
-                        seen.entry((map.clone(), h)).or_default().push(gyaml(a).to_string());
+                    if let Some(h) = hof(a) {
+                        seen.entry((map.clone(), h)).or_default().push(gy(a).to_string());
                     }
                 }
             }
@@ -400,7 +400,7 @@ mod tests {
                         Some(v) => v.iter().find(|k| picks.iter().any(|x| x.id == p.id && &x.to == *k)).cloned().unwrap_or_else(|| p.kind.clone()),
                         None => p.kind.clone(),
                     };
-                    if p.source != Source::Vanilla || p.scope != Scope::Enemy {
+                    if p.source != Sr::Vanilla || p.scope != Sc::Enemy {
                         continue;
                     }
                     if let Some(c) = ed.kind(&kind).and_then(|k| k.can_kill.clone()) {
@@ -438,7 +438,7 @@ mod tests {
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
             let g: Generated = generate_data(&d, &with, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
-            let picks: Vec<Pick> = plan::plan(&seed, Mix::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
             rooms += terms(&picks, ed).unwrap().len();
             let won = |patched: bool| -> bool {
                 let own: Option<crate::slice::data::Data> = crate::slice::generate::seed_data(&d, &plan_s, None).unwrap();

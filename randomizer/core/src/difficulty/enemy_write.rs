@@ -1,24 +1,24 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::byml::{Byml as By, Node as Nd};
-use crate::difficulty::ambush::vec3;
+use crate::difficulty::ambush::vec3 as v3;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Source as Src};
-use crate::difficulty::enemy_plan::{self as plan, Pick};
+use crate::difficulty::enemy_plan::{self as plan, Pick as Pk};
 use crate::difficulty::swap_why::Why as W;
-use crate::difficulty::extras::{files, gyaml, own_body, pos, raw, room, tally, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
-use crate::difficulty::swap_ceiling::{self as sc, Wrote};
-use crate::difficulty::swap_plando::Entry;
-use crate::difficulty::{copies, horde, leevers, tektites, wake};
+use crate::difficulty::extras::{files, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
+use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
+use crate::difficulty::swap_plando::Entry as En;
+use crate::difficulty::{copies as cp, horde as hd, leevers as lv, tektites as tk, wake as wk};
 use crate::error::{Error as E, Res};
-use crate::placement::hash_of;
-use crate::qol::Have;
-use crate::romfs::Romfs;
-use crate::staging::{Out, BANC_DICT};
-use crate::zs;
+use crate::placement::hash_of as hof;
+use crate::qol::Have as Hv;
+use crate::romfs::Romfs as Rf;
+use crate::staging::{Out as Ot, BANC_DICT};
+use crate::zs as zp;
 
 pub const BANC: &str = "Banc/";
-pub const LEEVER: &str = leevers::SMALL_CLASS;
+pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
@@ -32,11 +32,11 @@ pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
-pub type Done = (Vec<(Out, Vec<Wrote>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
+pub type Done = (Vec<(Ot, Vec<Wr>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
 
 #[derive(Clone, Debug)]
 pub struct Written {
-    pub outs: Vec<Out>,
+    pub outs: Vec<Ot>,
     pub leevers: bool,
     pub linked: Vec<String>,
     pub fates: Vec<(String, Fate)>,
@@ -54,20 +54,20 @@ pub fn pack(g: &str) -> String {
 
 pub fn origin(g: &str) -> String {
     let base: Option<&str> = ed::data().ok().and_then(|d| d.kind(g)).filter(|k| k.source == Src::Custom).and_then(|k| k.base.as_deref());
-    base.unwrap_or_else(|| copies::origin(g)).to_string()
+    base.unwrap_or_else(|| cp::origin(g)).to_string()
 }
 
 pub fn params(a: &Nd) -> Option<Vec<(String, Nd)>> {
     match a.get("Dynamic") {
         None => Some(Vec::new()),
-        Some(Nd::Map(d)) => Some(d.iter().filter(|e| !horde::DROP_KEYS.iter().any(|x| e.0.contains(x)) && !PLACE_KEYS.iter().any(|x| e.0.contains(x))).cloned().collect()),
+        Some(Nd::Map(d)) => Some(d.iter().filter(|e| !hd::DROP_KEYS.iter().any(|x| e.0.contains(x)) && !PLACE_KEYS.iter().any(|x| e.0.contains(x))).cloned().collect()),
         Some(_) => None,
     }
 }
 
 pub fn extra_keys(a: &Nd) -> usize {
     match a {
-        Nd::Map(m) => m.iter().filter(|e| !horde::TEMPLATE_KEYS.contains(&e.0.as_str())).count(),
+        Nd::Map(m) => m.iter().filter(|e| !hd::TEMPLATE_KEYS.contains(&e.0.as_str())).count(),
         _ => usize::MAX,
     }
 }
@@ -76,21 +76,21 @@ pub fn shape(a: &Nd) -> Option<Vec<(String, Nd)>> {
     let Nd::Map(m) = a else {
         return None;
     };
-    if !m.iter().all(|e| horde::TEMPLATE_KEYS.contains(&e.0.as_str())) {
+    if !m.iter().all(|e| hd::TEMPLATE_KEYS.contains(&e.0.as_str())) {
         return None;
     }
     match a.get("Dynamic") {
         None => Some(Vec::new()),
-        Some(Nd::Map(d)) => Some(d.iter().filter(|e| !horde::DROP_KEYS.iter().any(|x| e.0.contains(x))).cloned().collect()),
+        Some(Nd::Map(d)) => Some(d.iter().filter(|e| !hd::DROP_KEYS.iter().any(|x| e.0.contains(x))).cloned().collect()),
         Some(_) => None,
     }
 }
 
 pub fn free(a: &Nd, seen: &Map<u64, u32>) -> bool {
-    let (Nd::Map(m), Some(h)) = (a, hash_of(a)) else {
+    let (Nd::Map(m), Some(h)) = (a, hof(a)) else {
         return false;
     };
-    m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str())) && own_body(a, h) && !tied(a) && seen.get(&h) == Some(&OWN) && pos(a).is_some()
+    m.iter().all(|e| KEYS.contains(&e.0.as_str()) || EXTRA_KEYS.contains(&e.0.as_str())) && obody(a, h) && !tied(a) && seen.get(&h) == Some(&OWN) && pos(a).is_some()
 }
 
 pub fn loose(s: Vec<(String, Nd)>) -> Vec<(String, Nd)> {
@@ -98,12 +98,12 @@ pub fn loose(s: Vec<(String, Nd)>) -> Vec<(String, Nd)> {
 }
 
 pub fn donor_for<'a>(every: &'a [Nd], seen: &Map<u64, u32>, g: &str) -> Option<(Vec<(String, Nd)>, Option<&'a Nd>)> {
-    if let Some(s) = copies::shape(g) {
+    if let Some(s) = cp::shape(g) {
         return Some((s, None));
     }
     let o: String = origin(g);
     let mut first: Option<((u8, usize), &Nd, Vec<(String, Nd)>)> = None;
-    for a in every.iter().filter(|a| gyaml(a) == o) {
+    for a in every.iter().filter(|a| gy(a) == o) {
         let Some(s) = shape(a) else {
             continue;
         };
@@ -116,7 +116,7 @@ pub fn donor_for<'a>(every: &'a [Nd], seen: &Map<u64, u32>, g: &str) -> Option<(
         return Some((loose(s), Some(a)));
     }
     let mut best: Option<((u8, usize, usize), &Nd, Vec<(String, Nd)>)> = None;
-    for a in every.iter().filter(|a| gyaml(a) == o) {
+    for a in every.iter().filter(|a| gy(a) == o) {
         let Some(s) = params(a) else {
             continue;
         };
@@ -159,10 +159,10 @@ pub fn carry(a: &Nd, n: &mut Nd) {
 
 pub fn woken(a: &mut Nd) {
     let mut d: Vec<(String, Nd)> = match a.get("Dynamic") {
-        Some(Nd::Map(d)) => d.iter().filter(|e| e.0 != wake::KEY).cloned().collect(),
+        Some(Nd::Map(d)) => d.iter().filter(|e| e.0 != wk::KEY).cloned().collect(),
         _ => Vec::new(),
     };
-    d.push((wake::KEY.to_string(), Nd::Bool(true)));
+    d.push((wk::KEY.to_string(), Nd::Bool(true)));
     d.sort_by(|x, y| x.0.cmp(&y.0));
     a.set("Dynamic", Nd::Map(d));
 }
@@ -184,7 +184,7 @@ pub fn swapped(a: &Nd, g: &str, shape: &[(String, Nd)]) -> Nd {
 }
 
 pub fn raise(a: &Nd, n: &mut Nd, g: &str) {
-    let (Some(h), Some(p)) = (hash_of(a), pos(n)) else {
+    let (Some(h), Some(p)) = (hof(a), pos(n)) else {
         return;
     };
     let Some(y) = ed::data().ok().and_then(|d| d.ground_y(g, h, f64::from(p[1]))) else {
@@ -197,7 +197,7 @@ pub fn generic(a: &Nd, g: &str, shape: &[(String, Nd)]) -> Nd {
     let mut n: Nd = swapped(a, g, shape);
     carry(a, &mut n);
     raise(a, &mut n, g);
-    if g == horde::wake_kind() {
+    if g == hd::wake_kind() {
         woken(&mut n);
     }
     n
@@ -208,10 +208,10 @@ fn gap(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 pub fn room_near(van: &[Nd], h: Option<u64>, p: [f32; 3]) -> Option<i32> {
-    van.iter().filter(|x| hash_of(x) != h).filter_map(|x| Some((room(x)?, gap(pos(x)?, p)))).min_by(|x, y| x.1.total_cmp(&y.1)).map(|x| x.0)
+    van.iter().filter(|x| hof(x) != h).filter_map(|x| Some((room(x)?, gap(pos(x)?, p)))).min_by(|x, y| x.1.total_cmp(&y.1)).map(|x| x.0)
 }
 
-pub fn moved(n: &mut Nd, e: &Entry) {
+pub fn moved(n: &mut Nd, e: &En) {
     if let Some(p) = e.at {
         n.set("Translate", Nd::Arr(p.iter().map(|v| Nd::F32(*v)).collect()));
     }
@@ -221,26 +221,26 @@ pub fn moved(n: &mut Nd, e: &Entry) {
 }
 
 fn donor_file(f: &str) -> bool {
-    f.ends_with(EXT) && f.starts_with(BANC) && !f.starts_with(SKIP_DIR) && horde::map_of(f).is_some_and(|m| !horde::SKIP_PREFIX.iter().any(|p| m.starts_with(p)))
+    f.ends_with(EXT) && f.starts_with(BANC) && !f.starts_with(SKIP_DIR) && hd::map_of(f).is_some_and(|m| !hd::SKIP_PREFIX.iter().any(|p| m.starts_with(p)))
 }
 
-pub fn scan(rf: &mut Romfs, have: Have, kinds: &[&str]) -> Res<Scan> {
+pub fn scan(rf: &mut Rf, have: Hv, kinds: &[&str]) -> Res<Scan> {
     let want: Vec<String> = kinds.iter().map(|g| origin(g)).collect();
     let mut seen: Map<u64, u32> = Map::new();
     let mut every: Vec<Nd> = Vec::new();
     for f in files(rf)? {
         let y: By = By::parse(&raw(rf, have, &f)?.0)?;
-        tally(&y.root, &mut seen);
+        tal(&y.root, &mut seen);
         if !donor_file(&f) {
             continue;
         }
         let v: By = if have(&f).is_some() { rf.read_byml(&f)? } else { y };
-        every.extend(v.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| want.iter().any(|w| w == gyaml(a))).cloned());
+        every.extend(v.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| want.iter().any(|w| w == gy(a))).cloned());
     }
     Ok(Scan { seen, every })
 }
 
-fn shapes(rf: &Romfs, s: &Scan, picks: &[Pick]) -> Res<Shapes> {
+fn shapes(rf: &Rf, s: &Scan, picks: &[Pk]) -> Res<Shapes> {
     let mut m: Shapes = Map::new();
     for p in picks {
         if m.contains_key(&p.to) {
@@ -286,7 +286,7 @@ pub fn up_of(r: [f32; 3]) -> [f32; 3] {
 }
 
 pub fn mount_of(a: &Nd) -> Option<Mount> {
-    let r: [f32; 3] = vec3(a, "Rotate")?;
+    let r: [f32; 3] = v3(a, "Rotate")?;
     let u: [f32; 3] = up_of(r);
     let (sx, cx): (f32, f32) = r[0].sin_cos();
     let (sy, cy): (f32, f32) = r[1].sin_cos();
@@ -306,7 +306,7 @@ pub fn clings(k: &ed::Kind) -> bool {
 
 pub fn tilted(s: &Scan, to: &str) -> bool {
     let o: String = origin(to);
-    s.every.iter().any(|a| gyaml(a) == o && mount_of(a).is_some())
+    s.every.iter().any(|a| gy(a) == o && mount_of(a).is_some())
 }
 
 fn set_rot(n: &mut Nd, r: [f32; 3]) {
@@ -367,14 +367,14 @@ fn open(a: &Nd, n: &mut Nd, at: [f32; 3], wants: Option<ed::Open>) -> Fate {
     set_pos(n, p);
     if o.anchor == ed::Anchor::Wall {
         let (dx, dz): (f32, f32) = (at[0] - p[0], at[2] - p[2]);
-        let yaw: f32 = if dx.hypot(dz) < 1e-3 { vec3(a, "Rotate").map_or(0.0, |r| r[1]) } else { dx.atan2(dz) };
+        let yaw: f32 = if dx.hypot(dz) < 1e-3 { v3(a, "Rotate").map_or(0.0, |r| r[1]) } else { dx.atan2(dz) };
         set_rot(n, [std::f32::consts::FRAC_PI_2, yaw, 0.0]);
     }
     Fate::Opened
 }
 
-fn built(a: &Nd, p: &Pick, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>) -> Res<(Nd, Fate)> {
-    let was: &str = tektites::plain(gyaml(a));
+fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>) -> Res<(Nd, Fate)> {
+    let was: &str = tk::plain(gy(a));
     if was != p.from {
         return Err(E::Msg(format!("enemy write: {}: the map file has {was} here and the plan says {}", p.id, p.from)));
     }
@@ -393,25 +393,25 @@ fn kind<'a>(d: &'a ed::Data, id: &str, g: &str) -> Res<&'a ed::Kind> {
     d.kind(g).ok_or_else(|| E::Msg(format!("enemy write: {id}: the enemy data has no kind {g}")))
 }
 
-fn reorients(a: &Nd, p: &Pick, tilts: &Map<String, bool>) -> Res<bool> {
+fn reorients(a: &Nd, p: &Pk, tilts: &Map<String, bool>) -> Res<bool> {
     let d: &ed::Data = ed::data()?;
     let (from, to): (&ed::Kind, &ed::Kind) = (kind(d, &p.id, &p.from)?, kind(d, &p.id, &p.to)?);
     Ok(!from.anchors.contains(&ed::Anchor::Floor) && mount_of(a).is_some() && !clings(to) && !tilts.get(&p.to).copied().unwrap_or(false))
 }
 
-pub fn forced_for<'a>(forced: &'a [Entry], p: &Pick) -> Option<&'a Entry> {
+pub fn forced_for<'a>(forced: &'a [En], p: &Pk) -> Option<&'a En> {
     let pl: &ed::Placement = ed::data().ok()?.placement(&p.id)?;
     forced.iter().find(|e| e.hash == p.hash && plan::names(e, pl))
 }
 
-fn point_notes(a: &Nd, p: &Pick, e: &Entry, to: &ed::Kind, van: &[Nd], g: Option<&Gr>) -> Vec<String> {
+fn point_notes(a: &Nd, p: &Pk, e: &En, to: &ed::Kind, van: &[Nd], g: Option<&Gr>) -> Vec<String> {
     let Some(at) = e.at else {
         return Vec::new();
     };
     let head: String = format!("Enemy plando: {} {:016x} ({} -> {})", e.map(), e.hash, p.from, p.to);
     let mut ws: Vec<W> = Vec::new();
     if let Some(r) = room(a)
-        && room_near(van, hash_of(a), at) != Some(r)
+        && room_near(van, hof(a), at) != Some(r)
     {
         ws.push(W::PointRoom);
     }
@@ -428,7 +428,7 @@ fn point_notes(a: &Nd, p: &Pick, e: &Entry, to: &ed::Kind, van: &[Nd], g: Option
     ws.into_iter().map(|w| format!("{head} is forced past {}: {}", w.key(), w.text())).collect()
 }
 
-pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry]) -> Res<Done> {
+pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Done> {
     if let Some(e) = forced.iter().find(|e| e.moves() && !picks.iter().any(|p| forced_for(std::slice::from_ref(*e), p).is_some())) {
         return Err(E::Msg(format!("enemy write: the forced entry {e} has a point or a facing but no pick: its kind is the kind already there, so nothing would be written")));
     }
@@ -446,12 +446,12 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry])
     let kinds: Vec<&str> = picks.iter().map(|p| p.to.as_str()).collect();
     let s: Scan = scan(rf, have, &kinds)?;
     let sh: Shapes = shapes(rf, &s, picks)?;
-    let mut by: Tree<&str, Vec<&Pick>> = Tree::new();
+    let mut by: Tree<&str, Vec<&Pk>> = Tree::new();
     for p in picks {
         by.entry(p.map.as_str()).or_default().push(p);
     }
     let list: Vec<String> = files(rf)?;
-    let mut all: Vec<(Out, Vec<Wrote>)> = Vec::new();
+    let mut all: Vec<(Ot, Vec<Wr>)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let mut fates: Vec<(String, Fate)> = Vec::new();
     let mut grounds: Map<String, Option<Gr>> = Map::new();
@@ -472,17 +472,17 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry])
             let Some(acts) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) else {
                 continue;
             };
-            let mut sw: Vec<Wrote> = Vec::new();
+            let mut sw: Vec<Wr> = Vec::new();
             let mut stayed: bool = false;
             for a in acts.iter_mut() {
-                let Some(h) = hash_of(a) else {
+                let Some(h) = hof(a) else {
                     continue;
                 };
                 let Some(p) = ps.iter().find(|p| p.hash == h && in_file(&p.id, f)) else {
                     continue;
                 };
-                let stem: Option<String> = horde::map_of(f);
-                let to: Option<&Entry> = forced_for(forced, p);
+                let stem: Option<String> = hd::map_of(f);
+                let to: Option<&En> = forced_for(forced, p);
                 let pointed: bool = to.is_some_and(|e| e.at.is_some());
                 if let Some(st) = &stem {
                     if !grounds.contains_key(st) && (pointed || reorients(a, p, &tilts)?) {
@@ -509,14 +509,14 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry])
                     stayed = true;
                     continue;
                 }
-                sw.push(Wrote { file: f.to_string(), pick: (*p).clone() });
+                sw.push(Wr { file: f.to_string(), pick: (*p).clone() });
                 if sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
                 }
             }
             if !sw.is_empty() || stayed {
                 let new: Vec<u8> = y.write()?;
-                all.push((Out { path: f.to_string(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
+                all.push((Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
         }
         if let Some(p) = ps.iter().find(|p| done.iter().filter(|d| **d == p.id.as_str()).count() != 1) {
@@ -526,24 +526,24 @@ pub fn staged_with(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry])
     Ok((all, notes, fates, points))
 }
 
-fn vanilla_of(rf: &mut Romfs, fs: &[&String], stem: &str) -> Res<Vec<Nd>> {
+fn vanilla_of(rf: &mut Rf, fs: &[&String], stem: &str) -> Res<Vec<Nd>> {
     let mut v: Vec<Nd> = Vec::new();
-    for f in fs.iter().filter(|f| horde::map_of(f).as_deref() == Some(stem)) {
+    for f in fs.iter().filter(|f| hd::map_of(f).as_deref() == Some(stem)) {
         v.extend(rf.read_byml(f)?.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().cloned());
     }
     Ok(v)
 }
 
-pub fn write(rf: &mut Romfs, have: Have, picks: &[Pick]) -> Res<Written> {
+pub fn write(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Written> {
     write_forced(rf, have, picks, &[])
 }
 
-pub fn write_forced(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[Entry]) -> Res<Written> {
+pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Written> {
     let (all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
-    let mut outs: Vec<Out> = sc::fix(rf, have, all)?;
-    let woke: bool = picks.iter().any(|p| p.to == horde::wake_kind());
-    if woke && !outs.iter().any(|o| o.path == wake::PACK) && !wake::done(rf, have)? {
-        outs.push(wake::stage(rf, have)?);
+    let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
+    let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
+    if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
+        outs.push(wk::stage(rf, have)?);
     }
     Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
 }
@@ -553,14 +553,14 @@ mod tests {
     use super::*;
     use crate::difficulty::enemy_plan as plan;
     use crate::difficulty::swap_mix::Mix;
-    use crate::difficulty::swap_plando::parse;
+    use crate::difficulty::swap_plando::parse as pe;
 
-    fn game() -> Option<Romfs> {
+    fn game() -> Option<Rf> {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
             eprintln!("OOTRR_ROMFS is not set: this game-file test is skipped");
             return None;
         };
-        Some(Romfs::open(std::path::Path::new(&root)).unwrap())
+        Some(Rf::open(std::path::Path::new(&root)).unwrap())
     }
 
     fn none(_: &str) -> Option<Vec<u8>> {
@@ -571,28 +571,28 @@ mod tests {
         a.get("Rotate").and_then(|r| r.as_arr()).map(|r| r.iter().filter_map(|x| if let Nd::F32(f) = x { Some(*f) } else { None }).collect())
     }
 
-    fn vanilla(rf: &mut Romfs, p: &Pick) -> Nd {
+    fn vanilla(rf: &mut Rf, p: &Pk) -> Nd {
         for f in files(rf).unwrap().iter().filter(|f| f.starts_with(&format!("{BANC}{}/", p.map)) && f.ends_with(EXT) && in_file(&p.id, f)) {
             let y: By = rf.read_byml(f).unwrap();
-            if let Some(a) = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().find(|a| hash_of(a) == Some(p.hash)) {
+            if let Some(a) = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().find(|a| hof(a) == Some(p.hash)) {
                 return a.clone();
             }
         }
         panic!("{} is not in the game files", p.id);
     }
 
-    fn found(rf: &mut Romfs, outs: &[Out], p: &Pick) -> Vec<Nd> {
+    fn found(rf: &mut Rf, outs: &[Ot], p: &Pk) -> Vec<Nd> {
         let mut v: Vec<Nd> = Vec::new();
         for o in outs.iter().filter(|o| o.path.ends_with(EXT) && o.path.starts_with(&format!("{BANC}{}/", p.map)) && in_file(&p.id, &o.path)) {
             let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            v.extend(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| hash_of(a) == Some(p.hash)).cloned());
+            v.extend(y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| hof(a) == Some(p.hash)).cloned());
         }
         v
     }
 
-    fn pick_of(id: &str, to: &str) -> Pick {
+    fn pick_of(id: &str, to: &str) -> Pk {
         let p: &ed::Placement = ed::data().unwrap().placement(id).unwrap();
-        Pick { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: to.to_string() }
+        Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: to.to_string() }
     }
 
     #[test]
@@ -607,7 +607,7 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         for g in &kinds {
             let o: String = origin(g);
-            let n: usize = s.every.iter().filter(|a| gyaml(a) == o).count();
+            let n: usize = s.every.iter().filter(|a| gy(a) == o).count();
             let has: bool = rf.has(&pack(&o)).unwrap();
             let got: Option<(Vec<(String, Nd)>, Option<&Nd>)> = donor_for(&s.every, &s.seen, g);
             if !has || got.is_none() {
@@ -619,7 +619,7 @@ mod tests {
         println!("{} placeable kinds, {} without a pack or a donor\n{}", kinds.len(), bad.len(), rows.join("\n"));
         assert!(bad.is_empty(), "{bad:?}");
         assert!(!kinds.is_empty());
-        let sh: Shapes = shapes(&rf, &s, &kinds.iter().map(|g| Pick { id: "x".to_string(), map: "M".to_string(), hash: 1, from: "Enemy_Keese".to_string(), to: g.to_string() }).collect::<Vec<Pick>>()).unwrap();
+        let sh: Shapes = shapes(&rf, &s, &kinds.iter().map(|g| Pk { id: "x".to_string(), map: "M".to_string(), hash: 1, from: "Enemy_Keese".to_string(), to: g.to_string() }).collect::<Vec<Pk>>()).unwrap();
         assert_eq!(sh.len(), kinds.len());
     }
 
@@ -630,22 +630,22 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         let p: &ed::Placement = d.placements.iter().find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese").unwrap();
-        let mut pick: Pick = pick_of(&p.id, "Enemy_Stalfos");
+        let mut pick: Pk = pick_of(&p.id, "Enemy_Stalfos");
         pick.to = "Enemy_Not_A_Kind".to_string();
         let e: String = format!("{}", write(&mut rf, &none, std::slice::from_ref(&pick)).unwrap_err());
         println!("{e}");
         assert!(e.contains("Enemy_Not_A_Kind") && e.contains("cannot be placed"), "{e}");
-        let mut again: Pick = pick_of(&p.id, "Enemy_Stalfos");
+        let mut again: Pk = pick_of(&p.id, "Enemy_Stalfos");
         again.hash = 0x1234;
         let e: String = format!("{}", write(&mut rf, &none, &[again.clone()]).unwrap_err());
         println!("{e}");
         assert!(e.contains("not in the staged map files"), "{e}");
-        let mut wrong: Pick = pick_of(&p.id, "Enemy_Stalfos");
+        let mut wrong: Pk = pick_of(&p.id, "Enemy_Stalfos");
         wrong.from = "Enemy_Poe".to_string();
         let e: String = format!("{}", write(&mut rf, &none, &[wrong]).unwrap_err());
         println!("{e}");
         assert!(e.contains("the plan says"), "{e}");
-        let dup: Pick = pick_of(&p.id, "Enemy_Stalfos");
+        let dup: Pk = pick_of(&p.id, "Enemy_Stalfos");
         assert!(write(&mut rf, &none, &[dup.clone(), dup]).is_err());
         let empty: Scan = Scan { seen: Map::new(), every: Vec::new() };
         assert!(rf.has(&pack(&origin("Enemy_Stalfos"))).unwrap());
@@ -662,7 +662,7 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         for i in 0..3 {
-            let picks: Vec<Pick> = plan::plan(&format!("census-{i}"), Mix::PureRandom, d, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan(&format!("census-{i}"), Mix::PureRandom, d, &[]).unwrap();
             let w: Written = write(&mut rf, &none, &picks).unwrap();
             let maps: std::collections::BTreeSet<&str> = picks.iter().map(|p| p.map.as_str()).collect();
             println!("census-{i}: {} picks in {} maps, {} files written, leevers {}, linked donors {}", picks.len(), maps.len(), w.outs.iter().filter(|o| o.path.ends_with(EXT)).count(), w.leevers, w.linked.len());
@@ -673,8 +673,8 @@ mod tests {
             let mut bad: Vec<String> = Vec::new();
             for p in &picks {
                 let v: Vec<Nd> = found(&mut rf, &w.outs, p);
-                if v.len() != 1 || gyaml(&v[0]) != p.to || hash_of(&v[0]) != Some(p.hash) {
-                    bad.push(format!("{}: {} actors, first {:?}", p.id, v.len(), v.first().map(gyaml)));
+                if v.len() != 1 || gy(&v[0]) != p.to || hof(&v[0]) != Some(p.hash) {
+                    bad.push(format!("{}: {} actors, first {:?}", p.id, v.len(), v.first().map(gy)));
                 }
             }
             assert!(bad.is_empty(), "{} of {}: {:#?}", bad.len(), picks.len(), &bad[..bad.len().min(10)]);
@@ -685,10 +685,10 @@ mod tests {
                 let old: By = rf.read_byml(&o.path).unwrap();
                 let was: &[Nd] = old.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
-                    let h: Option<u64> = hash_of(a);
+                    let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gyaml(a) != "Area" {
-                        stray.push(format!("{}: {:?} {}", o.path, h, gyaml(a)));
+                    if !was.contains(a) && !mine && gy(a) != "Area" {
+                        stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
             }
@@ -703,9 +703,9 @@ mod tests {
     fn moved_sets_the_point_and_the_yaw_in_radians_and_nothing_else() {
         let a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str("Enemy_Keese".to_string())), ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(1.0), Nd::F32(2.0), Nd::F32(3.0)])), ("Translate".to_string(), Nd::Arr(vec![Nd::F32(1.0), Nd::F32(2.0), Nd::F32(3.0)]))]);
         let mut n: Nd = a.clone();
-        moved(&mut n, &parse("M:1=Enemy_Keese").unwrap());
+        moved(&mut n, &pe("M:1=Enemy_Keese").unwrap());
         assert_eq!(n, a);
-        moved(&mut n, &parse("M:1=Enemy_Keese @ 4, 5, 6, 90").unwrap());
+        moved(&mut n, &pe("M:1=Enemy_Keese @ 4, 5, 6, 90").unwrap());
         assert_eq!(pos(&n), Some([4.0, 5.0, 6.0]));
         assert_eq!(rot(&n), Some(vec![0.0, 90f32.to_radians(), 0.0]));
     }
@@ -719,17 +719,17 @@ mod tests {
         let from: &ed::Placement = d.placements.iter().find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && !p.id.contains('/') && d.at_hash(p.hash.unwrap()).len() == 1).unwrap();
         let old: [f32; 3] = [from.pos[0] as f32, from.pos[1] as f32, from.pos[2] as f32];
         let goal: [f32; 3] = [old[0] + 2.0, old[1] + 0.25, old[2] - 3.0];
-        let mk = |at: Option<[f32; 3]>, yaw: Option<f32>| Entry { map: Some(from.map.clone()), hash: from.hash.unwrap(), kind: "Enemy_Stalfos".to_string(), at, yaw };
-        let both: Entry = mk(Some(goal), Some(90.0));
-        let picks: Vec<Pick> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&both)).unwrap();
+        let mk = |at: Option<[f32; 3]>, yaw: Option<f32>| En { map: Some(from.map.clone()), hash: from.hash.unwrap(), kind: "Enemy_Stalfos".to_string(), at, yaw };
+        let both: En = mk(Some(goal), Some(90.0));
+        let picks: Vec<Pk> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&both)).unwrap();
         assert_eq!(picks.len(), 1);
         let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&both)).unwrap();
         let n: Nd = written_of(&mut rf, &w, &picks[0]);
-        assert_eq!(gyaml(&n), "Enemy_Stalfos");
+        assert_eq!(gy(&n), "Enemy_Stalfos");
         assert_eq!(at(&n), goal);
         assert_eq!(rot(&n), Some(vec![0.0, 90f32.to_radians(), 0.0]));
         println!("point notes: {:?}", w.points);
-        let only_at: Entry = mk(Some(goal), None);
+        let only_at: En = mk(Some(goal), None);
         let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&only_at)).unwrap();
         let m: Nd = written_of(&mut rf, &w, &picks[0]);
         assert_eq!(at(&m), goal);
@@ -737,14 +737,14 @@ mod tests {
         let p: Nd = written_of(&mut rf, &plain, &picks[0]);
         assert_ne!(at(&p), goal, "without the entry the enemy stays at the old spot");
         assert!(plain.points.is_empty());
-        let spin: Entry = mk(None, Some(180.0));
+        let spin: En = mk(None, Some(180.0));
         let w: Written = write_forced(&mut rf, &none, &picks, std::slice::from_ref(&spin)).unwrap();
         let s: Nd = written_of(&mut rf, &w, &picks[0]);
         assert_eq!((at(&s), rot(&s)), (at(&p), Some(vec![0.0, 180f32.to_radians(), 0.0])));
-        let same: Entry = Entry { kind: "Enemy_Keese".to_string(), ..both };
+        let same: En = En { kind: "Enemy_Keese".to_string(), ..both };
         let e: String = format!("{}", write_forced(&mut rf, &none, &[], std::slice::from_ref(&same)).unwrap_err());
         assert!(e.contains("no pick") && e.contains("already there"), "{e}");
-        let kept: Vec<Pick> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&same)).unwrap();
+        let kept: Vec<Pk> = plan::plan("forced", Mix::Vanilla, d, std::slice::from_ref(&same)).unwrap();
         assert_eq!((kept.len(), kept[0].from.as_str(), kept[0].to.as_str()), (1, "Enemy_Keese", "Enemy_Keese"));
         let w: Written = write_forced(&mut rf, &none, &kept, std::slice::from_ref(&same)).unwrap();
         let k: Nd = written_of(&mut rf, &w, &kept[0]);
@@ -772,7 +772,7 @@ mod tests {
             let a: Nd = donor(h);
             let n: Nd = generic(&a, g, &[]);
             let (was, now): ([f32; 3], [f32; 3]) = (pos(&a).unwrap(), pos(&n).unwrap());
-            println!("{h:016x} {} -> {g}: y {} -> {}", gyaml(&a), was[1], now[1]);
+            println!("{h:016x} {} -> {g}: y {} -> {}", gy(&a), was[1], now[1]);
             assert_eq!((now[0], now[2]), (was[0], was[2]));
             assert!(now[1] >= was[1] + up - 1e-3, "{h:x} {g}: {} -> {}", was[1], now[1]);
             if up == 0.0 {
@@ -787,8 +787,8 @@ mod tests {
         let donor: Nd = Nd::Map(vec![("Dynamic".to_string(), Nd::Map(vec![("Own".to_string(), Nd::I32(1))])), ("Gyaml".to_string(), Nd::Str("Enemy_Moblin".to_string())), ("Hash".to_string(), Nd::U64(5))]);
         let s: Vec<(String, Nd)> = shape_for(&[donor.clone()], &Map::new(), "Enemy_Moblin").unwrap();
         let n: Nd = generic(&a, "Enemy_Moblin", &s);
-        assert_eq!(gyaml(&n), "Enemy_Moblin");
-        assert_eq!((hash_of(&n), pos(&n)), (Some(3), Some([1.0, 2.0, 3.0])));
+        assert_eq!(gy(&n), "Enemy_Moblin");
+        assert_eq!((hof(&n), pos(&n)), (Some(3), Some([1.0, 2.0, 3.0])));
         assert_eq!(n.get("Dynamic").and_then(|d| d.get("Own")), Some(&Nd::I32(1)));
         assert_eq!(room(&n), Some(4));
         assert!(shape_for(&[], &Map::new(), "Enemy_Moblin").is_none());
@@ -808,8 +808,8 @@ mod tests {
             _ => Vec::new(),
         };
         assert_eq!(d, vec!["Drop__DropTable", "Event", "Own"]);
-        let k: Nd = generic(&a, horde::wake_kind(), &[]);
-        assert_eq!(k.get("Dynamic").and_then(|d| d.get(wake::KEY)), Some(&Nd::Bool(true)));
+        let k: Nd = generic(&a, hd::wake_kind(), &[]);
+        assert_eq!(k.get("Dynamic").and_then(|d| d.get(wk::KEY)), Some(&Nd::Bool(true)));
     }
 
     #[test]
@@ -842,7 +842,7 @@ mod tests {
             .iter()
             .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && d.kind("Enemy_Skullwalltula").is_some_and(|k| ed::fits(k, p)))
             .expect("a Keese place a Skullwalltula fits");
-        let picks: Vec<Pick> = vec![
+        let picks: Vec<Pk> = vec![
             pick_of("2f912e65996ce773", "Enemy_Keese"),
             pick_of("174b4ee636f68a3b", "Enemy_Wolfos"),
             pick_of("16bf797c856ddcc9", "Enemy_Stalfos"),
@@ -853,7 +853,7 @@ mod tests {
         for p in &picks {
             let v: Vec<Nd> = found(&mut rf, &w.outs, p);
             assert_eq!(v.len(), 1, "{}", p.id);
-            assert_eq!(gyaml(&v[0]), p.to, "{}", p.id);
+            assert_eq!(gy(&v[0]), p.to, "{}", p.id);
             let old: Nd = vanilla(&mut rf, p);
             let (a, b): ([f32; 3], [f32; 3]) = (pos(&old).unwrap(), pos(&v[0]).unwrap());
             let out: f32 = (a[0] - b[0]).hypot(a[2] - b[2]);
@@ -869,7 +869,7 @@ mod tests {
             let new: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let (b, a): (&[Nd], &[Nd]) = (old.root.get("Actors").unwrap().as_arr().unwrap(), new.root.get("Actors").unwrap().as_arr().unwrap());
             assert_eq!(b.len(), a.len(), "{}", o.path);
-            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y).filter_map(|(x, _)| hash_of(x)));
+            changed.extend(b.iter().zip(a.iter()).filter(|(x, y)| x != y).filter_map(|(x, _)| hof(x)));
         }
         changed.sort();
         let mut want: Vec<u64> = picks.iter().filter(|p| p.from != p.to).map(|p| p.hash).collect();
@@ -887,17 +887,17 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         let from: &ed::Placement = d.placements.iter().find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();
-        let w: Written = write(&mut rf, &none, &[pick_of(&from.id, horde::wake_kind())]).unwrap();
+        let w: Written = write(&mut rf, &none, &[pick_of(&from.id, hd::wake_kind())]).unwrap();
         assert!(!w.leevers);
-        assert_eq!(w.outs.iter().filter(|o| o.path == wake::PACK).count(), 1);
-        let n: Vec<Nd> = found(&mut rf, &w.outs, &pick_of(&from.id, horde::wake_kind()));
-        assert_eq!(n[0].get("Dynamic").and_then(|x| x.get(wake::KEY)), Some(&Nd::Bool(true)));
+        assert_eq!(w.outs.iter().filter(|o| o.path == wk::PACK).count(), 1);
+        let n: Vec<Nd> = found(&mut rf, &w.outs, &pick_of(&from.id, hd::wake_kind()));
+        assert_eq!(n[0].get("Dynamic").and_then(|x| x.get(wk::KEY)), Some(&Nd::Bool(true)));
         let l: Written = write(&mut rf, &none, &[pick_of(&from.id, LEEVER)]).unwrap();
         assert!(l.leevers);
-        assert!(l.outs.iter().all(|o| o.path != wake::PACK));
+        assert!(l.outs.iter().all(|o| o.path != wk::PACK));
     }
 
-    fn actors_of(rf: &mut Romfs, map: &str) -> Vec<Nd> {
+    fn actors_of(rf: &mut Rf, map: &str) -> Vec<Nd> {
         let mut v: Vec<Nd> = Vec::new();
         for f in files(rf).unwrap().iter().filter(|f| f.starts_with(&format!("{BANC}{map}/")) && f.ends_with(EXT)) {
             let y: By = rf.read_byml(f).unwrap();
@@ -906,7 +906,7 @@ mod tests {
         v
     }
 
-    fn written_of(rf: &mut Romfs, w: &Written, p: &Pick) -> Nd {
+    fn written_of(rf: &mut Rf, w: &Written, p: &Pk) -> Nd {
         let v: Vec<Nd> = found(rf, &w.outs, p);
         assert_eq!(v.len(), 1, "{}", p.id);
         v[0].clone()
@@ -963,14 +963,14 @@ mod tests {
             .collect();
         let to: &str = "Enemy_Stalfos";
         assert!(!d.kind(to).unwrap().anchors.iter().any(|x| matches!(x, ed::Anchor::Wall | ed::Anchor::Ceiling)));
-        let picks: Vec<Pick> = places.iter().map(|p| pick_of(&p.id, to)).collect();
+        let picks: Vec<Pk> = places.iter().map(|p| pick_of(&p.id, to)).collect();
         let w: Written = write(&mut rf, &none, &picks).unwrap();
         let mut maps: Map<String, Vec<Nd>> = Map::new();
         let (mut tilted_n, mut upright, mut pushed, mut plain, mut ceil): (usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0);
         let mut by_kind: Tree<String, (usize, usize)> = Tree::new();
         for p in &picks {
             let all: &Vec<Nd> = maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut rf, &p.map));
-            let old: Nd = all.iter().find(|a| hash_of(a) == Some(p.hash)).unwrap().clone();
+            let old: Nd = all.iter().find(|a| hof(a) == Some(p.hash)).unwrap().clone();
             let new: Nd = written_of(&mut rf, &w, p);
             let fate: Fate = w.fates.iter().find(|f| f.0 == p.id).unwrap().1;
             let e: &mut (usize, usize) = by_kind.entry(p.from.clone()).or_default();
@@ -991,7 +991,7 @@ mod tests {
                 Mount::Wall(_) => {
                     if fate == Fate::Pushed {
                         pushed += 1;
-                        let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| horde::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
+                        let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
                         let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
                         assert!(g.floor_near(b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP).is_some(), "{}: no floor under {b:?}", p.id);
                         assert!(((b[0] - a[0]).hypot(b[2] - a[2]) - WALL_OUT).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
@@ -1054,14 +1054,14 @@ mod tests {
         let (mut opened, mut stayed): (usize, usize) = (0, 0);
         for to in ["Enemy_Skulltula", "Enemy_Skullwalltula"] {
             let k: &ed::Kind = d.kind(to).unwrap();
-            let picks: Vec<Pick> = places.iter().map(|p| pick_of(&p.id, to)).collect();
+            let picks: Vec<Pk> = places.iter().map(|p| pick_of(&p.id, to)).collect();
             let w: Written = write(&mut rf, &none, &picks).unwrap();
             let mut maps: Map<String, Vec<Nd>> = Map::new();
             for (p, pl) in picks.iter().zip(places.iter()) {
                 let near: Option<ed::Open> = pl.spot.as_ref().and_then(|s| s.nearest_open).filter(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
                 let new: Nd = written_of(&mut rf, &w, p);
                 let all: &Vec<Nd> = maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut rf, &p.map));
-                let old: &Nd = all.iter().find(|a| hash_of(a) == Some(p.hash)).unwrap();
+                let old: &Nd = all.iter().find(|a| hof(a) == Some(p.hash)).unwrap();
                 let fate: Fate = w.fates.iter().find(|f| f.0 == p.id).unwrap().1;
                 let shares: bool = d.kind(&p.from).unwrap().anchors.iter().any(|x| k.anchors.contains(x));
                 match near {
@@ -1093,34 +1093,34 @@ mod tests {
                 continue;
             };
             let v: Vec<Nd> = actors_of(&mut rf, &pl.map);
-            if !v.iter().any(|x| hash_of(x) == Some(h) && room(x).is_some()) {
+            if !v.iter().any(|x| hof(x) == Some(h) && room(x).is_some()) {
                 continue;
             }
             let Some(g) = ground::load(&mut rf, &pl.map).unwrap() else {
                 continue;
             };
-            let ok: bool = staged_with(&mut rf, &none, &[pick_of(&pl.id, "Enemy_Stalfos")], &[parse(&format!("{}:{h:016x}=Enemy_Stalfos @ 0, -1000, 0", pl.map)).unwrap()]).is_ok();
+            let ok: bool = staged_with(&mut rf, &none, &[pick_of(&pl.id, "Enemy_Stalfos")], &[pe(&format!("{}:{h:016x}=Enemy_Stalfos @ 0, -1000, 0", pl.map)).unwrap()]).is_ok();
             if ok {
                 found = Some((pl.map.clone(), h, pl.id.clone(), v, Some(g)));
                 break;
             }
         }
         let (map, hash, id, van, gr): (String, u64, String, Vec<Nd>, Option<Gr>) = found.expect("no changeable Stalfos placement with a room and a ground");
-        let pick: Pick = pick_of(&id, "Enemy_Stalfos");
-        let a: Nd = van.iter().find(|x| hash_of(x) == Some(hash)).cloned().unwrap();
+        let pick: Pk = pick_of(&id, "Enemy_Stalfos");
+        let a: Nd = van.iter().find(|x| hof(x) == Some(hash)).cloned().unwrap();
         println!("{map} {hash:016x} room {:?}", room(&a));
         let stal: &ed::Kind = d.kind("Enemy_Stalfos").unwrap();
         assert!(stal.anchors.contains(&ed::Anchor::Floor));
         let flew: &ed::Kind = d.kind("Enemy_Keese").unwrap();
         assert!(!flew.anchors.contains(&ed::Anchor::Floor));
-        let far: Entry = parse(&format!("{map}:{hash:016x}=Enemy_Stalfos @ 0, -1000, 0")).unwrap();
-        let own: Entry = Entry { at: pos(&a), ..far.clone() };
+        let far: En = pe(&format!("{map}:{hash:016x}=Enemy_Stalfos @ 0, -1000, 0")).unwrap();
+        let own: En = En { at: pos(&a), ..far.clone() };
         let keys = |l: Vec<String>| -> Vec<bool> { [W::PointRoom, W::NoFloor, W::PointUnchecked].iter().map(|w| l.iter().any(|x| x.contains(&format!("forced past {}:", w.key())))).collect() };
         assert_eq!(keys(point_notes(&a, &pick, &far, stal, &van, gr.as_ref())), [true, true, false]);
         assert_eq!(keys(point_notes(&a, &pick, &far, stal, &van, None)), [true, false, true]);
         assert_eq!(keys(point_notes(&a, &pick, &far, flew, &van, gr.as_ref())), [true, false, false]);
         assert_eq!(keys(point_notes(&a, &pick, &own, stal, &van, gr.as_ref())), [false, false, false]);
-        let mut loose: Entry = far.clone();
+        let mut loose: En = far.clone();
         loose.at = None;
         assert!(point_notes(&a, &pick, &loose, stal, &van, gr.as_ref()).is_empty());
         let (_, _, _, points): Done = staged_with(&mut rf, &none, std::slice::from_ref(&pick), std::slice::from_ref(&far)).unwrap();

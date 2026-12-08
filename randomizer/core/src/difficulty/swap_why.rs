@@ -69,7 +69,7 @@ impl Why {
             Why::FitWide => "the kind needs more clear radius than anywhere within 3 m of the spot offers",
             Why::FitTall => "the kind needs more headroom than anywhere within 3 m of the spot that is wide enough",
             Why::FitRoof => "a ceiling kind with no ceiling within 10 m above the spot",
-            Why::FitUnmeasured => "the spot's collision could not be measured: the old class rules apply",
+            Why::FitUnmeasured => "the spot's collision could not be measured",
             Why::FitNoSize => "the kind has no needs in the kinds data",
             Why::FitVoid => "the kind falls or jumps into voids and the spot's surroundings or room hold one",
             Why::FitAir => "the spot hangs in the air and the kind neither flies nor is known to fall to the floor (a rooted kind would float there)",

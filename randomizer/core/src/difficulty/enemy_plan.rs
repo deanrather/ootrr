@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_data::{self as ed, Data, Kind, Placement, Scope, Source, RANK_MIN};
-use crate::difficulty::enemy_write::clings;
+use crate::difficulty::enemy_write::clings as cl;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
 use crate::difficulty::swap_plando::Entry;
 use crate::error::{Error as E, Res};
@@ -77,10 +77,10 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
 }
 
 pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
-    if !clings(k) {
+    if !cl(k) {
         return true;
     }
-    let own: bool = d.kind(&p.kind).is_some_and(|f| clings(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
+    let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
     let near: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
     own || near
 }
@@ -411,12 +411,12 @@ mod tests {
     fn a_kind_with_no_floor_anchor_is_drawn_only_where_it_can_hang_or_cling() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
-        let hangers: Vec<&str> = d.placeable().iter().filter(|k| clings(k)).map(|k| k.id.as_str()).collect();
+        let hangers: Vec<&str> = d.placeable().iter().filter(|k| cl(k)).map(|k| k.id.as_str()).collect();
         assert!(hangers.contains(&"Enemy_Skulltula") && hangers.contains(&"Enemy_Skullwalltula") && !hangers.contains(&"Enemy_Keese"));
         let mut cut: usize = 0;
         let mut kept: usize = 0;
         for (i, p) in present(d) {
-            for k in d.placeable().into_iter().filter(|k| clings(k)) {
+            for k in d.placeable().into_iter().filter(|k| cl(k)) {
                 let fits: bool = f.at[i].iter().any(|x| x.id == k.id);
                 if fits {
                     assert!(holds(d, k, p), "{} -> {}", p.id, k.id);
