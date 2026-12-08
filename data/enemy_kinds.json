@@ -7319,8 +7319,9 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
+  "can_be_placed": false,
+  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
+  "cannot_be_placed_reason": "needs work: charges forever on a miss"
  },
  "Enemy_MoblinClub_ShockWave": {
   "name": "Moblin Club Shock Wave",
@@ -10625,8 +10626,7 @@
   "dies_by_bow": null,
   "movement": "hangs",
   "anchors": [
-   "wall",
-   "ceiling"
+   "wall"
   ],
   "body": {
    "radius": 0.4,

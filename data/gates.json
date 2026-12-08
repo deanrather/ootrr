@@ -8244,8 +8244,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "untested",
   "scan": {
    "map": "InsideJabuJabuBelly",
    "room": 6,
@@ -13598,8 +13598,8 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "evidence": null,
-  "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs fixing: Wolfos death does not clear the room (no cutscene, door shut)",
   "scan": {
    "map": "WaterTemple",
    "room": 22,
