@@ -1089,9 +1089,12 @@ pub fn standalone_ainb(lib: &mut Library, rel: &str, mod_idx: Option<usize>) -> 
     Ok(rec)
 }
 
-pub fn ai_graphs(lib: &mut Library, kind: &str) -> Res<Json> {
-    let mod_idx: Option<usize> = lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i);
-    let (members, _, _) = read_pack_members(lib, kind, mod_idx)?;
+pub fn ai_graphs(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<Json> {
+    let eff_mod: Option<usize> = match mod_idx {
+        Some(mi) => Some(mi),
+        None => None,
+    };
+    let (members, _, _) = read_pack_members(lib, kind, eff_mod)?;
     let mut graphs: Json = Json::obj();
     for (name, data) in &members {
         if !name.ends_with(".ainb") {
@@ -1102,7 +1105,7 @@ pub fn ai_graphs(lib: &mut Library, kind: &str) -> Res<Json> {
         };
         let key: String = format!("ai:{kind}:{name}");
         let base_dir: &str = name.split('/').next().unwrap_or("AI");
-        let (mut rec, _, _) = build_ainb_record(&els, &key, true, base_dir, Some(lib), mod_idx, None, &[], None);
+        let (mut rec, _, _) = build_ainb_record(&els, &key, true, base_dir, Some(lib), eff_mod, None, &[], None);
         rec.put("type", "ai".into());
         rec.put("kind", kind.into());
         rec.put("file", name.as_str().into());
@@ -1342,7 +1345,14 @@ pub fn index(lib: &mut Library) -> Res<Json> {
     }
 
     let _ = MAX_BYML_DIFFS;
-    Ok(Json::obj().with("schema", "live from romfs via ootrr-devtools".into()).with("maps", maps_obj).with("groups", Json::Arr(groups)))
+    let has_mod: bool = !lib.mods.is_empty();
+    let mod_name: String = lib.mods.first().map(|m| m.name.clone()).unwrap_or_default();
+    Ok(Json::obj()
+        .with("schema", "live from romfs via ootrr-devtools".into())
+        .with("has_mod", has_mod.into())
+        .with("mod_name", mod_name.into())
+        .with("maps", maps_obj)
+        .with("groups", Json::Arr(groups)))
 }
 
 #[cfg(test)]

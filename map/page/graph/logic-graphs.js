@@ -1010,17 +1010,37 @@
   // ---- Tier 1-3 enhancements: inline AI diff vs vanilla, minimap, in-graph find (Ctrl+F), AI<->map cross-links, mod-design annotations
   var AI_DIFF = { on: false, base: '', origRec: null, nodeDiffs: {}, wireDiffs: {}, summary: null };
   function clearAiDiff() { AI_DIFF = { on: false, base: '', origRec: null, nodeDiffs: {}, wireDiffs: {}, summary: null }; $('diffbtn').setAttribute('aria-pressed', 'false'); }
-  function baseOfCurrentAi() {
+  function diffTargetForCurrent() {
     var g = BYKEY[S.g];
-    if (!g || g.type !== 'ai' || !REC || PV.active() || GVIEW) return '';
-    return (MADE && MADE[g.kind]) || '';
+    if (!g || !REC || PV.active() || GVIEW) return null;
+    if (IDX && IDX.has_mod) {
+      if (g.type === 'map' && g.map) {
+        return { label: 'vanilla', load: function () { return getJson('/api/graph/map?name=' + enc(g.map) + '&mod=none').then(function (f) { return (f.groups || {})[g.key] || null; }); } };
+      }
+      if (g.type === 'evflow' && g.file) {
+        return { label: 'vanilla', load: function () { return getJson('/api/graph/eventflow?name=' + enc(g.file) + '&mod=none'); } };
+      }
+      if (g.type === 'seq' && g.file) {
+        return { label: 'vanilla', load: function () { return getJson('/api/graph/ainb?path=' + enc(g.file) + '&mod=none'); } };
+      }
+      if (g.type === 'ai' && g.kind) {
+        return { label: 'vanilla', load: function () { return getJson('/api/graph/ai?kind=' + enc(g.kind) + '&mod=none').then(function (bf) { return (bf.graphs || {})[g.file] || null; }); } };
+      }
+    }
+    if (g.type === 'ai') {
+      var base = (MADE && MADE[g.kind]) || '';
+      if (base) {
+        return { label: base, load: function () { return loadAi(base).then(function (bf) { return (bf.graphs || {})[g.file] || (bf.graphs || {})[g.file.replace(g.kind, base)] || null; }); } };
+      }
+    }
+    return null;
   }
   function updateDiffBtn() {
     loadMade();
-    var base = baseOfCurrentAi(), btn = $('diffbtn');
-    btn.hidden = !base;
+    var tgt = diffTargetForCurrent(), btn = $('diffbtn');
+    btn.hidden = !tgt;
     btn.setAttribute('aria-pressed', AI_DIFF.on ? 'true' : 'false');
-    btn.textContent = AI_DIFF.on ? 'diff vs ' + base + ' (on)' : 'diff vs vanilla';
+    btn.textContent = AI_DIFF.on ? 'diff vs ' + (AI_DIFF.base || 'vanilla') + ' (on)' : 'diff vs vanilla';
   }
   function wireKey(w) { return w.from[0] + '|' + w.from[1] + '->' + w.to[0] + '|' + w.to[1] + '|' + (w.kind || 'signal'); }
   function computeAiDiff(curRec, baseRec) {
@@ -1061,23 +1081,22 @@
     });
   }
   $('diffbtn').onclick = function () {
-    var g = BYKEY[S.g], base = baseOfCurrentAi();
-    if (!g || !base || !REC) return;
+    var tgt = diffTargetForCurrent();
+    if (!tgt || !REC) return;
     if (AI_DIFF.on) {
       var orig = AI_DIFF.origRec; clearAiDiff();
       if (orig) { REC = orig; nodeById = {}; (REC.nodes || []).forEach(function (n) { nodeById[n.id] = n; }); NG.show(REC, {}); applyNb(); }
       updateDiffBtn(); side(); refreshOverlays(); return;
     }
-    note('Loading vanilla ' + base + ' for diff...');
-    loadAi(base).then(function (bf) {
-      var baseRec = (bf.graphs || {})[g.file] || (bf.graphs || {})[g.file.replace(g.kind, base)];
-      if (!baseRec) { note('No matching vanilla AI graph in ' + base + ' for ' + g.file); return; }
+    note('Loading ' + tgt.label + ' for diff...');
+    tgt.load().then(function (baseRec) {
+      if (!baseRec) { note('No matching vanilla graph found for diff.'); return; }
       var orig = REC, res = computeAiDiff(REC, baseRec);
-      AI_DIFF = { on: true, base: base, origRec: orig, nodeDiffs: res.nodeDiffs, wireDiffs: res.wireDiffs, summary: res.summary };
+      AI_DIFF = { on: true, base: tgt.label, origRec: orig, nodeDiffs: res.nodeDiffs, wireDiffs: res.wireDiffs, summary: res.summary };
       REC = res.rec; nodeById = {}; (REC.nodes || []).forEach(function (n) { nodeById[n.id] = n; });
       NG.show(REC, {}); applyNb(); updateDiffBtn(); side(true); refreshOverlays();
       note('Diff ready: ' + res.summary.changed.length + ' changed, ' + res.summary.added.length + ' added, ' + res.summary.removed.length + ' removed, ' + res.summary.wireDiffs + ' wire diffs.');
-    }).catch(function (e) { note('Could not load vanilla AI: ' + String(e && e.message || e)); });
+    }).catch(function (e) { note('Could not load vanilla graph: ' + String(e && e.message || e)); });
   };
 
   // ---- Enemy AI <-> Map logic / events cross-links

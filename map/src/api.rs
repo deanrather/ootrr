@@ -321,7 +321,12 @@ impl Api {
             }
             "/api/graph/ai" => {
                 let kind: &str = p("kind")?;
-                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?,
+                };
+                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind, mi))?)
             }
             "/api/graph/pack" => {
                 let kind: &str = p("kind")?;
@@ -368,7 +373,8 @@ impl Api {
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
-                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
+                let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
+                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind, mi))?)
             }
             path if path.starts_with("/data/logic-graphs/") && path.ends_with(".json") => {
                 let map_name: &str = path.trim_start_matches("/data/logic-graphs/").trim_end_matches(".json");
