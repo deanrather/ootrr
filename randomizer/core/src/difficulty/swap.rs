@@ -1353,7 +1353,7 @@ mod tests {
         assert!(to.len() >= 5, "{to:?}");
         let mut keys: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
         assert!(crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "game").unwrap().is_empty());
-        let on: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
+        let on: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let staged: Vec<Out> = crate::difficulty::stage_noted(&mut rf, &on, &none, "game", &mut notes).unwrap();
         let own: Set<&str> = all.iter().map(|x| x.0.path.as_str()).collect();
@@ -1683,8 +1683,8 @@ mod tests {
         }
         let placed: usize = was.values().map(|v| v.len()).sum();
         assert!(placed >= 2, "{placed}");
-        let alone: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, ..crate::difficulty::Opts::default() };
-        let more: crate::difficulty::Opts = crate::difficulty::Opts { randomizer: Mode::Ground, extra: 100, ..crate::difficulty::Opts::default() };
+        let alone: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, ..crate::difficulty::Opts::default() };
+        let more: crate::difficulty::Opts = crate::difficulty::Opts { mix: Mix::Random, extra: 100, ..crate::difficulty::Opts::default() };
         let (mut read, mut left): (usize, usize) = (0, 0);
         for i in 0..20 {
             let seed: String = format!("logic-{i}");

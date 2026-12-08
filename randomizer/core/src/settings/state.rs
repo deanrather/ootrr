@@ -98,7 +98,7 @@ impl Schema {
                 None if super::list::retired_id(k) => warn.push(format!("setting {k} was removed, its value is ignored")),
                 None => warn.push(format!("unknown setting {k} ignored")),
                 Some(s) => {
-                    let mut val: Value = crate::difficulty::swap::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("setting {k}: {e}")))?);
+                    let mut val: Value = crate::difficulty::swap_mix::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("setting {k}: {e}")))?);
                     if let Value::Str(old) = &val
                         && k == crate::slice::skulls::SETTING
                         && let Some(n) = crate::slice::skulls::old_value(old)

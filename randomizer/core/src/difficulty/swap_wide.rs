@@ -8,13 +8,14 @@ use crate::difficulty::gate_data::{self, Gate, Rule};
 use crate::difficulty::gate_kills as gk;
 use crate::difficulty::horde::{self, Class, Kind};
 use crate::difficulty::swap_fit::{self as sf, Table};
-use crate::difficulty::swap_plando::{self as sp, Entry};
+use crate::difficulty::swap_plando::Entry;
+use crate::difficulty::swap_plando_old as sp;
 use crate::difficulty::swap_plando_stage as ps;
 use crate::difficulty::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs as Rf;
 
-pub const EVERY: &str = "every";
+pub const EVERY: &str = crate::difficulty::swap_mix::EVERY;
 pub const LINKED_WHY: &str = "needs its linked parts, not carried yet";
 pub const BOOMERANG_WHY: &str = "dies only to the Boomerang, so it may block an adult's way, out until seen in a game";
 pub const NOTE: &str = "Enemy randomizer (every enemy): as All kinds, and at each enemy All kinds may change that no kill room or counter waits on, every kind marked can_be_placed in data/enemy_kinds.json that the enemy data says fits the spot and that enemy plando could place there without forcing a rule can be drawn too. Those kinds are copied from a placement of their own in the game files: an unlinked one, or a linked one without its links when data/enemy_kinds.json says those links only matter at the game's own spot. Rooms that open on kills and enemies a counter counts keep the All kinds choices, so the item logic is the same as All kinds. Where the child must beat enemies with the Kokiri Sword alone, a kind is added only when its kill rule in the logic is one the kill rooms count as beaten by that sword, and timed rooms get none. Experimental, untested in the game.";

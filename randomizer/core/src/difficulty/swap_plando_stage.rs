@@ -346,6 +346,7 @@ pub fn stage(rf: &mut Romfs, have: Have, plando: &[Entry], forced: &[Change], no
 mod tests {
     use super::*;
     use crate::difficulty::swap_plando::{self as sp, parse};
+    use crate::difficulty::swap_plando_old as spo;
     use crate::difficulty::{self as d, Opts};
 
     fn game() -> Option<Romfs> {
@@ -414,11 +415,11 @@ mod tests {
         let sc: Scan = swap::scan(&mut rf, &none, Mode::All).unwrap();
         let every: Vec<Node> = sc.vans.values().flatten().cloned().collect();
         let t: sf::Table = sf::table().unwrap();
-        let only: Vec<String> = sp::plando_only(&t);
+        let only: Vec<String> = spo::plando_only(&t);
         let pool: Pool = Pool { here: std::collections::BTreeMap::new(), all: sc.all.clone() };
         let mut rows: Vec<String> = vec!["| Kind | Route | Placements | Unlinked | Result | Parameters copied |".to_string(), "|---|---|---|---|---|---|".to_string()];
         let mut bad: Vec<String> = Vec::new();
-        for g in sp::kinds(&t) {
+        for g in spo::kinds(&t) {
             let generic: bool = target(&g).is_none();
             assert_eq!(generic, only.contains(&g), "{g}");
             let n: usize = every.iter().filter(|a| gyaml(a) == g).count();
@@ -440,10 +441,10 @@ mod tests {
             rows.push(format!("| {g} | {} | {n} | {c} | {res} | {} |", if generic { "generic" } else { "randomizer" }, keys.join(" ")));
         }
         println!("{} kinds, {} plando-only, {} refused\n{}", rows.len() - 2, only.len(), bad.len(), rows.join("\n"));
-        let at_generate: Vec<String> = sp::kinds(&t).into_iter().filter(|g| !sp::placeable(&t, g)).collect();
+        let at_generate: Vec<String> = spo::kinds(&t).into_iter().filter(|g| !spo::placeable(&t, g)).collect();
         println!("refused at generate: {}", at_generate.join(", "));
         assert_eq!(bad, at_generate, "the kinds the build refuses must be the kinds generation refuses");
-        let left: Vec<&String> = bad.iter().filter(|g| sp::placeable(&t, g)).collect();
+        let left: Vec<&String> = bad.iter().filter(|g| spo::placeable(&t, g)).collect();
         assert!(left.is_empty(), "accepted at generate, refused at build: {left:?}");
         for g in ["Enemy_Skullwalltula", "Enemy_Octorok", "Enemy_Moblin", "Enemy_IronKnuckle_Black", "Enemy_IronKnuckle_White", "Enemy_Wallmaster", "Enemy_Skulltula", "Enemy_Stalfos", "Enemy_Lizalfos", "Enemy_Keese"] {
             assert!(!bad.iter().any(|b| b == g), "{g} is refused");
@@ -588,7 +589,7 @@ mod tests {
         println!("Moblin: {mo:#?}");
         assert!(mo.iter().any(|l| l.ends_with(LINKED)), "every Moblin placement has rails: {mo:?}");
         assert!(!own.iter().any(|l| l.ends_with(LINKED)));
-        let o: Opts = Opts { randomizer: Mode::Off, ..Opts::default() };
+        let o: Opts = Opts { mix: crate::difficulty::swap_mix::Mix::Vanilla, ..Opts::default() };
         for (p, fit) in [("", true), (" @ 0, -1000, 0", false)] {
             let kill: Entry = parse(&format!("ForestTemple:16bf797c856ddcc9=Enemy_Stalfos{p}")).unwrap();
             let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
@@ -615,8 +616,8 @@ mod tests {
         let entries: Vec<Entry> = sp::parse_all(&lines).unwrap();
         assert_eq!(sp::resolve(&entries).unwrap().iter().map(|f| f.entry.clone()).collect::<Vec<Entry>>(), entries);
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        for mode in [Mode::Off, Mode::All] {
-            let o: Opts = Opts { randomizer: mode, ..Opts::default() };
+        for mode in [crate::difficulty::swap_mix::Mix::Vanilla, crate::difficulty::swap_mix::Mix::Random] {
+            let o: Opts = Opts { mix: mode, ..Opts::default() };
             let (mut notes, mut gates): (Vec<String>, bool) = (Vec::new(), false);
             let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "plando", &entries, &mut notes, &mut gates).unwrap();
             println!("{mode:?}: {} files, notes:\n{}", outs.len(), notes.iter().filter(|n| n.starts_with("Enemy plando")).cloned().collect::<Vec<String>>().join("\n"));
@@ -641,7 +642,7 @@ mod tests {
                 }
                 assert!(notes.iter().any(|n| n.starts_with(&format!("Enemy plando: {} {:016x}: ", e.map(), e.hash))), "{e}");
             }
-            if mode == Mode::Off {
+            if mode == crate::difficulty::swap_mix::Mix::Vanilla {
                 let mut changed: Vec<u64> = Vec::new();
                 for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
                     let old: Byml = rf.read_byml(&o.path).unwrap();

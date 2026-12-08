@@ -591,7 +591,7 @@ mod tests {
     }
 
     fn run(rf: &mut Romfs, picks: &[Pick], fixed: bool) -> (Vec<Out>, Vec<Wrote>) {
-        let (all, _): (Vec<(Out, Vec<Wrote>)>, Vec<String>) = ew::staged(rf, &none, picks).unwrap();
+        let (all, _, _, _): ew::Done = ew::staged_with(rf, &none, picks, &[]).unwrap();
         let swaps: Vec<Wrote> = all.iter().flat_map(|x| x.1.iter().filter(|s| is_fix(&s.pick)).cloned()).collect();
         let outs: Vec<Out> = if fixed { fix(rf, &none, all).unwrap() } else { all.into_iter().map(|x| x.0).collect() };
         (outs, swaps)

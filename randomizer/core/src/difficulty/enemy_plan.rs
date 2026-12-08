@@ -144,7 +144,7 @@ impl<'a> Rooms<'a> {
     }
 }
 
-fn names(e: &Entry, p: &Placement) -> bool {
+pub fn names(e: &Entry, p: &Placement) -> bool {
     let Some(m) = e.map.as_deref() else {
         return true;
     };
@@ -172,7 +172,7 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
                 continue;
             }
             rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
-            if p.kind != e.kind {
+            if p.kind != e.kind || e.moves() {
                 out.picks.push(Pick { id: p.id.clone(), map: p.map.clone(), hash: e.hash, from: p.kind.clone(), to: e.kind.clone() });
             }
         }
@@ -381,12 +381,13 @@ mod tests {
     }
 
     #[test]
-    fn a_kind_with_no_kill_helper_is_not_drawn_at_a_gate_watched_place() {
+    fn every_placeable_kind_has_a_kill_helper() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let held: Set<&str> = termed(d);
         let bare: Vec<&str> = d.placeable().iter().filter(|k| k.can_kill.is_none()).map(|k| k.id.as_str()).collect();
-        assert!(!bare.is_empty() && !held.is_empty());
+        assert!(bare.is_empty(), "placeable kinds with no kill helper: {bare:?}");
+        assert!(!held.is_empty());
         let mut places: usize = 0;
         for (i, p) in present(d).filter(|(_, p)| held.contains(p.id.as_str())) {
             places += 1;

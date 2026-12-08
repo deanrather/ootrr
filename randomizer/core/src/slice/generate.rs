@@ -257,7 +257,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if p.difficulty.mix_now() == crate::difficulty::swap_mix::Mix::Vanilla && enemies.is_empty() {
+    if !p.difficulty.mix.on() && enemies.is_empty() {
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
@@ -1155,10 +1155,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn enemy_plando_in_a_kill_room_changes_that_rooms_logic_with_the_randomizer_off() {
+    fn enemy_plando_in_a_gate_room_adds_its_kill_rule_with_the_randomizer_off() {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&Settings::default()).unwrap();
-        assert!(p.difficulty.mix_now() == crate::difficulty::swap_mix::Mix::Vanilla);
+        assert!(!p.difficulty.mix.on());
         let ed: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
         let g: &crate::difficulty::enemy_data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
         let w: &crate::difficulty::enemy_data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();

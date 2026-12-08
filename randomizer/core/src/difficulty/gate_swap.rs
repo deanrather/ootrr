@@ -5,7 +5,7 @@ use crate::difficulty::{gate_kills, gate_rewire};
 use crate::difficulty::gate_scan::{self, Maps, Place};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde::{self, Kind};
-use crate::difficulty::{swap, swap_plando, swap_refs, wake};
+use crate::difficulty::{swap, swap_plando_old as swap_plando, swap_refs, wake};
 use crate::difficulty::swap_plando::Entry;
 use crate::difficulty::swap_plando_stage as sps;
 use crate::difficulty::swap_any::Fit;
@@ -396,8 +396,6 @@ mod tests {
         }
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let mut p: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();
-        p.difficulty.randomizer = swap::Mode::All;
-        p.difficulty.every = true;
         let (mut n, mut wides, mut puts): (usize, usize, usize) = (0, 0, 0);
         for (name, mix) in crate::difficulty::swap_mix::MIXES.iter().filter(|m| ["random", "even", "nightmare"].contains(&m.0)) {
             p.difficulty.mix = *mix;
