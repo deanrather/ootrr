@@ -41,15 +41,16 @@ pub struct Kit {
     pub hearts: Option<i32>,
     pub magic: Option<i32>,
     pub notes: Vec<String>,
+    pub no_wallet: bool,
 }
 
 impl Kit {
     pub fn any(&self) -> bool {
-        !self.sets.is_empty() || !self.pushes.is_empty() || self.hearts.is_some() || self.magic.is_some()
+        !self.sets.is_empty() || !self.pushes.is_empty() || self.hearts.is_some() || self.magic.is_some() || self.no_wallet
     }
 
     pub fn module(&self) -> bool {
-        !self.pushes.is_empty() || self.hearts.is_some() || self.magic.is_some()
+        !self.pushes.is_empty() || self.hearts.is_some() || self.magic.is_some() || self.no_wallet
     }
 
     pub fn logic(&self) -> Vec<(&'static str, u32)> {
@@ -73,6 +74,17 @@ pub fn add(k: &mut Kit, id: &str) {
         strip: g.strip,
     });
     recipe(k, g, 1);
+}
+
+pub fn add_song(k: &mut Kit, id: &str) {
+    let Some((_, logic, flag)) = song(id) else {
+        return;
+    };
+    if k.take.iter().any(|t| t.logic == *logic) {
+        return;
+    }
+    k.sets.push(Set::Bool(flag.to_string(), true));
+    k.take.push(Take { logic, count: 1, strip: Strip::Unique });
 }
 
 pub const NOTE: &str = "The chosen starting items are written into the new game defaults (GameDataList) and the game start module, and one copy of each is taken out of the item pool and replaced by Rupee (1).";
@@ -143,9 +155,10 @@ fn recipe(k: &mut Kit, g: &Group, tier: u32) {
     }
 }
 
-fn take_count(g: &Group, tier: u32) -> u32 {
+fn take_count(g: &Group, tier: u32, child: bool) -> u32 {
     match g.recipe {
         Recipe::Count(_, n) if g.logic == "Magic Bean" => n as u32,
+        Recipe::Wallet if child => tier + 1,
         _ => tier.saturating_sub(g.offset),
     }
 }
@@ -153,6 +166,7 @@ fn take_count(g: &Group, tier: u32) -> u32 {
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Kit {
     let mut k: Kit = Kit::default();
     let chosen: Vec<String> = s.items(ITEMS).map(|v| v.to_vec()).unwrap_or_default();
+    let child: bool = crate::child_wallet::read(s, bad);
     let mut tiers: BM<&'static str, u32> = BM::new();
     for id in &chosen {
         if let Some(why) = refused(id) {
@@ -173,8 +187,9 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Kit {
             continue;
         };
         recipe(&mut k, g, *tier);
-        k.take.push(Take { logic: g.logic, count: take_count(g, *tier), strip: g.strip });
+        k.take.push(Take { logic: g.logic, count: take_count(g, *tier, child), strip: g.strip });
     }
+    k.no_wallet = child && !tiers.keys().any(|g| group(g).is_some_and(|x| matches!(x.recipe, Recipe::Wallet)));
     let songs: Vec<String> = s.items(SONGS).map(|v| v.to_vec()).unwrap_or_default();
     for id in &songs {
         match song(id) {
@@ -301,5 +316,100 @@ mod tests {
         assert!(find(&k, "IsGet.Item_BulletBag_Small").is_some() && find(&k, "IsGet.Weapon_Range_SlingShot").is_none());
         assert_eq!(find(&k, "0xae8cc742"), Some(&Set::Int("0xae8cc742".to_string(), 30)));
         assert_eq!(k.logic().len(), 3);
+    }
+
+    fn child(items: &[&str], hearts: i64) -> Settings {
+        let mut s: Settings = with(items, &[], hearts);
+        s.set(crate::child_wallet::SETTING, Value::Bool(true)).unwrap();
+        s
+    }
+
+    fn wallets(k: &Kit) -> Option<u32> {
+        k.logic().into_iter().find(|t| t.0 == "Progressive Wallet").map(|t| t.1)
+    }
+
+    #[test]
+    fn with_the_child_wallet_and_no_start_wallet_the_kit_starts_with_no_wallet() {
+        let mut bad: Vec<String> = Vec::new();
+        let k: Kit = read(&child(&[], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(k.no_wallet);
+        assert!(k.module() && k.any());
+        assert!(k.pushes.is_empty() && k.hearts.is_none() && k.magic.is_none());
+        assert_eq!(wallets(&k), None);
+        let b: Kit = read(&child(&["big_bomb_bag"], 5), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(b.no_wallet);
+        assert_eq!(b.hearts, Some(5));
+        assert!(b.pushes.is_empty());
+    }
+
+    #[test]
+    fn with_the_child_wallet_a_start_wallet_keeps_the_wallet_and_counts_the_child_wallet() {
+        let mut bad: Vec<String> = Vec::new();
+        let a: Kit = read(&child(&["adult_wallet"], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(!a.no_wallet);
+        assert_eq!(a.pushes, vec!["Item_Wallet_Medium"]);
+        assert_eq!(wallets(&a), Some(2));
+        let g: Kit = read(&child(&["giant_wallet"], 3), &mut bad);
+        assert!(!g.no_wallet);
+        assert_eq!(g.pushes, vec!["Item_Wallet_Medium", "Item_Wallet_Large"]);
+        assert_eq!(wallets(&g), Some(3));
+    }
+
+    #[test]
+    fn without_the_child_wallet_the_kit_is_as_before() {
+        let mut bad: Vec<String> = Vec::new();
+        let e: Kit = read(&with(&[], &[], 3), &mut bad);
+        assert!(!e.no_wallet);
+        assert_eq!(e, Kit::default());
+        assert!(!e.any() && !e.module());
+        let h: Kit = read(&with(&[], &[], 5), &mut bad);
+        assert!(!h.no_wallet);
+        let a: Kit = read(&with(&["adult_wallet"], &[], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(!a.no_wallet);
+        assert_eq!(a.pushes, vec!["Item_Wallet_Medium"]);
+        assert_eq!(wallets(&a), Some(1));
+  }
+    #[test]
+    fn add_song_gives_the_same_flag_and_take_as_a_chosen_starting_song() {
+        let mut bad: Vec<String> = Vec::new();
+        let want: Kit = read(&with(&[], &["song_of_time"], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        let mut k: Kit = Kit::default();
+        add_song(&mut k, "song_of_time");
+        assert_eq!(k.sets, want.sets);
+        assert_eq!(k.take, want.take);
+        assert!(k.logic().contains(&("Song of Time", 1)), "{:?}", k.logic());
+    }
+
+    #[test]
+    fn add_song_changes_nothing_on_a_kit_that_already_has_the_song() {
+        let mut bad: Vec<String> = Vec::new();
+        let had: Kit = read(&with(&["ocarina"], &["song_of_time", "eponas_song"], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        let mut k: Kit = had.clone();
+        add_song(&mut k, "song_of_time");
+        assert_eq!(k, had);
+        let mut once: Kit = Kit::default();
+        add_song(&mut once, "song_of_time");
+        let first: Kit = once.clone();
+        add_song(&mut once, "song_of_time");
+        assert_eq!(once, first);
+        assert_eq!(once.take.len(), 1, "{:?}", once.take);
+    }
+
+    #[test]
+    fn add_song_with_an_unknown_id_changes_nothing() {
+        let mut k: Kit = Kit::default();
+        add_song(&mut k, "song_of_nothing");
+        assert_eq!(k, Kit::default());
+        let mut bad: Vec<String> = Vec::new();
+        let had: Kit = read(&with(&["ocarina"], &["eponas_song"], 3), &mut bad);
+        let mut m: Kit = had.clone();
+        add_song(&mut m, "ocarina");
+        assert_eq!(m, had);
     }
 }

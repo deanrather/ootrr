@@ -246,7 +246,7 @@ function list(s, ctx, terms) {
 
 const KINDS = { toggle, choice, number, multi, list };
 
-export const is_wide = (s) => s.kind === "multi" || s.kind === "list";
+export const is_wide = (s) => s.kind === "list" || (s.kind === "multi" && s.choices.length > 8);
 
 export function make_row(schema, s, ctx, opts = {}) {
   let vals = {};

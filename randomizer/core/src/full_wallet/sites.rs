@@ -26,11 +26,16 @@ pub const GIVES: [Give; 4] = [
 pub const PICKUPS: [(&str, &str); 2] = [("Dm_SY_Get", "Event35"), ("Dm_SY_Get_WithoutPlayer", "Event0")];
 pub const SHOPS: [&str; 1] = ["DisplayShop"];
 
-pub fn names() -> Res<Vec<String>> {
+pub fn wallets(child: bool) -> &'static [&'static str] {
+    if child { &crate::child_wallet::TIERS } else { &WALLETS }
+}
+
+pub fn names(child: bool) -> Res<Vec<String>> {
+    let fam: &str = if child { crate::child_wallet::FAMILY } else { FAMILY };
     let mut out: Vec<String> = Vec::new();
-    for (t, w) in WALLETS.iter().enumerate() {
+    for (t, w) in wallets(child).iter().enumerate() {
         let mut n: Vec<String> = vec![w.to_string(), w.replace("Item_", "Pouch_"), w.replace("Item_", "Obj_")];
-        n.extend(crate::pickup_tiers::names(FAMILY, t)?);
+        n.extend(crate::pickup_tiers::names(fam, t)?);
         for x in n {
             if !out.contains(&x) {
                 out.push(x);
@@ -86,7 +91,7 @@ fn num(f: &Flow, i: usize) -> Option<i32> {
     }
 }
 
-pub fn give(f: &mut Flow, g: &Give) -> Res<bool> {
+pub fn give(f: &mut Flow, g: &Give, child: bool) -> Res<bool> {
     let at: usize = unique(f, g.event)?;
     let arg: String = match f.events[at].kind.params().and_then(|c| c.get("Actor")) {
         Some(Val::Arg(a)) if is(f, at, POUCH, ADD) && num(f, at).is_some_and(|n| n > 0) => a.clone(),
@@ -97,13 +102,13 @@ pub fn give(f: &mut Flow, g: &Give) -> Res<bool> {
         return Ok(false);
     }
     let hit: u16 = fill(f, g.show, then)?;
-    let ask: u16 = asked(f, &names()?, hit, then)?;
+    let ask: u16 = asked(f, &names(child)?, hit, then)?;
     let head: u16 = named(f, &arg, ask)?;
     set_next(f, at, head);
     Ok(true)
 }
 
-pub fn pickup(f: &mut Flow, event: &str) -> Res<bool> {
+pub fn pickup(f: &mut Flow, event: &str, child: bool) -> Res<bool> {
     let at: usize = unique(f, event)?;
     if !is(f, at, GUEST, ADD_OWN) {
         return Err(E::Msg(format!("full wallets: {} {event} is not the pickup's pouch add, the game files differ", f.name)));
@@ -113,7 +118,7 @@ pub fn pickup(f: &mut Flow, event: &str) -> Res<bool> {
         return Ok(false);
     }
     let tails: Vec<(usize, u16)> = tails(f, at, then);
-    let ns: Vec<String> = names()?;
+    let ns: Vec<String> = names(child)?;
     let mut heads: Vec<(u16, u16)> = Vec::new();
     for (i, to) in tails {
         let head: u16 = match heads.iter().find(|h| h.0 == to) {
@@ -166,13 +171,13 @@ pub fn tails(f: &Flow, at: usize, then: u16) -> Vec<(usize, u16)> {
     out
 }
 
-pub fn literal(f: &Flow, i: usize) -> bool {
-    let wallet: bool = matches!(f.events[i].kind.params().and_then(|c| c.get("Actor")), Some(Val::Str(s)) if WALLETS.contains(&s.as_str()));
+pub fn literal(f: &Flow, i: usize, child: bool) -> bool {
+    let wallet: bool = matches!(f.events[i].kind.params().and_then(|c| c.get("Actor")), Some(Val::Str(s)) if wallets(child).contains(&s.as_str()));
     wallet && is(f, i, POUCH, ADD) && num(f, i).is_some_and(|n| n > 0)
 }
 
-pub fn literals(f: &mut Flow, show: Show) -> Res<usize> {
-    let hits: Vec<usize> = (0..f.events.len()).filter(|&i| literal(f, i)).collect();
+pub fn literals(f: &mut Flow, show: Show, child: bool) -> Res<usize> {
+    let hits: Vec<usize> = (0..f.events.len()).filter(|&i| literal(f, i, child)).collect();
     let mut n: usize = 0;
     for i in hits {
         let then: u16 = next_of(f, i).ok_or(E::Format("full wallets: a wallet add has no next event"))?;
@@ -190,18 +195,18 @@ pub fn is_site(flow: &str, event: &str) -> bool {
     GIVES.iter().any(|g| g.flow == flow && g.event == event) || PICKUPS.iter().any(|p| p.0 == flow && p.1 == event)
 }
 
-pub fn patch(f: &mut Flow) -> Res<usize> {
+pub fn patch(f: &mut Flow, child: bool) -> Res<usize> {
     let mut n: usize = 0;
     let name: String = f.name.clone();
     for g in GIVES.iter().filter(|g| g.flow == name) {
-        n += usize::from(give(f, g)?);
+        n += usize::from(give(f, g, child)?);
     }
     for (_, e) in PICKUPS.iter().filter(|p| p.0 == name) {
-        n += usize::from(pickup(f, e)?);
+        n += usize::from(pickup(f, e, child)?);
     }
     if !PICKUPS.iter().any(|p| p.0 == name) {
         let show: Show = if SHOPS.contains(&name.as_str()) { Show::Shop } else { Show::Popup };
-        n += literals(f, show)?;
+        n += literals(f, show, child)?;
     }
     Ok(n)
 }
@@ -273,6 +278,10 @@ mod tests {
     }
 
     fn asks(f: &Flow, head: u16, then: u16) -> u16 {
+        asks_for(f, head, then, &names(false).unwrap())
+    }
+
+    fn asks_for(f: &Flow, head: u16, then: u16, want: &[String]) -> u16 {
         let mut at: u16 = head;
         let mut seen: Vec<String> = Vec::new();
         let mut hit: Option<u16> = None;
@@ -287,7 +296,7 @@ mod tests {
             hit = Some(cases[0].ev);
             at = cases[1].ev;
         }
-        assert_eq!(seen, names().unwrap());
+        assert_eq!(seen, want);
         hit.unwrap()
     }
 
@@ -303,7 +312,7 @@ mod tests {
             let at: usize = unique(&f, g.event).unwrap();
             let then: u16 = next_of(&f, at).unwrap();
             let Some(Val::Arg(arg)) = param(&f, at as u16, "Actor") else { panic!("{} {}", g.flow, g.event) };
-            assert!(give(&mut f, g).unwrap());
+            assert!(give(&mut f, g, false).unwrap());
             let head: u16 = next_of(&f, at).unwrap();
             assert_eq!(what(&f, head), format!("{}.{}", fill::DATA, fill::SET));
             assert_eq!(param(&f, head, "Value"), Some(Val::Arg(arg.clone())));
@@ -320,7 +329,7 @@ mod tests {
                 }
             }
             let again: Flow = f.clone();
-            assert!(!give(&mut f, g).unwrap());
+            assert!(!give(&mut f, g, false).unwrap());
             assert_eq!(f, again);
         }
     }
@@ -343,7 +352,7 @@ mod tests {
                 let then: u16 = next_of(&f, at).unwrap();
                 let before: usize = (0..f.events.len()).filter(|&i| next_of(&f, i) == Some(then)).count();
                 assert_eq!(before, if tiers { 5 } else { 1 }, "{name} tiers {tiers}");
-                assert!(pickup(&mut f, event).unwrap());
+                assert!(pickup(&mut f, event, false).unwrap());
                 let head: u16 = next_of(&f, at).unwrap();
                 let into: usize = (0..f.events.len()).filter(|&i| next_of(&f, i) == Some(head)).count();
                 assert_eq!(into, before, "{name} tiers {tiers}");
@@ -351,7 +360,7 @@ mod tests {
                 assert!(stray.is_empty(), "{name} tiers {tiers}: {stray:?}");
                 let hit: u16 = asks(&f, head, then);
                 check_fill(&f, hit, then, Show::Popup);
-                assert!(!pickup(&mut f, event).unwrap());
+                assert!(!pickup(&mut f, event, false).unwrap());
                 let mut bf: Bf = Bf::parse(&rf.read_zs(&path_of(name)).unwrap()).unwrap();
                 let k: usize = bf.flows.iter().position(|x| x.name == *name).unwrap();
                 bf.flows[k] = f.clone();
@@ -389,7 +398,7 @@ mod tests {
             let to: u16 = was[0].1;
             assert!(was.iter().all(|e| e.1 == to && to != then), "{name}: {was:?}");
             let old: Vec<Event> = f.events.clone();
-            assert!(pickup(&mut f, event).unwrap());
+            assert!(pickup(&mut f, event, false).unwrap());
             for (i, e) in old.iter().enumerate() {
                 let tail: Option<u16> = if i == at { Some(then) } else { was.iter().find(|w| w.0 == i).map(|w| w.1) };
                 let mut back: Flow = f.clone();
@@ -411,7 +420,7 @@ mod tests {
             assert_eq!(filled, was.len(), "{name}");
             let head: u16 = next_of(&f, at).unwrap();
             check_fill(&f, asks(&f, head, then), then, Show::Popup);
-            assert!(!pickup(&mut f, event).unwrap());
+            assert!(!pickup(&mut f, event, false).unwrap());
             bf.flows[k] = f.clone();
             assert_eq!(Bf::parse(&bf.write().unwrap()).unwrap().flows[k], f);
         }
@@ -425,7 +434,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         for (name, show) in [("DisplayShop", Show::Shop), ("Npc_Hylia_001_Adult", Show::Popup)] {
             let mut f: Flow = flow(&mut rf, name);
-            assert_eq!(patch(&mut f.clone()).unwrap(), 0, "{name} gives no wallet in the game's own files");
+            assert_eq!(patch(&mut f.clone(), false).unwrap(), 0, "{name} gives no wallet in the game's own files");
             let (a, x): (u16, u16) = crate::start_state::slot(&mut f, POUCH, ADD).unwrap();
             let mut adds: Vec<u16> = Vec::new();
             for (actor, n) in [("Item_Wallet_Large", 1), ("Item_Wallet_Medium", -1), ("Item_Wallet_Small", 1), ("Item_Wallet_Medium", 1)] {
@@ -433,7 +442,7 @@ mod tests {
                 adds.push(f.events.len() as u16);
                 f.events.push(Event { name: format!("T{}", f.events.len()), kind: Kind::Action { next: 0, actor: a, act: x, params: Some(c) } });
             }
-            assert_eq!(patch(&mut f).unwrap(), 2, "{name}");
+            assert_eq!(patch(&mut f, false).unwrap(), 2, "{name}");
             for (k, at) in adds.iter().enumerate() {
                 let to: u16 = next_of(&f, usize::from(*at)).unwrap();
                 assert_eq!(ours(&f, to), k == 0 || k == 3, "{name} add {k}");
@@ -441,7 +450,7 @@ mod tests {
                     check_fill(&f, to, 0, show);
                 }
             }
-            assert_eq!(patch(&mut f).unwrap(), 0);
+            assert_eq!(patch(&mut f, false).unwrap(), 0);
         }
     }
 
@@ -573,7 +582,7 @@ mod tests {
             let mut b: Bf = Bf::parse(&raw).unwrap();
             let mut here: usize = 0;
             for f in b.flows.iter_mut() {
-                here += patch(f).unwrap();
+                here += patch(f, false).unwrap();
             }
             assert_eq!(here > 0, fixed().contains(&stem), "{stem}");
             if here > 0 {
@@ -590,7 +599,7 @@ mod tests {
     #[test]
     fn the_hold_is_a_second_and_the_names_cover_each_wallet() {
         assert_eq!(HOLD, 60);
-        let all: Vec<String> = names().unwrap();
+        let all: Vec<String> = names(false).unwrap();
         for w in WALLETS {
             for x in [w.to_string(), w.replace("Item_", "Pouch_"), w.replace("Item_", "Obj_")] {
                 assert!(all.contains(&x), "{x}");
@@ -603,5 +612,72 @@ mod tests {
             }
         }
         assert!(all.iter().all(|n| n.contains("Wallet_Medium") || n.contains("Wallet_Large")), "{all:?}");
+    }
+
+    #[test]
+    fn with_the_child_wallet_the_names_add_the_small_wallet_and_keep_the_others() {
+        let off: Vec<String> = names(false).unwrap();
+        let on: Vec<String> = names(true).unwrap();
+        for x in ["Item_Wallet_Small", "Pouch_Wallet_Small", "Obj_Wallet_Small"] {
+            assert!(on.contains(&x.to_string()), "{x} {on:?}");
+            assert!(!off.contains(&x.to_string()), "{x} {off:?}");
+        }
+        for x in &off {
+            assert!(on.contains(x), "{x}");
+        }
+        assert!(off.iter().all(|n| !n.contains("Wallet_Small")), "{off:?}");
+    }
+
+    #[test]
+    fn with_the_child_wallet_a_literal_small_wallet_add_fills_too() {
+        let Some(p) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        for (name, show) in [("DisplayShop", Show::Shop), ("Npc_Hylia_001_Adult", Show::Popup)] {
+            let mut f: Flow = flow(&mut rf, name);
+            assert_eq!(patch(&mut f.clone(), true).unwrap(), 0, "{name}");
+            let (a, x): (u16, u16) = crate::start_state::slot(&mut f, POUCH, ADD).unwrap();
+            let mut adds: Vec<u16> = Vec::new();
+            for (actor, n) in [("Item_Wallet_Small", 1), ("Item_Wallet_Small", -1), ("Item_Wallet_Medium", 1)] {
+                let c: Cont = Cont { items: vec![("Num".to_string(), Val::Int(n)), ("Actor".to_string(), Val::Str(actor.to_string()))] };
+                adds.push(f.events.len() as u16);
+                f.events.push(Event { name: format!("T{}", f.events.len()), kind: Kind::Action { next: 0, actor: a, act: x, params: Some(c) } });
+            }
+            let mut plain: Flow = f.clone();
+            assert_eq!(patch(&mut plain, false).unwrap(), 1, "{name}");
+            assert!(!ours(&plain, next_of(&plain, usize::from(adds[0])).unwrap()), "{name}");
+            assert_eq!(patch(&mut f, true).unwrap(), 2, "{name}");
+            for (k, at) in adds.iter().enumerate() {
+                let to: u16 = next_of(&f, usize::from(*at)).unwrap();
+                assert_eq!(ours(&f, to), k != 1, "{name} add {k}");
+                if ours(&f, to) {
+                    check_fill(&f, to, 0, show);
+                }
+            }
+            assert_eq!(patch(&mut f, true).unwrap(), 0);
+        }
+    }
+
+    #[test]
+    fn with_the_child_wallet_each_give_routine_asks_for_the_small_wallet_too() {
+        let Some(p) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let want: Vec<String> = names(true).unwrap();
+        for g in GIVES.iter() {
+            let was: Flow = flow(&mut rf, g.flow);
+            let mut f: Flow = was.clone();
+            let at: usize = unique(&f, g.event).unwrap();
+            let then: u16 = next_of(&f, at).unwrap();
+            assert!(patch(&mut f, true).unwrap() > 0, "{} {}", g.flow, g.event);
+            let head: u16 = next_of(&f, at).unwrap();
+            assert_eq!(what(&f, head), format!("{}.{}", fill::DATA, fill::SET));
+            let settle: u16 = match &f.events[usize::from(head)].kind { Kind::Action { next, .. } => *next, _ => NONE };
+            let first: u16 = match &f.events[usize::from(settle)].kind { Kind::Action { next, .. } => *next, _ => NONE };
+            let hit: u16 = asks_for(&f, first, then, &want);
+            check_fill(&f, hit, then, g.show);
+        }
     }
 }

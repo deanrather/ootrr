@@ -35,12 +35,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # The nightly branch's site shows a nightly version, as the nightly builds do.
+      # The nightly branch's site shows a nightly version, as the nightly builds do:
+      # the build's own version when this commit is a nightly (the nightly workflow
+      # rebuilds the site after each nightly), else the newest nightly's version
+      # and this commit, which the app shows as "nightly N+".
       - name: Nightly version
         if: github.ref == 'refs/heads/nightly'
         run: |
-          base="$(python3 -I tools/nightly_version.py next "$(date -u +%Y%m%d)")"
-          version="${base}.g${GITHUB_SHA:0:7}"
+          builds="$(git ls-remote --heads origin 'refs/heads/nightly-builds/*' | sed 's#refs/heads/nightly-builds/##')"
+          own="$(echo "$builds" | awk -v sha="$GITHUB_SHA" '$1 == sha {print $2}' | sort -t. -k4,4n -k5,5n | tail -n 1)"
+          newest="$(echo "$builds" | awk 'NF {print $2}' | sort -t. -k4,4n -k5,5n | tail -n 1)"
+          if [ -n "$own" ]; then
+            version="$own"
+          elif [ -n "$newest" ]; then
+            version="${newest}.g${GITHUB_SHA:0:7}"
+          else
+            version="$(python3 -I tools/nightly_version.py next "$(date -u +%Y%m%d)").g${GITHUB_SHA:0:7}"
+          fi
           python3 -I tools/nightly_version.py set "$version"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       - name: Build

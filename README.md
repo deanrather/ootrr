@@ -6,7 +6,7 @@
 - **Download the app:** [Releases](https://github.com/ootrando/ootrr/releases)
 - **Talk, report bugs, share seeds:** [OOTRR Discord](https://discord.gg/jJ5V3NA2GM)
 
-A randomizer for the Ocarina of Time 2026, in early development. It shuffles items, opens up the world, adds quality of life options and supports Archipelago multiworld. Everything runs on your own computer: nothing is uploaded, and OOTRR contains no game files.
+A Ocarina of Time 2026 Randomizer, in early development. It shuffles items, opens up the world, adds quality of life options and supports Archipelago multiworld. Everything runs on your own computer: nothing is uploaded, and OOTRR contains no game files.
 
 ## How to play
 

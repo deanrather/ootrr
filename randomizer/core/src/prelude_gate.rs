@@ -11,7 +11,7 @@ pub const LOGIC_KEY: &str = "prelude_medallion";
 
 pub fn settings() -> Vec<Setting> {
     vec![Setting::choice(138, SETTING, "goal", "Prelude Trigger", VANILLA)
-        .tip("What makes Sheik teach the Prelude of Light. Untested in game.")
+        .tip("What makes Sheik teach the Prelude of Light.")
         .opt(VANILLA, "Vanilla", "Clear the Forest Temple.")
         .opt(CLASSIC, "Classic", "Hold the Forest Medallion.")]
 }

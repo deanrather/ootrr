@@ -593,4 +593,15 @@ pub(crate) mod tests {
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&plain.seed_file, &p, &load.join("plain"), "ootrr-giver-test", crate::modpack::Host::Eden).unwrap();
         assert_eq!(stock(&mut rf, &b.root.join("romfs"), key), 10);
     }
+
+    #[test]
+    fn the_giver_kit_keeps_the_no_wallet_mark() {
+        let s: Settings = wallets();
+        let mut f: SeedFile = SeedFile::new("giver no wallet", &s, "g", Default::default()).unwrap();
+        let k: crate::start_items::Kit = crate::start_items::Kit { no_wallet: true, ..crate::start_items::Kit::default() };
+        assert!(one(&f, &k).no_wallet);
+        f.giver_test = Some(Mark { item: "Progressive Wallet".to_string(), copies: BM::new() });
+        assert!(one(&f, &k).no_wallet);
+        assert!(!one(&f, &crate::start_items::Kit::default()).no_wallet);
+    }
 }

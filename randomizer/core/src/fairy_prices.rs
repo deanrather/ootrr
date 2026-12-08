@@ -3,7 +3,7 @@ use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt, Tok};
 use crate::romfs::Romfs;
 use crate::sarc;
-use crate::scrub_prices::{price, Mode, MAX};
+use crate::scrub_prices::{price, Mode};
 use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
 use crate::staging::Out;
@@ -34,25 +34,7 @@ pub const FOUNTAINS: [Fountain; 6] = [
 ];
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Mode {
-    match s.text(SETTING) {
-        Ok("vanilla") => Mode::Vanilla,
-        Ok("cheap") => Mode::Cheap,
-        Ok("fixed") => match s.int(FIXED) {
-            Ok(n) => Mode::Fixed((n as i32).clamp(0, MAX)),
-            Err(e) => {
-                bad.push(e.to_string());
-                Mode::Vanilla
-            }
-        },
-        Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
-            Mode::Vanilla
-        }
-        Err(e) => {
-            bad.push(e.to_string());
-            Mode::Vanilla
-        }
-    }
+    crate::scrub_prices::read_as(s, SETTING, FIXED, "fairy", bad)
 }
 
 pub fn prices(m: Mode, seed: &str) -> Vec<(&'static Fountain, i32)> {
@@ -214,6 +196,30 @@ mod tests {
             if l.contains("USen") {
                 let s: String = msbt::to_markup(&m.text("Dm_FairyFountain_0306_01").unwrap());
                 assert!(s.contains("33 rupees"), "{s}");
+            }
+        }
+    }
+
+    #[test]
+    fn wallet_reads_as_wallet_mode_with_the_fairy_weights() {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        crate::wallet_prices::tests::wallet_on(&mut s, &["fairy"], [40, 30, 20, 10]);
+        s.set("fairy_wallet_affordable", crate::settings::Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Mode::Wallet(crate::wallet_prices::Weights { w: [40, 30, 20, 10], affordable: true }));
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn with_wallet_prices_every_fountain_is_listed_at_its_wallet_price() {
+        let m: Mode = Mode::Wallet(crate::wallet_prices::DEFAULT);
+        for n in 0..20 {
+            let t: String = format!("fountains {n}");
+            let got: Vec<(&str, i32)> = prices(m, &t).into_iter().map(|(f, p)| (f.loc, p)).collect();
+            let locs: Vec<&str> = got.iter().map(|(l, _)| *l).collect();
+            assert_eq!(locs, FOUNTAINS.iter().map(|f| f.loc).collect::<Vec<&str>>(), "{t}");
+            for (l, p) in got {
+                assert!((0..=995).contains(&p) && p % 5 == 0, "{t} {l} {p}");
             }
         }
     }

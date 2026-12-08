@@ -132,4 +132,11 @@ mod tests {
         assert_eq!(of("Wallet", 2).len(), 4);
         assert_eq!(resolve(&[], &[]), None);
     }
+
+    #[test]
+    fn the_child_wallet_chain_has_six_steps_like_the_bomb_bag() {
+        assert!(!base_first("WalletChild"));
+        assert_eq!(of("WalletChild", 3).len(), 6);
+        assert_eq!(of("WalletChild", 3), of("BombBag", 3));
+    }
 }

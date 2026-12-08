@@ -399,7 +399,7 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
     if !reveal(seed)? {
         return Ok(b);
     }
-    let d: Data = Data::load()?;
+    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(&d, seed)?;
     let (shown, left): (Vec<Shown>, Vec<String>) = plan_displays(&d, seed, &order.assign);
     if !shown.is_empty() {

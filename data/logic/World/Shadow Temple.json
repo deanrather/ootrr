@@ -18,8 +18,8 @@
         "region_name": "Shadow Temple Beginning",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple Map Chest": "True",
-            "Shadow Temple Hover Boots Chest": "True",
+            "Shadow Temple Map Chest": "armed_melee",
+            "Shadow Temple Hover Boots Chest": "armed_melee",
             "Shadow Temple Whispering Walls Front Pot 1": "True",
             "Shadow Temple Whispering Walls Front Pot 2": "True",
             "Shadow Temple Whispering Walls Left Pot 1": "True",
@@ -39,7 +39,7 @@
         "region_name": "Shadow Temple First Beamos",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple Compass Chest": "True",
+            "Shadow Temple Compass Chest": "armed_any",
             "Shadow Temple Early Silver Rupee Chest": "(Silver_Rupee_Shadow_Temple_Scythe_Shortcut, 5)",
             "Shadow Temple Scythe Shortcut Silver Rupee Center Left": "True",
             "Shadow Temple Scythe Shortcut Silver Rupee Ledge": "True",
@@ -63,7 +63,7 @@
             "Shadow Temple Huge Pit Silver Rupee Center": "True",
             "Shadow Temple Huge Pit Silver Rupee Center Front": "True",
             "Shadow Temple Huge Pit Silver Rupee Center Back": "True",
-            "Shadow Temple GS Invisible Blades Room": "True"
+            "Shadow Temple GS Invisible Blades Room": "armed_any"
         },
         "exits": {
             "Shadow Temple Falling Spikes": "(Silver_Rupee_Shadow_Temple_Huge_Pit, 5)",
@@ -112,7 +112,7 @@
             # The invisible chest past the barred door. The gap after it needs no song.
             "Shadow Temple Wind Hint Chest": "True",
             # The remake skulltula sits in the wind turbine hallways.
-            "Shadow Temple GS Single Giant Pot": "True"
+            "Shadow Temple GS Single Giant Pot": "armed_any"
         },
         "exits": {
             "Shadow Temple After Wind": "True",
@@ -155,7 +155,7 @@
         "region_name": "Shadow Temple Ship Ledge",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple GS Near Ship": "True"
+            "Shadow Temple GS Near Ship": "armed_any"
         }
     },
     {

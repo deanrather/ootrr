@@ -204,6 +204,7 @@ html[data-theme="hyrule"] body {
 .app .cedbar select { width: auto; }
 .cbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .cbar > span { color: var(--m-muted); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.cbar .dot[hidden] { display: inline-grid; visibility: hidden; }
 .msec, .w { grid-template-columns: minmax(0, 1fr); }
 .w, .w .why, .w .hint, .hitnote, .genline, .mmain dd { overflow-wrap: anywhere; }
 .stat { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; font-size: 13px; font-weight: 700; line-height: 1; }

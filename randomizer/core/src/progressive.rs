@@ -26,6 +26,7 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("StickBag", &["Item_StickBag_Medium", "Item_StickBag_Large"]),
     ("Magic", &["Item_FairyBless_MP", "Item_FairyBless_MPDouble"]),
     ("Ocarina", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]),
+    ("WalletChild", &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"]),
 ];
 
 pub const SMALL_FLOW: &str = "Event/EventFlow/Dm_SY_TreasureboxSmall.bfevfl.zs";
@@ -158,7 +159,7 @@ pub fn family_of(t: &[String]) -> Option<&'static str> {
 }
 
 pub fn needs_every_holder(family: &str) -> bool {
-    matches!(family, "Hookshot" | "Strength" | "Scale" | "Wallet" | "Ocarina")
+    matches!(family, "Hookshot" | "Strength" | "Scale" | "Wallet" | "Ocarina" | "WalletChild")
 }
 
 pub fn event_name(family: &str, size: Size) -> String {
@@ -1308,5 +1309,18 @@ mod tests {
         assert_eq!(Size::of_gyaml("Obj_TBox_A_02_NoBake"), Size::Big);
         assert_eq!(Size::of_gyaml("Obj_TBox_A_01"), Size::Small);
     }
-}
 
+    #[test]
+    fn the_child_wallet_family_is_the_last_row_with_three_tiers_and_needs_every_holder() {
+        let last: &(&str, &[&str]) = FAMILIES.last().unwrap();
+        assert_eq!(last.0, "WalletChild");
+        assert_eq!(last.1, &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert_eq!(tiers("WalletChild").unwrap(), &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert_eq!(tiers("Wallet").unwrap(), &["Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert!(needs_every_holder("WalletChild"));
+        assert!(needs_every_holder("Wallet"));
+        let t: Vec<String> = ["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(family_of(&t), Some("WalletChild"));
+        assert_eq!(family_of(&t[1..]), Some("Wallet"));
+    }
+}

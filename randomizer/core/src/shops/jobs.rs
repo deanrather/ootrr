@@ -1,3 +1,5 @@
+use std::collections::BTreeMap as BM;
+
 use crate::error::{Error as E, Res};
 use crate::shelf::{Job, What};
 use crate::shops::data::{table, Shop, Slot, Table};
@@ -29,11 +31,15 @@ pub fn deal(d: &Data, item: &str, tier: Option<&str>, price: i32) -> Res<What> {
         }
         Class::Upgrade => {
             let a: &str = tier.ok_or_else(|| E::Msg(format!("{item} is an upgrade, the tier order names no tier for its shelf")))?;
-            What::Deal { item: a.to_string(), price, model: donor(t, a) }
+            tier_deal(t, a, price)
         }
         Class::Song => What::Deal { item: actor()?, price, model: t.song_models.first().cloned() },
         Class::Unique | Class::Heart => What::Deal { item: actor()?, price, model: None },
     })
+}
+
+pub fn tier_deal(t: &Table, tier: &str, price: i32) -> What {
+    What::Deal { item: tier.to_string(), price, model: donor(t, tier) }
 }
 
 pub fn donor(t: &Table, actor: &str) -> Option<String> {
@@ -45,16 +51,15 @@ pub fn tiered_family(d: &Data, item: &str) -> Option<&'static str> {
     (class(d, item) == Some(Class::Upgrade)).then(|| d.family(item)).flatten()
 }
 
-/// One job per shelf slot of the seed's layout. A deal of an upgrade stands with the family's
-/// first tier and is marked tiered: the shop names and gives the next tier at run time.
-pub fn of(d: &Data, l: &Layout) -> Res<Vec<Job>> {
+/// One job per shelf slot of the seed's layout.
+pub fn of(d: &Data, l: &Layout, views: &BM<String, String>) -> Res<Vec<Job>> {
     let t: &Table = table()?;
     let mut out: Vec<Job> = Vec::new();
     for s in &t.slots {
         let p = l.get(&s.name).ok_or_else(|| E::Msg(format!("the shop layout has no entry for {}", s.name)))?;
         let tiered: Option<&'static str> = if p.deal { tiered_family(d, &p.item) } else { None };
         let what: What = match (p.deal, tiered) {
-            (true, Some(f)) => deal(d, &p.item, crate::progressive::tiers(f)?.first().copied(), p.price)?,
+            (true, Some(f)) => deal(d, &p.item, Some(shown(f, &s.name, views)?), p.price)?,
             (true, None) => deal(d, &p.item, None, p.price)?,
             (false, _) => What::Goods { actor: p.actor.clone(), price: p.price },
         };
@@ -63,6 +68,15 @@ pub fn of(d: &Data, l: &Layout) -> Res<Vec<Job>> {
         out.push(j);
     }
     Ok(out)
+}
+
+fn shown<'a>(f: &'static str, loc: &str, views: &'a BM<String, String>) -> Res<&'a str> {
+    let t: &[&'static str] = crate::progressive::tiers(f)?;
+    match views.get(loc) {
+        None => t.first().copied().ok_or_else(|| E::Msg(format!("{f} has no tier"))),
+        Some(v) if t.contains(&v.as_str()) => Ok(v.as_str()),
+        Some(v) => Err(E::Msg(format!("{loc} shows {v}, which is no tier of {f}"))),
+    }
 }
 
 pub fn parse(d: &Data, spec: &str) -> Res<Job> {
@@ -79,7 +93,7 @@ pub fn parse(d: &Data, spec: &str) -> Res<Job> {
     let what: What = match (t.slots.iter().find(|x| x.item == item), tier) {
         (Some(g), _) => What::Goods { actor: g.actor.clone(), price },
         (None, Some((f, _))) if !t.upgrades.iter().any(|u| u == f) => return Err(E::Msg(format!("{item} cannot be sold on a shelf by this build"))),
-        (None, Some((_, a))) => What::Deal { item: a.to_string(), price, model: donor(t, a) },
+        (None, Some((_, a))) => tier_deal(t, a, price),
         (None, None) => deal(d, item, None, price)?,
     };
     job(t, s, what)
@@ -91,13 +105,36 @@ mod tests {
     use crate::shops::plan::{Level, Opts, Prices};
     use std::collections::BTreeMap as BM;
 
+    const WALLET_SHELF: &str = "KF Shop Right Side Top Left";
+    const OCARINA_SHELF: &str = "KF Shop Right Side Bottom Right";
+    const PLAIN_SHELF: &str = "KF Shop Right Side Bottom Left";
+
+    fn with_deals(deals: &[(&str, &str, i32)]) -> Layout {
+        let mut l: Layout = crate::shops::layout::home().unwrap();
+        for (loc, item, price) in deals {
+            let p: &mut crate::shops::layout::Place = l.places.iter_mut().find(|p| p.loc == *loc).unwrap();
+            p.deal = true;
+            p.item = item.to_string();
+            p.price = *price;
+        }
+        l
+    }
+
+    fn one<'a>(js: &'a [Job], loc: &str) -> &'a Job {
+        js.iter().find(|j| j.label == loc).unwrap()
+    }
+
+    fn views(pairs: &[(&str, &str)]) -> BM<String, String> {
+        pairs.iter().map(|(l, a)| (l.to_string(), a.to_string())).collect()
+    }
+
     #[test]
     fn a_layout_becomes_one_job_per_slot() {
         let d: Data = Data::load().unwrap();
         let mut l: Layout = make(&Opts { level: Level::Deals(1), prices: Prices::Affordable, min: 10, max: 10, kinds: crate::shops::plan::Kinds::default() }, "jobs", crate::shops::layout::Room::any(64)).unwrap();
         let got: BM<String, String> = l.deals().map(|p| (p.loc.clone(), "Hover Boots".to_string())).collect();
         fill_deals(&mut l, &got).unwrap();
-        let js: Vec<Job> = of(&d, &l).unwrap();
+        let js: Vec<Job> = of(&d, &l, &BM::new()).unwrap();
         assert_eq!(js.len(), 64);
         let deals: Vec<&Job> = js.iter().filter(|j| matches!(j.what, What::Deal { .. })).collect();
         assert_eq!(deals.len(), 8);
@@ -137,5 +174,61 @@ mod tests {
         assert!(parse(&d, "Nowhere=Boomerang@5").is_err());
         assert_eq!(parse(&d, "KF Shop Right Side Bottom Left=Boomerang@0").unwrap().what, What::Deal { item: "Item_Boomerang".into(), price: 0, model: None });
         assert!(parse(&d, "KF Shop Right Side Bottom Left=Boomerang@1000").is_err());
+    }
+
+    #[test]
+    fn an_upgrade_deal_stands_with_the_tier_its_view_names() {
+        let d: Data = Data::load().unwrap();
+        let l: Layout = with_deals(&[(WALLET_SHELF, "Progressive Wallet", 55)]);
+        let js: Vec<Job> = of(&d, &l, &views(&[(WALLET_SHELF, "Item_Wallet_Large")])).unwrap();
+        let j: &Job = one(&js, WALLET_SHELF);
+        assert_eq!(j.what, What::Deal { item: "Item_Wallet_Large".into(), price: 55, model: None });
+        assert_eq!(j.tiered, Some("Wallet"));
+        assert_eq!(j.shelf_actor(), "Shop_OOTRR_Item_Wallet_Large_55");
+    }
+
+    #[test]
+    fn an_ocarina_deal_viewed_as_the_ocarina_of_time_takes_that_tiers_donor() {
+        let d: Data = Data::load().unwrap();
+        let l: Layout = with_deals(&[(OCARINA_SHELF, "Ocarina", 40)]);
+        let js: Vec<Job> = of(&d, &l, &views(&[(OCARINA_SHELF, "Item_Ocarina_Time")])).unwrap();
+        let j: &Job = one(&js, OCARINA_SHELF);
+        assert_eq!(j.what, What::Deal { item: "Item_Ocarina_Time".into(), price: 40, model: Some("Obj_Ocarina_Time".into()) });
+        assert_eq!(j.tiered, Some("Ocarina"));
+    }
+
+    #[test]
+    fn an_upgrade_deal_with_no_view_stands_with_the_first_tier_and_stays_tiered() {
+        let d: Data = Data::load().unwrap();
+        let l: Layout = with_deals(&[(WALLET_SHELF, "Progressive Wallet", 55), (OCARINA_SHELF, "Ocarina", 40)]);
+        let js: Vec<Job> = of(&d, &l, &BM::new()).unwrap();
+        let w: &Job = one(&js, WALLET_SHELF);
+        assert_eq!(w.what, What::Deal { item: "Item_Wallet_Medium".into(), price: 55, model: None });
+        assert_eq!(w.tiered, Some("Wallet"));
+        let o: &Job = one(&js, OCARINA_SHELF);
+        assert_eq!(o.what, What::Deal { item: "Item_Ocarina_Fairy".into(), price: 40, model: Some("Dm_Item_Ocarina_Fairy".into()) });
+        assert_eq!(o.tiered, Some("Ocarina"));
+    }
+
+    #[test]
+    fn a_view_that_is_no_tier_of_the_deals_family_is_an_error_naming_the_location() {
+        let d: Data = Data::load().unwrap();
+        let l: Layout = with_deals(&[(WALLET_SHELF, "Progressive Wallet", 55)]);
+        for bad in ["Item_Ocarina_Time", "Item_Wallet_Small", "Item_Boomerang"] {
+            let r: Res<Vec<Job>> = of(&d, &l, &views(&[(WALLET_SHELF, bad)]));
+            let e: String = r.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(r.is_err() && e.contains(WALLET_SHELF), "{bad}: of returned {} with error {e:?}", if r.is_ok() { "Ok" } else { "Err" });
+        }
+    }
+
+    #[test]
+    fn goods_and_deals_of_no_upgrade_ignore_the_views() {
+        let d: Data = Data::load().unwrap();
+        let l: Layout = with_deals(&[(PLAIN_SHELF, "Boomerang", 20), (OCARINA_SHELF, "Hover Boots", 30)]);
+        let before: Vec<Job> = of(&d, &l, &BM::new()).unwrap();
+        let all: BM<String, String> = l.places.iter().map(|p| (p.loc.clone(), "Item_Wallet_Large".to_string())).collect();
+        assert_eq!(of(&d, &l, &all).unwrap(), before);
+        assert_eq!(one(&before, PLAIN_SHELF).what, What::Deal { item: "Item_Boomerang".into(), price: 20, model: None });
+        assert!(before.iter().all(|j| j.tiered.is_none()));
     }
 }

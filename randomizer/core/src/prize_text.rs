@@ -302,7 +302,7 @@ mod tests {
             let x: &crate::settings::model::Setting = sc.get(id).unwrap();
             assert_eq!(x.num, num);
             assert_eq!(sc.settings.iter().filter(|s| s.num == num).count(), 1);
-            assert!(x.tip.ends_with("Untested in game."), "{id}: {}", x.tip);
+            assert!(!x.tip.contains("ntested"), "{id}: {}", x.tip);
             assert!(!x.tip.contains(';') && !x.tip.contains('\u{2014}'), "{id}: {}", x.tip);
         }
         let mut st: Settings = Settings::default();

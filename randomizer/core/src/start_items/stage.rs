@@ -113,6 +113,9 @@ pub fn patch_module(a: &mut Ainb, k: &Kit) -> Res<()> {
     for p in &k.pushes {
         start::add_item(a, p, 1)?;
     }
+    if k.no_wallet {
+        start::remove_item(a, crate::child_wallet::TIERS[0])?;
+    }
     Ok(())
 }
 
@@ -299,5 +302,125 @@ mod tests {
         let (pl, jl): (usize, usize) = order(el("Item_Wallet_Large"));
         assert!(ps == pm && pm == pl, "{ps} {pm} {pl}");
         assert!(js < jm && jm < jl, "{js} {jm} {jl}");
+    }
+
+    fn child(items: &[&str], hearts: i64, on: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set("starting_items", Value::set(items)).unwrap();
+        s.set("starting_hearts", Value::Int(hearts)).unwrap();
+        s.set(crate::child_wallet::SETTING, Value::Bool(on)).unwrap();
+        s
+    }
+
+    fn kit(s: &Settings) -> Kit {
+        let mut bad: Vec<String> = Vec::new();
+        let k: Kit = read(s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        k
+    }
+
+    fn plugged(a: &Ainb) -> Vec<String> {
+        start::tests::plugged(a).into_iter().map(|x| x.0).collect()
+    }
+
+    fn count(v: &[String], n: &str) -> usize {
+        v.iter().filter(|a| a.contains(&format!("/{n}."))).count()
+    }
+
+    fn staged(more: &[Out]) -> Ainb {
+        let v: Vec<&Out> = more.iter().filter(|o| o.path == start::MODULE).collect();
+        assert_eq!(v.len(), 1);
+        Ainb::parse(&v[0].z).unwrap()
+    }
+
+    #[test]
+    fn with_the_child_wallet_the_staged_start_module_unplugs_the_small_wallet_and_keeps_the_other_pushes() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let k: Kit = kit(&child(&["kokiri_sword", "big_bomb_bag"], 5, true));
+        assert!(k.no_wallet);
+        let mut more: Vec<Out> = vec![crate::start_reward::stage_all(&mut rf, &["Weapon_Sword_Kokiri"], &[]).unwrap()];
+        stage_module(&mut rf, &mut more, &k).unwrap();
+        let c: Ainb = staged(&more);
+        assert!(crate::ainb::audit(&c).is_empty());
+        let p: Vec<String> = plugged(&c);
+        assert_eq!(count(&p, "Item_Wallet_Small"), 0, "{p:?}");
+        assert_eq!(count(&p, "Weapon_Sword_Kokiri"), 1, "{p:?}");
+        assert_eq!(start::hearts(&c), Some(5));
+        let mut a: Ainb = Ainb::parse(&rf.read(start::MODULE).unwrap()).unwrap();
+        let m: Kit = Kit { no_wallet: true, hearts: Some(4), pushes: vec!["Item_BombBag_Medium"], ..Kit::default() };
+        patch_module(&mut a, &m).unwrap();
+        let d: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        assert!(crate::ainb::audit(&d).is_empty());
+        let q: Vec<String> = plugged(&d);
+        assert_eq!(count(&q, "Item_Wallet_Small"), 0, "{q:?}");
+        assert_eq!(count(&q, "Item_BombBag_Medium"), 1, "{q:?}");
+        assert_eq!(start::hearts(&d), Some(4));
+    }
+
+    #[test]
+    fn with_the_child_wallet_an_adult_or_giant_wallet_start_keeps_the_game_small_wallet_push() {
+        let Some(root) = real() else {
+            return;
+        };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read(start::MODULE).unwrap();
+        for (id, med, large) in [("adult_wallet", 1, 0), ("giant_wallet", 1, 1)] {
+            let k: Kit = kit(&child(&[id], 3, true));
+            assert!(!k.no_wallet, "{id}");
+            let mut a: Ainb = Ainb::parse(&raw).unwrap();
+            patch_module(&mut a, &k).unwrap();
+            let c: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+            let p: Vec<String> = plugged(&c);
+            let all: Vec<String> = start::items(&c).into_iter().map(|x| x.actor).collect();
+            assert_eq!(count(&p, "Item_Wallet_Small"), 1, "{id} {p:?}");
+            assert_eq!(count(&all, "Item_Wallet_Small"), 1, "{id} {all:?}");
+            assert_eq!(count(&p, "Item_Wallet_Medium"), med, "{id} {p:?}");
+            assert_eq!(count(&p, "Item_Wallet_Large"), large, "{id} {p:?}");
+        }
+    }
+
+    #[test]
+    fn with_the_child_wallet_and_nothing_else_the_module_is_staged_to_unplug_the_small_wallet() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let van: Ainb = Ainb::parse(&rf.read(start::MODULE).unwrap()).unwrap();
+        let was: Vec<String> = plugged(&van);
+        let k: Kit = kit(&child(&[], 3, true));
+        assert!(k.no_wallet && k.pushes.is_empty() && k.hearts.is_none());
+        let mut more: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut more, &k).unwrap();
+        let c: Ainb = staged(&more);
+        assert!(crate::ainb::audit(&c).is_empty());
+        let want: Vec<String> = was.into_iter().filter(|a| !a.contains("/Item_Wallet_Small.")).collect();
+        assert_eq!(plugged(&c), want);
+        assert_eq!(start::hearts(&c), start::hearts(&van));
+    }
+
+    #[test]
+    fn without_the_child_wallet_the_staged_start_module_is_as_before() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read(start::MODULE).unwrap();
+        let mut none: Vec<Out> = Vec::new();
+        stage_module(&mut rf, &mut none, &kit(&child(&[], 3, false))).unwrap();
+        assert!(none.is_empty());
+        let mut more: Vec<Out> = Vec::new();
+        let k: Kit = kit(&child(&["adult_wallet"], 5, false));
+        assert!(!k.no_wallet);
+        stage_module(&mut rf, &mut more, &k).unwrap();
+        let mut a: Ainb = Ainb::parse(&raw).unwrap();
+        start::set_hearts(&mut a, 5).unwrap();
+        start::add_item(&mut a, "Item_Wallet_Medium", 1).unwrap();
+        let want: Vec<u8> = a.write().unwrap();
+        assert_eq!(more.len(), 1);
+        assert!(more[0].z == want);
+        assert_eq!(count(&plugged(&staged(&more)), "Item_Wallet_Small"), 1);
     }
 }

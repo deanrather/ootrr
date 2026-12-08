@@ -199,7 +199,7 @@ mod tests {
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
 
-    const NEW: [&str; 19] = [
+    const NEW: [&str; 21] = [
         "GC Darunias Joy",
         "Graveyard Dampe Gravedigging Tour",
         "Kak 40 Gold Skulltula Reward",
@@ -219,6 +219,8 @@ mod tests {
         "ZD Diving Minigame",
         "LH Adult Fishing",
         "GC Rolling Goron as Child",
+        "KF Kokiri Weeding Reward",
+        "KF Kokiri Rock Lifting Reward",
     ];
 
     const PINNED: [&str; 4] = [
@@ -424,6 +426,7 @@ mod tests {
         s.set("shuffle_chests", Value::s("all")).unwrap();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
         s.set(crate::flow_extra::SETTING, Value::Bool(false)).unwrap();
+        s.set(crate::skull_repeat::SETTING, Value::Bool(true)).unwrap();
         for n in 0..2 {
             let g: Generated = generate_data(&d, &s, &format!("flow rules {n}"), &GenOpts::default()).unwrap();
             for l in NEW {

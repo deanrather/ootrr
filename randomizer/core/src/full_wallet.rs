@@ -25,11 +25,16 @@ pub const CAPS: [(&str, i32); 2] = [("Item_Wallet_Medium", 500), ("Item_Wallet_L
 pub const FLOWS: &str = "Event/EventFlow";
 pub const NOTE: &str = "Full Wallets: the new-game save sets the rupee count to the best starting wallet's capacity; after each Adult's or Giant's Wallet give (chest, person, reward, shop, pickup) the event flows open the rupee counter and add 1000 rupees, which the game caps at the wallet's capacity. Seen in the game: the chest give. The other gives and the new-game count are not yet seen.";
 
+pub const NOTE_CHILD: &str = "Full Wallets: the new-game save sets the rupee count to the best starting wallet's capacity, 0 with no starting wallet. After each child wallet, Adult's Wallet or Giant's Wallet give (chest, person, reward, shop, pickup) the event flows open the rupee counter and add 1000 rupees, which the game caps at the wallet's capacity. Seen in the game: the chest give of the Adult's Wallet. The other gives and the new-game count are not yet seen.";
+
 pub fn cap(actor: &str) -> Option<i32> {
     CAPS.iter().find(|(a, _)| *a == actor).map(|(_, n)| *n)
 }
 
 pub fn start_cap(k: &Kit) -> i32 {
+    if k.no_wallet {
+        return 0;
+    }
     CAPS.iter().filter(|(a, _)| k.pushes.contains(a)).map(|(_, n)| *n).max().unwrap_or(FIRST.1)
 }
 
@@ -57,7 +62,7 @@ fn local(base: &P, path: &str) -> PB {
     path.split('/').fold(base.to_path_buf(), |a, s| a.join(s))
 }
 
-pub fn after(on: bool, romfs: &P, load: &P, mod_name: &str, host: Host, mut b: Built) -> Res<Built> {
+pub fn after(on: bool, child: bool, romfs: &P, load: &P, mod_name: &str, host: Host, mut b: Built) -> Res<Built> {
     if !on {
         return Ok(b);
     }
@@ -76,7 +81,7 @@ pub fn after(on: bool, romfs: &P, load: &P, mod_name: &str, host: Host, mut b: B
         let mut bf: Bf = Bf::parse(&first)?;
         let mut n: usize = 0;
         for f in bf.flows.iter_mut() {
-            n += sites::patch(f)?;
+            n += sites::patch(f, child)?;
         }
         if n == 0 {
             continue;
@@ -109,6 +114,57 @@ mod tests {
         assert_eq!(start_sets(&k), vec![Set::Int(COUNT.to_string(), 1000)]);
         assert!(NUM >= 600);
         assert_eq!(cap(FIRST.0), None);
+    }
+
+    fn kit(items: &[&str], on: bool) -> Kit {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(SETTING, crate::settings::Value::Bool(true)).unwrap();
+        s.set(crate::child_wallet::SETTING, crate::settings::Value::Bool(on)).unwrap();
+        s.set("starting_items", crate::settings::Value::set(items)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let k: Kit = crate::start_items::read(&s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        k
+    }
+
+    #[test]
+    fn with_the_child_wallet_and_no_start_wallet_a_new_game_starts_with_no_rupees() {
+        let k: Kit = Kit { no_wallet: true, ..Kit::default() };
+        assert_eq!(start_cap(&k), 0);
+        assert_eq!(start_sets(&kit(&[], true)), vec![Set::Int(COUNT.to_string(), 0)]);
+        assert_eq!(start_sets(&kit(&["adult_wallet"], true)), vec![Set::Int(COUNT.to_string(), 500)]);
+        assert_eq!(start_sets(&kit(&["giant_wallet"], true)), vec![Set::Int(COUNT.to_string(), 1000)]);
+    }
+
+    #[test]
+    fn without_the_child_wallet_the_new_game_rupees_are_as_before() {
+        assert_eq!(start_sets(&kit(&[], false)), vec![Set::Int(COUNT.to_string(), 200)]);
+        assert_eq!(start_sets(&kit(&["adult_wallet"], false)), vec![Set::Int(COUNT.to_string(), 500)]);
+        assert_eq!(start_cap(&Kit::default()), 200);
+        assert_eq!(cap("Item_Wallet_Small"), None);
+    }
+
+    fn notes(child: bool) -> Vec<String> {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(SETTING, crate::settings::Value::Bool(true)).unwrap();
+        s.set(crate::child_wallet::SETTING, crate::settings::Value::Bool(child)).unwrap();
+        crate::slice::support::plan(&s).unwrap().notes
+    }
+
+    #[test]
+    fn with_the_child_wallet_the_full_wallets_note_names_the_child_wallet_and_replaces_the_old_note() {
+        let n: Vec<String> = notes(true);
+        assert!(n.iter().any(|x| x == NOTE_CHILD), "{n:?}");
+        assert!(!n.iter().any(|x| x == NOTE), "{n:?}");
+        assert!(NOTE_CHILD.contains("child wallet"));
+        assert_ne!(NOTE_CHILD, NOTE);
+    }
+
+    #[test]
+    fn with_only_full_wallets_the_note_is_as_before() {
+        let n: Vec<String> = notes(false);
+        assert!(n.iter().any(|x| x == NOTE), "{n:?}");
+        assert!(!n.iter().any(|x| x == NOTE_CHILD), "{n:?}");
     }
 
     #[test]

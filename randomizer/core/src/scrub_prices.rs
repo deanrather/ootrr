@@ -34,21 +34,27 @@ pub enum Mode {
     Vanilla,
     Cheap,
     Fixed(i32),
+    Wallet(crate::wallet_prices::Weights),
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Mode {
-    match s.text(SETTING) {
+    read_as(s, SETTING, FIXED, "scrub", bad)
+}
+
+pub fn read_as(s: &Settings, setting: &str, fixed: &str, key: &str, bad: &mut Vec<String>) -> Mode {
+    match s.text(setting) {
         Ok("vanilla") => Mode::Vanilla,
         Ok("cheap") => Mode::Cheap,
-        Ok("fixed") => match s.int(FIXED) {
+        Ok("fixed") => match s.int(fixed) {
             Ok(n) => Mode::Fixed((n as i32).clamp(0, MAX)),
             Err(e) => {
                 bad.push(e.to_string());
                 Mode::Vanilla
             }
         },
+        Ok("wallet") => Mode::Wallet(crate::wallet_prices::read(s, key, bad)),
         Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
+            bad.push(format!("{setting} is {v}, which is not a known choice"));
             Mode::Vanilla
         }
         Err(e) => {
@@ -56,6 +62,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Mode {
             Mode::Vanilla
         }
     }
+}
+
+pub fn sellable(l: &crate::flow_locations::Loc) -> bool {
+    l.cat == CAT && l.edits.iter().any(|e| e.file == FILE)
 }
 
 pub fn read_hint(s: &Settings, bad: &mut Vec<String>) -> bool {
@@ -73,6 +83,11 @@ pub fn price(m: Mode, seed: &str, loc: &str) -> Option<i32> {
             let a: u32 = crate::murmur::murmur3_32(format!("{seed}|{loc}|a").as_bytes(), 0x5c2b);
             let b: u32 = crate::murmur::murmur3_32(format!("{seed}|{loc}|b").as_bytes(), 0x5c2b);
             Some(((a % 20).min(b % 20) * 5) as i32)
+        }
+        Mode::Wallet(w) => {
+            let t: u32 = crate::murmur::murmur3_32(format!("{seed}|{loc}|wt").as_bytes(), 0x5c2b);
+            let v: u32 = crate::murmur::murmur3_32(format!("{seed}|{loc}|wp").as_bytes(), 0x5c2b);
+            Some(crate::wallet_prices::price(&w, None, u64::from(t), u64::from(v)))
         }
     }
 }
@@ -100,13 +115,10 @@ struct Sale {
 fn sales(d: &Data, seed: &SeedFile, m: Mode) -> Vec<Sale> {
     let mut out: Vec<Sale> = Vec::new();
     for (name, item) in &seed.placements {
-        let Some(l) = d.flow.by_name(name).filter(|l| l.cat == CAT) else {
+        let Some(l) = d.flow.by_name(name).filter(|l| sellable(l)) else {
             continue;
         };
         let events: Vec<(usize, String)> = l.edits.iter().filter(|e| e.file == FILE).map(|e| (e.index, e.event.clone())).collect();
-        if events.is_empty() {
-            continue;
-        }
         out.push(Sale { label: label(name), names: names(d, name, item), price: price(m, &seed.seed, name), events });
     }
     out
@@ -317,7 +329,7 @@ pub fn stage_text(rf: &mut Romfs, d: &Data, seed: &SeedFile, hint: bool, jobs: &
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -396,7 +408,7 @@ mod tests {
 
     const SINGLE: [(&str, &str); 3] = [("DMC Deku Scrub", "Hover Boots"), ("LW Deku Scrub Near Bridge", "Rupees (5)"), ("LW Deku Scrub Grotto Front", "Progressive Hookshot")];
 
-    fn game() -> Option<Romfs> {
+    pub(crate) fn game() -> Option<Romfs> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if p.join("Pack").join("ZsDic.pack.zs").is_file() {
             Some(Romfs::open(&p).unwrap())
@@ -774,5 +786,192 @@ mod tests {
         let ens: usize = crate::hints::languages(&rf).unwrap().iter().filter(|l| is_english(l)).count();
         assert!(ens > 0);
         assert_eq!(en, KEPT.len() * ens);
+    }
+
+    use crate::wallet_prices::Weights;
+
+    const PRICED: [&str; 6] = ["DMC Deku Scrub", "LW Deku Scrub Near Bridge", "LW Deku Scrub Grotto Front", "HF Deku Scrub Grotto", "GC Medigoron", "DMT Great Fairy Reward"];
+    const CHEAP: [i32; 24] = [55, 35, 60, 40, 45, 15, 60, 15, 80, 5, 0, 35, 30, 60, 15, 25, 15, 85, 20, 40, 25, 5, 40, 0];
+    const EVEN: Weights = Weights { w: [25, 25, 25, 25], affordable: false };
+
+    fn roll(seed: &str, loc: &str, k: &str) -> u64 {
+        u64::from(crate::murmur::murmur3_32(format!("{seed}|{loc}|{k}").as_bytes(), 0x5c2b))
+    }
+
+    #[test]
+    fn wallet_prices_are_steps_of_5_up_to_995_cover_every_wallet_and_repeat_for_the_same_seed() {
+        let mut seen: [bool; 4] = [false; 4];
+        for n in 0..200 {
+            let s: String = format!("seed {n}");
+            for l in PRICED {
+                let p: i32 = price(Mode::Wallet(EVEN), &s, l).unwrap_or_else(|| panic!("{s} {l} has no wallet price"));
+                assert!((0..=995).contains(&p) && p % 5 == 0, "{s} {l}: {p}");
+                assert_eq!(price(Mode::Wallet(EVEN), &s, l), Some(p), "{s} {l}");
+                assert_eq!(p, crate::wallet_prices::price(&EVEN, None, roll(&s, l, "wt"), roll(&s, l, "wp")), "{s} {l}");
+                let t: usize = match p {
+                    0 => 0,
+                    5..=200 => 1,
+                    205..=500 => 2,
+                    _ => 3,
+                };
+                seen[t] = true;
+            }
+        }
+        assert_eq!(seen, [true; 4]);
+    }
+
+    #[test]
+    fn vanilla_cheap_and_fixed_prices_are_the_base_branch_ones() {
+        let mut got: Vec<Option<i32>> = Vec::new();
+        for s in ["seed 0", "seed 1", "seed 7", "wallet"] {
+            for l in PRICED {
+                assert_eq!(price(Mode::Vanilla, s, l), None, "{s} {l}");
+                assert_eq!(price(Mode::Fixed(25), s, l), Some(25), "{s} {l}");
+                got.push(price(Mode::Cheap, s, l));
+            }
+        }
+        let want: Vec<Option<i32>> = CHEAP.iter().map(|x| Some(*x)).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn wallet_reads_as_wallet_mode_with_the_scrub_weights() {
+        let mut s: Settings = Settings::default();
+        crate::wallet_prices::tests::wallet_on(&mut s, &["scrub"], [10, 20, 30, 40]);
+        s.set("scrub_wallet_affordable", Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Mode::Wallet(Weights { w: [10, 20, 30, 40], affordable: true }));
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    fn mix(n: usize) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::open_world::BEANS, Value::Bool(true)).unwrap();
+        let (a, b): (bool, bool) = [(false, false), (true, false), (true, true)][(n / 2) % 3];
+        s.set(crate::scrubs_a::SETTING, Value::Bool(a)).unwrap();
+        s.set(crate::scrubs_b::SETTING, Value::Bool(b)).unwrap();
+        s.set(crate::flow_extra::MERCHANTS_SETTING, Value::s(["off", "no_beans", "all"][(n / 6) % 3])).unwrap();
+        crate::wallet_prices::tests::wallet_on(&mut s, &["scrub", "merchant"], crate::wallet_prices::DEFAULT.w);
+        s.set("shuffle_rewards", Value::s(if n % 2 == 0 { "off" } else { "supported" })).unwrap();
+        s
+    }
+
+    fn written(from: usize) {
+        use crate::open_world::skips::BEAN_SALESMAN;
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        for n in from..from + 5 {
+            let s: Settings = mix(n);
+            let t: String = format!("written {n}");
+            let g: Generated = generate_data(&d, &s, &t, &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let sf: &SeedFile = &g.seed_file;
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+            let pr: Vec<(String, i32)> = crate::wallet_prices::priced(&d, &p, &t);
+            crate::wallet_prices::check(&d, sf, &pr).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let fairies: Vec<&str> = crate::fairy_prices::FOUNTAINS.iter().map(|f| f.loc).collect();
+            let got: BM<String, i32> = pr.iter().filter(|(x, _)| !fairies.contains(&x.as_str())).map(|(x, v)| (label(x), *v)).collect();
+            let mut want: BM<String, i32> = BM::new();
+            for x in sales(&d, sf, p.rewards.scrub_prices) {
+                if let Some(v) = x.price {
+                    want.insert(x.label, v);
+                }
+            }
+            if p.rewards.on {
+                assert!(want.contains_key(&label("HF Deku Scrub Grotto")), "{n}: the field grotto scrub has no written price");
+            }
+            let m: Mode = p.rewards.merchant_prices;
+            if let Some(v) = price(m, &sf.seed, "GC Medigoron").filter(|_| p.rewards.medigoron) {
+                want.insert(label("GC Medigoron"), v);
+            }
+            if let Some(v) = price(m, &sf.seed, BEAN_SALESMAN).filter(|_| p.rewards.bean_sale && m != Mode::Vanilla) {
+                want.insert(label(BEAN_SALESMAN), v);
+            }
+            if p.rewards.medigoron {
+                assert!(want.contains_key(&label("GC Medigoron")), "{n}: Medigoron has no written price");
+            }
+            assert_eq!(got, want, "{n}");
+        }
+    }
+
+    parts!(
+        written,
+        wallet_scrub_and_merchant_prices_of_seeds_0_to_4_are_the_ones_the_stages_write = 0,
+        wallet_scrub_and_merchant_prices_of_seeds_5_to_9_are_the_ones_the_stages_write = 5,
+        wallet_scrub_and_merchant_prices_of_seeds_10_to_14_are_the_ones_the_stages_write = 10,
+        wallet_scrub_and_merchant_prices_of_seeds_15_to_19_are_the_ones_the_stages_write = 15,
+    );
+
+    fn flow_in(rf: &mut Romfs, out: &std::path::Path, path: &str) -> crate::bfevfl::Flow {
+        let fp: std::path::PathBuf = path.split('/').fold(out.to_path_buf(), |a, x| a.join(x));
+        let raw: Vec<u8> = std::fs::read(&fp).unwrap_or_else(|e| panic!("{path} was not written: {e}"));
+        Bf::parse(&rf.zs.decompress(&raw).unwrap()).unwrap().flows.remove(0)
+    }
+
+    fn ints(f: &crate::bfevfl::Flow, name: &str, key: &str) -> Vec<i32> {
+        let i: usize = f.events.iter().position(|e| e.name == name).unwrap_or_else(|| panic!("no event {name}"));
+        let at: Vec<usize> = if f.events[i].kind.params().is_some_and(|c| c.get(key).is_some()) { vec![i] } else { wrapped_sales(f, i, key) };
+        at.iter()
+            .map(|j| match f.events[*j].kind.params().and_then(|c| c.get(key)) {
+                Some(Val::Int(x)) => *x,
+                v => panic!("{name} {key} is {v:?}"),
+            })
+            .collect()
+    }
+
+    fn said(f: &crate::bfevfl::Flow, msg: &str, says: &str, key: &str) -> Vec<Option<Val>> {
+        let m: Val = Val::Str(msg.to_string());
+        f.events.iter().filter_map(|e| e.kind.params()).filter(|c| c.get(says) == Some(&m)).map(|c| c.get(key).cloned()).collect()
+    }
+
+    #[test]
+    fn a_wallet_mod_writes_each_priced_price_keeps_menu_prices_and_passes_flow_loads() {
+        let Some(mut rf) = game() else { return };
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = crate::wallet_prices::tests::all_wallet(crate::wallet_prices::DEFAULT.w);
+        s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
+        crate::wallet_prices::tests::wallet_on(&mut s, &["scrub"], [0, 0, 50, 50]);
+        let t: &str = "wallet mod";
+        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, t, &crate::slice::generate::GenOpts::default()).unwrap().seed_file;
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        let pr: Vec<(String, i32)> = crate::wallet_prices::priced(&d, &p, t);
+        let scrubs: Vec<&(String, i32)> = pr.iter().filter(|(n, _)| d.flow.by_name(n).is_some_and(|l| l.cat == CAT)).collect();
+        assert!(scrubs.iter().any(|(_, x)| *x > 99), "{pr:?}");
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("wpm_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: std::path::PathBuf = crate::slice::edit::build(&sf, &r, &load, "wp").unwrap().root.join("romfs");
+        let f: crate::bfevfl::Flow = flow_in(&mut rf, &out, &path_of(FILE));
+        for (n, x) in &scrubs {
+            let mut got: Vec<Option<Val>> = said(&f, &msg_id(n), SAYS, PRICE);
+            got.extend(said(&f, &msg_id(n), "SaleMsg", "SalePrice"));
+            assert!(!got.is_empty(), "{n} has no sale in the built flow");
+            assert!(got.iter().all(|v| *v == Some(Val::Int(*x))), "{n} at {x}: {got:?}");
+        }
+        let jobs: Vec<Job> = crate::scrubs_b::jobs(&d, &sf).unwrap();
+        assert!(!jobs.is_empty());
+        for j in &jobs {
+            let got: Vec<Option<Val>> = said(&f, &msg_id(&j.scrub.location), "SaleMsg", "SalePrice");
+            assert!(!got.is_empty(), "{} has no row in the built flow", j.scrub.location);
+            assert!(got.iter().all(|v| *v == Some(Val::Int(j.scrub.price))), "{} keeps {}: {got:?}", j.scrub.location, j.scrub.price);
+        }
+        let at = |name: &str| -> i32 { pr.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("{name} is not priced")).1 };
+        let medi: crate::bfevfl::Flow = flow_in(&mut rf, &out, &path_of("Npc_Goron_Medigoron_Adult.bfevfl"));
+        let mp: i32 = at("GC Medigoron");
+        assert!(ints(&medi, "Event11", "Price").iter().all(|v| *v == mp) && !ints(&medi, "Event11", "Price").is_empty(), "Medigoron at {mp}");
+        assert!(ints(&medi, "Event29", "Value").iter().all(|v| *v == mp) && !ints(&medi, "Event29", "Value").is_empty(), "Medigoron at {mp}");
+        let bean: crate::bfevfl::Flow = flow_in(&mut rf, &out, crate::open_world::skips::BEAN_FILE);
+        let bp: i32 = at(crate::open_world::skips::BEAN_SALESMAN);
+        for (ev, key) in crate::open_world::skips::BEAN_SALES {
+            let v: Vec<i32> = ints(&bean, ev, key);
+            assert!(!v.is_empty() && v.iter().all(|x| *x == bp), "bean {ev} at {bp}: {v:?}");
+        }
+        for fo in &crate::fairy_prices::FOUNTAINS {
+            let fp: i32 = at(fo.loc);
+            let ff: crate::bfevfl::Flow = flow_in(&mut rf, &out, &format!("Event/EventFlow/{}.bfevfl.zs", fo.flow));
+            assert_eq!(ints(&ff, fo.check, "Value"), vec![fp], "{}", fo.loc);
+            assert_eq!(ints(&ff, fo.pay, "Value"), vec![-fp], "{}", fo.loc);
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the wallet build");
+        let _ = std::fs::remove_dir_all(&load);
     }
 }

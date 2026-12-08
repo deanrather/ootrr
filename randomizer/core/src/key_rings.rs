@@ -21,7 +21,7 @@ pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
 
-pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. Gerudo Fortress, the Treasure Chest Game and Ganon's Castle, which has a single key, have no ring. Untested in game.";
+pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. Gerudo Fortress, the Treasure Chest Game and Ganon's Castle, which has a single key, have no ring.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ring {

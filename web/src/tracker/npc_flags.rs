@@ -1,4 +1,4 @@
-pub const OWN: [(&str, &[&str]); 41] = [
+pub const OWN: [(&str, &[&str]); 43] = [
     ("Kak Anju as Child", &["MiniGame_CatchCucco_IsCompleted", "Npc_Hylia_049_Child_IsCompleted"]),
     ("Song from Windmill", &["HavePlayedEvent.PlayStormSong_Adult"]),
     ("Kak 10 Gold Skulltula Reward", &["KakarikoVillage_GatheringTokenGold_GetReward10"]),
@@ -40,9 +40,11 @@ pub const OWN: [(&str, &[&str]); 41] = [
     ("Deku Tree Queen Gohma Heart", &["DefeatedEnemyNum.Enemy_DungeonBoss_Gohma"]),
     ("Queen Gohma", &["DefeatedEnemyNum.Enemy_DungeonBoss_Gohma"]),
     ("LW Gift from Saria", &["HavePlayedEvent.Dm_Kokiri_0150"]),
+    ("KF Kokiri Weeding Reward", &["HaveTalked_Special.Npc_Kokiri_005_Child_Talk_Event35"]),
+    ("KF Kokiri Rock Lifting Reward", &["KokiriForest_Npc_Kokiri_008_Child_AlreadyPaid"]),
 ];
 
-pub const GUESS: [(&str, &[&str]); 22] = [
+pub const GUESS: [(&str, &[&str]); 23] = [
     ("Song from Ocarina of Time", &["HavePlayedEvent.Dm_MelodyGet_Time"]),
     ("Sheik in Crater", &["HavePlayedEvent.Dm_MelodyGet_Fire"]),
     ("Sheik in Ice Cavern", &["HavePlayedEvent.Dm_MelodyGet_Water"]),
@@ -65,6 +67,7 @@ pub const GUESS: [(&str, &[&str]); 22] = [
     ("Bongo Bongo", &["DefeatedEnemyNum.Enemy_DungeonBoss_BongoBongo"]),
     ("Spirit Temple Twinrova Heart", &["DefeatedEnemyNum.Enemy_DungeonBoss_Twinrova"]),
     ("Twinrova", &["DefeatedEnemyNum.Enemy_DungeonBoss_Twinrova"]),
+    (ootrr_core::story_skip::RAURU_LOC, &["HavePlayedEvent.Dm_SageRoom_0005"]),
 ];
 
 pub fn of(name: &str) -> Option<&'static [&'static str]> {
@@ -91,5 +94,12 @@ mod tests {
         assert_eq!(of("Kak Anju as Child"), Some(&["MiniGame_CatchCucco_IsCompleted", "Npc_Hylia_049_Child_IsCompleted"][..]));
         assert_eq!(of("Nope"), None);
         assert!(confirmed("Kak Anju as Child") && !confirmed("Sheik in Crater") && of("Sheik in Crater").is_some());
+    }
+
+    #[test]
+    fn rauru_is_a_guess_seen_by_the_sage_room_scene() {
+        assert_eq!(of("ToT Reward from Rauru"), Some(&["HavePlayedEvent.Dm_SageRoom_0005"][..]));
+        assert!(!confirmed("ToT Reward from Rauru"));
+        assert_eq!(GUESS.len(), 23);
     }
 }

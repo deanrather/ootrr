@@ -252,10 +252,12 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
+    crate::child_wallet::refuse_ap(&s)?;
+    crate::start_age::child_only(&s)?;
     if crate::ganon_trials::unsettled(&s) {
         return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
     }
-    let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
+    let Prep { w, vanilla, pk, gates, spawn, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -298,9 +300,13 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         crate::shops::layout::fill_deals(&mut l, &seed.placements)?;
         seed.shops = crate::shops::seed::entries(&l);
     }
+    crate::wallet_prices::check(d, &seed, &crate::wallet_prices::priced(d, &plan, &p.seed))?;
     // Rolled from the settings and the seed, as the room's export did.
     if let Some(l) = gates {
         seed.entrances = l.to_map();
+    }
+    if let Some(r) = spawn {
+        seed.spawns = r.to_map();
     }
     Ok(Checked { seed, settings: s, won, notes })
 }
@@ -493,5 +499,33 @@ mod tests {
         let s: Settings = Settings::default();
         let g = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
         assert!(check(&d, &solo(&s, &g)).unwrap().seed.shops.is_empty());
+    }
+
+    #[test]
+    fn a_slot_with_every_place_priced_by_wallet_passes_the_patch_check_and_the_wallet_check() {
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let s: Settings = crate::wallet_prices::tests::all_wallet(crate::wallet_prices::DEFAULT.w);
+        let g = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        let c: Checked = check(&d, &solo(&s, &g)).unwrap();
+        assert!(c.won);
+        let pr: Vec<(String, i32)> = crate::wallet_prices::priced(&d, &crate::slice::support::plan(&s).unwrap(), super::super::export::SEED);
+        assert!(pr.iter().any(|(n, _)| n == "DMC Deku Scrub"), "{pr:?}");
+        crate::wallet_prices::check(&d, &c.seed, &pr).unwrap();
+        let mut gone: SeedFile = c.seed.clone();
+        gone.placements.remove("DMC Deku Scrub");
+        assert!(crate::wallet_prices::check(&d, &gone, &pr).is_err());
+  }
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_patch_check() {
+        let d: Data = Data::load().unwrap();
+        for age in ["child", "adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::model::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
+            let mut p: Patch = Patch::parse(SMALL).unwrap();
+            p.settings = s.encode().unwrap();
+            let e: String = check(&d, &p).err().unwrap_or_else(|| panic!("{age} was accepted")).to_string();
+            assert_eq!(e.contains("Archipelago"), age != "child", "{age}: {e}");
+        }
     }
 }

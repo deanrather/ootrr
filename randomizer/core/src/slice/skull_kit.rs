@@ -278,6 +278,7 @@ mod tests {
             .into_keys()
             .filter(|n| !kits.contains(n.as_str()) && !scene.contains(n) && rows::find(&base, n).is_none())
             .collect();
+        let made: [String; 2] = [crate::bombchu_bag::ACTOR.to_string(), crate::master_sword::item::ACTOR.to_string()];
         let bag: Option<String> = crate::bombchu_bag::of(&seed).on().then(|| crate::bombchu_bag::ACTOR.to_string());
         let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);

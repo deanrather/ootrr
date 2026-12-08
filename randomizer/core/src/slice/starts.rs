@@ -43,6 +43,7 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
     }
     add(d, &p, &mut w, &seed.seed)?;
     crate::entr::restore(&mut w, &seed.entrances)?;
+    crate::spawn::restore(&mut w, &seed.spawns)?;
     let mut place: Placement = vanilla_place(&w, d)?;
     if crate::start_items::pool::active(&p) {
         let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());

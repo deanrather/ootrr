@@ -776,7 +776,7 @@
     ["Arrows (30)", "Shop_ArrowBundle_02"],
     ["Recovery Heart", "Shop_Heart"]
   ],
-  "upgrades": ["Hookshot", "Strength", "Wallet", "Scale", "NutBag", "StickBag", "Ocarina", "BombBag", "Bow", "Slingshot", "Magic"],
+  "upgrades": ["Hookshot", "Strength", "Wallet", "Scale", "NutBag", "StickBag", "Ocarina", "BombBag", "Bow", "Slingshot", "Magic", "WalletChild"],
   "hearts": ["Piece of Heart", "Heart Container"],
   "song_models": ["Dm_Item_Sheik_Harp", "Obj_Ocarina_Time"],
   "flex": ["Bombs (5)", "Bombs (20)"],

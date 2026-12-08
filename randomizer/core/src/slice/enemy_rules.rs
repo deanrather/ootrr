@@ -434,7 +434,7 @@ mod tests {
         use crate::slice::generate::{generate_data, GenOpts, Generated};
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
-        assert_eq!(all.len(), 6, "add a part for the new built-in preset");
+        assert_eq!(all.len(), 7,"add a part for the new built-in preset");
         let p: &crate::settings::presets::Preset = &all[k];
         let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
         let with = |v: &str| -> crate::settings::Settings {
@@ -482,7 +482,7 @@ mod tests {
         println!("{}: {SEEDS} seeds generated with the logic option (each with a playthrough in the patched world), {checked} also replayed in a rebuilt world, {rooms} changed rooms, {items} seeds with a kind that needs items even as an adult, {differ} of {SEEDS} seeds place items differently from the option off; 4 seeds identical at off, Same ground and Any kind", p.id);
     }
 
-    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5);
+    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6);
 
     #[test]
     fn a_name_that_is_missing_or_double_is_refused() {

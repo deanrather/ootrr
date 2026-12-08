@@ -8,6 +8,8 @@
         },
         "locations": {
             "KF Kokiri Sword Chest": "is_child",
+            "KF Kokiri Weeding Reward": "is_child",
+            "KF Kokiri Rock Lifting Reward": "is_child",
             "KF Top of Sarias Recovery Heart 1": "True",
             "KF Top of Sarias Recovery Heart 2": "True",
             "KF Top of Sarias Recovery Heart 3": "True",
@@ -18,7 +20,7 @@
                 can_plant_bugs and can_child_attack",
             "KF GS House of Twins": "
                 is_adult and can_get_night_gs and
-                (Hookshot or (logic_adult_kokiri_gs_hovers and Hover_Boots) or logic_adult_kokiri_gs_nothing)",
+                (Hookshot or ((logic_adult_kokiri_gs_hovers and Hover_Boots) and armed_melee) or (logic_adult_kokiri_gs_nothing and armed_melee))",
             "KF Near LW Entrance Gossip Stone": "True",
             "KF Near LW Entrance Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "KF Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
@@ -61,8 +63,8 @@
             # placement this is not an issue as Adult can go back to forest for the Baba's there.
             # Entrance rando cannot rely on this for the case forest completion was done on non
             # repeatable access.
-            "Deku Baba Sticks": "(is_adult and not entrance_shuffle) or can_use(Kokiri_Sword) or can_use(Boomerang)",
-            "Deku Baba Nuts": "is_adult and not entrance_shuffle",
+            "Deku Baba Sticks": "(is_adult and has_adult_sword and not entrance_shuffle) or can_use(Kokiri_Sword) or can_use(Boomerang)",
+            "Deku Baba Nuts": "(is_adult and not entrance_shuffle) and armed_any",
             "KF Deku Tree Gossip Stone Left": "True",
             "KF Deku Tree Gossip Stone Right": "True",
             "KF Deku Tree Gossip Stone Left Fairy": "can_summon_gossip_fairy and has_bottle",

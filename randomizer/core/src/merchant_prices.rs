@@ -3,7 +3,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::{dict_id, path_of, StagedFile};
 use crate::open_world::skips::{BEAN_FILE, BEAN_MINUS, BEAN_SALES, BEAN_SALESMAN};
 use crate::romfs::Romfs;
-use crate::scrub_prices::{price, Mode, MAX};
+use crate::scrub_prices::{price, Mode};
 use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
 use crate::staging::{rewrite, Out};
@@ -13,30 +13,12 @@ pub const SETTING: &str = "merchant_prices";
 pub const NUM: u16 = 101;
 pub const FIXED: &str = "merchant_price_fixed";
 pub const FIXED_NUM: u16 = 102;
-const MEDIGORON: &str = "GC Medigoron";
+pub const MEDIGORON: &str = "GC Medigoron";
 const MEDI_FILE: &str = "Npc_Goron_Medigoron_Adult.bfevfl";
 const MEDI_ROWS: [(usize, &str, &str, i32); 3] = [(6, "Event11", "Price", 1), (6, "Event11", "MinusRupeeValue", -1), (27, "Event29", "Value", 1)];
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Mode {
-    match s.text(SETTING) {
-        Ok("vanilla") => Mode::Vanilla,
-        Ok("cheap") => Mode::Cheap,
-        Ok("fixed") => match s.int(FIXED) {
-            Ok(n) => Mode::Fixed((n as i32).clamp(0, MAX)),
-            Err(e) => {
-                bad.push(e.to_string());
-                Mode::Vanilla
-            }
-        },
-        Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
-            Mode::Vanilla
-        }
-        Err(e) => {
-            bad.push(e.to_string());
-            Mode::Vanilla
-        }
-    }
+    crate::scrub_prices::read_as(s, SETTING, FIXED, "merchant", bad)
 }
 
 fn set_int(f: &mut crate::bfevfl::Flow, index: usize, name: &str, key: &str, v: i32) -> Res<()> {
@@ -132,4 +114,47 @@ pub fn stage_bean(rf: &mut Romfs, seed: &SeedFile, m: Mode, shuffled: bool, outs
     o.new = out.len();
     o.z = zs::compress_raw(&out, id)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Value;
+    use crate::wallet_prices::tests::wallet_on;
+    use crate::wallet_prices::Weights;
+
+    #[test]
+    fn wallet_reads_as_wallet_mode_with_the_merchant_weights() {
+        let mut s: Settings = Settings::default();
+        wallet_on(&mut s, &["merchant"], [5, 15, 25, 55]);
+        s.set("merchant_wallet_affordable", Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Mode::Wallet(Weights { w: [5, 15, 25, 55], affordable: true }));
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn changing_the_scrub_weights_changes_no_merchant_or_fairy_price() {
+        let mut a: Settings = Settings::default();
+        wallet_on(&mut a, &["scrub", "merchant", "fairy"], [10, 30, 30, 30]);
+        let mut b: Settings = a.clone();
+        wallet_on(&mut b, &["scrub"], [100, 0, 0, 0]);
+        let mut bad: Vec<String> = Vec::new();
+        assert_ne!(crate::scrub_prices::read(&a, &mut bad), crate::scrub_prices::read(&b, &mut bad));
+        let (ma, mb): (Mode, Mode) = (read(&a, &mut bad), read(&b, &mut bad));
+        let (fa, fb): (Mode, Mode) = (crate::fairy_prices::read(&a, &mut bad), crate::fairy_prices::read(&b, &mut bad));
+        assert_eq!(ma, Mode::Wallet(Weights { w: [10, 30, 30, 30], affordable: false }));
+        assert_eq!((ma, fa), (mb, fb));
+        assert!(bad.is_empty(), "{bad:?}");
+        for n in 0..20 {
+            let t: String = format!("weights {n}");
+            for l in [MEDIGORON, BEAN_SALESMAN] {
+                assert!(price(ma, &t, l).is_some(), "{t} {l}");
+                assert_eq!(price(ma, &t, l), price(mb, &t, l), "{t} {l}");
+            }
+            let pa: Vec<(&str, i32)> = crate::fairy_prices::prices(fa, &t).into_iter().map(|(f, p)| (f.loc, p)).collect();
+            let pb: Vec<(&str, i32)> = crate::fairy_prices::prices(fb, &t).into_iter().map(|(f, p)| (f.loc, p)).collect();
+            assert_eq!(pa, pb, "{t}");
+        }
+    }
 }

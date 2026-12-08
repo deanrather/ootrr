@@ -219,10 +219,16 @@ pub fn patch_return(b: &mut Bf) -> Res<usize> {
     });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 2), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip(KOKIRI) } });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 3), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip("") } });
+    // The swap's weapon copy is a queued write, so the check waits a frame before reading it
+    // (a same-frame read sees the adult's weapon).
+    let (wa, wx): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
+    let wait: u16 = fidx(base + 4)?;
+    let frames: Option<Cont> = Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(1))] });
+    f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 4), kind: Kind::Action { next: s1, actor: wa, act: wx, params: frames } });
     if let Kind::Sub { next, .. } = &mut f.events[*at].kind {
-        *next = s1;
+        *next = wait;
     }
-    Ok(4)
+    Ok(5)
 }
 
 /// The Links targets of an actor.
@@ -346,10 +352,12 @@ mod tests {
     #[test]
     fn the_return_patch_reequips_the_kokiri_sword_or_nothing_after_the_swap() {
         let mut b: Bf = sample();
-        assert_eq!(patch_return(&mut b).unwrap(), 4);
+        assert_eq!(patch_return(&mut b).unwrap(), 5);
         let f: &Flow = &b.flows[0];
         let Kind::Sub { next, .. } = f.events[1].kind else { panic!() };
-        assert_eq!(next, 3);
+        assert_eq!(next, 7);
+        let Kind::Action { next, actor, act, .. } = &f.events[7].kind else { panic!() };
+        assert_eq!((*next, f.actors[*actor as usize].actions[*act as usize].as_str()), (3, "EventWait"));
         let Kind::Switch { actor, query, cases, .. } = &f.events[3].kind else { panic!() };
         assert_eq!(f.actors[*actor as usize].queries[*query as usize], IS_STR);
         assert_eq!((cases[0].ev, cases[1].ev), (4, 2));

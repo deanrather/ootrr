@@ -80,7 +80,7 @@ pub fn give_of(d: &Data, placed: &BM<String, String>, loc: &str, item: &str, f: 
 fn give_and_wrap(d: &Data, placed: &BM<String, String>, loc: &str, item: &str, f: &str) -> (Give, bool) {
     // A shelf deal of an upgrade names and gives the next tier at run time (shelf::hook), like
     // a chest chain.
-    let shelf: bool = crate::shops::is_loc(loc) && crate::shops::jobs::tiered_family(d, item).is_some();
+    let shelf: bool = tiered_shelf(d, loc, item);
     if shelf {
         if covered(d, placed, f) { (Give::Flow, true) } else { (Give::Open, false) }
     } else if fixed_spot(d, loc) {
@@ -252,6 +252,19 @@ fn spheres(w: &World, place: &Placement) -> Vec<Option<usize>> {
 /// model matches the item; the item granted is right either way.
 pub fn chest_views(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
     let chests: Vec<Slot> = slots(d, &seed.placements).into_iter().filter(|s| s.give == Give::Flow && seed.placements.contains_key(&s.loc) && !is_sale(d, &s.loc) && !fixed_spot(d, &s.loc)).collect();
+    views(d, seed, chests)
+}
+
+pub fn shelf_views(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
+    let shelves: Vec<Slot> = slots(d, &seed.placements).into_iter().filter(|s| tiered_shelf(d, &s.loc, &s.item)).collect();
+    views(d, seed, shelves)
+}
+
+fn tiered_shelf(d: &Data, loc: &str, item: &str) -> bool {
+    crate::shops::is_loc(loc) && crate::shops::jobs::tiered_family(d, item).is_some()
+}
+
+fn views(d: &Data, seed: &SeedFile, chests: Vec<Slot>) -> Res<BM<String, String>> {
     let mut out: BM<String, String> = BM::new();
     if chests.is_empty() {
         return Ok(out);
@@ -550,6 +563,203 @@ mod tests {
         assert!(fixed_actors(&d, &g.seed_file).unwrap().bad.is_empty());
         let v: Verdict = fixed_actors(&d, &prep).unwrap();
         assert!(v.bad.is_empty(), "{:?}", v.bad);
+    }
+
+    const SHELF_A: &str = "KF Shop Right Side Bottom Left";
+    const SHELF_B: &str = "KF Shop Right Side Bottom Right";
+    const SHELF_C: &str = "KF Shop Right Side Top Left";
+    const EARLY_CHEST: &str = "KF Midos Top Left Chest";
+
+    fn shop_settings() -> Settings {
+        with(&[("shuffle_chests", "all"), ("shuffle_shops", "deals_4")])
+    }
+
+    fn roll_with(d: &Data, s: &Settings, seed: &str, plando: &[String]) -> Generated {
+        let es: Vec<crate::slice::plando::Entry> = plando.iter().map(|x| crate::slice::plando::parse(x).unwrap()).collect();
+        let o: GenOpts = GenOpts { plando: es, ..GenOpts::default() };
+        generate_data(d, s, seed, &o).unwrap_or_else(|e| panic!("{seed}: {e}"))
+    }
+
+    fn holders(d: &Data, seed: &SeedFile, item: &str) -> (usize, Vec<(usize, String)>) {
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed).unwrap();
+        let when: Vec<Option<usize>> = spheres(&w, &place);
+        let it: ItemId = w.item(item).unwrap();
+        let mut hs: Vec<(usize, String)> = (0..w.locs.len()).filter(|l| place.get(*l) == Some(it)).map(|l| (when[l].unwrap_or(usize::MAX), w.locs[l].name.clone())).collect();
+        hs.sort();
+        (held_at_start(&w, it), hs)
+    }
+
+    fn shop_seed(d: &Data, n: usize) -> Generated {
+        let plando: Vec<String> = if n % 2 == 0 { vec![format!("{EARLY_CHEST}=Bomb Bag"), format!("{SHELF_A}=Bomb Bag")] } else { Vec::new() };
+        roll_with(d, &shop_settings(), &format!("shelf views {n}"), &plando)
+    }
+
+    #[test]
+    fn default_settings_seeds_show_no_shelf_tier() {
+        let d: Data = Data::load().unwrap();
+        for n in 0..3 {
+            let g: Generated = generate_data(&d, &Settings::default(), &format!("shelf views default {n}"), &GenOpts::default()).unwrap();
+            let v: BM<String, String> = shelf_views(&d, &g.seed_file).unwrap();
+            assert!(v.is_empty(), "seed {n}: {v:?}");
+        }
+    }
+
+    #[test]
+    fn shop_seeds_view_exactly_the_upgrade_shelf_deals_with_a_tier_of_their_family() {
+        let d: Data = Data::load().unwrap();
+        let mut seen: usize = 0;
+        for n in 0..4 {
+            let g: Generated = shop_seed(&d, n);
+            let v: BM<String, String> = shelf_views(&d, &g.seed_file).unwrap();
+            let want: BS<String> = g.seed_file.placements.iter().filter(|(l, i)| crate::shops::is_loc(l) && crate::shops::jobs::tiered_family(&d, i).is_some()).map(|(l, _)| l.clone()).collect();
+            let got: BS<String> = v.keys().cloned().collect();
+            assert_eq!(got, want, "seed {n}");
+            for (l, a) in &v {
+                let f: &str = crate::shops::jobs::tiered_family(&d, &g.seed_file.placements[l]).unwrap();
+                assert!(tiers(f).unwrap().contains(&a.as_str()), "seed {n}: {l} shows {a}, not a tier of {f}");
+            }
+            seen += v.len();
+        }
+        assert!(seen > 0, "no seed had an upgrade shelf deal, the test proves nothing");
+    }
+
+    #[test]
+    fn chests_and_shelves_of_a_family_show_tiers_in_one_reach_order() {
+        let d: Data = Data::load().unwrap();
+        let mut above: usize = 0;
+        for n in 0..4 {
+            let g: Generated = shop_seed(&d, n);
+            let c: BM<String, String> = chest_views(&d, &g.seed_file).unwrap();
+            let s: BM<String, String> = shelf_views(&d, &g.seed_file).unwrap();
+            assert!(c.keys().all(|k| !s.contains_key(k)), "seed {n}: a location is in both maps");
+            let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+            let when: Vec<Option<usize>> = spheres(&w, &place);
+            for (f, _) in FAMILIES.iter().copied() {
+                let mut mine: Vec<(Option<usize>, usize, bool)> = c
+                    .iter()
+                    .map(|(l, a)| (l, a, false))
+                    .chain(s.iter().map(|(l, a)| (l, a, true)))
+                    .filter(|(l, _, _)| g.seed_file.placements.get(*l).is_some_and(|i| d.family(i) == Some(f)))
+                    .map(|(l, a, sh)| (when[w.loc(l).unwrap()], rank(f, a).unwrap(), sh))
+                    .collect();
+                mine.sort();
+                assert!(mine.windows(2).all(|x| x[0].1 <= x[1].1 || x[0].0 == x[1].0), "seed {n} {f} {mine:?}");
+                above += mine.iter().filter(|m| m.2 && m.1 > 0).count();
+            }
+        }
+        assert!(above > 0, "no shelf showed a tier above the first");
+    }
+
+    fn check_places(d: &Data, g: &Generated, shelves: &[&str]) -> Vec<String> {
+        let v: BM<String, String> = shelf_views(d, &g.seed_file).unwrap();
+        let t: &[&str] = tiers("BombBag").unwrap();
+        let (start, hs): (usize, Vec<(usize, String)>) = holders(d, &g.seed_file, "Bomb Bag");
+        assert_eq!(start, 0);
+        assert_eq!(hs.len(), 3, "{hs:?}");
+        let mut out: Vec<String> = Vec::new();
+        for sh in shelves {
+            let j: usize = hs.iter().position(|h| h.1 == *sh).unwrap();
+            let a: &str = v.get(*sh).map(|x| x.as_str()).unwrap_or("none");
+            assert_eq!(a, t[j.min(t.len() - 1)], "{sh} at place {j} of {hs:?}");
+            out.push(a.to_string());
+        }
+        out
+    }
+
+    #[test]
+    fn a_shelf_at_place_j_among_the_family_holders_shows_tier_j() {
+        let d: Data = Data::load().unwrap();
+        let mixed: Vec<String> = vec![format!("{EARLY_CHEST}=Bomb Bag"), format!("{SHELF_A}=Bomb Bag"), format!("{SHELF_B}=Bomb Bag")];
+        let g: Generated = roll_with(&d, &shop_settings(), "shelf places mixed", &mixed);
+        let (_, hs): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Bomb Bag");
+        assert_eq!(hs[0].1, EARLY_CHEST, "{hs:?}");
+        let got: BS<String> = check_places(&d, &g, &[SHELF_A, SHELF_B]).into_iter().collect();
+        let want: BS<String> = ["Item_BombBag_Medium", "Item_BombBag_Large"].iter().map(|x| x.to_string()).collect();
+        assert_eq!(got, want);
+        let only: Vec<String> = vec![format!("{SHELF_A}=Bomb Bag"), format!("{SHELF_B}=Bomb Bag"), format!("{SHELF_C}=Bomb Bag")];
+        let g: Generated = roll_with(&d, &shop_settings(), "shelf places shelves", &only);
+        let got: BS<String> = check_places(&d, &g, &[SHELF_A, SHELF_B, SHELF_C]).into_iter().collect();
+        let all: BS<String> = tiers("BombBag").unwrap().iter().map(|x| x.to_string()).collect();
+        assert_eq!(got, all);
+    }
+
+    #[test]
+    fn a_starting_ocarina_makes_the_first_ocarina_shelf_show_the_ocarina_of_time() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = shop_settings();
+        s.set("starting_items", Value::set(&["ocarina"])).unwrap();
+        let mut g: Generated = roll_with(&d, &s, "shelf ocarina", &[]);
+        assert!(!g.seed_file.placements.values().any(|i| i == "Ocarina"));
+        g.seed_file.placements.insert(SHELF_A.to_string(), "Ocarina".to_string());
+        let e: &mut crate::settings::seed::ShopEntry = g.seed_file.shops.get_mut(SHELF_A).unwrap();
+        e.item = "Ocarina".to_string();
+        e.deal = true;
+        e.price = 0;
+        let (start, hs): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Ocarina");
+        assert_eq!(start, 1);
+        assert_eq!(hs[0].1, SHELF_A, "{hs:?}");
+        let v: BM<String, String> = shelf_views(&d, &g.seed_file).unwrap();
+        assert_eq!(v.get(SHELF_A).map(|x| x.as_str()), Some("Item_Ocarina_Time"), "{v:?}");
+    }
+
+    #[test]
+    fn with_the_child_wallet_wallet_shelves_show_child_wallet_tiers_and_the_first_shows_the_small_wallet() {
+        let mut s: Settings = shop_settings();
+        s.set(crate::child_wallet::SETTING, Value::Bool(true)).unwrap();
+        let d: Data = crate::child_wallet::load(&s).unwrap();
+        let mut g: Generated = roll_with(&d, &s, "shelf child wallet", &[format!("{SHELF_A}=Progressive Wallet")]);
+        g.seed_file.shops.get_mut(SHELF_A).unwrap().price = 0;
+        // Holders in the same sphere go by name: a wallet the fill left in an earlier named spot
+        // of the shelf's sphere (a Mido chest) would take the first tier, so it becomes junk.
+        let (_, early): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Progressive Wallet");
+        let shelf: usize = early.iter().position(|h| h.1 == SHELF_A).unwrap();
+        for (_, l) in &early[..shelf] {
+            g.seed_file.placements.insert(l.clone(), "Rupees (5)".to_string());
+        }
+        let (start, hs): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Progressive Wallet");
+        assert_eq!(start, 0);
+        assert_eq!(hs[0].1, SHELF_A, "{hs:?}");
+        let v: BM<String, String> = shelf_views(&d, &g.seed_file).unwrap();
+        let mine: Vec<(&String, &String)> = v.iter().filter(|(l, _)| g.seed_file.placements[*l] == "Progressive Wallet").collect();
+        assert!(!mine.is_empty(), "{v:?}");
+        for (l, a) in &mine {
+            assert!(tiers("WalletChild").unwrap().contains(&a.as_str()), "{l} {a}");
+        }
+        assert_eq!(v.get(SHELF_A).map(|x| x.as_str()), Some("Item_Wallet_Small"), "{v:?}");
+    }
+
+    #[test]
+    fn an_ice_trap_shelf_is_never_viewed() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = shop_settings();
+        s.set(crate::frost::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::frost::COUNT, Value::Int(crate::frost::MAX)).unwrap();
+        let mut viewed: usize = 0;
+        let mut shelf_traps: usize = 0;
+        for n in 0..4 {
+            let g: Generated = generate_data(&d, &s, &format!("shelf views cold {n}"), &GenOpts { extras: true, ..GenOpts::default() }).unwrap();
+            let (prep, traps): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&g.seed_file).unwrap();
+            assert!(!traps.is_empty(), "seed {n}");
+            let v: BM<String, String> = shelf_views(&d, &prep).unwrap();
+            for t in &traps {
+                assert!(!v.contains_key(&t.loc), "seed {n}: trap at {} is viewed as {}", t.loc, v[&t.loc]);
+            }
+            shelf_traps += traps.iter().filter(|t| crate::shops::is_loc(&t.loc)).count();
+            viewed += v.len();
+        }
+        assert!(shelf_traps > 0, "no trap landed on a shelf, the test proves nothing");
+        assert!(viewed > 0, "no upgrade shelf was viewed in the trap seeds");
+    }
+
+    #[test]
+    fn a_seed_with_no_upgrade_shelf_deal_is_answered_without_rebuilding_the_world() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &Settings::default(), "shelf views no rebuild", &GenOpts::default()).unwrap();
+        let mut bad: SeedFile = g.seed_file.clone();
+        bad.settings_string = "not a settings string".to_string();
+        assert!(crate::slice::starts::rebuild(&d, &bad).is_err());
+        let v: BM<String, String> = shelf_views(&d, &bad).unwrap();
+        assert!(v.is_empty(), "{v:?}");
     }
 }
 

@@ -80,7 +80,7 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         n += 1;
     }
     if o.old == 0 && t.get(&o.path).is_none() {
-        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::bombchu_bag::size_peer(&o.path)).or_else(|| crate::key_colors::look::size_peer(&o.path)).or_else(|| crate::pot_slice::twin::look::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
+        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::bombchu_bag::size_peer(&o.path)).or_else(|| crate::master_sword::item::size_peer(&o.path)).or_else(|| crate::key_colors::look::size_peer(&o.path)).or_else(|| crate::pot_slice::twin::look::size_peer(&o.path)).or_else(|| crate::child_wallet::look::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
         let size: u64 = match peer {
             Some((p, s)) => s as u64 + rsizetable::align(o.new as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)),
             None => rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64),
@@ -107,9 +107,22 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         let mut peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
         // A gold twin's actor file took the place of the game's, which is its peer.
         peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
+        // The Master Sword item's own files learn from the Kokiri Sword item's, which they copy.
+        if let Some(like) = crate::master_sword::item::pack_peer(&o.path) {
+            let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&like)?)?;
+            peers.extend(old.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())));
+        }
+        let raise: bool = crate::child_wallet::look::is_pack(&o.path);
+        if raise {
+            peers.extend(new.iter().filter_map(|e| crate::child_wallet::look::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
+        }
         for e in &new {
-            if t.get(&e.name).is_none() {
+            let have: Option<u32> = t.get(&e.name);
+            if have.is_none() || raise {
                 let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
+                if have.is_some_and(|h| h >= sz) {
+                    continue;
+                }
                 t.set_size(&e.name, sz)?;
                 n += 1;
             }
