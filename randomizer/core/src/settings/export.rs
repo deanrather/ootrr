@@ -32,6 +32,12 @@ fn setting_json(s: &Setting) -> Json {
     if s.legacy {
         o.put("legacy", Json::Bool(true));
     }
+    if !s.needs_text.is_empty() {
+        o.put("needs_text", s.needs_text.as_str().into());
+    }
+    if s.hide_off {
+        o.put("hide_off", Json::Bool(true));
+    }
     if matches!(s.kind, Kind::Choice | Kind::Multi) {
         let cs: Vec<Json> = s
             .choices

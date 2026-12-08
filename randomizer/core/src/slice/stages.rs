@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 44] = [
+pub const STAGES: [(&str, Stage); 45] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -55,6 +55,7 @@ pub const STAGES: [(&str, Stage); 44] = [
     ("bombchu alley", bombchu),
     ("water temple gate", water_gate),
     ("lake hylia tree wall", lake_tree_wall),
+    ("lake hylia letter spot", lake_letter),
     ("zora river front wall", zr_front_wall),
     ("crater sheik", crater_sheik),
     ("child temple walls", child_temple_walls),
@@ -235,6 +236,10 @@ fn bombchu(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn water_gate(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::water_gate::stage(rf, more, c.work)
+}
+
+fn lake_letter(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::lake_letter::stage(rf, more, c.work, c.seed)
 }
 
 fn lake_tree_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

@@ -129,9 +129,14 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     let given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
     let adult: bool = p.age == crate::start_age::Age::Adult;
     let found: bool = given.iter().any(|g| g == crate::master_sword::SWORD);
+    // A rolled start sends the adult to his own place instead of the temple.
+    let home: (&str, &str) = match crate::spawn::Roll::from_map(&seed.spawns)? {
+        Some(r) if adult => r.start(true)?,
+        _ => crate::qol::navi_return::HOME_ADULT,
+    };
     let age_ops: Option<crate::start_state::Ops> = match (p.gates.zelda, adult) {
-        (true, true) => Some(crate::start_age::ops(&[], p.master_sword, found)),
-        (false, true) => Some(crate::start_age::ops(&given, p.master_sword, found)),
+        (true, true) => Some(crate::start_age::ops(&[], p.master_sword, found, home)),
+        (false, true) => Some(crate::start_age::ops(&given, p.master_sword, found, home)),
         _ => None,
     };
     if p.gates.zelda {
@@ -201,10 +206,10 @@ pub fn build_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
     build_data(Data::load()?, seed, romfs, load, mod_name, host, extra, None)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
-    let loaded = seed.settings()?;
-    let mut p = plan(&loaded.settings)?;
+/// The plan a build works from, with Navi's trips home moved to the seed's rolled start, and
+/// that roll.
+pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate::slice::support::Plan, Option<crate::spawn::Roll>)> {
+    let mut p: crate::slice::support::Plan = plan(s)?;
     let spawn: Option<crate::spawn::Roll> = crate::spawn::Roll::from_map(&seed.spawns)?;
     if p.spawn != spawn.is_some() {
         return Err(E::Format("this seed's start location does not match its settings, generate it again with this build"));
@@ -212,11 +217,18 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(r) = &spawn {
         p.qol.homes = r.homes()?;
     }
+    Ok((p, spawn))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
+    let loaded = seed.settings()?;
+    let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
-    let p = plan(&loaded.settings)?;
+    let (p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
     if p.age == crate::start_age::Age::Unsettled {
         return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
     }
@@ -576,7 +588,12 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::start_state::add_is_get(&mut state, |n| l.by_hash(crate::flags::hash_name(n) as u64).is_some());
     }
     let clock: bool = p.gates.zelda || p.open.time;
-    let start: Option<crate::spawn::pool::Leg> = spawn.as_ref().map(|r| r.start()).transpose()?;
+    // A child save boots at his place; an adult save boots as a plain adult start does and the
+    // opening's map change (start_state above) sends him to his.
+    let start: Option<crate::spawn::pool::Leg> = match &spawn {
+        Some(r) => r.boot(p.age == crate::start_age::Age::Adult)?,
+        None => None,
+    };
     if p.intro || !state.is_empty() || p.opening_step().is_some() || clock || start.is_some() {
         let o: crate::intro_skip::Opts = if p.intro { crate::intro_skip::Opts::FULL } else { crate::intro_skip::Opts::default() };
         let (mut outs, _): (Vec<crate::staging::Out>, crate::intro_skip::Report) = crate::intro_skip::stage_all(&mut rf, o, &state, start.is_some())?;
@@ -611,6 +628,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.chu_drops {
         crate::chu_drops::stage(&mut rf, &mut late, &work)?;
     }
+    // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
+    crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::difficulty::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.

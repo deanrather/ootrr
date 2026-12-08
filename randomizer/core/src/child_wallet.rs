@@ -182,7 +182,7 @@ pub fn spot(s: &Spot) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::menu::{Page, IN_DEV, MENU};
+    use crate::settings::menu::{control, Page, IN_DEV, MENU};
     use crate::settings::{schema, Kind, Setting, Settings, Value};
     use crate::slice::support::plan;
     use crate::slice::data::{Data, Item};
@@ -237,14 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_sits_alone_on_the_child_wallet_page_under_in_dev() {
-        let p: &Page = MENU.iter().find(|p| p.id == "child_wallet").unwrap();
-        assert_eq!(p.label, "Child wallet");
-        assert_eq!(p.heading, IN_DEV);
-        let ids: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
-        assert_eq!(ids, vec![SETTING]);
+    fn the_setting_sits_in_the_shuffle_item_pool_section() {
+        assert!(!MENU.iter().any(|p| p.id == "child_wallet"));
+        assert!(!MENU.iter().any(|p: &Page| p.heading == IN_DEV && p.sections.iter().any(|s| s.ids.contains(&SETTING))));
+        assert_eq!(control(SETTING).map(|c| c.page.id), Some("locations"));
+        let pool: &[crate::settings::menu::Entry] = crate::settings::menu::LOCATIONS_TAB.iter().find(|s| s.label == "Item Pool").unwrap().entries;
+        assert!(pool.iter().any(|e| matches!(e, crate::settings::menu::Entry::Plain(x) if *x == SETTING)));
         let homes: usize = MENU.iter().flat_map(|p| p.sections.iter()).filter(|s| s.ids.contains(&SETTING)).count();
-        assert_eq!(homes, 1);
+        assert_eq!(homes, 0);
         assert_eq!(crate::settings::menu::problems(schema()), Vec::<String>::new());
     }
 

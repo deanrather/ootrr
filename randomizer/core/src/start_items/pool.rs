@@ -26,7 +26,7 @@ fn gone_kinds(p: &Plan) -> Vec<&'static str> {
 }
 
 pub fn active(p: &Plan) -> bool {
-    p.fire_loop_open() || p.rings.on() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
+    p.fire_loop_open() || p.rings.on() || p.open.beans || p.open.zora || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
 }
 
 fn kind_of<'a>(d: &'a Data, w: &World, it: ItemId) -> &'a str {
@@ -157,6 +157,9 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
         if n > 0 {
             notes.push(format!("Zelda's Letter and the Weird Egg are not needed once the Zelda meeting is skipped, so they were taken out of the shuffled locations and replaced by {JUNK}."));
         }
+    }
+    if p.open.zora {
+        crate::open_world::ruto_bottle::pool(w, free, &mut out)?;
     }
     let c: Ctx = Ctx { d, w, p, free: set, junk };
     for t in p.kit.take.iter().filter(|t| t.strip != Strip::Keep && t.count > 0) {

@@ -73,7 +73,7 @@ fn bridge() -> Vec<Setting> {
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
-    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Triforce Hunt. Experimental.");
+    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. Experimental.");
     vec![
         b,
         Setting::number(crate::triforce::BRIDGE_NUM, crate::triforce::BRIDGE_COUNT, "goal", "Triforce Pieces for the bridge", 20, 1, crate::triforce::MAX_SETTING)
@@ -105,7 +105,7 @@ fn ganon_key() -> Vec<Setting> {
             .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental.")
             .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental."),
     ))
-    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental.");
+    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental.");
     vec![
         k,
         Setting::number(crate::triforce::LACS_NUM, crate::triforce::LACS_COUNT, "keys", "Triforce Pieces for the Light Arrows Cutscene", 20, 1, crate::triforce::MAX_SETTING)
@@ -376,7 +376,7 @@ pub fn build() -> Schema {
             .tip("Whether King Zora blocks the way to Zora's Fountain.")
             .opt("closed", "Closed", "King Zora must be moved with Ruto's Letter.")
             .opt("adult", "Open as adult", "King Zora is gone once you are an adult.")
-            .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter stays in the item pool."),
+            .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter is replaced by an empty Bottle."),
     );
     s.push(
         Setting::choice(215, crate::open_world::WATERFALL, "world", "Sleeping Waterfall", "closed")
@@ -573,18 +573,21 @@ pub fn build() -> Schema {
     s.push(
         Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces are placed in the world.")
-            .when_on("triforce_hunt"),
+            .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt"),
     );
     s.push(
         Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces you must collect. It cannot exceed the number in the pool.")
             .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt")
             .max_by("triforce_count_per_world"),
     );
     s.push(
         Setting::toggle(crate::triforce::GANON_NUM, crate::triforce::GANON_SETTING, "goal", "Also requires beating Ganon", false)
             .tip("Collecting the needed pieces does not end the game: the last needed piece gives Ganon's Boss Key instead (or, with Ganon's Boss Key on LACS - Triforce Pieces, Zelda gives it), and you win by defeating Ganon. Experimental.")
-            .when_on("triforce_hunt"),
+            .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt"),
     );
     s.push(
         Setting::number(35, "starting_hearts", "starting", "Starting hearts", 3, 1, 20)
@@ -681,7 +684,7 @@ pub fn build() -> Schema {
             .opt("vanilla", "Vanilla", "The scrub's original price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
             .opt("fixed", "Fixed", "One price for every shuffled scrub.")
-            .opt("wallet", "Set By Wallet", "Each scrub price gets a wallet by the weights on the Set By Wallet prices page. Only the scrubs with a single sale. Scrubs with a menu keep their price. Untested in game."),
+            .opt("wallet", "Set By Wallet", "Each scrub price gets a wallet by the weights set under it. Only the scrubs with a single sale. Scrubs with a menu keep their price. Untested in game."),
     );
     s.push(
         Setting::choice(crate::merchant_prices::NUM, crate::merchant_prices::SETTING, "shuffle", "Merchant Prices", "vanilla")
@@ -689,7 +692,7 @@ pub fn build() -> Schema {
             .opt("vanilla", "Vanilla", "The merchant's usual price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
             .opt("fixed", "Fixed", "One price for every shuffled merchant.")
-            .opt("wallet", "Set By Wallet", "Each merchant price gets a wallet by the weights on the Set By Wallet prices page. Untested in game."),
+            .opt("wallet", "Set By Wallet", "Each merchant price gets a wallet by the weights set under it. Untested in game."),
     );
     s.push(
         Setting::number(crate::merchant_prices::FIXED_NUM, crate::merchant_prices::FIXED, "shuffle", "Merchant Fixed Price", 10, 0, 99)
@@ -702,7 +705,7 @@ pub fn build() -> Schema {
             .opt("vanilla", "Vanilla", "The fairy's usual offering: 25, 50, 100, 200, 300 or 500 rupees.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
             .opt("fixed", "Fixed", "One price for every Great Fairy.")
-            .opt("wallet", "Set By Wallet", "Each Great Fairy price gets a wallet by the weights on the Set By Wallet prices page. Untested in game."),
+            .opt("wallet", "Set By Wallet", "Each Great Fairy price gets a wallet by the weights set under it. Untested in game."),
     );
     s.push(
         Setting::number(crate::fairy_prices::FIXED_NUM, crate::fairy_prices::FIXED, "shuffle", "Great Fairy Fixed Price", 10, 0, 99)

@@ -117,7 +117,8 @@ pub fn settings() -> Vec<Setting> {
             out.push(when(p, s));
         }
         let s: Setting = Setting::toggle(p.first + 4, &id(p, "affordable"), "shuffle", &format!("{} Affordable Prices", p.label), false)
-            .tip(&format!("Each price is the lowest one its wallet allows: 0, 5, 205 or 505 rupees. {UNTESTED}"));
+            .tip(&format!("Each price is the lowest one its wallet allows: 0, 5, 205 or 505 rupees. {UNTESTED}"))
+            .hide_off();
         out.push(when(p, s));
     }
     out

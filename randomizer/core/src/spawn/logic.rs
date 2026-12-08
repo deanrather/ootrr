@@ -3,14 +3,15 @@
 //!
 //! The logic gives each age one way into the world, `Child Spawn` and `Adult Spawn`. Both are
 //! Navi's trip home (crate::qol::navi_return), which the player can take at any time, and the
-//! child's is also where a new save begins. Three rules pick a spot:
+//! starting age's is also where a new save begins. Three rules pick a spot:
 //!
 //! - With every item of the seed in hand, the goal and every location stay in reach.
-//! - The child, with nothing but the starting items, can walk to Kokiri Forest or Kakariko
-//!   Village, so the first items are never out of reach of a fresh save.
-//! - The adult, with nothing but the starting items, can walk from the spot to the Temple of
-//!   Time. Adult Link first appears in the temple, so taking Navi's trip can never strand him
-//!   away from the pedestal.
+//! - The starting age, with nothing but the starting items, can walk out of its spot: a child
+//!   to Kokiri Forest or Kakariko Village, so the first items are never out of reach of a fresh
+//!   save; an adult to the Temple of Time, where he turns back into a child.
+//! - The other age, with nothing but the starting items and the trip through time, can walk
+//!   from the spot to the Temple of Time. He first appears in the temple, so taking Navi's
+//!   trip can never strand him away from the pedestal.
 
 use crate::entr::logic::{keeps, reach, Have};
 use crate::error::{Error as E, Res};
@@ -80,10 +81,28 @@ pub fn child_fits(w: &World, x: &Wires, fixed: &Placement) -> bool {
 
 /// An adult who has only just travelled through time can walk to the Temple of Time.
 pub fn adult_fits(w: &World, x: &Wires, fixed: &Placement) -> bool {
+    returns(w, x, fixed, Age::Adult, true)
+}
+
+/// `age`, holding the starting items and whatever `fixed` hands out, plus the trip through
+/// time when `travelled`, can walk to the Temple of Time.
+fn returns(w: &World, x: &Wires, fixed: &Placement, age: Age, travelled: bool) -> bool {
     let mut s: Search = Search::new(w);
-    s.add(x.time, 1);
+    if travelled {
+        s.add(x.time, 1);
+    }
     s.settle(fixed, true);
-    s.region_reached(x.temple, Some(Age::Adult))
+    s.region_reached(x.temple, Some(age))
+}
+
+/// The rule for one age's spot: `adult` names the age, `first` whether it is the starting age.
+pub fn fits(w: &World, x: &Wires, fixed: &Placement, adult: bool, first: bool) -> bool {
+    match (adult, first) {
+        (false, true) => child_fits(w, x, fixed),
+        (true, true) => returns(w, x, fixed, Age::Adult, false),
+        (false, false) => returns(w, x, fixed, Age::Child, true),
+        (true, false) => adult_fits(w, x, fixed),
+    }
 }
 
 fn order(r: &mut Rng, adult: bool) -> Vec<usize> {
@@ -94,8 +113,9 @@ fn order(r: &mut Rng, adult: bool) -> Vec<usize> {
 
 /// Rolls both spots on `w` and leaves `w` wired to them. `fixed` is what the unshuffled
 /// locations hold. `full`, when given, is the seed's whole pool: the roll must then keep the
-/// goal and every location it reached before.
-pub fn pick(w: &mut World, seed: &str, fixed: &Placement, full: Option<&Have>) -> Res<Roll> {
+/// goal and every location it reached before. `adult_start` says which age a new save begins
+/// as; that age's spot is rolled first, so the other age is judged with it in place.
+pub fn pick(w: &mut World, seed: &str, fixed: &Placement, full: Option<&Have>, adult_start: bool) -> Res<Roll> {
     let x: Wires = wires(w)?;
     let home: (RegionId, RegionId) = (w.exits[x.child].to, w.exits[x.adult].to);
     let base: Option<Vec<bool>> = match full {
@@ -118,30 +138,30 @@ pub fn pick(w: &mut World, seed: &str, fixed: &Placement, full: Option<&Have>) -
         }
     };
     let mut r: Rng = Rng::from_text(&format!("{seed}/spawns"));
-    let mut child: Option<usize> = None;
-    for i in order(&mut r, false) {
-        w.exits[x.child].to = x.at[i];
-        if child_fits(w, &x, fixed) && whole(w) {
-            child = Some(i);
-            break;
+    let mut got: [Option<usize>; 2] = [None, None];
+    for adult in [adult_start, !adult_start] {
+        let e: ExitId = if adult { x.adult } else { x.child };
+        let first: bool = adult == adult_start;
+        for i in order(&mut r, adult) {
+            w.exits[e].to = x.at[i];
+            if fits(w, &x, fixed, adult, first) && whole(w) {
+                got[usize::from(adult)] = Some(i);
+                break;
+            }
+        }
+        if got[usize::from(adult)].is_none() {
+            w.exits[x.child].to = home.0;
+            w.exits[x.adult].to = home.1;
+            return Err(E::Format(match (adult, first) {
+                (false, true) => "no start location lets a new save reach Kokiri Forest or Kakariko Village under these settings",
+                (true, true) => "no start location lets a new adult save reach the Temple of Time under these settings",
+                (false, false) => "no child return point can reach the Temple of Time under these settings",
+                (true, false) => "no adult return point can reach the Temple of Time under these settings",
+            }));
         }
     }
-    let Some(child) = child else {
-        w.exits[x.child].to = home.0;
-        return Err(E::Format("no start location lets a new save reach Kokiri Forest or Kakariko Village under these settings"));
-    };
-    let mut adult: Option<usize> = None;
-    for i in order(&mut r, true) {
-        w.exits[x.adult].to = x.at[i];
-        if adult_fits(w, &x, fixed) && whole(w) {
-            adult = Some(i);
-            break;
-        }
-    }
-    let Some(adult) = adult else {
-        w.exits[x.child].to = home.0;
-        w.exits[x.adult].to = home.1;
-        return Err(E::Format("no adult return point can reach the Temple of Time under these settings"));
+    let [Some(child), Some(adult)] = got else {
+        return Err(E::Format("start location: a roll left an age without a spot"));
     };
     Ok(Roll { child, adult })
 }
@@ -223,9 +243,9 @@ mod tests {
         let mut seen: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
         for n in 0..12 {
             let mut w: World = open(&d);
-            let r: Roll = pick(&mut w, &format!("spot {n}"), &h.fixed, Some(&h)).unwrap();
+            let r: Roll = pick(&mut w, &format!("spot {n}"), &h.fixed, Some(&h), false).unwrap();
             let mut again: World = open(&d);
-            assert_eq!(pick(&mut again, &format!("spot {n}"), &h.fixed, Some(&h)).unwrap(), r);
+            assert_eq!(pick(&mut again, &format!("spot {n}"), &h.fixed, Some(&h), false).unwrap(), r);
             let x: Wires = wires(&w).unwrap();
             assert_eq!((w.exits[x.child].to, w.exits[x.adult].to), (x.at[r.child], x.at[r.adult]));
             assert!(child_fits(&w, &x, &h.fixed) && adult_fits(&w, &x, &h.fixed), "{n}");
@@ -234,5 +254,59 @@ mod tests {
             seen.insert((r.child, r.adult));
         }
         assert!(seen.len() >= 6, "{seen:?}");
+    }
+
+    fn adult_open(d: &Data) -> World {
+        world_with(d, &[("open_forest", "open"), ("starting_age", "adult"), ("open_door_of_time", "open")]).unwrap()
+    }
+
+    #[test]
+    fn an_adult_start_walks_his_own_spot_to_the_temple_and_the_child_needs_the_trip_through_time() {
+        let d: Data = Data::load().unwrap();
+        let mut w: World = adult_open(&d);
+        let x: Wires = wires(&w).unwrap();
+        let none: Placement = Placement::new(w.locs.len());
+        for (id, want) in [("Kakariko Village", true), ("Temple of Time", true), ("Market", true), ("Desert Colossus", false)] {
+            w.exits[x.adult].to = x.at[find(id).unwrap()];
+            assert_eq!(fits(&w, &x, &none, true, true), want, "{id}");
+        }
+        w.exits[x.adult].to = x.at[find("Temple of Time").unwrap()];
+        for id in ["Kokiri Forest", "Kakariko Village", "Hyrule Field"] {
+            w.exits[x.child].to = x.at[find(id).unwrap()];
+            assert!(fits(&w, &x, &none, false, false), "{id}");
+        }
+        // Without the trip through time an adult start never sees the child.
+        let mut s: Search = Search::new(&w);
+        s.settle(&none, true);
+        assert!(!s.region_reached(x.temple, Some(Age::Child)));
+    }
+
+    #[test]
+    fn adult_start_picks_are_stable_keep_the_seed_whole_and_vary() {
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set("starting_age", crate::settings::Value::s("adult")).unwrap();
+        s.set("open_forest", crate::settings::Value::s("open")).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        let w0: World = adult_open(&d);
+        let pk: crate::slice::pick::Pick = crate::slice::pick::pick(&d, &w0, &p);
+        let h: Have = crate::entr::logic::have(&w0, &vanilla_place(&w0, &d).unwrap(), &pk.free);
+        let (_, base): (bool, Vec<bool>) = reach(&w0, &h);
+        let mut seen: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
+        for n in 0..12 {
+            let mut w: World = adult_open(&d);
+            let r: Roll = pick(&mut w, &format!("grown {n}"), &h.fixed, Some(&h), true).unwrap();
+            let mut again: World = adult_open(&d);
+            assert_eq!(pick(&mut again, &format!("grown {n}"), &h.fixed, Some(&h), true).unwrap(), r);
+            let x: Wires = wires(&w).unwrap();
+            assert_eq!((w.exits[x.child].to, w.exits[x.adult].to), (x.at[r.child], x.at[r.adult]));
+            assert!(fits(&w, &x, &h.fixed, true, true) && fits(&w, &x, &h.fixed, false, false), "{n}");
+            assert!(SPOTS[r.child].child.is_some() && SPOTS[r.adult].adult.is_some(), "{n}");
+            let (won, got): (bool, Vec<bool>) = reach(&w, &h);
+            assert!(won && keeps(&base, &got), "{n}");
+            seen.insert((r.child, r.adult));
+        }
+        assert!(seen.iter().map(|(_, a)| a).collect::<std::collections::BTreeSet<_>>().len() >= 4, "{seen:?}");
+        assert!(seen.iter().map(|(c, _)| c).collect::<std::collections::BTreeSet<_>>().len() >= 4, "{seen:?}");
     }
 }

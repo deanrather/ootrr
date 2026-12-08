@@ -266,7 +266,7 @@ export function make_row(schema, s, ctx, opts = {}) {
       const locked = Boolean(s.unsupported) && same(eff[s.id], s.default);
       c.sync(eff[s.id], on && !locked, eff);
       el.classList.toggle("off", !on || locked);
-      el.hidden = !on && s.kind === "number" && !opts.keep;
+      el.hidden = !on && (s.kind === "number" || s.hide_off) && !opts.keep;
       rst.hidden = !on || same(eff[s.id], s.default);
       if (!on) why.textContent = `Needs ${dep_text(schema, s)}`;
       else if (locked) why.textContent = "Not implemented yet. Only the default works.";

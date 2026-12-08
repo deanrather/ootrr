@@ -1,10 +1,12 @@
 //! Randomize Start Location: a new save begins somewhere in the overworld instead of in Link's
-//! house, and Navi's trip home (crate::qol::navi_return) leads there too. Adult Link still
-//! first appears in the Temple of Time, so only his trip home moves.
+//! house or the Temple of Time, and Navi's trip home (crate::qol::navi_return) leads there too.
+//! Each age has its own place, whichever age the save starts as: the starting age begins at
+//! his, and the other age's place is only his trip home.
 //!
 //! The roll is made with the seed (logic), kept in the seed file and applied by the build:
-//! pool is the list of places, logic wires and checks them, boot starts a new save there and
-//! flow fits the opening event to it.
+//! pool is the list of places, logic wires and checks them, boot starts a new child save there
+//! and flow fits the opening event to it. An adult save is sent to his place by the map change
+//! that ends the opening (crate::start_age::ops), the way a plain adult start reaches the temple.
 
 pub mod boot;
 pub mod flow;
@@ -23,8 +25,8 @@ use crate::world::{LocId, Placement, World};
 pub const SETTING: &str = "random_start_location";
 pub const NUM: u16 = 232;
 pub const LABEL: &str = "Randomize Start Location";
-pub const TIP: &str = "A new save starts at a random place in the overworld instead of Link's house, and the logic counts on it. Navi's trip home goes to that place as a child. As an adult you still wake up in the Temple of Time, and Navi's trip home goes to another random place that can always walk back to the temple.\n\nNeeds Kokiri Forest set to Open and Return with Navi set to Dungeons and overworld.\n\nUntested in game.";
-pub const NOTE: &str = "Randomize Start Location: a new save boots at the rolled place, and Navi's trip home leads to the rolled place of each age. Untested in the game.";
+pub const TIP: &str = "A new save starts at a random place in the overworld instead of Link's house or the Temple of Time, and the logic counts on it. Each age gets its own random place, and Navi's trip home goes there. The age you start as wakes up at his place; the other age's place is only his trip home, and it can always walk back to the Temple of Time.\n\nNeeds Kokiri Forest set to Open and Return with Navi set to Dungeons and overworld.\n\nUntested in game.";
+pub const NOTE: &str = "Randomize Start Location: a new save begins at the rolled place of its age, and Navi's trip home leads to the rolled place of each age. Untested in the game.";
 
 pub const NEEDS_FOREST: &str = "random_start_location is on while open_forest is closed, which cannot go together: the story keeps a child in the forest until the Deku Tree is done. Set Kokiri Forest to Open or turn Randomize Start Location off";
 pub const NEEDS_NAVI: &str = "random_start_location needs navi_return set to everywhere, because the logic counts on Navi's trip home to return to the start location";
@@ -72,8 +74,14 @@ impl Roll {
     }
 
     /// Where a new save is sent.
-    pub fn start(&self) -> Res<Leg> {
-        self.leg(false)
+    pub fn start(&self, adult: bool) -> Res<Leg> {
+        self.leg(adult)
+    }
+
+    /// Where the sequence graphs boot a new save (crate::spawn::boot): the child's place. An
+    /// adult save boots as a plain adult start does and is sent on by the opening's map change.
+    pub fn boot(&self, adult: bool) -> Res<Option<Leg>> {
+        if adult { Ok(None) } else { self.start(false).map(Some) }
     }
 
     /// Navi's trips home for this roll.
@@ -104,24 +112,24 @@ impl Roll {
 }
 
 /// Rolls the start for a seed and wires `w` to it. `pool` is the placement before the fill and
-/// `free` the shuffled locations, as for crate::entr::choose.
-pub fn choose(on: bool, w: &mut World, seed: &str, pool: &Placement, free: &[LocId]) -> Res<Option<Roll>> {
+/// `free` the shuffled locations, as for crate::entr::choose. `adult` is the settled starting age.
+pub fn choose(on: bool, w: &mut World, seed: &str, pool: &Placement, free: &[LocId], adult: bool) -> Res<Option<Roll>> {
     if !on {
         return Ok(None);
     }
     let h: Have = crate::entr::logic::have(w, pool, free);
-    Ok(Some(logic::pick(w, seed, &h.fixed, Some(&h))?))
+    Ok(Some(logic::pick(w, seed, &h.fixed, Some(&h), adult)?))
 }
 
 /// Rolls the start on `real`, the world under the real rules, for a seed filled without logic,
 /// and wires both worlds to it. The No Logic world reaches everything from anywhere, so only
 /// the real rules can tell which places a fresh save or an adult can walk out of.
-pub fn choose_blind(on: bool, w: &mut World, real: &mut World, seed: &str) -> Res<Option<Roll>> {
+pub fn choose_blind(on: bool, w: &mut World, real: &mut World, seed: &str, adult: bool) -> Res<Option<Roll>> {
     if !on {
         return Ok(None);
     }
     let none: Placement = Placement::new(real.locs.len());
-    let r: Roll = logic::pick(real, seed, &none, None)?;
+    let r: Roll = logic::pick(real, seed, &none, None, adult)?;
     logic::apply(w, &r)?;
     Ok(Some(r))
 }
@@ -133,12 +141,17 @@ pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
     }
 }
 
-pub fn spoiler(r: &Roll) -> String {
-    format!("Start locations\n  Child start and Navi's trip home: {}\n  Adult Navi's trip home: {}\n\n", r.child_spot().id, r.adult_spot().id)
+pub fn spoiler(r: &Roll, adult: bool) -> String {
+    let (c, a): (&str, &str) = if adult { ("Child Navi's trip home", "Adult start and Navi's trip home") } else { ("Child start and Navi's trip home", "Adult Navi's trip home") };
+    format!("Start locations\n  {c}: {}\n  {a}: {}\n\n", r.child_spot().id, r.adult_spot().id)
 }
 
-pub fn report(r: &Roll) -> String {
-    format!("Start location: a new save begins at {}. As an adult, Navi's trip home leads to {}.\n", r.child_spot().place, r.adult_spot().place)
+pub fn report(r: &Roll, adult: bool) -> String {
+    if adult {
+        format!("Start location: a new save begins as an adult at {}. As a child, Navi's trip home leads to {}.\n", r.adult_spot().place, r.child_spot().place)
+    } else {
+        format!("Start location: a new save begins at {}. As an adult, Navi's trip home leads to {}.\n", r.child_spot().place, r.adult_spot().place)
+    }
 }
 
 #[cfg(test)]
@@ -252,5 +265,76 @@ mod tests {
             let none: Placement = Placement::new(real.locs.len());
             assert!(logic::child_fits(&real, &x, &none) && logic::adult_fits(&real, &x, &none), "{k}");
         }
+    }
+
+    fn aged(age: &str) -> Settings {
+        with(&[("open_forest", Value::s("open")), (crate::start_age::SETTING, Value::s(age)), (SETTING, Value::Bool(true))])
+    }
+
+    /// Generates `seed` and checks its start against the settled age: the world, the report,
+    /// the spoiler, Navi's two trips home and where the build sends a new save.
+    fn check_seed(d: &Data, s: &Settings, seed: &str) -> (bool, Roll) {
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        let g: Generated = generate_data(d, s, seed, &o).unwrap();
+        let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        let settled: Settings = back.settings().unwrap().settings;
+        let adult: bool = settled.text(crate::start_age::SETTING).unwrap() == "adult";
+        let r: Roll = Roll::from_map(&back.spawns).unwrap().unwrap();
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, &back).unwrap();
+        let x: logic::Wires = logic::wires(&w).unwrap();
+        assert_eq!(w.regions[w.exits[x.child].to].name, r.child_spot().region, "{seed}");
+        assert_eq!(w.regions[w.exits[x.adult].to].name, r.adult_spot().region, "{seed}");
+        assert!(crate::search::explore(&w, &place, &[]).won(), "{seed}");
+        let t: String = g.spoiler.unwrap();
+        let (begins, spoiled): (&str, &str) = if adult {
+            ("Start location: a new save begins as an adult at", "Start locations\n  Child Navi's trip home: ")
+        } else {
+            ("Start location: a new save begins at", "Start locations\n  Child start and Navi's trip home: ")
+        };
+        assert!(g.report.contains(begins), "{seed}: {}", g.report);
+        assert!(t.starts_with(spoiled), "{seed}: {t:.80}");
+        let h: Homes = r.homes().unwrap();
+        assert_eq!((h.child, h.adult), (r.child_spot().child.unwrap(), r.adult_spot().adult.unwrap()), "{seed}");
+        assert_eq!((h.child_place, h.adult_place), (Some(r.child_spot().place), Some(r.adult_spot().place)), "{seed}");
+        // The build's plan carries the rolled trips home to the Navi flow, not the forest and temple.
+        let (p, built): (crate::slice::support::Plan, Option<Roll>) = crate::slice::edit::build_plan(&settled, &back).unwrap();
+        assert_eq!(built, Some(r), "{seed}");
+        assert_eq!(p.qol.homes, h, "{seed}");
+        let ops: crate::start_state::Ops = crate::slice::edit::start_state(d, &back, &p).unwrap();
+        let leg: Leg = r.start(adult).unwrap();
+        if adult {
+            assert_eq!(r.boot(true).unwrap(), None, "{seed}");
+            assert_eq!(ops.warp, Some((leg.0.to_string(), leg.1.to_string())), "{seed}");
+        } else {
+            assert_eq!(r.boot(false).unwrap(), Some(leg), "{seed}");
+            assert_eq!(ops.warp, None, "{seed}");
+        }
+        (adult, r)
+    }
+
+    #[test]
+    fn an_adult_start_begins_at_the_adults_place_and_both_trips_home_stay_rolled() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult");
+        let mut seen: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
+        for k in 0..4 {
+            let (adult, r): (bool, Roll) = check_seed(&d, &s, &format!("adult start {k}"));
+            assert!(adult);
+            seen.insert((r.child, r.adult));
+        }
+        assert!(seen.len() >= 2, "{seen:?}");
+    }
+
+    #[test]
+    fn a_random_age_rolls_a_start_for_whichever_age_it_settles_on() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("random");
+        let mut want: Vec<String> = Vec::new();
+        for age in ["child", "adult"] {
+            let seed: String = (0..64).map(|i| format!("random age {i}")).find(|t| crate::start_age::settle(&s, t).unwrap().text(crate::start_age::SETTING).unwrap() == age).unwrap();
+            want.push(seed);
+        }
+        let ages: Vec<bool> = want.iter().map(|t| check_seed(&d, &s, t).0).collect();
+        assert_eq!(ages, vec![false, true]);
     }
 }

@@ -108,7 +108,7 @@ pub fn settings() -> Vec<Setting> {
                 .opt("cheap", "Cheap", "0 to 95 rupees, no wallet upgrade needed.")
                 .opt("adult", "Adult Wallet", "10 to 500 rupees, the logic asks for the Adult's Wallet above 200.")
                 .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500.")
-                .opt("wallet", "Set By Wallet", "Each deal gets a wallet by the weights on the Set By Wallet prices page. Untested in game."),
+                .opt("wallet", "Set By Wallet", "Each deal gets a wallet by the weights set under it. Untested in game."),
         ),
     ]
 }

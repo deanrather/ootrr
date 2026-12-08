@@ -141,7 +141,7 @@ const RAINBOW_BRIDGE: View = View {
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
         broken("Tokens", "tokens"),
-        yes("Triforce Pieces", "triforce"),
+        needs("Triforce Pieces", "triforce", "triforce_hunt"),
     ],
 };
 
@@ -159,7 +159,7 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
-        yes("LACS - Triforce Pieces", "lacs_triforce"),
+        needs("LACS - Triforce Pieces", "lacs_triforce", "triforce_hunt"),
         broken("Trigger-Stones", "stones"),
         broken("Trigger-Medallions", "medallions"),
         broken("Trigger-Rewards", "dungeons"),
@@ -203,7 +203,7 @@ const DOOR_OF_TIME: View = View {
 const ZORAS_FOUNTAIN: View = View {
     id: "zora_fountain",
     label: "Zora's Fountain",
-    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is taken out of the item pool.",
+    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is replaced by an empty Bottle.",
     kind: Kind::Pick,
     opts: &[yes("Closed", "closed"), broken("Closed as child", "adult"), yes("Open", "open")],
 };
@@ -400,6 +400,8 @@ pub const NOTES: &[(&str, &str)] = &[
     ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
     ("door_of_time_condition", "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled."),
     ("shuffle_dungeon_rewards", "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic."),
+    ("bridge", "Triforce Pieces needs Win Condition as Triforce Hunt."),
+    ("shuffle_ganon_bosskey", "LACS - Triforce Pieces needs Win Condition as Triforce Hunt."),
 ];
 
 const LOGIC: PortSection = port(
@@ -436,11 +438,29 @@ const WIN_CONDITION: PortSection = port(
     ],
 );
 
+// Kept as number views so the rows stay on the page, greyed with their Needs text, while the
+// Win Condition is not a Triforce Hunt. A plain number row hides instead.
+const TRIFORCE_COUNT: View = View {
+    id: "triforce_count_per_world",
+    label: "Triforce pieces in the pool",
+    tip: "How many Triforce pieces are placed in the world.",
+    kind: Kind::Number(1, crate::triforce::MAX_SETTING, true, ""),
+    opts: &[],
+};
+
+const TRIFORCE_GOAL: View = View {
+    id: "triforce_goal_per_world",
+    label: "Triforce pieces needed",
+    tip: "How many Triforce pieces you must collect. It cannot exceed the number in the pool.",
+    kind: Kind::Number(1, crate::triforce::MAX_SETTING, true, ""),
+    opts: &[],
+};
+
 const TRIFORCE_HUNT: PortSection = port(
     "Triforce Hunt",
     &[
-        Entry::Plain("triforce_count_per_world"),
-        Entry::Plain("triforce_goal_per_world"),
+        Entry::View(&TRIFORCE_COUNT),
+        Entry::View(&TRIFORCE_GOAL),
         gray_pick(
             "Triforce Hunt Pieces Location",
             &["Any Dungeon", "Overworld", "Anywhere"],
@@ -581,7 +601,7 @@ const SCRUBS: View = View {
 const SCRUB_PRICES: View = View {
     id: "scrub_prices",
     label: "Scrubs Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page. Only scrubs with a single sale. Scrubs with a menu keep their price.\n\nBalanced and Range aren't built yet. Untested in game.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it. Only scrubs with a single sale. Scrubs with a menu keep their price.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -604,7 +624,7 @@ const SCRUB_FIXED: View = View {
 const MERCHANT_PRICES: View = View {
     id: "merchant_prices",
     label: "Merchant Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page.\n\nBalanced and Range aren't built yet. Untested in game.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -627,7 +647,7 @@ const MERCHANT_FIXED: View = View {
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
     label: "Great Fairy Prices",
-    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page.\n\nBalanced and Range aren't built yet. Untested in game.",
+    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights set under it.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -697,12 +717,12 @@ Progressive Bag - Not available yet.",
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
-    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.\n\nSet By Wallet - Each deal needs a wallet picked by the weights on the Set By Wallet prices page. Untested in game.",
+    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.\n\nSet By Wallet - Each deal needs a wallet picked by the weights set under it. Untested in game.",
     kind: Kind::Pick,
     opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant"), yes("Set By Wallet", "wallet")],
 };
 
-const LOCATIONS_TAB: &[PortSection] = &[
+pub const LOCATIONS_TAB: &[PortSection] = &[
     port(
         "Chests",
         &[
@@ -720,14 +740,34 @@ const LOCATIONS_TAB: &[PortSection] = &[
         &[
             Entry::View(&SHOPSANITY),
             Entry::View(&SHOPSANITY_PRICES),
+            Entry::Plain("shop_wallet_none"),
+            Entry::Plain("shop_wallet_child"),
+            Entry::Plain("shop_wallet_adult"),
+            Entry::Plain("shop_wallet_giant"),
+            Entry::Plain("shop_wallet_affordable"),
             Entry::View(&SCRUBS),
             Entry::View(&SCRUB_PRICES),
             Entry::View(&SCRUB_FIXED),
+            Entry::Plain("scrub_wallet_none"),
+            Entry::Plain("scrub_wallet_child"),
+            Entry::Plain("scrub_wallet_adult"),
+            Entry::Plain("scrub_wallet_giant"),
+            Entry::Plain("scrub_wallet_affordable"),
             Entry::View(&MERCHANTS),
             Entry::View(&MERCHANT_PRICES),
             Entry::View(&MERCHANT_FIXED),
+            Entry::Plain("merchant_wallet_none"),
+            Entry::Plain("merchant_wallet_child"),
+            Entry::Plain("merchant_wallet_adult"),
+            Entry::Plain("merchant_wallet_giant"),
+            Entry::Plain("merchant_wallet_affordable"),
             Entry::View(&FAIRY_PRICES),
             Entry::View(&FAIRY_FIXED),
+            Entry::Plain("fairy_wallet_none"),
+            Entry::Plain("fairy_wallet_child"),
+            Entry::Plain("fairy_wallet_adult"),
+            Entry::Plain("fairy_wallet_giant"),
+            Entry::Plain("fairy_wallet_affordable"),
         ],
     ),
     port(
@@ -747,7 +787,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
     port(
         "Item Pool",
-        &[Entry::Plain(crate::frost::SETTING), Entry::Plain(crate::frost::COUNT), Entry::View(&BOMBCHU_BAG), Entry::Plain(crate::chu_drops::SETTING)],
+        &[Entry::Plain(crate::frost::SETTING), Entry::Plain(crate::frost::COUNT), Entry::View(&BOMBCHU_BAG), Entry::Plain(crate::chu_drops::SETTING), Entry::Plain(crate::child_wallet::SETTING)],
     ),
     port(
         "Rewards",
@@ -855,18 +895,6 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "child_wallet", label: "Child wallet", heading: IN_DEV, sections: &[sec("Child wallet", &[crate::child_wallet::SETTING])] },
-    Page {
-        id: "wallet_prices",
-        label: "Set By Wallet prices",
-        heading: IN_DEV,
-        sections: &[
-            sec("Shops", &["shop_wallet_none", "shop_wallet_child", "shop_wallet_adult", "shop_wallet_giant", "shop_wallet_affordable"]),
-            sec("Scrubs", &["scrub_wallet_none", "scrub_wallet_child", "scrub_wallet_adult", "scrub_wallet_giant", "scrub_wallet_affordable"]),
-            sec("Merchants", &["merchant_wallet_none", "merchant_wallet_child", "merchant_wallet_adult", "merchant_wallet_giant", "merchant_wallet_affordable"]),
-            sec("Great Fairies", &["fairy_wallet_none", "fairy_wallet_child", "fairy_wallet_adult", "fairy_wallet_giant", "fairy_wallet_affordable"]),
-        ],
-    },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1092,10 +1120,13 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_the_wallet_pages_stay_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["child_wallet", "wallet_prices"]);
+        assert_eq!(in_dev, Vec::<&str>::new());
         for (id, page) in [
+            (crate::child_wallet::SETTING, "locations"),
+            ("shop_wallet_none", "locations"),
+            ("fairy_wallet_affordable", "locations"),
             ("sleeping_waterfall", "world"),
             ("triforce_hunt", "win"),
             (crate::triforce::BRIDGE_COUNT, "world"),
@@ -1238,6 +1269,8 @@ mod tests {
                 "shuffle_dungeon_rewards".to_string(),
                 "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic.".to_string(),
             ),
+            ("bridge".to_string(), "Triforce Pieces needs Win Condition as Triforce Hunt.".to_string()),
+            ("shuffle_ganon_bosskey".to_string(), "LACS - Triforce Pieces needs Win Condition as Triforce Hunt.".to_string()),
         ];
         let mut got: Vec<(String, String)> = notes;
         let mut exp: Vec<(String, String)> = want;
@@ -1250,7 +1283,7 @@ mod tests {
     fn notes_name_only_views_that_exist() {
         let all: Vec<(String, Json)> = views(&menu_json(schema()));
         let ids: Vec<&str> = NOTES.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids.len(), 3);
+        assert_eq!(ids.len(), 5);
         for id in ids {
             assert!(all.iter().any(|(k, _)| k == id), "{id}");
         }
@@ -1422,26 +1455,54 @@ mod tests {
     }
 
     #[test]
-    fn the_wallet_settings_sit_on_the_set_by_wallet_prices_page_under_in_dev() {
-        let p: &Page = MENU.iter().find(|p| p.id == "wallet_prices").unwrap();
-        assert_eq!(p.label, "Set By Wallet prices");
-        assert_eq!(p.heading, IN_DEV);
-        let labels: Vec<&str> = p.sections.iter().map(|s| s.label).collect();
-        assert_eq!(labels, vec!["Shops", "Scrubs", "Merchants", "Great Fairies"]);
-        for (s, key) in p.sections.iter().zip(["shop", "scrub", "merchant", "fairy"]) {
+    fn the_wallet_weights_sit_under_their_price_in_the_shuffle_shops_section_and_hide_while_off() {
+        assert!(!MENU.iter().any(|p| p.id == "wallet_prices"));
+        let shops: &PortSection = LOCATIONS_TAB.iter().find(|s| s.label == "Shops").unwrap();
+        let ids: Vec<&str> = shops
+            .entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::View(v) => Some(v.id),
+                Entry::Plain(x) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        for (key, after) in [("shop", "shopsanity_prices"), ("scrub", "scrub_price_fixed"), ("merchant", "merchant_price_fixed"), ("fairy", "fairy_price_fixed")] {
+            let at: usize = ids.iter().position(|x| *x == after).unwrap();
             let want: Vec<String> = ["none", "child", "adult", "giant", "affordable"].iter().map(|k| format!("{key}_wallet_{k}")).collect();
-            let got: Vec<String> = s.ids.iter().map(|x| x.to_string()).collect();
-            assert_eq!(got, want, "{}", s.label);
+            let got: Vec<String> = ids[at + 1..at + 6].iter().map(|x| x.to_string()).collect();
+            assert_eq!(got, want, "{key}");
         }
-        let on_page: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
         for n in 263..=282u16 {
             let s: &super::super::model::Setting = schema().by_num(n).unwrap_or_else(|| panic!("no setting {n}"));
-            assert!(on_page.contains(&s.id.as_str()), "{n} {}", s.id);
+            assert!(ids.contains(&s.id.as_str()), "{n} {}", s.id);
+            assert_eq!(control(&s.id).map(|c| c.page.id), Some("locations"), "{}", s.id);
+            assert!(s.kind == super::super::model::Kind::Number || s.hide_off, "{} hides while Set By Wallet is not picked", s.id);
+            assert!(s.deps.iter().any(|d| d.cond == super::super::model::Cond::Is(super::super::model::Value::s("wallet"))), "{}", s.id);
         }
         assert_eq!(problems(schema()), Vec::<String>::new());
-        let j: Json = menu_json(schema());
-        let page: &Json = j.as_arr().unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("wallet_prices")).unwrap();
-        assert_eq!(page.get("heading").and_then(|v| v.as_str()), Some(IN_DEV));
+        for v in [&SHOPSANITY_PRICES, &SCRUB_PRICES, &MERCHANT_PRICES, &FAIRY_PRICES] {
+            assert!(!v.tip.contains("Set By Wallet prices page"), "{}", v.id);
+        }
+    }
+
+    #[test]
+    fn triforce_choices_and_rows_need_the_triforce_hunt_win_condition() {
+        assert_eq!(RAINBOW_BRIDGE.opts.iter().find(|o| o.ours == crate::triforce::BRIDGE_VALUE).map(|o| o.needs), Some("triforce_hunt"));
+        assert_eq!(GANON_BK.opts.iter().find(|o| o.ours == crate::triforce::LACS_VALUE).map(|o| o.needs), Some("triforce_hunt"));
+        for id in ["triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING] {
+            assert_eq!(schema().get(id).unwrap().needs_text, "Win Condition as Triforce Hunt", "{id}");
+        }
+        for v in [&TRIFORCE_COUNT, &TRIFORCE_GOAL] {
+            let s = schema().get(v.id).unwrap();
+            assert_eq!((v.label, v.tip), (s.label.as_str(), s.tip.as_str()), "{}", v.id);
+            assert_eq!(control(v.id).map(|c| c.page.id), Some("win"), "{}", v.id);
+            let Kind::Number(min, max, live, needs) = v.kind else { panic!("{} is not a number view", v.id) };
+            assert_eq!((min, max, live, needs), (s.min, s.max, true, ""), "{}", v.id);
+        }
+        let j: Json = crate::settings::export::schema_json(schema(), &[]);
+        let row: &Json = j.get("settings").and_then(|x| x.as_arr()).unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("triforce_goal_per_world")).unwrap();
+        assert_eq!(row.get("needs_text").and_then(|x| x.as_str()), Some("Win Condition as Triforce Hunt"));
     }
 
     #[test]

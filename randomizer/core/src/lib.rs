@@ -34,6 +34,7 @@ pub mod chu_drops;
 pub mod door_fix;
 pub mod door_gate;
 pub mod water_gate;
+pub mod lake_letter;
 pub mod lake_tree_wall;
 pub mod zr_front_wall;
 pub mod crater_sheik;

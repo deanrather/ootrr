@@ -4,9 +4,11 @@ pub mod darunia;
 pub mod fortress;
 pub mod gerudo;
 pub mod guard;
+pub mod kak_gate;
 pub mod kokiri;
 pub mod kokiri_gifts;
 pub mod quest_order;
+pub mod ruto_bottle;
 pub mod rolling_goron;
 pub mod skips;
 pub mod trade;
@@ -63,7 +65,7 @@ pub const LOGIC_JOBS: [(&str, Job); 1] = [
     (FOUNTAIN, ((WATER, "Step08"), (WATER, "Step06"), Some("Logic_Create"))),
 ];
 
-pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter. Ruto's Letter stays in the item pool. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
+pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter, and the item pool holds an empty Bottle in its place. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
 pub const JABU_NOTE: &str = "Jabu Jabu opens his mouth without a fish once King Zora has moved.";
 pub const BEDS_NOTE: &str = "Beds let you sleep until morning or night before you meet Zelda.";
 
@@ -346,6 +348,7 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts) -> Res<Vec<Ou
     outs.extend(crate::gerudo_card::stage(rf, &have)?);
     fortress::stage(rf, &mut outs, &have)?;
     valley::stage(rf, &mut outs, &have, o.bridge)?;
+    kak_gate::stage(rf, &mut outs, &have)?;
     rolling_goron::stage(rf, &mut outs, &have)?;
     outs.push(crate::malon_song::stage(rf, &have)?);
     Ok(outs)

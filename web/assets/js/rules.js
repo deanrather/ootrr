@@ -139,6 +139,7 @@ export function value_label(s, v, vals) {
 }
 
 export function dep_text(schema, s) {
+  if (s.needs_text) return s.needs_text;
   const parts = [];
   for (const d of s.deps) {
     const on = schema.settings.find((x) => x.id === d.on);
