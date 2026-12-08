@@ -127,7 +127,7 @@ pub fn patch_plan(s: &mut Spec, picks: &[Pick], d: &Ed) -> Res<Vec<Term>> {
 pub fn summary(picks: &[Pick], terms: &[Term]) -> String {
     let maps: Set<&str> = picks.iter().map(|p| p.map.as_str()).collect();
     let spots: usize = terms.iter().map(|t| t.locations.len() + t.exits.len()).sum();
-    format!("Enemy randomizer: {} enemies change kind in {} maps; {} rooms with a door or chest behind their enemies ask the logic for what kills the new kinds, on {spots} spots.", picks.len(), maps.len(), terms.len())
+    format!("Enemy randomizer: {} enemies change kind in {} maps. {} rooms with a door or chest behind their enemies ask the logic for what kills the new kinds, on {spots} spots.", picks.len(), maps.len(), terms.len())
 }
 
 #[cfg(test)]

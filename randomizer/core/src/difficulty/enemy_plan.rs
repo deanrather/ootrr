@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_data::{self as ed, Data, Kind, Placement, Scope, Source, RANK_MIN};
+use crate::difficulty::enemy_write::clings;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
 use crate::difficulty::swap_plando::Entry;
 use crate::error::{Error as E, Res};
@@ -70,9 +71,18 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
         let logged: bool = held.contains(p.id.as_str());
-        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()).collect();
+        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p)).collect();
     }
     Fits { at }
+}
+
+pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
+    if !clings(k) {
+        return true;
+    }
+    let own: bool = d.kind(&p.kind).is_some_and(|f| clings(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
+    let near: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
+    own || near
 }
 
 pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
@@ -368,6 +378,69 @@ mod tests {
         g.is_gate = false;
         alt.gates.insert(g.id.clone(), g.clone());
         assert!(gate_keeps(&alt).is_empty());
+    }
+
+    #[test]
+    fn a_kind_with_no_kill_helper_is_not_drawn_at_a_gate_watched_place() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let held: Set<&str> = termed(d);
+        let bare: Vec<&str> = d.placeable().iter().filter(|k| k.can_kill.is_none()).map(|k| k.id.as_str()).collect();
+        assert!(!bare.is_empty() && !held.is_empty());
+        let mut places: usize = 0;
+        for (i, p) in present(d).filter(|(_, p)| held.contains(p.id.as_str())) {
+            places += 1;
+            assert!(f.at[i].iter().all(|k| k.can_kill.is_some()), "{} offers a kind with no helper", p.id);
+        }
+        let mut drawn: usize = 0;
+        for mix in DRAWN {
+            for s in 0..5 {
+                let plan: Plan = planned(&format!("bare-{s}"), *mix, d, &f, &[]).unwrap();
+                for k in plan.picks.iter().filter(|k| held.contains(k.id.as_str())) {
+                    drawn += 1;
+                    assert!(d.kind(&k.to).unwrap().can_kill.is_some(), "{mix:?} drew {} at {}", k.to, k.id);
+                }
+            }
+        }
+        println!("{} placeable kinds with no kill helper {bare:?}, {places} gate-watched places, {drawn} picks at them", bare.len());
+        assert!(drawn > 0);
+    }
+
+    #[test]
+    fn a_kind_with_no_floor_anchor_is_drawn_only_where_it_can_hang_or_cling() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let hangers: Vec<&str> = d.placeable().iter().filter(|k| clings(k)).map(|k| k.id.as_str()).collect();
+        assert!(hangers.contains(&"Enemy_Skulltula") && hangers.contains(&"Enemy_Skullwalltula") && !hangers.contains(&"Enemy_Keese"));
+        let mut cut: usize = 0;
+        let mut kept: usize = 0;
+        for (i, p) in present(d) {
+            for k in d.placeable().into_iter().filter(|k| clings(k)) {
+                let fits: bool = f.at[i].iter().any(|x| x.id == k.id);
+                if fits {
+                    assert!(holds(d, k, p), "{} -> {}", p.id, k.id);
+                    kept += 1;
+                } else if ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && (p.can_be_swapped) {
+                    assert!(!holds(d, k, p) || termed(d).contains(p.id.as_str()), "{} -> {}", p.id, k.id);
+                    cut += 1;
+                }
+            }
+        }
+        let open = |k: &Kind, p: &Placement| -> bool { p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor)) };
+        let sku: &Kind = d.kind("Enemy_Skulltula").unwrap();
+        let floor: &Placement = present(d).find(|(_, p)| d.kind(&p.kind).is_some_and(|k| k.anchors.contains(&ed::Anchor::Floor)) && !open(sku, p)).unwrap().1;
+        assert!(!holds(d, sku, floor));
+        let own: &Placement = present(d).find(|(_, p)| p.kind == "Enemy_Skulltula").unwrap().1;
+        assert!(holds(d, sku, own) && holds(d, d.kind("Enemy_Skulltula_Truth").unwrap(), own));
+        for mix in DRAWN {
+            for s in 0..5 {
+                for k in planned(&format!("hang-{s}"), *mix, d, &f, &[]).unwrap().picks.iter().filter(|k| hangers.contains(&k.to.as_str())) {
+                    assert!(holds(d, d.kind(&k.to).unwrap(), d.placement(&k.id).unwrap()), "{mix:?} {} -> {}", k.id, k.to);
+                }
+            }
+        }
+        println!("{kept} (place, clinging kind) pairs fit, {cut} fit the region but not the point and are cut");
+        assert!(cut > 0 && kept > 0);
     }
 
     #[test]

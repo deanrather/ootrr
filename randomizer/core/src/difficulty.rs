@@ -662,7 +662,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             enemy_write::write(rf, &seen, &picked)?
         };
         notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
-        *gates = w.leevers;
+        *gates |= w.leevers;
         merge(&mut outs, w.outs);
     }
     if o.randomizer.on() || !plando.is_empty() {
