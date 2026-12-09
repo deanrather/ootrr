@@ -153,6 +153,7 @@ function emPlaceLine() {
   }
   const hint = mvHint();
   if (hint) box.append(el("div", { textContent: hint }));
+  mvPlaceOpt(box);
   cpButtons(box);
   if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
 }
@@ -315,10 +316,11 @@ function emPick(x, y) {
 function emInfo() {
   const r = EM.hover || mvOne();
   if ((!r || GED.mg) && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
-  $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
+  $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
+  mvControls($("em-info"));
 }
 
-const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope"];
+const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
 const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
 const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
 function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }

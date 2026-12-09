@@ -5,7 +5,30 @@ use ootrr_core::difficulty::enemy_crowd::{MAX_KINDS as MK, SPAWNS as SP, loads a
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
-const KEEP: [&str; 10] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope"];
+const KEEP: [&str; 12] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+
+fn behaviors(rows: &[Json]) -> Json {
+    let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    for r in rows {
+        let (Some(k), Some(b)) = (r.get("kind").and_then(Json::as_str), r.get("behavior").and_then(Json::as_str)) else {
+            continue;
+        };
+        match by.iter_mut().find(|e| e.0 == k) {
+            Some(e) => {
+                if !e.1.iter().any(|x| x == b) {
+                    e.1.push(b.to_string());
+                }
+            }
+            None => by.push((k.to_string(), vec![b.to_string()])),
+        }
+    }
+    let mut out: Json = Json::obj();
+    for (k, mut v) in by {
+        v.sort();
+        out.put(&k, Json::strs(v.iter().map(String::as_str)));
+    }
+    out
+}
 
 pub fn placements(modkit: Option<&P>, map: &str) -> Res<Json> {
     let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no enemy placements"))?;
@@ -25,7 +48,7 @@ pub fn placements(modkit: Option<&P>, map: &str) -> Res<Json> {
         }
         out.push(o);
     }
-    Ok(Json::obj().with("map", map.into()).with("rows", Json::Arr(out)))
+    Ok(Json::obj().with("map", map.into()).with("rows", Json::Arr(out)).with("behaviors", behaviors(rows)))
 }
 
 fn num(j: Option<&Json>) -> Json {
@@ -159,6 +182,14 @@ mod tests {
         assert!(rows[0].get("map").is_none());
         assert_eq!(placements(Some(&d), "M3").unwrap().get("rows").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
         assert!(placements(None, "M1").is_err());
+        fs::write(
+            d.join("data").join("enemy_placements.json"),
+            r#"[{"id":"a","map":"M1","kind":"K","behavior":"zz","always":true},{"id":"b","map":"M2","kind":"K","behavior":"aa"},{"id":"c","map":"M2","kind":"K","behavior":"aa"},{"id":"d","map":"M1","kind":"L"}]"#,
+        )
+        .unwrap();
+        let j: Json = placements(Some(&d), "M1").unwrap();
+        assert_eq!(j.get("behaviors"), Some(&Json::obj().with("K", Json::strs(["aa", "zz"]))));
+        assert_eq!(j.get("rows").and_then(Json::as_arr).and_then(|r| r[0].get("always")).and_then(Json::as_bool), Some(true));
         fs::remove_dir_all(&d).unwrap();
     }
 }

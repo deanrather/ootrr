@@ -541,7 +541,8 @@ impl Api {
                 }
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                Answer::json(&crate::placements::edit(&f, &j)?)
+                let checked: Json = crate::origin::guard(&f, &j)?;
+                Answer::json(&crate::placements::edit(&f, &checked)?)
             }
             "/api/enemies/place" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

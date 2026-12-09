@@ -62,7 +62,7 @@ function undoSync(r, j) {
       if (r.before === null) EM.rows = EM.rows.filter(x => x.id !== r.id);
       else {
         const row = emRec(j.record), at = EM.rows.findIndex(x => x.id === r.id);
-        if (at >= 0) { EM.rows[at] = { ...EM.rows[at], ...row }; if (!("gate" in row)) delete EM.rows[at].gate; } else EM.rows.push(row);
+        if (at >= 0) { EM.rows[at] = { ...EM.rows[at], ...row }; for (const k of ["gate", "behavior"]) if (!(k in row)) delete EM.rows[at][k]; } else EM.rows.push(row);
       }
     }
     return;
