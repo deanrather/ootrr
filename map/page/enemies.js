@@ -153,10 +153,12 @@ function emPlaceLine() {
   }
   const hint = mvHint();
   if (hint) box.append(el("div", { textContent: hint }));
+  cpButtons(box);
   if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
 }
 
 function emShow() {
+  gedNewShow();
   $("em-btn").className = EM.open ? "on" : "";
   $("em-panel").className = EM.open ? "open" : "";
   emPlaceLine();
@@ -312,7 +314,7 @@ function emPick(x, y) {
 
 function emInfo() {
   const r = EM.hover || mvOne();
-  if (!r && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
+  if ((!r || GED.mg) && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
 }
 
