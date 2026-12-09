@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::difficulty::enemy_data::{Data, Death, Kind, Placement, Scope, Source};
+use crate::enemy_insanity::gone::{reason as gone_reason, STEERED};
 use crate::pot_slice::pick::cut;
 use crate::slice::support::Mode;
 use crate::world::World;
@@ -12,6 +13,7 @@ pub const NOT_PROVEN: &str = "kind not proven to hold an item";
 pub const NOT_ONCE: &str = "kind respawns every time, splits, revives or has no clean death";
 pub const NO_SPOT: &str = "no logic region or item spot in the data";
 pub const NO_REGION: &str = "region is not in the logic world";
+pub const HELD_BACK: &str = STEERED;
 
 fn key(p: &Placement) -> String {
     match p.hash {
@@ -31,6 +33,9 @@ pub fn counts(k: &Kind) -> bool {
 fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
     if !p.can_be_swapped {
         return Some(NOT_SWAPPABLE);
+    }
+    if p.drop.as_deref().is_some_and(|n| gone_reason(n).is_some()) {
+        return Some(HELD_BACK);
     }
     let Some(k) = d.kinds.get(&p.kind) else {
         return Some(NO_KIND);
@@ -226,6 +231,24 @@ mod tests {
         assert_eq!(left.get(NO_SPOT), Some(&1));
         assert_eq!(left.get(NO_REGION), Some(&1));
         assert_eq!(left.get(NOT_SWAPPABLE), Some(&1));
+    }
+
+    #[test]
+    fn a_held_back_placement_is_left_out_with_its_reason_and_an_unlisted_one_counts() {
+        let mut f: Fix = fix();
+        let base: Placement = f.d.placements.iter().find(|p| p.id == "c").unwrap().clone();
+        let listed: Placement = Placement { id: "gone1".to_string(), hash: Some(101), drop: Some("Sacred Forest Meadow Enemy 1".to_string()), ..base.clone() };
+        let other: Placement = Placement { id: "gone2".to_string(), hash: Some(102), drop: Some("Sacred Forest Meadow Enemy 2".to_string()), ..base };
+        f.d.placements.push(listed.clone());
+        f.d.placements.push(other.clone());
+        assert!(!passes(&f.d, &listed));
+        assert!(passes(&f.d, &other));
+        assert!(!held(&f.d).contains("gone1"));
+        assert!(held(&f.d).contains("gone2"));
+        let (_, ids, left): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::All);
+        assert!(!ids.contains(&"gone1".to_string()));
+        assert!(ids.contains(&"gone2".to_string()));
+        assert_eq!(left.get(HELD_BACK), Some(&1));
     }
 
     #[test]
