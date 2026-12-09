@@ -6,6 +6,7 @@ use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::enemy_write::clings as cl;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
 use crate::difficulty::swap_plando::Entry;
+use crate::enemy_insanity::pick::counts;
 use crate::error::{Error as E, Res};
 use crate::rng::Rng;
 
@@ -85,10 +86,6 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
     Fits { at, near: Nr::of(ps, kept), placed, must: Set::new() }
 }
 
-pub fn holds_item(k: &Kind) -> bool {
-    k.holds_item == Some(true) && k.can_kill.is_some()
-}
-
 pub fn fits_for(d: &Data, insanity: bool) -> Fits<'_> {
     let mut f: Fits = fits_of(d);
     if !insanity {
@@ -97,7 +94,7 @@ pub fn fits_for(d: &Data, insanity: bool) -> Fits<'_> {
     f.must = crate::enemy_insanity::pick::held(d);
     for (i, p) in present(d) {
         if f.must.contains(p.id.as_str()) {
-            f.at[i].retain(|k| holds_item(k));
+            f.at[i].retain(|k| counts(k));
         }
     }
     f
@@ -246,7 +243,7 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
             if !done.insert(p.id.as_str()) {
                 continue;
             }
-            if f.must.contains(p.id.as_str()) && !d.kind(&e.kind).is_some_and(holds_item) {
+            if f.must.contains(p.id.as_str()) && !d.kind(&e.kind).is_some_and(counts) {
                 return Err(E::Msg(format!("enemy plan: the forced entry {e} puts {} at {}, which holds a shuffled item and needs a kind that is proven to hold one (holds_item) and has a kill rule", e.kind, p.id)));
             }
             if let Some(v) = c.node(&p.id) {
@@ -1263,7 +1260,7 @@ mod tests {
         assert!(off.must.is_empty());
         for (i, p) in present(&d) {
             if must.contains(p.id.as_str()) {
-                assert!(on.at[i].iter().all(|k| holds_item(k) && k.id != skip), "{}", p.id);
+                assert!(on.at[i].iter().all(|k| counts(k) && k.id != skip), "{}", p.id);
             } else {
                 assert_eq!(on.at[i].len(), off.at[i].len(), "{}", p.id);
             }
@@ -1276,12 +1273,52 @@ mod tests {
                 let b: Plan = planned(&seed, mix, &d, &off, &[]).unwrap();
                 cut_on += a.picks.iter().filter(|k| must.contains(k.id.as_str()) && k.to == skip).count();
                 cut_off += b.picks.iter().filter(|k| must.contains(k.id.as_str()) && k.to == skip).count();
-                assert!(a.picks.iter().filter(|k| must.contains(k.id.as_str())).all(|k| d.kind(&k.to).is_some_and(holds_item)), "{mix:?} {seed}");
+                assert!(a.picks.iter().filter(|k| must.contains(k.id.as_str())).all(|k| d.kind(&k.to).is_some_and(counts)), "{mix:?} {seed}");
             }
         }
         println!("{skip} is not proven: drawn at a counted placement {cut_on} times with the fit, {cut_off} times without it");
         assert_eq!(cut_on, 0);
         assert!(cut_off > 0);
+    }
+
+    #[test]
+    fn a_kind_refused_as_vanilla_is_refused_as_drawn() {
+        let skip: String = most_drawn(&insane(""));
+        let mut d: Data = insane("");
+        d.kinds.get_mut(&skip).unwrap().dies = Some(ed::Death::Splits);
+        let must: Set<&str> = crate::enemy_insanity::pick::held(&d);
+        assert!(must.len() > 100, "{}", must.len());
+        assert!(present(&d).filter(|(_, p)| p.kind == skip).all(|(_, p)| !must.contains(p.id.as_str())));
+        let on: Fits = fits_for(&d, true);
+        let off: Fits = fits_for(&d, false);
+        let mut drawn_off: usize = 0;
+        for (i, p) in present(&d) {
+            if must.contains(p.id.as_str()) {
+                assert!(on.at[i].iter().all(|k| k.id != skip), "{}", p.id);
+            }
+            drawn_off += usize::from(off.at[i].iter().any(|k| k.id == skip));
+        }
+        println!("{skip} splits: refused as vanilla and as drawn, allowed at {drawn_off} placements with the fit off");
+        assert!(drawn_off > 0);
+        let p: &Placement = present(&d).map(|x| x.1).find(|p| must.contains(p.id.as_str()) && p.hash.is_some_and(|h| d.at_hash(h).len() == 1)).unwrap();
+        let e: Entry = Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: skip, at: None, yaw: None };
+        assert!(planned("forced", Mix::Vanilla, &d, &on, &[e]).unwrap_err().to_string().contains("holds_item"));
+    }
+
+    #[test]
+    fn extra_gate_guards_are_never_counted_placements() {
+        let d: Data = insane("");
+        let must: Set<&str> = crate::enemy_insanity::pick::held(&d);
+        assert!(must.len() > 100, "{}", must.len());
+        let mut watched: usize = 0;
+        for (id, g) in d.gates.iter().filter(|x| x.0.starts_with("extra/gate_")) {
+            for w in &g.watches {
+                watched += 1;
+                assert!(!must.contains(w.placement.as_str()), "{id} watches {}", w.placement);
+            }
+        }
+        println!("{watched} extra-gate watches, none of them a counted placement");
+        assert!(watched > 0);
     }
 
     #[test]

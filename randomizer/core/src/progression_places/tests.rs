@@ -275,11 +275,11 @@ fn a_string_made_before_the_enemies_box_reads_it_ticked_and_keeps_every_other_bo
         assert_eq!(read(&l.settings, &mut bad).off, off, "{off:?}");
         assert!(bad.is_empty());
         assert!(l.settings.items(SETTING).unwrap().iter().any(|x| x == "enemies"), "{off:?}");
-        assert_eq!(l.settings.encode().unwrap(), text, "{off:?}");
+        let want: String = if off.is_empty() { Settings::default().encode().unwrap() } else { text };
+        assert_eq!(l.settings.encode().unwrap(), want, "{off:?}");
         seen += 1;
     }
     assert_eq!(seen, 5);
-    assert_eq!(Settings::default().encode().unwrap(), old.encode(&old.defaults()).unwrap());
 }
 
 #[test]

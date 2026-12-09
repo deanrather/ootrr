@@ -6,6 +6,7 @@ use crate::slice::support::Mode;
 use crate::world::World;
 
 pub const NOT_SWAPPABLE: &str = "not tested standing in the game, or a story actor";
+pub const NO_KIND: &str = "kind is not in the enemy kinds table";
 pub const NO_KILL: &str = "kind has no way to be killed";
 pub const NOT_PROVEN: &str = "kind not proven to hold an item";
 pub const NOT_ONCE: &str = "kind respawns every time, splits, revives or has no clean death";
@@ -23,26 +24,34 @@ fn dies_once(k: &Kind) -> bool {
     matches!(k.dies, Some(Death::Once) | Some(Death::RespawnsOnLoad)) && !k.id.ends_with("_AlwaysRespawn")
 }
 
+pub fn counts(k: &Kind) -> bool {
+    k.can_kill.is_some() && k.holds_item == Some(true) && dies_once(k)
+}
+
 fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
     if !p.can_be_swapped {
         return Some(NOT_SWAPPABLE);
     }
     let Some(k) = d.kinds.get(&p.kind) else {
-        return Some(NO_KILL);
+        return Some(NO_KIND);
     };
-    if k.can_kill.is_none() {
-        return Some(NO_KILL);
-    }
-    if k.holds_item != Some(true) {
-        return Some(NOT_PROVEN);
-    }
-    if !dies_once(k) {
+    if !counts(k) {
+        if k.can_kill.is_none() {
+            return Some(NO_KILL);
+        }
+        if k.holds_item != Some(true) {
+            return Some(NOT_PROVEN);
+        }
         return Some(NOT_ONCE);
     }
     if p.region.is_none() || p.item_spot.is_none() {
         return Some(NO_SPOT);
     }
     None
+}
+
+pub fn passes(d: &Data, p: &Placement) -> bool {
+    intrinsic(d, p).is_none()
 }
 
 pub fn held(d: &Data) -> BS<&str> {
@@ -170,6 +179,7 @@ mod tests {
         n.source = Source::Custom;
         d.placements.push(n);
         d.placements.push(mk("pair_adult", 3, "KGood", Some(&ove)));
+        d.placements.push(mk("o", 15, "KNotInTheTable", Some(&ove)));
         Fix { d, w, dun, ove }
     }
 
@@ -211,6 +221,8 @@ mod tests {
         assert_eq!(left.get("kind not proven to hold an item"), Some(&2));
         assert_eq!(left.get(NOT_ONCE), Some(&1));
         assert_eq!(left.get(NO_KILL), Some(&1));
+        assert_eq!(left.get("kind is not in the enemy kinds table"), Some(&1));
+        assert!(!ids.contains(&"o".to_string()));
         assert_eq!(left.get(NO_SPOT), Some(&1));
         assert_eq!(left.get(NO_REGION), Some(&1));
         assert_eq!(left.get(NOT_SWAPPABLE), Some(&1));
@@ -222,7 +234,7 @@ mod tests {
         let (seen, ids, left): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::Dungeons);
         assert_eq!(left.get("its shuffle setting is dungeons only"), Some(&3));
         assert_eq!(ids.iter().filter(|x| x.as_str() == "c" || x.as_str() == "pair_adult").count(), 0);
-        assert_eq!(seen, 12);
+        assert_eq!(seen, 13);
         let left_all: usize = run(&f, Mode::All).2.values().sum();
         assert_eq!(seen, run(&f, Mode::All).1.len() + left_all);
     }
