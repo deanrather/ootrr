@@ -19,6 +19,7 @@ pub mod enemy_data;
 pub mod enemy_fix_club_moblin;
 pub mod enemy_fix_leever;
 pub mod enemy_fix_mad_scrub;
+pub mod enemy_fix_poe;
 pub mod enemy_plan;
 pub mod enemy_rail;
 pub mod enemy_write;
