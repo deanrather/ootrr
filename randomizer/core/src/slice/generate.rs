@@ -356,7 +356,8 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     } else {
         Vec::new()
     };
-    picks.extend(crate::difficulty::gate_picks(&p.difficulty, seed)?);
+    let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
+    picks.extend(gate);
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
         over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
