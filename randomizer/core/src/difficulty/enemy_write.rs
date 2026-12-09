@@ -612,9 +612,21 @@ fn presence(flag: &str) -> Nd {
     ])
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Put {
+    pub id: String,
+    pub file: String,
+    pub hashes: Vec<u64>,
+}
+
 pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
+    Ok(write_extras_put(rf, have, adds)?.0)
+}
+
+pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec<Put>)> {
+    let mut puts: Vec<Put> = Vec::new();
     if adds.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), puts));
     }
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
@@ -623,7 +635,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {
-        return Ok(outs);
+        return Ok((outs, puts));
     }
     let kinds: Vec<&str> = live.iter().map(|a| a.kind.as_str()).collect();
     let s: Scan = scan(rf, have, &kinds)?;
@@ -677,6 +689,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
                     for g in enc::GROUPS {
                         am::list(&mut y, g)?.push(Nd::Arr(group.iter().map(|h| Nd::U64(*h)).collect()));
                     }
+                    puts.push(Put { id: a.id.clone(), file: f.to_string(), hashes: group });
                     continue;
                 }
                 let h: u64 = fresh(&mut seen, &mut rng);
@@ -712,6 +725,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
                     }
                 }
                 am::list(&mut y, "Actors")?.push(n);
+                puts.push(Put { id: a.id.clone(), file: f.to_string(), hashes: vec![h] });
                 if beh == Some("mad_scrub_leaf") || a.kind == msf::KIND {
                     let lh: u64 = fresh(&mut seen, &mut rng);
                     let sc: Option<[f32; 3]> = a.scale.map(|v| [v as f32; 3]);
@@ -742,7 +756,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     anf::maybe_stage_extras(rf, have, &live, &mut outs)?;
     bb::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == bb::WHITE), live.iter().any(|a| a.kind == bb::GREEN_BIG))?;
     wm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == wm::KIND))?;
-    Ok(outs)
+    Ok((outs, puts))
 }
 
 #[cfg(test)]

@@ -201,7 +201,7 @@ mod tests {
         }
         let hit: HashSet<u64> = plan.iter().map(|e| e.hash).collect();
         let o: Opts = d::read(&crate::settings::Settings::default(), &mut Vec::new());
-        let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "s", &plan, &mut Vec::new(), &mut false).unwrap();
+        let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "s", &plan, &mut Vec::new(), &mut false, false).unwrap();
         let (mut gone, mut lost): (usize, usize) = (0, 0);
         let maps: Vec<&Out> = outs.iter().filter(|x| x.path.ends_with(EXT)).collect();
         assert_eq!(maps.len(), 2);

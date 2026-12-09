@@ -25,6 +25,7 @@ pub mod enemy_fix_poe;
 pub mod enemy_fix_wallmaster;
 pub mod enemy_bound;
 pub mod enemy_plan;
+pub mod enemy_presence;
 pub mod enemy_rail;
 pub mod enemy_write;
 pub mod extras;
@@ -525,7 +526,7 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
 }
 
 pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    stage_planned(rf, o, have, seed, &[], notes, gates)
+    stage_planned(rf, o, have, seed, &[], notes, gates, false)
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
@@ -537,7 +538,8 @@ pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<en
     enemy_plan::extra_gate_picks(seed, o.mix, &ids, enemy_data::data()?, base)
 }
 
-pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, souls: bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -658,11 +660,15 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
     }
+    let mut adds: Vec<enemy_plan::Add> = Vec::new();
+    let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 {
-        let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;
+        adds = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;
         let xs: Vec<Out> = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            enemy_write::write_extras(rf, &seen, &adds)?
+            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put(rf, &seen, &adds)?;
+            puts = ps;
+            xs
         };
         notes.push(format!("More enemies: {} extra enemies placed from enemy data.", adds.len()));
         merge(&mut outs, xs);
@@ -670,19 +676,30 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
+    if souls {
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let rows: Vec<enemy_bound::Row> = enemy_bound::bound(ed, true, &picked, &adds);
+        let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
+            t = n;
+            Ok(x)
+        })?;
+        notes.push(enemy_presence::note(&enemy_bound::counts(&rows), &t));
+    }
     Ok(outs)
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], souls: bool, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() && plando.is_empty() {
+    if !o.any() && plando.is_empty() && !souls {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates)?
+        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates, souls)?
     };
     merge(late, outs);
     Ok((notes, gates))
