@@ -5038,7 +5038,7 @@
   "drop": {
    "location": null
   },
-  "region": "Spirit Temple Central Chamber",
+  "region": "Desert Colossus",
   "item_spot": {
    "pos": [
     -148.264,
@@ -5292,7 +5292,7 @@
   "drop": {
    "location": null
   },
-  "region": "Spirit Temple Central Chamber",
+  "region": "Desert Colossus",
   "item_spot": {
    "pos": [
     -148.264,
@@ -7330,7 +7330,7 @@
   "drop": {
    "location": null
   },
-  "region": "Dodongos Cavern Far Bridge",
+  "region": null,
   "item_spot": {
    "pos": [
     -49.75,
@@ -8248,7 +8248,7 @@
   "drop": {
    "location": null
   },
-  "region": "Dodongos Cavern Far Bridge",
+  "region": null,
   "item_spot": {
    "pos": [
     17.098,
@@ -8319,7 +8319,7 @@
   "drop": {
    "location": null
   },
-  "region": "Dodongos Cavern Far Bridge",
+  "region": null,
   "item_spot": {
    "pos": [
     24.397,
@@ -10319,7 +10319,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Boulder Maze Lower",
+  "region": "Fire Temple Boulder Maze Upper",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10375,7 +10375,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Boulder Maze Lower",
+  "region": "Fire Temple Boulder Maze Upper",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10431,7 +10431,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Boulder Maze Lower",
+  "region": "Fire Temple Boulder Maze Upper",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10487,7 +10487,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Boulder Maze Lower",
+  "region": "Fire Temple Boulder Maze Upper",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -12140,7 +12140,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Flame Maze",
+  "region": "Fire Temple Narrow Path Room",
   "item_spot": {
    "pos": [
     21.611,
@@ -12274,7 +12274,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Flame Maze",
+  "region": "Fire Temple Narrow Path Room",
   "item_spot": {
    "pos": [
     16.205,
@@ -12331,7 +12331,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Flame Maze",
+  "region": "Fire Temple Narrow Path Room",
   "item_spot": {
    "pos": [
     20.003,
@@ -12398,7 +12398,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Flame Maze",
+  "region": "Fire Temple Narrow Path Room",
   "item_spot": {
    "pos": [
     18.53,
@@ -12465,7 +12465,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Flame Maze",
+  "region": null,
   "item_spot": {
    "pos": [
     23.903,
@@ -12735,7 +12735,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Lower Locked Door",
+  "region": null,
   "item_spot": {
    "pos": [
     14.7,
@@ -12967,7 +12967,7 @@
   "drop": {
    "location": null
   },
-  "region": "Fire Temple Big Lava Room",
+  "region": null,
   "item_spot": {
    "pos": [
     66.0,
@@ -18930,6 +18930,7 @@
     -5.4
    ]
   },
+  "requires": "can_blast_or_smash",
   "can_be_swapped": true
  },
  {
@@ -18991,6 +18992,7 @@
     -8.2
    ]
   },
+  "requires": "can_blast_or_smash",
   "can_be_swapped": true
  },
  {
@@ -19052,6 +19054,7 @@
     -1.2
    ]
   },
+  "requires": "can_blast_or_smash",
   "can_be_swapped": true
  },
  {
@@ -19829,7 +19832,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     107.173,
@@ -20034,7 +20037,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     113.246,
@@ -20249,7 +20252,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     113.246,
@@ -20401,7 +20404,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     109.474,
@@ -20654,7 +20657,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     107.173,
@@ -21043,7 +21046,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Dampes Grave",
   "item_spot": {
    "pos": [
     65.781,
@@ -21144,7 +21147,7 @@
   "drop": {
    "location": null
   },
-  "region": "Graveyard",
+  "region": "Graveyard Royal Familys Tomb",
   "item_spot": {
    "pos": [
     109.474,
@@ -22108,7 +22111,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Castle Grounds",
+  "region": "HC Storms Grotto",
   "item_spot": {
    "pos": [
     24.968,
@@ -22159,7 +22162,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22341,7 +22344,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -22792,7 +22795,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -139.656,
@@ -23187,7 +23190,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Storms Grotto Near Moat",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23362,7 +23365,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23793,7 +23796,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -24222,7 +24225,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -274.699,
@@ -24395,6 +24398,7 @@
     15.649
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true
  },
  {
@@ -24438,7 +24442,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -24573,7 +24577,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -24792,6 +24796,7 @@
     17.723
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true
  },
  {
@@ -24958,7 +24963,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Grotto South of LLR Tower",
   "item_spot": {
    "pos": [
     -150.342,
@@ -25207,7 +25212,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -295.709,
@@ -25995,7 +26000,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "Lake Hylia",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26124,6 +26129,7 @@
     17.723
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -26652,7 +26658,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Storms Grotto Near Moat",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26733,7 +26739,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Cow Grotto",
   "item_spot": {
    "pos": [
     -252.108,
@@ -26785,7 +26791,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -301.716,
@@ -26855,6 +26861,7 @@
     15.649
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -27281,7 +27288,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Cow Grotto",
   "item_spot": {
    "pos": [
     -252.108,
@@ -27333,7 +27340,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -272.765,
@@ -27739,7 +27746,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -271.899,
@@ -28472,7 +28479,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": null,
   "item_spot": {
    "pos": [
     57.697,
@@ -28588,7 +28595,7 @@
   "drop": {
    "location": null
   },
-  "region": "Hyrule Field",
+  "region": "HF Grotto South of LLR Tower",
   "item_spot": {
    "pos": [
     -150.342,
@@ -28783,7 +28790,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": {
    "pos": [
     -128.848,
@@ -28886,7 +28893,7 @@
   "drop": {
    "location": null
   },
-  "region": "Lake Hylia",
+  "region": "Hyrule Field",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31595,6 +31602,7 @@
     -21.017
    ]
   },
+  "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -31701,6 +31709,7 @@
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": null,
+  "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -31767,6 +31776,7 @@
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": null,
+  "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -31833,6 +31843,7 @@
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": null,
+  "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -34410,7 +34421,7 @@
   "drop": {
    "location": null
   },
-  "region": "Jabu Jabus Belly Main",
+  "region": null,
   "item_spot": {
    "pos": [
     30.371,
@@ -34471,7 +34482,7 @@
   "drop": {
    "location": null
   },
-  "region": "Jabu Jabus Belly Main",
+  "region": null,
   "item_spot": {
    "pos": [
     33.003,
@@ -34537,7 +34548,7 @@
   "drop": {
    "location": null
   },
-  "region": "Jabu Jabus Belly Main",
+  "region": null,
   "item_spot": {
    "pos": [
     39.5,
@@ -34598,7 +34609,7 @@
   "drop": {
    "location": null
   },
-  "region": "Jabu Jabus Belly Main",
+  "region": null,
   "item_spot": {
    "pos": [
     39.403,
@@ -39800,7 +39811,7 @@
   "drop": {
    "location": null
   },
-  "region": "KF Links House",
+  "region": "Kokiri Forest",
   "item_spot": {
    "pos": [
     -31.409,
@@ -40470,7 +40481,7 @@
   "drop": {
    "location": null
   },
-  "region": "KF Links House",
+  "region": "Kokiri Forest",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -43489,6 +43500,7 @@
     70.511
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -43893,6 +43905,7 @@
     70.153
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -44058,6 +44071,7 @@
     70.153
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -44182,6 +44196,7 @@
     70.511
    ]
   },
+  "requires": "can_open_storm_grotto",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -48278,6 +48293,7 @@
     -30.335
    ]
   },
+  "requires": "is_child",
   "can_be_swapped": true
  },
  {
@@ -48378,6 +48394,7 @@
     -32.003
    ]
   },
+  "requires": "is_child",
   "can_be_swapped": true
  },
  {
@@ -48439,6 +48456,7 @@
     -38.868
    ]
   },
+  "requires": "is_child",
   "can_be_swapped": true
  },
  {
@@ -48500,6 +48518,7 @@
     -38.851
    ]
   },
+  "requires": "is_child",
   "can_be_swapped": true
  },
  {
@@ -49931,6 +49950,7 @@
     28.9
    ]
   },
+  "requires": "(spirit_keys(5) or (Bombs and Longshot and spirit_keys(3)))",
   "can_be_swapped": true
  },
  {
@@ -52690,7 +52710,7 @@
   "drop": {
    "location": null
   },
-  "region": "Water Temple Central Pillar Basement",
+  "region": null,
   "item_spot": {
    "pos": [
     -11.972,
@@ -52895,7 +52915,7 @@
   "drop": {
    "location": null
   },
-  "region": "Water Temple Central Pillar Basement",
+  "region": null,
   "item_spot": {
    "pos": [
     -0.499,
@@ -54265,7 +54285,7 @@
   "drop": {
    "location": null
   },
-  "region": "Water Temple Cracked Wall",
+  "region": "Water Temple Central Bow Target",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -54310,7 +54330,7 @@
   "drop": {
    "location": null
   },
-  "region": "Water Temple Cracked Wall",
+  "region": "Water Temple Central Bow Target",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -54375,7 +54395,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Central Bow Target",
   "item_spot": {
    "pos": [
     -8.0,
@@ -54446,7 +54466,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": {
    "pos": [
     -0.75,
@@ -54497,7 +54517,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Central Bow Target",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -54537,7 +54557,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -54578,7 +54598,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -54619,7 +54639,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -54660,7 +54680,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -54701,7 +54721,7 @@
   "drop": {
    "location": null
   },
-  "region": "Morpha Boss Room",
+  "region": "Water Temple Boss Key Chest Room",
   "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -55492,7 +55512,7 @@
   "drop": {
    "location": null
   },
-  "region": "ZF Underwater",
+  "region": "Zoras Fountain",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -56063,7 +56083,7 @@
   "drop": {
    "location": null
   },
-  "region": "ZF Underwater",
+  "region": "Zoras Fountain",
   "item_spot": null,
   "can_be_swapped": true
  },
@@ -56108,7 +56128,7 @@
   "drop": {
    "location": null
   },
-  "region": "ZF Hidden Cave",
+  "region": "Zoras Fountain",
   "item_spot": {
    "pos": [
     57.495,

@@ -1548,7 +1548,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_DeadHand": {
   "name": "Dead Hand",
@@ -1592,7 +1593,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: its 4 to 6 hands are separate Enemy_DeadHand_Hand actors linked from it, and a copy without them has no hands; it needs its hands placed and linked with it"
  },
  "Enemy_DeadHand_Dictionary": {
@@ -1669,7 +1670,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "always_respawns",
   "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
@@ -4226,7 +4227,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_GhostPicturePerformer_PhantomGanon": {
   "name": "Ghost Picture Performer (Phantom Ganon)",
@@ -4605,7 +4607,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Gibdo_Dictionary": {
   "name": "Gibdo",
@@ -5163,7 +5166,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Black_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Black_Awake": {
@@ -5211,7 +5214,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "once"
+  "dies": "respawns_on_load"
  },
  "Enemy_IronKnuckle_Black_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -5285,7 +5288,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Silver_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Silver_Awake": {
@@ -5333,7 +5336,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "once"
+  "dies": "respawns_on_load"
  },
  "Enemy_IronKnuckle_Silver_Dictionary": {
   "name": "Iron Knuckle",
@@ -5407,7 +5410,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_White_Awake is placed instead"
  },
  "Enemy_IronKnuckle_White_Awake": {
@@ -5455,7 +5458,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "once"
+  "dies": "respawns_on_load"
  },
  "Enemy_IronKnuckle_White_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -6159,7 +6162,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "dies": "respawns_on_load",
+  "dies": "always_respawns",
   "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_Leever_Gate (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
  },
  "Enemy_Leever_Gate": {
@@ -6206,7 +6209,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "respawns_on_load"
+  "dies": "always_respawns"
  },
  "Enemy_Leever_Gate_Giant": {
   "name": "Giant ranch guard Leever",
@@ -6252,7 +6255,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "respawns_on_load"
+  "dies": "always_respawns"
  },
  "Enemy_LikeLike": {
   "name": "Like Like",
@@ -8119,7 +8122,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "once"
+  "dies": "respawns_on_load"
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
@@ -9869,7 +9872,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "dies": "once"
+  "dies": "respawns_on_load"
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
@@ -10353,7 +10356,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
-  "dies": "once",
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: he vanishes by himself before he can be killed (the user, sitting 52); his kills on 4 Dec took 15 s and 35 s"
  },
  "Enemy_SkullKid_Dictionary": {
@@ -10831,7 +10834,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Spike_Dictionary": {
   "name": "Spike",
@@ -11604,6 +11608,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "ground_lift": 0.5
  },
  "Enemy_Tailpasaran_Dictionary": {
