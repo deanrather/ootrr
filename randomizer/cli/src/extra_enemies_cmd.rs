@@ -20,6 +20,50 @@ const WANT: usize = 7000;
 const KEEP_AWAY: f64 = 6.0;
 const STEPS: [i64; 6] = [900, 1000, 1200, 1500, 2000, 3000];
 const POOL_SEED: &str = "extra-pool-v1";
+const WATER_MAPS: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
+
+fn anchor_of(o: &J) -> &str {
+    o.get("anchor").and_then(J::as_str).unwrap_or("")
+}
+
+fn water_spot(map: &str, mut spot: J) -> J {
+    if !WATER_MAPS.contains(&map) {
+        return spot;
+    }
+    let offers: Vec<J> = spot.get("offers").and_then(J::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+    let mut air: Vec<J> = offers.iter().filter(|o| anchor_of(o) == "air").cloned().collect();
+    if air.is_empty() {
+        let first: Option<&J> = offers.first();
+        let clear: J = first.and_then(|o| o.get("clear_radius")).cloned().unwrap_or(J::Num(0.25));
+        let head: J = first.and_then(|o| o.get("headroom")).cloned().unwrap_or(J::Num(0.5));
+        air.push(J::obj().with("anchor", J::Str("air".to_string())).with("clear_radius", clear).with("headroom", head));
+    }
+    air.extend(offers.iter().filter(|o| anchor_of(o) == "ceiling").cloned());
+    spot.put("offers", J::Arr(air));
+    spot
+}
+
+fn water_rows(text: &str) -> Res<(String, usize)> {
+    let mut j: J = json::parse(text)?;
+    let J::Arr(rows) = &mut j else {
+        return Err(E::Format("gen-extra-enemies: the file is not a list"));
+    };
+    let mut n: usize = 0;
+    for r in rows.iter_mut() {
+        let on: bool = r.get("origin").and_then(J::as_str) == Some("generated") && r.get("map").and_then(J::as_str).is_some_and(|m| WATER_MAPS.contains(&m));
+        if !on {
+            continue;
+        }
+        let map: String = r.get("map").and_then(J::as_str).unwrap_or("").to_string();
+        let spot: J = r.get("spot").cloned().ok_or(E::Format("gen-extra-enemies: a generated row has no spot"))?;
+        let new: J = water_spot(&map, spot.clone());
+        if new != spot {
+            r.put("spot", new);
+            n += 1;
+        }
+    }
+    Ok((format!("{}\n", j.pretty()), n))
+}
 
 fn r3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
@@ -213,7 +257,7 @@ fn candidates(rf: &mut Romfs, d: &ed::Data, extra: i64) -> Res<Vec<Cand>> {
                 age: age_of(&stem),
                 kind: kind.to_string(),
                 yaw: v3(a, "Rotate").map_or(0.0, |r| r[1] as f64),
-                spot,
+                spot: water_spot(dir, spot),
             });
         }
     }
@@ -247,6 +291,15 @@ fn fixed_from_data(d: &ed::Data) -> Vec<Spot> {
 }
 
 pub fn run(args: &[String]) -> Res<()> {
+    if args.first().map(String::as_str) == Some("--water") {
+        if args.len() != 3 {
+            return Err(E::Format("usage: ootrr gen-extra-enemies --water <placements.json> <out_json>"));
+        }
+        let (text, n): (String, usize) = water_rows(&fs::read_to_string(&args[1])?)?;
+        fs::write(&args[2], text)?;
+        println!("gen-extra-enemies: {n} generated rows on water maps now offer only air (and ceiling)");
+        return Ok(());
+    }
     let mut pos_args: Vec<&String> = Vec::new();
     let mut base: Option<&String> = None;
     let mut want: usize = WANT;
@@ -265,10 +318,10 @@ pub fn run(args: &[String]) -> Res<()> {
         }
         i += 1;
     }
-    if pos_args.len() < 2 || pos_args.len() > 3 {
-        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> [generated-YYYY-MM-DD] [--base <placements.json>] [--rows N]"));
+    if pos_args.len() != 3 {
+        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> <generated-YYYY-MM-DD> [--base <placements.json>] [--rows N]"));
     }
-    let stamp: String = pos_args.get(2).map_or_else(|| "generated-2026-12-09".to_string(), |s| s.to_string());
+    let stamp: String = pos_args[2].to_string();
     let mut rf: Romfs = Romfs::open(P::new(pos_args[0]))?;
     let d: &ed::Data = ed::data()?;
     let fixed: Vec<Spot> = match base {
@@ -362,6 +415,46 @@ mod tests {
         assert_eq!(a.len(), 30);
         assert_eq!(a.iter().map(|c| c.at.pos[0] as i64).collect::<Vec<i64>>(), b.iter().map(|c| c.at.pos[0] as i64).collect::<Vec<i64>>());
         assert!(a.windows(2).all(|w| w[0].at.pos[0] < w[1].at.pos[0]));
+    }
+
+    fn spot_of(anchors: &[&str]) -> J {
+        let offers: Vec<J> = anchors.iter().map(|a| J::obj().with("anchor", J::Str(a.to_string())).with("clear_radius", J::Num(1.5)).with("headroom", J::Num(3.0))).collect();
+        J::obj().with("offers", J::Arr(offers))
+    }
+
+    fn anchors(s: &J) -> Vec<String> {
+        s.get("offers").and_then(J::as_arr).unwrap_or(&[]).iter().map(|o| anchor_of(o).to_string()).collect()
+    }
+
+    #[test]
+    fn a_generated_row_on_a_water_map_offers_no_floor_wall_sand_or_water_anchor() {
+        for map in WATER_MAPS {
+            for set in [&["floor"][..], &["wall"], &["sand"], &["water_surface"], &["floor", "wall", "ceiling"], &["air", "floor"]] {
+                let got: Vec<String> = anchors(&water_spot(map, spot_of(set)));
+                assert!(!got.is_empty() && got.iter().all(|a| a == "air" || a == "ceiling"), "{map} {set:?} {got:?}");
+                assert!(got.iter().any(|a| a == "air"), "{map} {set:?}");
+                assert_eq!(got.iter().any(|a| a == "ceiling"), set.contains(&"ceiling"), "{map} {set:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_on_any_other_map_keeps_its_offers() {
+        let s: J = spot_of(&["floor", "wall"]);
+        assert_eq!(water_spot("HyruleField", s.clone()), s);
+    }
+
+    #[test]
+    fn the_water_mode_rewrites_only_generated_rows_on_water_maps() {
+        let text: &str = r#"[{"origin":"generated","map":"ZoraRiver","spot":{"offers":[{"anchor":"floor","clear_radius":1.0,"headroom":2.0}]}},{"origin":"vanilla","map":"ZoraRiver","spot":{"offers":[{"anchor":"floor","clear_radius":1.0,"headroom":2.0}]}},{"origin":"generated","map":"Market","spot":{"offers":[{"anchor":"floor","clear_radius":1.0,"headroom":2.0}]}}]"#;
+        let (out, n): (String, usize) = water_rows(text).unwrap();
+        let j: J = json::parse(&out).unwrap();
+        let rows: &[J] = j.as_arr().unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(anchors(rows[0].get("spot").unwrap()), vec!["air"]);
+        assert_eq!(anchors(rows[1].get("spot").unwrap()), vec!["floor"]);
+        assert_eq!(anchors(rows[2].get("spot").unwrap()), vec!["floor"]);
+        assert_eq!(water_rows(&out).unwrap().1, 0);
     }
 
     #[test]
