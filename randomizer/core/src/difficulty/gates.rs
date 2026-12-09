@@ -96,8 +96,6 @@ pub struct Gate {
     pub zone: Option<([f32; 3], [f32; 3])>,
 }
 
-pub const HELD: [u8; 1] = [7];
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shuffle {
     Off,
@@ -116,30 +114,6 @@ impl Shuffle {
 }
 
 pub const BEYOND_DUNGEON_DOOR: [u8; 12] = [1, 2, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22];
-
-pub const GATES: [Gate; 21] = [
-    Gate { id: 1, name: "the passage out of the Sacred Forest Meadow's scrub lane", map: "SacredForestMeadow_Child", a: [-8.13, 114.46, -82.57], b: [-5.03, 114.47, -82.57], spot: [-6.4, 104.81, -53.4], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: SCRUB_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 2, name: "the Death Mountain Trail below the Dodongo's Cavern path", map: "DeathMountainTrail_Child", a: [-52.85, 106.91, -2.46], b: [-47.86, 106.93, -0.56], spot: [-54.67, 105.8, 6.39], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 3, name: "Zora's River before the Bean Seller", map: "ZoraRiver_Child", a: [-60.62, 100.11, -8.67], b: [-64.0, 99.85, -7.09], spot: [-64.05, 99.71, -14.09], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 4, name: "Zora's River, the second narrows", map: "ZoraRiver_Child", a: [-25.79, 107.46, -23.17], b: [-23.86, 107.72, -26.27], spot: [-18.84, 106.01, -18.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 5, name: "Zora's River, the upper narrows", map: "ZoraRiver_Child", a: [61.43, 108.87, -21.08], b: [60.85, 108.64, -14.65], spot: [34.73, 106.31, -24.81], more: &[[29.84, 106.68, -20.6]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 6, name: "the path from Kokiri Forest to the Deku Tree", map: "KokiriForest_Child", a: [45.09, 113.77, -26.27], b: [45.43, 112.83, -19.5], spot: [38.26, 113.25, -17.34], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: true, held: false, zone: None },
-    Gate { id: 7, name: "the Lost Woods, east passage", map: "LostWood_Child", a: [28.81, 100.18, -50.21], b: [28.86, 100.23, -45.78], spot: [19.39, 99.67, -48.13], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: WOODS_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: true, zone: None },
-    Gate { id: 9, name: "the Lost Woods, both doors of the small room", map: "LostWood_Child", a: [-4.49, 100.3, 2.16], b: [-4.45, 100.19, -2.56], spot: [0.0, 99.87, -0.5], more: &[], also: &[([4.48, 100.26, -1.96], [4.52, 100.26, 2.08])], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 11, name: "the ruined Market, south entrance", map: "Market_Adult", a: [0.65, 102.04, 52.21], b: [-4.51, 102.07, 52.27], spot: [-1.67, 100.07, 32.58], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: MARKET_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 12, name: "Gerudo Valley, the way on to the fortress", map: "GerudoValley_Adult", a: [10.82, 98.0, 0.76], b: [11.23, 98.0, -6.52], spot: [21.14, 98.18, -3.23], more: &[[21.14, 98.18, -0.23]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 13, name: "Hyrule Field, the way to Gerudo Valley", map: "HyruleField_Adult", a: [-251.35, 136.64, 206.06], b: [-246.42, 135.53, 187.44], spot: [-214.24, 129.62, 194.89], more: &[], also: &[], sink: 0.5, radius: RADIUS, new_kind: FIELD_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 14, name: "Death Mountain Crater, the west ledge by the Deku Scrub", map: "DeathMountainCrater_Adult", a: [-28.0, 119.35, 33.0], b: [-16.5, 119.4, 33.0], spot: [-21.5, 119.39, 36.5], more: &[], also: &[], sink: 0.0, radius: 5.0, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 15, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Child", a: [-16.99, 122.43, -29.2], b: [-12.0, 122.58, -29.2], spot: [-14.0, 123.61, -24.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 16, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Adult", a: [-16.82, 122.28, -29.2], b: [-12.0, 122.54, -29.2], spot: [-14.0, 123.13, -24.0], more: &[[-12.5, 123.05, -26.3], [-16.5, 123.6, -20.5], [-17.5, 123.69, -17.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 17, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Child", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 108.64, 2.5], more: &[[69.0, 108.62, 0.9], [69.0, 108.54, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 18, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Adult", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 109.03, 2.5], more: &[[69.0, 109.27, 0.9], [69.0, 108.22, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 19, name: "Hyrule Field, the way down to Lake Hylia", map: "HyruleField_Child", a: [-104.13, 139.6, 371.34], b: [-61.78, 139.6, 401.59], spot: [-80.6, 141.11, 374.0], more: &[[-88.8, 141.48, 371.7], [-75.1, 140.86, 379.9]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 20, name: "Lon Lon Ranch, the north gate", map: "HyruleField_Child", a: [-65.5, 150.0, 183.5], b: [-56.5, 150.0, 184.5], spot: [-60.5, 150.02, 168.0], more: &[[-64.0, 150.2, 166.0], [-57.0, 149.91, 166.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 21, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Child", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.05, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 22, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Adult", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.02, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-    Gate { id: 23, name: "Ganon's Castle, the north exit of the first round room", map: "InsideGanonCastle", a: [-4.0, 110.3, 60.0], b: [4.0, 110.3, 60.0], spot: [0.0, 110.3, 76.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DARKLINK_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None },
-];
 
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
@@ -199,11 +173,7 @@ pub fn table() -> Res<&'static [Gate]> {
 }
 
 pub fn all() -> &'static [Gate] {
-    static L: Once<Vec<Gate>> = Once::new();
-    L.get_or_init(|| {
-        let d: &[Gate] = table().unwrap_or(&[]);
-        GATES.iter().map(|g| d.iter().find(|x| x.id == g.id).copied().unwrap_or(*g)).collect()
-    })
+    table().unwrap_or(&[])
 }
 
 pub fn dir_of(g: &Gate) -> &'static str {
@@ -834,28 +804,11 @@ mod tests {
     use super::*;
     use crate::difficulty::encounters::RING;
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None };
-
-    #[test]
-    fn the_gates_read_from_the_data_equal_the_old_constant() {
-        let now: &[Gate] = table().unwrap();
-        assert_eq!(now.len(), GATES.len());
-        assert_eq!(now.len(), 21);
-        for (new, old) in now.iter().zip(GATES.iter()) {
-            let mut bare: Gate = *new;
-            bare.zone = None;
-            assert_eq!(bare, *old, "gate {}", old.id);
-            let (c, s): ([f32; 3], [f32; 3]) = new.zone.unwrap();
-            let (oc, os): ([f32; 3], [f32; 3]) = (area_at(old), area_size(old));
-            for i in 0..3 {
-                assert!((c[i] - oc[i]).abs() < 0.006 && (s[i] - os[i]).abs() < 0.006, "gate {} zone {c:?} {s:?} vs {oc:?} {os:?}", old.id);
-            }
-            assert_eq!(area_at(new), c);
-            assert_eq!(area_size(new), s);
-        }
-        assert_eq!(all().len(), 21);
-        assert_eq!(now.iter().filter(|g| g.held).map(|g| g.id).collect::<Vec<u8>>(), HELD.to_vec());
+    fn gs() -> &'static [Gate] {
+        table().unwrap()
     }
+
+    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None };
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {
         let mut a: Node = actor(kind, h, at, [0.0; 3]);
@@ -884,7 +837,7 @@ mod tests {
 
     #[test]
     fn the_barrier_pieces_cover_every_wall_and_a_margin_on_each_side() {
-        for g in GATES.iter() {
+        for g in gs().iter() {
             let mut total: usize = 0;
             for (a, b) in walls(g) {
                 let ps: Vec<[f32; 3]> = wall_pieces(a, b, g.sink);
@@ -902,21 +855,21 @@ mod tests {
             assert_eq!(pieces(g).len(), total);
             assert_eq!(count(g), total);
         }
-        assert_eq!(GATES.iter().map(count).collect::<Vec<usize>>(), vec![2, 3, 2, 2, 3, 3, 2, 4, 3, 3, 6, 4, 2, 2, 2, 2, 14, 4, 4, 4, 3]);
+        assert_eq!(gs().iter().map(count).collect::<Vec<usize>>(), vec![2, 3, 2, 2, 3, 3, 2, 4, 3, 3, 6, 4, 2, 2, 2, 2, 14, 4, 4, 4, 3]);
     }
 
     #[test]
     fn the_field_barrier_sits_half_a_unit_lower_and_the_rest_do_not_move() {
-        for g in GATES.iter() {
+        for g in gs().iter() {
             assert_eq!(g.sink, if g.id == 13 { 0.5 } else { 0.0 }, "gate {}", g.id);
         }
-        let g: &Gate = GATES.iter().find(|g| g.id == 13).unwrap();
+        let g: &Gate = gs().iter().find(|g| g.id == 13).unwrap();
         assert!(pieces(g).iter().all(|(p, _)| (p[1] - 135.03).abs() < 1e-3));
     }
 
     #[test]
     fn the_trigger_box_lies_wholly_on_the_guard_side_of_every_wall() {
-        for g in GATES.iter() {
+        for g in gs().iter() {
             let h: [f32; 2] = area_half(g);
             let ctr: [f32; 2] = area_box(g).0;
             assert!(h[0] >= SMALLEST && h[1] >= SMALLEST && h[0] <= g.radius && h[1] <= g.radius, "gate {}", g.id);
@@ -939,18 +892,18 @@ mod tests {
 
     #[test]
     fn the_room_gate_shuts_both_doors_on_one_guard_and_the_gerudo_gate_has_two_skeletons() {
-        let room: &Gate = GATES.iter().find(|g| g.id == 9).unwrap();
+        let room: &Gate = gs().iter().find(|g| g.id == 9).unwrap();
         assert_eq!(room.also.len(), 1);
         assert_eq!(room.new_kind, SKELETON_GUARD);
         assert!(room.more.is_empty());
-        assert!(GATES.iter().all(|g| g.id != 10));
+        assert!(gs().iter().all(|g| g.id != 10));
         let ys: Byml = map(Vec::new(), true);
         let mut yd: Byml = map(Vec::new(), false);
         let f: Found = resolve(&ys, &mut yd, &[], room).unwrap().unwrap();
         assert_eq!(f.guards.len(), 1);
         let plan: Plan = names(room, &[SKELETON_GUARD.to_string()], &f.modes, &[]);
         assert_eq!(plan.counters.len(), count(room));
-        let valley: &Gate = GATES.iter().find(|g| g.id == 12).unwrap();
+        let valley: &Gate = gs().iter().find(|g| g.id == 12).unwrap();
         assert_eq!(valley.new_kind, SKELETON_GUARD);
         let two: Found = resolve(&ys, &mut yd, &[], valley).unwrap().unwrap();
         assert_eq!(two.guards.len(), 2);
@@ -960,7 +913,7 @@ mod tests {
     #[test]
     fn the_scrub_and_dodongo_gates_make_their_own_guard_and_leave_the_vanilla_ones_alone() {
         for id in [1u8, 2] {
-            let g: &Gate = GATES.iter().find(|g| g.id == id).unwrap();
+            let g: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert!(makes(g));
             let ys: Byml = map(vec![foe(g.new_kind, 1, g.spot, false)], true);
             let mut yd: Byml = map(vec![foe(g.new_kind, 2, g.spot, false)], false);
@@ -969,14 +922,14 @@ mod tests {
             assert_eq!(actors(&yd).len(), 1);
             assert!(f.guards.iter().all(|n| hash_of(n) != Some(1) && hash_of(n) != Some(2)));
         }
-        assert_eq!(GATES.iter().filter(|g| !makes(g)).map(|g| g.id).collect::<Vec<u8>>(), vec![6]);
-        assert_eq!(GATES[0].new_kind, SCRUB_GUARD);
-        assert_eq!(GATES[1].new_kind, DODONGO_GUARD);
+        assert_eq!(gs().iter().filter(|g| !makes(g)).map(|g| g.id).collect::<Vec<u8>>(), vec![6]);
+        assert_eq!(gs()[0].new_kind, SCRUB_GUARD);
+        assert_eq!(gs()[1].new_kind, DODONGO_GUARD);
     }
 
     #[test]
     fn the_barrier_runs_along_the_marked_wall() {
-        let g: &Gate = &GATES[0];
+        let g: &Gate = &gs()[0];
         assert!(yaw(g).abs() < 1e-3);
         let (s, c): (f32, f32) = yaw(&G).sin_cos();
         assert!((c - 1.0).abs() < 1e-3 && s.abs() < 1e-3);
@@ -987,15 +940,15 @@ mod tests {
 
     #[test]
     fn the_gates_follow_the_forest_and_entrance_settings() {
-        assert!(GATES.iter().all(|g| active(g, false, false, Shuffle::Off)));
-        assert!(GATES.iter().all(|g| !active(g, false, false, Shuffle::Wide)));
-        let kept: Vec<u8> = GATES.iter().filter(|g| active(g, false, false, Shuffle::Dungeons)).map(|g| g.id).collect();
+        assert!(gs().iter().all(|g| active(g, false, false, Shuffle::Off)));
+        assert!(gs().iter().all(|g| !active(g, false, false, Shuffle::Wide)));
+        let kept: Vec<u8> = gs().iter().filter(|g| active(g, false, false, Shuffle::Dungeons)).map(|g| g.id).collect();
         assert_eq!(kept, vec![3, 4, 5, 7, 9, 11, 12, 13, 23]);
-        assert!(GATES.iter().filter(|g| (14..23).contains(&g.id)).all(|g| active(g, false, false, Shuffle::Off) && !active(g, false, false, Shuffle::Dungeons)));
-        let closed: Vec<u8> = GATES.iter().filter(|g| g.closed_forest_only).map(|g| g.id).collect();
+        assert!(gs().iter().filter(|g| (14..23).contains(&g.id)).all(|g| active(g, false, false, Shuffle::Off) && !active(g, false, false, Shuffle::Dungeons)));
+        let closed: Vec<u8> = gs().iter().filter(|g| g.closed_forest_only).map(|g| g.id).collect();
         assert_eq!(closed, vec![6]);
-        assert_eq!(GATES.iter().filter(|g| active(g, true, false, Shuffle::Off)).count(), GATES.len() - 1);
-        assert_eq!(GATES.iter().filter(|g| active(g, false, true, Shuffle::Off)).count(), GATES.len() - 1);
+        assert_eq!(gs().iter().filter(|g| active(g, true, false, Shuffle::Off)).count(), gs().len() - 1);
+        assert_eq!(gs().iter().filter(|g| active(g, false, true, Shuffle::Off)).count(), gs().len() - 1);
         assert_eq!(Shuffle::from_setting("off"), Shuffle::Off);
         assert_eq!(Shuffle::from_setting("dungeons"), Shuffle::Dungeons);
         assert_eq!(Shuffle::from_setting("everything"), Shuffle::Wide);
@@ -1023,7 +976,7 @@ mod tests {
             let map: &str = e.get("map").and_then(|v| v.as_str()).unwrap();
             let pos: Vec<f64> = e.get("pos").and_then(|v| v.as_arr()).unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
             let p: [f64; 3] = [pos[0], pos[1], pos[2]];
-            for g in GATES.iter().filter(|g| g.map == map) {
+            for g in gs().iter().filter(|g| g.map == map) {
                 let guard: [f64; 3] = [g.spot[0] as f64, g.spot[1] as f64, g.spot[2] as f64];
                 let mut walls: Vec<([f32; 3], [f32; 3])> = vec![(g.a, g.b)];
                 walls.extend_from_slice(g.also);
@@ -1039,7 +992,7 @@ mod tests {
 
     #[test]
     fn the_barrier_faces_the_guard_side_whatever_order_the_ends_were_marked_in() {
-        for g in GATES.iter() {
+        for g in gs().iter() {
             assert!(faces_guards(g), "gate {}", g.id);
             let flipped: Gate = Gate { a: g.b, b: g.a, ..*g };
             assert!(faces_guards(&flipped), "gate {} flipped", g.id);
@@ -1048,7 +1001,7 @@ mod tests {
 
     #[test]
     fn the_trigger_area_is_a_box_round_the_guard_spot_and_the_arrival_point_is_outside_it() {
-        for g in GATES.iter() {
+        for g in gs().iter() {
             let c: [f32; 3] = area_at(g);
             let s: [f32; 3] = area_size(g);
             assert!(c[0] - s[0] / 2.0 < g.spot[0] && g.spot[0] < c[0] + s[0] / 2.0, "gate {}", g.id);
@@ -1131,7 +1084,7 @@ mod tests {
         assert!(f.guards.iter().all(|n| text(n, "Gyaml") == "Enemy_New"));
         assert_ne!(hash_of(&f.guards[0]), hash_of(&f.guards[1]));
         assert_eq!(f.add.len(), 2);
-        let gate5: &Gate = GATES.iter().find(|g| g.id == 5).unwrap();
+        let gate5: &Gate = gs().iter().find(|g| g.id == 5).unwrap();
         assert_eq!(gate5.more.len(), 1);
     }
 
@@ -1232,11 +1185,11 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let outs: Vec<Out> = stage(&mut rf, &none, &GATES).unwrap();
-        let mut maps: Vec<&str> = GATES.iter().map(|g| g.map).collect();
+        let outs: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
+        let mut maps: Vec<&str> = gs().iter().map(|g| g.map).collect();
         maps.dedup();
         for map in maps {
-            let mine: Vec<&Gate> = GATES.iter().filter(|g| g.map == map).collect();
+            let mine: Vec<&Gate> = gs().iter().filter(|g| g.map == map).collect();
             let path: String = file(mine[0], "Static");
             let was: Byml = rf.read_byml(&path).unwrap();
             let now: Byml = out_map(&outs, &mut rf, &path);
@@ -1270,13 +1223,13 @@ mod tests {
         let raw: Vec<u8> = rf.read(GRAPH).unwrap();
         let old: Ainb = Ainb::parse(&raw).unwrap();
         let graphs: Vec<&Out> = outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")).collect();
-        assert_eq!(graphs.len(), GATES.len());
+        assert_eq!(graphs.len(), gs().len());
         assert!(graphs.iter().all(|o| o.old == 0));
         assert!(!outs.iter().any(|o| o.path == GRAPH), "the shared vanilla graph is left alone");
         let mut paths: Vec<&str> = graphs.iter().map(|o| o.path.as_str()).collect();
         paths.sort();
         paths.dedup();
-        assert_eq!(paths.len(), GATES.len());
+        assert_eq!(paths.len(), gs().len());
         for o in graphs {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             assert!(a.els.len() > old.els.len());
@@ -1294,7 +1247,7 @@ mod tests {
                 assert!(and_create(i));
             }
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
-            let gate: &Gate = GATES.iter().find(|g| g.id == id).unwrap();
+            let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             let swords: usize = (0..a.els.len()).filter(|&i| a.el_name(i) == SWORD_AND).count();
             assert_eq!(swords > 0, gate.map.ends_with("_Child"), "gate {id}: a child gate waits for the Kokiri Sword, an adult one does not");
             let foes: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == NODE && a.prop_str(i, NAME).is_some_and(|n| n.starts_with("Enemy_"))).collect();
@@ -1316,7 +1269,7 @@ mod tests {
             assert_eq!(crate::staging::grow_out(&mut rf, &mut table, o).unwrap(), 1);
             assert!(table.get(&o.path).is_some_and(|n| n as usize > o.new), "{}", o.path);
         }
-        let again: Vec<Out> = stage(&mut rf, &none, &GATES).unwrap();
+        let again: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
         assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
     }
 
@@ -1329,17 +1282,17 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         assert!(rf.read("Pack/Actor/Obj_EnemyCounter_A_08.pack.zs").is_ok());
         assert!(rf.read(&format!("Pack/Actor/{ZORA_GUARD}.pack.zs")).is_ok());
-        for k in GATES.iter().flat_map(|g| [g.new_kind, g.more_kind]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
+        for k in gs().iter().flat_map(|g| [g.new_kind, g.more_kind]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
             let o: &str = crate::difficulty::copies::origin(k);
             assert!(rf.read(&format!("Pack/Actor/{o}.pack.zs")).is_ok(), "{k}");
         }
-        let meadow: Byml = rf.read_byml(&file(&GATES[0], "Static")).unwrap();
+        let meadow: Byml = rf.read_byml(&file(&gs()[0], "Static")).unwrap();
         assert_eq!(actors(&meadow).iter().filter(|a| text(a, "Gyaml") == BARRIER).count(), 1);
     }
 
     #[test]
     fn a_dead_hand_gate_keeps_every_hand_well_inside_the_trigger_area() {
-        for g in GATES.iter().filter(|g| g.new_kind == HAND) {
+        for g in gs().iter().filter(|g| g.new_kind == HAND) {
             assert!(g.radius - RING >= 6.0, "gate {}", g.id);
         }
     }
@@ -1380,9 +1333,9 @@ mod tests {
         let ys: Byml = map(Vec::new(), true);
         let mut yd: Byml = map(Vec::new(), false);
         for (id, m, kind, n) in want {
-            let g: &Gate = GATES.iter().find(|g| g.id == id).unwrap();
+            let g: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert_eq!(g.map, m, "gate {id}");
-            assert!(!g.closed_forest_only && !HELD.contains(&id), "gate {id}");
+            assert!(!g.closed_forest_only && !g.held, "gate {id}");
             let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
             assert_eq!(f.guards.len(), n, "gate {id}");
             assert_eq!(text(&f.guards[0], "Gyaml"), kind, "gate {id}");
@@ -1394,10 +1347,10 @@ mod tests {
             assert!(f.guards[0].get("Scale").is_none(), "gate {id}");
             assert!(f.guards[1..].iter().all(|x| x.get("Scale").is_none()), "gate {id}");
         }
-        assert!(GATES.iter().all(|g| g.scale == 1.0 && g.more_kind.is_empty()));
+        assert!(gs().iter().all(|g| g.scale == 1.0 && g.more_kind.is_empty()));
         for (c, a) in [(15u8, 16u8), (17, 18), (21, 22)] {
-            let x: &Gate = GATES.iter().find(|g| g.id == c).unwrap();
-            let y: &Gate = GATES.iter().find(|g| g.id == a).unwrap();
+            let x: &Gate = gs().iter().find(|g| g.id == c).unwrap();
+            let y: &Gate = gs().iter().find(|g| g.id == a).unwrap();
             assert!(x.map.ends_with("_Child") && y.map.ends_with("_Adult"));
             assert!(dist(x.a, y.a) < 0.5 && dist(x.b, y.b) < 0.5 && dist(x.spot, y.spot) < 1.0, "gates {c} and {a}");
             assert_eq!(x.name, y.name);
@@ -1406,7 +1359,7 @@ mod tests {
 
     #[test]
     fn the_ganon_castle_gate_puts_dark_link_in_the_first_round_room_and_the_lake_and_ranch_gates_use_their_new_kinds() {
-        let g: &Gate = GATES.iter().find(|g| g.id == 23).unwrap();
+        let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         assert_eq!(g.map, "InsideGanonCastle");
         assert_eq!(g.new_kind, DARKLINK_GUARD);
         assert!(g.more.is_empty() && g.also.is_empty() && !g.closed_forest_only);
@@ -1418,19 +1371,19 @@ mod tests {
         let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
         assert_eq!(f.guards.len(), 1);
         assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_DarkLink_Roam");
-        let ranch: &Gate = GATES.iter().find(|g| g.id == 20).unwrap();
+        let ranch: &Gate = gs().iter().find(|g| g.id == 20).unwrap();
         assert_eq!((ranch.new_kind, ranch.more.len()), (SKELETON_GUARD, 2));
         for id in [21u8, 22] {
-            let lake: &Gate = GATES.iter().find(|g| g.id == id).unwrap();
+            let lake: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert_eq!((lake.new_kind, lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
         }
-        assert_eq!(GATES.iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
+        assert_eq!(gs().iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
     }
 
     #[test]
     fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
-        let g: &Gate = GATES.iter().find(|g| g.id == 23).unwrap();
+        let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         let p = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
         assert!(d.can_be_placed(g.new_kind));
@@ -1445,7 +1398,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut bad: Vec<String> = Vec::new();
-        for g in GATES.iter().filter(|g| makes(g)) {
+        for g in gs().iter().filter(|g| makes(g)) {
             let Some(ground) = crate::difficulty::ground::load(&mut rf, g.map).unwrap() else {
                 continue;
             };
@@ -1554,7 +1507,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut bad: Vec<String> = Vec::new();
         let mut checked: Vec<u8> = Vec::new();
-        for g in GATES.iter().filter(|g| makes(g)) {
+        for g in gs().iter().filter(|g| makes(g)) {
             let Some(l) = leaks(&mut rf, g) else {
                 continue;
             };
@@ -1570,7 +1523,7 @@ mod tests {
     #[test]
     fn the_trail_guards_and_walls_keep_well_clear_of_the_goron_city_loading_zone() {
         let zone: [f32; 3] = [-1.65, 120.17, -26.12];
-        for g in GATES.iter().filter(|g| matches!(g.id, 15 | 16)) {
+        for g in gs().iter().filter(|g| matches!(g.id, 15 | 16)) {
             for p in std::iter::once(g.spot).chain(g.more.iter().copied()) {
                 assert!(dist(p, zone) >= 8.0, "gate {} guard {:?}", g.id, p);
             }

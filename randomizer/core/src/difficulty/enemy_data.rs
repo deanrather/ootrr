@@ -547,10 +547,14 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
         None => None,
     };
+    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
+    if source == Source::Extra && barrier.is_none() {
+        return Err(bad(w, "barrier", &format!("is missing: the added gate {id} needs its barrier (name, map, walls, sink, radius, loose, scale, closed_forest_only, held)")));
+    }
     Ok(Gate {
         id: id.to_string(),
         barrier,
-        source: if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla },
+        source,
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
@@ -764,6 +768,16 @@ impl Data {
 mod tests {
     use super::*;
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+
+    #[test]
+    fn an_added_gate_without_a_barrier_is_refused_by_name() {
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "requires": null, "timed": false, "watches": [], "guards_can_be_swapped": true, "is_gate": true}"#;
+        let j: J = parsed(t, "t").unwrap();
+        let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
+        assert!(e.contains("extra/gate_99") && e.contains("barrier"), "{e}");
+        let v: J = parsed(&t.replace("extra", "vanilla"), "t").unwrap();
+        assert!(gate("X/y", &v).unwrap().barrier.is_none());
+    }
 
     fn one_kind(can: &str) -> String {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))

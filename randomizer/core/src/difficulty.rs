@@ -885,14 +885,15 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
-        assert_eq!(o.gate_list().len(), gates::GATES.len() - gates::HELD.len());
+        let live: usize = gates::all().iter().filter(|g| !g.held).count();
+        assert_eq!(o.gate_list().len(), live);
         assert_eq!(o.notes().len(), 1);
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.gates() && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.gates() && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(true)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.mido_gone && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.mido_gone && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(false)).unwrap();
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);
