@@ -5,6 +5,7 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
+use crate::difficulty::enemy_fix_wallmaster as wm;
 use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::swap_why::Why as W;
@@ -579,6 +580,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if picks.iter().any(|p| p.to == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
         outs.push(rl::stage_pack(rf, have)?);
     }
+    wm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == wm::KIND) || forced.iter().any(|e| e.kind == wm::KIND))?;
     Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
 }
 
@@ -726,6 +728,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     if live.iter().any(|a| a.kind == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
         outs.push(rl::stage_pack(rf, have)?);
     }
+    wm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == wm::KIND))?;
     Ok(outs)
 }
 
