@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path as P;
 
-use ootrr_core::difficulty::gates::{INSET, is_clear, zone_room};
+use ootrr_core::difficulty::gates::{Gate as G, HEIGHT as HT, INSET, RADIUS as RAD, area_box as abox, is_clear, wall_side as wside, zone_room};
 use ootrr_core::json::{self as js, Json};
 use ootrr_web::error::{Fail, Hr};
 
@@ -53,7 +53,8 @@ pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
     let b: &Json = rec.get("barrier").ok_or_else(|| Fail::new(422, &format!("gate {id} has no barrier")))?;
     let ws: Vec<([f32; 3], [f32; 3])> = walls(b).ok_or_else(|| Fail::new(422, &format!("gate {id} has a wall that is not two points")))?;
     let base: Json = Json::obj().with("id", id.into()).with("inset", n(INSET));
-    let Some((gid, spot)) = guard(mk, id)? else {
+    let saved: Option<(Json, [f32; 3])> = guard(mk, id)?.map(|(g, s)| (g.as_str().into(), s)).or_else(|| f3(b.get("spot")).map(|s| (Json::Null, s)));
+    let Some((gid, spot)) = saved else {
         return Ok(base.with("level", "warn".into()).with("guard", Json::Null).with("walls", Json::Arr(Vec::new())).with("text", "This gate has no guard yet, so its guard side is unknown.".into()));
     };
     let mut rows: Vec<Json> = Vec::new();
@@ -70,7 +71,33 @@ pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
     }
     let level: &str = if bad.is_empty() { "ok" } else { "warn" };
     let text: String = if bad.is_empty() { format!("Clear of every wall by at least {INSET}.") } else { format!("It could fire from the wrong side: {}.", bad.join("; ")) };
-    Ok(base.with("level", level.into()).with("guard", Json::obj().with("id", gid.as_str().into()).with("pos", Json::Arr(spot.iter().map(|v| n(*v)).collect()))).with("walls", Json::Arr(rows)).with("text", text.into()))
+    Ok(base.with("level", level.into()).with("guard", Json::obj().with("id", gid).with("pos", Json::Arr(spot.iter().map(|v| n(*v)).collect()))).with("walls", Json::Arr(rows)).with("text", text.into()))
+}
+
+pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
+    if (b[0] - a[0]).hypot(b[2] - a[2]) < 0.1 {
+        return Err(Fail::bad("the two wall ends are the same spot"));
+    }
+    let (_, side): ([f32; 2], f32) = wside(a, b, spot);
+    if side < 0.1 {
+        return Err(Fail::bad("the guard side is on the wall's line: click on one side of it"));
+    }
+    let g: G = G { id: 0, name: "", map: "", a, b, spot, more: &[], also: &[], sink: 0.0, radius: RAD, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false };
+    let (c, h): ([f32; 2], [f32; 2]) = abox(&g);
+    let (c, h): ([f32; 2], [f32; 2]) = ([n_f(c[0]), n_f(c[1])], [n_f(h[0]), n_f(h[1])]);
+    let room: f32 = zone_room(a, b, spot, c, h, 0.0);
+    let ok: bool = is_clear(room);
+    let text: String = if ok { format!("Clear of the wall by {room:.1} (keep {INSET}).") } else { format!("The guard side is too close to the wall for a clear zone: {room:.1} from it (keep {INSET}).") };
+    let zone: Json = Json::obj()
+        .with("center", Json::Arr(vec![n(c[0]), n(spot[1] - 1.0), n(c[1])]))
+        .with("half", Json::Arr(vec![n(h[0]), n(h[1])]))
+        .with("height", n(HT))
+        .with("yaw", Json::Num(0.0));
+    Ok(Json::obj().with("zone", zone).with("radius", n(RAD)).with("room", n(room)).with("level", (if ok { "ok" } else { "warn" }).into()).with("text", text.into()))
+}
+
+fn n_f(v: f32) -> f32 {
+    (v * 1000.0).round() / 1000.0
 }
 
 #[cfg(test)]
@@ -116,6 +143,31 @@ mod tests {
         let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0).unwrap();
         let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
         assert_eq!((level(&flat), level(&turned)), ("ok", "warn"));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_new_gates_zone_is_the_randomizers_area_box_and_its_saved_guard_side_stands_in_for_a_guard() {
+        let j: Json = fresh([-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57], [-6.4, 104.81, -53.4]).unwrap();
+        let z: &Json = j.get("zone").unwrap();
+        let arr = |k: &str| -> Vec<f64> { z.get(k).and_then(Json::as_arr).unwrap().iter().map(|v| v.as_f64().unwrap()).collect() };
+        assert_eq!(arr("center"), [-6.4, 103.81, -53.4]);
+        assert_eq!(arr("half"), [10.0, 10.0]);
+        assert_eq!(z.get("height").and_then(Json::as_f64), Some(8.0));
+        assert_eq!(level(&j), "ok");
+        let tight: Json = fresh([0.0, 5.0, 0.0], [10.0, 5.0, 0.0], [5.0, 5.0, 1.0]).unwrap();
+        let moved: f64 = tight.get("zone").and_then(|z| z.get("center")).and_then(Json::as_arr).unwrap()[2].as_f64().unwrap();
+        assert!(level(&tight) == "ok" && moved > 1.0 + 1.0, "{tight:?}");
+        assert_eq!(fresh([0.0, 5.0, 0.0], [0.05, 5.0, 0.0], [5.0, 5.0, 9.0]).unwrap_err().status, 400);
+        assert_eq!(fresh([0.0, 5.0, 0.0], [10.0, 5.0, 0.0], [5.0, 5.0, 0.0]).unwrap_err().status, 400);
+        let d: PB = dir("spot");
+        let g: String = r#"{"extra/gate_04":{"barrier":{"map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]],"spot":[5.0,5.0,6.0],"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}}}"#.to_string();
+        fs::write(d.join("data").join("gates.json"), g).unwrap();
+        let ok: Json = check(&d, "extra/gate_04", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&ok), "ok");
+        assert_eq!(ok.get("guard").and_then(|g| g.get("id")), Some(&Json::Null));
+        let across: Json = check(&d, "extra/gate_04", [5.0, -4.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&across), "warn");
         fs::remove_dir_all(&d).unwrap();
     }
 

@@ -40,6 +40,7 @@ mod opts;
 mod oracle;
 mod page;
 mod pit;
+mod copy_age;
 mod place;
 mod gates;
 mod placements;
