@@ -414,8 +414,8 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "ground_lift": 4.5,
-  "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
+  "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
+  "ground_lift": 4.5
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -4772,7 +4772,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: bare shape added in enemy_write.rs; ready for M1 in-game spawn, Y-drop, and kill check"
+  "cannot_be_placed_reason": "needs fixing: the build refuses it (enemy write: no placement of Enemy_Gohma_Larva in the game files has parameters to copy; eggs hatch it), build 020, 9 Dec"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -7420,7 +7420,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: awaiting emulator verification of Turn verb 22 + HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
   "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
  "Enemy_Moblin_Club_Dictionary": {
