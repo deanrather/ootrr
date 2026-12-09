@@ -37,9 +37,8 @@ pub const USED: &str = "OotrrBackupUsed";
 pub const TABLE: &str = "Component/Blackboard/BlackboardParamTable/EnemyCommon.engine__component__BlackboardParamTable.bgyml";
 pub const BOOLS: &str = "BlackboardParamBoolArray";
 pub const CALLERS: &str = "Enemy_";
-pub const HELPERS: [(&str, &str, i32); 19] = [
+pub const HELPERS: [(&str, &str, i32); 16] = [
     ("Enemy_Keese", "Component/ActorHolderParam/OotrrBackup.game__component__ActorHolderParam.bgyml", 1),
-    ("Enemy_Keese", "Component/ActorHolderParam/OotrrBackupKeese2.game__component__ActorHolderParam.bgyml", 2),
     ("Enemy_Stalfos_Weak", "Component/ActorHolderParam/OotrrBackupStalfosWeak.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Stalchild", "Component/ActorHolderParam/OotrrBackupStalchild.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_ReDead", "Component/ActorHolderParam/OotrrBackupReDead.game__component__ActorHolderParam.bgyml", 1),
@@ -47,11 +46,9 @@ pub const HELPERS: [(&str, &str, i32); 19] = [
     ("Enemy_Keese_Ice", "Component/ActorHolderParam/OotrrBackupKeeseIce.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Lizalfos", "Component/ActorHolderParam/OotrrBackupLizalfos.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Guay", "Component/ActorHolderParam/OotrrBackupGuay.game__component__ActorHolderParam.bgyml", 1),
-    ("Enemy_Guay", "Component/ActorHolderParam/OotrrBackupGuay2.game__component__ActorHolderParam.bgyml", 2),
     ("Enemy_Skullwalltula", "Component/ActorHolderParam/OotrrBackupSkullwalltula.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Dekubaba", "Component/ActorHolderParam/OotrrBackupDekubaba.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Floormaster_Little", "Component/ActorHolderParam/OotrrBackupFloormasterLittle.game__component__ActorHolderParam.bgyml", 1),
-    ("Enemy_Biri", "Component/ActorHolderParam/OotrrBackupBiri2.game__component__ActorHolderParam.bgyml", 2),
     ("Enemy_Biri", "Component/ActorHolderParam/OotrrBackupBiri.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Gohma_Larva", "Component/ActorHolderParam/OotrrBackupGohmaLarva.game__component__ActorHolderParam.bgyml", 1),
     ("Enemy_Stalfos", "Component/ActorHolderParam/OotrrBackupStalfos.game__component__ActorHolderParam.bgyml", 1),
@@ -80,24 +77,24 @@ pub const OUT_OF_BOUNDS: &[&str] = &[
 ];
 pub const CALLS_NOBODY: &[&str] = &["Enemy_Skulltula_Gold", "Enemy_Poe_Amy", "Enemy_Poe_Beth", "Enemy_Poe_Joelle", "Enemy_Poe_SistersBase", "Enemy_Poe_Flat", "Enemy_Poe_Sharp", "Enemy_Scrub_Business", "Enemy_Scrub_ForestStage", "Enemy_Scrub_Mad_Leaf", "Enemy_Scrub_Deku_Leaf", "Enemy_Scrub_Deku_Brothers", "Enemy_Floormaster"];
 pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
-    ("Enemy_Stalfos_Weak", 3),
+    ("Enemy_Stalfos_Weak", 2),
     ("Enemy_Stalfos_ForChild", 0),
-    ("Enemy_Stalfos", 5),
+    ("Enemy_Stalfos", 4),
     ("Enemy_Stalchild", 0),
     ("Enemy_Gibdo", 0),
-    ("Enemy_Wolfos_White", 16),
-    ("Enemy_Wolfos", 7),
-    ("Enemy_Freezard", 6),
-    ("Enemy_Lizalfos", 15),
-    ("Enemy_Dinolfos", 17),
+    ("Enemy_Wolfos_White", 13),
+    ("Enemy_Wolfos", 6),
+    ("Enemy_Freezard", 5),
+    ("Enemy_Lizalfos", 12),
+    ("Enemy_Dinolfos", 14),
     ("Enemy_Dodongo", 0),
-    ("Enemy_Moblin_Club", 8),
-    ("Enemy_Moblin", 9),
-    ("Enemy_Tektite", 8),
-    ("Enemy_Dekubaba", 10),
-    ("Enemy_Scrub_Mad", 11),
-    ("Enemy_Scrub_Deku", 10),
-    ("Enemy_SkullKid", 3),
+    ("Enemy_Moblin_Club", 7),
+    ("Enemy_Moblin", 7),
+    ("Enemy_Tektite", 7),
+    ("Enemy_Dekubaba", 8),
+    ("Enemy_Scrub_Mad", 9),
+    ("Enemy_Scrub_Deku", 8),
+    ("Enemy_SkullKid", 2),
     ("Enemy_Skulltula", 0),
     ("Enemy_Gohma_Larva", 0),
     ("Enemy_Wallmaster", 0),
@@ -109,18 +106,18 @@ pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
     ("Enemy_Bubble", 0),
     ("Enemy_TorchSlug", 0),
     ("Enemy_Octorok", 0),
-    ("Enemy_ShellBlade", 14),
-    ("Enemy_Stinger", 14),
+    ("Enemy_ShellBlade", 11),
+    ("Enemy_Stinger", 11),
     ("Enemy_Bari", 0),
     ("Enemy_Biri", 0),
-    ("Enemy_Tentacle", 14),
+    ("Enemy_Tentacle", 11),
 ];
 pub const KIN: &[(&str, &str)] = &[("Skulltula", "Skullwalltula"), ("Floormaster", "Wallmaster"), ("Bari", "Biri"), ("Lizalfos", "Dinolfos"), ("Gibdo", "ReDead")];
 pub const FELL_BACK: &[&str] = &[];
 pub const FRAMES: f32 = 600.0;
 pub const RANDOM_FRAMES: f32 = 900.0;
 pub const RISE: f32 = 0.5;
-pub const MAX: i32 = 2;
+pub const MAX: i32 = 1;
 pub const HEAP_EXTRA: i32 = 0x10000;
 pub const ACTOR_DIR: &str = "Actor/";
 pub const ACTOR_EXT: &str = ".engine__actor__ActorParam.bgyml";
@@ -611,9 +608,8 @@ mod tests {
         assert_eq!(e.get("MaxActors"), Some(&Node::I32(1)));
         assert_eq!(e.get("IsAutoRecreate"), Some(&Node::Bool(false)), "a killed helper is not made again: one call is one helper, never a stream");
         assert_eq!(holder_file(HELPER, 1).unwrap(), holder_file(HELPER, 1).unwrap());
-        assert_eq!(entry(HELPERS[1].0, HELPERS[1].2).get("MaxActors"), Some(&Node::I32(2)));
         assert!(HELPERS.iter().all(|h| h.1.starts_with(HOLDER_DIR) && h.1.ends_with(".game__component__ActorHolderParam.bgyml")));
-        assert!(HELPERS.iter().all(|h| (1..=MAX).contains(&h.2)), "no caller can ever have more than {MAX} helpers alive");
+        assert!(HELPERS.iter().all(|h| (1..=MAX).contains(&h.2)), "no caller can ever have more than {MAX} helper alive");
         let files: Set<&str> = HELPERS.iter().map(|h| h.1).collect();
         assert_eq!(files.len(), HELPERS.len());
         assert!(NEW.starts_with(HOLDER_DIR));
@@ -691,7 +687,7 @@ mod tests {
             ("Enemy_Dinolfos", "Enemy_Wolfos_White", 1),
             ("Enemy_Dodongo", "Enemy_Keese", 1),
             ("Enemy_Moblin_Club", "Enemy_Guay", 1),
-            ("Enemy_Moblin", "Enemy_Guay", 2),
+            ("Enemy_Moblin", "Enemy_Guay", 1),
             ("Enemy_Tektite_Red", "Enemy_Guay", 1),
             ("Enemy_Tektite_Blue", "Enemy_Guay", 1),
             ("Enemy_Dekubaba", "Enemy_Skullwalltula", 1),
@@ -877,7 +873,7 @@ mod tests {
         assert_eq!((a.el_type(calls), a.el_name(kids(request)[1])), (PARALLEL, SETB));
         assert_eq!((a.el_name(kids(calls)[0]), a.el_name(kids(calls)[1])), (REQUEST, fx::EMIT), "the call flashes");
         assert_eq!(a.in_str(kids(calls)[1], "XLinkKeyName"), Some(fx::KEY));
-        assert_eq!(a.find_els(REQUEST), vec![kids(calls)[0]], "one request: a second one waits in the holder and brings a new helper when the first dies");
+        assert_eq!(a.find_els(REQUEST), vec![kids(calls)[0]], "one request: with two, one more helper was seen after the first died");
         let source = |i: usize| -> usize { a.input(1, a.input_ids(i, 1)[0]).unwrap().src as usize };
         let reads = |i: usize| -> String { a.el_name(source(i)).to_string() };
         assert_eq!((reads(guard), reads(unused), reads(gate), reads(alone), reads(battle)), (GETB.to_string(), GETB.to_string(), READY.to_string(), EMPTY.to_string(), FIGHT.to_string()));
