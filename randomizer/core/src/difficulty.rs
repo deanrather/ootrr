@@ -17,6 +17,7 @@ pub mod encounters;
 pub mod enemy_crowd;
 pub mod enemy_data;
 pub mod enemy_fix_anubis;
+pub mod enemy_fix_bubble;
 pub mod enemy_fix_club_moblin;
 pub mod enemy_fix_leever;
 pub mod enemy_fix_mad_scrub;
