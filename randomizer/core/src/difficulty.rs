@@ -14,6 +14,7 @@ pub mod cucco;
 pub mod drops;
 pub mod dupes;
 pub mod encounters;
+pub mod enemy_crowd;
 pub mod enemy_data;
 pub mod enemy_plan;
 pub mod enemy_rail;
@@ -626,8 +627,12 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         let ov: std::collections::HashMap<String, String> = gp.into_iter().filter(|p| p.from != p.to).map(|p| (p.id, p.to)).collect();
         step(rf, &mut outs, have, |rf, have| gates::stage_with_kinds(rf, have, &gl, &ov))?;
     }
+    let mut picked: Vec<enemy_plan::Pick> = Vec::new();
     if o.mix.on() || !plando.is_empty() {
-        let picked: Vec<enemy_plan::Pick> = picks(o, seed, plando)?;
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let plan: enemy_plan::Plan = enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of(ed), plando)?;
+        notes.extend(plan.warn);
+        picked = plan.picks;
         let w: enemy_write::Written = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_forced(rf, &seen, &picked, plando)?
@@ -641,7 +646,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, scrub_leaf::stage)?;
     }
     if o.extra > 0 {
-        let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?)?;
+        let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked)?;
         let xs: Vec<Out> = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_extras(rf, &seen, &adds)?
@@ -1274,7 +1279,7 @@ mod tests {
         assert!(calm.iter().any(|e| e.name.starts_with(stats::LIFE_DIR) && moved(&e.name)), "King Dodongo keeps his scaled health");
         let count = |y: &Byml| -> usize { y.root.get("Actors").and_then(|a| a.as_arr()).map_or(0, |a| a.len()) };
         let has = |y: &Byml, g: &str| -> usize { y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]).iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(g)).count() };
-        let adds: Vec<enemy_plan::Add> = enemy_plan::extras("seed", swap_mix::Mix::Vanilla, 100, enemy_data::data().unwrap()).unwrap();
+        let adds: Vec<enemy_plan::Add> = enemy_plan::extras("seed", swap_mix::Mix::Vanilla, 100, enemy_data::data().unwrap(), &[]).unwrap();
         let solo: Vec<Out> = enemy_write::write_extras(&mut rf, &none, &adds).unwrap();
         for r in minions::ROOMS.iter() {
             let now: Byml = match outs.iter().find(|x| x.path == r.free) {
