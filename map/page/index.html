@@ -64,7 +64,23 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 
 /* Enemies panel, docked right of the viewport so the map's own controls stay clear */
 #map-main { display: flex; flex: 1; min-height: 0; }
-#em-panel { display: none; width: 260px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#em-pal { margin-top: 10px; }
+#em-pal h3 { margin: 6px 0 3px; }
+#em-limit { margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.em-pal { width: 100%; border-collapse: collapse; font-size: 12px; }
+.em-pal th { position: sticky; top: 0; background: var(--panel); color: var(--soft); text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+.em-pal th:hover { color: var(--text); }
+.em-pal td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.em-pal tbody tr { cursor: pointer; }
+.em-pal tbody tr:hover { background: #ffffff0d; }
+.em-pal tr.sel { background: #6aa0ff33; outline: 1px solid var(--hot); }
+.em-pal .kid { font-size: 10px; overflow-wrap: anywhere; }
+.em-pal .pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; }
+.em-pal .pill.miniboss { border-color: #ff6b6b; color: #ff8787; }
+.em-pal .pill.mimic { border-color: #d17bff; color: #d17bff; }
+.em-pal .bar { display: inline-block; width: 44px; height: 7px; background: var(--bg); border: 1px solid var(--line); vertical-align: middle; }
+.em-pal .bar span { display: block; height: 100%; background: var(--warn); }
+#em-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
 #em-panel.open { display: block; }
 #em-panel label { padding: 3px 0; }
 #em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
@@ -301,6 +317,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <h3 style="margin-top:10px">Marks</h3>
       <div id="em-marks"></div>
       <div id="em-info" class="soft"></div>
+      <div id="em-pal"></div>
     </div>
     </div>
   </div>
