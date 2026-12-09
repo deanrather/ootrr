@@ -3,9 +3,10 @@ use ootrr_core::difficulty::enemy_write::MOUNT_FLAT;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::mat::V3;
-use crate::solid::Solid;
+use crate::solid::{Hit, Solid};
 
 pub const FLY_UP: f64 = 3.0;
+const SKY: V3 = [0.0, 1.0, 0.0];
 pub const WATER_UP: f64 = 1.0;
 pub const CEILING_REACH: f64 = 60.0;
 const LIFT: f64 = 0.05;
@@ -115,6 +116,56 @@ pub fn put(r: Rule, at: V3, n: Option<V3>, up: Option<Result<V3, String>>) -> Re
         Rule::Ceiling if !casts_up(r, n) => Ok(lift(0.0)),
         Rule::Ceiling => up.unwrap_or_else(|| Err("the ceiling above the click was not looked for".to_string())).map(|c| Put { at: c, rot_y: 0.0 }),
     }
+}
+
+pub fn rest(r: Rule, at: V3) -> V3 {
+    let d: f64 = match r {
+        Rule::Flier => FLY_UP,
+        Rule::Water => WATER_UP,
+        _ => 0.0,
+    };
+    [at[0], at[1] - d, at[2]]
+}
+
+pub fn needs_solid(k: &Kind) -> bool {
+    clings_to_wall(k) || ceiling_only(k)
+}
+
+pub fn wall_near(s: &Solid, at: V3, rot_y: f64, reach: f64) -> Result<Put, String> {
+    if let Some(why) = s.gap(at[0], at[2], reach) {
+        return Err(format!("no wall can be looked for at this spot: {why}"));
+    }
+    let out: V3 = [rot_y.sin(), 0.0, rot_y.cos()];
+    let from: V3 = [at[0] + out[0] * reach, at[1], at[2] + out[2] * reach];
+    let none: String = format!("there is no wall within {reach} units of this spot facing the same way");
+    let h: Hit = s.ray(from, [-out[0], 0.0, -out[2]], 2.0 * reach, &[]).ok_or_else(|| none.clone())?;
+    let n: V3 = if h.normal[0] * out[0] + h.normal[2] * out[2] < 0.0 { h.normal.map(|v| -v) } else { h.normal };
+    put(Rule::Wall, h.at, Some(n), None).map_err(|_| none)
+}
+
+pub fn again(k: &Kind, s: &Solid, at: V3, rot_y: f64, reach: f64, floor: &dyn Fn(V3, f64, f64) -> Option<f64>) -> Result<Put, String> {
+    if clings_to_wall(k) {
+        match wall_near(s, at, rot_y, reach) {
+            Ok(p) => return Ok(p),
+            Err(e) if wall_only(k) => return Err(e),
+            Err(_) => {}
+        }
+    }
+    let r: Rule = rule(k, None).map_err(|f| f.msg)?;
+    if r == Rule::Ceiling {
+        let g: f64 = floor(at, 0.0, CEILING_REACH).ok_or_else(|| format!("there is no ground within {CEILING_REACH} units under this spot to look up from"))?;
+        let c: V3 = roof(s, [at[0], g, at[2]], headroom(k))?;
+        if (c[1] - at[1]).abs() > reach {
+            return Err(format!("the ceiling there is {:.2} units from this one's height, more than {reach}", c[1] - at[1]));
+        }
+        return Ok(Put { at: c, rot_y });
+    }
+    let g: V3 = rest(r, at);
+    let y: f64 = floor(g, reach, reach).ok_or_else(|| match at[1] - g[1] {
+        d if d > 0.0 => format!("no ground there: no floor within {reach} units of the ground {d} units under this spot"),
+        _ => format!("no ground there: no floor within {reach} units of this spot"),
+    })?;
+    put(r, [g[0], y, g[2]], Some(SKY), None).map(|p| Put { rot_y, ..p })
 }
 
 #[cfg(test)]
@@ -247,5 +298,58 @@ mod tests {
             println!("{r:?}: {n} placeable kinds");
             assert!(n > 0, "no placeable kind takes {r:?}");
         }
+    }
+
+    fn at_y(y: f64) -> impl Fn(V3, f64, f64) -> Option<f64> {
+        move |a: V3, up: f64, down: f64| (y <= a[1] + up && a[1] - y <= down).then_some(y)
+    }
+
+    fn room() -> Solid {
+        let mut s: Solid = Solid::default();
+        s.put([[-5.0, 7.0, -5.0], [5.0, 7.0, -5.0], [0.0, 7.0, 5.0]], YES, 1);
+        s.put([[-5.0, -5.0, 2.0], [0.0, 10.0, 2.0], [5.0, -5.0, 2.0]], YES, 2);
+        s
+    }
+
+    #[test]
+    fn a_copy_to_the_other_age_floats_a_flier_and_a_water_kind_over_that_maps_ground() {
+        let s: Solid = Solid::default();
+        let fl: Kind = made(&[Anchor::Air], Some(Movement::Flies));
+        assert!(at_y(0.0)(rest(Rule::Flier, [1.0, 3.0, 2.0]), 2.0, 2.0).is_some() && at_y(0.0)([1.0, 3.0, 2.0], 2.0, 2.0).is_none());
+        let p: Put = again(&fl, &s, [1.0, 3.0, 2.0], 0.5, 2.0, &at_y(0.0)).unwrap();
+        assert!(near(p.at, [1.0, 3.0, 2.0]) && p.rot_y == 0.5, "{p:?}");
+        assert!(near(again(&fl, &s, [1.0, 3.0, 2.0], 0.5, 2.0, &at_y(-1.5)).unwrap().at, [1.0, 1.5, 2.0]));
+        let e: String = again(&fl, &s, [1.0, 3.0, 2.0], 0.0, 2.0, &at_y(-5.0)).unwrap_err();
+        assert!(e.contains("no ground there") && e.contains("3 units under"), "{e}");
+        let wa: Kind = made(&[Anchor::Underwater], None);
+        assert!(near(again(&wa, &s, [1.0, 1.0, 2.0], 0.0, 2.0, &at_y(0.5)).unwrap().at, [1.0, 1.5, 2.0]));
+        let fk: Kind = made(&[Anchor::Floor], Some(Movement::Walks));
+        assert!(near(again(&fk, &s, [1.0, 0.5, 2.0], -1.0, 2.0, &at_y(0.0)).unwrap().at, [1.0, 0.0, 2.0]));
+        assert!(again(&fk, &s, [1.0, 0.5, 2.0], -1.0, 2.0, &at_y(-3.0)).unwrap_err().contains("within 2 units of this spot"));
+    }
+
+    #[test]
+    fn a_copy_of_a_wall_or_ceiling_kind_needs_that_wall_or_ceiling_on_the_other_map() {
+        let s: Solid = room();
+        let w: Kind = made(&[Anchor::Wall], Some(Movement::Hangs));
+        let p: Put = again(&w, &s, [0.0, 1.0, 2.0], 0.0, 2.0, &at_y(0.0)).unwrap();
+        assert!(near(p.at, [0.0, 1.0, 2.0]) && p.rot_y.abs() < 1e-9, "{p:?}");
+        let q: Put = again(&w, &s, [0.5, 1.0, 1.0], 0.0, 2.0, &at_y(0.0)).unwrap();
+        assert!(near(q.at, [0.5, 1.0, 2.0]) && q.rot_y.abs() < 1e-9, "{q:?}");
+        let back: Put = again(&w, &s, [0.0, 1.0, 3.0], std::f64::consts::PI, 2.0, &at_y(0.0)).unwrap();
+        assert!(near(back.at, [0.0, 1.0, 2.0]) && (back.rot_y.abs() - std::f64::consts::PI).abs() < 1e-9, "{back:?}");
+        assert!(again(&w, &s, [0.0, 1.0, 5.0], 0.0, 2.0, &at_y(0.0)).unwrap_err().contains("no wall within 2"));
+        assert!(again(&w, &s, [0.0, 1.0, 2.0], std::f64::consts::FRAC_PI_2, 2.0, &at_y(0.0)).is_err());
+        let fw: Kind = made(&[Anchor::Air, Anchor::Wall], Some(Movement::Flies));
+        assert!(near(again(&fw, &s, [0.0, 3.0, 9.0], 0.0, 2.0, &at_y(0.0)).unwrap().at, [0.0, 3.0, 9.0]));
+        let c: Kind = Kind { needs: Some(ed::Space { clear_radius: None, headroom: Some(3.1) }), ..made(&[Anchor::Ceiling], Some(Movement::Hangs)) };
+        let up: Put = again(&c, &s, [0.0, 7.0, 0.0], 1.0, 2.0, &at_y(0.0)).unwrap();
+        assert!(near(up.at, [0.0, 7.0, 0.0]) && up.rot_y == 1.0, "{up:?}");
+        assert!(near(again(&c, &s, [0.0, 8.5, 0.0], 1.0, 2.0, &at_y(0.0)).unwrap().at, [0.0, 7.0, 0.0]));
+        assert!(again(&c, &s, [0.0, 9.5, 0.0], 1.0, 2.0, &at_y(0.0)).unwrap_err().contains("more than 2"));
+        assert!(again(&c, &s, [0.0, 7.0, 0.0], 1.0, 2.0, &at_y(5.0)).unwrap_err().contains("headroom"));
+        assert!(again(&c, &s, [0.0, 7.0, 0.0], 1.0, 2.0, &at_y(-80.0)).unwrap_err().contains("no ground within 60"));
+        assert!(again(&c, &s, [20.0, 7.0, 20.0], 1.0, 2.0, &at_y(0.0)).unwrap_err().contains("no ceiling within 60"));
+        assert!(needs_solid(&w) && needs_solid(&c) && needs_solid(&fw) && !needs_solid(&made(&[Anchor::Air], Some(Movement::Flies))));
     }
 }
