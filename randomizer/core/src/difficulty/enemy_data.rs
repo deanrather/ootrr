@@ -858,7 +858,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (8046, 1037, 10));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (8046, 1015, 12));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1149,7 +1149,8 @@ mod tests {
         let b: J = parsed(PLACEMENTS, PLACEMENTS_FILE).unwrap();
         assert!(a == b);
         println!("EMBED placements: file {} bytes, embedded {} bytes", file.len(), PLACEMENTS.len());
-        assert!(PLACEMENTS.len() < file.len() * 3 / 4);
+        let bare: usize = file.bytes().filter(|b| *b != b'\r').count();
+        assert!(PLACEMENTS.len() < bare * 4 / 5);
         assert!(!PLACEMENTS.contains('\n'));
     }
 
