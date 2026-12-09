@@ -82,6 +82,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::key_rings::wanted(over) {
         s.counts_as = crate::key_rings::counts();
     }
+    let kills: bool = crate::difficulty::kill_gen::wanted(over);
     let child: bool = crate::child_wallet::wanted(over);
     let skull: Option<u8> = crate::skull_repeat::wallets_of(over).map(|m| m + u8::from(child));
     if let Some(g) = crate::triforce::goal_rule(over) {
@@ -90,6 +91,10 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
         files.push(parse(t)?);
+    }
+    if kills {
+        let rules: Vec<crate::slice::skull_names::Rule> = crate::difficulty::kill_gen::GROTTOS.iter().map(|(n, r)| crate::slice::skull_names::Rule { name: n.to_string(), rule: r.to_string() }).collect();
+        crate::slice::skull_rules::apply_with(&mut files, &rules)?;
     }
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
@@ -110,12 +115,19 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if child {
         crate::child_wallet::gate_all(&mut files, &mut helpers, own);
     }
-    match skull {
-        Some(m) => {
-            s.add_helpers(&crate::skull_repeat::gate(&helpers, m))?;
-            crate::skull_repeat::gate_all(&mut files, m);
+    if let Some(m) = skull {
+        helpers = crate::skull_repeat::gate(&helpers, m);
+        crate::skull_repeat::gate_all(&mut files, m);
+    }
+    if kills {
+        let mut base: Json = parse(&helpers)?;
+        if let Json::Obj(fields) = &mut base {
+            fields.retain(|(k, _)| !k.starts_with(crate::difficulty::kill_gen::PREFIX));
         }
-        None => s.add_helpers(&helpers)?,
+        s.helpers.push(base);
+        s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
+    } else {
+        s.add_helpers(&helpers)?;
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
@@ -142,6 +154,10 @@ pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
 }
 
 pub fn world_for(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)]) -> Res<World> {
+    world_from(world_spec(d, over, lay, priced)?)
+}
+
+pub fn world_spec(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)]) -> Res<Spec> {
     let own: Vec<&str> = priced.iter().map(|(n, _)| n.as_str()).collect();
     let mut s: Spec = spec_with(d, over, &own)?;
     let home: crate::shops::Layout;
@@ -157,7 +173,7 @@ pub fn world_for(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Lay
     if crate::slice::no_logic::wanted(over) {
         crate::slice::no_logic::open_all(&mut s.regions);
     }
-    world_from(s)
+    Ok(s)
 }
 
 pub fn world_from(s: Spec) -> Res<World> {

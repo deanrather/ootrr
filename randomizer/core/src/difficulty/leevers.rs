@@ -35,6 +35,14 @@ pub const GIANT_LIFE: i32 = 16;
 pub const GIANT_ATTACK: i32 = 3;
 pub const NOTE: &str = "At Lon Lon Ranch the guards are Leevers: a giant one with eight times the life and five small ones, which come up out of the grass and fight until you beat them. They are two new kinds copied from the Wasteland's fixed Leever with the sand test and the dive away cut out; the game's own Leevers are not touched.";
 
+pub fn classes(giant: bool, placed: bool) -> Vec<&'static str> {
+    match (giant, placed) {
+        (true, _) => vec![SMALL_CLASS, GIANT_CLASS],
+        (false, true) => vec![SMALL_CLASS],
+        (false, false) => Vec::new(),
+    }
+}
+
 pub fn pack_of(name: &str) -> String {
     format!("Pack/Actor/{name}.pack.zs")
 }

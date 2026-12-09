@@ -13,6 +13,7 @@ mod entr_cmd;
 mod entrance_cmd;
 mod entrance_json;
 mod event_chests_cmd;
+mod extra_enemies_cmd;
 mod flags_cmd;
 mod flow_cmd;
 mod flow_sim_cmd;
@@ -107,7 +108,7 @@ const USAGE: &str = "usage:
   ootrr settings-dump [--compact] [--presets <dir>] [--decode <settings_string>]
   ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
-  ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--giver-test=<item>]
+  ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--plando-enemy [Map:]hash=Kind[ @ x, y, z[, yaw]]]... [--giver-test=<item>]
   ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon]
   ootrr colors-preview <romfs_root> <out_dir> <off|custom|random|shared> <seed_text> [<part>=<color>...]
   ootrr slice-scan <romfs_root> <out_json>
@@ -434,6 +435,7 @@ fn main() -> ExitCode {
         Some("event-chests") => event_chests_cmd::run(&a[1..]),
         Some("event-chest-show") => event_chests_cmd::show(&a[1..]),
         Some("event-chests-testmod") => event_chests_cmd::testmod(&a[1..]),
+        Some("gen-extra-enemies") => extra_enemies_cmd::run(&a[1..]),
         Some("treasure-testmod") => treasure_cmd::testmod(&a[1..]),
         Some("shelf-testmod") => shelf_cmd::testmod(&a[1..]),
         Some("shop-audit") => shelf_cmd::audit_seeds(&a[1..]),

@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 15] = [
+pub const RETIRED: [(u16, &str); 16] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -23,6 +23,7 @@ pub const RETIRED: [(u16, &str); 15] = [
     crate::shops::plan::OLD[1],
     crate::shops::plan::OLD[2],
     crate::shops::plan::OLD[3],
+    crate::difficulty::swap_mix::OLD,
     crate::skull_repeat::OLD,
 ];
 
@@ -279,8 +280,20 @@ fn difficulty() -> Vec<Setting> {
             .opt("off", "Off", "Usual time.")
             .opt("three_quarters", "75%", "Three quarters of the time.")
             .opt("half", "50%", "Half the time."),
-        Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
-            .tip("Enemies are swapped for other kinds."),
+        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
+            .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
+            .opt("off", "Off", "Every foe stays where it belongs.")
+            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
+            .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
+            .old_opt("all", "All kinds", "As Any kind, with logic, but every enemy that is safe to change does change.")
+            .old_opt("every", "Every enemy", "The same as Pure Random.")
+            .old_opt("even", "Even", "The same as Pure Random.")
+            .opt("shuffle", "Shuffle", "Foes across Hyrule trade places, keeping the same count of each kind.")
+            .opt("easier", "Easier", "Weaker foes appear more often, and fearsome ones are rare.")
+            .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
+            .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
+            .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")

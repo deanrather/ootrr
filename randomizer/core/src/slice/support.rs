@@ -316,6 +316,9 @@ impl Plan {
         if self.souls.on() {
             out.push((crate::boss_souls::logic::KEY, self.souls.id()));
         }
+        if self.difficulty.mix.on() {
+            out.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
+        }
         if self.rewards.dungeon_rewards {
             out.push((crate::medal_gate::LOGIC_KEY, "true"));
         }
