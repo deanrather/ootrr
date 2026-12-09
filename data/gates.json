@@ -1515,7 +1515,9 @@
    "locations": [
     "Gerudo Training Ground Beamos Chest"
    ],
-   "exits": [],
+   "exits": [
+    "Gerudo Training Ground Lobby -> Gerudo Training Ground Lava Room Front"
+   ],
    "entries": []
   },
   "watches": [

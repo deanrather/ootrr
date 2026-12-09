@@ -55177,6 +55177,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "special encounter: Zora's Domain ambush trigger",
+  "soul_exempt": true,
+  "soul_exempt_reason": "spawned by an event, no map actor",
   "always": true,
   "behavior": "zora_ambush"
  },
@@ -55218,6 +55220,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "special encounter: Zora's Domain ambush trigger",
+  "soul_exempt": true,
+  "soul_exempt_reason": "spawned by an event, no map actor",
   "always": true,
   "behavior": "zora_ambush"
  },
@@ -55259,6 +55263,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "special encounter: Zora's Domain ambush trigger",
+  "soul_exempt": true,
+  "soul_exempt_reason": "spawned by an event, no map actor",
   "always": true,
   "behavior": "zora_ambush"
  },

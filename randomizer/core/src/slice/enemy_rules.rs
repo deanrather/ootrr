@@ -719,7 +719,7 @@ mod tests {
         ("Forest Temple Lobby", "-> Forest Temple Central Area", "- no gate in the data names it or a way into its room"),
         ("Ganons Castle Tower", "-> Ganons Castle Tower Below Boss", "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066"),
         ("Gerudo Training Ground Lobby", "-> Gerudo Training Ground Boulder Room", "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b"),
-        ("Gerudo Training Ground Lobby", "-> Gerudo Training Ground Lava Room Front", "- no gate in the data names it or a way into its room"),
+        ("Gerudo Training Ground Lobby", "-> Gerudo Training Ground Lava Room Front", "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4"),
         ("Ice Cavern Beginning", "-> Ice Cavern Spinning Scythe Room", "IceCavern/IceCavern_Level_Room_01_Prefab_38f7"),
         ("Jabu Jabus Belly Depths", "-> Jabu Jabus Belly Past Big Octo", "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_06_Prefab_336b"),
         ("SFM Entryway", "-> Sacred Forest Meadow", "SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235"),
