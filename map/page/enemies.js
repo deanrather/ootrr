@@ -153,6 +153,7 @@ function emPlaceLine() {
   }
   const hint = mvHint();
   if (hint) box.append(el("div", { textContent: hint }));
+  cpButtons(box);
   if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
 }
 

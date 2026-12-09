@@ -146,6 +146,27 @@ impl Api {
         Ok(crate::placements::edit(&f, &add)?)
     }
 
+    fn copy_age(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let _g: MutexGuard<()> = lock(&self.placing);
+        let base: &str = place::base_of(body::text(j, "map")?);
+        let doc: Json = crate::placements::list(&f, Some(base))?;
+        let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
+        place::placeable(mk, &p.kind)?;
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&p.kind)?;
+        place::crowd(rows, &p.base, p.age, &p.kind)?;
+        if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
+            return Err(crate::copy_age::no_variant(&p));
+        }
+        let y: f64 = self.with(|s| crate::copy_age::snap(&mut s.lib, &p.to, p.at))?.ok_or_else(|| crate::copy_age::no_ground(&p))?;
+        let at: [f64; 3] = [p.at[0], y, p.at[2]];
+        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &p.to, kind, at))?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        Ok(crate::copy_age::finish(&p, at, spot, room))
+    }
+
     fn gates_file(&self) -> Hr<PB> {
         let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
         Ok(crate::gates::path(mk))
@@ -525,6 +546,7 @@ impl Api {
                 }
                 Answer::json(&self.place(&j)?)
             }
+            "/api/enemies/copy-age" => Answer::json(&self.copy_age(&j)?),
             "/api/enemies/room" => {
                 let (variant, at): (String, Vec<[f64; 3]>) = place::parse_room(&j)?;
                 let rooms: Vec<Option<i32>> = self.with(|s| {
