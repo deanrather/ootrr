@@ -9810,9 +9810,11 @@
   "companions": [],
   "max_per_room": 100,
   "drops": "Drop_LowLevelEnemy_04",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: a placed Deku Scrub needs its leaf, which is not carried yet"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",

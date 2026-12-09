@@ -12,7 +12,7 @@ use crate::difficulty::swap_why::Why as W;
 use crate::difficulty::extras::{files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
 use crate::difficulty::swap_plando::Entry as En;
-use crate::difficulty::{copies as cp, enemy_fix_leever as lvf, horde as hd, leevers as lv, tektites as tk, wake as wk};
+use crate::difficulty::{copies as cp, enemy_fix_leever as lvf, enemy_fix_mad_scrub as msf, horde as hd, leevers as lv, tektites as tk, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
@@ -575,7 +575,8 @@ pub fn write(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Written> {
 }
 
 pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Written> {
-    let (all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
+    let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
+    msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
@@ -701,16 +702,10 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
                     }
                 }
                 am::list(&mut y, "Actors")?.push(n);
-                if beh == Some("mad_scrub_leaf") {
+                if beh == Some("mad_scrub_leaf") || a.kind == msf::KIND {
                     let lh: u64 = fresh(&mut seen, &mut rng);
-                    let mut leaf: Nd = am::actor(enc::LEAF, lh, at, am::euler(0.0, yaw));
-                    let mut lk: Nd = Nd::Map(Vec::new());
-                    lk.set("Dst", Nd::U64(h));
-                    lk.set("Gyaml", Nd::Str("Reference".to_string()));
-                    lk.set("Name", Nd::Str("Reference".to_string()));
-                    lk.set("Src", Nd::U64(lh));
-                    leaf.set("Links", Nd::Arr(vec![lk]));
-                    am::list(&mut y, "Actors")?.push(leaf);
+                    let sc: Option<[f32; 3]> = a.scale.map(|v| [v as f32; 3]);
+                    am::list(&mut y, "Actors")?.push(msf::leaf_node(h, lh, at, am::euler(0.0, yaw), sc));
                 }
             }
             if !added_rails.is_empty() {
@@ -877,7 +872,7 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" {
+                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
