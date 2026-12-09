@@ -416,7 +416,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick]) ->
             }
             c.set(v, Some(kind));
         }
-        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: p.pos, rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
+        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_at(kind, &p.id, p.pos[1]), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     Ok(out)
 }
@@ -989,5 +989,60 @@ mod tests {
         }
         let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
         assert_eq!(terms.len(), 5);
+    }
+
+    #[test]
+    fn a_peahat_is_never_offered_a_place_under_a_low_ceiling() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let mut low: usize = 0;
+        for (i, p) in present(d) {
+            let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Air).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
+            let peahat: bool = f.at[i].iter().any(|k| k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0));
+            if room < 12.0 {
+                low += 1;
+                assert!(!peahat, "{} has {room} m of room and is offered a Peahat", p.id);
+            }
+        }
+        println!("PEAHAT-FIT places with under 12 m of room: {low}");
+        assert!(low > 100);
+        for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e", "extra/gate/06/0"] {
+            let p: &Placement = d.placement(id).unwrap();
+            for k in ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"] {
+                assert!(ed::fit_why(d.kind(k).unwrap(), p.spot.as_ref(), 1.0).is_err(), "{id} {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bari_stands_at_least_its_hover_above_the_floor_wherever_it_is_placed() {
+        let d: &Data = data();
+        let bari: &Kind = d.kind("Enemy_Bari").unwrap();
+        let lift: f64 = bari.ground_lift.unwrap();
+        let vanilla_hover: f64 = present(d).filter(|x| x.1.kind == "Enemy_Bari").filter_map(|x| x.1.spot.as_ref()?.floor_drop).fold(f64::MAX, f64::min);
+        println!("BARI-FIT lift {lift}, lowest vanilla hover {vanilla_hover}");
+        assert!(lift <= vanilla_hover + 1e-9);
+        assert!(bari.needs.and_then(|n| n.headroom).unwrap() + 1e-9 >= lift + bari.body.unwrap().height);
+        let mut seen: usize = 0;
+        let mut sunk: usize = 0;
+        for seed in ["every1", "bari-2", "bari-3", "bari-4"] {
+            for pct in [500, 900] {
+                for a in extras(seed, Mix::PureRandom, pct, d, &[]).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
+                    let p: &Placement = d.placement(&a.id).unwrap();
+                    let floor: f64 = p.pos[1] - p.spot.as_ref().unwrap().floor_drop.unwrap();
+                    seen += 1;
+                    sunk += usize::from(a.pos[1] + 1e-6 < floor + lift);
+                    assert!(a.pos[1] + 1e-6 >= floor + lift || p.spot.as_ref().unwrap().floor_drop.unwrap() >= lift, "{} {a:?}", a.id);
+                }
+            }
+        }
+        println!("BARI-FIT extras drawn as a Bari {seen}, below its hover {sunk}");
+        assert!(seen > 0);
+        assert_eq!(sunk, 0);
+        let low: &Placement = present(d).find(|x| x.1.spot.as_ref().is_some_and(|s| s.floor_drop == Some(0.0))).unwrap().1;
+        let h: u64 = low.hash.unwrap();
+        assert!(d.ground_y("Enemy_Bari", h, low.pos[1]).is_some_and(|y| y >= low.pos[1] + lift - 1e-6));
+        let vanilla: &Placement = present(d).find(|x| x.1.kind == "Enemy_Bari").unwrap().1;
+        assert_eq!(d.ground_y("Enemy_Bari", vanilla.hash.unwrap(), vanilla.pos[1]), None);
     }
 }

@@ -398,7 +398,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 0.5,
-   "headroom": 1.0
+   "headroom": 5.5
   },
   "enters_voids": null,
   "spawns_alone": true,
@@ -410,6 +410,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "ground_lift": 4.5,
   "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
  },
  "Enemy_Bari_Dictionary": {
@@ -7674,7 +7675,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 1.5,
-   "headroom": 6.0
+   "headroom": 12.0
   },
   "enters_voids": null,
   "spawns_alone": true,
@@ -7718,7 +7719,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 1.5,
-   "headroom": 6.0
+   "headroom": 12.0
   },
   "enters_voids": null,
   "spawns_alone": true,

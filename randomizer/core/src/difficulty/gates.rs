@@ -3,6 +3,7 @@ use std::collections::HashMap as Map;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use crate::difficulty::enemy_data as ed;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -412,7 +413,8 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                     knight_node(*at, turn_from(g, *at), raws, &s)
                 } else {
                     let h: u64 = fresh(raws, &s);
-                    actor(k, h, *at, euler(0.0, turn_from(g, *at)))
+                    let up: f32 = ed::data().map(|d| d.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1]))).unwrap_or(f64::from(at[1])) as f32;
+                    actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
                 };
                 if j == 0 && g.scale != 1.0 && k == g.new_kind {
                     n.set("Scale", floats([g.scale; 3]));

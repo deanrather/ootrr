@@ -663,9 +663,17 @@ impl Data {
 
     pub fn ground_y(&self, kind: &str, h: u64, y: f64) -> Option<f64> {
         let drop: f64 = self.by_hash(h)?.spot.as_ref()?.floor_drop?;
+        self.lifted(kind, drop, y)
+    }
+
+    pub fn lifted(&self, kind: &str, drop: f64, y: f64) -> Option<f64> {
         let rise: f64 = self.kind(kind)?.ground_lift?;
         let up: f64 = y - drop + rise;
         (up > y + SLACK).then_some(up)
+    }
+
+    pub fn lifted_at(&self, kind: &str, id: &str, y: f64) -> f64 {
+        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, y)).unwrap_or(y)
     }
 
     pub fn self_misfits(&self) -> Vec<&Placement> {
