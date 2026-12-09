@@ -73,10 +73,20 @@ pub const RESETTER: &str = "SupplyItemResetSystemActor";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const NOTE: &str = "About 25 times in 100, cutting grass or breaking an ordinary pot lets out an enemy instead of the usual drop: a Poe or a small crawling hand from a pot, a Skulltula or a small hand from grass. A pot the game placed empty stays empty, and a pot that holds an item (a shuffled one, a key, a rupee) always gives its item and never an enemy. About 1 in 10 plain pots are flying pots in disguise (never pots that hold a key, a fairy, an item or a set drop, nor any in the first room of a dungeon). Experimental, untested in the game.";
 
-pub fn share(i: usize, n: usize) -> i32 {
-    let over: Option<i32> = std::env::var(CHANCE_VAR).ok().and_then(|v| v.parse::<i32>().ok()).filter(|v| (1..=20).contains(v));
-    let n: i32 = n.max(1) as i32;
-    over.unwrap_or(CHANCE / n + i32::from((i as i32) < CHANCE % n))
+pub fn share(_i: usize, _n: usize) -> i32 {
+    50
+}
+
+fn only_enemies(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let Some(items) = y.root.get_mut("Items").and_then(|x| x.as_arr_mut()) else {
+        return Ok(raw.to_vec());
+    };
+    for it in items.iter_mut() {
+        let enemy: bool = it.get("DropActorName").and_then(|x| x.as_str()).is_some_and(|s| s.contains("Work/Actor/Enemy_"));
+        it.set("DropProbability", Node::I32(if enemy { 50 } else { 0 }));
+    }
+    y.write()
 }
 
 pub fn named(actor: &str, c: i32) -> Node {
@@ -208,7 +218,7 @@ pub fn with_surprises(raw: &[u8], actors: &[&str]) -> Res<Vec<u8>> {
             t = d;
         }
     }
-    Ok(t)
+    only_enemies(&t)
 }
 
 pub fn keep_vanilla(es: &mut [Entry], name: &str) -> Res<bool> {
@@ -263,6 +273,9 @@ pub fn edit_pack(es: &mut [Entry], table: &str, actors: &[&str]) -> Res<bool> {
             e.data = d;
             changed = true;
         }
+    }
+    if changed {
+        e.data = only_enemies(&e.data)?;
     }
     Ok(changed)
 }
@@ -502,6 +515,14 @@ mod tests {
         assert_eq!((rows[0].1, rows[1].1), (FEW, MOST));
         assert_eq!(rows[0].1 + rows[1].1, CHANCE);
         assert_eq!(both(&out), out, "a second pass changes nothing");
+    }
+
+    #[test]
+    fn test_build_every_pot_drop_is_one_of_the_two_enemies() {
+        let out: Vec<u8> = with_surprises(&pot_table(), &POT_SURPRISES).unwrap();
+        let live: Vec<(String, i32)> = read(&out).into_iter().filter(|r| r.1 > 0).collect();
+        assert_eq!(live.len(), 2, "{live:?}");
+        assert!(live.iter().all(|r| r.1 == 50 && r.0.contains("Enemy_")), "{live:?}");
     }
 
     #[test]
