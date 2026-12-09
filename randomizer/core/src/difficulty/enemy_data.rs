@@ -6,7 +6,7 @@ use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 
 pub const KINDS: &str = include_str!("../../../../data/enemy_kinds.json");
-pub const PLACEMENTS: &str = include_str!("../../../../data/enemy_placements.json");
+pub const PLACEMENTS: &str = include_str!(concat!(env!("OUT_DIR"), "/enemy_placements.min.json"));
 pub const GATES: &str = include_str!("../../../../data/gates.json");
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
@@ -1102,6 +1102,17 @@ mod tests {
 
     fn kept_by(keep: &str) -> Res<Data> {
         Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}")
+    }
+
+    #[test]
+    fn the_embedded_placements_are_the_repo_file_with_the_whitespace_taken_out() {
+        let file: &str = include_str!("../../../../data/enemy_placements.json");
+        let a: J = parsed(file, PLACEMENTS_FILE).unwrap();
+        let b: J = parsed(PLACEMENTS, PLACEMENTS_FILE).unwrap();
+        assert!(a == b);
+        println!("EMBED placements: file {} bytes, embedded {} bytes", file.len(), PLACEMENTS.len());
+        assert!(PLACEMENTS.len() < file.len() * 3 / 4);
+        assert!(!PLACEMENTS.contains('\n'));
     }
 
     #[test]
