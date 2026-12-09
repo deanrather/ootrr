@@ -21,6 +21,7 @@ use crate::staging::{Out as Ot, BANC_DICT};
 use crate::zs as zp;
 
 pub const BANC: &str = "Banc/";
+pub const BARE: &[&str] = &["Enemy_Gohma_Larva"];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
@@ -103,6 +104,9 @@ pub fn loose(s: Vec<(String, Nd)>) -> Vec<(String, Nd)> {
 pub fn donor_for<'a>(every: &'a [Nd], seen: &Map<u64, u32>, g: &str) -> Option<(Vec<(String, Nd)>, Option<&'a Nd>)> {
     if let Some(s) = cp::shape(g) {
         return Some((s, None));
+    }
+    if BARE.contains(&g) {
+        return Some((Vec::new(), None));
     }
     let o: String = origin(g);
     let mut first: Option<((u8, usize), &Nd, Vec<(String, Nd)>)> = None;
@@ -833,6 +837,8 @@ mod tests {
         let e: String = format!("{}", shapes(&rf, &empty, &[pick_of(&p.id, "Enemy_Stalfos")]).unwrap_err());
         println!("{e}");
         assert!(e.contains("Enemy_Stalfos") && e.contains("no placement of") && e.contains("to copy"), "{e}");
+        let bare: Shapes = shapes(&rf, &empty, &[pick_of(&p.id, "Enemy_Gohma_Larva")]).unwrap();
+        assert_eq!(bare.get("Enemy_Gohma_Larva"), Some(&(Vec::new(), false)));
         assert!(write(&mut rf, &none, &[]).unwrap().outs.is_empty());
     }
 
