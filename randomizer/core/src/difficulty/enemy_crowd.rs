@@ -1,8 +1,7 @@
-use std::collections::{BTreeMap as Tree, HashMap as Map};
+use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::enemy_data::{Age, Placement};
+use crate::difficulty::enemy_data::{Age, Placement, Source};
 
-// Measured crash (null read in the AI module worker): 34 kinds within 100 units of Link in HyruleField_Adult (10x extras) and 52 in ForestTemple (5x) crashed; 15, 17 and 25 ran clean.
 pub const MAX_KINDS_NEAR: usize = 20;
 pub const RADIUS: f64 = 100.0;
 
@@ -10,6 +9,7 @@ pub struct Near<'a> {
     pub ps: Vec<&'a Placement>,
     pub near: Vec<Vec<usize>>,
     pub at: Map<&'a str, usize>,
+    pub native: Tree<&'a str, Set<&'a str>>,
 }
 
 fn meets(a: Age, b: Age) -> bool {
@@ -40,7 +40,11 @@ impl<'a> Near<'a> {
             }
         }
         let at: Map<&'a str, usize> = ps.iter().enumerate().map(|(i, p)| (p.id.as_str(), i)).collect();
-        Near { ps, near, at }
+        let mut native: Tree<&'a str, Set<&'a str>> = Tree::new();
+        for p in ps.iter().filter(|p| p.source == Source::Vanilla) {
+            native.entry(p.map.as_str()).or_default().insert(p.kind.as_str());
+        }
+        Near { ps, near, at, native }
     }
 }
 
@@ -65,6 +69,10 @@ impl<'a, 'g> Crowd<'a, 'g> {
 
     pub fn here(&self, v: usize) -> Vec<&'a str> {
         self.seen[v].keys().copied().collect()
+    }
+
+    pub fn native(&self, v: usize, k: &str) -> bool {
+        self.g.native.get(self.g.ps[v].map.as_str()).is_some_and(|s| s.contains(k))
     }
 
     pub fn kinds(&self, v: usize) -> usize {
@@ -106,10 +114,6 @@ impl<'a, 'g> Crowd<'a, 'g> {
 
     pub fn worst(&self, v: usize) -> usize {
         self.g.near[v].iter().filter(|u| self.kind[**u].is_some()).map(|u| self.seen[*u].len()).max().unwrap_or(0)
-    }
-
-    pub fn most(&self, map: &str, age: Age) -> usize {
-        (0..self.g.ps.len()).filter(|v| self.kind[*v].is_some() && self.g.ps[*v].map == map && meets(self.g.ps[*v].age, age)).map(|v| self.seen[v].len()).max().unwrap_or(0)
     }
 }
 
@@ -159,5 +163,21 @@ mod tests {
         assert!(c.fits(0, "Other") && !c.fits(3, "Other"));
         assert!(c.fits(last + 1, "Far"));
         assert_eq!(g.near[last + 1], vec![last + 1]);
+    }
+
+    #[test]
+    fn an_over_limit_vanilla_neighbourhood_gains_no_kind() {
+        let k: usize = MAX_KINDS_NEAR + 2;
+        let ps: Vec<Placement> = (0..k * 2).map(|i| at(&format!("p{i}"), &format!("K{}", i % k), (i / 2) as f64)).collect();
+        let g: Near = Near::of(ps.iter().collect());
+        let mut c: Crowd = Crowd::new(&g, ps.len());
+        assert!((0..ps.len()).all(|v| c.kinds(v) == k));
+        for v in 0..ps.len() {
+            assert!(!c.fits(v, "New"), "{v}");
+            assert!(c.fits(v, &format!("K{}", (v + 1) % k)), "{v}");
+        }
+        c.set(0, Some("K1"));
+        assert!((0..ps.len()).all(|v| c.kinds(v) == k));
+        assert!(!c.fits(0, "New") && !c.fits(5, "New"));
     }
 }
