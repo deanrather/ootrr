@@ -44,7 +44,7 @@ impl Keep {
             Keep::DrewOwnKind => "drew_its_own_kind",
             Keep::Cap => "max_per_room",
             Keep::NoTrade => "shuffle: no spot to trade with",
-            Keep::Crowd => "max_kinds_near",
+            Keep::Crowd => "max_kinds_per_map",
         }
     }
 }
@@ -59,6 +59,7 @@ pub struct Plan {
 pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
     pub near: Nr<'a>,
+    pub placed: usize,
 }
 
 type Room<'a> = (&'a str, Option<i64>);
@@ -79,8 +80,32 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
         let logged: bool = held.contains(p.id.as_str());
         at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
+    let (ps, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, present(d).map(|x| x.1).collect(), standing(d).collect());
+    Fits { at, near: Nr::of(ps, kept), placed }
+}
+
+pub fn fixed(d: &Data) -> Set<&str> {
+    let mut s: Set<&str> = d.gates.iter().filter(|x| x.0.starts_with("extra/gate_") && !x.1.guards_can_be_swapped).flat_map(|x| x.1.watches.iter().map(|w| w.placement.as_str())).collect();
+    s.extend(standing(d).filter(|p| !p.can_be_swapped).map(|p| p.id.as_str()));
+    s
+}
+
+fn layout<'a>(d: &'a Data, first: Vec<&'a Placement>, rest: Vec<&'a Placement>) -> (Vec<&'a Placement>, usize, usize) {
+    let fx: Set<&str> = fixed(d);
+    let (stay, free): (Vec<&Placement>, Vec<&Placement>) = rest.into_iter().partition(|p| fx.contains(p.id.as_str()));
+    let (guard, free): (Vec<&Placement>, Vec<&Placement>) = free.into_iter().partition(|p| p.setting.as_deref() == Some(crate::difficulty::GATES));
+    let kept: usize = first.len() + stay.len() + guard.len();
+    let placed: usize = kept;
+    (first.into_iter().chain(stay).chain(guard).chain(free).collect(), kept, placed)
+}
+
+pub fn standing(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
     let guards = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some(crate::difficulty::GATES));
-    Fits { at, near: Nr::of(present(d).map(|x| x.1).chain(guards).collect()) }
+    guards.chain(always(d))
+}
+
+fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
+    d.placements.iter().filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && p.always)
 }
 
 fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
@@ -88,7 +113,7 @@ fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
 }
 
 fn calm<'a>(c: &Cr<'a, '_>, v: usize, w: &[u32; RANKS], ok: &[&'a Kind], own: &str, rng: &mut Rng) -> Option<&'a Kind> {
-    let here: Set<&str> = c.here(v).into_iter().collect();
+    let here: Set<&str> = c.here(v);
     let mut alt: Vec<&'a Kind> = ok.iter().copied().filter(|k| k.id != own && here.contains(k.id.as_str()) && c.fits(v, &k.id)).collect();
     if alt.iter().any(|k| c.native(v, &k.id)) {
         alt.retain(|k| c.native(v, &k.id));
@@ -190,7 +215,7 @@ pub fn names(e: &Entry, p: &Placement) -> bool {
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
-    let mut c: Cr<'a, '_> = Cr::new(&f.near, f.near.ps.len());
+    let mut c: Cr<'a, '_> = Cr::new(&f.near, f.placed);
     let mut done: Set<&str> = Set::new();
     let mut set: Vec<(&Entry, usize, usize)> = Vec::new();
     for e in forced {
@@ -203,7 +228,7 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
                 continue;
             }
             if let Some(v) = c.node(&p.id) {
-                set.push((e, v, c.worst(v)));
+                set.push((e, v, c.kinds(v)));
                 c.set(v, Some(e.kind.as_str()));
             }
             rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
@@ -213,9 +238,9 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     for (e, v, was) in set {
-        let n: usize = c.worst(v);
-        if n > cw::MAX_KINDS_NEAR && n > was {
-            out.warn.push(format!("Enemy plando: {e} leaves {n} enemy kinds within {} units of one enemy (the limit is {}; more has crashed the game).", cw::RADIUS, cw::MAX_KINDS_NEAR));
+        let n: usize = c.kinds(v);
+        if n > cw::MAX_KINDS && n > was {
+            out.warn.push(format!("Enemy plando: {e} leaves {n} enemy kinds in its map at one age, counting the enemies they make (the cap is {}; more has crashed the game).", cw::MAX_KINDS));
         }
     }
     if mix == Mix::Vanilla {
@@ -368,22 +393,13 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
     if extra_pct <= 0 {
         return Ok(Vec::new());
     }
-    let mut always: Vec<&Placement> = Vec::new();
-    let mut pool: Vec<&Placement> = Vec::new();
-    for p in &d.placements {
-        if p.source != Source::Extra || p.scope != Scope::Enemy || p.setting.as_deref() != Some("more_enemies") {
-            continue;
-        }
-        if p.always {
-            always.push(p);
-        } else {
-            pool.push(p);
-        }
-    }
+    let always: Vec<&Placement> = always(d).collect();
+    let mut pool: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && !p.always).collect();
     let mut rng: Rng = Rng::from_text(&format!("enemy-extra|{seed}"));
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
+    let n_always: usize = always.len();
     let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
@@ -395,8 +411,8 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
             held.push(p);
         }
     }
-    let placed: usize = from + held.len();
-    let g: Nr = Nr::of(base.into_iter().chain(held.iter().copied()).chain(active.iter().copied()).collect());
+    let (ps, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, base, held.iter().copied().chain(active.iter().take(n_always).copied()).collect());
+    let g: Nr = Nr::of(ps.into_iter().chain(active.iter().skip(n_always).copied()).collect(), kept);
     let mut c: Cr = Cr::new(&g, placed);
     for k in picks {
         if let Some(v) = c.node(&k.id).filter(|v| *v < from) {
@@ -404,12 +420,12 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
         }
     }
     for k in gate {
-        if let Some(v) = c.node(&k.id).filter(|v| *v >= from && *v < placed) {
+        if let Some(v) = c.node(&k.id).filter(|v| *v >= from && held.iter().any(|h| h.id == k.id)) {
             c.set(v, Some(k.to.as_str()));
         }
     }
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
-    for (n, p) in active.into_iter().enumerate() {
+    for p in active {
         let mut kind: &str = p.kind.as_str();
         let mut ok: Vec<&Kind> = Vec::new();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
@@ -421,8 +437,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
         }
-        if mix.on() {
-            let v: usize = placed + n;
+        if let (true, Some(v)) = (mix.on(), c.node(&p.id)) {
             if !c.fits(v, kind) {
                 match calm(&c, v, &w, &ok, "", &mut r) {
                     Some(k) => kind = k.id.as_str(),
@@ -457,14 +472,10 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base:
     }
     let ps: Vec<&Placement> = present(d).map(|x| x.1).collect();
     let from: usize = ps.len();
-    let mut held: Vec<&Placement> = Vec::new();
-    for (p, _) in &guards {
-        if !ps.iter().any(|b| b.id == p.id) && !held.iter().any(|b| b.id == p.id) {
-            held.push(p);
-        }
-    }
-    let g: Nr = Nr::of(ps.into_iter().chain(held.iter().copied()).collect());
-    let mut c: Cr = Cr::new(&g, from + held.len());
+    let held: Vec<&Placement> = standing(d).filter(|p| !ps.iter().any(|b| b.id == p.id)).collect();
+    let (all, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, ps, held);
+    let g: Nr = Nr::of(all, kept);
+    let mut c: Cr = Cr::new(&g, placed);
     for k in base {
         if let Some(v) = c.node(&k.id).filter(|v| *v < from) {
             c.set(v, Some(k.to.as_str()));
@@ -484,9 +495,11 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base:
                     if !c.fits(v, kind) {
                         kind = calm(&c, v, &w, &ok, "", &mut r).map_or(p.kind.as_str(), |k| k.id.as_str());
                     }
-                    c.set(v, Some(kind));
                 }
             }
+        }
+        if let Some(v) = c.node(&p.id).filter(|v| *v >= from && mix.on()) {
+            c.set(v, Some(kind));
         }
         out.push(pick(p, kind));
     }
@@ -917,41 +930,35 @@ mod tests {
         assert!(rand.iter().any(|a| a.kind != d.placement(&a.id).unwrap().kind));
     }
 
-    fn meet(a: Age, b: Age) -> bool {
-        a == b || a == Age::Both || b == Age::Both
+    type Row<'a> = (&'a str, Age, &'a str);
+
+    fn built<'a>(d: &'a Data, picks: &'a [Pick], adds: &'a [Add], gate: &'a [Pick]) -> Vec<Row<'a>> {
+        let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+        let mut all: Vec<Row> = present(d).map(|(_, p)| (p.map.as_str(), p.age, to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str()))).collect();
+        all.extend(gate.iter().map(|k| (d.placement(&k.id).unwrap(), k)).filter(|(p, _)| p.source != Source::Vanilla).map(|(p, k)| (p.map.as_str(), p.age, k.to.as_str())));
+        all.extend(adds.iter().map(|a| (a.map.as_str(), a.age, a.kind.as_str())));
+        all
     }
 
-    type Row<'a> = (&'a str, Age, [f64; 3], &'a str, bool);
-
-    fn near_each(d: &Data, picks: &[Pick], adds: &[Add], gate: &[Pick]) -> (Vec<usize>, Tree<String, usize>, Vec<bool>) {
-        let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
-        let mut all: Vec<Row> = present(d).map(|(_, p)| (p.map.as_str(), p.age, p.pos, to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str()), false)).collect();
-        all.extend(gate.iter().map(|k| d.placement(&k.id).unwrap()).zip(gate.iter()).map(|(p, k)| (p.map.as_str(), p.age, p.pos, k.to.as_str(), false)));
-        all.extend(adds.iter().map(|a| (a.map.as_str(), a.age, a.pos, a.kind.as_str(), d.placement(&a.id).unwrap().always)));
-        let mut by: Tree<&str, Vec<usize>> = Tree::new();
-        for (i, x) in all.iter().enumerate() {
-            by.entry(x.0).or_default().push(i);
-        }
-        let r2: f64 = cw::RADIUS * cw::RADIUS;
-        let mut each: Vec<usize> = vec![0; all.len()];
-        let mut forced: Vec<bool> = vec![false; all.len()];
-        let mut most: Tree<String, usize> = Tree::new();
-        for (map, g) in &by {
-            for &i in g {
-                let (_, ai, pi, _, _): Row = all[i];
-                let close = |b: &Row| -> bool { meet(ai, b.1) && pi.iter().zip(b.2.iter()).map(|(x, y)| (x - y) * (x - y)).sum::<f64>() <= r2 };
-                let ks: Set<&str> = g.iter().map(|j| all[*j]).filter(|b| close(b)).map(|b| b.3).collect();
-                forced[i] = g.iter().map(|j| all[*j]).any(|b| b.4 && close(&b));
-                each[i] = ks.len();
-                for (side, age) in [("Child", Age::Child), ("Adult", Age::Adult)] {
-                    if meet(ai, age) {
-                        let e: &mut usize = most.entry(format!("{map}_{side}")).or_insert(0);
-                        *e = (*e).max(ks.len());
-                    }
-                }
+    fn natives(d: &Data, with_fixed: bool) -> Tree<String, Set<&str>> {
+        let mut by: Tree<String, Set<&str>> = Tree::new();
+        let fx: Set<&str> = if with_fixed { fixed(d) } else { Set::new() };
+        for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.setting.as_deref() == Some(crate::difficulty::GATES)))) {
+            for s in cw::sides(p.age) {
+                by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
             }
         }
-        (each, most, forced)
+        by
+    }
+
+    fn with_natives<'a>(rows: &[Row<'a>], nat: &Tree<String, Set<&'a str>>) -> Tree<String, usize> {
+        let mut by: Tree<String, Set<&'a str>> = nat.clone();
+        for (map, age, kind) in rows {
+            for s in cw::sides(*age) {
+                by.entry(cw::label(map, *s)).or_default().extend(cw::loads(kind));
+            }
+        }
+        by.into_iter().map(|(k, v)| (k, v.len())).collect()
     }
 
     fn fnv(s: &str) -> String {
@@ -968,39 +975,55 @@ mod tests {
     }
 
     #[test]
-    fn no_enemy_has_more_than_max_kinds_near() {
+    fn no_map_and_age_has_more_than_max_kinds() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let ids: Vec<u8> = all_gates();
+        let van: Tree<String, Set<&str>> = natives(d, false);
+        let nat: Tree<String, Set<&str>> = natives(d, true);
+        let cap = |k: &str| -> usize { cw::MAX_KINDS.max(nat.get(k).map_or(0, |s| s.len())) };
+        let raised: Vec<String> = nat.iter().filter(|(k, s)| s.len() > cw::MAX_KINDS.max(van.get(*k).map_or(0, |v| v.len()))).map(|(k, s)| format!("{k} {} (vanilla {}): {:?}", s.len(), van.get(k).map_or(0, |v| v.len()), s.difference(van.get(k).unwrap_or(&Set::new())).collect::<Vec<_>>())).collect();
+        println!("MAP-KINDS over max(cap, vanilla) by fixed gate guards or always extras alone: {raised:?}");
         let gvan: Vec<Pick> = extra_gate_picks("every1", Mix::Vanilla, &ids, d, &[]).unwrap();
-        let (van, vm, _): (Vec<usize>, Tree<String, usize>, Vec<bool>) = near_each(d, &[], &[], &gvan);
-        let crowded: Vec<String> = present(d).zip(van.iter()).filter(|x| *x.1 > cw::MAX_KINDS_NEAR).map(|x| format!("{} {}", x.0 .1.id, x.1)).collect();
-        println!("KINDS-NEAR vanilla max {}, HyruleField_Adult {}, ForestTemple_Adult {}, enemies over the limit in vanilla {}: {crowded:?}", vm.values().max().unwrap(), vm["HyruleField_Adult"], vm["ForestTemple_Adult"], crowded.len());
-        let mut bound: usize = 0;
+        let always_n: usize = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some("more_enemies") && p.always).count();
+        let over_van: Vec<String> = van.iter().filter(|x| x.1.len() > cw::MAX_KINDS).map(|x| format!("{} {}", x.0, x.1.len())).collect();
+        println!("MAP-KINDS vanilla (with spawned kinds): HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, DodongoCavern_Adult {}; over the cap in vanilla {}: {over_van:?}", van["HyruleField_Adult"].len(), van["ForestTemple_Adult"].len(), van["DodongoCavern_Child"].len(), van.get("DodongoCavern_Adult").map_or(0, |s| s.len()), over_van.len());
+        let watch: [&str; 4] = ["HyruleField_Adult", "ForestTemple_Adult", "DodongoCavern_Child", "DodongoCavern_Adult"];
+        let mut most: Tree<&str, usize> = watch.iter().map(|w| (*w, 0)).collect();
+        let mut full: usize = 0;
+        let mut runs: usize = 0;
         for seed in ["every1", "crowd-2", "crowd-3"] {
-            for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle] {
-                for pct in [400, 900] {
-                    let plan: Plan = planned(seed, mix, d, &f, &[]).unwrap();
-                    let gate: Vec<Pick> = extra_gate_picks(seed, mix, &ids, d, &plan.picks).unwrap();
+            for mix in DRAWN {
+                for pct in [200, 500, 1000] {
+                    let plan: Plan = planned(seed, *mix, d, &f, &[]).unwrap();
+                    let gate: Vec<Pick> = extra_gate_picks(seed, *mix, &ids, d, &plan.picks).unwrap();
                     assert_eq!(gate.len(), gvan.len());
                     assert!(gate.iter().zip(gvan.iter()).all(|(a, b)| a.id == b.id && a.from == b.from));
-                    let adds: Vec<Add> = extras(seed, mix, pct, d, &plan.picks, &gate).unwrap();
-                    assert_eq!(adds, extras(seed, mix, pct, d, &plan.picks, &gate).unwrap());
-                    let (each, m, forced): (Vec<usize>, Tree<String, usize>, Vec<bool>) = near_each(d, &plan.picks, &adds, &gate);
-                    let (top, n): (&String, &usize) = m.iter().max_by_key(|x| *x.1).unwrap();
+                    let adds: Vec<Add> = extras(seed, *mix, pct, d, &plan.picks, &gate).unwrap();
+                    assert_eq!(adds, extras(seed, *mix, pct, d, &plan.picks, &gate).unwrap());
+                    assert_eq!(adds.iter().filter(|a| d.placement(&a.id).unwrap().always).count(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
+                    let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
+                    let real: Tree<String, usize> = cw::census(rows.iter().copied());
+                    let held: Tree<String, usize> = with_natives(&rows, &nat);
+                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > cap(k)).map(|(k, n)| format!("{k} {n} (cap {})", cap(k))).collect();
                     let crowd: usize = plan.kept.iter().filter(|k| k.1 == Keep::Crowd).count();
                     let all: usize = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap().len();
-                    let over: Vec<usize> = (0..each.len()).filter(|i| each[*i] > cw::MAX_KINDS_NEAR.max(van.get(*i).copied().unwrap_or(0)) && !forced[*i]).collect();
-                    let by_always: usize = (0..each.len()).filter(|i| each[*i] > cw::MAX_KINDS_NEAR.max(van.get(*i).copied().unwrap_or(0)) && forced[*i]).count();
-                    let grew: usize = (0..van.len()).filter(|i| van[*i] > cw::MAX_KINDS_NEAR && each[*i] > cw::MAX_KINDS_NEAR).count();
-                    println!("KINDS-NEAR {seed} {} {pct}: max {n} in {top}, HyruleField_Adult {}, ForestTemple_Adult {}, picks {}, gate guards {} ({} swapped), kept for the limit {crowd}, extras {} of {all}, over {}, over only by an always extra {by_always}, vanilla-crowded still over {grew}", mix.name(), m["HyruleField_Adult"], m["ForestTemple_Adult"], plan.picks.len(), gate.len(), gate.iter().filter(|k| k.from != k.to).count(), adds.len(), over.len());
-                    assert!(over.is_empty(), "{seed} {mix:?} {pct}: {} enemies over the limit, first {:?}", over.len(), over.first().map(|i| each[*i]));
-                    bound += usize::from(each.iter().any(|x| *x == cw::MAX_KINDS_NEAR));
+                    for w in watch {
+                        let e: &mut usize = most.get_mut(w).unwrap();
+                        *e = (*e).max(real.get(w).copied().unwrap_or(0));
+                    }
+                    println!("MAP-KINDS {seed} {} {pct}: HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, max {:?}, picks {}, gate guards {} ({} swapped), kept for the cap {crowd}, extras {} of {all}, over {}", mix.name(), real["HyruleField_Adult"], real["ForestTemple_Adult"], real["DodongoCavern_Child"], real.iter().max_by_key(|x| *x.1).unwrap(), plan.picks.len(), gate.len(), gate.iter().filter(|k| k.from != k.to).count(), adds.len(), over.len());
+                    let why: Vec<String> = rows.iter().filter(|r| over.iter().any(|o| o.starts_with(&cw::label(r.0, if r.1 == Age::Child { Age::Child } else { Age::Adult })))).filter(|r| !nat.get(&cw::label(r.0, if r.1 == Age::Child { Age::Child } else { Age::Adult })).is_some_and(|s| s.contains(r.2))).map(|r| r.2.to_string()).collect::<Set<String>>().into_iter().collect();
+                    let al: Vec<String> = adds.iter().filter(|a| d.placement(&a.id).unwrap().always && over.iter().any(|o| o.starts_with(&a.map))).map(|a| format!("{}:{}->{}", a.id, d.placement(&a.id).unwrap().kind, a.kind)).collect();
+                    assert!(over.is_empty(), "{seed} {mix:?} {pct}: over the cap, the map's own kinds held: {over:?}; foreign {why:?}; always {al:?}");
+                    assert!(real.iter().all(|(k, n)| *n <= held[k]));
+                    full += held.iter().filter(|(k, n)| **n == cw::MAX_KINDS && nat.get(*k).map_or(0, |s| s.len()) < cw::MAX_KINDS).count();
+                    runs += 1;
                 }
             }
         }
-        println!("KINDS-NEAR runs at the limit: {bound}");
-        assert!(bound > 0);
+        println!("MAP-KINDS {runs} runs, most kinds per map: {most:?}; (map, age) groups filled to the cap by foreign kinds: {full}");
+        assert!(full > 0);
     }
 
     #[test]
@@ -1008,11 +1031,12 @@ mod tests {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let g: &Nr = &f.near;
-        let solo = |v: &usize| -> bool { g.ps[*v].hash.is_some_and(|h| d.at_hash(h).len() == 1) };
-        let v: usize = (0..g.ps.len()).max_by_key(|v| g.near[*v].iter().filter(|u| solo(u)).count()).unwrap();
-        let near: Vec<usize> = g.near[v].iter().copied().filter(|u| solo(u)).take(cw::MAX_KINDS_NEAR + 10).collect();
+        let solo = |v: &usize| -> bool { g.ps[*v].hash.is_some_and(|h| d.at_hash(h).len() == 1) && g.ps[*v].source == Source::Vanilla };
+        let gid: usize = (0..g.names.len()).max_by_key(|x| (0..g.ps.len()).filter(|v| g.groups[*v] == [*x] && solo(v)).count()).unwrap();
+        let near: Vec<usize> = (0..g.ps.len()).filter(|v| g.groups[*v] == [gid] && solo(v)).take(cw::MAX_KINDS + 10).collect();
+        let v: usize = near[0];
         let kinds: Vec<&Kind> = d.placeable();
-        assert!(near.len() == cw::MAX_KINDS_NEAR + 10 && kinds.len() >= near.len(), "{} {}", near.len(), kinds.len());
+        assert!(near.len() == cw::MAX_KINDS + 10 && kinds.len() >= near.len(), "{} {}", near.len(), kinds.len());
         let forced: Vec<Entry> = near.iter().zip(kinds.iter()).map(|(u, k)| Entry { map: Some(g.ps[*u].map.clone()), hash: g.ps[*u].hash.unwrap(), kind: k.id.clone(), at: None, yaw: None }).collect();
         for mix in [Mix::Vanilla, Mix::PureRandom] {
             let plan: Plan = planned("crowd", mix, d, &f, &forced).unwrap();
@@ -1049,8 +1073,8 @@ mod tests {
     fn a_full_neighbourhood_gives_the_maps_own_kinds_before_foreign_ones() {
         let d: &Data = data();
         let w: [u32; RANKS] = row(Mix::PureRandom).unwrap();
-        let kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| weigh(&w, &[*k])[0] > 0).take(cw::MAX_KINDS_NEAR).collect();
-        assert_eq!(kinds.len(), cw::MAX_KINDS_NEAR);
+        let kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| weigh(&w, &[*k])[0] > 0).take(cw::MAX_KINDS).collect();
+        assert_eq!(kinds.len(), cw::MAX_KINDS);
         let t: Placement = present(d).next().unwrap().1.clone();
         let half: usize = kinds.len() / 2;
         let ps: Vec<Placement> = kinds
@@ -1058,7 +1082,7 @@ mod tests {
             .enumerate()
             .map(|(i, k)| Placement { id: format!("t{i}"), map: "T".to_string(), age: Age::Both, kind: k.id.clone(), pos: [i as f64, 0.0, 0.0], source: if i < half { Source::Vanilla } else { Source::Extra }, ..t.clone() })
             .collect();
-        let g: Nr = Nr::of(ps.iter().collect());
+        let g: Nr = Nr::of(ps.iter().collect(), half);
         let c: Cr = Cr::new(&g, ps.len());
         let v: usize = ps.len() - 1;
         let mut foreign: usize = 0;
@@ -1072,24 +1096,9 @@ mod tests {
     }
 
     #[test]
-    fn gate_guards_are_never_dropped_and_no_swappable_guard_can_reach_the_limit_alone() {
+    fn gate_guards_are_never_dropped_and_draw_the_same_each_time() {
         let d: &Data = data();
         let ids: Vec<u8> = all_gates();
-        let r2: f64 = cw::RADIUS * cw::RADIUS;
-        let within = |a: &Placement, b: &Placement| -> bool { a.map == b.map && meet(a.age, b.age) && a.pos.iter().zip(b.pos.iter()).map(|(x, y)| (x - y) * (x - y)).sum::<f64>() <= r2 };
-        let mut most: usize = 0;
-        let mut guards: usize = 0;
-        for gt in d.gates.iter().filter(|x| x.0.starts_with("extra/gate_") && x.1.guards_can_be_swapped).map(|x| x.1) {
-            let ps: Vec<&Placement> = gt.watches.iter().map(|w| d.placement(&w.placement).unwrap()).filter(|p| p.can_be_swapped).collect();
-            guards = guards.max(ps.len());
-            for g in ps {
-                for (_, u) in present(d).filter(|x| within(x.1, g)) {
-                    most = most.max(present(d).filter(|x| within(x.1, u)).count());
-                }
-            }
-        }
-        println!("GATE-LIMIT most vanilla enemies around an enemy a swappable guard stands next to {most}, most swappable guards of one gate {guards}");
-        assert!(most + guards < cw::MAX_KINDS_NEAR);
         let van: Vec<Pick> = extra_gate_picks("s", Mix::Vanilla, &ids, d, &[]).unwrap();
         let f: Fits = fits_of(d);
         for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle, Mix::Easier, Mix::Nightmare] {
