@@ -402,7 +402,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 0.5,
-   "headroom": 5.5
+   "headroom": 1.0
   },
   "enters_voids": null,
   "spawns_alone": true,
@@ -414,7 +414,6 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "ground_lift": 4.5,
   "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
  },
  "Enemy_Bari_Dictionary": {
@@ -1421,8 +1420,7 @@
   "max_per_room": 100,
   "drops": null,
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned"
+  "can_be_placed": true
  },
  "Enemy_CrazyFloorTile_Dictionary": {
   "name": "Flying Tile",
@@ -3812,8 +3810,7 @@
   "max_per_room": 100,
   "drops": "Enemy_FlyingPot",
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "can_be_placed": true
  },
  "Enemy_FlyingPot_Dictionary": {
   "name": "Flying Pot",
@@ -3920,8 +3917,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "can_be_placed": true
  },
  "Enemy_FlyingPot_ShadowTemple": {
   "name": "Flying Pot (Shadow Temple)",
@@ -3964,8 +3960,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "can_be_placed": true
  },
  "Enemy_FlyingPot_SpiritTemple": {
   "name": "Flying Pot (Spirit Temple)",
@@ -4008,8 +4003,7 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand"
+  "can_be_placed": true
  },
  "Enemy_Freezard": {
   "name": "Freezard",
@@ -4772,7 +4766,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: bare shape added in enemy_write.rs; ready for M1 in-game spawn, Y-drop, and kill check"
+  "cannot_be_placed_reason": "needs fixing: the build refuses it (enemy write: no placement of Enemy_Gohma_Larva in the game files has parameters to copy; eggs hatch it), build 020, 9 Dec"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -7420,7 +7414,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: awaiting emulator verification of Turn verb 22 + HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
   "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
  "Enemy_Moblin_Club_Dictionary": {
@@ -7690,7 +7684,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 1.5,
-   "headroom": 12.0
+   "headroom": 6.0
   },
   "enters_voids": null,
   "spawns_alone": true,
@@ -7734,7 +7728,7 @@
   "scale": null,
   "needs": {
    "clear_radius": 1.5,
-   "headroom": 12.0
+   "headroom": 6.0
   },
   "enters_voids": null,
   "spawns_alone": true,
@@ -12189,8 +12183,7 @@
   "max_per_room": 100,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "can_be_placed": true
  },
  "Enemy_TrickyDoor_Dictionary": {
   "name": "False Door",
@@ -12294,8 +12287,7 @@
   "max_per_room": 100,
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "can_be_placed": true
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
   "name": "False Door (Spirit Temple)",

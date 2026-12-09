@@ -1,4 +1,5 @@
 use std::collections::HashMap as Map;
+use std::sync::OnceLock as Once;
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
@@ -91,6 +92,7 @@ pub struct Gate {
     pub loose: &'static [[f32; 3]],
     pub scale: f32,
     pub closed_forest_only: bool,
+    pub held: bool,
 }
 
 pub const HELD: [u8; 1] = [7];
@@ -115,28 +117,88 @@ impl Shuffle {
 pub const BEYOND_DUNGEON_DOOR: [u8; 12] = [1, 2, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
 pub const GATES: [Gate; 21] = [
-    Gate { id: 1, name: "the passage out of the Sacred Forest Meadow's scrub lane", map: "SacredForestMeadow_Child", a: [-8.13, 114.46, -82.57], b: [-5.03, 114.47, -82.57], spot: [-6.4, 104.81, -53.4], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: SCRUB_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 2, name: "the Death Mountain Trail below the Dodongo's Cavern path", map: "DeathMountainTrail_Child", a: [-52.85, 106.91, -2.46], b: [-47.86, 106.93, -0.56], spot: [-54.67, 105.8, 6.39], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 3, name: "Zora's River before the Bean Seller", map: "ZoraRiver_Child", a: [-60.62, 100.11, -8.67], b: [-64.0, 99.85, -7.09], spot: [-64.05, 99.71, -14.09], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 4, name: "Zora's River, the second narrows", map: "ZoraRiver_Child", a: [-25.79, 107.46, -23.17], b: [-23.86, 107.72, -26.27], spot: [-18.84, 106.01, -18.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 5, name: "Zora's River, the upper narrows", map: "ZoraRiver_Child", a: [61.43, 108.87, -21.08], b: [60.85, 108.64, -14.65], spot: [34.73, 106.31, -24.81], more: &[[29.84, 106.68, -20.6]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 6, name: "the path from Kokiri Forest to the Deku Tree", map: "KokiriForest_Child", a: [45.09, 113.77, -26.27], b: [45.43, 112.83, -19.5], spot: [38.26, 113.25, -17.34], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: true },
-    Gate { id: 7, name: "the Lost Woods, east passage", map: "LostWood_Child", a: [28.81, 100.18, -50.21], b: [28.86, 100.23, -45.78], spot: [19.39, 99.67, -48.13], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: WOODS_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 9, name: "the Lost Woods, both doors of the small room", map: "LostWood_Child", a: [-4.49, 100.3, 2.16], b: [-4.45, 100.19, -2.56], spot: [0.0, 99.87, -0.5], more: &[], also: &[([4.48, 100.26, -1.96], [4.52, 100.26, 2.08])], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 11, name: "the ruined Market, south entrance", map: "Market_Adult", a: [0.65, 102.04, 52.21], b: [-4.51, 102.07, 52.27], spot: [-1.67, 100.07, 32.58], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: MARKET_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 12, name: "Gerudo Valley, the way on to the fortress", map: "GerudoValley_Adult", a: [10.82, 98.0, 0.76], b: [11.23, 98.0, -6.52], spot: [21.14, 98.18, -3.23], more: &[[21.14, 98.18, -0.23]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 13, name: "Hyrule Field, the way to Gerudo Valley", map: "HyruleField_Adult", a: [-251.35, 136.64, 206.06], b: [-246.42, 135.53, 187.44], spot: [-214.24, 129.62, 194.89], more: &[], also: &[], sink: 0.5, radius: RADIUS, new_kind: FIELD_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 14, name: "Death Mountain Crater, the west ledge by the Deku Scrub", map: "DeathMountainCrater_Adult", a: [-28.0, 119.35, 33.0], b: [-16.5, 119.4, 33.0], spot: [-21.5, 119.39, 36.5], more: &[], also: &[], sink: 0.0, radius: 5.0, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 15, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Child", a: [-16.99, 122.43, -29.2], b: [-12.0, 122.58, -29.2], spot: [-14.0, 123.61, -24.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 16, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Adult", a: [-16.82, 122.28, -29.2], b: [-12.0, 122.54, -29.2], spot: [-14.0, 123.13, -24.0], more: &[[-12.5, 123.05, -26.3], [-16.5, 123.6, -20.5], [-17.5, 123.69, -17.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 17, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Child", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 108.64, 2.5], more: &[[69.0, 108.62, 0.9], [69.0, 108.54, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 18, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Adult", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 109.03, 2.5], more: &[[69.0, 109.27, 0.9], [69.0, 108.22, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 19, name: "Hyrule Field, the way down to Lake Hylia", map: "HyruleField_Child", a: [-104.13, 139.6, 371.34], b: [-61.78, 139.6, 401.59], spot: [-80.6, 141.11, 374.0], more: &[[-88.8, 141.48, 371.7], [-75.1, 140.86, 379.9]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 20, name: "Lon Lon Ranch, the north gate", map: "HyruleField_Child", a: [-65.5, 150.0, 183.5], b: [-56.5, 150.0, 184.5], spot: [-60.5, 150.02, 168.0], more: &[[-64.0, 150.2, 166.0], [-57.0, 149.91, 166.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
-    Gate { id: 21, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Child", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.05, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false },
-    Gate { id: 22, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Adult", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.02, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false },
-    Gate { id: 23, name: "Ganon's Castle, the north exit of the first round room", map: "InsideGanonCastle", a: [-4.0, 110.3, 60.0], b: [4.0, 110.3, 60.0], spot: [0.0, 110.3, 76.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DARKLINK_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false },
+    Gate { id: 1, name: "the passage out of the Sacred Forest Meadow's scrub lane", map: "SacredForestMeadow_Child", a: [-8.13, 114.46, -82.57], b: [-5.03, 114.47, -82.57], spot: [-6.4, 104.81, -53.4], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: SCRUB_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 2, name: "the Death Mountain Trail below the Dodongo's Cavern path", map: "DeathMountainTrail_Child", a: [-52.85, 106.91, -2.46], b: [-47.86, 106.93, -0.56], spot: [-54.67, 105.8, 6.39], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 3, name: "Zora's River before the Bean Seller", map: "ZoraRiver_Child", a: [-60.62, 100.11, -8.67], b: [-64.0, 99.85, -7.09], spot: [-64.05, 99.71, -14.09], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 4, name: "Zora's River, the second narrows", map: "ZoraRiver_Child", a: [-25.79, 107.46, -23.17], b: [-23.86, 107.72, -26.27], spot: [-18.84, 106.01, -18.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 5, name: "Zora's River, the upper narrows", map: "ZoraRiver_Child", a: [61.43, 108.87, -21.08], b: [60.85, 108.64, -14.65], spot: [34.73, 106.31, -24.81], more: &[[29.84, 106.68, -20.6]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 6, name: "the path from Kokiri Forest to the Deku Tree", map: "KokiriForest_Child", a: [45.09, 113.77, -26.27], b: [45.43, 112.83, -19.5], spot: [38.26, 113.25, -17.34], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: true, held: false },
+    Gate { id: 7, name: "the Lost Woods, east passage", map: "LostWood_Child", a: [28.81, 100.18, -50.21], b: [28.86, 100.23, -45.78], spot: [19.39, 99.67, -48.13], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: WOODS_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: true },
+    Gate { id: 9, name: "the Lost Woods, both doors of the small room", map: "LostWood_Child", a: [-4.49, 100.3, 2.16], b: [-4.45, 100.19, -2.56], spot: [0.0, 99.87, -0.5], more: &[], also: &[([4.48, 100.26, -1.96], [4.52, 100.26, 2.08])], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 11, name: "the ruined Market, south entrance", map: "Market_Adult", a: [0.65, 102.04, 52.21], b: [-4.51, 102.07, 52.27], spot: [-1.67, 100.07, 32.58], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: MARKET_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 12, name: "Gerudo Valley, the way on to the fortress", map: "GerudoValley_Adult", a: [10.82, 98.0, 0.76], b: [11.23, 98.0, -6.52], spot: [21.14, 98.18, -3.23], more: &[[21.14, 98.18, -0.23]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 13, name: "Hyrule Field, the way to Gerudo Valley", map: "HyruleField_Adult", a: [-251.35, 136.64, 206.06], b: [-246.42, 135.53, 187.44], spot: [-214.24, 129.62, 194.89], more: &[], also: &[], sink: 0.5, radius: RADIUS, new_kind: FIELD_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 14, name: "Death Mountain Crater, the west ledge by the Deku Scrub", map: "DeathMountainCrater_Adult", a: [-28.0, 119.35, 33.0], b: [-16.5, 119.4, 33.0], spot: [-21.5, 119.39, 36.5], more: &[], also: &[], sink: 0.0, radius: 5.0, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 15, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Child", a: [-16.99, 122.43, -29.2], b: [-12.0, 122.58, -29.2], spot: [-14.0, 123.61, -24.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 16, name: "Death Mountain Trail, the way up past the junction", map: "DeathMountainTrail_Adult", a: [-16.82, 122.28, -29.2], b: [-12.0, 122.54, -29.2], spot: [-14.0, 123.13, -24.0], more: &[[-12.5, 123.05, -26.3], [-16.5, 123.6, -20.5], [-17.5, 123.69, -17.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: DODONGO_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 17, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Child", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 108.64, 2.5], more: &[[69.0, 108.62, 0.9], [69.0, 108.54, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 18, name: "the Graveyard, the way to the Shadow Temple", map: "Graveyard_Adult", a: [72.35, 108.56, 0.62], b: [72.35, 108.46, 4.34], spot: [67.6, 109.03, 2.5], more: &[[69.0, 109.27, 0.9], [69.0, 108.22, 4.3]], also: &[], sink: 0.0, radius: RADIUS, new_kind: POE_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 19, name: "Hyrule Field, the way down to Lake Hylia", map: "HyruleField_Child", a: [-104.13, 139.6, 371.34], b: [-61.78, 139.6, 401.59], spot: [-80.6, 141.11, 374.0], more: &[[-88.8, 141.48, 371.7], [-75.1, 140.86, 379.9]], also: &[], sink: 0.0, radius: RADIUS, new_kind: ZORA_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 20, name: "Lon Lon Ranch, the north gate", map: "HyruleField_Child", a: [-65.5, 150.0, 183.5], b: [-56.5, 150.0, 184.5], spot: [-60.5, 150.02, 168.0], more: &[[-64.0, 150.2, 166.0], [-57.0, 149.91, 166.0]], also: &[], sink: 0.0, radius: RADIUS, new_kind: SKELETON_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 21, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Child", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.05, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 22, name: "Lake Hylia, the bridge by the laboratory", map: "HyruleField_Adult", a: [-168.3, 137.6, 428.0], b: [-158.6, 137.3, 428.0], spot: [-161.0, 137.02, 419.5], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: LIKELIKE_GUARD, more_kind: "", loose: &[[-157.0, 139.0, 419.0], [-157.0, 139.0, 423.5], [-164.0, 139.5, 418.0], [-160.0, 140.5, 424.0]], scale: 1.0, closed_forest_only: false, held: false },
+    Gate { id: 23, name: "Ganon's Castle, the north exit of the first round room", map: "InsideGanonCastle", a: [-4.0, 110.3, 60.0], b: [4.0, 110.3, 60.0], spot: [0.0, 110.3, 76.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: DARKLINK_GUARD, more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false },
 ];
+
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_string().into_boxed_str())
+}
+
+fn f3(p: [f64; 3]) -> [f32; 3] {
+    [p[0] as f32, p[1] as f32, p[2] as f32]
+}
+
+fn build(d: &ed::Data) -> Res<Vec<Gate>> {
+    let mut out: Vec<Gate> = Vec::new();
+    for (id, dg) in d.gates.iter() {
+        let Some(b) = &dg.barrier else {
+            continue;
+        };
+        let w: String = format!("{} {id}", ed::GATES_FILE);
+        let n: u8 = id.strip_prefix("extra/gate_").and_then(|s| s.parse().ok()).ok_or_else(|| E::Msg(format!("{w}: a gate with a barrier is named extra/gate_NN")))?;
+        let mut spots: Vec<[f32; 3]> = Vec::new();
+        while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
+            spots.push(f3(p.pos));
+        }
+        let Some((spot, more)) = spots.split_first() else {
+            return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard")));
+        };
+        let Some(((a, b0), rest)) = b.walls.split_first() else {
+            return Err(E::Msg(format!("{w}: barrier walls is empty")));
+        };
+        out.push(Gate {
+            id: n,
+            name: leak(&b.name),
+            map: leak(&b.map),
+            a: f3(*a),
+            b: f3(*b0),
+            spot: *spot,
+            more: Box::leak(more.to_vec().into_boxed_slice()),
+            also: Box::leak(rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect::<Vec<([f32; 3], [f32; 3])>>().into_boxed_slice()),
+            sink: b.sink as f32,
+            radius: b.radius as f32,
+            new_kind: leak(b.guard_kind.as_deref().unwrap_or("")),
+            more_kind: leak(b.more_kind.as_deref().unwrap_or("")),
+            loose: Box::leak(b.loose.iter().map(|p| f3(*p)).collect::<Vec<[f32; 3]>>().into_boxed_slice()),
+            scale: b.scale as f32,
+            closed_forest_only: b.closed_forest_only,
+            held: b.held,
+        });
+    }
+    Ok(out)
+}
+
+pub fn table() -> Res<&'static [Gate]> {
+    static T: Once<Result<&'static [Gate], String>> = Once::new();
+    match T.get_or_init(|| ed::data().and_then(build).map(|v| &*Box::leak(v.into_boxed_slice())).map_err(|e| e.to_string())) {
+        Ok(v) => Ok(v),
+        Err(e) => Err(E::Msg(e.clone())),
+    }
+}
+
+pub fn all() -> &'static [Gate] {
+    table().unwrap_or(&[])
+}
 
 pub fn dir_of(g: &Gate) -> &'static str {
     g.map.split('_').next().unwrap_or(g.map)
@@ -760,7 +822,17 @@ mod tests {
     use super::*;
     use crate::difficulty::encounters::RING;
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false };
+    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false };
+
+    #[test]
+    fn the_gates_read_from_the_data_equal_the_old_constant() {
+        let now: &[Gate] = table().unwrap();
+        assert_eq!(now.len(), GATES.len());
+        for (new, old) in now.iter().zip(GATES.iter()) {
+            assert_eq!(new, old, "gate {}", old.id);
+        }
+        assert_eq!(now.iter().filter(|g| g.held).map(|g| g.id).collect::<Vec<u8>>(), HELD.to_vec());
+    }
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {
         let mut a: Node = actor(kind, h, at, [0.0; 3]);

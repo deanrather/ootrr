@@ -223,8 +223,33 @@ pub struct Watch {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Zone {
+    pub center: [f64; 3],
+    pub half: [f64; 2],
+    pub height: f64,
+    pub yaw: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Barrier {
+    pub name: String,
+    pub map: String,
+    pub walls: Vec<([f64; 3], [f64; 3])>,
+    pub sink: f64,
+    pub radius: f64,
+    pub guard_kind: Option<String>,
+    pub more_kind: Option<String>,
+    pub loose: Vec<[f64; 3]>,
+    pub scale: f64,
+    pub closed_forest_only: bool,
+    pub held: bool,
+    pub zone: Zone,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: String,
+    pub barrier: Option<Barrier>,
     pub source: Source,
     pub setting: Option<String>,
     pub map: String,
@@ -466,6 +491,38 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     })
 }
 
+fn wall(v: &J) -> Option<([f64; 3], [f64; 3])> {
+    match v.as_arr()? {
+        [a, b] => Some((vec3(a)?, vec3(b)?)),
+        _ => None,
+    }
+}
+
+fn zone(v: &J) -> Option<Zone> {
+    let half: [f64; 2] = match v.get("half")?.as_arr()? {
+        [x, z] => [x.as_f64()?, z.as_f64()?],
+        _ => return None,
+    };
+    Some(Zone { center: vec3(v.get("center")?)?, half, height: num(v.get("height")?)?, yaw: num(v.get("yaw")?)? })
+}
+
+fn barrier(j: &J, w: &str) -> Res<Barrier> {
+    Ok(Barrier {
+        name: must(j, w, "name", text, "text")?,
+        map: must(j, w, "map", text, "text")?,
+        walls: must(j, w, "walls", |v: &J| v.as_arr()?.iter().map(wall).collect(), "a list of [a, b] wall ends")?,
+        sink: must(j, w, "sink", num, "a number")?,
+        radius: must(j, w, "radius", num, "a number")?,
+        guard_kind: maybe(j, w, "guard_kind", text, "text")?,
+        more_kind: maybe(j, w, "more_kind", text, "text")?,
+        loose: must(j, w, "loose", |v: &J| v.as_arr()?.iter().map(vec3).collect(), "a list of points")?,
+        scale: must(j, w, "scale", num, "a number")?,
+        closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
+        held: must(j, w, "held", J::as_bool, "true or false")?,
+        zone: must(j, w, "zone", zone, "an object with center, half, height and yaw")?,
+    })
+}
+
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
@@ -473,8 +530,13 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
     let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
     let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
+    let barrier: Option<Barrier> = match j.get("barrier") {
+        Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
+        None => None,
+    };
     Ok(Gate {
         id: id.to_string(),
+        barrier,
         source: if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla },
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
