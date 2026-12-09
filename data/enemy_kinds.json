@@ -6116,7 +6116,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only"
+  "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_Leever_Gate (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
  },
  "Enemy_Leever_Gate": {
   "name": "Ranch guard Leever",
@@ -6139,6 +6139,7 @@
   "dies_by_bow": null,
   "movement": "burrows",
   "anchors": [
+   "floor",
    "sand"
   ],
   "body": {
@@ -6170,20 +6171,21 @@
   "base": "Enemy_Leever_Fixed",
   "family": "Leever",
   "soul": null,
-  "can_kill": null,
+  "can_kill": "can_kill_leever_gate",
   "dies_by_sword": null,
-  "dies_by_bomb": null,
+  "dies_by_bomb": true,
   "dies_by_boomerang": null,
   "dies_by_stick": null,
   "dies_by_slingshot": null,
-  "dies_by_hammer": null,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": false,
   "dies_by_shield": null,
   "dies_by_bow": null,
   "movement": "burrows",
   "anchors": [
-   "floor"
+   "floor",
+   "sand"
   ],
   "body": {
    "radius": 0.77,
@@ -6198,11 +6200,13 @@
   "enters_voids": null,
   "spawns_alone": null,
   "companions": [],
-  "max_per_room": 100,
+  "max_per_room": 20,
   "drops": "Drop_Enemy_MagicJar_02",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the giant Leever with the sand test cut out is not built into the randomizer's draw tables yet"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
  },
  "Enemy_LikeLike": {
   "name": "Like Like",

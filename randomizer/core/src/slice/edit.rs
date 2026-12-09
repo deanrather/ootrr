@@ -814,6 +814,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let knuckle_copies: Vec<&str> = crate::difficulty::knuckles::placed(&mut rf, &late)?;
     let gerudo_copies: Vec<&str> = crate::difficulty::gerudo::placed(&mut rf, &late)?;
     let dark_copies: Vec<&str> = crate::difficulty::darklink::placed(&mut rf, &late)?;
+    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
+    let leever_classes: Vec<&str> = crate::difficulty::enemy_fix_leever::classes(&mut rf, &late, giant, swapped_leevers)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -851,8 +853,6 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
-    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
-    let leever_classes: Vec<&str> = crate::difficulty::leevers::classes(giant, swapped_leevers);
     extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
     extra += crate::difficulty::tektites::write(&mut rf, &pk, &mut rst, &crate::difficulty::tektites::classes(&tektite_clones))?;
     extra += crate::difficulty::knuckles::write(&mut rf, &pk, &mut rst, &knuckle_copies)?;

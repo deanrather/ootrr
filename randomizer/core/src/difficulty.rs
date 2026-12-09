@@ -15,6 +15,7 @@ pub mod drops;
 pub mod dupes;
 pub mod encounters;
 pub mod enemy_data;
+pub mod enemy_fix_leever;
 pub mod enemy_plan;
 pub mod enemy_rail;
 pub mod enemy_write;
