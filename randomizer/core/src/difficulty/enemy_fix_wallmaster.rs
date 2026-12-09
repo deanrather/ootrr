@@ -27,15 +27,16 @@ pub fn maybe_stage(rf: &mut Rf, have: Have, outs: &mut Vec<Out>, needed: bool) -
     if !needed || outs.iter().any(|o| o.path == PACK) {
         return Ok(());
     }
-    let old: Vec<u8> = match have(PACK) {
+    let z: Vec<u8> = match have(PACK) {
         Some(b) => b,
-        None => rf.read_zs(PACK)?,
+        None => rf.read(PACK)?,
     };
+    let old: Vec<u8> = rf.zs.decompress(&z)?;
     let mut es: Vec<Entry> = sarc::parse(&old)?;
     let e: &mut Entry = es.iter_mut().find(|e| e.name == WAIT).ok_or(E::Format("wallmaster fix: pack has no Wait module"))?;
     e.data = patch_wait(&e.data)?;
     let new: Vec<u8> = sarc::write(&es)?;
-    outs.push(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, None)? });
+    outs.push(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, zs::dict_of(&z))? });
     Ok(())
 }
 
@@ -61,8 +62,7 @@ mod tests {
         maybe_stage(&mut rf, none, &mut outs, true).unwrap();
         assert_eq!(outs.len(), 1);
 
-        let mut z: zs::Zs = zs::Zs::new();
-        let raw: Vec<u8> = z.decompress(&outs[0].z).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&outs[0].z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
         let e: &Entry = es.iter().find(|x| x.name == WAIT).unwrap();
         let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -71,5 +71,20 @@ mod tests {
         let inp: crate::ainb::Input = a.input(1, g).unwrap();
         assert!(inp.src < 0);
         assert_eq!(inp.val, &[1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_pack_staged_earlier_is_read_as_the_compressed_pack_it_is() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let staged: Vec<u8> = rf.read(PACK).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { (p == PACK).then(|| staged.clone()) };
+        let mut outs: Vec<Out> = Vec::new();
+        maybe_stage(&mut rf, &have, &mut outs, true).unwrap();
+        assert_eq!(outs.len(), 1);
+        assert_eq!(zs::dict_of(&outs[0].z), zs::dict_of(&staged));
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();
+        assert!(es.iter().any(|e| e.name == WAIT));
     }
 }
