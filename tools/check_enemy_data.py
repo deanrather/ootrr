@@ -156,9 +156,20 @@ def self_fit(kinds, places):
     return out
 
 
+def world_regions(world_dir):
+    names = set()
+    for base, _dirs, files in os.walk(world_dir):
+        for fn in files:
+            if fn.endswith(".json"):
+                with open(os.path.join(base, fn), encoding="utf-8") as f:
+                    names.update(re.findall(r'^\s*"region_name"\s*:\s*"([^"]+)"', f.read(), re.M))
+    return names
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
+    ap.add_argument("--world", default=None, help="the logic world folder (default: DATA/logic/World, else the repo's data/logic/World)")
     ap.add_argument("--fit", action="store_true", help="list each ordinary enemy that does not fit its own kind at its own spot")
     args = ap.parse_args()
     errors = []
@@ -199,6 +210,16 @@ def main():
         drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_placed") is True]
         print("can_be_placed: %d of %d kinds may be drawn" % (len(drawn), len(kinds)))
     ids = set()
+    regions = None
+    if places is not None and any(isinstance(p, dict) and p.get("region") for p in places):
+        cands = [args.world] if args.world else [os.path.join(args.data, "logic", "World"),
+                                                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "logic", "World")]
+        found_dir = next((c for c in cands if c and os.path.isdir(c)), None)
+        if found_dir is None:
+            errors.append("enemy_placements.json has regions but no logic world folder was found (use --world)")
+        else:
+            regions = world_regions(found_dir)
+            print("regions: %d logic world regions read from %s" % (len(regions), os.path.normpath(found_dir)))
     if places is not None:
         for p in places:
             if not isinstance(p, dict):
@@ -211,6 +232,8 @@ def main():
                 errors.append("enemy_placements.json %s: cannot be swapped but has no hash, so the randomizer cannot find it" % i)
             if kinds is not None and p.get("kind") not in kinds:
                 errors.append("enemy_placements.json %s: kind %s is not in enemy_kinds.json" % (i, p.get("kind")))
+            if regions is not None and p.get("region") and p["region"] not in regions:
+                errors.append("enemy_placements.json %s: region %s is not a region of the logic world" % (i, p["region"]))
             for a in p.get("attachments") or []:
                 if gates is not None and a.get("type") in ("gate", "counter") and a.get("ref") not in gates:
                     errors.append("enemy_placements.json %s: attachment names gate %s, not in gates.json" % (i, a.get("ref")))

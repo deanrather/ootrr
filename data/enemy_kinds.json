@@ -43,7 +43,8 @@
    "IsSleep",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Amos_AlwaysRespawn": {
   "name": "Amos (Always Respawn)",
@@ -157,7 +158,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Anubis",
-  "soul": null,
+  "soul": "Anubis",
   "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": null,
@@ -305,7 +306,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_BabyDodongo_Dictionary": {
   "name": "Baby Dodongo",
@@ -414,6 +416,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
   "ground_lift": 4.5
  },
@@ -523,7 +526,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Beamos_Dictionary": {
   "name": "Beamos",
@@ -631,6 +635,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "taken out by the user, 4 Dec: a different version of Enemy_Beamos"
  },
  "Enemy_Beamos_Temple": {
@@ -718,6 +723,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "ground_lift": 2.0
  },
  "Enemy_Biri_Dictionary": {
@@ -830,6 +836,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at"
  },
  "Enemy_Bubble_Blue_Dictionary": {
@@ -941,7 +948,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Bubble_Green_Big": {
   "name": "Green Bubble (Big)",
@@ -989,6 +997,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\""
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
@@ -1167,7 +1176,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Bubble",
-  "soul": null,
+  "soul": "Bubble",
   "can_kill": "can_kill_bubble_red",
   "dies_by_sword": true,
   "dies_by_bomb": true,
@@ -1205,7 +1214,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Bubble_Red_Dictionary": {
   "name": "Red Bubble",
@@ -1278,7 +1288,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Bubble",
-  "soul": null,
+  "soul": "Bubble",
   "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -1317,6 +1327,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: seen in a game in the Graveyard: \"the white bubble does not aggro from far enough. it just spins in place til you get very close. placement worked tho\""
  },
  "Enemy_Bubble_White_Dictionary": {
@@ -1495,7 +1506,7 @@
   "type": "miniboss",
   "base": "Enemy_MiddleBoss_DarkLink",
   "family": "DarkLink",
-  "soul": null,
+  "soul": "Dark_Link",
   "can_kill": "can_kill_dark_link",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -1546,7 +1557,7 @@
   "type": "miniboss",
   "base": null,
   "family": "DeadHand",
-  "soul": null,
+  "soul": "Dead_Hand",
   "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -1581,6 +1592,7 @@
   "drops": "Drop_Enemy_MagicJar_01",
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: its 4 to 6 hands are separate Enemy_DeadHand_Hand actors linked from it, and a copy without them has no hands; it needs its hands placed and linked with it"
  },
  "Enemy_DeadHand_Dictionary": {
@@ -1622,7 +1634,7 @@
   "type": "miniboss",
   "base": null,
   "family": "DeadHand",
-  "soul": null,
+  "soul": "Dead_Hand",
   "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": null,
@@ -1657,6 +1669,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
@@ -1767,7 +1780,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Dekubaba_DekuStickDrop": {
   "name": "Dekubaba Deku Stick Drop",
@@ -1917,7 +1931,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
   "name": "Dekubaba Withered Deku Stick Drop",
@@ -2033,7 +2048,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Dinolfos_Dictionary": {
   "name": "Dinolfos",
@@ -2150,7 +2166,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Dodongo_Dictionary": {
   "name": "Dodongo",
@@ -3553,7 +3570,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "splits"
  },
  "Enemy_Floormaster_Dictionary": {
   "name": "Floormaster",
@@ -3773,7 +3791,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "splits"
  },
  "Enemy_FlyingPot": {
   "name": "Flying Pot",
@@ -4053,7 +4072,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Freezard_Dictionary": {
   "name": "Freezard",
@@ -4161,7 +4181,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Gerudo_Fighter": {
   "name": "Gerudo fighter",
@@ -5059,7 +5080,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Guay_Flock": {
   "name": "Guay Flock",
@@ -5141,6 +5163,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Black_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Black_Awake": {
@@ -5187,7 +5210,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "once"
  },
  "Enemy_IronKnuckle_Black_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -5261,6 +5285,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Silver_Awake is placed instead"
  },
  "Enemy_IronKnuckle_Silver_Awake": {
@@ -5307,7 +5332,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "once"
  },
  "Enemy_IronKnuckle_Silver_Dictionary": {
   "name": "Iron Knuckle",
@@ -5381,6 +5407,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_White_Awake is placed instead"
  },
  "Enemy_IronKnuckle_White_Awake": {
@@ -5427,7 +5454,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "once"
  },
  "Enemy_IronKnuckle_White_Dictionary": {
   "name": "Iron Knuckle (Two Iron Knuckles)",
@@ -5505,7 +5533,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Keese_Dictionary": {
   "name": "Keese",
@@ -5615,7 +5644,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Keese_Fire_Dictionary": {
   "name": "Fire Keese",
@@ -5725,7 +5755,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Keese_Ice_Dictionary": {
   "name": "Ice Keese",
@@ -5835,7 +5866,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_KotakeKoumeBattleManager": {
   "name": "Kotake Koume Battle Manager",
@@ -6127,6 +6159,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_Leever_Gate (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
  },
  "Enemy_Leever_Gate": {
@@ -6172,7 +6205,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Leever_Gate_Giant": {
   "name": "Giant ranch guard Leever",
@@ -6217,7 +6251,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_LikeLike": {
   "name": "Like Like",
@@ -6264,7 +6299,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_LikeLike_Dictionary": {
   "name": "Like Like",
@@ -6414,7 +6450,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_MiddleBoss_BigOcto": {
   "name": "Big Octo",
@@ -6423,7 +6460,7 @@
   "type": "miniboss",
   "base": null,
   "family": "BigOcto",
-  "soul": null,
+  "soul": "Big_Octo",
   "can_kill": "can_kill_big_octo",
   "dies_by_sword": false,
   "dies_by_bomb": null,
@@ -6514,7 +6551,7 @@
   "type": "miniboss",
   "base": null,
   "family": "DarkLink",
-  "soul": null,
+  "soul": "Dark_Link",
   "can_kill": "can_kill_dark_link",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -7299,7 +7336,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Moblin",
-  "soul": null,
+  "soul": "Moblin",
   "can_kill": "can_kill_moblin",
   "dies_by_sword": true,
   "dies_by_bomb": true,
@@ -7335,6 +7372,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
  },
  "Enemy_MoblinClub_ShockWave": {
@@ -7384,7 +7422,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Moblin",
-  "soul": null,
+  "soul": "Moblin",
   "can_kill": "can_kill_moblin",
   "dies_by_sword": true,
   "dies_by_bomb": true,
@@ -7420,6 +7458,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
   "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
@@ -7593,7 +7632,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Octorok_Dictionary": {
   "name": "Octorok",
@@ -7701,7 +7741,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Peahat_AircraftCarrier": {
   "name": "Peahat (Flying)",
@@ -7745,7 +7786,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Peahat_Dictionary": {
   "name": "Peahat",
@@ -7959,6 +8001,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query"
  },
  "Enemy_PhantomGanonHorse": {
@@ -8075,7 +8118,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "once"
  },
  "Enemy_Poe_Amy": {
   "name": "Amy (fourth born)",
@@ -9022,7 +9066,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_ReDead_AlwaysRespawn": {
   "name": "Re Dead (Always Respawn)",
@@ -9069,7 +9114,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "always_respawns"
  },
  "Enemy_ReDead_ClimaxOnly": {
   "name": "Re Dead (Climax Only)",
@@ -9116,7 +9162,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_ReDead_Dictionary": {
   "name": "ReDead",
@@ -9821,7 +9868,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "once"
  },
  "Enemy_Scrub_Mad_Dictionary": {
   "name": "Mad Scrub",
@@ -9966,7 +10014,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Shabom",
-  "soul": null,
+  "soul": "Shabom",
   "can_kill": "can_kill_shabom",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10001,7 +10049,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Shabom_AlwaysRespawn": {
   "name": "Shabom (Always Respawn)",
@@ -10010,7 +10059,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Shabom",
-  "soul": null,
+  "soul": "Shabom",
   "can_kill": "can_kill_shabom",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10046,6 +10095,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "always_respawns",
   "cannot_be_placed_reason": "taken out by the user, 8 Dec: always-respawn variant"
  },
  "Enemy_Shabom_BigOctoChild": {
@@ -10159,7 +10209,7 @@
   "type": "ordinary",
   "base": null,
   "family": "ShellBlade",
-  "soul": null,
+  "soul": "Shell_Blade",
   "can_kill": "can_kill_shell_blade",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10196,7 +10246,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_ShellBlade_Dictionary": {
   "name": "Shell Blade",
@@ -10302,6 +10353,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
+  "dies": "once",
   "cannot_be_placed_reason": "needs fixing: he vanishes by himself before he can be killed (the user, sitting 52); his kills on 4 Dec took 15 s and 35 s"
  },
  "Enemy_SkullKid_Dictionary": {
@@ -10410,7 +10462,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Skulltula_Dictionary": {
   "name": "Skulltula",
@@ -10622,7 +10675,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Skullwalltula": {
   "name": "Skullwalltula",
@@ -10631,7 +10685,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Skullwalltula",
-  "soul": null,
+  "soul": "Skulltula",
   "can_kill": "can_kill_skullwalltula",
   "dies_by_sword": true,
   "dies_by_bomb": true,
@@ -10668,7 +10722,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Skullwalltula_Dictionary": {
   "name": "Skullwalltula",
@@ -10741,7 +10796,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Spike",
-  "soul": null,
+  "soul": "Spike",
   "can_kill": "can_kill_spike",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -11098,7 +11153,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Stalfos_AlwaysRespawn": {
   "name": "Stalfos (Always Respawn)",
@@ -11224,7 +11280,8 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Stalfos_Haribote": {
   "name": "Stalfos (Haribote)",
@@ -11312,6 +11369,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
@@ -11388,7 +11446,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Stinger_Dictionary": {
   "name": "Stinger",
@@ -11499,6 +11558,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "dies": "respawns_on_load",
   "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input"
  },
  "Enemy_Tailpasaran": {
@@ -11653,7 +11713,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
@@ -11761,7 +11822,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Tektite_Red": {
   "name": "Red Tektite",
@@ -11806,7 +11868,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
@@ -11915,7 +11978,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Tentacle_Blue": {
   "name": "\"Tentacle\" (Blue)",
@@ -12085,7 +12149,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_TorchSlug_Dictionary": {
   "name": "Torch Slug",
@@ -12447,6 +12512,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
+  "dies": "respawns_on_load",
   "cannot_be_placed_reason": "needs fixing: spawns and does not act outside its own rooms (seen in the remake, 4 Dec 2026)"
  },
  "Enemy_Wallmaster_Dictionary": {
@@ -12555,7 +12621,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Wolfos_Dictionary": {
   "name": "Wolfos",
@@ -12631,7 +12698,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Wolfos_White_Dictionary": {
   "name": "White Wolfos",
