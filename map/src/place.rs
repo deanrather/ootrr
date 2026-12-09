@@ -89,10 +89,7 @@ pub fn crowd(rows: &[Json], base: &str, age: &str, kind: &str) -> Hr<()> {
     Ok(())
 }
 
-pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<(Option<Json>, Option<i32>)> {
-    let land: Land = Land::of(lib, variant)?;
-    let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
-    let spot: Option<Json> = spot_for(k, p, land.nav.as_ref());
+fn rooms_of(lib: &mut Library, land: &Land) -> Res<Vec<([f32; 3], i32)>> {
     let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
     for kind in ["Dynamic", "Static"] {
         let doc: Node = lib.fs.view(&land.open.def.banc_rel(kind))?;
@@ -102,7 +99,39 @@ pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<
             }
         }
     }
+    Ok(rooms)
+}
+
+pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<(Option<Json>, Option<i32>)> {
+    let land: Land = Land::of(lib, variant)?;
+    let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
+    let spot: Option<Json> = spot_for(k, p, land.nav.as_ref());
+    let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
     Ok((spot, room_near(&rooms, p)))
+}
+
+pub fn rooms_at(lib: &mut Library, variant: &str, at: &[[f64; 3]]) -> Res<Vec<Option<i32>>> {
+    let land: Land = Land::of(lib, variant)?;
+    let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
+    Ok(at.iter().map(|a| room_near(&rooms, [a[0] as f32, a[1] as f32, a[2] as f32])).collect())
+}
+
+pub fn parse_room(j: &Json) -> Hr<(String, Vec<[f64; 3]>)> {
+    let variant: &str = body::text(j, "map")?;
+    let list: &[Json] = j.get("points").and_then(Json::as_arr).ok_or_else(|| Fail::bad("field points must be a list of positions"))?;
+    if list.is_empty() || list.len() > 2000 {
+        return Err(Fail::bad("field points must hold 1 to 2000 positions"));
+    }
+    let mut out: Vec<[f64; 3]> = Vec::new();
+    for p in list {
+        let c: &[Json] = p.as_arr().filter(|c| c.len() == 3).ok_or_else(|| Fail::bad("each point must be a list of three numbers"))?;
+        let mut at: [f64; 3] = [0.0; 3];
+        for (i, v) in c.iter().enumerate() {
+            at[i] = v.as_f64().filter(|x| x.is_finite() && x.abs() < FAR).ok_or_else(|| Fail::bad("each point must be a list of three numbers"))?;
+        }
+        out.push(at);
+    }
+    Ok((variant.to_string(), out))
 }
 
 pub fn too_tight(k: &Kind) -> Fail {
@@ -155,6 +184,16 @@ mod tests {
         assert_eq!((c.variant.as_str(), c.at), ("KokiriForest_Child", [1.0, 2.5, -3.0]));
         for b in [r#"{"map":"M","kind":"K","pos":[1,2]}"#, r#"{"map":"M","kind":"K","pos":[1,2,"x"]}"#, r#"{"map":"M","kind":"K","pos":[1,2,1e9]}"#, r#"{"map":"M","pos":[1,2,3]}"#] {
             assert_eq!(parse(&ootrr_core::json::parse(b).unwrap()).err().map(|f| f.status), Some(400), "{b}");
+        }
+    }
+
+    #[test]
+    fn a_room_question_is_read_and_a_bad_one_refused() {
+        let ok: Json = ootrr_core::json::parse(r#"{"map":"KokiriForest_Child","points":[[1,2.5,-3],[0,0,0]]}"#).unwrap();
+        let (v, p): (String, Vec<[f64; 3]>) = parse_room(&ok).unwrap();
+        assert_eq!((v.as_str(), p), ("KokiriForest_Child", vec![[1.0, 2.5, -3.0], [0.0, 0.0, 0.0]]));
+        for b in [r#"{"map":"M","points":[]}"#, r#"{"map":"M"}"#, r#"{"map":"M","points":[[1,2]]}"#, r#"{"map":"M","points":[[1,2,1e9]]}"#, r#"{"points":[[1,2,3]]}"#] {
+            assert_eq!(parse_room(&ootrr_core::json::parse(b).unwrap()).err().map(|f| f.status), Some(400), "{b}");
         }
     }
 

@@ -512,6 +512,14 @@ impl Api {
                 }
                 Answer::json(&self.place(&j)?)
             }
+            "/api/enemies/room" => {
+                let (variant, at): (String, Vec<[f64; 3]>) = place::parse_room(&j)?;
+                let rooms: Vec<Option<i32>> = self.with(|s| {
+                    s.lib.def(&variant)?;
+                    place::rooms_at(&mut s.lib, &variant, &at)
+                })?;
+                Answer::json(&Json::obj().with("rooms", Json::Arr(rooms.into_iter().map(|r| r.map_or(Json::Null, |v| Json::Int(v as i64))).collect())))
+            }
             "/api/enemies/export" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("an export is accepted from this program's own page only"));

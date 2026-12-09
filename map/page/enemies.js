@@ -151,6 +151,8 @@ function emPlaceLine() {
     const names = [...EM.sel].map(k => { const r = EM.kinds.find(x => x.kind === k); return r && r.name ? r.name : k; });
     box.append(el("div", { textContent: `Placing: ${names.join(", ")}. Click the floor to put one there; Esc stops.` }));
   }
+  const hint = mvHint();
+  if (hint) box.append(el("div", { textContent: hint }));
   if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
 }
 
@@ -288,6 +290,7 @@ function drawEnemyDots(F, g) {
     g.beginPath(); g.arc(p[0], p[1], 4.5 * k, 0, 7); g.fill(); g.stroke();
     if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
   }
+  mvDraw(F, g);
   if (EM.hover) {
     const p = project(F, EM.hover.pos);
     if (p) { g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 11 * k, 0, 7); g.stroke(); }
@@ -308,7 +311,7 @@ function emPick(x, y) {
 }
 
 function emInfo() {
-  const r = EM.hover;
+  const r = EM.hover || mvOne();
   if (!r && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
 }
@@ -346,6 +349,7 @@ $("gl").addEventListener("pointerup", e => {
   const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
   if (emPlacing()) { emPlace(x, y); return; }
   if (emPick(x, y)) return;
+  if (!e.shiftKey) mvClear();
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });

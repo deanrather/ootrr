@@ -128,6 +128,49 @@ mod tests {
     }
 
     #[test]
+    fn a_delete_names_its_index_and_an_add_at_that_index_restores_the_file_byte_for_byte() {
+        let t: String = file(&[A, B, C]);
+        for (id, idx) in [("a1", 0), ("b2", 1), ("c3", 2)] {
+            let d: PB = dir(&format!("idx-{id}"), &t);
+            let p: PB = path(&d);
+            let v: String = version(&p);
+            let out: Json = ask(&p, &format!("{{\"op\":\"delete\",\"id\":\"{id}\",\"version\":\"{v}\"}}")).unwrap();
+            assert_eq!(out.get("index"), Some(&Json::Int(idx)));
+            let raw: Json = out.get("text").unwrap().clone();
+            let v2: String = version(&p);
+            let back: Json = ask(&p, &format!("{{\"op\":\"add\",\"version\":\"{v2}\",\"index\":{idx},\"raw\":{raw}}}")).unwrap();
+            assert_eq!(back.get("changed"), Some(&Json::Bool(true)));
+            assert_eq!(on_disk(&p), t, "{id}");
+            fs::remove_dir_all(&d).unwrap();
+        }
+        let d: PB = dir("idx-multi", &t);
+        let p: PB = path(&d);
+        let mut recs: Vec<(String, i64, Json)> = Vec::new();
+        for (id, r) in [("a1", A), ("c3", C)] {
+            let v: String = version(&p);
+            let out: Json = ask(&p, &format!("{{\"op\":\"delete\",\"id\":\"{id}\",\"version\":\"{v}\"}}")).unwrap();
+            let Json::Int(i) = out.get("index").unwrap().clone() else { panic!() };
+            recs.push((id.to_string(), i, json::parse(r).unwrap()));
+        }
+        for (_, i, rec) in recs.iter().rev() {
+            let v: String = version(&p);
+            ask(&p, &format!("{{\"op\":\"add\",\"version\":\"{v}\",\"index\":{i},\"record\":{rec}}}")).unwrap();
+        }
+        assert_eq!(on_disk(&p), t);
+        let v: String = version(&p);
+        ask(&p, &format!("{{\"op\":\"delete\",\"id\":\"b2\",\"version\":\"{v}\"}}")).unwrap();
+        let v: String = version(&p);
+        ask(&p, &format!("{{\"op\":\"delete\",\"id\":\"a1\",\"version\":\"{v}\"}}")).unwrap();
+        let v: String = version(&p);
+        ask(&p, &format!("{{\"op\":\"delete\",\"id\":\"c3\",\"version\":\"{v}\"}}")).unwrap();
+        assert_eq!(on_disk(&p), file(&[]));
+        let v: String = version(&p);
+        ask(&p, &format!("{{\"op\":\"add\",\"version\":\"{v}\",\"index\":5,\"record\":{}}}", json::parse(B).unwrap())).unwrap();
+        assert_eq!(on_disk(&p), file(&[B]));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn add_appends_one_record_and_names_it_when_the_caller_gave_no_id() {
         let t: String = file(&[A, B]);
         let d: PB = dir("add", &t);
