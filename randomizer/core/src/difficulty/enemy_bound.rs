@@ -289,6 +289,22 @@ mod tests {
     }
 
     #[test]
+    fn the_twelve_dodongos_cavern_baby_dodongos_are_bound_to_the_baby_dodongo_soul_on_the_real_data() {
+        let d: &Dt = dd().unwrap();
+        let ids: [&str; 12] = ["4026b4a43972904d", "7a38748fd4ede9d8", "7e320e65f893f206", "985fce60c2b8bfeb", "d3b3120cc09dd8f0", "fb04412dd4d4f860", "79a3d47df0c12d6d", "c5e562732d66a59f", "ea38eee5665401e4", "4d70b2027583f2be", "a27d8900273c5c66", "d9f4017f14b6faa1"];
+        let r: Vec<Row> = bound(d, true, &[], &[]);
+        for id in ids {
+            let p: &crate::difficulty::enemy_data::Placement = d.placement(id).unwrap();
+            assert_eq!(p.kind, "Enemy_BabyDodongo", "{id}");
+            assert_eq!(p.map, "DodongoCavern", "{id}");
+            assert!(!p.soul_exempt, "{id}");
+            assert_eq!(of(&r, id), &Verdict::Bound("Baby_Dodongo".to_string()), "{id}");
+        }
+        let n: usize = d.placements.iter().filter(|p| p.kind == "Enemy_BabyDodongo" && p.map == "DodongoCavern" && p.source == So::Vanilla).count();
+        assert_eq!(n, 12);
+    }
+
+    #[test]
     fn the_counts_add_up_and_the_report_names_each_reason_on_planted_and_real_data() {
         let d: Dt = planted();
         let r: Vec<Row> = bound(&d, true, &[], &[]);
