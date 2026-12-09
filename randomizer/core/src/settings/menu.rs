@@ -564,6 +564,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                 ],
             ),
             port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
+            port("Enemy Souls", &[Entry::Plain(crate::enemy_souls::SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
             port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
@@ -1141,6 +1142,7 @@ mod tests {
             (crate::triforce::LACS_COUNT, "win"),
             (crate::boss_souls::GANON_SETTING, "dungeon"),
             (crate::boss_souls::SETTING, "dungeon"),
+            (crate::enemy_souls::SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
             ("prize_text", "hints"),
