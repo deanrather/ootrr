@@ -1272,37 +1272,6 @@ mod tests {
         let again: (Vec<Plan>, Map<String, Node>) = plan(&mut rf, &none, "game", 900).unwrap();
         assert_eq!(again.0, all[2].1);
         assert_ne!(plan(&mut rf, &none, "other", 900).unwrap().0, all[2].1);
-        if let Some(out) = std::env::var_os("HORDE_DUMP") {
-            let copies: Vec<(Out, Vec<crate::difficulty::extras::Made>)> = crate::difficulty::extras::made(&mut rf, &none, "game", crate::difficulty::extras::FULL).unwrap();
-            let have = |f: &str| -> Option<Vec<u8>> { copies.iter().find(|c| c.0.path == f).map(|c| c.0.z.clone()) };
-            let (real, _): (Vec<Plan>, Map<String, Node>) = plan(&mut rf, &have, "game", 900).unwrap();
-            let mut t: String = String::from("map,age,enemy,x,y,z,class,why,file,area,arrival_dist,zone\n");
-            for (o, ms) in &copies {
-                let map: String = map_of(&o.path).unwrap_or_default();
-                let age: &str = if map.contains("_Child") { "child" } else if map.contains("_Adult") { "adult" } else { "both" };
-                for c in ms {
-                    t.push_str(&format!("{map},{age},{},{:.2},{:.2},{:.2},Copy,2x copy next to the original,{},,,\n", c.gyaml, c.pos[0], c.pos[1], c.pos[2], o.path.rsplit('/').next().unwrap_or("")));
-                }
-            }
-            for p in &real {
-                let age: &str = if p.map.contains("_Child") { "child" } else if p.map.contains("_Adult") { "adult" } else { "both" };
-                for s in &p.spots {
-                    let zone: &str = if s.safe < SAFE_WIDE { "wide zone (calm kinds, at most 2)" } else { "outside" };
-                    t.push_str(&format!("{},{age},{},{:.2},{:.2},{:.2},{:?},{},{},{},{:.1},{zone}\n", p.map, s.gyaml, s.at[0], s.at[1], s.at[2], s.class, s.why, s.file.rsplit('/').next().unwrap_or(""), s.area, s.safe.min(999.0)));
-                }
-            }
-            let mut sum: String = String::from("map,area,vanilla,ground_capacity,air_capacity,limit_10x,at_3x,at_5x,at_10x\n");
-            for p in &all[2].1 {
-                sum.push_str(&format!("{},all,{},,,{},{},{},{}\n", p.map, p.vanilla, p.target, count(&all[0].1, &p.map).2, count(&all[1].1, &p.map).2, p.before + p.spots.len()));
-                let at = |ps: &[Plan], k: i64| -> usize { ps.iter().find(|q| q.map == p.map).and_then(|q| q.areas.iter().find(|a| a.key == k)).map(|a| a.total).unwrap_or(0) };
-                for a in &p.areas {
-                    let name: String = if a.key == WATER_KEY { "water".to_string() } else if a.key >= OUTDOOR { format!("patch {}", a.key - OUTDOOR) } else { format!("room {}", a.key) };
-                    sum.push_str(&format!("{},{name},{},{},{},{},{},{},{}\n", p.map, a.vanilla, a.ground_cap, a.air_cap, a.limit, at(&all[0].1, a.key), at(&all[1].1, a.key), a.total));
-                }
-            }
-            std::fs::write(std::path::PathBuf::from(&out).join("placements-10x.csv"), t).unwrap();
-            std::fs::write(std::path::PathBuf::from(&out).join("counts.csv"), sum).unwrap();
-        }
     }
 
     #[test]

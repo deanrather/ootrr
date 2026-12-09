@@ -1274,7 +1274,8 @@ mod tests {
         assert!(calm.iter().any(|e| e.name.starts_with(stats::LIFE_DIR) && moved(&e.name)), "King Dodongo keeps his scaled health");
         let count = |y: &Byml| -> usize { y.root.get("Actors").and_then(|a| a.as_arr()).map_or(0, |a| a.len()) };
         let has = |y: &Byml, g: &str| -> usize { y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]).iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(g)).count() };
-        let solo: Vec<Out> = extras::stage(&mut rf, &none, "seed", 100).unwrap();
+        let adds: Vec<enemy_plan::Add> = enemy_plan::extras("seed", swap_mix::Mix::Vanilla, 100, enemy_data::data().unwrap()).unwrap();
+        let solo: Vec<Out> = enemy_write::write_extras(&mut rf, &none, &adds).unwrap();
         for r in minions::ROOMS.iter() {
             let now: Byml = Byml::parse(&rf.zs.decompress(&at(r.free).z).unwrap()).unwrap();
             let base: Byml = match solo.iter().find(|x| x.path == r.free) {
