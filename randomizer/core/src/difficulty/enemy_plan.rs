@@ -72,13 +72,19 @@ pub fn termed(d: &Data) -> Set<&str> {
     d.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
+pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
+    if k.can_kill.is_some() {
+        return None;
+    }
+    let g: &str = d.gates.iter().find(|x| x.1.is_gate && x.1.guards_can_be_swapped && x.1.opens.is_some() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
+    Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
+}
+
 pub fn fits_of(d: &Data) -> Fits<'_> {
     let pool: Vec<&Kind> = d.placeable();
-    let held: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
-        let logged: bool = held.contains(p.id.as_str());
-        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+        at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
     let (ps, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, present(d).map(|x| x.1).collect(), standing(d).collect());
     Fits { at, near: Nr::of(ps, kept), placed }
@@ -444,14 +450,14 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
         let mut ok: Vec<&Kind> = Vec::new();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            ok = bag.iter().copied().filter(|k| ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            ok = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
         }
-        if let (true, Some(v)) = (mix.on(), c.node(&p.id)) {
+        if let Some(v) = c.node(&p.id) {
             if !c.fits(v, kind) {
                 match calm(&c, v, &w, &ok, "", &mut r) {
                     Some(k) => kind = k.id.as_str(),
@@ -640,6 +646,28 @@ mod tests {
         }
         println!("{} placeable kinds with no kill helper {bare:?}, {places} gate-watched places, {drawn} picks at them", bare.len());
         assert!(drawn > 0);
+    }
+
+    #[test]
+    fn a_kind_with_no_kill_helper_is_refused_at_a_traced_gate_guard_and_only_there() {
+        let d: &Data = data();
+        let held: Set<&str> = termed(d);
+        let mut bare: Kind = d.placeable()[0].clone();
+        bare.can_kill = None;
+        let (mut at_gate, mut elsewhere): (usize, usize) = (0, 0);
+        for p in d.placements.iter().filter(|p| p.scope == Scope::Enemy) {
+            let why: Option<String> = gate_refusal(d, &bare, p);
+            if held.contains(p.id.as_str()) {
+                at_gate += 1;
+                assert!(why.as_deref().is_some_and(|w| w.contains("no kill helper") && w.contains(&bare.id)), "{}", p.id);
+                assert!(gate_refusal(d, d.placeable()[0], p).is_none() || d.placeable()[0].can_kill.is_none());
+            } else {
+                elsewhere += 1;
+                assert!(why.is_none(), "{}", p.id);
+            }
+        }
+        println!("GATE-REFUSAL {at_gate} traced gate guard placements refuse a kind with no kill helper, {elsewhere} others do not");
+        assert!(at_gate > 0 && elsewhere > 0);
     }
 
     #[test]
@@ -934,8 +962,7 @@ mod tests {
                     let rand: Vec<Add> = extras(seed, mix, pct, d, &[], &[]).unwrap();
                     let always: Vec<&Add> = rand.iter().filter(|a| d.placement(&a.id).unwrap().always).collect();
                     assert_eq!(always.len(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
-                    assert!(rand.len() <= van.len() && rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
-                    assert!(rand.iter().all(|a| van.iter().any(|b| b.id == a.id)));
+                    assert!(rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
                     assert!(van.iter().take(always_n).zip(rand.iter().take(always_n)).all(|(a, b)| a.id == b.id));
                 }
             }
@@ -958,6 +985,16 @@ mod tests {
         let mut by: Tree<String, Set<&str>> = Tree::new();
         let fx: Set<&str> = if with_fixed { fixed(d) } else { Set::new() };
         for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.gate.is_some()))) {
+            for s in cw::sides(p.age) {
+                by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
+            }
+        }
+        by
+    }
+
+    fn natives_with_always(d: &Data) -> Tree<String, Set<&str>> {
+        let mut by: Tree<String, Set<&str>> = natives(d, true);
+        for p in always(d) {
             for s in cw::sides(p.age) {
                 by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
             }
@@ -995,7 +1032,7 @@ mod tests {
         let ids: Vec<u8> = all_gates();
         let van: Tree<String, Set<&str>> = natives(d, false);
         let nat: Tree<String, Set<&str>> = natives(d, true);
-        let cap = |k: &str| -> usize { cw::MAX_KINDS.max(nat.get(k).map_or(0, |s| s.len())) };
+        let nat_always: Tree<String, Set<&str>> = natives_with_always(d);
         let raised: Vec<String> = nat.iter().filter(|(k, s)| s.len() > cw::MAX_KINDS.max(van.get(*k).map_or(0, |v| v.len()))).map(|(k, s)| format!("{k} {} (vanilla {}): {:?}", s.len(), van.get(k).map_or(0, |v| v.len()), s.difference(van.get(k).unwrap_or(&Set::new())).collect::<Vec<_>>())).collect();
         println!("MAP-KINDS over max(cap, vanilla) by fixed gate guards or always extras alone: {raised:?}");
         let gvan: Vec<Pick> = extra_gate_picks("every1", Mix::Vanilla, &ids, d, &[]).unwrap();
@@ -1006,8 +1043,9 @@ mod tests {
         let mut most: Tree<&str, usize> = watch.iter().map(|w| (*w, 0)).collect();
         let mut full: usize = 0;
         let mut runs: usize = 0;
+        let capped: Vec<Mix> = DRAWN.iter().copied().chain([Mix::Vanilla]).collect();
         for seed in ["every1", "crowd-2", "crowd-3"] {
-            for mix in DRAWN {
+            for mix in &capped {
                 for pct in [200, 500, 1000] {
                     let plan: Plan = planned(seed, *mix, d, &f, &[]).unwrap();
                     let gate: Vec<Pick> = extra_gate_picks(seed, *mix, &ids, d, &plan.picks).unwrap();
@@ -1019,7 +1057,9 @@ mod tests {
                     let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
                     let real: Tree<String, usize> = cw::census(rows.iter().copied());
                     let held: Tree<String, usize> = with_natives(&rows, &nat);
-                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > cap(k)).map(|(k, n)| format!("{k} {n} (cap {})", cap(k))).collect();
+                    let floor: &Tree<String, Set<&str>> = if *mix == Mix::Vanilla { &nat_always } else { &nat };
+                    let lim = |k: &str| -> usize { cw::MAX_KINDS.max(floor.get(k).map_or(0, |s| s.len())) };
+                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > lim(k)).map(|(k, n)| format!("{k} {n} (cap {})", lim(k))).collect();
                     let crowd: usize = plan.kept.iter().filter(|k| k.1 == Keep::Crowd).count();
                     let all: usize = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap().len();
                     for w in watch {

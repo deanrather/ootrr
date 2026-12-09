@@ -73,7 +73,7 @@ impl Why {
             Why::FitTall => "the kind needs more headroom than anywhere within 3 m of the spot that is wide enough",
             Why::FitRoof => "a ceiling kind with no ceiling within 10 m above the spot",
             Why::FitUnmeasured => "the spot's collision could not be measured",
-            Why::FitNoSize => "the kind has no needs in the kinds data",
+            Why::FitNoSize => "the kind has no known space needs",
             Why::FitVoid => "the kind falls or jumps into voids and the spot's surroundings or room hold one",
             Why::FitAir => "the spot hangs in the air and the kind neither flies nor is known to fall to the floor (a rooted kind would float there)",
             Why::FitWater => "the kind falls or jumps into voids and deep water lies within 10 m of the spot (Dark Link was seen stuck underwater)",
@@ -83,8 +83,8 @@ impl Why {
             Why::NoFloor => "no floor right below the spot that this kind could stand on, or a flier that can't come down to walk here",
             Why::PointRoom => "the placed actor nearest the point belongs to another room than this placement, so the point may be outside its room",
             Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
-            Why::Keep => "the enemy data keeps this placement as it is in every scope and mix: its can_be_swapped field says why",
-            Why::GateGuards => "the enemy data does not allow this kill room's guards to be swapped: the gate's guards_cannot_be_swapped_reason says why",
+            Why::Keep => "this enemy is kept as it is in every mix",
+            Why::GateGuards => "the guards of this kill room are not allowed to change",
         }
     }
 }

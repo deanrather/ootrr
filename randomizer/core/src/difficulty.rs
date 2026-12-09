@@ -278,7 +278,7 @@ impl Opts {
             out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
-            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the pre-generated extra enemy placements from enemy data (randomized when Enemy Randomizer is on).", (self.extra + 100) as f32 / 100.0));
+            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the extra enemy spots (all of them at 10x), with their kinds drawn at random when Random enemies is on.", (self.extra + 100) as f32 / 100.0));
         }
         if self.respawn {
             out.push("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game.".to_string());
@@ -649,7 +649,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_forced(rf, &seen, &picked, plando)?
         };
-        notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
+        notes.push(format!("Enemy randomizer: {} enemies changed to another kind, {} of them copied from an enemy that has links to other actors, without those links.", picked.len(), w.linked.len()));
         notes.extend(w.points);
         *gates |= w.leevers;
         merge(&mut outs, w.outs);
@@ -663,7 +663,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_extras(rf, &seen, &adds)?
         };
-        notes.push(format!("More enemies: {} extra enemies placed from enemy data.", adds.len()));
+        notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
     }
     if o.sizes.on() {

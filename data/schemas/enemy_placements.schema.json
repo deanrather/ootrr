@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Enemy placements",
-  "description": "One entry per in-scope enemy placement: the game's own (with their actor hash) and any extra ones added by settings. Out-of-scope actors (bosses, scrubs, Gold Skulltulas, dream world) stay in modkit.",
+  "description": "One entry per in-scope enemy placement: the game's own (with their actor hash) and any extra ones added by settings. Out-of-scope actors (bosses, scrubs, Gold Skulltulas, dream world) are not listed.",
   "type": "array",
   "items": { "$ref": "#/$defs/placement" },
   "$defs": {
@@ -87,7 +87,7 @@
           "minLength": 1
         },
         "origin": {
-          "description": "Where the row came from: vanilla (the game's own), special (a hand-made encounter), hand (a hand-placed gate guard) or generated (the extra-enemies tool).",
+          "description": "Where the row came from: vanilla (the game's own), special (a hand-made encounter), hand (a hand-placed gate guard) or generated (an automatically made extra spot).",
           "enum": ["vanilla", "special", "hand", "generated"]
         },
         "gate": {
@@ -96,7 +96,7 @@
           "pattern": "^extra/gate_[0-9]+$"
         },
         "generated": {
-          "description": "Extra placements only: dev-tool generation stamp (e.g. generated-2026-12-09) so re-running the tool replaces generated spots while keeping hand-authored ones.",
+          "description": "Extra placements only: Generation stamp (e.g. generated-2026-12-09) that marks a spot as automatically made, as opposed to hand-authored.",
           "type": ["string", "null"],
           "minLength": 1
         }
