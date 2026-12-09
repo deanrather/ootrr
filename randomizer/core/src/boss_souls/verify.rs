@@ -27,7 +27,7 @@ pub fn sets(f: &Flow) -> BS<String> {
             }
             _ => None,
         })
-        .filter(|n| n.starts_with("Ootrr_BossSoul_"))
+        .filter(|n| n.starts_with("Ootrr_BossSoul_") || n.starts_with(crate::enemy_souls::souls::FLAG_PREFIX))
         .map(|n| n.to_string())
         .collect()
 }

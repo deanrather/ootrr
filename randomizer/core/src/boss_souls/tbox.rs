@@ -146,7 +146,7 @@ pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str, p: &Pose) -> Res<()> {
 
 pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
     let b: &Boss = of_tag(tag).ok_or_else(|| E::Msg(format!("boss souls: {tag} is not a boss soul")))?;
-    silver_box::put_text(m, &name(tag), b.item, b.text)
+    silver_box::put_text(m, &name(tag), &b.shown(), b.text)
 }
 
 pub fn fresh(n: &str) -> [String; 4] {

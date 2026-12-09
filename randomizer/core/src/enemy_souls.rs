@@ -1,13 +1,19 @@
-use crate::settings::Settings;
+use crate::settings::Settings as St;
+
+pub mod carriers;
+pub mod flags;
+pub mod souls;
+
+pub use souls::{is_item, of_item, KIND};
 
 pub const SETTING: &str = "shuffle_enemy_souls";
 pub const NUM: u16 = 607;
 pub const LOGIC: &str = "ootrr_enemy_souls";
-pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on.";
+pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on. Untested in game.";
 pub const NOTE: &str = "Enemy souls: each kind of enemy stays away until its soul is found, and the soul is shuffled into the pool.";
 pub const NEEDS_NAVI: &str = "shuffle_enemy_souls needs navi_return on, because Return with Navi is the way out of a room whose enemies have no soul yet";
 
-pub fn read(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) -> bool {
+pub fn read(s: &St, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) -> bool {
     let on: bool = crate::slice::support::toggle(s, SETTING, bad);
     if on && navi == crate::qol::navi_return::Mode::Off {
         bad.push(NEEDS_NAVI.to_string());
@@ -26,18 +32,18 @@ pub fn notes(on: bool) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Value;
+    use crate::settings::Value as Val;
 
-    fn with(navi: &str) -> Settings {
-        let mut s: Settings = Settings::default();
-        s.set(SETTING, Value::Bool(true)).unwrap();
-        s.set(crate::qol::NAVI, Value::s(navi)).unwrap();
+    fn with(navi: &str) -> St {
+        let mut s: St = St::default();
+        s.set(SETTING, Val::Bool(true)).unwrap();
+        s.set(crate::qol::NAVI, Val::s(navi)).unwrap();
         s
     }
 
     #[test]
     fn enemy_souls_is_off_by_default_and_the_default_string_is_unchanged() {
-        let s: Settings = Settings::default();
+        let s: St = St::default();
         assert_eq!(s.flag(SETTING).unwrap(), false);
         assert_eq!(s.encode().unwrap(), "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B");
         assert_eq!(crate::settings::schema().get(SETTING).unwrap().num, NUM);
@@ -45,10 +51,10 @@ mod tests {
 
     #[test]
     fn enemy_souls_string_round_trips_with_it_on() {
-        let s: Settings = with("everywhere");
+        let s: St = with("everywhere");
         let t: String = s.encode().unwrap();
-        assert_ne!(t, Settings::default().encode().unwrap());
-        let back: Settings = Settings::decode(&t).unwrap().settings;
+        assert_ne!(t, St::default().encode().unwrap());
+        let back: St = St::decode(&t).unwrap().settings;
         assert_eq!(back.flag(SETTING).unwrap(), true);
         assert_eq!(back.encode().unwrap(), t);
     }
@@ -65,16 +71,16 @@ mod tests {
             assert!(bad.is_empty(), "{id}: {bad:?}");
             assert!(crate::slice::support::plan(&with(id)).unwrap().enemy_souls, "{id}");
         }
-        let mut off: Settings = Settings::default();
-        off.set(crate::qol::NAVI, Value::s("off")).unwrap();
+        let mut off: St = St::default();
+        off.set(crate::qol::NAVI, Val::s("off")).unwrap();
         assert!(!crate::slice::support::plan(&off).unwrap().enemy_souls);
     }
 
     #[test]
-    fn enemy_souls_is_greyed_out_without_navi_and_sits_under_boss_souls() {
+    fn enemy_souls_is_greyed_out_without_navi_and_waits_on_the_in_dev_page() {
         let x: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert!(x.deps.iter().any(|d| d.on == crate::qol::NAVI && matches!(&d.cond, crate::settings::Cond::IsNot(_))));
-        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("dungeon"));
+        assert!(crate::settings::menu::control(SETTING).is_none());
     }
 
     #[test]
@@ -82,6 +88,7 @@ mod tests {
         assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == NUM).count(), 1);
         assert!(crate::settings::list::retired_num(NUM).is_none());
         assert!(!crate::settings::list::retired_id(SETTING));
+        assert!(TIP.ends_with(" Untested in game."));
         assert!(TIP.split_whitespace().count() < 50, "{}", TIP.split_whitespace().count());
         assert_eq!(crate::settings::schema().get(SETTING).unwrap().tip, TIP);
     }

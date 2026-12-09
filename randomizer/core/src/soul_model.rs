@@ -253,8 +253,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(BOSSES.iter().map(|b| dict_pack(b.dict)));
-    for b in &BOSSES {
+    v.extend(crate::boss_souls::all().map(|b| dict_pack(b.dict)));
+    for b in crate::boss_souls::all() {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);
@@ -459,7 +459,7 @@ pub const TOKEN_WEAR: Wear = Wear { info: TOKEN_INFO, model: TOKEN, token: true 
 pub fn shelf_anims(list: &mut [Node]) -> bool {
     let mut hit: bool = false;
     for e in list.iter_mut() {
-        let tag: Option<String> = BOSSES.iter().map(|b| b.tag).find(|t| e.get(PROJECT_ROW).and_then(Node::as_str) == Some(ground_anim(t).as_str())).map(str::to_string);
+        let tag: Option<String> = crate::boss_souls::all().map(|b| b.tag).find(|t| e.get(PROJECT_ROW).and_then(Node::as_str) == Some(ground_anim(t).as_str())).map(str::to_string);
         if let Some(t) = tag {
             e.set(PROJECT_ROW, Node::Str(figure_anim(&t)));
             hit = true;
