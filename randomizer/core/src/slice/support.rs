@@ -332,6 +332,9 @@ impl Plan {
         if self.child_wallet {
             out.push((crate::child_wallet::LOGIC, "true"));
         }
+        if self.enemy_souls {
+            out.push((crate::enemy_souls::LOGIC, "true"));
+        }
         if let Some(n) = self.lacs {
             out.extend(crate::medal_gate::lacs_goal_logic(n));
         }

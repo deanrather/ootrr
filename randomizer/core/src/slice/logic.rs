@@ -99,6 +99,8 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
+    let souls: bool = crate::enemy_souls::wanted(over);
+    crate::slice::soul_rules::apply(&mut files, souls)?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -120,14 +122,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
         crate::skull_repeat::gate_all(&mut files, m);
     }
     if kills {
-        let mut base: Json = parse(&helpers)?;
+        let mut base: Json = parse(&crate::slice::soul_rules::text(&helpers, souls)?)?;
         if let Json::Obj(fields) = &mut base {
             fields.retain(|(k, _)| !k.starts_with(crate::difficulty::kill_gen::PREFIX));
         }
         s.helpers.push(base);
-        s.add_helpers(&crate::difficulty::kill_gen::helpers()?)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&crate::difficulty::kill_gen::helpers()?, souls)?)?;
     } else {
-        s.add_helpers(&helpers)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
