@@ -638,7 +638,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let det: Detect = Detect::load().unwrap();
         let (f, k): (BS<String>, BS<String>) = det.of(&d, "Hyrule Field Enemy 12");
-        assert!(f.is_empty() && k.is_empty(), "{f:?} {k:?}");
+        assert!(f.len() == 1 && f.iter().all(|x| x.starts_with(crate::enemy_insanity::check::FLAG_HEAD)) && k.is_empty(), "{f:?} {k:?}");
         assert_eq!(kind_of(&d, "Hyrule Field Enemy 12"), "enemy");
         assert!(!foreign_ok(&d, "Hyrule Field Enemy 12"));
     }

@@ -2,6 +2,7 @@ use std::collections::{BTreeSet as BS, HashMap as Map};
 
 use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::enemy_insanity::pick::passes;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json as Lj;
 use crate::pot_slice::rocks::{put, Spot};
@@ -9,10 +10,15 @@ use crate::slice::enemy_rules::per_placement_term;
 use crate::world::Spec;
 
 pub(crate) fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
-    let mut out: Vec<&Pl> = match p.hash {
+    let found: Vec<&Pl> = match p.hash {
         Some(h) => d.at_hash(h).into_iter().filter(|m| m.source == Sr::Vanilla && m.scope == Sc::Enemy).collect(),
         None => Vec::new(),
     };
+    passing(d, p, found)
+}
+
+fn passing<'a>(d: &Ed, p: &'a Pl, found: Vec<&'a Pl>) -> Vec<&'a Pl> {
+    let mut out: Vec<&Pl> = found.into_iter().filter(|m| passes(d, m)).collect();
     if out.is_empty() {
         out.push(p);
     }
@@ -236,6 +242,56 @@ pub(crate) mod tests {
         }
         println!("{with} kinds whose helper asks for the family soul, {without} whose helper has none (has_soul is True with Enemy Souls off; the exempt flag is the enemy-souls branch's)");
         assert!(with > 0);
+    }
+
+    #[test]
+    fn a_pair_rule_uses_only_the_members_that_pass_the_count_rule() {
+        let e: Ed = proven();
+        let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some()).unwrap().clone();
+        let k1: String = e.kinds[&base.kind].can_kill.clone().unwrap();
+        let mut child: Pl = Pl { age: Age::Child, ..base.clone() };
+        child.id = format!("{}/c", base.id);
+        let mut adult: Pl = Pl { age: Age::Adult, ..base.clone() };
+        adult.id = format!("{}/a", base.id);
+        adult.item_spot = None;
+        let all: Vec<&Pl> = vec![&child, &adult];
+        assert!(passes(&e, &child) && !passes(&e, &adult));
+        let both: String = rule_of(&e, &all, &Map::new()).unwrap();
+        assert!(both.contains("is_adult"), "{both}");
+        let kept: Vec<&Pl> = passing(&e, &child, all);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, child.id);
+        assert_eq!(rule_of(&e, &kept, &Map::new()).unwrap(), format!("is_child and {k1}"));
+        let alone: Vec<&Pl> = passing(&e, &adult, vec![&adult]);
+        assert_eq!(alone.len(), 1);
+    }
+
+    #[test]
+    fn world_for_with_insanity_and_pure_random_takes_the_same_picks_as_the_logic_side() {
+        use crate::settings::{Settings as St, Value as V};
+        let sd: SliceData = SliceData::load().unwrap();
+        let mut st: St = St::default();
+        st.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        st.set(crate::enemy_insanity::plan::SETTING, V::s("all")).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&st).unwrap();
+        assert_eq!(p.difficulty.insanity, Mode::All);
+        assert_eq!(p.difficulty.mix, Mix::PureRandom);
+        let mut total: usize = 0;
+        for s in 0..3 {
+            let seed: String = format!("world-for-{s}");
+            let (_, got): (World, Vec<Pk>) = crate::slice::generate::world_for(&sd, &p, None, &seed, &[]).unwrap();
+            let mut want: Vec<Pk> = crate::difficulty::picks(&p.difficulty, &seed, &[]).unwrap();
+            let gate: Vec<Pk> = crate::difficulty::gate_picks(&p.difficulty, &seed, &want).unwrap();
+            want.extend(gate);
+            assert_eq!(got, want, "{seed}");
+            total += got.len();
+        }
+        println!("world_for at insanity all and pure random: {total} picks over 3 seeds, equal to difficulty::picks");
+        assert!(total > 0);
+        let off: crate::slice::support::Plan = crate::slice::support::plan(&St::default()).unwrap();
+        let (w, n): (World, Vec<Pk>) = crate::slice::generate::world_for(&sd, &off, None, "world-for-off", &[]).unwrap();
+        let plain: String = format!("{:?}", crate::slice::logic::world_with(&sd, &off.logic()).unwrap().locs);
+        assert!(n.is_empty() && format!("{:?}", w.locs) == plain);
     }
 
     #[test]
