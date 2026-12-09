@@ -312,7 +312,7 @@ function emPick(x, y) {
 
 function emInfo() {
   const r = EM.hover || mvOne();
-  if (!r && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
+  if ((!r || GED.mg) && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
 }
 
