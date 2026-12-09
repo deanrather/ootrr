@@ -4767,7 +4767,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: the build refuses it (enemy write: no placement of Enemy_Gohma_Larva in the game files has parameters to copy; eggs hatch it), build 020, 9 Dec"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
