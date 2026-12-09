@@ -30,6 +30,10 @@ pub const KEYS: [&str; 2] = ["Arrest", "Death"];
 pub const SHOW: &str = "?Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml";
 pub const DEATH_KEY: &str = "DeathRef";
 pub const DROP_KEY: &str = "DropRef";
+pub const PERC_KEY: &str = "PerceptionReceiverRef";
+pub const PERC_BASE: &str = "Component/PerceptionReceiverParam/EnemyBaseOnlySystemOnlyPlayer.game__component__PerceptionReceiverParam.bgyml";
+pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_Gerudo_Fighter.game__component__PerceptionReceiverParam.bgyml";
+pub const PERC_RANGE: f32 = 30.0;
 pub const DEATH_BASE: &str = "Component/DeathParam/Enemy_MiddleBoss_GerudoThief.game__component__DeathParam.bgyml";
 pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_Gerudo_Fighter.game__component__DeathParam.bgyml";
 pub const PROCEDURES: &str = "DeathProcedures";
@@ -86,8 +90,8 @@ pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}_01.game__enemy__DungeonBossCommonParam.bgyml")
 }
 
-pub fn own() -> [String; 7] {
-    [actor_file(CLASS), table_file(CLASS), boss_file(CLASS), DEATH_CLONE.to_string(), DROP_PARAM_CLONE.to_string(), DROP_TABLE_CLONE.to_string(), DROP_SUB_CLONE.to_string()]
+pub fn own() -> [String; 8] {
+    [actor_file(CLASS), table_file(CLASS), boss_file(CLASS), DEATH_CLONE.to_string(), DROP_PARAM_CLONE.to_string(), DROP_TABLE_CLONE.to_string(), DROP_SUB_CLONE.to_string(), PERC_CLONE.to_string()]
 }
 
 pub fn death_table_of(name: &str) -> String {
@@ -132,6 +136,7 @@ pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     inner.set("BattlePresentationRef", Node::Str(SHOW.to_string()));
     inner.set(DEATH_KEY, Node::Str(format!("?{DEATH_CLONE}")));
     inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
+    inner.set(PERC_KEY, Node::Str(format!("?{PERC_CLONE}")));
     y.root = Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]);
     y.write()
 }
@@ -164,6 +169,14 @@ pub fn death(base: &[u8]) -> Res<Vec<u8>> {
     expect(&y.root, PROCEDURES, &work(&death_table_of(BASE)))?;
     if !y.root.set(PROCEDURES, Node::Str(work(&death_table()))) {
         return Err(E::Format("gerudo fighter: the thief death file is not a map"));
+    }
+    y.write()
+}
+
+pub fn perception(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    if !y.root.set("ForceSystemRange", Node::F32(PERC_RANGE)) {
+        return Err(E::Format("gerudo fighter: perception file is not a map"));
     }
     y.write()
 }
@@ -281,6 +294,7 @@ pub fn build(base: &[Entry], donor: &[Entry]) -> Res<Vec<Entry>> {
     out.push(Entry { name: table_file(CLASS), data: table(&get(base, &table_file(BASE))?.data)? });
     out.push(Entry { name: boss_file(CLASS), data: boss(&get(base, &boss_file(BASE))?.data)? });
     out.push(Entry { name: DEATH_CLONE.to_string(), data: death(&get(base, DEATH_BASE)?.data)? });
+    out.push(Entry { name: PERC_CLONE.to_string(), data: perception(&get(base, PERC_BASE)?.data)? });
     get(base, &SHOW[1..])?;
     Ok(out)
 }
@@ -325,6 +339,7 @@ pub fn parent_of(p: &str) -> String {
         DROP_TABLE_CLONE => DROP_TABLE_NONE.to_string(),
         DROP_SUB_CLONE => DROP_SUB_NONE.to_string(),
         DEATH_CLONE => DEATH_BASE.to_string(),
+        PERC_CLONE => PERC_BASE.to_string(),
         _ => p.replace(CLASS, BASE),
     }
 }
@@ -442,7 +457,7 @@ mod tests {
     #[test]
     fn gerudo_fighter_names_and_paths_are_the_clones_own() {
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
-        assert_eq!(own().len(), 7);
+        assert_eq!(own().len(), 8);
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
@@ -485,7 +500,7 @@ mod tests {
         let b: Vec<Entry> = base(&mut rf);
         let dn: Vec<Entry> = donor(&mut rf);
         let es: Vec<Entry> = build(&b, &dn).unwrap();
-        assert_eq!(es.len(), b.len() + 7);
+        assert_eq!(es.len(), b.len() + 8);
         let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
         for e in &b {
             if e.name == SPIN {
@@ -500,8 +515,9 @@ mod tests {
         assert_eq!(s(&a.root, &["Components", DEATH_KEY]), format!("?{DEATH_CLONE}"));
         assert_eq!(s(&a.root, &["Components", DROP_KEY]), format!("?{DROP_PARAM_CLONE}"));
         assert_eq!(s(&a.root, &["Components", "GameParameterTableRef"]), format!("?{}", table_file(CLASS)));
+        assert_eq!(s(&a.root, &["Components", PERC_KEY]), format!("?{PERC_CLONE}"));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
-        assert_eq!(c.len(), 4);
+        assert_eq!(c.len(), 5);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), "?GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml");
@@ -739,7 +755,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 9);
+        assert_eq!(m.sizes.len(), 10);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }

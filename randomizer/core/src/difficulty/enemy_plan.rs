@@ -389,6 +389,8 @@ pub struct Add {
     pub behavior: Option<String>,
 }
 
+pub const MAX_EXTRAS_PER_ROOM: usize = 12;
+
 pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], gate: &[Pick]) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
@@ -400,7 +402,19 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
     let n_always: usize = always.len();
-    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
+    let mut room_used: Map<(&str, i64), usize> = Map::new();
+    let mut picked_pool: Vec<&Placement> = Vec::with_capacity(take);
+    for p in pool.into_iter().take(take) {
+        if let Some(rm) = p.room {
+            let n: &mut usize = room_used.entry((p.map.as_str(), rm)).or_insert(0);
+            if *n >= MAX_EXTRAS_PER_ROOM {
+                continue;
+            }
+            *n += 1;
+        }
+        picked_pool.push(p);
+    }
+    let active: Vec<&Placement> = always.into_iter().chain(picked_pool).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
     let base: Vec<&Placement> = present(d).map(|x| x.1).collect();
@@ -1173,7 +1187,7 @@ mod tests {
         let mut sunk: usize = 0;
         for seed in ["every1", "bari-2", "bari-3", "bari-4"] {
             for pct in [500, 900] {
-                for a in extras(seed, Mix::PureRandom, pct, d, &[]).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
+                for a in extras(seed, Mix::PureRandom, pct, d, &[], &[]).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
                     let p: &Placement = d.placement(&a.id).unwrap();
                     let floor: f64 = p.pos[1] - p.spot.as_ref().unwrap().floor_drop.unwrap();
                     seen += 1;
