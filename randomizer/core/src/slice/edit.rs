@@ -353,6 +353,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &pot_ts, &mut edits, extra)?.plan;
+    let foes: crate::enemy_insanity::give::Plan = crate::enemy_insanity::give::apply(&mut rf, &crate::enemy_insanity::credit::items(&d, seed, &order.assign)?, &mut edits, extra)?;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
@@ -488,7 +489,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let mut more: Vec<crate::staging::Out> = special_outs;
     let hearts: Vec<(u64, Vec<String>)> = edits.iter().flat_map(|e| e.hearts.clone()).collect();
-    let quiet: Vec<&str> = crate::bomb_pickup::wanted(pot_ts.iter().map(|t| t.actor.as_str()).chain(ts.iter().map(|t| t.new_actor.as_str())).chain(skull_drops.iter().map(|x| x.actor.as_str())));
+    let quiet: Vec<&str> = crate::bomb_pickup::wanted(pot_ts.iter().map(|t| t.actor.as_str()).chain(ts.iter().map(|t| t.new_actor.as_str())).chain(skull_drops.iter().map(|x| x.actor.as_str())).chain(foes.spots.iter().map(|s| s.actor.as_str())));
     let work: PB = pk.work.join("romfs");
     // Only the holders without a gold twin keep the item themselves and need a permanent row.
     let pots: Vec<u64> = twins.legacy_rows();
@@ -544,6 +545,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
     crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
+    crate::enemy_insanity::rows::stage(&mut rf, &mut more, &foes)?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -960,6 +962,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
+    crate::enemy_insanity::give::stage(&mut rf, &work, &mut key_outs, &foes)?;
     let lone: bool = crate::slice::tcg_keys::ringed() && !crate::key_colors::tcg_ring::shared(&d, seed, colors);
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
@@ -1120,6 +1123,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         notes.extend(twins.note());
         notes.push(crate::slice::key_spots::LOST.to_string());
     }
+    notes.extend(foes.note());
     if !flows.is_empty() {
         notes.push(format!("{} reward events changed in {} flow files:", flows.len(), staged.files.len()));
         for c in staged.changes.iter().take(LISTED) {

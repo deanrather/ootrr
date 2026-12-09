@@ -57,7 +57,7 @@ fn kind_of(d: &Data, loc: &str, item: &str) -> Option<Kind> {
         let shipped: bool = item == crate::slice::skulls::TOKEN || crate::slice::skulls::pickup(&t, d, item).is_some();
         return (!shipped).then_some(Kind::Skull);
     }
-    if d.pots.has(loc) {
+    if d.pots.has(loc) || crate::enemy_insanity::credit::is_loc(loc) {
         return crate::pot_slice::pickup::of(item).is_none().then_some(Kind::Holder);
     }
     if d.cat.by_name(loc).is_some_and(crate::slice::pickups::on_ground) {
@@ -198,7 +198,8 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     let order: Verdict = fixed_actors(&d, seed)?;
     let wants: BM<String, Want> = need(&d, seed, &order.assign)?;
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
-    let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()));
+    let foes: Vec<crate::enemy_insanity::credit::Item> = crate::enemy_insanity::credit::items(&d, seed, &order.assign)?;
+    let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()).chain(foes.iter().map(|g| g.actor.as_str())));
     if wants.is_empty() && twins.is_empty() {
         let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook)?;
         souls(&d, seed, romfs, &mut b)?;

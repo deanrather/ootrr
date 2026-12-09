@@ -49,6 +49,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::difficulty::darklink::sources());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
+    out.extend(crate::enemy_insanity::give::sources());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }

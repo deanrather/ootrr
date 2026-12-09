@@ -103,6 +103,9 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     if let Some(ok) = crate::pot_slice::rules::at(d, name, item) {
         return ok;
     }
+    if let Some(ok) = crate::enemy_insanity::credit::at(d, name, item) {
+        return ok;
+    }
     true
 }
 
