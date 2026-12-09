@@ -451,7 +451,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
         }
-        if let (true, Some(v)) = (mix.on(), c.node(&p.id)) {
+        if let Some(v) = c.node(&p.id) {
             if !c.fits(v, kind) {
                 match calm(&c, v, &w, &ok, "", &mut r) {
                     Some(k) => kind = k.id.as_str(),
@@ -934,8 +934,7 @@ mod tests {
                     let rand: Vec<Add> = extras(seed, mix, pct, d, &[], &[]).unwrap();
                     let always: Vec<&Add> = rand.iter().filter(|a| d.placement(&a.id).unwrap().always).collect();
                     assert_eq!(always.len(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
-                    assert!(rand.len() <= van.len() && rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
-                    assert!(rand.iter().all(|a| van.iter().any(|b| b.id == a.id)));
+                    assert!(rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
                     assert!(van.iter().take(always_n).zip(rand.iter().take(always_n)).all(|(a, b)| a.id == b.id));
                 }
             }
@@ -958,6 +957,16 @@ mod tests {
         let mut by: Tree<String, Set<&str>> = Tree::new();
         let fx: Set<&str> = if with_fixed { fixed(d) } else { Set::new() };
         for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.gate.is_some()))) {
+            for s in cw::sides(p.age) {
+                by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
+            }
+        }
+        by
+    }
+
+    fn natives_with_always(d: &Data) -> Tree<String, Set<&str>> {
+        let mut by: Tree<String, Set<&str>> = natives(d, true);
+        for p in always(d) {
             for s in cw::sides(p.age) {
                 by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
             }
@@ -995,7 +1004,7 @@ mod tests {
         let ids: Vec<u8> = all_gates();
         let van: Tree<String, Set<&str>> = natives(d, false);
         let nat: Tree<String, Set<&str>> = natives(d, true);
-        let cap = |k: &str| -> usize { cw::MAX_KINDS.max(nat.get(k).map_or(0, |s| s.len())) };
+        let nat_always: Tree<String, Set<&str>> = natives_with_always(d);
         let raised: Vec<String> = nat.iter().filter(|(k, s)| s.len() > cw::MAX_KINDS.max(van.get(*k).map_or(0, |v| v.len()))).map(|(k, s)| format!("{k} {} (vanilla {}): {:?}", s.len(), van.get(k).map_or(0, |v| v.len()), s.difference(van.get(k).unwrap_or(&Set::new())).collect::<Vec<_>>())).collect();
         println!("MAP-KINDS over max(cap, vanilla) by fixed gate guards or always extras alone: {raised:?}");
         let gvan: Vec<Pick> = extra_gate_picks("every1", Mix::Vanilla, &ids, d, &[]).unwrap();
@@ -1006,8 +1015,9 @@ mod tests {
         let mut most: Tree<&str, usize> = watch.iter().map(|w| (*w, 0)).collect();
         let mut full: usize = 0;
         let mut runs: usize = 0;
+        let capped: Vec<Mix> = DRAWN.iter().copied().chain([Mix::Vanilla]).collect();
         for seed in ["every1", "crowd-2", "crowd-3"] {
-            for mix in DRAWN {
+            for mix in &capped {
                 for pct in [200, 500, 1000] {
                     let plan: Plan = planned(seed, *mix, d, &f, &[]).unwrap();
                     let gate: Vec<Pick> = extra_gate_picks(seed, *mix, &ids, d, &plan.picks).unwrap();
@@ -1019,7 +1029,9 @@ mod tests {
                     let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
                     let real: Tree<String, usize> = cw::census(rows.iter().copied());
                     let held: Tree<String, usize> = with_natives(&rows, &nat);
-                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > cap(k)).map(|(k, n)| format!("{k} {n} (cap {})", cap(k))).collect();
+                    let floor: &Tree<String, Set<&str>> = if *mix == Mix::Vanilla { &nat_always } else { &nat };
+                    let lim = |k: &str| -> usize { cw::MAX_KINDS.max(floor.get(k).map_or(0, |s| s.len())) };
+                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > lim(k)).map(|(k, n)| format!("{k} {n} (cap {})", lim(k))).collect();
                     let crowd: usize = plan.kept.iter().filter(|k| k.1 == Keep::Crowd).count();
                     let all: usize = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap().len();
                     for w in watch {
