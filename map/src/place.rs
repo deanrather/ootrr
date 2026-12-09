@@ -130,7 +130,7 @@ pub fn settle(lib: &mut Library, k: &Kind, c: &Click, r: Rule) -> Res<(Result<Pu
     let up: Option<Result<[f64; 3], String>> = if attach::casts_up(r, c.normal) {
         let mut land: Land = Land::of(lib, &c.variant)?;
         land.near(lib, c.at[0], c.at[2]);
-        Some(attach::roof(&land.solid, c.at))
+        Some(attach::roof(&land.solid, c.at, attach::headroom(k)))
     } else {
         None
     };

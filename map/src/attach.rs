@@ -80,13 +80,26 @@ pub fn yaw_out(n: V3) -> f64 {
     n[0].atan2(n[2])
 }
 
-pub fn roof(s: &Solid, at: V3) -> Result<V3, String> {
+pub fn headroom(k: &Kind) -> f64 {
+    k.needs.and_then(|n| n.headroom).unwrap_or(0.0)
+}
+
+pub fn roof(s: &Solid, at: V3, need: f64) -> Result<V3, String> {
     if let Some(why) = s.gap(at[0], at[2], 0.0) {
         return Err(format!("no ceiling can be looked for above that click: {why}"));
     }
-    s.ray([at[0], at[1] + LIFT, at[2]], [0.0, 1.0, 0.0], CEILING_REACH, &[])
-        .map(|h| h.at)
-        .ok_or_else(|| format!("there is no ceiling within {CEILING_REACH} units above that click, and this kind hangs from a ceiling only"))
+    let mut y: f64 = at[1] + LIFT;
+    while let Some(h) = s.ray([at[0], y, at[2]], [0.0, 1.0, 0.0], at[1] + CEILING_REACH - y, &[]) {
+        if h.normal[1] < 0.0 {
+            let up: f64 = h.at[1] - at[1];
+            if up + 1e-6 < need {
+                return Err(format!("the ceiling above that click is only {:.2} units up, and this kind needs {need} units of headroom", up));
+            }
+            return Ok(h.at);
+        }
+        y = h.at[1] + LIFT;
+    }
+    Err(format!("there is no ceiling within {CEILING_REACH} units above that click, and this kind hangs from a ceiling only"))
 }
 
 pub fn put(r: Rule, at: V3, n: Option<V3>, up: Option<Result<V3, String>>) -> Result<Put, String> {
@@ -161,18 +174,25 @@ mod tests {
         assert!(casts_up(Rule::Ceiling, Some(UP)) && casts_up(Rule::Ceiling, None) && !casts_up(Rule::Ceiling, Some(DOWN)) && !casts_up(Rule::Flier, Some(UP)));
         let mut s: Solid = Solid::default();
         s.put([[-5.0, 7.0, -5.0], [5.0, 7.0, -5.0], [0.0, 7.0, 5.0]], YES, 1);
-        s.put([[-5.0, 0.0, -5.0], [5.0, 0.0, -5.0], [0.0, 0.0, 5.0]], YES, 2);
-        let got: Result<V3, String> = roof(&s, [0.0, 0.0, 0.0]);
+        s.put([[-5.0, 0.0, -5.0], [0.0, 0.0, 5.0], [5.0, 0.0, -5.0]], YES, 2);
+        s.put([[-5.0, 1.0, -5.0], [0.0, 1.0, 5.0], [5.0, 1.0, -5.0]], YES, 3);
+        assert!(s.tri(0).1[1] < 0.0 && s.tri(2).1[1] > 0.0);
+        let got: Result<V3, String> = roof(&s, [0.0, 0.0, 0.0], 3.1);
         assert!(near(got.clone().unwrap(), [0.0, 7.0, 0.0]), "{got:?}");
         assert!(near(put(Rule::Ceiling, [0.0; 3], Some(UP), Some(got)).unwrap().at, [0.0, 7.0, 0.0]));
-        let none: String = roof(&s, [20.0, 0.0, 20.0]).unwrap_err();
+        let low: String = roof(&s, [0.0, 0.0, 0.0], 7.5).unwrap_err();
+        assert!(low.contains("only 7.00 units up") && low.contains("needs 7.5"), "{low}");
+        let none: String = roof(&s, [20.0, 0.0, 20.0], 0.0).unwrap_err();
         assert!(none.contains("no ceiling within 60"), "{none}");
         assert_eq!(put(Rule::Ceiling, [20.0, 0.0, 20.0], Some(UP), Some(Err(none.clone()))).unwrap_err(), none);
-        assert!(roof(&s, [0.0, -61.0, 0.0]).unwrap_err().contains("no ceiling"));
+        assert!(roof(&s, [0.0, -61.0, 0.0], 0.0).unwrap_err().contains("no ceiling"));
+        assert!(roof(&s, [0.0, 7.5, 0.0], 0.0).unwrap_err().contains("no ceiling"));
         assert!(near(put(Rule::Ceiling, [1.0, 7.0, 2.0], Some(DOWN), None).unwrap().at, [1.0, 7.0, 2.0]));
+        assert_eq!(Some(headroom(&k)), base().needs.and_then(|n| n.headroom));
+        assert_eq!(headroom(&Kind { needs: None, ..k.clone() }), 0.0);
         let mut lost: Solid = Solid::default();
         lost.lost.push(None);
-        assert!(roof(&lost, [0.0; 3]).unwrap_err().contains("can't be read"));
+        assert!(roof(&lost, [0.0; 3], 0.0).unwrap_err().contains("can't be read"));
     }
 
     #[test]
