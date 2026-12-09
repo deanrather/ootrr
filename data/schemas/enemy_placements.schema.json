@@ -10,7 +10,7 @@
     "placement": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "hash", "source", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped"],
+      "required": ["id", "hash", "source", "origin", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{1,16}$" },
@@ -85,6 +85,15 @@
           "description": "Extra placements only: optional named code hook that attaches extra actors, triggers, or presence flags (e.g. zora_ambush, dead_hand_hands, mad_scrub_leaf, temple_beamos, lake_octorok).",
           "type": ["string", "null"],
           "minLength": 1
+        },
+        "origin": {
+          "description": "Where the row came from: vanilla (the game's own), special (a hand-made encounter), hand (a hand-placed gate guard) or generated (the extra-enemies tool).",
+          "enum": ["vanilla", "special", "hand", "generated"]
+        },
+        "gate": {
+          "description": "On a gate guard: the gates.json id of the gate it guards (extra/gate_NN). With Enemy Gates on the placement always appears.",
+          "type": ["string", "null"],
+          "pattern": "^extra/gate_[0-9]+$"
         },
         "generated": {
           "description": "Extra placements only: dev-tool generation stamp (e.g. generated-2026-12-09) so re-running the tool replaces generated spots while keeping hand-authored ones.",

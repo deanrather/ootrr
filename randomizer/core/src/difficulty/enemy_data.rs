@@ -37,6 +37,14 @@ pub enum Movement {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Vanilla,
+    Special,
+    Hand,
+    Generated,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Vanilla,
     Custom,
@@ -78,7 +86,8 @@ pub const MOVES: &[(&str, Movement)] = &[
     ("fixed", Movement::Fixed),
 ];
 pub const KIND_SOURCES: &[(&str, Source)] = &[("vanilla", Source::Vanilla), ("custom", Source::Custom)];
-pub const PLACE_SOURCES: &[(&str, Source)] = &[("vanilla", Source::Vanilla), ("extra", Source::Extra)];
+pub const PLACE_ORIGINS: &[(&str, Origin)] = &[("vanilla", Origin::Vanilla), ("special", Origin::Special), ("hand", Origin::Hand), ("generated", Origin::Generated)];
+pub const PLACE_SOURCES: &[(&str, Source)] =&[("vanilla", Source::Vanilla), ("extra", Source::Extra)];
 pub const AGES: &[(&str, Age)] = &[("child", Age::Child), ("adult", Age::Adult), ("both", Age::Both)];
 pub const SCOPES: &[(&str, Scope)] = &[
     ("enemy", Scope::Enemy),
@@ -189,6 +198,8 @@ pub struct Placement {
     pub id: String,
     pub hash: Option<u64>,
     pub source: Source,
+    pub origin: Origin,
+    pub gate: Option<String>,
     pub setting: Option<String>,
     pub shuffle: bool,
     pub map: String,
@@ -470,6 +481,8 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     Ok(Placement {
         hash: maybe(j, w, "hash", |v: &J| u64::from_str_radix(v.as_str()?, 16).ok(), "a hex hash")?,
         source: must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")?,
+        origin: must(j, w, "origin", word(PLACE_ORIGINS), "vanilla, special, hand or generated")?,
+        gate: if j.get("gate").is_some() { maybe(j, w, "gate", text, "text")? } else { None },
         setting: maybe(j, w, "setting", text, "text")?,
         shuffle: must(j, w, "shuffle", J::as_bool, "true or false")?,
         map: must(j, w, "map", text, "text")?,
@@ -1054,7 +1067,23 @@ mod tests {
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
-    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
+    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
+    #[test]
+    fn the_origin_and_the_gate_of_every_placement_agree_with_its_source_and_setting() {
+        let d: &Data = data().unwrap();
+        for p in &d.placements {
+            assert_eq!(p.origin == Origin::Vanilla, p.source == Source::Vanilla, "{}", p.id);
+            assert_eq!(p.gate.is_some(), p.setting.as_deref() == Some(crate::difficulty::GATES), "{}", p.id);
+            if let Some(g) = &p.gate {
+                assert!(d.gates.contains_key(g), "{} names the unknown gate {g}", p.id);
+                assert_eq!(p.origin, Origin::Hand, "{}", p.id);
+                assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
+            }
+        }
+        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 34);
+        assert_eq!(crate::difficulty::enemy_plan::standing(d).filter(|p| p.gate.is_some()).count(), 34);
+    }
+
     fn kept_by(keep: &str) -> Res<Data> {
         Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}")
     }

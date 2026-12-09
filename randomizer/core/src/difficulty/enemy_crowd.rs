@@ -214,6 +214,8 @@ mod tests {
             id: id.to_string(),
             hash: None,
             source,
+            origin: if source == Source::Vanilla { crate::difficulty::enemy_data::Origin::Vanilla } else { crate::difficulty::enemy_data::Origin::Generated },
+            gate: None,
             setting: None,
             shuffle: false,
             map: "M".to_string(),

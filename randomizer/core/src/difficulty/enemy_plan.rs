@@ -93,14 +93,14 @@ pub fn fixed(d: &Data) -> Set<&str> {
 fn layout<'a>(d: &'a Data, first: Vec<&'a Placement>, rest: Vec<&'a Placement>) -> (Vec<&'a Placement>, usize, usize) {
     let fx: Set<&str> = fixed(d);
     let (stay, free): (Vec<&Placement>, Vec<&Placement>) = rest.into_iter().partition(|p| fx.contains(p.id.as_str()));
-    let (guard, free): (Vec<&Placement>, Vec<&Placement>) = free.into_iter().partition(|p| p.setting.as_deref() == Some(crate::difficulty::GATES));
+    let (guard, free): (Vec<&Placement>, Vec<&Placement>) = free.into_iter().partition(|p| p.gate.is_some());
     let kept: usize = first.len() + stay.len() + guard.len();
     let placed: usize = kept;
     (first.into_iter().chain(stay).chain(guard).chain(free).collect(), kept, placed)
 }
 
 pub fn standing(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
-    let guards = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some(crate::difficulty::GATES));
+    let guards = d.placements.iter().filter(|p| p.source == Source::Extra && p.gate.is_some());
     guards.chain(always(d))
 }
 
@@ -957,7 +957,7 @@ mod tests {
     fn natives(d: &Data, with_fixed: bool) -> Tree<String, Set<&str>> {
         let mut by: Tree<String, Set<&str>> = Tree::new();
         let fx: Set<&str> = if with_fixed { fixed(d) } else { Set::new() };
-        for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.setting.as_deref() == Some(crate::difficulty::GATES)))) {
+        for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.gate.is_some()))) {
             for s in cw::sides(p.age) {
                 by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
             }
