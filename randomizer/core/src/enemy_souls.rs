@@ -2,6 +2,7 @@ use crate::settings::Settings as St;
 
 pub mod carriers;
 pub mod flags;
+pub mod pool;
 pub mod souls;
 
 pub use souls::{is_item, of_item, KIND};
