@@ -1192,19 +1192,32 @@ mod tests {
         for sp in schemas {
             let fname: &str = sp.file_name().unwrap().to_str().unwrap();
             let stem: &str = fname.strip_suffix(".schema.json").unwrap();
-            let dp: std::path::PathBuf = root.join(format!("{stem}.json"));
-            if !dp.exists() {
-                continue;
-            }
-            let raw: String = std::fs::read_to_string(&dp).unwrap();
             let schema_raw: String = std::fs::read_to_string(&sp).unwrap();
-            let doc: J = parsed(&raw, stem).unwrap();
             let schema: J = parsed(&schema_raw, fname).unwrap();
-            let mut errs: Vec<String> = Vec::new();
-            validate_schema(&doc, &schema, &schema, stem, &mut errs);
-            assert!(errs.is_empty(), "{stem}.json: {} schema errors, first 20: {:#?}", errs.len(), &errs[..errs.len().min(20)]);
-            checked += 1;
+            let dp: std::path::PathBuf = root.join(format!("{stem}.json"));
+            let sub: std::path::PathBuf = root.join(stem);
+            let mut targets: Vec<std::path::PathBuf> = Vec::new();
+            if dp.exists() {
+                targets.push(dp);
+            } else if sub.is_dir() {
+                let mut xs: Vec<std::path::PathBuf> = std::fs::read_dir(&sub)
+                    .unwrap()
+                    .map(|e| e.unwrap().path())
+                    .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("json"))
+                    .collect();
+                xs.sort();
+                targets.extend(xs);
+            }
+            for tp in targets {
+                let label: String = tp.strip_prefix(&root).unwrap_or(&tp).to_string_lossy().to_string();
+                let raw: String = std::fs::read_to_string(&tp).unwrap();
+                let doc: J = parsed(&raw, &label).unwrap();
+                let mut errs: Vec<String> = Vec::new();
+                validate_schema(&doc, &schema, &schema, &label, &mut errs);
+                assert!(errs.is_empty(), "{label}: {} schema errors, first 20: {:#?}", errs.len(), &errs[..errs.len().min(20)]);
+                checked += 1;
+            }
         }
-        assert!(checked >= 3, "expected at least 3 schema-checked data files, got {checked}");
+        assert!(checked >= 17, "expected at least 17 schema-checked data files, got {checked}");
     }
 }

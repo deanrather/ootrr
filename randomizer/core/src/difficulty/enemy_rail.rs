@@ -1,13 +1,27 @@
 use std::collections::HashMap as Map;
 
+use crate::ainb::{audit, Ainb};
 use crate::byml::Node as Nd;
 use crate::difficulty::ambush::vec3 as v3;
 use crate::difficulty::enemy_data::{offered, Anchor, Kind, Spot};
 use crate::difficulty::extras::{fresh, pos};
 use crate::difficulty::ground::Ground as Gr;
+use crate::error::{Error as E, Res};
+use crate::qol::Have;
 use crate::rng::Rng;
+use crate::romfs::Romfs;
+use crate::sarc::{self, Entry};
+use crate::staging::Out;
+use crate::zs;
 
 pub const KIND: &str = "Enemy_Moblin";
+pub const PACK: &str = "Pack/Actor/Enemy_Moblin.pack.zs";
+pub const RUSH: &str = "AI/Moblin.action.RushAttack.module.ainb";
+pub const CMP: &str = "QueryMathLessOrEqualF32";
+pub const MUL: &str = "QueryMathMulF32";
+pub const BASE: &str = "F32Base";
+pub const F32_IN: usize = 2;
+pub const STOP_DIST: f32 = 2.5;
 pub const CLEAR: f64 = 6.0;
 pub const MIN: f32 = 6.0;
 pub const MAX: f32 = 16.0;
@@ -139,6 +153,47 @@ pub fn add(root: &mut Nd, rails: Vec<Nd>) {
 
 pub fn static_of(f: &str, ext: &str) -> String {
     f.strip_suffix(&format!("_Dynamic{ext}")).map_or_else(|| f.to_string(), |s| format!("{s}_Static{ext}"))
+}
+
+pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let hits: Vec<usize> = a
+        .find_els(CMP)
+        .into_iter()
+        .filter(|&i| {
+            a.find_in(i, F32_IN, BASE)
+                .and_then(|g| a.input(F32_IN, g))
+                .and_then(|x| usize::try_from(x.src).ok())
+                .is_some_and(|s| a.el_name(s) == MUL)
+        })
+        .collect();
+    let [cmp] = hits.as_slice() else {
+        return Err(E::Format("moblin rail: RushAttack does not hold the charge distance check once"));
+    };
+    a.force_f32(*cmp, BASE, STOP_DIST)?;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("moblin rail: RushAttack: {}", bad.join(", "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out {
+        return Err(E::Format("moblin rail: the patched RushAttack does not read back"));
+    }
+    Ok(out)
+}
+
+pub fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
+    let raw: Vec<u8> = match have(PACK) {
+        Some(b) => b,
+        None => rf.read(PACK)?,
+    };
+    let old: Vec<u8> = rf.zs.decompress(&raw)?;
+    let mut es: Vec<Entry> = sarc::parse(&old)?;
+    let e: &mut Entry = es.iter_mut().find(|e| e.name == RUSH).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no RushAttack module"))?;
+    e.data = patch_rush(&e.data)?;
+    let new: Vec<u8> = sarc::write(&es)?;
+    Ok(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, None)? })
 }
 
 #[cfg(test)]
@@ -452,5 +507,28 @@ mod tests {
         println!("{bad:#?}");
         assert!(rows.iter().filter(|r| r.0 >= CLEAR).count() > 20);
         assert!(bad.is_empty(), "{} places the plan may give a Moblin have no lane: {bad:#?}", bad.len());
+    }
+
+    #[test]
+    fn rush_attack_patch_sets_stop_dist_and_audits_clean() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let staged: Out = stage_pack(&mut rf, &none).unwrap();
+        assert_eq!(staged.path, PACK);
+        let raw: Vec<u8> = rf.zs.decompress(&staged.z).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let rush: &Entry = es.iter().find(|e| e.name == RUSH).unwrap();
+        let a: Ainb = Ainb::parse(&rush.data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let stop: Vec<f32> = a
+            .find_els(CMP)
+            .into_iter()
+            .filter_map(|i| a.find_in(i, F32_IN, BASE).and_then(|g| a.input(F32_IN, g)))
+            .filter(|x| x.src == -1 && x.val.len() == 4)
+            .map(|x| f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+            .collect();
+        assert!(stop.contains(&STOP_DIST), "expected {STOP_DIST} in {stop:?}");
     }
 }
