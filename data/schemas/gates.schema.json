@@ -90,6 +90,7 @@
             "scale": { "type": "number" },
             "closed_forest_only": { "type": "boolean" },
             "held": { "description": "True where the gate is kept out of the build.", "type": "boolean" },
+            "spot": { "description": "Where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
             "zone": {
               "type": "object",
               "additionalProperties": false,

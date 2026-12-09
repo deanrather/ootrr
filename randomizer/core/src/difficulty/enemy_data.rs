@@ -255,6 +255,7 @@ pub struct Barrier {
     pub closed_forest_only: bool,
     pub held: bool,
     pub zone: Option<Zone>,
+    pub spot: Option<[f32; 3]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -533,6 +534,7 @@ fn barrier(j: &J, w: &str) -> Res<Barrier> {
         closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
         held: must(j, w, "held", J::as_bool, "true or false")?,
         zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
+        spot: if j.get("spot").is_some() { maybe(j, w, "spot", |v: &J| vec3(v).map(|p: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32]), "three numbers")? } else { None },
     })
 }
 

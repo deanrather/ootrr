@@ -135,8 +135,11 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let Some((spot, more)) = spots.split_first() else {
-            return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard")));
+        let own: Option<[f32; 3]> = if b.held { b.spot } else { None };
+        let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
+            (Some((s, m)), _) => (s, m),
+            (None, Some(s)) => (s, &[]),
+            (None, None) => return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard"))),
         };
         let Some(((a, b0), rest)) = b.walls.split_first() else {
             return Err(E::Msg(format!("{w}: barrier walls is empty")));
@@ -818,6 +821,25 @@ mod tests {
     }
 
     const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None };
+
+    #[test]
+    fn a_gate_from_the_editor_parses_and_is_held_out() {
+        let g99: &str = r#""extra/gate_99": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "new gate, no guard yet", "barrier": {"name": "t19", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}, "spot": [-6.5, 114.5, -70.0]}}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let text: String = format!("{base},\n{g99}\n}}");
+        let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
+        let b: &ed::Barrier = d.gates["extra/gate_99"].barrier.as_ref().unwrap();
+        assert_eq!(b.spot, Some([-6.5, 114.5, -70.0]));
+        assert!(b.held && b.guard_kind.is_none());
+        let real: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap();
+        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none())));
+        let built: Vec<Gate> = build(&d).unwrap();
+        let old: Vec<Gate> = build(&real).unwrap();
+        assert_eq!((old.len(), built.len()), (21, 22));
+        let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
+        assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
+        assert!(built.iter().filter(|g| g.id != 99).zip(old.iter()).all(|(x, y)| x.id == y.id && x.spot == y.spot && x.held == y.held));
+    }
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {
         let mut a: Node = actor(kind, h, at, [0.0; 3]);
