@@ -10171,13 +10171,7 @@
    "location": "Fire Temple Boulder Maze Upper Enemy 2"
   },
   "region": "Fire Temple Boulder Maze Upper",
-  "item_spot": {
-   "pos": [
-    27.49,
-    189.82,
-    8.36
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -10233,13 +10227,7 @@
    "location": "Fire Temple Boulder Maze Upper Enemy 3"
   },
   "region": "Fire Temple Boulder Maze Upper",
-  "item_spot": {
-   "pos": [
-    28.19,
-    189.82,
-    9.19
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -10351,13 +10339,7 @@
    "location": "Fire Temple Boulder Maze Upper Enemy 4"
   },
   "region": "Fire Temple Boulder Maze Upper",
-  "item_spot": {
-   "pos": [
-    28.92,
-    189.82,
-    10.07
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -10472,13 +10454,7 @@
    "location": "Fire Temple Flame Maze Enemy 2"
   },
   "region": "Fire Temple Flame Maze",
-  "item_spot": {
-   "pos": [
-    -45.401,
-    146.995,
-    22.954
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -10543,13 +10519,7 @@
    "location": "Fire Temple Flame Maze Far Side Enemy 2"
   },
   "region": "Fire Temple Flame Maze Far Side",
-  "item_spot": {
-   "pos": [
-    -51.2,
-    147.004,
-    -13.5
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -10698,13 +10668,7 @@
    "location": "Fire Temple Flame Maze Far Side Enemy 1"
   },
   "region": "Fire Temple Flame Maze Far Side",
-  "item_spot": {
-   "pos": [
-    -60.432,
-    148.24,
-    -6.47
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -10769,13 +10733,7 @@
    "location": "Fire Temple Flame Maze Enemy 1"
   },
   "region": "Fire Temple Flame Maze",
-  "item_spot": {
-   "pos": [
-    -53.088,
-    146.986,
-    20.365
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -11008,13 +10966,7 @@
    "location": "Fire Temple Upper Enemy 2"
   },
   "region": "Fire Temple Upper",
-  "item_spot": {
-   "pos": [
-    -64.098,
-    148.22,
-    -10.152
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -31525,13 +31477,7 @@
    "location": "Ganons Castle Light Trial Enemy 3"
   },
   "region": "Ganons Castle Light Trial",
-  "item_spot": {
-   "pos": [
-    -40.56,
-    99.74,
-    -27.866
-   ]
-  },
+  "item_spot": null,
   "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31598,13 +31544,7 @@
    "location": "Ganons Castle Light Trial Enemy 2"
   },
   "region": "Ganons Castle Light Trial",
-  "item_spot": {
-   "pos": [
-    -45.428,
-    99.74,
-    -16.228
-   ]
-  },
+  "item_spot": null,
   "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31671,13 +31611,7 @@
    "location": "Ganons Castle Light Trial Enemy 4"
   },
   "region": "Ganons Castle Light Trial",
-  "item_spot": {
-   "pos": [
-    -35.63,
-    99.74,
-    -16.14
-   ]
-  },
+  "item_spot": null,
   "requires": "(logic_lens_castle or can_use(Lens_of_Truth))",
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31729,13 +31663,7 @@
    "location": "Ganons Castle Light Trial Boulder Room Enemy 1"
   },
   "region": "Ganons Castle Light Trial Boulder Room",
-  "item_spot": {
-   "pos": [
-    -83.692,
-    99.75,
-    -21.401
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
  },
@@ -32648,13 +32576,7 @@
    "location": "Ganons Castle Water Trial Enemy 4"
   },
   "region": "Ganons Castle Water Trial",
-  "item_spot": {
-   "pos": [
-    -14.692,
-    132.489,
-    -7.488
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -32704,13 +32626,7 @@
    "location": "Ganons Castle Water Trial Enemy 2"
   },
   "region": "Ganons Castle Water Trial",
-  "item_spot": {
-   "pos": [
-    -21.377,
-    136.248,
-    -25.116
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -32790,13 +32706,7 @@
    "location": "Ganons Castle Water Trial Enemy 3"
   },
   "region": "Ganons Castle Water Trial",
-  "item_spot": {
-   "pos": [
-    -17.241,
-    133.103,
-    -8.538
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
@@ -32846,13 +32756,7 @@
    "location": "Ganons Castle Water Trial Enemy 1"
   },
   "region": "Ganons Castle Water Trial",
-  "item_spot": {
-   "pos": [
-    -23.104,
-    136.248,
-    -25.789
-   ]
-  },
+  "item_spot": null,
   "can_be_swapped": true
  },
  {
