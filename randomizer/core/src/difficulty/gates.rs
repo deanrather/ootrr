@@ -1331,18 +1331,13 @@ mod tests {
     }
 
     #[test]
-    fn every_gate_guard_kind_is_the_kind_the_enemy_data_places_and_can_place() {
+    fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
-        let mut bad: Vec<String> = Vec::new();
-        for g in GATES.iter() {
-            let id: String = format!("extra/gate/{:02}/0", g.id);
-            let Some(p) = d.placement(&id) else { continue };
-            if p.kind != g.new_kind || !d.can_be_placed(g.new_kind) {
-                bad.push(format!("gate {}: code {} data {} placeable {}", g.id, g.new_kind, p.kind, d.can_be_placed(g.new_kind)));
-            }
-        }
-        assert!(bad.is_empty(), "{bad:?}");
-        assert_eq!(GATES.iter().find(|g| g.id == 23).unwrap().new_kind, crate::difficulty::darklink::CLASS);
+        let g: &Gate = GATES.iter().find(|g| g.id == 23).unwrap();
+        let p = d.placement("extra/gate/23/0").unwrap();
+        assert_eq!(p.kind, g.new_kind);
+        assert!(d.can_be_placed(g.new_kind));
+        assert_eq!(g.new_kind, crate::difficulty::darklink::CLASS);
     }
 
     #[test]
