@@ -18,6 +18,7 @@ pub mod ap;
 pub mod ainb;
 pub mod boss_heart;
 pub mod boss_souls;
+pub mod enemy_souls;
 pub mod calibrate;
 pub mod catalog_free;
 pub mod chest_size;
