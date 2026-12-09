@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 
-use crate::difficulty::enemy_data::{Data, Gate, Opens};
-use crate::difficulty::enemy_plan::{present, Add, Pick};
+use crate::difficulty::enemy_data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
+use crate::difficulty::enemy_plan::{present as pr, Add as Ad, Pick as Pk};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
@@ -43,15 +43,15 @@ pub struct Counts {
     pub unbound: Tree<Why, usize>,
 }
 
-fn untraced(o: &Option<Opens>) -> bool {
+fn untraced(o: &Option<Op>) -> bool {
     o.as_ref().is_none_or(|o| o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())
 }
 
-fn watched_untraced(d: &Data) -> Set<&str> {
-    d.gates.values().filter(|g: &&Gate| g.is_gate && untraced(&g.opens)).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
+fn watched_untraced(d: &Dt) -> Set<&str> {
+    d.gates.values().filter(|g: &&Gt| g.is_gate && untraced(&g.opens)).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
-fn judge(d: &Data, on: bool, id: &str, kind: &str, loose: &Set<&str>) -> Verdict {
+fn judge(d: &Dt, on: bool, id: &str, kind: &str, loose: &Set<&str>) -> Verdict {
     if !on {
         return Verdict::Unbound(Why::SettingOff);
     }
@@ -73,11 +73,11 @@ fn judge(d: &Data, on: bool, id: &str, kind: &str, loose: &Set<&str>) -> Verdict
     Verdict::Bound(soul.clone())
 }
 
-pub fn bound(d: &Data, on: bool, picks: &[Pick], extras: &[Add]) -> Vec<Row> {
+pub fn bound(d: &Dt, on: bool, picks: &[Pk], extras: &[Ad]) -> Vec<Row> {
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
     let loose: Set<&str> = watched_untraced(d);
     let mut out: Vec<Row> = Vec::new();
-    for (_, p) in present(d) {
+    for (_, p) in pr(d) {
         let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
         out.push(Row { id: p.id.clone(), kind: kind.to_string(), verdict: judge(d, on, &p.id, kind, &loose) });
     }
@@ -109,7 +109,7 @@ pub fn report(c: &Counts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::{data, Source, Scope};
+    use crate::difficulty::enemy_data::{data as dd, Source as So, Scope as Sc};
 
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": SOUL, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": true EX}"#;
     const PLACE: &str = r#"{"id": "ID", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "KIND", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}, "can_be_swapped": true EX}"#;
@@ -134,14 +134,14 @@ mod tests {
     const TRACED: &str = r#"{"locations": ["L"], "exits": [], "entries": []}"#;
     const EMPTY: &str = r#"{"locations": [], "exits": [], "entries": []}"#;
 
-    fn planted() -> Data {
+    fn planted() -> Dt {
         let ps: Vec<String> = vec![place("a1", "A", false), place("a2", "A", true), place("b1", "B", false), place("c1", "C", false), place("a3", "A", false), place("a4", "A", false), place("a5", "A", false)];
         let gs: String = format!("{{{}, {}, {}}}", gate("g1", "null", &["a3"]), gate("g2", EMPTY, &["a4"]), gate("g3", TRACED, &["a5"]));
-        Data::parse(&kinds(), &format!("[{}]", ps.join(", ")), &gs).unwrap()
+        Dt::parse(&kinds(), &format!("[{}]", ps.join(", ")), &gs).unwrap()
     }
 
-    fn pick(id: &str, to: &str) -> Pick {
-        Pick { id: id.to_string(), map: "M".to_string(), hash: 1, from: "A".to_string(), to: to.to_string() }
+    fn pick(id: &str, to: &str) -> Pk {
+        Pk { id: id.to_string(), map: "M".to_string(), hash: 1, from: "A".to_string(), to: to.to_string() }
     }
 
     fn of<'a>(r: &'a [Row], id: &str) -> &'a Verdict {
@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn setting_off_every_placement_is_unbound_on_planted_data() {
-        let d: Data = planted();
+        let d: Dt = planted();
         let r: Vec<Row> = bound(&d, false, &[], &[]);
         assert_eq!(r.len(), 7);
         assert!(r.iter().all(|x| x.verdict == Verdict::Unbound(Why::SettingOff)));
@@ -159,15 +159,15 @@ mod tests {
 
     #[test]
     fn setting_off_every_placement_is_unbound_on_the_real_data() {
-        let d: &Data = data().unwrap();
+        let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, false, &[], &[]);
-        assert_eq!(r.len(), present(d).count());
+        assert_eq!(r.len(), pr(d).count());
         assert!(r.iter().all(|x| x.verdict == Verdict::Unbound(Why::SettingOff)));
     }
 
     #[test]
     fn a_placement_under_an_untraced_gate_is_unbound_with_that_reason_whatever_its_kind_on_planted_data() {
-        let d: Data = planted();
+        let d: Dt = planted();
         for k in ["A", "B", "C"] {
             let r: Vec<Row> = bound(&d, true, &[pick("a3", k), pick("a4", k)], &[]);
             assert_eq!(of(&r, "a3"), &Verdict::Unbound(Why::UntracedGate), "{k}");
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn a_placement_under_an_untraced_gate_is_unbound_with_that_reason_on_the_real_data() {
-        let d: &Data = data().unwrap();
+        let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, true, &[], &[]);
         let mut seen: usize = 0;
         for g in d.gates.values().filter(|g| g.is_gate && untraced(&g.opens)) {
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_swapped_placement_takes_the_soul_of_its_final_kind_and_an_exempt_or_soulless_kind_unbinds_it_on_planted_data() {
-        let d: Data = planted();
+        let d: Dt = planted();
         let r: Vec<Row> = bound(&d, true, &[pick("a1", "B"), pick("c1", "A")], &[]);
         assert_eq!(of(&r, "a1"), &Verdict::Unbound(Why::KindExempt));
         assert_eq!(of(&r, "c1"), &Verdict::Bound("A_Soul".to_string()));
@@ -216,41 +216,41 @@ mod tests {
 
     #[test]
     fn a_swapped_placement_takes_the_soul_of_its_final_kind_on_the_real_data() {
-        let d: &Data = data().unwrap();
+        let d: &Dt = dd().unwrap();
         let souled: Vec<&str> = d.kinds.values().filter(|k| k.soul.is_some() && !k.soul_exempt).map(|k| k.id.as_str()).collect();
         let soulless: Vec<&str> = d.kinds.values().filter(|k| k.soul.is_none()).map(|k| k.id.as_str()).collect();
         let exempt: Vec<&str> = d.kinds.values().filter(|k| k.soul.is_some() && k.soul_exempt).map(|k| k.id.as_str()).collect();
         let loose: Set<&str> = watched_untraced(d);
-        let free: Vec<&str> = present(d).map(|x| x.1).filter(|p| !p.soul_exempt && !loose.contains(p.id.as_str())).map(|p| p.id.as_str()).collect();
+        let free: Vec<&str> = pr(d).map(|x| x.1).filter(|p| !p.soul_exempt && !loose.contains(p.id.as_str())).map(|p| p.id.as_str()).collect();
         assert!(!souled.is_empty() && !soulless.is_empty() && !free.is_empty());
-        let mut picks: Vec<Pick> = Vec::new();
+        let mut picks: Vec<Pk> = Vec::new();
         for (i, id) in free.iter().enumerate() {
             picks.push(pick(id, souled[i % souled.len()]));
         }
         let r: Vec<Row> = bound(d, true, &picks, &[]);
         for (x, p) in free.iter().zip(&picks) {
-            let k = d.kind(&p.to).unwrap();
+            let k: &Kd = d.kind(&p.to).unwrap();
             assert_eq!(of(&r, x), &Verdict::Bound(k.soul.clone().unwrap()), "{x}");
         }
         for to in &soulless {
-            let p: Vec<Pick> = free.iter().map(|id| pick(id, to)).collect();
+            let p: Vec<Pk> = free.iter().map(|id| pick(id, to)).collect();
             assert!(bound(d, true, &p, &[]).iter().filter(|x| free.contains(&x.id.as_str())).all(|x| x.verdict == Verdict::Unbound(Why::NoSoul)));
         }
         for to in &exempt {
-            let p: Vec<Pick> = free.iter().map(|id| pick(id, to)).collect();
+            let p: Vec<Pk> = free.iter().map(|id| pick(id, to)).collect();
             assert!(bound(d, true, &p, &[]).iter().filter(|x| free.contains(&x.id.as_str())).all(|x| x.verdict == Verdict::Unbound(Why::KindExempt)));
         }
     }
 
-    fn add(id: &str, kind: &str) -> Add {
-        Add { id: id.to_string(), map: "M".to_string(), age: crate::difficulty::enemy_data::Age::Both, room: None, kind: kind.to_string(), pos: [0.0; 3], rot_y: 0.0, scale: None, behavior: None }
+    fn add(id: &str, kind: &str) -> Ad {
+        Ad { id: id.to_string(), map: "M".to_string(), age: crate::difficulty::enemy_data::Age::Both, room: None, kind: kind.to_string(), pos: [0.0; 3], rot_y: 0.0, scale: None, behavior: None }
     }
 
     #[test]
     fn extra_placements_follow_the_same_rule_on_planted_data() {
-        let d: Data = planted();
-        let e: Vec<Add> = vec![add("a1", "A"), add("a2", "A"), add("b1", "B"), add("c1", "C"), add("a3", "A")];
-        let n: usize = present(&d).count();
+        let d: Dt = planted();
+        let e: Vec<Ad> = vec![add("a1", "A"), add("a2", "A"), add("b1", "B"), add("c1", "C"), add("a3", "A")];
+        let n: usize = pr(&d).count();
         let r: Vec<Row> = bound(&d, true, &[], &e);
         assert_eq!(r.len(), n + 5);
         let x: &[Row] = &r[n..];
@@ -264,15 +264,15 @@ mod tests {
 
     #[test]
     fn extra_placements_follow_the_same_rule_on_the_real_data() {
-        let d: &Data = data().unwrap();
-        let ex: Vec<&crate::difficulty::enemy_data::Placement> = d.placements.iter().filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy).collect();
+        let d: &Dt = dd().unwrap();
+        let ex: Vec<&crate::difficulty::enemy_data::Placement> = d.placements.iter().filter(|p| p.source == So::Extra && p.scope == Sc::Enemy).collect();
         assert!(!ex.is_empty());
-        let e: Vec<Add> = ex.iter().map(|p| add(&p.id, &p.kind)).collect();
-        let n: usize = present(d).count();
+        let e: Vec<Ad> = ex.iter().map(|p| add(&p.id, &p.kind)).collect();
+        let n: usize = pr(d).count();
         let r: Vec<Row> = bound(d, true, &[], &e);
         let loose: Set<&str> = watched_untraced(d);
         for (p, x) in ex.iter().zip(&r[n..]) {
-            let k = d.kind(&p.kind).unwrap();
+            let k: &Kd = d.kind(&p.kind).unwrap();
             let want: Verdict = if loose.contains(p.id.as_str()) {
                 Verdict::Unbound(Why::UntracedGate)
             } else if k.soul.is_none() {
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn the_counts_add_up_and_the_report_names_each_reason_on_planted_and_real_data() {
-        let d: Data = planted();
+        let d: Dt = planted();
         let r: Vec<Row> = bound(&d, true, &[], &[]);
         let c: Counts = counts(&r);
         assert_eq!(c.bound, 2);
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(c.unbound.get(&Why::PlacementExempt), Some(&1));
         assert_eq!(c.bound + c.unbound.values().sum::<usize>(), r.len());
         assert!(report(&c).contains("unbound (watched by an untraced gate): 2"));
-        let real: &Data = data().unwrap();
+        let real: &Dt = dd().unwrap();
         let rr: Vec<Row> = bound(real, true, &[], &[]);
         let rc: Counts = counts(&rr);
         assert_eq!(rc.bound + rc.unbound.values().sum::<usize>(), rr.len());
