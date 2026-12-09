@@ -327,6 +327,7 @@ async function emPlace(x, y) {
   try {
     const j = await post("/api/enemies/place", { map: name, kind, pos: g });
     if (EM.name === name) EM.rows.push(emRec(j.record));
+    undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
     emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.`);
     emShow(); touch();
   } catch (e) { emSay(e.message, true); }

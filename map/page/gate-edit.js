@@ -1,5 +1,5 @@
 "use strict";
-const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, edits: [] };
+const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false,  };
 const gedR = v => Math.round(v * 100) / 100;
 const gedCopy = w => JSON.parse(JSON.stringify(w));
 const gedAt = e => { const C = $("gl"), b = C.getBoundingClientRect(); return [(e.clientX - b.left) * C.width / b.width, (e.clientY - b.top) * C.height / b.height]; };
@@ -36,20 +36,20 @@ async function gedReload() {
   await gedLoad(EM.name.replace(/_(Adult|Child).*$/, ""));
 }
 
-async function gedCommit(id, walls, log) {
+async function gedCommit(id, walls, what) {
   const rec = GED.recs[id];
   if (!rec || !GED.ver) throw new Error(GED.off || "this gate's file entry was not read: reload the map");
   if (!walls.length) throw new Error("a gate keeps at least one wall");
-  const before = gedCopy(rec.barrier.walls);
+  const before = gedCopy(rec.barrier);
   const j = await post("/api/gates/edit", { op: "update", id, version: GED.ver, rev: GED.revs[id], record: { barrier: { ...rec.barrier, walls } } });
   GED.ver = j.version; GED.revs[id] = j.rev; GED.recs[id] = j.record;
-  if (log && j.changed) GED.edits.push({ id, before, after: gedCopy(j.record.barrier.walls), rev: j.rev });
+  if (what && j.changed) undoPush(what, [{ kind: "gate", map: undoBase(EM.name), id, before: { barrier: before }, after: { barrier: j.record.barrier }, rev: j.rev }]);
   return j.record.barrier.walls;
 }
-async function gedRun(id, walls, what, log = true) {
+async function gedRun(id, walls, what) {
   GED.busy = true;
   try {
-    const saved = await gedCommit(id, walls, log);
+    const saved = await gedCommit(id, walls, what);
     const gt = EM.gates.find(g => g.id === id);
     if (gt) gt.walls = gedCopy(saved);
     GED.msg = `Saved: ${what}.`;
@@ -59,7 +59,6 @@ async function gedRun(id, walls, what, log = true) {
   }
   GED.busy = false; emInfo(); touch();
 }
-const gedReplay = (rec, side) => gedRun(rec.id, gedCopy(rec[side]), "replayed an edit", false);
 
 function gedHandle(x, y) {
   const gt = gedSel();
