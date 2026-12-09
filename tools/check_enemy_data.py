@@ -188,7 +188,7 @@ def soul_errors(kinds, places=None):
 
 
 def main():
-    ap =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
     ap.add_argument("--fit", action="store_true", help="list each ordinary enemy that does not fit its own kind at its own spot")
     args = ap.parse_args()

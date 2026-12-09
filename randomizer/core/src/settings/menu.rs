@@ -564,7 +564,6 @@ const DUNGEONS_TAB: &[PortSection] = &[
                 ],
             ),
             port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
-            port("Enemy Souls", &[Entry::Plain(crate::enemy_souls::SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
             port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
@@ -899,6 +898,7 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
+    Page { id: "in_dev", label: "In Dev", heading: IN_DEV, sections: &[sec("Enemies", &[crate::enemy_souls::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1126,7 +1126,8 @@ mod tests {
     #[test]
     fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert!(in_dev.is_empty(), "{in_dev:?}");
+        assert_eq!(in_dev, vec!["in_dev"]);
+        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("in_dev"));
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
@@ -1142,7 +1143,6 @@ mod tests {
             (crate::triforce::LACS_COUNT, "win"),
             (crate::boss_souls::GANON_SETTING, "dungeon"),
             (crate::boss_souls::SETTING, "dungeon"),
-            (crate::enemy_souls::SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
             ("prize_text", "hints"),
