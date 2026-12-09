@@ -221853,7 +221853,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.592,
      "headroom": 12.0
     }
@@ -221894,7 +221894,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.821,
      "headroom": 12.0
     }
@@ -221935,7 +221935,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.287,
      "headroom": 12.0
     }
@@ -221976,7 +221976,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.658,
      "headroom": 12.0
     }
@@ -222017,7 +222017,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.061,
      "headroom": 12.0
     }
@@ -222058,7 +222058,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.287,
      "headroom": 12.0
     }
@@ -222099,7 +222099,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.73,
      "headroom": 12.0
     }
@@ -222140,7 +222140,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.605,
      "headroom": 12.0
     }
@@ -222181,7 +222181,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.007,
      "headroom": 56.077
     }
@@ -222222,7 +222222,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.523,
      "headroom": 12.0
     }
@@ -222263,7 +222263,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.854,
      "headroom": 12.0
     }
@@ -222304,7 +222304,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.728,
      "headroom": 12.0
     }
@@ -222345,7 +222345,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.224,
      "headroom": 12.0
     }
@@ -222386,7 +222386,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.027,
      "headroom": 12.0
     }
@@ -222427,7 +222427,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.284,
      "headroom": 12.0
     }
@@ -222509,7 +222509,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.804,
      "headroom": 12.0
     }
@@ -222550,7 +222550,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.092,
      "headroom": 12.0
     }
@@ -222591,7 +222591,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.495,
      "headroom": 12.0
     }
@@ -222632,7 +222632,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.944,
      "headroom": 12.0
     }
@@ -222796,7 +222796,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.01,
      "headroom": 12.0
     }
@@ -222837,7 +222837,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.195,
      "headroom": 12.0
     }
@@ -222878,7 +222878,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.722,
      "headroom": 12.0
     }
@@ -222919,7 +222919,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.691,
      "headroom": 12.0
     }
@@ -222960,7 +222960,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.604,
      "headroom": 12.0
     }
@@ -223001,7 +223001,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.495,
      "headroom": 12.0
     }
@@ -223042,7 +223042,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.849,
      "headroom": 12.0
     }
@@ -223083,7 +223083,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.634,
      "headroom": 12.0
     }
@@ -223124,7 +223124,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.455,
      "headroom": 12.0
     }
@@ -223165,7 +223165,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.604,
      "headroom": 12.0
     }
@@ -223206,7 +223206,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.709,
      "headroom": 12.0
     }
@@ -223247,7 +223247,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.82,
      "headroom": 12.0
     }
@@ -223288,7 +223288,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.684,
      "headroom": 12.0
     }
@@ -223329,7 +223329,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.348,
      "headroom": 12.0
     }
@@ -223370,7 +223370,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.366,
      "headroom": 12.0
     }
@@ -223411,7 +223411,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.248,
      "headroom": 18.361
     }
@@ -223452,7 +223452,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.569,
      "headroom": 12.0
     }
@@ -223493,7 +223493,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.192,
      "headroom": 12.0
     }
@@ -223534,7 +223534,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.499,
      "headroom": 12.0
     }
@@ -223575,7 +223575,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.752,
      "headroom": 12.0
     }
@@ -223616,7 +223616,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.343,
      "headroom": 12.0
     }
@@ -223657,7 +223657,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.432,
      "headroom": 12.0
     }
@@ -223698,7 +223698,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.132,
      "headroom": 12.0
     }
@@ -223821,7 +223821,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.481,
      "headroom": 12.0
     }
@@ -223862,7 +223862,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.438,
      "headroom": 20.401
     }
@@ -223903,7 +223903,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.246,
      "headroom": 12.0
     }
@@ -223944,7 +223944,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.178,
      "headroom": 21.961
     }
@@ -223985,7 +223985,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.738,
      "headroom": 12.0
     }
@@ -224026,7 +224026,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.295,
      "headroom": 12.0
     }
@@ -224067,7 +224067,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.961,
      "headroom": 12.0
     }
@@ -224108,7 +224108,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.113,
      "headroom": 12.0
     }
@@ -224149,7 +224149,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.168,
      "headroom": 12.0
     }
@@ -224190,7 +224190,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.494,
      "headroom": 55.472
     }
@@ -224231,7 +224231,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.855,
      "headroom": 12.0
     }
@@ -224272,7 +224272,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.029,
      "headroom": 12.0
     }
@@ -224313,7 +224313,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.888,
      "headroom": 12.0
     }
@@ -224354,7 +224354,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.787,
      "headroom": 12.0
     }
@@ -224395,7 +224395,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.856,
      "headroom": 12.0
     }
@@ -224436,7 +224436,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.55,
      "headroom": 12.0
     }
@@ -224477,7 +224477,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.842,
      "headroom": 12.0
     }
@@ -224518,7 +224518,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.76,
      "headroom": 12.0
     }
@@ -224559,7 +224559,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.099,
      "headroom": 12.0
     }
@@ -224600,7 +224600,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.653,
      "headroom": 12.0
     }
@@ -224641,7 +224641,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.333,
      "headroom": 12.0
     }
@@ -224682,7 +224682,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.535,
      "headroom": 12.0
     }
@@ -224723,7 +224723,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.568,
      "headroom": 12.0
     }
@@ -224764,7 +224764,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.112,
      "headroom": 12.0
     }
@@ -224805,7 +224805,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.928,
      "headroom": 12.0
     }
@@ -224846,7 +224846,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.676,
      "headroom": 12.0
     }
@@ -224887,7 +224887,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.844,
      "headroom": 12.0
     }
@@ -224928,7 +224928,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.259,
      "headroom": 12.0
     }
@@ -224969,7 +224969,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.832,
      "headroom": 12.0
     }
@@ -225010,7 +225010,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.875,
      "headroom": 12.0
     }
@@ -225051,7 +225051,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.908,
      "headroom": 12.0
     }
@@ -225092,7 +225092,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.103,
      "headroom": 12.0
     }
@@ -225133,7 +225133,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.373,
      "headroom": 12.0
     }
@@ -225174,7 +225174,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.706,
      "headroom": 12.0
     }
@@ -225215,7 +225215,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.013,
      "headroom": 12.0
     }
@@ -225256,7 +225256,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.53,
      "headroom": 12.0
     }
@@ -225297,7 +225297,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.164,
      "headroom": 12.0
     }
@@ -225338,7 +225338,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.745,
      "headroom": 12.0
     }
@@ -225379,7 +225379,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.322,
      "headroom": 12.0
     }
@@ -225420,7 +225420,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.887,
      "headroom": 12.0
     }
@@ -225461,7 +225461,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.417,
      "headroom": 12.0
     }
@@ -225502,7 +225502,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.082,
      "headroom": 12.0
     }
@@ -225543,7 +225543,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.769,
      "headroom": 12.0
     }
@@ -225584,7 +225584,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.89,
      "headroom": 12.0
     }
@@ -225625,7 +225625,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.777,
      "headroom": 12.0
     }
@@ -225666,7 +225666,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.952,
      "headroom": 12.0
     }
@@ -225707,7 +225707,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.503,
      "headroom": 12.0
     }
@@ -225748,7 +225748,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.745,
      "headroom": 12.0
     }
@@ -225789,7 +225789,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.673,
      "headroom": 12.0
     }
@@ -225830,7 +225830,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.316,
      "headroom": 12.0
     }
@@ -225871,7 +225871,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.707,
      "headroom": 12.0
     }
@@ -225912,7 +225912,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.463,
      "headroom": 12.0
     }
@@ -225953,7 +225953,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.457,
      "headroom": 12.0
     }
@@ -225994,7 +225994,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.412,
      "headroom": 12.0
     }
@@ -226035,7 +226035,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.275,
      "headroom": 12.0
     }
@@ -226076,7 +226076,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.313,
      "headroom": 12.0
     }
@@ -226117,7 +226117,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.089,
      "headroom": 12.0
     }
@@ -226158,7 +226158,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.342,
      "headroom": 12.0
     }
@@ -226199,7 +226199,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.04,
      "headroom": 12.0
     }
@@ -226240,7 +226240,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.29,
      "headroom": 12.0
     }
@@ -226281,7 +226281,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.617,
      "headroom": 12.0
     }
@@ -226322,7 +226322,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.594,
      "headroom": 12.0
     }
@@ -226363,7 +226363,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.564,
      "headroom": 12.0
     }
@@ -226404,7 +226404,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.015,
      "headroom": 12.0
     }
@@ -226445,7 +226445,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.93,
      "headroom": 12.0
     }
@@ -226486,7 +226486,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.229,
      "headroom": 12.0
     }
@@ -226527,7 +226527,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.166,
      "headroom": 12.0
     }
@@ -226568,7 +226568,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.996,
      "headroom": 12.0
     }
@@ -226609,7 +226609,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.66,
      "headroom": 12.0
     }
@@ -226650,7 +226650,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.303,
      "headroom": 12.0
     }
@@ -226691,7 +226691,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.675,
      "headroom": 12.0
     }
@@ -226732,7 +226732,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.253,
      "headroom": 12.0
     }
@@ -226773,7 +226773,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.245,
      "headroom": 12.0
     }
@@ -226814,7 +226814,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.288,
      "headroom": 12.0
     }
@@ -226855,7 +226855,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.309,
      "headroom": 12.0
     }
@@ -226896,7 +226896,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.03,
      "headroom": 12.0
     }
@@ -226937,7 +226937,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.41,
      "headroom": 12.0
     }
@@ -226978,7 +226978,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.172,
      "headroom": 12.0
     }
@@ -227019,7 +227019,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.08,
      "headroom": 12.0
     }
@@ -227060,7 +227060,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.436,
      "headroom": 12.0
     }
@@ -227101,7 +227101,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.854,
      "headroom": 12.0
     }
@@ -227142,7 +227142,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.651,
      "headroom": 12.0
     }
@@ -227183,7 +227183,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.332,
      "headroom": 12.0
     }
@@ -227224,7 +227224,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.533,
      "headroom": 12.0
     }
@@ -227265,7 +227265,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.643,
      "headroom": 12.0
     }
@@ -227306,7 +227306,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.744,
      "headroom": 12.0
     }
@@ -227347,7 +227347,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.437,
      "headroom": 12.0
     }
@@ -227388,7 +227388,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.856,
      "headroom": 12.0
     }
@@ -227429,7 +227429,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.752,
      "headroom": 12.0
     }
@@ -227470,7 +227470,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.628,
      "headroom": 12.0
     }
@@ -227511,7 +227511,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.969,
      "headroom": 12.0
     }
@@ -227552,7 +227552,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.431,
      "headroom": 12.0
     }
@@ -227593,7 +227593,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.033,
      "headroom": 12.0
     }
@@ -227634,7 +227634,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.538,
      "headroom": 12.0
     }
@@ -227675,7 +227675,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.5,
      "headroom": 12.0
     }
@@ -227716,7 +227716,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.853,
      "headroom": 12.0
     }
@@ -227757,7 +227757,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.061,
      "headroom": 12.0
     }
@@ -227798,7 +227798,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.4,
      "headroom": 12.0
     }
@@ -227839,7 +227839,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.865,
      "headroom": 12.0
     }
@@ -227880,7 +227880,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.54,
      "headroom": 12.0
     }
@@ -227921,7 +227921,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.665,
      "headroom": 12.0
     }
@@ -227962,7 +227962,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.336,
      "headroom": 12.0
     }
@@ -228003,7 +228003,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.991,
      "headroom": 12.0
     }
@@ -228044,7 +228044,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.991,
      "headroom": 12.0
     }
@@ -228085,7 +228085,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.312,
      "headroom": 12.0
     }
@@ -228126,7 +228126,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.858,
      "headroom": 12.0
     }
@@ -228167,7 +228167,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.918,
      "headroom": 12.0
     }
@@ -228208,7 +228208,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.067,
      "headroom": 12.0
     }
@@ -228249,7 +228249,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.148,
      "headroom": 12.0
     }
@@ -228372,7 +228372,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.271,
      "headroom": 12.0
     }
@@ -228413,7 +228413,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.094,
      "headroom": 12.0
     }
@@ -228454,7 +228454,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.367,
      "headroom": 12.0
     }
@@ -228495,7 +228495,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.727,
      "headroom": 12.0
     }
@@ -228536,7 +228536,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.308,
      "headroom": 12.0
     }
@@ -228659,7 +228659,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.688,
      "headroom": 12.0
     }
@@ -228741,7 +228741,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.039,
      "headroom": 12.0
     }
@@ -228782,7 +228782,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.629,
      "headroom": 12.0
     }
@@ -228823,7 +228823,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.205,
      "headroom": 12.0
     }
@@ -228864,7 +228864,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.619,
      "headroom": 12.0
     }
@@ -228905,7 +228905,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.18,
      "headroom": 12.0
     }
@@ -228946,7 +228946,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.497,
      "headroom": 12.0
     }
@@ -228987,7 +228987,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.735,
      "headroom": 12.0
     }
@@ -229028,7 +229028,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.346,
      "headroom": 12.0
     }
@@ -229069,7 +229069,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.123,
      "headroom": 12.0
     }
@@ -229110,7 +229110,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.34,
      "headroom": 12.0
     }
@@ -229151,7 +229151,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.778,
      "headroom": 12.0
     }
@@ -229192,7 +229192,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.109,
      "headroom": 12.0
     }
@@ -229233,7 +229233,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.22,
      "headroom": 12.0
     }
@@ -229274,7 +229274,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.178,
      "headroom": 12.0
     }
@@ -229315,7 +229315,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.732,
      "headroom": 12.0
     }
@@ -229356,7 +229356,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.491,
      "headroom": 12.0
     }
@@ -229397,7 +229397,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.382,
      "headroom": 12.0
     }
@@ -229438,7 +229438,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.143,
      "headroom": 12.0
     }
@@ -229479,7 +229479,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.213,
      "headroom": 12.0
     }
@@ -229520,7 +229520,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.886,
      "headroom": 12.0
     }
@@ -229561,7 +229561,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.985,
      "headroom": 12.0
     }
@@ -229602,7 +229602,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.706,
      "headroom": 12.0
     }
@@ -229643,7 +229643,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.031,
      "headroom": 12.0
     }
@@ -229684,7 +229684,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.104,
      "headroom": 12.0
     }
@@ -229725,7 +229725,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.721,
      "headroom": 12.0
     }
@@ -229766,7 +229766,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.586,
      "headroom": 12.0
     }
@@ -229807,7 +229807,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.232,
      "headroom": 12.0
     }
@@ -229848,7 +229848,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.485,
      "headroom": 12.0
     }
@@ -229889,7 +229889,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.92,
      "headroom": 12.0
     }
@@ -229930,7 +229930,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.196,
      "headroom": 12.0
     }
@@ -229971,7 +229971,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.068,
      "headroom": 12.0
     }
@@ -230012,7 +230012,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.857,
      "headroom": 12.0
     }
@@ -230053,7 +230053,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.213,
      "headroom": 12.0
     }
@@ -230094,7 +230094,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.18,
      "headroom": 12.0
     }
@@ -230135,7 +230135,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.143,
      "headroom": 12.0
     }
@@ -230176,7 +230176,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.055,
      "headroom": 12.0
     }
@@ -230217,7 +230217,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.073,
      "headroom": 12.0
     }
@@ -230258,7 +230258,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.004,
      "headroom": 12.0
     }
@@ -230299,7 +230299,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.263,
      "headroom": 12.0
     }
@@ -230340,7 +230340,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.157,
      "headroom": 12.0
     }
@@ -230381,7 +230381,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.358,
      "headroom": 12.0
     }
@@ -230422,7 +230422,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.486,
      "headroom": 12.0
     }
@@ -230463,7 +230463,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.631,
      "headroom": 12.0
     }
@@ -230504,7 +230504,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.193,
      "headroom": 12.0
     }
@@ -230545,7 +230545,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.701,
      "headroom": 12.0
     }
@@ -230586,7 +230586,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.321,
      "headroom": 12.0
     }
@@ -230627,7 +230627,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.079,
      "headroom": 12.0
     }
@@ -230668,7 +230668,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.369,
      "headroom": 12.0
     }
@@ -230709,7 +230709,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.115,
      "headroom": 12.0
     }
@@ -230750,7 +230750,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.268,
      "headroom": 12.0
     }
@@ -230791,7 +230791,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.578,
      "headroom": 12.0
     }
@@ -230832,7 +230832,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.889,
      "headroom": 12.0
     }
@@ -230873,7 +230873,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.279,
      "headroom": 12.0
     }
@@ -230914,7 +230914,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.04,
      "headroom": 12.0
     }
@@ -230955,7 +230955,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.698,
      "headroom": 12.0
     }
@@ -230996,7 +230996,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.795,
      "headroom": 12.0
     }
@@ -231037,7 +231037,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.511,
      "headroom": 12.0
     }
@@ -231078,7 +231078,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.004,
      "headroom": 12.0
     }
@@ -231119,7 +231119,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.563,
      "headroom": 12.0
     }
@@ -231160,7 +231160,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.192,
      "headroom": 12.0
     }
@@ -231201,7 +231201,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.369,
      "headroom": 12.0
     }
@@ -231242,7 +231242,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.888,
      "headroom": 12.0
     }
@@ -231283,7 +231283,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.402,
      "headroom": 12.0
     }
@@ -231324,7 +231324,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.361,
      "headroom": 12.0
     }
@@ -231365,7 +231365,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.608,
      "headroom": 12.0
     }
@@ -231406,7 +231406,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.91,
      "headroom": 12.0
     }
@@ -231447,7 +231447,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.321,
      "headroom": 12.0
     }
@@ -231488,7 +231488,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.635,
      "headroom": 12.0
     }
@@ -231529,7 +231529,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.231,
      "headroom": 12.0
     }
@@ -231570,7 +231570,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.892,
      "headroom": 12.0
     }
@@ -231611,7 +231611,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.053,
      "headroom": 12.0
     }
@@ -231652,7 +231652,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.621,
      "headroom": 12.0
     }
@@ -231693,7 +231693,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.206,
      "headroom": 12.0
     }
@@ -231734,7 +231734,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.295,
      "headroom": 12.0
     }
@@ -231775,7 +231775,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.834,
      "headroom": 12.0
     }
@@ -231816,7 +231816,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.777,
      "headroom": 12.0
     }
@@ -231857,7 +231857,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.472,
      "headroom": 12.0
     }
@@ -231898,7 +231898,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.339,
      "headroom": 12.0
     }
@@ -231939,7 +231939,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.021,
      "headroom": 12.0
     }
@@ -231980,7 +231980,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.04,
      "headroom": 12.0
     }
@@ -232021,7 +232021,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.883,
      "headroom": 12.0
     }
@@ -232062,7 +232062,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.46,
      "headroom": 12.0
     }
@@ -232103,7 +232103,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.32,
      "headroom": 12.0
     }
@@ -232144,7 +232144,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.675,
      "headroom": 12.0
     }
@@ -232185,7 +232185,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.761,
      "headroom": 12.0
     }
@@ -232226,7 +232226,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.644,
      "headroom": 12.0
     }
@@ -232267,7 +232267,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.804,
      "headroom": 12.0
     }
@@ -232308,7 +232308,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.108,
      "headroom": 12.0
     }
@@ -232349,7 +232349,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.301,
      "headroom": 12.0
     }
@@ -232390,7 +232390,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.058,
      "headroom": 12.0
     }
@@ -232431,7 +232431,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.481,
      "headroom": 12.0
     }
@@ -232472,7 +232472,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.083,
      "headroom": 12.0
     }
@@ -232513,7 +232513,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.997,
      "headroom": 12.0
     }
@@ -232554,7 +232554,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.912,
      "headroom": 12.0
     }
@@ -232595,7 +232595,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.043,
      "headroom": 12.0
     }
@@ -232636,7 +232636,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.933,
      "headroom": 12.0
     }
@@ -232677,7 +232677,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.51,
      "headroom": 12.0
     }
@@ -232759,7 +232759,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.278,
      "headroom": 12.0
     }
@@ -232800,7 +232800,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.169,
      "headroom": 12.0
     }
@@ -232841,7 +232841,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.511,
      "headroom": 12.0
     }
@@ -232964,7 +232964,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.626,
      "headroom": 12.0
     }
@@ -233005,7 +233005,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.577,
      "headroom": 12.0
     }
@@ -233046,7 +233046,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.127,
      "headroom": 12.0
     }
@@ -233087,7 +233087,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.467,
      "headroom": 12.0
     }
@@ -233128,7 +233128,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.043,
      "headroom": 12.0
     }
@@ -233169,7 +233169,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.377,
      "headroom": 12.0
     }
@@ -233210,7 +233210,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.12,
      "headroom": 12.0
     }
@@ -233251,7 +233251,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.839,
      "headroom": 12.0
     }
@@ -233292,7 +233292,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.571,
      "headroom": 12.0
     }
@@ -233333,7 +233333,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.167,
      "headroom": 12.0
     }
@@ -233374,7 +233374,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.616,
      "headroom": 12.0
     }
@@ -233415,7 +233415,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.632,
      "headroom": 12.0
     }
@@ -233456,7 +233456,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.201,
      "headroom": 12.0
     }
@@ -233497,7 +233497,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.015,
      "headroom": 12.0
     }
@@ -233538,7 +233538,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.792,
      "headroom": 12.0
     }
@@ -233579,7 +233579,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.232,
      "headroom": 12.0
     }
@@ -233620,7 +233620,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.104,
      "headroom": 12.0
     }
@@ -233661,7 +233661,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.699,
      "headroom": 12.0
     }
@@ -233702,7 +233702,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.154,
      "headroom": 12.0
     }
@@ -233743,7 +233743,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.014,
      "headroom": 12.0
     }
@@ -233784,7 +233784,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.065,
      "headroom": 12.0
     }
@@ -233866,7 +233866,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.377,
      "headroom": 12.0
     }
@@ -233907,7 +233907,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.552,
      "headroom": 12.0
     }
@@ -233948,7 +233948,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.081,
      "headroom": 12.0
     }
@@ -302947,7 +302947,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.596,
      "headroom": 12.0
     }
@@ -302988,7 +302988,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.011,
      "headroom": 12.0
     }
@@ -303111,7 +303111,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.765,
      "headroom": 44.553
     }
@@ -303152,7 +303152,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.512,
      "headroom": 15.196
     }
@@ -303234,7 +303234,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.593,
      "headroom": 43.331
     }
@@ -303275,12 +303275,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 8.758,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 8.758,
      "headroom": 12.0
     }
@@ -303361,6 +303361,11 @@
   "rot_y": 0.36,
   "spot": {
    "offers": [
+    {
+     "anchor": "air",
+     "clear_radius": 12.0,
+     "headroom": 6.342
+    },
     {
      "anchor": "ceiling",
      "clear_radius": 12.0,
@@ -303567,7 +303572,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.623,
      "headroom": 12.0
     }
@@ -303649,7 +303654,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.094,
      "headroom": 6.234
     }
@@ -303977,7 +303982,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.264,
      "headroom": 12.0
     }
@@ -304018,7 +304023,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.173,
      "headroom": 12.0
     }
@@ -304059,7 +304064,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.87,
      "headroom": 12.0
     }
@@ -304100,7 +304105,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.867,
      "headroom": 10.122
     }
@@ -304264,12 +304269,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -304351,7 +304356,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.302,
      "headroom": 12.0
     }
@@ -304433,6 +304438,11 @@
   "spot": {
    "offers": [
     {
+     "anchor": "air",
+     "clear_radius": 12.0,
+     "headroom": 12.0
+    },
+    {
      "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
@@ -304474,7 +304484,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.479,
      "headroom": 12.0
     }
@@ -304515,7 +304525,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.273,
      "headroom": 12.0
     }
@@ -304556,7 +304566,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.04,
      "headroom": 12.0
     }
@@ -304761,7 +304771,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.557,
      "headroom": 14.784
     }
@@ -304802,12 +304812,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 7.692,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 7.692,
      "headroom": 12.0
     }
@@ -304889,12 +304899,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -304976,6 +304986,11 @@
   "spot": {
    "offers": [
     {
+     "anchor": "air",
+     "clear_radius": 12.0,
+     "headroom": 12.0
+    },
+    {
      "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
@@ -305017,7 +305032,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.785,
      "headroom": 12.0
     }
@@ -305140,7 +305155,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.07,
      "headroom": 12.0
     }
@@ -305181,7 +305196,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.41,
      "headroom": 12.0
     }
@@ -305222,7 +305237,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.483,
      "headroom": 15.259
     }
@@ -305263,7 +305278,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.43,
      "headroom": 43.572
     }
@@ -305304,12 +305319,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 5.09,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 5.09,
      "headroom": 12.0
     }
@@ -305391,12 +305406,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 6.763
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 6.763
     }
@@ -305519,7 +305534,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.005,
      "headroom": 12.0
     }
@@ -305560,7 +305575,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.262,
      "headroom": 12.0
     }
@@ -305641,6 +305656,11 @@
   "rot_y": -0.988,
   "spot": {
    "offers": [
+    {
+     "anchor": "air",
+     "clear_radius": 9.648,
+     "headroom": 5.862
+    },
     {
      "anchor": "ceiling",
      "clear_radius": 9.648,
@@ -305724,7 +305744,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.023,
      "headroom": 12.0
     }
@@ -305765,12 +305785,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -305811,7 +305831,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.143,
      "headroom": 12.0
     }
@@ -305852,12 +305872,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 2.438,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 2.438,
      "headroom": 12.0
     }
@@ -305898,7 +305918,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.65,
      "headroom": 6.374
     }
@@ -305939,12 +305959,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -306067,7 +306087,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.345,
      "headroom": 12.0
     }
@@ -306108,7 +306128,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.688,
      "headroom": 12.0
     }
@@ -306149,12 +306169,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -306194,6 +306214,11 @@
   "rot_y": -0.236,
   "spot": {
    "offers": [
+    {
+     "anchor": "air",
+     "clear_radius": 12.0,
+     "headroom": 12.0
+    },
     {
      "anchor": "ceiling",
      "clear_radius": 12.0,
@@ -306318,12 +306343,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -306446,7 +306471,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.178,
      "headroom": 6.335
     }
@@ -306487,7 +306512,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.489,
      "headroom": 10.734
     }
@@ -306692,7 +306717,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.976,
      "headroom": 12.0
     }
@@ -306733,12 +306758,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -306820,7 +306845,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.43,
      "headroom": 12.0
     }
@@ -306861,7 +306886,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.322,
      "headroom": 37.292
     }
@@ -306902,7 +306927,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.807,
      "headroom": 37.343
     }
@@ -306943,7 +306968,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.855,
      "headroom": 6.708
     }
@@ -307107,12 +307132,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 8.841,
      "headroom": 6.422
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 8.841,
      "headroom": 6.422
     }
@@ -307194,7 +307219,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.489,
      "headroom": 12.0
     }
@@ -307317,7 +307342,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.108,
      "headroom": 12.0
     }
@@ -307399,7 +307424,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.654,
      "headroom": 12.0
     }
@@ -307481,12 +307506,12 @@
   "spot": {
    "offers": [
     {
-     "anchor": "ceiling",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     },
     {
-     "anchor": "floor",
+     "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -307568,6 +307593,11 @@
   "spot": {
    "offers": [
     {
+     "anchor": "air",
+     "clear_radius": 12.0,
+     "headroom": 12.0
+    },
+    {
      "anchor": "ceiling",
      "clear_radius": 12.0,
      "headroom": 12.0
@@ -307608,6 +307638,11 @@
   "rot_y": 0.632,
   "spot": {
    "offers": [
+    {
+     "anchor": "air",
+     "clear_radius": 11.918,
+     "headroom": 12.0
+    },
     {
      "anchor": "ceiling",
      "clear_radius": 11.918,
@@ -307814,7 +307849,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.44,
      "headroom": 12.0
     }
@@ -307855,7 +307890,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.084,
      "headroom": 12.0
     }
@@ -307896,7 +307931,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.243,
      "headroom": 12.0
     }
@@ -307937,7 +307972,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.654,
      "headroom": 12.0
     }
@@ -307978,7 +308013,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.889,
      "headroom": 12.0
     }
@@ -308019,7 +308054,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.529,
      "headroom": 12.0
     }
@@ -308060,7 +308095,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.774,
      "headroom": 12.0
     }
@@ -308101,7 +308136,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.544,
      "headroom": 12.0
     }
@@ -308142,7 +308177,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.211,
      "headroom": 12.0
     }
@@ -308183,7 +308218,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.03,
      "headroom": 12.0
     }
@@ -308224,7 +308259,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.088,
      "headroom": 12.0
     }
@@ -308265,7 +308300,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.91,
      "headroom": 12.0
     }
@@ -308306,7 +308341,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.597,
      "headroom": 12.0
     }
@@ -308347,7 +308382,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.649,
      "headroom": 12.0
     }
@@ -308388,7 +308423,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.047,
      "headroom": 12.0
     }
@@ -308429,7 +308464,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.823,
      "headroom": 12.0
     }
@@ -308470,7 +308505,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.649,
      "headroom": 12.0
     }
@@ -308511,7 +308546,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.76,
      "headroom": 12.0
     }
@@ -308552,7 +308587,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.764,
      "headroom": 12.0
     }
@@ -308593,7 +308628,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.795,
      "headroom": 12.0
     }
@@ -308634,7 +308669,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.141,
      "headroom": 12.0
     }
@@ -308675,7 +308710,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.509,
      "headroom": 12.0
     }
@@ -308716,7 +308751,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.949,
      "headroom": 12.0
     }
@@ -308757,7 +308792,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.39,
      "headroom": 12.0
     }
@@ -308880,7 +308915,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.278,
      "headroom": 12.0
     }
@@ -309003,7 +309038,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.625,
      "headroom": 12.0
     }
@@ -309044,7 +309079,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.895,
      "headroom": 12.0
     }
@@ -309126,7 +309161,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.832,
      "headroom": 12.0
     }
@@ -309167,7 +309202,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.642,
      "headroom": 12.0
     }
@@ -309208,7 +309243,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.943,
      "headroom": 12.0
     }
@@ -309249,7 +309284,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.381,
      "headroom": 12.0
     }
@@ -309290,7 +309325,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.762,
      "headroom": 12.0
     }
@@ -309331,7 +309366,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.672,
      "headroom": 12.0
     }
@@ -309372,7 +309407,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.002,
      "headroom": 12.0
     }
@@ -309413,7 +309448,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.264,
      "headroom": 12.0
     }
@@ -309454,7 +309489,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.604,
      "headroom": 12.0
     }
@@ -309495,7 +309530,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.897,
      "headroom": 12.0
     }
@@ -309536,7 +309571,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.127,
      "headroom": 12.0
     }
@@ -309577,7 +309612,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.284,
      "headroom": 12.0
     }
@@ -309618,7 +309653,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.39,
      "headroom": 12.0
     }
@@ -309659,7 +309694,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.436,
      "headroom": 12.0
     }
@@ -309700,7 +309735,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.351,
      "headroom": 12.0
     }
@@ -309741,7 +309776,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.904,
      "headroom": 12.0
     }
@@ -309864,7 +309899,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.497,
      "headroom": 12.0
     }
@@ -309905,7 +309940,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.314,
      "headroom": 12.0
     }
@@ -309946,7 +309981,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.479,
      "headroom": 12.0
     }
@@ -309987,7 +310022,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.511,
      "headroom": 12.0
     }
@@ -310028,7 +310063,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.001,
      "headroom": 12.0
     }
@@ -310069,7 +310104,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.626,
      "headroom": 12.0
     }
@@ -310110,7 +310145,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.457,
      "headroom": 12.0
     }
@@ -310151,7 +310186,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.103,
      "headroom": 12.0
     }
@@ -310192,7 +310227,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.803,
      "headroom": 12.0
     }
@@ -310315,7 +310350,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.48,
      "headroom": 12.0
     }
@@ -310356,7 +310391,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.287,
      "headroom": 12.0
     }
@@ -310397,7 +310432,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 8.16,
      "headroom": 12.0
     }
@@ -310438,7 +310473,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.813,
      "headroom": 12.0
     }
@@ -310479,7 +310514,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.89,
      "headroom": 12.0
     }
@@ -310520,7 +310555,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.284,
      "headroom": 12.0
     }
@@ -310561,7 +310596,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.221,
      "headroom": 12.0
     }
@@ -310643,7 +310678,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.72,
      "headroom": 12.0
     }
@@ -310684,7 +310719,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.083,
      "headroom": 12.0
     }
@@ -310725,7 +310760,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.039,
      "headroom": 12.0
     }
@@ -310766,7 +310801,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.182,
      "headroom": 12.0
     }
@@ -310807,7 +310842,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.445,
      "headroom": 12.0
     }
@@ -310848,7 +310883,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.298,
      "headroom": 12.0
     }
@@ -310889,7 +310924,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.217,
      "headroom": 12.0
     }
@@ -310930,7 +310965,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.623,
      "headroom": 12.0
     }
@@ -311053,7 +311088,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.76,
      "headroom": 12.0
     }
@@ -311094,7 +311129,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.29,
      "headroom": 12.0
     }
@@ -311176,7 +311211,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.642,
      "headroom": 12.0
     }
@@ -311217,7 +311252,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.037,
      "headroom": 12.0
     }
@@ -311299,7 +311334,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.254,
      "headroom": 12.0
     }
@@ -311340,7 +311375,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.169,
      "headroom": 12.0
     }
@@ -311381,7 +311416,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.594,
      "headroom": 12.0
     }
@@ -311422,7 +311457,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.157,
      "headroom": 12.0
     }
@@ -311463,7 +311498,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.583,
      "headroom": 12.0
     }
@@ -311504,7 +311539,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.525,
      "headroom": 12.0
     }
@@ -311545,7 +311580,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.287,
      "headroom": 11.178
     }
@@ -311586,7 +311621,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.864,
      "headroom": 12.0
     }
@@ -311627,7 +311662,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.506,
      "headroom": 12.0
     }
@@ -311668,7 +311703,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.551,
      "headroom": 41.788
     }
@@ -311709,7 +311744,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.36,
      "headroom": 12.388
     }
@@ -311750,7 +311785,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.65,
      "headroom": 12.0
     }
@@ -311873,7 +311908,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.569,
      "headroom": 12.0
     }
@@ -311914,7 +311949,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.758,
      "headroom": 12.0
     }
@@ -311955,7 +311990,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.951,
      "headroom": 12.0
     }
@@ -311996,7 +312031,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.688,
      "headroom": 12.0
     }
@@ -312037,7 +312072,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.804,
      "headroom": 12.0
     }
@@ -312078,7 +312113,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.977,
      "headroom": 12.0
     }
@@ -312119,7 +312154,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.081,
      "headroom": 12.0
     }
@@ -312160,7 +312195,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.497,
      "headroom": 12.0
     }
@@ -312201,7 +312236,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.251,
      "headroom": 12.0
     }
@@ -312242,7 +312277,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.919,
      "headroom": 12.0
     }
@@ -312283,7 +312318,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.153,
      "headroom": 12.0
     }
@@ -312324,7 +312359,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.814,
      "headroom": 12.0
     }
@@ -312365,7 +312400,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.686,
      "headroom": 12.0
     }
@@ -312529,7 +312564,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.342,
      "headroom": 12.0
     }
@@ -312570,7 +312605,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.796,
      "headroom": 12.0
     }
@@ -312611,7 +312646,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.723,
      "headroom": 12.0
     }
@@ -312652,7 +312687,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.145,
      "headroom": 12.0
     }
@@ -312693,7 +312728,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.663,
      "headroom": 12.0
     }
@@ -312857,7 +312892,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.062,
      "headroom": 12.0
     }
@@ -312898,7 +312933,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.721,
      "headroom": 12.0
     }
@@ -312939,7 +312974,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.604,
      "headroom": 12.0
     }
@@ -312980,7 +313015,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.869,
      "headroom": 12.0
     }
@@ -313021,7 +313056,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.84,
      "headroom": 12.0
     }
@@ -313062,7 +313097,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.545,
      "headroom": 12.0
     }
@@ -313513,7 +313548,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.35,
      "headroom": 12.0
     }
@@ -313554,7 +313589,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.298,
      "headroom": 12.0
     }
@@ -313595,7 +313630,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -313636,7 +313671,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -313677,7 +313712,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 11.128,
      "headroom": 12.0
     }
@@ -313718,7 +313753,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -313759,7 +313794,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.367,
      "headroom": 12.0
     }
@@ -313923,7 +313958,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.83,
      "headroom": 12.0
     }
@@ -313964,7 +313999,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.569,
      "headroom": 12.0
     }
@@ -314005,7 +314040,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.837,
      "headroom": 12.0
     }
@@ -314046,7 +314081,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.38,
      "headroom": 12.0
     }
@@ -314333,7 +314368,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.777,
      "headroom": 12.0
     }
@@ -314374,7 +314409,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.751,
      "headroom": 12.0
     }
@@ -314415,7 +314450,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.08,
      "headroom": 12.0
     }
@@ -314456,7 +314491,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.862,
      "headroom": 12.0
     }
@@ -314579,7 +314614,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 10.76,
      "headroom": 12.0
     }
@@ -314620,7 +314655,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.468,
      "headroom": 12.0
     }
@@ -314661,7 +314696,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.95,
      "headroom": 12.0
     }
@@ -314702,7 +314737,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.024,
      "headroom": 12.0
     }
@@ -314743,7 +314778,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.465,
      "headroom": 12.0
     }
@@ -314784,7 +314819,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.695,
      "headroom": 12.0
     }
@@ -314825,7 +314860,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.546,
      "headroom": 12.0
     }
@@ -314866,7 +314901,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.084,
      "headroom": 12.0
     }
@@ -314907,7 +314942,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.142,
      "headroom": 12.0
     }
@@ -314948,7 +314983,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.817,
      "headroom": 12.0
     }
@@ -315071,7 +315106,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.288,
      "headroom": 12.0
     }
@@ -315112,7 +315147,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.563,
      "headroom": 12.0
     }
@@ -315153,7 +315188,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -315194,7 +315229,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.314,
      "headroom": 12.0
     }
@@ -315235,7 +315270,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.368,
      "headroom": 12.0
     }
@@ -315276,7 +315311,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.214,
      "headroom": 12.0
     }
@@ -315522,7 +315557,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.789,
      "headroom": 12.0
     }
@@ -315604,7 +315639,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.221,
      "headroom": 12.0
     }
@@ -315645,7 +315680,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.099,
      "headroom": 12.0
     }
@@ -315686,7 +315721,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.013,
      "headroom": 12.0
     }
@@ -315727,7 +315762,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.461,
      "headroom": 12.0
     }
@@ -315768,7 +315803,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.142,
      "headroom": 12.0
     }
@@ -315809,7 +315844,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.742,
      "headroom": 12.0
     }
@@ -316014,7 +316049,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.333,
      "headroom": 12.0
     }
@@ -316055,7 +316090,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.286,
      "headroom": 12.0
     }
@@ -316096,7 +316131,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.419,
      "headroom": 12.0
     }
@@ -316137,7 +316172,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.972,
      "headroom": 40.438
     }
@@ -316178,7 +316213,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.577,
      "headroom": 40.725
     }
@@ -316260,7 +316295,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -316301,7 +316336,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -316342,7 +316377,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -316383,7 +316418,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -316424,7 +316459,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.334,
      "headroom": 12.0
     }
@@ -316465,7 +316500,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.902,
      "headroom": 12.0
     }
@@ -316629,7 +316664,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.74,
      "headroom": 12.0
     }
@@ -316670,7 +316705,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.146,
      "headroom": 12.0
     }
@@ -316875,7 +316910,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.887,
      "headroom": 12.0
     }
@@ -316916,7 +316951,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.439,
      "headroom": 12.0
     }
@@ -316957,7 +316992,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.176,
      "headroom": 12.0
     }
@@ -316998,7 +317033,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.964,
      "headroom": 12.0
     }
@@ -317039,7 +317074,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.008,
      "headroom": 12.0
     }
@@ -317080,7 +317115,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -317121,7 +317156,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.218,
      "headroom": 37.495
     }
@@ -317162,7 +317197,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.046,
      "headroom": 12.0
     }
@@ -317203,7 +317238,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.129,
      "headroom": 12.0
     }
@@ -317244,7 +317279,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.728,
      "headroom": 12.0
     }
@@ -317285,7 +317320,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.707,
      "headroom": 12.0
     }
@@ -317326,7 +317361,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.472,
      "headroom": 12.0
     }
@@ -317367,7 +317402,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.055,
      "headroom": 12.0
     }
@@ -317408,7 +317443,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 11.985,
      "headroom": 12.0
     }
@@ -317695,7 +317730,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.485,
      "headroom": 12.0
     }
@@ -317736,7 +317771,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.616,
      "headroom": 12.0
     }
@@ -317777,7 +317812,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.582,
      "headroom": 12.0
     }
@@ -317818,7 +317853,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.56,
      "headroom": 12.0
     }
@@ -317859,7 +317894,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.038,
      "headroom": 12.0
     }
@@ -317900,7 +317935,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.343,
      "headroom": 12.0
     }
@@ -317941,7 +317976,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.597,
      "headroom": 12.0
     }
@@ -317982,7 +318017,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.763,
      "headroom": 12.0
     }
@@ -318023,7 +318058,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.735,
      "headroom": 12.0
     }
@@ -318064,7 +318099,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.347,
      "headroom": 12.0
     }
@@ -318105,7 +318140,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.991,
      "headroom": 12.0
     }
@@ -318146,7 +318181,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.474,
      "headroom": 12.0
     }
@@ -318187,7 +318222,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.557,
      "headroom": 12.0
     }
@@ -318228,7 +318263,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.6,
      "headroom": 12.0
     }
@@ -318269,7 +318304,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.576,
      "headroom": 12.0
     }
@@ -318310,7 +318345,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.614,
      "headroom": 12.0
     }
@@ -318351,7 +318386,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.031,
      "headroom": 12.0
     }
@@ -318392,7 +318427,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.669,
      "headroom": 12.0
     }
@@ -318433,7 +318468,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.903,
      "headroom": 12.0
     }
@@ -318474,7 +318509,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.125,
      "headroom": 12.0
     }
@@ -318515,7 +318550,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.362,
      "headroom": 12.0
     }
@@ -318556,7 +318591,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -318597,7 +318632,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -318638,7 +318673,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -318679,7 +318714,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.488,
      "headroom": 36.764
     }
@@ -318720,7 +318755,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.261,
      "headroom": 12.0
     }
@@ -318761,7 +318796,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.028,
      "headroom": 37.386
     }
@@ -318802,7 +318837,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.098,
      "headroom": 12.0
     }
@@ -318843,7 +318878,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.94,
      "headroom": 12.0
     }
@@ -318884,7 +318919,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.08,
      "headroom": 12.0
     }
@@ -318925,7 +318960,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.848,
      "headroom": 12.0
     }
@@ -319048,7 +319083,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.746,
      "headroom": 12.0
     }
@@ -319089,7 +319124,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.653,
      "headroom": 12.0
     }
@@ -319130,7 +319165,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.654,
      "headroom": 12.0
     }
@@ -319171,7 +319206,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.361,
      "headroom": 12.0
     }
@@ -319212,7 +319247,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.956,
      "headroom": 12.0
     }
@@ -319253,7 +319288,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.574,
      "headroom": 12.0
     }
@@ -319294,7 +319329,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.844,
      "headroom": 12.0
     }
@@ -319335,7 +319370,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.88,
      "headroom": 12.0
     }
@@ -319376,7 +319411,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -319417,7 +319452,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -319458,7 +319493,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.15,
      "headroom": 12.0
     }
@@ -319540,7 +319575,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 10.068,
      "headroom": 12.0
     }
@@ -319581,7 +319616,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 10.316,
      "headroom": 12.0
     }
@@ -319622,7 +319657,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -319663,7 +319698,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.824,
      "headroom": 12.0
     }
@@ -319704,7 +319739,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.58,
      "headroom": 12.0
     }
@@ -319745,7 +319780,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.045,
      "headroom": 12.0
     }
@@ -319786,7 +319821,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.772,
      "headroom": 12.0
     }
@@ -320032,7 +320067,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.796,
      "headroom": 12.0
     }
@@ -320073,7 +320108,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.658,
      "headroom": 12.0
     }
@@ -320114,7 +320149,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.994,
      "headroom": 12.0
     }
@@ -320155,7 +320190,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.152,
      "headroom": 12.0
     }
@@ -320196,7 +320231,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.88,
      "headroom": 12.0
     }
@@ -320237,7 +320272,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.036,
      "headroom": 12.0
     }
@@ -320278,7 +320313,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.774,
      "headroom": 12.0
     }
@@ -320319,7 +320354,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.136,
      "headroom": 40.376
     }
@@ -320360,7 +320395,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -320401,7 +320436,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.764,
      "headroom": 12.0
     }
@@ -320442,7 +320477,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.033,
      "headroom": 12.0
     }
@@ -320483,7 +320518,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.294,
      "headroom": 12.0
     }
@@ -320524,7 +320559,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.424,
      "headroom": 12.0
     }
@@ -320565,7 +320600,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.204,
      "headroom": 12.0
     }
@@ -320606,7 +320641,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -320647,7 +320682,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.516,
      "headroom": 12.0
     }
@@ -320688,7 +320723,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.381,
      "headroom": 12.0
     }
@@ -320729,7 +320764,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.947,
      "headroom": 12.0
     }
@@ -320770,7 +320805,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.225,
      "headroom": 12.0
     }
@@ -320811,7 +320846,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -320852,7 +320887,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -320893,7 +320928,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -320934,7 +320969,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.392,
      "headroom": 12.0
     }
@@ -320975,7 +321010,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.089,
      "headroom": 12.0
     }
@@ -321016,7 +321051,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.042,
      "headroom": 12.0
     }
@@ -321057,7 +321092,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.471,
      "headroom": 12.0
     }
@@ -321098,7 +321133,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.103,
      "headroom": 57.683
     }
@@ -321139,7 +321174,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.056,
      "headroom": 56.928
     }
@@ -321180,7 +321215,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.603,
      "headroom": 12.0
     }
@@ -321221,7 +321256,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.275,
      "headroom": 12.0
     }
@@ -321303,7 +321338,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 10.037,
      "headroom": 12.0
     }
@@ -321344,7 +321379,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 9.555,
      "headroom": 12.0
     }
@@ -321385,7 +321420,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 8.15,
      "headroom": 12.0
     }
@@ -321426,7 +321461,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.873,
      "headroom": 12.0
     }
@@ -321467,7 +321502,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.554,
      "headroom": 12.0
     }
@@ -321508,7 +321543,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.748,
      "headroom": 12.0
     }
@@ -321549,7 +321584,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.536,
      "headroom": 12.0
     }
@@ -321754,7 +321789,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.118,
      "headroom": 12.0
     }
@@ -321795,7 +321830,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.747,
      "headroom": 12.0
     }
@@ -321836,7 +321871,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.299,
      "headroom": 12.0
     }
@@ -322000,7 +322035,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.841,
      "headroom": 12.0
     }
@@ -322082,7 +322117,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.958,
      "headroom": 12.0
     }
@@ -322123,7 +322158,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -322164,7 +322199,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -322205,7 +322240,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 9.038,
      "headroom": 12.0
     }
@@ -322246,7 +322281,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 8.318,
      "headroom": 12.0
     }
@@ -322287,7 +322322,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.677,
      "headroom": 12.0
     }
@@ -322328,7 +322363,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.472,
      "headroom": 12.0
     }
@@ -322369,7 +322404,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -322410,7 +322445,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 7.618,
      "headroom": 12.0
     }
@@ -322451,7 +322486,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 7.019,
      "headroom": 12.0
     }
@@ -322492,7 +322527,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 7.269,
      "headroom": 12.0
     }
@@ -322533,7 +322568,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.156,
      "headroom": 12.0
     }
@@ -322697,7 +322732,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 10.05,
      "headroom": 12.0
     }
@@ -322738,7 +322773,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 8.363,
      "headroom": 12.0
     }
@@ -322984,7 +323019,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.547,
      "headroom": 12.0
     }
@@ -323025,7 +323060,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.823,
      "headroom": 12.0
     }
@@ -323148,7 +323183,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.49,
      "headroom": 12.0
     }
@@ -323189,7 +323224,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.665,
      "headroom": 12.0
     }
@@ -323230,7 +323265,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.443,
      "headroom": 12.0
     }
@@ -323271,7 +323306,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.56,
      "headroom": 12.0
     }
@@ -323312,7 +323347,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 6.692,
      "headroom": 12.0
     }
@@ -323353,7 +323388,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.18,
      "headroom": 57.237
     }
@@ -323394,7 +323429,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.039,
      "headroom": 12.0
     }
@@ -323435,7 +323470,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 7.139,
      "headroom": 12.0
     }
@@ -323476,7 +323511,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.954,
      "headroom": 12.0
     }
@@ -323517,7 +323552,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.123,
      "headroom": 12.0
     }
@@ -323558,7 +323593,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.047,
      "headroom": 12.0
     }
@@ -323599,7 +323634,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.059,
      "headroom": 12.0
     }
@@ -323640,7 +323675,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.029,
      "headroom": 12.0
     }
@@ -323681,7 +323716,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.39,
      "headroom": 12.0
     }
@@ -323722,7 +323757,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.158,
      "headroom": 12.0
     }
@@ -323763,7 +323798,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.808,
      "headroom": 12.0
     }
@@ -323804,7 +323839,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.097,
      "headroom": 12.0
     }
@@ -323968,7 +324003,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.743,
      "headroom": 12.0
     }
@@ -324009,7 +324044,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.818,
      "headroom": 12.0
     }
@@ -324050,7 +324085,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.659,
      "headroom": 12.0
     }
@@ -324091,7 +324126,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.789,
      "headroom": 12.0
     }
@@ -324214,7 +324249,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.402,
      "headroom": 12.0
     }
@@ -324255,7 +324290,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.422,
      "headroom": 12.0
     }
@@ -324296,7 +324331,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.399,
      "headroom": 12.0
     }
@@ -324419,7 +324454,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.116,
      "headroom": 12.0
     }
@@ -324501,7 +324536,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 11.566,
      "headroom": 12.0
     }
@@ -324542,7 +324577,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 10.637,
      "headroom": 12.0
     }
@@ -324583,7 +324618,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.483,
      "headroom": 12.0
     }
@@ -324624,7 +324659,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.264,
      "headroom": 41.685
     }
@@ -324665,7 +324700,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.179,
      "headroom": 12.0
     }
@@ -324788,7 +324823,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.624,
      "headroom": 12.0
     }
@@ -324829,7 +324864,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.278,
      "headroom": 12.0
     }
@@ -324952,7 +324987,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.185,
      "headroom": 12.0
     }
@@ -324993,7 +325028,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.673,
      "headroom": 12.0
     }
@@ -325034,7 +325069,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.433,
      "headroom": 12.0
     }
@@ -325075,7 +325110,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.023,
      "headroom": 12.0
     }
@@ -325116,7 +325151,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.675,
      "headroom": 12.0
     }
@@ -325157,7 +325192,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.448,
      "headroom": 12.0
     }
@@ -325198,7 +325233,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.667,
      "headroom": 12.0
     }
@@ -325239,7 +325274,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.634,
      "headroom": 12.0
     }
@@ -325280,7 +325315,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.77,
      "headroom": 12.0
     }
@@ -325321,7 +325356,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.498,
      "headroom": 12.0
     }
@@ -325485,7 +325520,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.775,
      "headroom": 12.0
     }
@@ -325526,7 +325561,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.266,
      "headroom": 12.0
     }
@@ -325567,7 +325602,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.025,
      "headroom": 12.0
     }
@@ -325608,7 +325643,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.871,
      "headroom": 12.0
     }
@@ -325649,7 +325684,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.701,
      "headroom": 12.0
     }
@@ -325690,7 +325725,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 8.252,
      "headroom": 12.0
     }
@@ -325731,7 +325766,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.593,
      "headroom": 12.0
     }
@@ -325772,7 +325807,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.725,
      "headroom": 12.0
     }
@@ -325813,7 +325848,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.266,
      "headroom": 12.0
     }
@@ -325895,7 +325930,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.344,
      "headroom": 12.0
     }
@@ -325936,7 +325971,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.328,
      "headroom": 12.0
     }
@@ -325977,7 +326012,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.139,
      "headroom": 12.0
     }
@@ -326018,7 +326053,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.881,
      "headroom": 12.0
     }
@@ -326059,7 +326094,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.835,
      "headroom": 12.0
     }
@@ -326100,7 +326135,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.301,
      "headroom": 12.0
     }
@@ -326141,7 +326176,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 6.159,
      "headroom": 12.0
     }
@@ -326182,7 +326217,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.586,
      "headroom": 21.359
     }
@@ -326223,7 +326258,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.188,
      "headroom": 19.907
     }
@@ -326264,7 +326299,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.047,
      "headroom": 12.0
     }
@@ -326305,7 +326340,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.086,
      "headroom": 12.0
     }
@@ -326346,7 +326381,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.976,
      "headroom": 12.0
     }
@@ -326387,7 +326422,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 6.928,
      "headroom": 12.0
     }
@@ -326428,7 +326463,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.8,
      "headroom": 21.285
     }
@@ -326469,7 +326504,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.192,
      "headroom": 19.039
     }
@@ -326510,7 +326545,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.182,
      "headroom": 12.0
     }
@@ -326551,7 +326586,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.861,
      "headroom": 12.0
     }
@@ -326592,7 +326627,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.617,
      "headroom": 12.0
     }
@@ -326633,7 +326668,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.161,
      "headroom": 12.0
     }
@@ -326674,7 +326709,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.143,
      "headroom": 12.0
     }
@@ -326715,7 +326750,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.749,
      "headroom": 12.0
     }
@@ -326838,7 +326873,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.947,
      "headroom": 12.0
     }
@@ -326879,7 +326914,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.151,
      "headroom": 12.0
     }
@@ -326920,7 +326955,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.657,
      "headroom": 12.0
     }
@@ -326961,7 +326996,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.565,
      "headroom": 12.0
     }
@@ -327084,7 +327119,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.096,
      "headroom": 12.0
     }
@@ -327125,7 +327160,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.007,
      "headroom": 12.0
     }
@@ -327166,7 +327201,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.429,
      "headroom": 12.0
     }
@@ -327207,7 +327242,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.004,
      "headroom": 12.0
     }
@@ -327248,7 +327283,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.518,
      "headroom": 12.0
     }
@@ -327289,7 +327324,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.765,
      "headroom": 12.0
     }
@@ -327330,7 +327365,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.615,
      "headroom": 12.0
     }
@@ -327371,7 +327406,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.449,
      "headroom": 12.0
     }
@@ -327412,7 +327447,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 5.826,
      "headroom": 12.0
     }
@@ -327453,7 +327488,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.443,
      "headroom": 12.0
     }
@@ -327494,7 +327529,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 7.013,
      "headroom": 12.0
     }
@@ -327535,7 +327570,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 4.974,
      "headroom": 12.0
     }
@@ -327576,7 +327611,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 9.927,
      "headroom": 12.0
     }
@@ -327617,7 +327652,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 11.331,
      "headroom": 12.0
     }
@@ -327658,7 +327693,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 10.234,
      "headroom": 12.0
     }
@@ -327781,7 +327816,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.418,
      "headroom": 12.0
     }
@@ -327822,7 +327857,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 3.379,
      "headroom": 12.0
     }
@@ -327863,7 +327898,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.979,
      "headroom": 12.0
     }
@@ -327904,7 +327939,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 8.034,
      "headroom": 12.0
     }
@@ -327945,7 +327980,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.233,
      "headroom": 12.0
     }
@@ -327986,7 +328021,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.844,
      "headroom": 4.894
     }
@@ -328027,7 +328062,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.319,
      "headroom": 12.0
     }
@@ -328068,7 +328103,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.375,
      "headroom": 4.857
     }
@@ -328109,7 +328144,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.052,
      "headroom": 23.669
     }
@@ -328150,7 +328185,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.15,
      "headroom": 23.567
     }
@@ -328191,7 +328226,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.461,
      "headroom": 12.0
     }
@@ -328232,7 +328267,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.779,
      "headroom": 14.306
     }
@@ -328355,7 +328390,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.028,
      "headroom": 12.0
     }
@@ -328396,7 +328431,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.968,
      "headroom": 12.0
     }
@@ -328437,7 +328472,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.914,
      "headroom": 12.0
     }
@@ -328519,7 +328554,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.843,
      "headroom": 12.0
     }
@@ -328560,7 +328595,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.787,
      "headroom": 12.0
     }
@@ -328642,7 +328677,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.082,
      "headroom": 12.0
     }
@@ -328683,7 +328718,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.714,
      "headroom": 12.0
     }
@@ -328806,7 +328841,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.781,
      "headroom": 12.0
     }
@@ -328847,7 +328882,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.742,
      "headroom": 12.0
     }
@@ -328888,7 +328923,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.474,
      "headroom": 12.0
     }
@@ -328929,7 +328964,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.199,
      "headroom": 13.882
     }
@@ -328970,7 +329005,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.045,
      "headroom": 12.0
     }
@@ -329134,7 +329169,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.848,
      "headroom": 12.0
     }
@@ -329175,7 +329210,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.294,
      "headroom": 12.0
     }
@@ -329216,7 +329251,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.193,
      "headroom": 12.0
     }
@@ -329257,7 +329292,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.526,
      "headroom": 12.0
     }
@@ -329380,7 +329415,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.783,
      "headroom": 12.0
     }
@@ -329421,7 +329456,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 8.182,
      "headroom": 12.0
     }
@@ -329462,7 +329497,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 8.479,
      "headroom": 12.0
     }
@@ -329503,7 +329538,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.505,
      "headroom": 29.872
     }
@@ -329544,7 +329579,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.498,
      "headroom": 28.436
     }
@@ -329585,7 +329620,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.809,
      "headroom": 12.0
     }
@@ -329626,7 +329661,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.039,
      "headroom": 11.444
     }
@@ -329667,7 +329702,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.277,
      "headroom": 12.0
     }
@@ -329708,7 +329743,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.662,
      "headroom": 12.0
     }
@@ -329749,7 +329784,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.796,
      "headroom": 12.0
     }
@@ -329790,7 +329825,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.267,
      "headroom": 12.0
     }
@@ -329831,7 +329866,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.526,
      "headroom": 25.609
     }
@@ -329872,7 +329907,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.448,
      "headroom": 25.971
     }
@@ -329913,7 +329948,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.949,
      "headroom": 25.418
     }
@@ -329954,7 +329989,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.649,
      "headroom": 12.0
     }
@@ -329995,7 +330030,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.112,
      "headroom": 12.0
     }
@@ -330036,7 +330071,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.755,
      "headroom": 12.0
     }
@@ -330077,7 +330112,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.855,
      "headroom": 12.0
     }
@@ -330118,7 +330153,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.87,
      "headroom": 12.0
     }
@@ -330241,7 +330276,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.613,
      "headroom": 12.0
     }
@@ -330282,7 +330317,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.791,
      "headroom": 12.0
     }
@@ -330323,7 +330358,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.876,
      "headroom": 12.0
     }
@@ -330364,7 +330399,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.256,
      "headroom": 12.0
     }
@@ -330405,7 +330440,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.687,
      "headroom": 12.0
     }
@@ -330446,7 +330481,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.132,
      "headroom": 12.0
     }
@@ -330487,7 +330522,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.076,
      "headroom": 26.308
     }
@@ -330569,7 +330604,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.698,
      "headroom": 12.0
     }
@@ -330610,7 +330645,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.802,
      "headroom": 12.0
     }
@@ -330651,7 +330686,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.717,
      "headroom": 12.0
     }
@@ -330692,7 +330727,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.011,
      "headroom": 12.0
     }
@@ -330733,7 +330768,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.096,
      "headroom": 12.0
     }
@@ -330856,7 +330891,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.79,
      "headroom": 12.0
     }
@@ -330897,7 +330932,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.116,
      "headroom": 12.0
     }
@@ -330938,7 +330973,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.011,
      "headroom": 12.0
     }
@@ -330979,7 +331014,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.995,
      "headroom": 12.0
     }
@@ -331020,7 +331055,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.154,
      "headroom": 12.0
     }
@@ -331061,7 +331096,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 7.819,
      "headroom": 12.0
     }
@@ -331102,7 +331137,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.09,
      "headroom": 12.0
     }
@@ -331143,7 +331178,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.327,
      "headroom": 12.0
     }
@@ -331184,7 +331219,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.134,
      "headroom": 12.0
     }
@@ -331225,7 +331260,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.931,
      "headroom": 12.0
     }
@@ -331266,7 +331301,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.828,
      "headroom": 24.454
     }
@@ -331307,7 +331342,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.319,
      "headroom": 25.4
     }
@@ -331348,7 +331383,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.242,
      "headroom": 25.005
     }
@@ -331389,7 +331424,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.974,
      "headroom": 25.086
     }
@@ -331430,7 +331465,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.703,
      "headroom": 12.0
     }
@@ -331471,7 +331506,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.535,
      "headroom": 12.0
     }
@@ -331512,7 +331547,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.793,
      "headroom": 12.0
     }
@@ -331553,7 +331588,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.198,
      "headroom": 12.0
     }
@@ -331594,7 +331629,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.187,
      "headroom": 12.0
     }
@@ -331635,7 +331670,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.26,
      "headroom": 12.0
     }
@@ -331676,7 +331711,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.344,
      "headroom": 12.0
     }
@@ -331717,7 +331752,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.521,
      "headroom": 12.0
     }
@@ -331758,7 +331793,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.711,
      "headroom": 12.0
     }
@@ -331799,7 +331834,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 6.825,
      "headroom": 12.0
     }
@@ -331840,7 +331875,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.391,
      "headroom": 12.0
     }
@@ -331881,7 +331916,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.855,
      "headroom": 12.0
     }
@@ -331922,7 +331957,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.683,
      "headroom": 12.0
     }
@@ -331963,7 +331998,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.942,
      "headroom": 12.0
     }
@@ -332004,7 +332039,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.075,
      "headroom": 12.0
     }
@@ -332045,7 +332080,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.985,
      "headroom": 12.0
     }
@@ -332086,7 +332121,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.504,
      "headroom": 12.0
     }
@@ -332127,7 +332162,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.932,
      "headroom": 12.0
     }
@@ -332168,7 +332203,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.33,
      "headroom": 12.0
     }
@@ -332209,7 +332244,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.512,
      "headroom": 12.0
     }
@@ -332291,7 +332326,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.581,
      "headroom": 12.0
     }
@@ -332332,7 +332367,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.618,
      "headroom": 12.0
     }
@@ -332373,7 +332408,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.028,
      "headroom": 12.0
     }
@@ -332414,7 +332449,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.083,
      "headroom": 12.0
     }
@@ -332455,7 +332490,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.376,
      "headroom": 12.0
     }
@@ -332496,7 +332531,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.981,
      "headroom": 12.0
     }
@@ -332537,7 +332572,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.41,
      "headroom": 12.0
     }
@@ -332578,7 +332613,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.428,
      "headroom": 30.152
     }
@@ -332619,7 +332654,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.239,
      "headroom": 29.976
     }
@@ -332660,7 +332695,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.326,
      "headroom": 29.965
     }
@@ -332783,7 +332818,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.659,
      "headroom": 12.0
     }
@@ -332824,7 +332859,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.771,
      "headroom": 12.0
     }
@@ -332865,7 +332900,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.473,
      "headroom": 12.0
     }
@@ -332906,7 +332941,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.304,
      "headroom": 12.0
     }
@@ -332947,7 +332982,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.148,
      "headroom": 12.0
     }
@@ -332988,7 +333023,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 7.626,
      "headroom": 12.0
     }
@@ -333029,7 +333064,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.535,
      "headroom": 12.0
     }
@@ -333070,7 +333105,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.042,
      "headroom": 12.0
     }
@@ -333111,7 +333146,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.507,
      "headroom": 12.0
     }
@@ -333234,7 +333269,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.647,
      "headroom": 12.0
     }
@@ -333275,7 +333310,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.707,
      "headroom": 12.0
     }
@@ -333316,7 +333351,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.501,
      "headroom": 12.0
     }
@@ -333357,7 +333392,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.411,
      "headroom": 12.0
     }
@@ -333398,7 +333433,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.196,
      "headroom": 12.0
     }
@@ -333439,7 +333474,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 8.353,
      "headroom": 12.0
     }
@@ -333480,7 +333515,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 6.434,
      "headroom": 12.0
     }
@@ -333521,7 +333556,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.219,
      "headroom": 12.0
     }
@@ -333644,7 +333679,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.507,
      "headroom": 12.0
     }
@@ -333685,7 +333720,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.986,
      "headroom": 12.0
     }
@@ -333726,7 +333761,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.184,
      "headroom": 12.0
     }
@@ -333767,7 +333802,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.133,
      "headroom": 12.0
     }
@@ -333808,7 +333843,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.981,
      "headroom": 12.0
     }
@@ -333849,7 +333884,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.786,
      "headroom": 12.0
     }
@@ -333931,7 +333966,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.841,
      "headroom": 12.0
     }
@@ -333972,7 +334007,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.58,
      "headroom": 12.0
     }
@@ -334013,7 +334048,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.318,
      "headroom": 12.0
     }
@@ -334054,7 +334089,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.658,
      "headroom": 12.0
     }
@@ -334095,7 +334130,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.789,
      "headroom": 12.0
     }
@@ -334136,7 +334171,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.92,
      "headroom": 12.0
     }
@@ -334177,7 +334212,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.904,
      "headroom": 12.0
     }
@@ -334218,7 +334253,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.501,
      "headroom": 14.733
     }
@@ -334259,7 +334294,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.736,
      "headroom": 14.515
     }
@@ -334300,7 +334335,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.721,
      "headroom": 12.0
     }
@@ -334341,7 +334376,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.43,
      "headroom": 12.0
     }
@@ -334382,7 +334417,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.305,
      "headroom": 12.0
     }
@@ -334505,7 +334540,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.735,
      "headroom": 12.0
     }
@@ -334587,7 +334622,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.873,
      "headroom": 12.0
     }
@@ -334628,7 +334663,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.747,
      "headroom": 12.0
     }
@@ -334669,7 +334704,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.523,
      "headroom": 12.0
     }
@@ -334751,7 +334786,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.512,
      "headroom": 12.0
     }
@@ -334792,7 +334827,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.216,
      "headroom": 12.0
     }
@@ -334833,7 +334868,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.951,
      "headroom": 12.0
     }
@@ -334874,7 +334909,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 7.423,
      "headroom": 12.0
     }
@@ -334997,7 +335032,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 6.317,
      "headroom": 12.0
     }
@@ -335038,7 +335073,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 6.556,
      "headroom": 12.0
     }
@@ -335079,7 +335114,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 6.983,
      "headroom": 12.0
     }
@@ -335120,7 +335155,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.328,
      "headroom": 12.0
     }
@@ -335161,7 +335196,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.883,
      "headroom": 12.0
     }
@@ -335202,7 +335237,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.659,
      "headroom": 12.0
     }
@@ -335243,7 +335278,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.654,
      "headroom": 12.0
     }
@@ -335284,7 +335319,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.053,
      "headroom": 12.0
     }
@@ -335448,7 +335483,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.146,
      "headroom": 12.0
     }
@@ -335489,7 +335524,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.066,
      "headroom": 12.0
     }
@@ -335530,7 +335565,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.551,
      "headroom": 12.0
     }
@@ -335571,7 +335606,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.5,
      "headroom": 12.0
     }
@@ -335612,7 +335647,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.818,
      "headroom": 12.0
     }
@@ -335653,7 +335688,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.046,
      "headroom": 12.0
     }
@@ -335694,7 +335729,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.53,
      "headroom": 23.012
     }
@@ -335735,7 +335770,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.276,
      "headroom": 23.031
     }
@@ -335776,7 +335811,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.866,
      "headroom": 23.016
     }
@@ -335817,7 +335852,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.142,
      "headroom": 22.924
     }
@@ -335858,7 +335893,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.455,
      "headroom": 12.0
     }
@@ -335899,7 +335934,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.407,
      "headroom": 14.146
     }
@@ -335940,7 +335975,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.553,
      "headroom": 12.0
     }
@@ -335981,7 +336016,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.304,
      "headroom": 12.0
     }
@@ -336022,7 +336057,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.409,
      "headroom": 12.0
     }
@@ -336063,7 +336098,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.89,
      "headroom": 12.0
     }
@@ -336104,7 +336139,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.869,
      "headroom": 12.0
     }
@@ -336514,7 +336549,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.046,
      "headroom": 12.0
     }
@@ -336555,7 +336590,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.04,
      "headroom": 12.0
     }
@@ -336596,7 +336631,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.707,
      "headroom": 12.0
     }
@@ -336760,7 +336795,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.571,
      "headroom": 12.0
     }
@@ -336801,7 +336836,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.821,
      "headroom": 12.0
     }
@@ -336883,7 +336918,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.575,
      "headroom": 12.0
     }
@@ -336924,7 +336959,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.082,
      "headroom": 12.0
     }
@@ -336965,7 +337000,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.137,
      "headroom": 12.0
     }
@@ -337006,7 +337041,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.462,
      "headroom": 12.0
     }
@@ -337047,7 +337082,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.616,
      "headroom": 12.0
     }
@@ -337088,7 +337123,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.746,
      "headroom": 12.0
     }
@@ -337129,7 +337164,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.356,
      "headroom": 12.0
     }
@@ -337170,7 +337205,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.303,
      "headroom": 12.0
     }
@@ -337211,7 +337246,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.579,
      "headroom": 12.0
     }
@@ -337252,7 +337287,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.782,
      "headroom": 12.0
     }
@@ -337293,7 +337328,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.344,
      "headroom": 12.0
     }
@@ -337334,7 +337369,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.423,
      "headroom": 12.0
     }
@@ -337375,7 +337410,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.37,
      "headroom": 12.0
     }
@@ -337416,7 +337451,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 4.814,
      "headroom": 12.0
     }
@@ -337457,7 +337492,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.129,
      "headroom": 12.0
     }
@@ -337498,7 +337533,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.117,
      "headroom": 12.0
     }
@@ -337539,7 +337574,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.526,
      "headroom": 12.0
     }
@@ -337580,7 +337615,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.191,
      "headroom": 12.0
     }
@@ -337621,7 +337656,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.129,
      "headroom": 12.0
     }
@@ -337662,7 +337697,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.094,
      "headroom": 12.0
     }
@@ -337703,7 +337738,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.201,
      "headroom": 12.0
     }
@@ -337744,7 +337779,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.436,
      "headroom": 12.0
     }
@@ -337785,7 +337820,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.015,
      "headroom": 12.0
     }
@@ -337908,7 +337943,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.079,
      "headroom": 12.0
     }
@@ -337949,7 +337984,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.707,
      "headroom": 12.0
     }
@@ -337990,7 +338025,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.215,
      "headroom": 12.0
     }
@@ -338031,7 +338066,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.329,
      "headroom": 12.0
     }
@@ -338072,7 +338107,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.896,
      "headroom": 12.0
     }
@@ -338113,7 +338148,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.153,
      "headroom": 12.0
     }
@@ -338154,7 +338189,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.655,
      "headroom": 12.0
     }
@@ -338195,7 +338230,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.304,
      "headroom": 12.0
     }
@@ -338236,7 +338271,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.045,
      "headroom": 12.0
     }
@@ -338277,7 +338312,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.103,
      "headroom": 12.0
     }
@@ -338318,7 +338353,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.126,
      "headroom": 5.397
     }
@@ -338359,7 +338394,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.832,
      "headroom": 12.0
     }
@@ -338400,7 +338435,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.07,
      "headroom": 12.0
     }
@@ -338441,7 +338476,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.427,
      "headroom": 12.0
     }
@@ -338482,7 +338517,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 0.794,
      "headroom": 12.0
     }
@@ -338523,7 +338558,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.395,
      "headroom": 12.0
     }
@@ -338564,7 +338599,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.565,
      "headroom": 12.0
     }
@@ -338605,7 +338640,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.573,
      "headroom": 12.0
     }
@@ -338646,7 +338681,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.668,
      "headroom": 12.0
     }
@@ -338687,7 +338722,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.301,
      "headroom": 12.0
     }
@@ -338728,7 +338763,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.984,
      "headroom": 12.0
     }
@@ -338769,7 +338804,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.145,
      "headroom": 12.0
     }
@@ -338810,7 +338845,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.544,
      "headroom": 12.0
     }
@@ -338851,7 +338886,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.478,
      "headroom": 12.0
     }
@@ -338974,7 +339009,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.172,
      "headroom": 20.886
     }
@@ -339015,7 +339050,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.398,
      "headroom": 12.0
     }
@@ -339056,7 +339091,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.134,
      "headroom": 12.0
     }
@@ -339097,7 +339132,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.319,
      "headroom": 12.0
     }
@@ -339138,7 +339173,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.292,
      "headroom": 12.0
     }
@@ -339179,7 +339214,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.447,
      "headroom": 12.0
     }
@@ -339220,7 +339255,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.886,
      "headroom": 12.0
     }
@@ -339261,7 +339296,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.539,
      "headroom": 12.0
     }
@@ -339302,7 +339337,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.792,
      "headroom": 12.0
     }
@@ -339343,7 +339378,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.235,
      "headroom": 12.0
     }
@@ -339384,7 +339419,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 2.152,
      "headroom": 12.0
     }
@@ -339425,7 +339460,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 3.998,
      "headroom": 12.0
     }
@@ -339466,7 +339501,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.669,
      "headroom": 12.0
     }
@@ -339507,7 +339542,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.415,
      "headroom": 12.0
     }
@@ -339548,7 +339583,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.813,
      "headroom": 12.0
     }
@@ -339589,7 +339624,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.204,
      "headroom": 12.0
     }
@@ -339630,7 +339665,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.236,
      "headroom": 12.0
     }
@@ -339671,7 +339706,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 1.644,
      "headroom": 12.0
     }
@@ -339712,7 +339747,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 7.3,
      "headroom": 12.0
     }
@@ -339753,7 +339788,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 5.0,
      "headroom": 12.0
     }
@@ -339794,7 +339829,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "water_surface",
+     "anchor": "air",
      "clear_radius": 7.551,
      "headroom": 12.0
     }
@@ -339876,7 +339911,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.121,
      "headroom": 12.0
     }
@@ -339917,7 +339952,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.272,
      "headroom": 33.87
     }
@@ -339958,7 +339993,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.027,
      "headroom": 12.0
     }
@@ -339999,7 +340034,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.953,
      "headroom": 12.0
     }
@@ -340040,7 +340075,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.615,
      "headroom": 12.0
     }
@@ -340081,7 +340116,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.437,
      "headroom": 12.0
     }
@@ -340122,7 +340157,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.873,
      "headroom": 12.0
     }
@@ -340163,7 +340198,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.832,
      "headroom": 12.0
     }
@@ -340204,7 +340239,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.841,
      "headroom": 12.0
     }
@@ -340245,7 +340280,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.644,
      "headroom": 12.0
     }
@@ -340286,7 +340321,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.224,
      "headroom": 12.0
     }
@@ -340327,7 +340362,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 4.016,
      "headroom": 12.0
     }
@@ -340368,7 +340403,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.736,
      "headroom": 12.0
     }
@@ -340409,7 +340444,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.554,
      "headroom": 12.0
     }
@@ -340450,7 +340485,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.705,
      "headroom": 12.0
     }
@@ -340491,7 +340526,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.884,
      "headroom": 12.0
     }
@@ -340532,7 +340567,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.843,
      "headroom": 12.0
     }
@@ -340573,7 +340608,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.238,
      "headroom": 12.0
     }
@@ -340614,7 +340649,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.573,
      "headroom": 12.0
     }
@@ -340655,7 +340690,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.167,
      "headroom": 12.0
     }
@@ -340737,7 +340772,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 2.354,
      "headroom": 12.0
     }
@@ -340860,7 +340895,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.371,
      "headroom": 12.0
     }
@@ -340901,7 +340936,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.254,
      "headroom": 28.556
     }
@@ -340942,7 +340977,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.065,
      "headroom": 22.956
     }
@@ -341024,7 +341059,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.468,
      "headroom": 29.843
     }
@@ -341147,7 +341182,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.509,
      "headroom": 23.056
     }
@@ -341188,7 +341223,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.757,
      "headroom": 22.98
     }
@@ -341270,7 +341305,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.904,
      "headroom": 23.036
     }
@@ -341311,7 +341346,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.575,
      "headroom": 23.076
     }
@@ -341352,7 +341387,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.487,
      "headroom": 23.116
     }
@@ -341393,7 +341428,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.308,
      "headroom": 12.0
     }
@@ -341434,7 +341469,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.795,
      "headroom": 12.0
     }
@@ -341475,7 +341510,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.428,
      "headroom": 12.0
     }
@@ -341516,7 +341551,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.334,
      "headroom": 12.0
     }
@@ -341557,7 +341592,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.64,
      "headroom": 12.0
     }
@@ -341598,7 +341633,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.595,
      "headroom": 12.0
     }
@@ -341639,7 +341674,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.171,
      "headroom": 12.0
     }
@@ -341803,7 +341838,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.223,
      "headroom": 12.0
     }
@@ -341844,7 +341879,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.226,
      "headroom": 12.0
     }
@@ -341885,7 +341920,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.041,
      "headroom": 12.0
     }
@@ -341926,7 +341961,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.557,
      "headroom": 12.0
     }
@@ -341967,7 +342002,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.506,
      "headroom": 12.0
     }
@@ -342008,7 +342043,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.382,
      "headroom": 23.014
     }
@@ -342049,7 +342084,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.182,
      "headroom": 12.0
     }
@@ -342090,7 +342125,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.801,
      "headroom": 12.0
     }
@@ -342172,7 +342207,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.327,
      "headroom": 12.0
     }
@@ -342213,7 +342248,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.716,
      "headroom": 12.0
     }
@@ -342254,7 +342289,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.798,
      "headroom": 12.0
     }
@@ -342295,7 +342330,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.931,
      "headroom": 12.0
     }
@@ -342336,7 +342371,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.152,
      "headroom": 12.0
     }
@@ -342377,7 +342412,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.813,
      "headroom": 12.0
     }
@@ -342418,7 +342453,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.85,
      "headroom": 12.0
     }
@@ -342459,7 +342494,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.787,
      "headroom": 12.0
     }
@@ -342500,7 +342535,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.083,
      "headroom": 12.0
     }
@@ -342541,7 +342576,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.594,
      "headroom": 12.0
     }
@@ -342582,7 +342617,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.088,
      "headroom": 12.0
     }
@@ -342623,7 +342658,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.88,
      "headroom": 12.0
     }
@@ -342664,7 +342699,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.156,
      "headroom": 12.0
     }
@@ -342746,7 +342781,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.471,
      "headroom": 12.0
     }
@@ -342787,7 +342822,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.435,
      "headroom": 12.0
     }
@@ -342828,7 +342863,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.101,
      "headroom": 12.0
     }
@@ -342869,7 +342904,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.37,
      "headroom": 12.0
     }
@@ -342910,7 +342945,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.501,
      "headroom": 12.0
     }
@@ -343033,7 +343068,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.252,
      "headroom": 12.0
     }
@@ -343074,7 +343109,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.084,
      "headroom": 12.0
     }
@@ -343115,7 +343150,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.057,
      "headroom": 12.0
     }
@@ -343156,7 +343191,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.828,
      "headroom": 12.0
     }
@@ -343197,7 +343232,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.893,
      "headroom": 12.0
     }
@@ -343238,7 +343273,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.079,
      "headroom": 12.0
     }
@@ -343279,7 +343314,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.596,
      "headroom": 12.0
     }
@@ -343320,7 +343355,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.364,
      "headroom": 12.0
     }
@@ -343361,7 +343396,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.204,
      "headroom": 12.0
     }
@@ -343402,7 +343437,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.692,
      "headroom": 12.0
     }
@@ -343443,7 +343478,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "wall",
+     "anchor": "air",
      "clear_radius": 1.094,
      "headroom": 12.0
     }
@@ -343484,7 +343519,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.285,
      "headroom": 12.0
     }
@@ -343525,7 +343560,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.892,
      "headroom": 12.0
     }
@@ -343566,7 +343601,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.54,
      "headroom": 12.0
     }
@@ -343607,7 +343642,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.104,
      "headroom": 12.0
     }
@@ -343648,7 +343683,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.752,
      "headroom": 24.331
     }
@@ -343689,7 +343724,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.559,
      "headroom": 24.367
     }
@@ -343730,7 +343765,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.394,
      "headroom": 12.0
     }
@@ -343771,7 +343806,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.18,
      "headroom": 12.0
     }
@@ -343812,7 +343847,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.226,
      "headroom": 12.0
     }
@@ -343853,7 +343888,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.25,
      "headroom": 12.0
     }
@@ -344263,7 +344298,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.746,
      "headroom": 12.0
     }
@@ -344304,7 +344339,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.315,
      "headroom": 12.0
     }
@@ -344345,7 +344380,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.152,
      "headroom": 12.0
     }
@@ -344386,7 +344421,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.065,
      "headroom": 12.0
     }
@@ -344427,7 +344462,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.264,
      "headroom": 12.0
     }
@@ -344468,7 +344503,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.159,
      "headroom": 12.0
     }
@@ -344509,7 +344544,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 3.168,
      "headroom": 12.0
     }
@@ -344550,7 +344585,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 2.927,
      "headroom": 12.0
     }
@@ -344714,7 +344749,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.569,
      "headroom": 12.0
     }
@@ -344755,7 +344790,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.107,
      "headroom": 12.0
     }
@@ -344796,7 +344831,7 @@
   "spot": {
    "offers": [
     {
-     "anchor": "floor",
+     "anchor": "air",
      "clear_radius": 1.343,
      "headroom": 12.0
     }
