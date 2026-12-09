@@ -231,6 +231,9 @@ mod tests {
             always: false,
             behavior: None,
             generated: None,
+            region: None,
+            item_spot: None,
+            requires: None,
         }
     }
 

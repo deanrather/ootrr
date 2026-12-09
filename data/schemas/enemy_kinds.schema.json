@@ -88,6 +88,14 @@
           "description": "Present when every placement of the kind in the game files is linked, but those links only matter at the game's own spot: the randomizer may copy the kind's parameters from a linked placement without its links. The text says why, from the kind's own files.",
           "type": "string",
           "minLength": 1
+        },
+        "holds_item": {
+          "description": "Optional. True only after a game test shows the kind's Dead output reaches the scene logic and a revealed item appears (Enemy Insanity). False: seen not to. Null or absent: not tested, counts as false.",
+          "type": ["boolean", "null"]
+        },
+        "dies": {
+          "description": "Optional. How the kind dies: once; respawns_on_load (back when the map reloads); always_respawns (back by itself); splits (leaves children); revives; never. Null or absent: not classified.",
+          "enum": ["once", "respawns_on_load", "always_respawns", "splits", "revives", "never", null]
         }
       },
       "allOf": [
