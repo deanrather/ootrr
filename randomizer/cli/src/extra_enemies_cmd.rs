@@ -6,6 +6,7 @@ use ootrr_core::byml::{Byml, Node as Nd};
 use ootrr_core::difficulty::ambush::vec3 as v3;
 use ootrr_core::difficulty::enemy_data::{self as ed, Anchor, Kind};
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
+use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json as J;
@@ -21,34 +22,53 @@ fn anchor_name(a: Anchor) -> &'static str {
     ed::ANCHORS.iter().find(|x| x.1 == a).map_or("floor", |x| x.0)
 }
 
-fn spot_for(k: &Kind, drop: f64) -> J {
-    let r: f64 = k.needs.and_then(|n| n.clear_radius).unwrap_or(1.5).max(1.5);
-    let h: f64 = k.needs.and_then(|n| n.headroom).unwrap_or(3.0).max(3.0);
+fn spot_for(k: &Kind, at: [f32; 3], g: Option<&Ground>) -> Option<J> {
+    let clear: f64 = g.map_or(1.5, |m| m.clear(at) as f64).max(0.25);
+    let head: f64 = g
+        .and_then(|m| {
+            m.floors(at[0], at[2])
+                .into_iter()
+                .filter(|(y, _)| *y > at[1] + 0.5)
+                .map(|(y, _)| (y - at[1]) as f64)
+                .reduce(f64::min)
+        })
+        .unwrap_or(12.0)
+        .max(0.5);
+    if let Some(n) = k.needs {
+        if n.clear_radius.is_some_and(|r| clear + 1e-4 < r) || n.headroom.is_some_and(|h| head + 1e-4 < h) {
+            return None;
+        }
+    }
+    let drop: f64 = g
+        .and_then(|m| m.floor_near(at[0], at[1], at[2], 0.5, 30.0).map(|(y, _)| (at[1] - y).max(0.0) as f64))
+        .unwrap_or(0.0);
     let mut offers: Vec<J> = Vec::new();
     for a in &k.anchors {
         offers.push(
             J::obj()
                 .with("anchor", J::Str(anchor_name(*a).to_string()))
-                .with("clear_radius", J::Num(r3(r)))
-                .with("headroom", J::Num(r3(h))),
+                .with("clear_radius", J::Num(r3(clear)))
+                .with("headroom", J::Num(r3(head))),
         );
     }
     if offers.is_empty() {
         offers.push(
             J::obj()
                 .with("anchor", J::Str("floor".to_string()))
-                .with("clear_radius", J::Num(r3(r)))
-                .with("headroom", J::Num(r3(h))),
+                .with("clear_radius", J::Num(r3(clear)))
+                .with("headroom", J::Num(r3(head))),
         );
     }
-    J::obj()
-        .with("offers", J::Arr(offers))
-        .with("floor_drop", J::Num(r3(drop.max(0.0))))
-        .with("water_depth", J::Null)
-        .with("nearest_open", J::Null)
-        .with("has_voids", J::Bool(false))
-        .with("offers_from", J::Str("point".to_string()))
-        .with("water_near", J::Bool(false))
+    Some(
+        J::obj()
+            .with("offers", J::Arr(offers))
+            .with("floor_drop", J::Num(r3(drop)))
+            .with("water_depth", J::Null)
+            .with("nearest_open", J::Null)
+            .with("has_voids", J::Bool(false))
+            .with("offers_from", J::Str("point".to_string()))
+            .with("water_near", J::Bool(false)),
+    )
 }
 
 fn age_of(stem: &str) -> &'static str {
@@ -118,12 +138,18 @@ pub fn run(args: &[String]) -> Res<()> {
     let outs: Vec<Out> = horde::stage(&mut rf, &none, "extra-pool-v1", 900, true)?;
     let mut rows: Vec<J> = Vec::new();
     let mut per_map: Tree<String, usize> = Tree::new();
+    let mut grounds: Tree<String, Option<Ground>> = Tree::new();
     for o in &outs {
         if !o.path.starts_with("Banc/") || !o.path.ends_with(".bcett.byml.zs") {
             continue;
         }
         let dir: &str = o.path.split('/').nth(1).unwrap_or("");
         let stem: String = horde::map_of(&o.path).unwrap_or_else(|| dir.to_string());
+        if !grounds.contains_key(&stem) {
+            let loaded: Option<Ground> = ground::load(&mut rf, &stem)?;
+            grounds.insert(stem.clone(), loaded);
+        }
+        let g: Option<&Ground> = grounds.get(&stem).and_then(|x| x.as_ref());
         let age: &str = age_of(&stem);
         let van_raw: Vec<u8> = rf.zs.decompress(&rf.read(&o.path)?)?;
         let van: Byml = Byml::parse(&van_raw)?;
@@ -152,6 +178,9 @@ pub fn run(args: &[String]) -> Res<()> {
                 continue;
             };
             let yaw: f64 = v3(a, "Rotate").map_or(0.0, |r| r[1] as f64);
+            let Some(spot) = spot_for(k, at, g) else {
+                continue;
+            };
             let idx: &mut usize = per_map.entry(stem.clone()).or_insert(0);
             *idx += 1;
             let id: String = format!("extra/horde/{stem}/{:04}", *idx);
@@ -164,7 +193,7 @@ pub fn run(args: &[String]) -> Res<()> {
                 None,
                 [at[0] as f64, at[1] as f64, at[2] as f64],
                 yaw,
-                spot_for(k, 0.0),
+                spot,
                 true,
                 None,
                 false,

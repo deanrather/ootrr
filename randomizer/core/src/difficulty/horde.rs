@@ -15,17 +15,17 @@ use crate::zs;
 
 pub const SALT: &str = "horde";
 pub const FROM: i64 = 100;
-pub const MAP_CAP: usize = 240;
-pub const ACTIVE_CAP: usize = 120;
+pub const MAP_CAP: usize = 900;
+pub const ACTIVE_CAP: usize = 350;
 pub const ACTIVE_RADIUS: f32 = 60.0;
-pub const CLUSTER_CAP: usize = 12;
-pub const GROUND_AREA: f32 = 30.0;
-pub const AIR_AREA: f32 = 60.0;
-pub const WATER_PER_ANCHOR: usize = 6;
+pub const CLUSTER_CAP: usize = 45;
+pub const GROUND_AREA: f32 = 4.0;
+pub const AIR_AREA: f32 = 7.5;
+pub const WATER_PER_ANCHOR: usize = 20;
 pub const WATER_KEY: i64 = -1;
 pub const OUTDOOR: i64 = 1 << 32;
-pub const SAFE_CLEAR: f32 = 15.0;
-pub const SAFE_WIDE: f32 = 30.0;
+pub const SAFE_CLEAR: f32 = 5.0;
+pub const SAFE_WIDE: f32 = 10.0;
 pub const SAFE_BAND: f32 = 12.0;
 pub const SAFE_FEW: usize = 2;
 pub const SAFE_ARC: f32 = 120.0;
@@ -35,8 +35,8 @@ pub const ARRIVALS: &[&str] = &["StartPos", "AbilityChangeAreaForSceneChange", "
 pub const CALM: &[&str] = &["Enemy_LikeLike", "Enemy_Dekubaba", "Enemy_Amos", "Enemy_TorchSlug", "Enemy_Skullwalltula", "Enemy_Floormaster"];
 pub const CLUSTER_RADIUS: f32 = 15.0;
 pub const NEW_KINDS_CAP: usize = 8;
-pub const SPACING: f32 = 2.5;
-pub const GROUP_SPACING: f32 = 1.3;
+pub const SPACING: f32 = 0.5;
+pub const GROUP_SPACING: f32 = 0.5;
 pub const GROUP_REACH: (f32, f32) = (1.6, 3.6);
 pub const NEAR_HOME: (f32, f32) = (4.0, 14.0);
 pub const WATER_REACH: (f32, f32) = (3.0, 15.0);
@@ -52,7 +52,7 @@ pub const LIVED_MIN: u32 = 3;
 pub const PROP_REACH: f32 = 30.0;
 pub const SCENERY: &[&str] = &["Land_", "Tree_", "EftLoc", "SoundLocator", "Foliage", "Env", "Animal", "EnvironmentalAnimal"];
 pub const PROP_BAND: f32 = 12.0;
-pub const AREA_PER_FOE: f32 = 150.0;
+pub const AREA_PER_FOE: f32 = 30.0;
 pub const ROOM_REACH: f32 = 25.0;
 pub const ROOM_BAND: f32 = 6.0;
 pub const DUNGEON_LIFT: f32 = 2.5;
@@ -74,10 +74,11 @@ pub const SKIP_MAPS: &[&str] = &[
     "GerudoTrainingGround",
     "FinalBattleField",
     "HountedWasteland_Child",
+    "DreamWorld",
 ];
 pub const PEACEFUL: &[&str] = &["KokiriForest_Child", "KakarikoVillage_Child", "KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative"];
 pub const BIG: &[&str] = &["Enemy_LikeLike", "Enemy_Wolfos", "Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_Dodongo", "Enemy_ReDead", "Enemy_IronKnuckle", "Enemy_Moblin", "Enemy_Floormaster", "Enemy_Amos", "Enemy_Gibdo", "Enemy_DeadHand", "Enemy_Lizalfos"];
-pub const BIG_GAP: f32 = 25.0;
+pub const BIG_GAP: f32 = 8.0;
 pub const KNIGHT_PREFIX: &str = "Enemy_IronKnuckle";
 pub const KNIGHTS_FIELD: usize = 2;
 pub const KNIGHTS_ELSEWHERE: usize = 1;
@@ -101,23 +102,23 @@ pub const BOSSY: &[&str] = &["Enemy_DungeonBoss", "Enemy_MiddleBoss"];
 pub const TEMPLATE_KEYS: &[&str] = &["Dynamic", "Gyaml", "Hash", "Phive", "Rotate", "SRTHash", "Translate"];
 pub const DROP_KEYS: &[&str] = &["Event", "GameData", "Drop__DropActor", ROOM];
 pub const AVOID: &[(&str, f32)] = &[
-    ("DestinationAnchor", 8.0),
-    ("StartPos", 8.0),
-    ("ChangeBancBeforehandAnchor", 8.0),
-    ("AbilityChangeAreaForSceneChange", 10.0),
-    ("FieldAndDungeonEntranceEventRequestActor", 10.0),
-    ("MapIconEntranceAnchor", 8.0),
-    ("EventRequestActor", 6.0),
-    ("EventProxyRequestActor", 6.0),
-    ("Npc_", 10.0),
-    ("Shop_", 8.0),
-    ("Obj_TBox", 4.0),
-    ("SignBoard", 3.0),
-    ("Signboard", 3.0),
-    ("GossipStone", 4.0),
-    ("Door", 5.0),
-    ("Warp", 6.0),
-    ("_Inside_", 6.0),
+    ("DestinationAnchor", 5.0),
+    ("StartPos", 5.0),
+    ("ChangeBancBeforehandAnchor", 5.0),
+    ("AbilityChangeAreaForSceneChange", 5.0),
+    ("FieldAndDungeonEntranceEventRequestActor", 5.0),
+    ("MapIconEntranceAnchor", 5.0),
+    ("EventRequestActor", 4.0),
+    ("EventProxyRequestActor", 4.0),
+    ("Npc_", 8.0),
+    ("Shop_", 6.0),
+    ("Obj_TBox", 2.5),
+    ("SignBoard", 2.0),
+    ("Signboard", 2.0),
+    ("GossipStone", 3.0),
+    ("Door", 3.0),
+    ("Warp", 5.0),
+    ("_Inside_", 5.0),
     ("_Interior_", 6.0),
     ("Fishing", 15.0),
     ("Horse", 10.0),
@@ -1130,7 +1131,7 @@ mod tests {
         assert_eq!(target(10, 0, 100000.0), 10);
         assert_eq!(target(10, 100, 100000.0), 20);
         assert!(target(10, 400, 0.0) == 50 && target(10, 900, 0.0) == 100);
-        assert!(target(0, 900, 15000.0) == 100 && target(0, 200, 15000.0) > 0);
+        assert!(target(0, 900, 15000.0) == (15000.0 / AREA_PER_FOE) as usize && target(0, 200, 15000.0) > 0);
         assert_eq!(target(200, 900, 0.0), MAP_CAP);
         let mut last: usize = 0;
         for e in [0, 50, 100, 200, 300, 400, 600, 900] {

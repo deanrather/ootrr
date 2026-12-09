@@ -168,6 +168,14 @@ pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
         })
         .collect();
     let [cmp] = hits.as_slice() else {
+        let done: bool = a.find_els(CMP).into_iter().any(|i| {
+            a.find_in(i, F32_IN, BASE)
+                .and_then(|g| a.input(F32_IN, g))
+                .is_some_and(|x| x.src < 0 && x.val == STOP_DIST.to_le_bytes())
+        });
+        if done {
+            return Ok(raw.to_vec());
+        }
         return Err(E::Format("moblin rail: RushAttack does not hold the charge distance check once"));
     };
     a.force_f32(*cmp, BASE, STOP_DIST)?;
