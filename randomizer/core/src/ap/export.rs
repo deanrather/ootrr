@@ -254,6 +254,9 @@ impl Detect {
             // reveals, which is set when the item is taken.
             return (flags, l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect());
         }
+        if crate::enemy_insanity::check::is_check(name) {
+            return (crate::enemy_insanity::check::flags(name).unwrap_or_default(), keys);
+        }
         if let Some(s) = crate::shops::table().ok().and_then(|t| t.slot(name)) {
             // How often each keeper sold the slot: 0 or 1, as a deal sells once.
             flags.extend(s.counters.iter().cloned());
@@ -298,6 +301,9 @@ fn kind_of(d: &Data, name: &str) -> String {
     }
     if crate::shops::is_loc(name) {
         return "shop".to_string();
+    }
+    if crate::enemy_insanity::check::is_check(name) {
+        return "enemy".to_string();
     }
     "other".to_string()
 }
@@ -625,6 +631,16 @@ mod tests {
         }
         let (_, k) = det.of(&d, "Fire Temple GS Boulder Maze");
         assert!(!k.contains("9172014785497046138"), "Boulder Maze still watches Scarecrow Top's hash");
+    }
+
+    #[test]
+    fn an_enemy_check_is_its_own_kind_and_is_watched_only_through_its_own_flag() {
+        let d: Data = Data::load().unwrap();
+        let det: Detect = Detect::load().unwrap();
+        let (f, k): (BS<String>, BS<String>) = det.of(&d, "Hyrule Field Enemy 12");
+        assert!(f.is_empty() && k.is_empty(), "{f:?} {k:?}");
+        assert_eq!(kind_of(&d, "Hyrule Field Enemy 12"), "enemy");
+        assert!(!foreign_ok(&d, "Hyrule Field Enemy 12"));
     }
 
     /// Breaking one Barinade pot sent its neighbours' checks too: they shared map hashes.

@@ -345,12 +345,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
-pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
-    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && p.difficulty.insanity == crate::slice::support::Mode::Off {
-        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
-        return Ok((w, Vec::new()));
-    }
+pub fn plan_picks(p: &Plan, seed: &str, enemies: &[ep::Entry]) -> Res<Vec<EP>> {
     let mut picks: Vec<EP> = if p.difficulty.mix.on() || !enemies.is_empty() {
         crate::difficulty::picks(&p.difficulty, seed, enemies)?
     } else {
@@ -358,6 +353,16 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     };
     let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
     picks.extend(gate);
+    Ok(picks)
+}
+
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
+    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && p.difficulty.insanity == crate::slice::support::Mode::Off {
+        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
+        return Ok((w, Vec::new()));
+    }
+    let picks: Vec<EP> = plan_picks(p, seed, enemies)?;
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
         over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
@@ -443,6 +448,7 @@ pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>,
     if !picks.is_empty() {
         p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, crate::difficulty::enemy_data::data()?)?));
     }
+    p.notes.extend(crate::enemy_insanity::spoiler::notes(crate::difficulty::enemy_data::data()?, &w, p.difficulty.insanity));
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
@@ -846,6 +852,10 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         };
         t.push_str(&crate::slice::skulls::spoiler_with(d, &w, &p, &pk.free, &got, &fixed));
         t.push_str(&crate::slice::key_spots::spoiler(d, &w, &pk.free, &got, &fixed));
+        if p.difficulty.insanity != crate::slice::support::Mode::Off {
+            let picks: Vec<EP> = plan_picks(&p, seed, &enemies)?;
+            t.push_str(&crate::enemy_insanity::spoiler::text(crate::difficulty::enemy_data::data()?, &w, p.difficulty.insanity, &picks, &pk.free, &got));
+        }
         if let Some(l) = &lay {
             t.push_str(&crate::shops::spoiler::text(l, p.child_wallet));
         }

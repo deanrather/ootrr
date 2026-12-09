@@ -8,7 +8,7 @@ use crate::pot_slice::rocks::{put, Spot};
 use crate::slice::enemy_rules::per_placement_term;
 use crate::world::Spec;
 
-fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
+pub(crate) fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
     let mut out: Vec<&Pl> = match p.hash {
         Some(h) => d.at_hash(h).into_iter().filter(|m| m.source == Sr::Vanilla && m.scope == Sc::Enemy).collect(),
         None => Vec::new(),
@@ -62,7 +62,7 @@ pub fn patch(s: &mut Spec, d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spo
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeMap as BM;
 
@@ -77,7 +77,7 @@ mod tests {
 
     const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
 
-    fn proven() -> Ed {
+    pub(crate) fn proven() -> Ed {
         let mut d: Ed = data().unwrap().clone();
         for k in d.kinds.values_mut() {
             k.holds_item = Some(true);
@@ -97,6 +97,18 @@ mod tests {
     fn counted<'a>(d: &'a Ed, w: &World) -> Vec<&'a Pl> {
         let mut left: BM<String, usize> = BM::new();
         add(d, w, Mode::All, &mut left).1
+    }
+
+    pub(crate) fn built(d: &Ed, seed: &str) -> (World, Vec<Pk>, Vec<String>) {
+        let sd: SliceData = SliceData::load().unwrap();
+        let w: World = world(&sd).unwrap();
+        let f: Fits = fits_for(d, true);
+        let plan: Plan = planned(seed, Mix::PureRandom, d, &f, &[]).unwrap();
+        let c: Vec<&Pl> = counted(d, &w);
+        let mut sp: crate::world::Spec = spec(&sd, &KILLS).unwrap();
+        patch(&mut sp, d, &c, &plan.picks).unwrap();
+        let names: Vec<String> = c.iter().map(|p| p.drop.clone().unwrap()).collect();
+        (world_from(sp).unwrap(), plan.picks, names)
     }
 
     fn lj(t: &str) -> Lj {
