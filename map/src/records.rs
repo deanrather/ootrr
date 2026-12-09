@@ -16,6 +16,8 @@ pub struct Kind {
     pub plural: &'static str,
     pub keyed: bool,
     pub custom: &'static str,
+    /// Prefix of an id the server makes for a list record added with none (the repo schema wants `extra/...` on every `source: extra` row).
+    pub fresh: &'static str,
 }
 
 struct Item {
@@ -315,7 +317,7 @@ fn new_id(d: &Doc) -> String {
     let t: u128 = ST::now().duration_since(EPOCH).map(|x| x.as_nanos()).unwrap_or(0);
     let mut n: u32 = 0;
     loop {
-        let id: String = hash(format!("{t} {n} {}", d.text.len()).as_bytes());
+        let id: String = format!("{}{}", d.k.fresh, hash(format!("{t} {n} {}", d.text.len()).as_bytes()));
         if !d.items.iter().any(|x| x.id == id) {
             return id;
         }

@@ -6,7 +6,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/enemy_placements.json";
-const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "" };
+const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "", fresh: "extra/hand/" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)
@@ -182,7 +182,9 @@ mod tests {
         let v: String = version(&p);
         let out: Json = ask(&p, &format!("{{\"op\":\"add\",\"version\":\"{v}\",\"record\":{{\"map\":\"M\"}}}}")).unwrap();
         let id: &str = out.get("id").and_then(Json::as_str).unwrap();
-        assert_eq!(id.len(), SHORT);
+        let tail: &str = id.strip_prefix("extra/hand/").unwrap_or_else(|| panic!("a made id starts extra/hand/ (repo schema: extra rows need extra/...): {id}"));
+        assert_eq!(tail.len(), SHORT);
+        assert!(tail.chars().all(|c| c.is_ascii_hexdigit()), "{id}");
         assert_eq!(out.get("record").and_then(|r| r.as_obj()).map(|m| m[0].0.as_str()), Some("id"));
         let v: String = version(&p);
         let dup: Fail = ask(&p, &format!("{{\"op\":\"add\",\"version\":\"{v}\",\"record\":{{\"id\":\"n1\"}}}}")).unwrap_err();

@@ -6,7 +6,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/gates.json";
-const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_" };
+const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)
