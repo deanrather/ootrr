@@ -35,8 +35,8 @@ pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
-pub fn beside_original(map: &str) -> bool {
-    crate::difficulty::enemy_data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
+pub fn beside_original(map: &str) -> Res<bool> {
+    Ok(crate::difficulty::enemy_data::data()?.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
 }
 
 pub fn perception_file(name: &str) -> String {
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn the_copy_is_refused_in_a_map_that_holds_the_original_and_allowed_elsewhere() {
-        assert!(beside_original("WaterTemple") && !beside_original("ShadowTemple") && !beside_original("HyruleField_Adult"));
+        assert!(beside_original("WaterTemple").unwrap() && !beside_original("ShadowTemple").unwrap() && !beside_original("HyruleField_Adult").unwrap());
     }
 
     #[test]
