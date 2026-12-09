@@ -521,6 +521,11 @@
      "anchor": "air",
      "clear_radius": 2.539,
      "headroom": 2.633
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.3,
+     "headroom": 2.0
     }
    ],
    "floor_drop": 0.01,
@@ -693,6 +698,11 @@
      "anchor": "air",
      "clear_radius": 2.545,
      "headroom": 2.639
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.3,
+     "headroom": 2.0
     }
    ],
    "floor_drop": 0.01,
@@ -947,6 +957,11 @@
      "anchor": "wall",
      "clear_radius": 0.086,
      "headroom": 5.109
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.5,
@@ -1000,6 +1015,11 @@
      "anchor": "wall",
      "clear_radius": 0.086,
      "headroom": 5.109
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.8,
@@ -2827,6 +2847,11 @@
      "anchor": "wall",
      "clear_radius": 0.205,
      "headroom": 1.797
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -2928,6 +2953,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 0.678
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -3386,6 +3416,11 @@
      "anchor": "wall",
      "clear_radius": 0.205,
      "headroom": 1.797
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -8910,6 +8945,11 @@
      "anchor": "ceiling",
      "clear_radius": 0.185,
      "headroom": 3.689
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.25,
+     "headroom": 3.5
     }
    ],
    "floor_drop": 0.0,
@@ -9380,6 +9420,11 @@
      "anchor": "ceiling",
      "clear_radius": 0.386,
      "headroom": 2.925
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.4,
+     "headroom": 2.25
     }
    ],
    "floor_drop": 0.98,
@@ -9488,6 +9533,11 @@
      "anchor": "air",
      "clear_radius": 0.88,
      "headroom": 0.987
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
@@ -9868,6 +9918,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 18.649
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
@@ -9932,6 +9987,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 20.241
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
@@ -12248,6 +12308,11 @@
      "anchor": "air",
      "clear_radius": 1.792,
      "headroom": 2.792
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.02,
@@ -12446,6 +12511,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12563,6 +12633,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12641,6 +12716,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12680,6 +12760,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -13009,6 +13094,11 @@
      "anchor": "air",
      "clear_radius": 1.499,
      "headroom": 4.871
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.5,
+     "headroom": 1.5
     }
    ],
    "floor_drop": 0.042,
@@ -14254,6 +14344,11 @@
      "anchor": "air",
      "clear_radius": 4.079,
      "headroom": 16.326
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.9,
+     "headroom": 2.7
     }
    ],
    "floor_drop": 10.826,
@@ -14759,6 +14854,11 @@
      "anchor": "air",
      "clear_radius": 1.265,
      "headroom": 1.46
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.5,
+     "headroom": 1.5
     }
    ],
    "floor_drop": 0.014,
@@ -16750,6 +16850,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 57.504
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -18354,6 +18459,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 1.81
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.0,
@@ -18676,6 +18786,11 @@
      "anchor": "wall",
      "clear_radius": 0.11,
      "headroom": 2.823
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.825,
@@ -18948,6 +19063,11 @@
      "anchor": "wall",
      "clear_radius": 0.11,
      "headroom": 2.823
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.825,
@@ -19119,6 +19239,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 1.81
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.0,
@@ -20150,6 +20275,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 0.794
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 1.145,
@@ -21392,6 +21522,11 @@
      "anchor": "water_surface",
      "clear_radius": 0.318,
      "headroom": 100.0
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.5,
+     "headroom": 0.8
     }
    ],
    "floor_drop": 16.448,
@@ -22832,6 +22967,11 @@
      "anchor": "air",
      "clear_radius": 1.631,
      "headroom": 3.315
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 1.704,
@@ -32766,6 +32906,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.781,
      "headroom": 9.265
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 2.256,
@@ -32805,6 +32950,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.282,
      "headroom": 9.432
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 2.47,
@@ -32893,6 +33043,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.916,
      "headroom": 9.39
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.557,
@@ -32932,6 +33087,11 @@
      "anchor": "water_surface",
      "clear_radius": 3.425,
      "headroom": 9.393
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.355,
@@ -32971,6 +33131,11 @@
      "anchor": "water_surface",
      "clear_radius": 3.443,
      "headroom": 9.47
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.458,
@@ -33267,6 +33432,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.436,
      "headroom": 4.916
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 1.883,
@@ -33306,6 +33476,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.49,
      "headroom": 4.831
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 3.242,
@@ -33345,6 +33520,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.545,
      "headroom": 4.826
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 2.304,
@@ -33422,6 +33602,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.626,
      "headroom": 4.841
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 2.751,
@@ -33780,6 +33965,11 @@
      "anchor": "wall",
      "clear_radius": 0.12,
      "headroom": 2.194
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 4.516,
@@ -33834,6 +34024,11 @@
      "anchor": "wall",
      "clear_radius": 0.073,
      "headroom": 1.638
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 6.904,
@@ -34103,6 +34298,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 2.522
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.734,
@@ -35232,6 +35432,11 @@
      "anchor": "wall",
      "clear_radius": 0.189,
      "headroom": 1.903
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.2,
+     "headroom": 0.9
     }
    ],
    "floor_drop": 0.316,
@@ -35338,6 +35543,11 @@
      "anchor": "wall",
      "clear_radius": 0.379,
      "headroom": 0.578
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.2,
+     "headroom": 0.9
     }
    ],
    "floor_drop": 0.0,
@@ -36285,6 +36495,11 @@
      "anchor": "air",
      "clear_radius": 2.429,
      "headroom": 100.0
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 4.332,
@@ -37039,6 +37254,11 @@
      "anchor": "air",
      "clear_radius": 5.114,
      "headroom": 100.0
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 13.408,
@@ -43284,6 +43504,11 @@
      "anchor": "air",
      "clear_radius": 15.0,
      "headroom": 72.198
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.373,
+     "headroom": 4.13
     }
    ],
    "floor_drop": 31.583,
@@ -43323,6 +43548,11 @@
      "anchor": "air",
      "clear_radius": 15.0,
      "headroom": 86.415
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.373,
+     "headroom": 4.13
     }
    ],
    "floor_drop": 31.626,
@@ -46221,6 +46451,11 @@
      "anchor": "air",
      "clear_radius": 1.218,
      "headroom": 25.149
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.407,
@@ -46260,6 +46495,11 @@
      "anchor": "air",
      "clear_radius": 0.918,
      "headroom": 25.493
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.321,
@@ -46299,6 +46539,11 @@
      "anchor": "air",
      "clear_radius": 1.218,
      "headroom": 25.493
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.474,
@@ -46486,6 +46731,11 @@
      "anchor": "air",
      "clear_radius": 0.909,
      "headroom": 14.48
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.85,
+     "headroom": 2.61
     }
    ],
    "floor_drop": 0.077,
@@ -46545,6 +46795,11 @@
      "anchor": "air",
      "clear_radius": 0.869,
      "headroom": 11.831
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.85,
+     "headroom": 2.61
     }
    ],
    "floor_drop": 8.303,
@@ -46847,6 +47102,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.148
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -46975,6 +47235,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.15
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -47123,6 +47388,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.303
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -47335,6 +47605,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 6.328
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -47399,6 +47674,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 52.217
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -47463,6 +47743,11 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 6.328
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
@@ -48571,6 +48856,11 @@
      "anchor": "underwater",
      "clear_radius": 0.75,
      "headroom": 1.432
+    },
+    {
+     "anchor": "underwater",
+     "clear_radius": 0.95,
+     "headroom": 1.0
     }
    ],
    "floor_drop": 0.0,
@@ -48956,6 +49246,11 @@
      "anchor": "air",
      "clear_radius": 0.807,
      "headroom": 1.901
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.093,
@@ -49019,6 +49314,11 @@
      "anchor": "air",
      "clear_radius": 0.807,
      "headroom": 1.901
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.093,
