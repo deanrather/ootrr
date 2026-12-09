@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
 const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a";
-const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
   ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
@@ -93,8 +93,11 @@ function emPalette() {
     if (hidden) box.append(el("div", { className: "soft", textContent: `${hidden} of them are not placeable kinds (vanilla kinds and the enemies others make)` }));
     if (on.length) box.append(emTable(on, counts));
   }
-  box.append(el("h3", { textContent: "All placeable", style: "margin-top:10px" }));
-  box.append(emTable(EM.kinds, counts));
+  const all = el("details", { id: "em-all", open: EM.allOpen });
+  all.addEventListener("toggle", () => { EM.allOpen = all.open; });
+  all.append(el("summary", { id: "em-all-h", textContent: `All placeable (${EM.kinds.length} kinds)`, style: "margin-top:10px; font-weight:600; cursor:pointer" }));
+  all.append(emTable(EM.kinds, counts));
+  box.append(all);
 }
 
 const emOrigin = r => r.origin || "unknown";
