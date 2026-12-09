@@ -1,8 +1,8 @@
 "use strict";
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
 const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
-const EM_GUARD = "#ff9f1a";
-const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
+const EM_GUARD = "#ff9f1a", EM_LIGHT = "#ff4df0";
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
   ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
@@ -43,8 +43,13 @@ function emPick1(k, ev) {
   emShow();
 }
 
-function emRow(k, counts) {
-  const tr = el("tr", { className: EM.sel.has(k.kind) ? "sel" : "" });
+function emLight(k) {
+  EM.hi = EM.hi === k ? "" : k;
+  emShow(); touch();
+}
+
+function emRow(k, counts, onMap) {
+  const tr = el("tr", { className: (EM.sel.has(k.kind) ? "sel" : "") + (onMap && EM.hi === k.kind ? " hi" : "") });
   const n = counts.get(k.kind) || 0;
   const bar = k.rank == null ? el("span", { className: "soft", textContent: "-" })
     : el("span", { className: "bar", title: `rank ${k.rank} of 10` }, el("span", { style: `width:${Math.min(10, k.rank) * 10}%` }));
@@ -56,11 +61,17 @@ function emRow(k, counts) {
     el("td", {}, bar),
     el("td", { textContent: String(n) }),
   );
-  tr.addEventListener("click", ev => emPick1(k.kind, ev));
+  if (onMap) {
+    const b = el("button", { className: "em-place", textContent: "Place", title: "Place this kind (Ctrl+click adds kinds)" });
+    b.addEventListener("click", ev => { ev.stopPropagation(); emPick1(k.kind, ev); });
+    tr.append(el("td", {}, b));
+    tr.title = EM.hi === k.kind ? "Click to stop highlighting this kind" : "Click to highlight every placement of this kind";
+    tr.addEventListener("click", () => emLight(k.kind));
+  } else tr.addEventListener("click", ev => emPick1(k.kind, ev));
   return tr;
 }
 
-function emTable(list, counts) {
+function emTable(list, counts, onMap) {
   const t = el("table", { className: "em-pal" });
   const head = el("tr", {});
   for (const [key, label] of EM_COLS) {
@@ -69,9 +80,10 @@ function emTable(list, counts) {
     th.addEventListener("click", () => { if (EM.sort === key) EM.dir = -EM.dir; else { EM.sort = key; EM.dir = key === "hp" || key === "rank" || key === "count" ? -1 : 1; } emShow(); });
     head.append(th);
   }
+  if (onMap) head.append(el("th", { textContent: "", style: "cursor:default" }));
   t.append(el("thead", {}, head));
   const body = el("tbody", {});
-  for (const k of emSorted(list, counts)) body.append(emRow(k, counts));
+  for (const k of emSorted(list, counts)) body.append(emRow(k, counts, onMap));
   t.append(body);
   return t;
 }
@@ -85,18 +97,19 @@ function emPalette() {
   const here = S.map && S.map.name === EM.name && !EM.why;
   if (here) for (const r of EM.rows) { counts.set(r.kind, (counts.get(r.kind) || 0) + 1); for (const c of emLoads(r.kind)) seen.add(c); }
   const on = EM.kinds.filter(k => counts.has(k.kind));
+  if (EM.hi && !counts.has(EM.hi)) EM.hi = "";
   if (here) {
     const over = seen.size > EM.max;
     box.append(el("h3", { textContent: "On this map" }));
     box.append(el("div", { id: "em-limit", className: over ? "warn" : "", title: "Distinct kinds on this map and age, the enemies they make counted too (the randomizer's kind limit)", textContent: `${seen.size} / ${EM.max} kinds` }));
     const hidden = [...seen].filter(c => !on.some(k => k.kind === c)).length;
     if (hidden) box.append(el("div", { className: "soft", textContent: `${hidden} of them are not placeable kinds (vanilla kinds and the enemies others make)` }));
-    if (on.length) box.append(emTable(on, counts));
+    if (on.length) box.append(emTable(on, counts, true));
   }
   const all = el("details", { id: "em-all", open: EM.allOpen });
   all.addEventListener("toggle", () => { EM.allOpen = all.open; });
   all.append(el("summary", { id: "em-all-h", textContent: `All placeable (${EM.kinds.length} kinds)`, style: "margin-top:10px; font-weight:600; cursor:pointer" }));
-  all.append(emTable(EM.kinds, counts));
+  all.append(emTable(EM.kinds, counts, false));
   box.append(all);
 }
 
@@ -117,7 +130,7 @@ async function emLoad() {
   const name = S.map ? S.map.name : "";
   if (!EM.open || !name || name === EM.name) return;
   const seq = ++EM.seq;
-  EM.name = name; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
+  EM.name = name; EM.hi = ""; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
   const base = name.replace(/_(Adult|Child).*$/, ""), me = S.maps.find(m => m.name === name), age = me ? me.age : "";
   try {
     const j = await get("/api/enemies/placements?map=" + encodeURIComponent(base));
@@ -292,9 +305,13 @@ function drawEnemyDots(F, g) {
     if (!emShown(r)) continue;
     const p = project(F, r.pos);
     if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) continue;
+    const lit = EM.hi && r.kind === EM.hi;
+    g.globalAlpha = EM.hi && !lit ? 0.18 : 1;
     g.fillStyle = emColour(emOrigin(r)); g.strokeStyle = "#000"; g.lineWidth = 1 * k;
     g.beginPath(); g.arc(p[0], p[1], 4.5 * k, 0, 7); g.fill(); g.stroke();
     if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
+    if (lit) { g.strokeStyle = EM_LIGHT; g.lineWidth = 2.5 * k; g.beginPath(); g.arc(p[0], p[1], 10 * k, 0, 7); g.stroke(); }
+    g.globalAlpha = 1;
   }
   mvDraw(F, g);
   emDrawAim(F, g);
@@ -351,8 +368,9 @@ async function emPlace(x, y, aim) {
 }
 
 document.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || !EM.open || !EM.sel.size || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
-  EM.sel = new Set(); EM.said = null; emShow();
+  if (e.key !== "Escape" || !EM.open || !(EM.sel.size || EM.hi) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
+  if (EM.sel.size) { EM.sel = new Set(); EM.said = null; emShow(); }
+  else { EM.hi = ""; emShow(); touch(); }
 });
 
 let emDown = null, emAim = null;
