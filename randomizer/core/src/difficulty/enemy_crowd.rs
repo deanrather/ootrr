@@ -59,6 +59,12 @@ pub fn loads(k: &str) -> Vec<&str> {
     out
 }
 
+pub fn admits(seen: &Set<&str>, k: &str) -> bool {
+    let mut after: Set<&str> = seen.clone();
+    after.extend(loads(k));
+    after.len() <= MAX_KINDS || after.len() <= seen.len()
+}
+
 pub fn sides(a: Age) -> &'static [Age] {
     match a {
         Age::Child => &[Age::Child],
@@ -255,6 +261,21 @@ mod tests {
         let d: Crowd = Crowd::new(&h, qs.len());
         assert!(!d.fits(qs.len() - 1, "New"));
         assert_eq!(h.groups[qs.len() - 1].len(), 2);
+    }
+
+    #[test]
+    fn admits_answers_as_the_crowd_does_for_a_placement_not_yet_set() {
+        for n in [MAX_KINDS - 1, MAX_KINDS, MAX_KINDS + 2] {
+            let mut ps: Vec<Placement> = (0..n).map(|i| at(&format!("p{i}"), &format!("K{i}"), 0.0, Age::Adult, Source::Extra)).collect();
+            ps.push(at("slot", "x", 0.0, Age::Adult, Source::Extra));
+            ps.push(at("g", "Enemy_Gohma_Egg", 0.0, Age::Adult, Source::Extra));
+            let g: Near = Near::of(ps.iter().collect(), 0);
+            let c: Crowd = Crowd::new(&g, n);
+            let seen: Set<&str> = (0..n).map(|i| ps[i].kind.as_str()).collect();
+            for k in ["K0", "New", "Enemy_Gohma_Egg", "Enemy_Keese"] {
+                assert_eq!(admits(&seen, k), c.fits(n, k), "{n} kinds, adding {k}");
+            }
+        }
     }
 
     #[test]

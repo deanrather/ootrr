@@ -15,6 +15,7 @@ use crate::live::Live;
 use crate::mods;
 use crate::names::Names;
 use crate::page;
+use crate::place;
 use crate::mat::V3;
 use crate::seeds;
 use crate::spots;
@@ -122,6 +123,27 @@ impl Api {
     fn placements_file(&self) -> Hr<PB> {
         let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no placements file"))?;
         Ok(crate::placements::path(mk))
+    }
+
+    fn place(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let c: place::Click = place::parse(j)?;
+        place::placeable(mk, &c.kind)?;
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&c.kind)?;
+        let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
+        let _g: MutexGuard<()> = lock(&self.placing);
+        let doc: Json = crate::placements::list(&f, Some(base))?;
+        let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        place::crowd(rows, base, age, &c.kind)?;
+        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| {
+            s.lib.def(&c.variant)?;
+            place::measure(&mut s.lib, &c.variant, kind, c.at)
+        })?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
+        let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, base, age, spot, room));
+        Ok(crate::placements::edit(&f, &add)?)
     }
 
     fn gates_file(&self) -> Hr<PB> {
@@ -483,6 +505,12 @@ impl Api {
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::placements::edit(&f, &j)?)
+            }
+            "/api/enemies/place" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("placing is accepted from this program's own page only"));
+                }
+                Answer::json(&self.place(&j)?)
             }
             "/api/enemies/export" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
 const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a";
-const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "" };
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
   ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
@@ -124,6 +124,7 @@ async function emLoad() {
       const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(name));
       if (seq !== EM.seq) return;
       EM.gates = gj.rows; EM.gwhy = "";
+      await gedLoad(base);
     } catch (e) {
       if (seq !== EM.seq) return;
       EM.gates = []; EM.gwhy = `Gates can't be read: ${e.message}`;
@@ -143,9 +144,20 @@ function emCheck(box, colour, text, count, on, flip, guard) {
   box.append(el("label", {}, cb, d, el("span", { textContent: text }), el("span", { className: "n", textContent: String(count) })));
 }
 
+function emPlaceLine() {
+  const box = $("em-place");
+  box.replaceChildren();
+  if (EM.sel.size) {
+    const names = [...EM.sel].map(k => { const r = EM.kinds.find(x => x.kind === k); return r && r.name ? r.name : k; });
+    box.append(el("div", { textContent: `Placing: ${names.join(", ")}. Click the floor to put one there; Esc stops.` }));
+  }
+  if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
+}
+
 function emShow() {
   $("em-btn").className = EM.open ? "on" : "";
   $("em-panel").className = EM.open ? "open" : "";
+  emPlaceLine();
   emPalette();
   const org = $("em-origins"), marks = $("em-marks");
   org.replaceChildren(); marks.replaceChildren();
@@ -260,12 +272,13 @@ function emGateInfo(gt) {
   box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
   box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
   box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
+  gedControls(gt, box);
 }
 
 function drawEnemyDots(F, g) {
   if (!EM.open || !S.map) return;
   if (S.map.name !== EM.name) { emLoad(); return; }
-  if (EM.gshow) drawGates(F, g);
+  if (EM.gshow) { drawGates(F, g); gedDraw(F, g); }
   const k = devicePixelRatio;
   for (const r of EM.rows) {
     if (!emShown(r)) continue;
@@ -300,11 +313,37 @@ function emInfo() {
   $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
 }
 
+const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope"];
+const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
+const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
+function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
+
+async function emPlace(x, y) {
+  if (EM.busy) return;
+  const g = pickGround(x, y);
+  if (!g) { emSay("No floor under that click (the Collision layer must be on).", true); return; }
+  const ks = [...EM.sel], kind = ks[Math.floor(Math.random() * ks.length)], name = S.map.name;
+  EM.busy = true; emSay(`Placing ${kind}...`);
+  try {
+    const j = await post("/api/enemies/place", { map: name, kind, pos: g });
+    if (EM.name === name) EM.rows.push(emRec(j.record));
+    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.`);
+    emShow(); touch();
+  } catch (e) { emSay(e.message, true); }
+  EM.busy = false;
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !EM.open || !EM.sel.size || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
+  EM.sel = new Set(); EM.said = null; emShow();
+});
+
 let emDown = null;
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
   if (!EM.open || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;
   const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
+  if (emPlacing()) { emPlace(x, y); return; }
   if (emPick(x, y)) return;
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();

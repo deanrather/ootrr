@@ -85,6 +85,7 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-panel label { padding: 3px 0; }
 #em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
 #em-info { margin-top: 10px; min-height: 3em; overflow-wrap: anywhere; }
+#em-place { margin-top: 6px; overflow-wrap: anywhere; }
 #em-export { margin-top: 10px; } #em-export-out { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; margin: 4px 0 0; } #em-export-out:empty { display: none; }
 #em-btn.on { background: var(--hot); color: #06121f; }
 
@@ -318,6 +319,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <h3 style="margin-top:10px">Marks</h3>
       <div id="em-marks"></div>
       <div id="em-info" class="soft"></div>
+      <div id="em-place"></div>
       <div id="em-pal"></div>
       <div id="em-export"><button id="em-export-btn" title="Write the edited enemy data to the randomizer's copy and run its data checker. Nothing is committed.">Export</button> <span id="em-export-state" class="soft"></span><pre id="em-export-out"></pre></div>
     </div>
@@ -424,6 +426,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="flags.js"></script>
 <script src="editor.js"></script>
 <script src="enemies.js"></script>
+<script src="gate-edit.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

@@ -39,6 +39,7 @@ mod opts;
 mod oracle;
 mod page;
 mod pit;
+mod place;
 mod gates;
 mod placements;
 mod ray;

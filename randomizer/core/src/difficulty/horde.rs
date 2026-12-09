@@ -524,9 +524,13 @@ fn near(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
 }
 
+pub fn room_near(rooms: &[([f32; 3], i32)], p: [f32; 3]) -> Option<i32> {
+    rooms.iter().filter(|r| (r.0[1] - p[1]).abs() < ROOM_BAND).map(|r| ((r.0[0] - p[0]).hypot(r.0[2] - p[2]), r.1)).filter(|r| r.0 < ROOM_REACH).min_by(|a, b| a.0.total_cmp(&b.0)).map(|r| r.1)
+}
+
 impl Ctx<'_> {
     fn room_at(&self, p: [f32; 3]) -> Option<i32> {
-        self.rooms.iter().filter(|r| (r.0[1] - p[1]).abs() < ROOM_BAND).map(|r| ((r.0[0] - p[0]).hypot(r.0[2] - p[2]), r.1)).filter(|r| r.0 < ROOM_REACH).min_by(|a, b| a.0.total_cmp(&b.0)).map(|r| r.1)
+        room_near(&self.rooms, p)
     }
 
     fn free(&self, crowd: &Crowd, k: &Kind, p: [f32; 3], g0: usize, gap: f32) -> bool {

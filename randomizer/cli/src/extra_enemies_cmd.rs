@@ -4,72 +4,16 @@ use std::path::Path as P;
 
 use ootrr_core::byml::{Byml, Node as Nd};
 use ootrr_core::difficulty::ambush::vec3 as v3;
-use ootrr_core::difficulty::enemy_data::{self as ed, Anchor, Kind};
+use ootrr_core::difficulty::enemy_data as ed;
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde;
+use ootrr_core::difficulty::one_spot::{r3, spot_for};
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json as J;
 use ootrr_core::placement::hash_of;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::staging::Out;
-
-fn r3(x: f64) -> f64 {
-    (x * 1000.0).round() / 1000.0
-}
-
-fn anchor_name(a: Anchor) -> &'static str {
-    ed::ANCHORS.iter().find(|x| x.1 == a).map_or("floor", |x| x.0)
-}
-
-fn spot_for(k: &Kind, at: [f32; 3], g: Option<&Ground>) -> Option<J> {
-    let clear: f64 = g.map_or(1.5, |m| m.clear(at) as f64).max(0.25);
-    let head: f64 = g
-        .and_then(|m| {
-            m.floors(at[0], at[2])
-                .into_iter()
-                .filter(|(y, _)| *y > at[1] + 0.5)
-                .map(|(y, _)| (y - at[1]) as f64)
-                .reduce(f64::min)
-        })
-        .unwrap_or(12.0)
-        .max(0.5);
-    if let Some(n) = k.needs {
-        if n.clear_radius.is_some_and(|r| clear + 1e-4 < r) || n.headroom.is_some_and(|h| head + 1e-4 < h) {
-            return None;
-        }
-    }
-    let drop: f64 = g
-        .and_then(|m| m.floor_near(at[0], at[1], at[2], 0.5, 30.0).map(|(y, _)| (at[1] - y).max(0.0) as f64))
-        .unwrap_or(0.0);
-    let mut offers: Vec<J> = Vec::new();
-    for a in &k.anchors {
-        offers.push(
-            J::obj()
-                .with("anchor", J::Str(anchor_name(*a).to_string()))
-                .with("clear_radius", J::Num(r3(clear)))
-                .with("headroom", J::Num(r3(head))),
-        );
-    }
-    if offers.is_empty() {
-        offers.push(
-            J::obj()
-                .with("anchor", J::Str("floor".to_string()))
-                .with("clear_radius", J::Num(r3(clear)))
-                .with("headroom", J::Num(r3(head))),
-        );
-    }
-    Some(
-        J::obj()
-            .with("offers", J::Arr(offers))
-            .with("floor_drop", J::Num(r3(drop)))
-            .with("water_depth", J::Null)
-            .with("nearest_open", J::Null)
-            .with("has_voids", J::Bool(false))
-            .with("offers_from", J::Str("point".to_string()))
-            .with("water_near", J::Bool(false)),
-    )
-}
 
 fn age_of(stem: &str) -> &'static str {
     if stem.ends_with("_Child") {
