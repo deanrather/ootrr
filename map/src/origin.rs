@@ -10,7 +10,7 @@ const ORIGINS: [&str; 4] = ["vanilla", "special", "hand", "generated"];
 const FIXED: [&str; 9] = ["pos", "rot_y", "kind", "origin", "always", "behavior", "gate", "age", "room"];
 const NAME_MAX: usize = 48;
 
-fn same(a: Option<&Json>, b: Option<&Json>) -> bool {
+pub fn same(a: Option<&Json>, b: Option<&Json>) -> bool {
     let nums = |j: Option<&Json>| -> Option<Vec<f64>> {
         match j? {
             Json::Arr(v) => v.iter().map(Json::as_f64).collect(),
@@ -137,16 +137,15 @@ pub fn rule(cur: Option<&Json>, j: &Json) -> Hr<Json> {
     }
 }
 
-pub fn guard(p: &P, j: &Json) -> Hr<Json> {
+pub fn current(p: &P, j: &Json) -> Hr<Option<Json>> {
     let id: Option<&str> = if j.get("op").and_then(Json::as_str) == Some("add") { None } else { j.get("id").and_then(Json::as_str) };
-    let cur: Option<Json> = match id {
+    Ok(match id {
         None => None,
         Some(id) => {
             let all: Json = placements::list(p, None)?;
             all.get("placements").and_then(Json::as_arr).and_then(|a| a.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(id)).cloned())
         }
-    };
-    rule(cur.as_ref(), j)
+    })
 }
 
 #[cfg(test)]

@@ -47,6 +47,7 @@ mod gates;
 mod placements;
 mod ray;
 mod records;
+mod respot;
 mod rules;
 mod search;
 mod seeds;

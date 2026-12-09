@@ -170,6 +170,18 @@ impl Api {
         Ok(crate::copy_age::finish(&p, &put, spot, room))
     }
 
+    fn respot(&self, cur: Option<&Json>, j: Json) -> Hr<Json> {
+        let Some(a) = crate::respot::ask(cur, &j)? else {
+            return Ok(j);
+        };
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&a.kind)?;
+        let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
+        let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
+        let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        Ok(crate::respot::with_spot(&j, spot))
+    }
+
     fn gates_file(&self) -> Hr<PB> {
         let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
         Ok(crate::gates::path(mk))
@@ -541,7 +553,9 @@ impl Api {
                 }
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                let checked: Json = crate::origin::guard(&f, &j)?;
+                let cur: Option<Json> = crate::origin::current(&f, &j)?;
+                let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
+                let checked: Json = self.respot(cur.as_ref(), checked)?;
                 Answer::json(&crate::placements::edit(&f, &checked)?)
             }
             "/api/enemies/place" => {

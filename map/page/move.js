@@ -156,9 +156,9 @@ async function mvSave(label, changes, note) {
     for (const c of changes) {
       const o = old.get(c.id);
       if (!o) throw new Error(`enemy ${c.id} is no longer in the file`);
-      const un = c.unset || [], keys = [...Object.keys(c.set), ...un], before = {};
+      const un = c.unset || [], keys = [...Object.keys(c.set), ...un, ...(c.set.pos ? ["spot"] : [])], before = {};
       for (const k of keys) if (k in o) before[k] = o[k];
-      const body = { op: "update", id: c.id, version: ver, rev: revs[c.id], record: c.set };
+      const body = { op: "update", id: c.id, version: ver, rev: revs[c.id], record: c.set, variant: name };
       if (un.length) body.unset = un;
       const j = await post("/api/placements/edit", body);
       ver = j.version;
