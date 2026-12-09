@@ -4,6 +4,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::difficulty::enemy_data as ed;
+use crate::difficulty::enemy_write::Put as Pt;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -708,8 +709,13 @@ pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
 }
 
 pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<Vec<Out>> {
+    Ok(stage_with_puts(rf, have, gates, overrides)?.0)
+}
+
+pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<(Vec<Out>, Vec<Pt>)> {
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
+    let mut puts: Vec<Pt> = Vec::new();
     for g in gates {
         let at: usize = match maps.iter().position(|m| m.map == g.map) {
             Some(i) => i,
@@ -728,6 +734,12 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
             m.moved = true;
         }
         m.yd = yd;
+        if makes(g) {
+            for (j, n) in found.guards.iter().enumerate() {
+                let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
+                puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: vec![h] });
+            }
+        }
         plans.push(place(&mut m.ys, &raws, g, &found)?);
     }
     let mut outs: Vec<Out> = Vec::new();
@@ -740,7 +752,7 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
         }
     }
     if plans.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let was: Vec<u8> = source(rf, have, GRAPH)?;
     for p in &plans {
@@ -752,7 +764,7 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
     }
-    Ok(outs)
+    Ok((outs, puts))
 }
 
 #[cfg(test)]
