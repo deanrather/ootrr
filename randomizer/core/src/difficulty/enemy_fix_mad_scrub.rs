@@ -177,7 +177,7 @@ mod tests {
         let dh: u64 = hash_of(deku).unwrap();
         let plan: Vec<sp::Entry> = vec![sp::Entry { map: Some("InsideTheDekuTree".to_string()), hash: dh, kind: KIND.to_string(), at: None, yaw: None }];
         let o: Opts = d::read(&crate::settings::Settings::default(), &mut Vec::new());
-        let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "s", &plan, &mut Vec::new(), &mut false).unwrap();
+        let outs: Vec<Out> = d::stage_planned(&mut rf, &o, &none, "s", &plan, &mut Vec::new(), &mut false, false).unwrap();
         let out: &Out = outs.iter().find(|x: &&Out| x.path == deku_path).unwrap();
         let y1: Byml = Byml::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
         let acts1: &[Node] = y1.root.get("Actors").and_then(|l: &Node| l.as_arr()).unwrap();
