@@ -6208,8 +6208,9 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "dies": "always_respawns"
+  "can_be_placed": false,
+  "dies": "always_respawns",
+  "cannot_be_placed_reason": "not ready: h21 10 Dec: ranch guard Leever does not chase"
  },
  "Enemy_Leever_Gate_Giant": {
   "name": "Giant ranch guard Leever",
@@ -6254,8 +6255,9 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "dies": "always_respawns"
+  "can_be_placed": false,
+  "dies": "always_respawns",
+  "cannot_be_placed_reason": "not ready: h21 10 Dec: giant ranch guard Leever does not chase"
  },
  "Enemy_LikeLike": {
   "name": "Like Like",

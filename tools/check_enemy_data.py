@@ -183,7 +183,7 @@ def catalog_names(data_dir):
 
 def insanity_errors(places, kinds, data_dir):
     """Enemy Insanity names (drop.location): used by two actors, in a location, pot, crate or rock catalog, or on a placement with no
-    region, no item_spot or a vanilla kind with no can_kill. Rows that share one hash (the age pair) share one name."""
+    region (a null item_spot is a row left out, not an error), a vanilla kind with no can_kill (kinds None: an error) or a name that is not "<region> Enemy <n>". Rows that share one hash (the age pair) share one name."""
     out = []
     catalog = catalog_names(data_dir)
     owner = {}
@@ -201,10 +201,12 @@ def insanity_errors(places, kinds, data_dir):
             out.append("enemy_placements.json %s: name %s is the name of a location, pot, crate or rock" % (i, name))
         if not p.get("region"):
             out.append("enemy_placements.json %s: has the name %s but no region" % (i, name))
-        if not p.get("item_spot"):
-            out.append("enemy_placements.json %s: has the name %s but no item_spot" % (i, name))
-        if kinds is not None and not (kinds.get(p.get("kind")) or {}).get("can_kill"):
+        if kinds is None:
+            out.append("enemy_placements.json %s: has the name %s but there is no enemy_kinds.json to read can_kill from" % (i, name))
+        elif not (kinds.get(p.get("kind")) or {}).get("can_kill"):
             out.append("enemy_placements.json %s: has the name %s but its kind %s has no can_kill" % (i, name, p.get("kind")))
+        if p.get("region") and not re.fullmatch(re.escape(p["region"]) + r" Enemy [1-9][0-9]*", name):
+            out.append("enemy_placements.json %s: name %s is not '<region> Enemy <n>' for region %s" % (i, name, p["region"]))
     print("insanity: %d names checked, %d errors" % (len(owner), len(out)))
     return out
 
@@ -296,8 +298,13 @@ def main():
         for m in misfits if "--fit" in sys.argv else []:
             print("MISFIT " + m)
         print("self-fit: %d ordinary enemies do not fit their own kind at their own spot (--fit lists them)" % len(misfits))
-    if "--insanity" in sys.argv and places is not None:
-        errors.extend(insanity_errors(places, kinds, args.data))
+    if args.insanity:
+        if places is None:
+            errors.append("--insanity: enemy_placements.json is not in %s" % args.data)
+        elif kinds is None:
+            errors.append("--insanity: enemy_kinds.json is not in %s, so the can_kill rule cannot be checked" % args.data)
+        else:
+            errors.extend(insanity_errors(places, kinds, args.data))
     for e in errors:
         print("ERROR " + e)
     print("check_enemy_data: %d errors" % len(errors))
