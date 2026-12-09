@@ -375,6 +375,7 @@ pub struct Prep {
     pub vanilla: Placement,
     pub pk: Pick,
     pub gates: Option<crate::entr::Layout>,
+    pub bosses: Option<crate::boss_shuffle::Pairing>,
     /// The rolled start of each age (crate::spawn), with `w` wired to it.
     pub spawn: Option<crate::spawn::Roll>,
     pub base: Placement,
@@ -414,6 +415,7 @@ pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemie
     }
     let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, seed)?;
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
+    let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::choose(s, &mut w, seed, &base, &pk.free, gates.as_ref())?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
         let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
         crate::spawn::choose_blind(true, &mut w, &mut real, seed, p.age == crate::start_age::Age::Adult)?
@@ -422,7 +424,7 @@ pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemie
     };
     crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(p.places.note());
-    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, spawn, base })
+    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, bosses, spawn, base })
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
@@ -518,7 +520,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
     let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, spawn, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
+    let Prep { p, mut lay, owned, w, vanilla, pk, gates, bosses, spawn, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
     let door: bool = crate::start_age::needs_door(p.age, &p.door);
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
@@ -642,7 +644,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         loop {
             let quick: bool = p.songs == Songs::Anywhere && redo + 1 < crate::slice::song_spots::TRIES;
             let (tries, switch): (u32, u32) = if quick { (o.tries.min(crate::slice::song_spots::QUICK_TRIES), o.switch.min(crate::slice::song_spots::QUICK_SWITCH)) } else { (o.tries, o.switch) };
-            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none() && !door, r, reach, switch, &watch) {
+            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none() && bosses.is_none() && !door, r, reach, switch, &watch) {
                 Ok(g) => g,
                 // A run out of time (or cancelled) stops here with that message, not a retry's.
                 Err(_) if quick && watch.check().is_ok() => {
@@ -805,6 +807,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if let Some(l) = &gates {
         seed_file.entrances = l.to_map();
     }
+    if let Some(b) = &bosses {
+        seed_file.entrances.extend(b.to_map());
+    }
     if let Some(r) = &spawn {
         seed_file.spawns = r.to_map();
     }
@@ -845,6 +850,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             }
         }
         t.push_str(&ep::spoiler(&foes));
+        if let Some(b) = &bosses {
+            t.insert_str(0, &crate::boss_shuffle::spoiler(b));
+        }
         if let Some(l) = &gates {
             t.insert_str(0, &crate::entr::text::spoiler(l));
         }
@@ -872,6 +880,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
+    }
+    if let Some(b) = bosses.as_ref().filter(|_| !o.race) {
+        let _ = writeln!(rep, "{}", crate::boss_shuffle::note(b));
     }
     if let Some(r) = spawn.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::spawn::report(r, p.age == crate::start_age::Age::Adult));
@@ -1034,7 +1045,7 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         for enabled in [false, true] {
             let mut s: Settings = Settings::default();
-            s.set("shuffle_treasure_reward", Value::Bool(enabled)).unwrap();
+            s.set("shuffle_treasure_reward", Value::s(if enabled { "reward" } else { "off" })).unwrap();
             s.set("shuffle_frog_bug_heart", Value::Bool(enabled)).unwrap();
             s.set("shuffle_scrubs_a", Value::Bool(enabled)).unwrap();
             let p: Plan = plan(&s).unwrap();
@@ -1073,7 +1084,7 @@ pub(crate) mod tests {
         for enabled in [false, true] {
             let mut s: Settings = Settings::default();
             s.set("starting_hearts", Value::Int(1)).unwrap();
-            s.set("shuffle_treasure_reward", Value::Bool(enabled)).unwrap();
+            s.set("shuffle_treasure_reward", Value::s(if enabled { "reward" } else { "off" })).unwrap();
             s.set("shuffle_frog_bug_heart", Value::Bool(enabled)).unwrap();
             s.set("shuffle_scrubs_a", Value::Bool(enabled)).unwrap();
             let g: Generated = generate_data(&d, &s, "heart total", &GenOpts { spoiler: true, ..GenOpts::default() }).unwrap();
@@ -1266,7 +1277,6 @@ pub(crate) mod tests {
         for n in 0..6 {
             let g: Generated = generate_data(&d, &s, &format!("own keys {n}"), &GenOpts::default()).unwrap();
             let at = |l: &str| -> Option<String> { g.seed_file.placements.get(l).cloned().or_else(|| d.vanilla_of(l).map(|v| v.to_string())) };
-            assert_eq!(at(FOREST_FIRST).as_deref(), Some("Small Key (Forest Temple)"), "own keys {n}");
             for key in ["Small Key (Fire Temple)", "Small Key (Water Temple)", "Small Key (Spirit Temple)"] {
                 if g.seed_file.placements.iter().any(|(l, i)| i == key && d.vanilla_of(l) != Some(key)) {
                     *moved.entry(key).or_insert(0) += 1;
@@ -1276,6 +1286,10 @@ pub(crate) mod tests {
             assert_eq!(fire, 7, "own keys {n}");
             let water: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Water Temple)")).count();
             assert_eq!(water, 3, "own keys {n}");
+            // The first Forest door starts unlocked, so its key is gone and no chest is forced.
+            let forest: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Forest Temple)")).count();
+            assert_eq!(forest, 4, "own keys {n}");
+            assert!(g.report.contains(crate::start_items::pool::FOREST_NOTE), "own keys {n}");
             assert!(g.report.contains(crate::start_items::pool::FIRE_NOTE), "own keys {n}");
             assert!(g.report.contains(crate::start_items::pool::WATER_NOTE), "own keys {n}");
         }
@@ -1283,7 +1297,7 @@ pub(crate) mod tests {
         let p: Plan = plan(&s).unwrap();
         let mut r: Settings = Settings::default();
         r.set("shuffle_smallkeys", Value::s("keysanity")).unwrap();
-        for flag in [crate::slice::support::FIRE_LOOP_FLAG, crate::slice::support::WATER_NORTH_FLAG] {
+        for flag in [crate::slice::support::FIRE_LOOP_FLAG, crate::slice::support::WATER_NORTH_FLAG, crate::slice::support::FOREST_FIRST_FLAG] {
             assert!(p.start_flags().contains(&(flag.to_string(), true)), "{flag}");
             assert!(!plan(&r).unwrap().start_flags().iter().any(|(f, _)| f == flag), "{flag}");
         }
@@ -2304,7 +2318,7 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0x0387_c6df_4655_fefd), ("b", 0xaa4e_18c7_f66a_57bd), ("c", 0x9c53_eb15_b969_37a9)];
+        let want: [(&str, u64); 3] = [("a", 0x69f5_0b0c_571e_46a4), ("b", 0xe9e3_573e_fbd2_f77c), ("c", 0xc45b_250f_d85d_add2)];
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
@@ -2605,30 +2619,30 @@ pub(crate) mod tests {
     fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0x3cb1_800e_d4d6_6fd7),
-            ("child vanilla", "b", 0x5ef9_b158_7289_9c79),
-            ("child vanilla", "c", 0xe526_884c_fdf9_eff4),
+            ("child vanilla", "a", 0x7670_40b1_a196_0b80),
+            ("child vanilla", "b", 0x4b21_bf40_5104_fee8),
+            ("child vanilla", "c", 0x3654_7adf_3365_e7c3),
             ("child vanilla, songs own, chests off, keys vanilla", "a", 0x73f8_cfe5_25c3_57a8),
             ("child vanilla, songs own, chests off, keys vanilla", "b", 0x6ddc_8444_0118_6458),
             ("child vanilla, songs own, chests off, keys vanilla", "c", 0x28fc_0e62_d664_8ea3),
-            ("adult open", "a", 0x16d2_6625_68e5_461f),
-            ("adult open", "b", 0xfe95_e61c_3f25_13de),
-            ("adult open", "c", 0x41d5_3391_6da1_6852),
+            ("adult open", "a", 0x0f63_1635_8da9_360e),
+            ("adult open", "b", 0x6168_dfa1_0c09_cc67),
+            ("adult open", "c", 0xa100_b801_4e5e_c7b1),
             ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xa846_7939_331f_2832),
             ("adult open, songs anywhere, chests off, keys vanilla", "b", 0xcc10_9021_64bf_203a),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x66b5_975d_9443_59ab),
-            ("adult song only", "a", 0x312c_8daa_c779_13b9),
-            ("adult song only", "b", 0x46cc_464f_af72_4382),
-            ("adult song only", "c", 0x4ca0_2ffa_fd59_0dbd),
-            ("adult classic, rewards vanilla", "a", 0x3506_af44_7077_3dc8),
-            ("adult classic, rewards vanilla", "b", 0xee5c_14c3_fd63_59a9),
-            ("adult classic, rewards vanilla", "c", 0x9655_9ae4_8dcd_ffa3),
-            ("adult closed vanilla", "a", 0x5ed4_c154_6758_034b),
-            ("adult closed vanilla", "b", 0x6282_47b5_a483_4f5c),
-            ("adult closed vanilla", "c", 0x72fa_2107_b871_5c9f),
-            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x5eb9_130c_d95b_36e4),
-            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xfdcb_2368_17a4_50e3),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0x0132_0895_b791_b47c),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x4cd3_802c_cca0_0b32),
+            ("adult song only", "a", 0xc3e9_1094_7bed_9493),
+            ("adult song only", "b", 0x02d8_c039_92ee_c616),
+            ("adult song only", "c", 0x92b3_846d_f16e_b20d),
+            ("adult classic, rewards vanilla", "a", 0x5262_8f6a_30f9_e4e9),
+            ("adult classic, rewards vanilla", "b", 0xbf31_d6cf_1817_d6fb),
+            ("adult classic, rewards vanilla", "c", 0x6f90_1c5d_267e_150e),
+            ("adult closed vanilla", "a", 0x1864_a60a_e021_3319),
+            ("adult closed vanilla", "b", 0x05f9_5929_fcf2_b933),
+            ("adult closed vanilla", "c", 0x6e97_2356_7418_6985),
+            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0xc67a_d8fa_e15e_ed56),
+            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xd536_eb59_7ee7_9741),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xdd9f_49e7_2dca_b687),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {

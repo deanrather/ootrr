@@ -473,6 +473,18 @@ mod tests {
         assert!(schema().get("starting_items").unwrap().choices.iter().all(|c| c.label != "Stone of Agony"));
     }
 
+    #[test]
+    fn a_keyring_count_of_nine_held_by_the_settings_reads_as_off_with_one_complaint() {
+        let mut vals: Vals = schema().defaults();
+        vals.insert(crate::key_rings::MODE.to_string(), Value::s("count"));
+        vals.insert(crate::key_rings::COUNT.to_string(), Value::Int(9));
+        let s: Settings = Settings { vals };
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(crate::key_rings::read(&s, &mut bad), crate::key_rings::Opts::Off);
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].contains(crate::key_rings::COUNT) && bad[0].contains('9'), "{bad:?}");
+    }
+
     const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
 
     #[test]

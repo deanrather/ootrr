@@ -196,6 +196,9 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             out.extend(t);
             continue;
         }
+        if loc == crate::slice::tcg_keys::SALESMAN && crate::slice::tcg_keys::active(d) {
+            continue;
+        }
         if is_sale(d, loc) {
             if !d.flow_ok(loc) && !d.song_ok(loc) {
                 return Err(E::Msg(format!("{loc} cannot be placed, its reward event is not supported")));
@@ -310,7 +313,8 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         let l: &crate::catalog::Loc = d.cat.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not in the catalog")))?;
         // A bomb item in a chest that already held bombs still needs the bomb bag guard, or the
         // vanilla get event hands out a usable bomb bag along with the bombs.
-        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) {
+        let room: bool = crate::slice::tcg_keys::is_room(loc) && crate::slice::tcg_keys::active(d);
+        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) && !room {
             same += 1;
             continue;
         }
