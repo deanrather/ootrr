@@ -1446,7 +1446,7 @@ mod tests {
     fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
         let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
-        let p = d.placement("extra/gate/23/0").unwrap();
+        let p: &crate::difficulty::enemy_data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
         assert!(d.can_be_placed(g.new_kind));
         assert_eq!(g.new_kind, crate::difficulty::darklink::CLASS);

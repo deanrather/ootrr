@@ -106,8 +106,7 @@ fn layout<'a>(d: &'a Data, first: Vec<&'a Placement>, rest: Vec<&'a Placement>) 
 }
 
 pub fn standing(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
-    let guards = d.placements.iter().filter(|p| p.source == Source::Extra && p.gate.is_some());
-    guards.chain(always(d))
+    d.placements.iter().filter(|p| p.source == Source::Extra && p.gate.is_some()).chain(always(d))
 }
 
 fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
