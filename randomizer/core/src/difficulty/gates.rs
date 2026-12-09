@@ -233,11 +233,20 @@ pub fn wall_side(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> ([f32; 2], f32) {
     (n, d)
 }
 
+pub fn zone_room(a: [f32; 3], b: [f32; 3], spot: [f32; 3], c: [f32; 2], h: [f32; 2], yaw: f32) -> f32 {
+    let (n, _): ([f32; 2], f32) = wall_side(a, b, spot);
+    let (s, k): (f32, f32) = yaw.sin_cos();
+    let u: f32 = (n[0] * k - n[1] * s).abs();
+    let v: f32 = (n[0] * s + n[1] * k).abs();
+    n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - u * h[0] - v * h[1]
+}
+
+pub fn is_clear(room: f32) -> bool {
+    room >= INSET - 1e-3
+}
+
 pub fn clear(g: &Gate, c: [f32; 2], h: [f32; 2]) -> bool {
-    walls(g).iter().all(|(a, b)| {
-        let (n, _): ([f32; 2], f32) = wall_side(*a, *b, g.spot);
-        n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - n[0].abs() * h[0] - n[1].abs() * h[1] >= INSET - 1e-3
-    })
+    walls(g).iter().all(|(a, b)| is_clear(zone_room(*a, *b, g.spot, c, h, 0.0)))
 }
 
 pub fn area_box(g: &Gate) -> ([f32; 2], [f32; 2]) {
@@ -840,6 +849,37 @@ mod tests {
         let far: Gate = Gate { a: [0.0, 5.0, 0.0], b: [6.0, 5.0, 0.0], spot: [3.0, 5.0, 4.0], ..G };
         assert!(area_half(&far)[1] <= 3.0 + 1e-3);
         assert_eq!(area_half(&G), [RADIUS, 6.5]);
+    }
+
+    #[test]
+    fn a_zone_s_room_is_its_nearest_corner_turned_as_the_game_turns_the_barrier_pieces() {
+        for g in GATES.iter() {
+            let (c, h): ([f32; 2], [f32; 2]) = area_box(g);
+            for (a, b) in walls(g) {
+                let (n, _): ([f32; 2], f32) = wall_side(a, b, g.spot);
+                let old: f32 = n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - n[0].abs() * h[0] - n[1].abs() * h[1];
+                assert_eq!(zone_room(a, b, g.spot, c, h, 0.0).to_bits(), old.to_bits(), "gate {}", g.id);
+            }
+        }
+        let (a, b, spot): ([f32; 3], [f32; 3], [f32; 3]) = ([0.0, 5.0, 0.0], [6.0, 5.0, 3.0], [-1.0, 5.0, 9.0]);
+        let (n, _): ([f32; 2], f32) = wall_side(a, b, spot);
+        for yaw in [0.0f32, 0.3, -0.7, 1.2, 2.9, -2.2] {
+            let (s, k): (f32, f32) = yaw.sin_cos();
+            let (c, h): ([f32; 2], [f32; 2]) = ([1.0, 8.0], [3.0, 1.5]);
+            let mut least: f32 = f32::MAX;
+            for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let p: [f32; 2] = [c[0] + x * h[0] * k + z * h[1] * s, c[1] - x * h[0] * s + z * h[1] * k];
+                least = least.min(n[0] * (p[0] - a[0]) + n[1] * (p[1] - a[2]));
+            }
+            assert!((zone_room(a, b, spot, c, h, yaw) - least).abs() < 1e-4, "yaw {yaw}");
+        }
+        let t: f32 = wall_yaw(a, b, spot);
+        let m: [f32; 2] = [(a[0] + b[0]) / 2.0, (a[2] + b[2]) / 2.0];
+        let half: [f32; 2] = [(b[0] - a[0]).hypot(b[2] - a[2]) / 2.0, 0.0];
+        assert!(zone_room(a, b, spot, m, half, t).abs() < 1e-4);
+        assert!(zone_room(a, b, spot, m, half, -t) < -1.0);
+        assert!(zone_room(a, b, spot, [m[0] - n[0] * 5.0, m[1] - n[1] * 5.0], [1.0, 1.0], 0.0) < 0.0);
+        assert!(is_clear(INSET) && !is_clear(INSET - 0.01));
     }
 
     #[test]

@@ -63,7 +63,7 @@ function undoSync(r, j) {
   }
   GED.ver = j.version; GED.revs[r.id] = j.rev; GED.recs[r.id] = j.record;
   const gt = EM.gates.find(g => g.id === r.id);
-  if (gt) gt.walls = undoCopy(j.record.barrier.walls);
+  if (gt) { gt.walls = undoCopy(j.record.barrier.walls); gt.zone = undoCopy(j.record.barrier.zone); }
 }
 
 async function undoRun() {

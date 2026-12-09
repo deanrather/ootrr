@@ -63,6 +63,7 @@ mod version_flag;
 mod versions;
 mod warp;
 mod words;
+mod zone;
 
 use std::net::TcpListener;
 use std::process::ExitCode;

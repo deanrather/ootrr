@@ -445,6 +445,13 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::list(&f, r.param("map"))?)
             }
+            "/api/gates/zone-check" => {
+                let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
+                let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
+                let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
+                let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
+                Answer::json(&crate::zone::check(mk, p("id")?, c, h, y[0])?)
+            }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
