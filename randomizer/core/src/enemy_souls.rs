@@ -80,7 +80,7 @@ mod tests {
     fn enemy_souls_is_greyed_out_without_navi_and_waits_on_the_in_dev_page() {
         let x: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert!(x.deps.iter().any(|d| d.on == crate::qol::NAVI && matches!(&d.cond, crate::settings::Cond::IsNot(_))));
-        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("in_dev"));
+        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("enemy_souls"));
     }
 
     #[test]

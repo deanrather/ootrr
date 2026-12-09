@@ -898,7 +898,7 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
-    Page { id: "in_dev", label: "In Dev", heading: IN_DEV, sections: &[sec("Enemies", &[crate::enemy_souls::SETTING])] },
+    Page { id: "enemy_souls", label: "Enemy Souls", heading: IN_DEV, sections: &[sec("Enemies", &[crate::enemy_souls::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1126,8 +1126,8 @@ mod tests {
     #[test]
     fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["in_dev"]);
-        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("in_dev"));
+        assert_eq!(in_dev, vec!["enemy_souls"]);
+        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("enemy_souls"));
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
