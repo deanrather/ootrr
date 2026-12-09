@@ -1,14 +1,14 @@
-use crate::boss_souls::{Boss, POSES};
+use crate::boss_souls::{Boss as Bo, POSES as Ps};
 
 pub const KIND: &str = "EnemySoul";
 pub const TABLE: &str = "enemies";
 pub const FLAG_PREFIX: &str = "Ootrr_EnemySoul_";
 
-const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &'static str, text: &'static str, dict: &'static str) -> Boss {
-    Boss { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: POSES, below: 0.0 }
+const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &'static str, text: &'static str, dict: &'static str) -> Bo {
+    Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
 }
 
-pub const SOULS: [Boss; 36] = [
+pub const SOULS: [Bo; 36] = [
     soul("EAnubis", "Anubis", "Anubis Soul", "Ootrr_EnemySoul_Anubis", "You found the soul of the Anubis. Anubis now appear.", "Enemy_Anubis_Dictionary"),
     soul("EArmos", "Armos", "Armos Soul", "Ootrr_EnemySoul_Armos", "You found the soul of the Armos. Armos now appear.", "Enemy_Amos_Dictionary"),
     soul("EBabyDodo", "Baby Dodongo", "Baby Dodongo Soul", "Ootrr_EnemySoul_Baby_Dodongo", "You found the soul of the Baby Dodongo. Baby Dodongos now appear.", "Enemy_BabyDodongo_Dictionary"),
@@ -47,7 +47,7 @@ pub const SOULS: [Boss; 36] = [
     soul("EWolfos", "Wolfos", "Wolfos Soul", "Ootrr_EnemySoul_Wolfos", "You found the soul of the Wolfos. Wolfos now appear.", "Enemy_Wolfos_Dictionary"),
 ];
 
-pub fn of_item(item: &str) -> Option<&'static Boss> {
+pub fn of_item(item: &str) -> Option<&'static Bo> {
     SOULS.iter().find(|b| b.item == item)
 }
 
@@ -65,7 +65,7 @@ mod tests {
 
     use super::*;
     use crate::difficulty::enemy_data::{self as ed_mod, Data as Ed};
-    use crate::slice::data::Data;
+    use crate::slice::data::Data as Da;
 
     #[test]
     fn enemy_souls_are_the_36_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
@@ -74,7 +74,7 @@ mod tests {
         assert_eq!(want.len(), 36, "{want:?}");
         let got: BS<String> = SOULS.iter().map(|b| b.flag.strip_prefix(FLAG_PREFIX).unwrap().to_string()).collect();
         assert_eq!(got, want);
-        let d: Data = Data::load().unwrap();
+        let d: Da = Da::load().unwrap();
         let mut seen: BS<&str> = BS::new();
         for b in &SOULS {
             let soul: &str = b.flag.strip_prefix(FLAG_PREFIX).unwrap();
