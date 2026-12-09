@@ -72,7 +72,7 @@
           "description": "The wall a custom gate raises. The guard positions are the gate's extra/gate/NN/J placements (J 0 is the first guard).",
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "map", "walls", "sink", "radius", "guard_kind", "more_kind", "loose", "scale", "closed_forest_only", "held", "zone"],
+          "required": ["name", "map", "walls", "sink", "radius", "guard_kind", "more_kind", "loose", "scale", "closed_forest_only", "held"],
           "properties": {
             "name": { "type": "string", "minLength": 1 },
             "map": { "type": "string", "minLength": 1 },

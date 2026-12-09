@@ -219,7 +219,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::GATES.iter().filter(|g| !gates::HELD.contains(&g.id) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
     }
 
     pub fn gates(&self) -> bool {

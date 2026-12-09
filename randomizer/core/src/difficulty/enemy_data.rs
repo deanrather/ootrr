@@ -243,7 +243,7 @@ pub struct Barrier {
     pub scale: f64,
     pub closed_forest_only: bool,
     pub held: bool,
-    pub zone: Zone,
+    pub zone: Option<Zone>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -519,7 +519,7 @@ fn barrier(j: &J, w: &str) -> Res<Barrier> {
         scale: must(j, w, "scale", num, "a number")?,
         closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
         held: must(j, w, "held", J::as_bool, "true or false")?,
-        zone: must(j, w, "zone", zone, "an object with center, half, height and yaw")?,
+        zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
     })
 }
 
