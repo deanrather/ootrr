@@ -638,11 +638,16 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         None
     };
     let mut gate: Vec<enemy_plan::Pick> = Vec::new();
+    let mut gput: Vec<enemy_write::Put> = Vec::new();
     if !gl.is_empty() {
         let base: &[enemy_plan::Pick] = planned.as_ref().map_or(&[][..], |p| p.picks.as_slice());
         gate = gate_picks(o, seed, base)?;
         let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
-        step(rf, &mut outs, have, |rf, have| gates::stage_with_kinds(rf, have, &gl, &ov))?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_puts(rf, have, &gl, &ov)?;
+            gput = ps;
+            Ok(x)
+        })?;
     }
     let mut picked: Vec<enemy_plan::Pick> = Vec::new();
     if let Some(plan) = planned {
@@ -678,8 +683,12 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     if souls {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        let rows: Vec<enemy_bound::Row> = enemy_bound::bound(ed, true, &picked, &adds);
+        let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
+        let mut every: Vec<enemy_plan::Add> = enemy_presence::guards(ed, &wrote);
+        every.extend(adds.iter().cloned());
+        let rows: Vec<enemy_bound::Row> = enemy_bound::bound(ed, true, &picked, &every);
         let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
+        puts.extend(gput);
         step(rf, &mut outs, have, |rf, have| {
             let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
             t = n;
