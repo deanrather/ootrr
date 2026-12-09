@@ -11,6 +11,7 @@ const TAGS = {
   skull: ["Other Skulltulas", "#d17bff"],
   other: ["OOTRR, other", "#3fd0ff"],
 };
+const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
@@ -448,6 +449,7 @@ function rebuild() {
     if (q && !searchText(r).includes(q)) { if (tags.some(t => S.on[t])) unnamed++; return; }
     for (const t of tags) n[t]++;
     if (!tags.some(t => S.on[t])) return;
+    if (emBuiltHidden(r, tags)) return;
     if (!visibleY(r)) { above++; return; }
     found++; r.col = COLOUR_ORDER.find(t => tags.includes(t)) || "base"; S.shown.push(i);
     pos.push(...r.p); const c = hex(TAGS[r.col][1]); if (tags.includes("got")) { c[0] *= 0.45; c[1] *= 0.45; c[2] *= 0.45; }
@@ -479,10 +481,10 @@ function check(id, text, on, set, extra) {
 }
 const absentOf = k => S.map && S.map.named ? S.map.named.absent.filter(a => a.f.includes(k)).length : 0;
 function showFilters() {
-  const setAll = v => { for (const k of allKeys()) { S.on[k] = v(k); const c = $("f_" + k); if (c) c.checked = S.on[k]; } rebuild(); changed(); };
+  const setAll = v => { for (const k of allKeys().filter(x => !FIXED.has(x))) { S.on[k] = v(k); const c = $("f_" + k); if (c) c.checked = S.on[k]; } rebuild(); changed(); };
   const buttons = () => {
     const d = el("div", { className: "row" });
-    for (const [t, v] of [["Everything", () => true], ["Only interesting", k => isKindTag(k) ? KIND_BY_TAG[k].group === "Interesting" : k in TAGS], ["None", () => false], ["Only OOTRR", k => k === "ootrr"], ["Only vanilla enemies", k => k === "vanilla"]]) {
+    for (const [t, v] of [["Everything", () => true], ["Only interesting", k => isKindTag(k) ? KIND_BY_TAG[k].group === "Interesting" : k in TAGS], ["None", () => false], ["Only OOTRR", k => k === "ootrr"]]) {
       const b = el("button", { textContent: t }); b.addEventListener("click", () => setAll(v)); d.append(b);
     }
     return d;
@@ -492,7 +494,7 @@ function showFilters() {
     l.querySelector(".dot").style.background = TAGS.base[1]; l.append(el("span", { className: "n", id: "n_" + t })); return l;
   };
   const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
-  $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR, enemies and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base").map(k => {
+  $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k)).map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
   }));
@@ -592,7 +594,7 @@ function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
-  p.set("show", Object.keys(TAGS).filter(k => k !== "base" && S.on[k]).join(","));
+  p.set("show", Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k) && S.on[k]).join(","));
   p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
   if (S.data.length) p.set("named", S.data.filter(d => S.on[d.id]).map(d => d.id).join(","));
   p.set("look", Object.keys(LOOK).filter(k => S.look[k]).join(","));
@@ -620,7 +622,7 @@ function readHash() {
     return { map: null, view: null };
   }
   const p = new URLSearchParams(location.hash.slice(1)), c = (p.get("cam") || "").split(",");
-  if (p.has("show")) { const l = p.get("show").split(","); for (const k in TAGS) S.on[k] = l.includes(k); if (!p.has("kinds")) for (const k of KINDS) S.on[kindTag(k.id)] = l.includes("base"); }
+  if (p.has("show")) { const l = p.get("show").split(","); for (const k in TAGS) if (!FIXED.has(k)) S.on[k] = l.includes(k); if (!p.has("kinds")) for (const k of KINDS) S.on[kindTag(k.id)] = l.includes("base"); }
   if (p.has("kinds")) { const l = p.get("kinds").split(","); for (const k of KINDS) S.on[kindTag(k.id)] = l.includes(k.id); }
   S.dataOn = p.has("named") ? p.get("named").split(",") : [];
   for (const d of S.data) S.on[d.id] = S.dataOn.includes(d.id);

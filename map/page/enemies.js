@@ -124,11 +124,27 @@ function emColour(o) {
   const extra = emOrigins().filter(x => !EM_COLOUR[x]).indexOf(o);
   return EM_SPARE[Math.max(0, extra) % EM_SPARE.length];
 }
+const emHex = h => { try { return BigInt(h).toString(16).padStart(16, "0"); } catch (e) { return ""; } };
+const emPosKey = (n, p) => n + "|" + p.map(v => v.toFixed(1)).join(",");
+function emIndex() {
+  if (EM.idxFor !== EM.rows) {
+    EM.idxFor = EM.rows; EM.byHash = new Map(); EM.byPos = new Map();
+    for (const r of EM.rows) { EM.byHash.set(r.hash, r); EM.byPos.set(emPosKey(r.kind, r.pos), r); }
+  }
+}
+function emBuiltHidden(r, tags) {
+  if (!EM.off.size || !S.map || !(isEnemy(r.n) || tags.includes("enemy") || tags.includes("vanilla"))) return false;
+  if (EM.name !== S.map.name) { emLoad(); return false; }
+  if (EM.why) return false;
+  emIndex();
+  const m = EM.byHash.get(emHex(r.h)) || EM.byPos.get(emPosKey(r.n, r.p));
+  return !!m && EM.off.has(emOrigin(m));
+}
 const emShown = r => !EM.off.has(emOrigin(r)) && (EM.guards || !emGuard(r)) && inCut(r.pos[1]);
 
 async function emLoad() {
   const name = S.map ? S.map.name : "";
-  if (!EM.open || !name || name === EM.name) return;
+  if ((!EM.open && !EM.off.size) || !name || name === EM.name) return;
   const seq = ++EM.seq;
   EM.name = name; EM.hi = ""; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
   const base = name.replace(/_(Adult|Child).*$/, ""), me = S.maps.find(m => m.name === name), age = me ? me.age : "";
@@ -149,7 +165,7 @@ async function emLoad() {
     if (seq !== EM.seq) return;
     EM.rows = []; EM.why = `Enemy placements can't be read: ${e.message}`;
   }
-  emShow(); touch();
+  emShow(); rebuild();
 }
 
 function emCheck(box, colour, text, count, on, flip, guard) {
@@ -185,7 +201,7 @@ function emShow() {
   if (EM.why) { org.append(el("div", { className: EM.why.startsWith("loading") ? "soft" : "warn", textContent: EM.why })); return; }
   if (!S.map) { org.append(el("div", { className: "soft", textContent: "pick a map" })); return; }
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
-  for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); });
+  for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
   emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; }, true);
   if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
   else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
