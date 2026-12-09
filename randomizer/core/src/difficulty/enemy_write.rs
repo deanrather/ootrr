@@ -7,6 +7,7 @@ use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
 use crate::difficulty::enemy_fix_bubble as bb;
 use crate::difficulty::enemy_fix_club_moblin as cm;
+use crate::difficulty::enemy_fix_wallmaster as wm;
 use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::swap_why::Why as W;
@@ -590,6 +591,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     pfx::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
     anf::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
     bb::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == bb::WHITE) || forced.iter().any(|e| e.kind == bb::WHITE), picks.iter().any(|p| p.to == bb::GREEN_BIG) || forced.iter().any(|e| e.kind == bb::GREEN_BIG))?;
+    wm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == wm::KIND) || forced.iter().any(|e| e.kind == wm::KIND))?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lvf::is_custom(&p.to)), linked, fates, points })
 }
 
@@ -735,6 +737,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     pfx::maybe_stage_extras(rf, have, &live, &mut outs)?;
     anf::maybe_stage_extras(rf, have, &live, &mut outs)?;
     bb::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == bb::WHITE), live.iter().any(|a| a.kind == bb::GREEN_BIG))?;
+    wm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == wm::KIND))?;
     Ok(outs)
 }
 
