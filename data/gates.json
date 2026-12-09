@@ -3983,7 +3983,14 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Song from Saria",
+    "SFM Saria Gossip Stone"
+   ],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/01/0",
@@ -3997,8 +4004,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_02": {
   "source": "extra",
@@ -4007,7 +4014,17 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "DMT GS Bean Patch"
+   ],
+   "exits": [
+    "Kak Behind Gate -> Death Mountain",
+    "Death Mountain -> Dodongos Cavern Beginning",
+    "Death Mountain -> DMT Storms Grotto"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/02/0",
@@ -4021,8 +4038,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_03": {
   "source": "extra",
@@ -4031,7 +4048,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "ZR Front -> Zora River"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/03/0",
@@ -4045,8 +4068,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_04": {
   "source": "extra",
@@ -4055,7 +4078,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Zora River -> ZR Front"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/04/0",
@@ -4069,8 +4098,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_05": {
   "source": "extra",
@@ -4079,7 +4108,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "ZR Front -> Zora River"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/05/0",
@@ -4101,8 +4136,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_06": {
   "source": "extra",
@@ -4156,7 +4191,7 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_cannot_be_swapped_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released"
  },
  "extra/gate_09": {
   "source": "extra",
@@ -4165,7 +4200,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Kokiri Forest -> Lost Woods"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/09/0",
@@ -4179,8 +4220,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_11": {
   "source": "extra",
@@ -4189,7 +4230,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Market -> Market Entrance"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/11/0",
@@ -4203,8 +4250,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_12": {
   "source": "extra",
@@ -4281,7 +4328,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "DMC Ladder Area Nearby -> DMC Lower Nearby"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/14/0",
@@ -4295,8 +4348,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_15": {
   "source": "extra",
@@ -4305,7 +4358,18 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "DMT GS Bean Patch"
+   ],
+   "exits": [
+    "Death Mountain -> Goron City",
+    "Death Mountain -> Death Mountain Summit",
+    "Death Mountain -> Dodongos Cavern Beginning",
+    "Death Mountain -> DMT Storms Grotto"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/15/0",
@@ -4319,8 +4383,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_16": {
   "source": "extra",
@@ -4329,7 +4393,20 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "DMT GS Bean Patch",
+    "DMT GS Above Dodongos Cavern",
+    "DMT Freestanding PoH"
+   ],
+   "exits": [
+    "Death Mountain -> Goron City",
+    "Death Mountain -> Death Mountain Summit",
+    "Death Mountain -> Dodongos Cavern Beginning",
+    "Death Mountain -> DMT Storms Grotto"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/16/0",
@@ -4367,8 +4444,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_17": {
   "source": "extra",
@@ -4377,7 +4454,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Graveyard Warp Pad Region -> Shadow Temple Entryway"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/17/0",
@@ -4407,8 +4490,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_18": {
   "source": "extra",
@@ -4417,7 +4500,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Graveyard Warp Pad Region -> Shadow Temple Entryway"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/18/0",
@@ -4447,8 +4536,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_19": {
   "source": "extra",
@@ -4549,7 +4638,11 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/21/0",
@@ -4563,8 +4656,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_22": {
   "source": "extra",
@@ -4573,7 +4666,11 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/22/0",
@@ -4587,8 +4684,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  },
  "extra/gate_23": {
   "source": "extra",
@@ -4597,7 +4694,13 @@
   "room": null,
   "module": null,
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Ganons Castle Lobby -> Ganons Castle Main"
+   ],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "extra/gate/23/0",
@@ -4611,7 +4714,7 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
  }
 }
