@@ -10,7 +10,7 @@ const undoLabel = n => (n === 1 ? "1 edit" : `${n} edits`);
 
 function undoPush(label, recs) {
   if (!recs.length) return;
-  UNDO.steps.push({ label, recs: recs.map(r => ({ kind: r.kind, map: r.map, id: r.id, before: undoCopy(r.before), after: undoCopy(r.after), rev: r.rev === undefined ? null : r.rev })) });
+  UNDO.steps.push({ label, recs: recs.map(r => ({ kind: r.kind, map: r.map, id: r.id, before: undoCopy(r.before), after: undoCopy(r.after), rev: r.rev === undefined ? null : r.rev, at: r.at === undefined ? null : r.at, raw: r.raw === undefined ? null : r.raw })) });
 }
 
 async function undoRead(recs) {
@@ -45,7 +45,12 @@ function undoCheck(recs, seen) {
 function undoBody(r, seen) {
   const s = seen[r.kind + "|" + r.map], version = s.ver;
   if (r.before === null) return { op: "delete", id: r.id, version, rev: s.revs[r.id] };
-  if (r.after === null) return { op: "add", version, record: undoCopy(r.before) };
+  if (r.after === null) {
+    const b = { op: "add", version, record: undoCopy(r.before) };
+    if (r.at !== null) b.index = r.at;
+    if (r.raw !== null) b.raw = r.raw;
+    return b;
+  }
   const unset = Object.keys(r.after).filter(k => !(k in r.before) && k !== "id");
   return { op: "update", id: r.id, version, rev: s.revs[r.id], record: undoCopy(r.before), unset };
 }

@@ -281,6 +281,13 @@ fn added(d: &Doc, new: &str) -> String {
     }
 }
 
+fn inserted(d: &Doc, k: usize, new: &str) -> String {
+    match d.items.get(k) {
+        Some(x) => joined(&[cut(&d.text, 0, x.at), new, ",", d.nl, " ", cut(&d.text, x.at, d.text.len())]),
+        None => added(d, new),
+    }
+}
+
 fn removed(d: &Doc, k: usize) -> String {
     let (t, n): (&str, usize) = (d.text.as_str(), d.text.len());
     let (a, b): (usize, usize) = match (d.items.len(), k) {
@@ -361,9 +368,15 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
             Fail::new(404, &format!("no {noun} has id {id}"))
         }
     };
+    let mut gone_at: Option<(usize, String)> = None;
     let (id, out, saved): (String, String, Option<Json>) = match op {
         "add" => {
-            let rec: &Json = j.get("record").filter(|r| matches!(r, Json::Obj(_))).ok_or_else(|| Fail::bad("record must be an object"))?;
+            let parsed: Option<Json> = match j.get("raw") {
+                None => None,
+                Some(Json::Str(s)) => Some(json::parse_with(s, &BIG).map_err(|e| Fail::bad(&format!("raw is not a record: {e}")))?),
+                Some(_) => return Err(Fail::bad("raw must be a text")),
+            };
+            let rec: &Json = parsed.as_ref().or_else(|| j.get("record")).filter(|r| matches!(r, Json::Obj(_))).ok_or_else(|| Fail::bad("record must be an object"))?;
             let given_id: Option<&Json> = if k.keyed { j.get("id") } else { rec.get("id") };
             let id: String = match given_id {
                 None => new_id(&d),
@@ -382,7 +395,10 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
                 m.extend(rec.as_obj().unwrap_or(&[]).iter().filter(|e| e.0 != "id").cloned());
                 Json::Obj(m)
             };
-            let out: String = added(&d, &entry(&d, &id, &new));
+            let out: String = match j.get("index").and_then(Json::as_f64) {
+                Some(n) if n >= 0.0 => inserted(&d, n as usize, &entry(&d, &id, &new)),
+                _ => added(&d, &entry(&d, &id, &new)),
+            };
             (id, out, Some(new))
         }
         "update" => {
@@ -420,6 +436,7 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
             custom_only(&k, id)?;
             let at: usize = pos(id).ok_or_else(|| gone(id))?;
             stale_check(&k, id, &d.items[at].rec, stale, given)?;
+            gone_at = Some((at, record_text(&d.items[at].rec, "\n")));
             (id.to_string(), removed(&d, at), None)
         }
         _ => return Err(Fail::bad("op must be add, update or delete")),
@@ -439,12 +456,17 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         return Err(Fail::new(500, &format!("{noun} {id} reads back different from what was saved")));
     }
     let r: Json = if rec == Json::Null { Json::Null } else { rev(&rec).into() };
-    Ok(Json::obj()
+    let mut out: Json = Json::obj()
         .with("op", op.into())
         .with("id", id.as_str().into())
         .with("record", rec)
         .with("rev", r)
         .with("version", hash(after.text.as_bytes()).into())
         .with("changed", changed.into())
-        .with("reapplied", (stale && changed).into()))
+        .with("reapplied", (stale && changed).into());
+    if let Some((at, t)) = gone_at {
+        out.put("index", Json::Int(at as i64));
+        out.put("text", t.as_str().into());
+    }
+    Ok(out)
 }
