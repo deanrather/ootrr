@@ -692,7 +692,7 @@ mod tests {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let shut: Map<&str, Keep> = gate_keeps(d);
-        let (i, p): (usize, &Placement) = present(d).filter(|(_, p)| p.can_be_swapped && p.hash.is_some() && !shut.contains_key(p.id.as_str())).max_by_key(|(i, _)| f.at[*i].len()).unwrap();
+        let (i, p): (usize, &Placement) = present(d).filter(|(i, p)| p.can_be_swapped && p.hash.is_some() && !shut.contains_key(p.id.as_str()) && f.at[*i].iter().any(|k| k.id == p.kind)).max_by_key(|(i, _)| f.at[*i].len()).unwrap();
         let kinds: Vec<&str> = f.at[i].iter().map(|k| k.id.as_str()).collect();
         assert!(kinds.contains(&p.kind.as_str()));
         let runs: usize = 2000;

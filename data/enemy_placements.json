@@ -188,7 +188,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: not spawned after a map reload: Enemy_Keese replacing Enemy_Bubble_Green_Big absent (enemies within 30: Enemy_Dekubaba,Enemy_Keese,Enemy_ReDead,Enemy_Scrub_Business,Enemy_Scrub_Business_Leaf,Enemy_Sku"
  },
  {
   "id": "419e9f6ec4436619",
@@ -251,8 +251,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "6f884669d4775aa9",
@@ -522,6 +521,11 @@
      "anchor": "air",
      "clear_radius": 2.539,
      "headroom": 2.633
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.3,
+     "headroom": 2.0
     }
    ],
    "floor_drop": 0.01,
@@ -580,7 +584,17 @@
    ],
    "floor_drop": 0.954,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -47.388,
+     100.0,
+     -10.388
+    ],
+    "anchor": "floor",
+    "distance": 2.73,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -684,6 +698,11 @@
      "anchor": "air",
      "clear_radius": 2.545,
      "headroom": 2.639
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.3,
+     "headroom": 2.0
     }
    ],
    "floor_drop": 0.01,
@@ -796,7 +815,17 @@
    ],
    "floor_drop": 0.954,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -52.683,
+     100.0,
+     -20.433
+    ],
+    "anchor": "floor",
+    "distance": 2.73,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -928,6 +957,11 @@
      "anchor": "wall",
      "clear_radius": 0.086,
      "headroom": 5.109
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.5,
@@ -981,6 +1015,11 @@
      "anchor": "wall",
      "clear_radius": 0.086,
      "headroom": 5.109
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.8,
@@ -1086,7 +1125,17 @@
    ],
    "floor_drop": 0.015,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -6.126,
+     100.013,
+     -26.985
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -1303,7 +1352,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     30.689,
+     100.0,
+     -26.323
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -1516,8 +1575,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "db1aae25332f1f71",
@@ -1809,7 +1867,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -6.441,
+     87.495,
+     -7.772
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -1872,7 +1940,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     15.886,
+     87.447,
+     1.641
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -2769,6 +2847,11 @@
      "anchor": "wall",
      "clear_radius": 0.205,
      "headroom": 1.797
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -2870,6 +2953,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 0.678
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -3038,7 +3126,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: Enemy_Lizalfos replacement never spawned (4 of 4 DMT spots, child and adult)"
  },
  {
   "id": "5cbe9596ad156b75",
@@ -3328,6 +3416,11 @@
      "anchor": "wall",
      "clear_radius": 0.205,
      "headroom": 1.797
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.0,
@@ -3526,7 +3619,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: Enemy_Lizalfos replacement never spawned (4 of 4 DMT spots, child and adult)"
  },
  {
   "id": "be46b91d041bcf4d",
@@ -3905,7 +3998,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: Enemy_Lizalfos replacement never spawned (4 of 4 DMT spots, child and adult)"
  },
  {
   "id": "f2c5c028fcf25e1e",
@@ -3998,7 +4091,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: Enemy_Lizalfos replacement never spawned (4 of 4 DMT spots, child and adult)"
  },
  {
   "id": "1e74fc0b922be651",
@@ -4749,8 +4842,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "826de4f9f7f02092",
@@ -6577,7 +6669,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -51.121,
+     100.702,
+     1.129
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -6660,7 +6762,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -51.121,
+     111.395,
+     -12.621
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -6904,7 +7016,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -53.621,
+     111.395,
+     -5.879
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -8823,6 +8945,11 @@
      "anchor": "ceiling",
      "clear_radius": 0.185,
      "headroom": 3.689
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.25,
+     "headroom": 3.5
     }
    ],
    "floor_drop": 0.0,
@@ -9293,6 +9420,11 @@
      "anchor": "ceiling",
      "clear_radius": 0.386,
      "headroom": 2.925
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.4,
+     "headroom": 2.25
     }
    ],
    "floor_drop": 0.98,
@@ -9401,6 +9533,11 @@
      "anchor": "air",
      "clear_radius": 0.88,
      "headroom": 0.987
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
@@ -9530,8 +9667,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "3ee733d5ca5819e6",
@@ -9585,7 +9721,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: not spawned after a map reload: Enemy_Keese replacing Enemy_Keese_Fire absent (enemies within 30: Enemy_Keese,Enemy_Stalfos,Enemy_TrickyDoor); nearest Enemy_Keese at 8.9 u xz"
  },
  {
   "id": "6dae0d4af9be8313",
@@ -9660,7 +9796,17 @@
    ],
    "floor_drop": 0.957,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -58.664,
+     148.017,
+     -8.238
+    ],
+    "anchor": "floor",
+    "distance": 2.76,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -9668,8 +9814,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "a0b3b1a4b41bc6a0",
@@ -9773,11 +9918,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 18.649
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -35.516,
+     147.045,
+     -5.601
+    ],
+    "anchor": "floor",
+    "distance": 2.5,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -9827,11 +9987,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 20.241
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.45,
+     "headroom": 2.5
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -56.586,
+     147.004,
+     -25.086
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -9915,7 +10090,17 @@
    ],
    "floor_drop": 1.28,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -62.33,
+     148.032,
+     -11.92
+    ],
+    "anchor": "floor",
+    "distance": 2.9,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -9923,8 +10108,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "1f05df3216cd619d",
@@ -10503,7 +10687,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     7.129,
+     100.051,
+     -11.879
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -12060,7 +12254,17 @@
    ],
    "floor_drop": 0.086,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     105.249,
+     116.754,
+     -11.041
+    ],
+    "anchor": "floor",
+    "distance": 2.99,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "point",
    "water_near": false
@@ -12104,6 +12308,11 @@
      "anchor": "air",
      "clear_radius": 1.792,
      "headroom": 2.792
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.02,
@@ -12258,7 +12467,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -61.629,
+     179.5,
+     -23.629
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -12292,6 +12511,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12409,6 +12633,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12487,6 +12716,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12526,6 +12760,11 @@
      "anchor": "air",
      "clear_radius": null,
      "headroom": null
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.78,
+     "headroom": 2.7
     }
    ],
    "floor_drop": null,
@@ -12631,8 +12870,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "53ee737d6fe0ba0d",
@@ -12685,8 +12923,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "a84ceafe8e13b3ca",
@@ -12729,8 +12966,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "e041004b400a75a7",
@@ -12773,8 +13009,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "b50e822300d3d562",
@@ -12859,6 +13094,11 @@
      "anchor": "air",
      "clear_radius": 1.499,
      "headroom": 4.871
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.5,
+     "headroom": 1.5
     }
    ],
    "floor_drop": 0.042,
@@ -12920,8 +13160,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "16bf797c856ddcc9",
@@ -13067,8 +13306,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "9276eb0746a540dd",
@@ -13710,8 +13948,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "30a1ef43d42daa76",
@@ -14107,6 +14344,11 @@
      "anchor": "air",
      "clear_radius": 4.079,
      "headroom": 16.326
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.9,
+     "headroom": 2.7
     }
    ],
    "floor_drop": 10.826,
@@ -14207,8 +14449,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "7dec2b22d4367a1b",
@@ -14613,6 +14854,11 @@
      "anchor": "air",
      "clear_radius": 1.265,
      "headroom": 1.46
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.5,
+     "headroom": 1.5
     }
    ],
    "floor_drop": 0.014,
@@ -15800,7 +16046,17 @@
    ],
    "floor_drop": 0.001,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     19.816,
+     89.105,
+     -67.859
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -16594,11 +16850,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 57.504
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -36.78,
+     103.988,
+     -81.73
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -16984,8 +17255,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "331dfdd177e8d4b9",
@@ -18130,7 +18400,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     111.125,
+     97.339,
+     7.375
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -18179,6 +18459,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 1.81
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.0,
@@ -18306,7 +18591,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     111.125,
+     97.339,
+     7.375
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -18491,6 +18786,11 @@
      "anchor": "wall",
      "clear_radius": 0.11,
      "headroom": 2.823
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.825,
@@ -18763,6 +19063,11 @@
      "anchor": "wall",
      "clear_radius": 0.11,
      "headroom": 2.823
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 1.825,
@@ -18934,6 +19239,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 1.81
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.0,
@@ -18987,7 +19297,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     67.902,
+     72.559,
+     72.101
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -19375,7 +19695,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     34.393,
+     86.291,
+     13.412
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -19438,7 +19768,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     34.393,
+     86.291,
+     13.412
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -19516,7 +19856,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     95.767,
+     72.56,
+     65.824
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -19573,7 +19923,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: not spawned after a map reload: Enemy_Leever_Gate replacing Enemy_Leever_Fixed absent (enemies within 30: none)"
  },
  {
   "id": "5874bb6563df29a2",
@@ -19622,7 +19972,7 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "needs fixing: not spawned after a map reload: Enemy_Leever_Gate replacing Enemy_Leever_Fixed absent (enemies within 30: none)"
  },
  {
   "id": "8e90a0270c088af6",
@@ -19670,8 +20020,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "d0cbdf3cb0920d74",
@@ -19719,8 +20068,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "e1d037c9568a3bcc",
@@ -19817,8 +20165,7 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "can_be_swapped": true
  },
  {
   "id": "09e87f80acfe0cb3",
@@ -19928,6 +20275,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 0.794
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 1.145,
@@ -21170,6 +21522,11 @@
      "anchor": "water_surface",
      "clear_radius": 0.318,
      "headroom": 100.0
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.5,
+     "headroom": 0.8
     }
    ],
    "floor_drop": 16.448,
@@ -22610,6 +22967,11 @@
      "anchor": "air",
      "clear_radius": 1.631,
      "headroom": 3.315
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 1.704,
@@ -26309,7 +26671,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     2.14,
+     99.72,
+     27.343
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -26367,7 +26739,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     5.43,
+     99.72,
+     42.669
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -26571,7 +26953,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     38.129,
+     103.704,
+     4.327
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -27004,7 +27396,17 @@
    ],
    "floor_drop": 0.036,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     27.129,
+     103.164,
+     -59.629
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -27981,7 +28383,17 @@
    ],
    "floor_drop": 0.005,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     48.725,
+     99.49,
+     -15.235
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -28045,7 +28457,17 @@
    ],
    "floor_drop": 0.005,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     52.676,
+     99.49,
+     -26.785
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -28565,7 +28987,17 @@
    ],
    "floor_drop": 0.95,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -40.56,
+     99.74,
+     -25.366
+    ],
+    "anchor": "floor",
+    "distance": 2.67,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -28619,7 +29051,17 @@
    ],
    "floor_drop": 0.95,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -42.928,
+     99.74,
+     -16.228
+    ],
+    "anchor": "floor",
+    "distance": 2.67,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -28673,7 +29115,17 @@
    ],
    "floor_drop": 0.95,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -37.94,
+     99.74,
+     -17.097
+    ],
+    "anchor": "floor",
+    "distance": 2.67,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -28825,7 +29277,17 @@
    ],
    "floor_drop": 0.008,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -20.179,
+     103.9,
+     20.668
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -30475,7 +30937,17 @@
    ],
    "floor_drop": 1.966,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     0.8,
+     91.333,
+     -68.3
+    ],
+    "anchor": "floor",
+    "distance": 2.9,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -32434,6 +32906,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.781,
      "headroom": 9.265
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 2.256,
@@ -32473,6 +32950,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.282,
      "headroom": 9.432
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 2.47,
@@ -32561,6 +33043,11 @@
      "anchor": "water_surface",
      "clear_radius": 2.916,
      "headroom": 9.39
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.557,
@@ -32600,6 +33087,11 @@
      "anchor": "water_surface",
      "clear_radius": 3.425,
      "headroom": 9.393
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.355,
@@ -32639,6 +33131,11 @@
      "anchor": "water_surface",
      "clear_radius": 3.443,
      "headroom": 9.47
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 2.68
     }
    ],
    "floor_drop": 3.458,
@@ -32935,6 +33432,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.436,
      "headroom": 4.916
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 1.883,
@@ -32974,6 +33476,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.49,
      "headroom": 4.831
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 3.242,
@@ -33013,6 +33520,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.545,
      "headroom": 4.826
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 2.304,
@@ -33090,6 +33602,11 @@
      "anchor": "water_surface",
      "clear_radius": 4.626,
      "headroom": 4.841
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.34,
+     "headroom": 0.68
     }
    ],
    "floor_drop": 2.751,
@@ -33448,6 +33965,11 @@
      "anchor": "wall",
      "clear_radius": 0.12,
      "headroom": 2.194
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 4.516,
@@ -33502,6 +34024,11 @@
      "anchor": "wall",
      "clear_radius": 0.073,
      "headroom": 1.638
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 6.904,
@@ -33579,7 +34106,17 @@
    ],
    "floor_drop": 0.031,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     5.915,
+     100.006,
+     -0.594
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -33701,7 +34238,17 @@
    ],
    "floor_drop": 0.025,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     4.991,
+     100.008,
+     -4.446
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -33751,6 +34298,11 @@
      "anchor": "wall",
      "clear_radius": 0.35,
      "headroom": 2.522
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 0.4,
+     "headroom": 0.3
     }
    ],
    "floor_drop": 0.734,
@@ -33937,7 +34489,17 @@
    ],
    "floor_drop": 3.811,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -47.585,
+     116.27,
+     18.84
+    ],
+    "anchor": "floor",
+    "distance": 2.66,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -34371,7 +34933,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -11.049,
+     78.363,
+     25.5
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -34529,7 +35101,17 @@
    ],
    "floor_drop": 0.026,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -65.262,
+     82.278,
+     42.384
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -34670,7 +35252,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -61.333,
+     82.27,
+     35.907
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -34781,7 +35373,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -62.357,
+     82.268,
+     8.069
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -34830,6 +35432,11 @@
      "anchor": "wall",
      "clear_radius": 0.189,
      "headroom": 1.903
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.2,
+     "headroom": 0.9
     }
    ],
    "floor_drop": 0.316,
@@ -34936,6 +35543,11 @@
      "anchor": "wall",
      "clear_radius": 0.379,
      "headroom": 0.578
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.2,
+     "headroom": 0.9
     }
    ],
    "floor_drop": 0.0,
@@ -35569,7 +36181,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -72.636,
+     114.969,
+     -36.167
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -35873,6 +36495,11 @@
      "anchor": "air",
      "clear_radius": 2.429,
      "headroom": 100.0
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 4.332,
@@ -36303,7 +36930,17 @@
    ],
    "floor_drop": 0.004,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -66.809,
+     114.9,
+     -40.243
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -36617,6 +37254,11 @@
      "anchor": "air",
      "clear_radius": 5.114,
      "headroom": 100.0
+    },
+    {
+     "anchor": "ceiling",
+     "clear_radius": 0.3,
+     "headroom": 3.1
     }
    ],
    "floor_drop": 13.408,
@@ -36832,7 +37474,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -57.11,
+     118.197,
+     5.023
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -37459,7 +38111,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -8.254,
+     82.594,
+     -44.815
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -37816,7 +38478,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -8.254,
+     82.594,
+     -44.815
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -38574,7 +39246,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -1.932,
+     100.066,
+     24.746
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -38708,7 +39390,17 @@
    ],
    "floor_drop": 0.007,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     0.782,
+     100.083,
+     41.565
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -40289,7 +40981,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -20.412,
+     90.428,
+     -0.754
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -40411,7 +41113,17 @@
    ],
    "floor_drop": 0.889,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     6.432,
+     90.409,
+     -29.79
+    ],
+    "anchor": "floor",
+    "distance": 2.69,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -40579,7 +41291,17 @@
    ],
    "floor_drop": 1.497,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -1.268,
+     90.4,
+     -30.347
+    ],
+    "anchor": "floor",
+    "distance": 2.92,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -41160,7 +41882,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     86.033,
+     87.19,
+     3.497
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -41999,7 +42731,17 @@
    ],
    "floor_drop": 0.011,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     64.222,
+     52.489,
+     38.926
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42047,7 +42789,17 @@
    ],
    "floor_drop": 0.011,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     50.322,
+     52.489,
+     38.399
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42389,7 +43141,17 @@
    ],
    "floor_drop": 0.029,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     127.249,
+     52.004,
+     7.391
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42483,7 +43245,17 @@
    ],
    "floor_drop": 0.013,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     127.305,
+     51.992,
+     5.381
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42537,7 +43309,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     109.037,
+     52.0,
+     -23.688
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42634,7 +43416,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     114.495,
+     52.051,
+     -23.633
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -42712,6 +43504,11 @@
      "anchor": "air",
      "clear_radius": 15.0,
      "headroom": 72.198
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.373,
+     "headroom": 4.13
     }
    ],
    "floor_drop": 31.583,
@@ -42751,6 +43548,11 @@
      "anchor": "air",
      "clear_radius": 15.0,
      "headroom": 86.415
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.373,
+     "headroom": 4.13
     }
    ],
    "floor_drop": 31.626,
@@ -42900,7 +43702,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -175.845,
+     41.29,
+     -66.62
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -42949,7 +43761,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -187.918,
+     41.29,
+     -66.654
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -43062,7 +43884,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     11.421,
+     90.47,
+     13.571
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -43125,7 +43957,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     16.259,
+     90.47,
+     13.571
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -43884,7 +44726,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -56.301,
+     104.75,
+     -65.448
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -43932,7 +44784,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     -55.959,
+     104.75,
+     -65.448
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -45272,7 +46134,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     33.244,
+     104.776,
+     -51.382
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -45350,7 +46222,17 @@
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     33.931,
+     104.775,
+     -51.356
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": true,
    "offers_from": "region",
    "water_near": false
@@ -45569,6 +46451,11 @@
      "anchor": "air",
      "clear_radius": 1.218,
      "headroom": 25.149
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.407,
@@ -45608,6 +46495,11 @@
      "anchor": "air",
      "clear_radius": 0.918,
      "headroom": 25.493
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.321,
@@ -45647,6 +46539,11 @@
      "anchor": "air",
      "clear_radius": 1.218,
      "headroom": 25.493
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.502,
+     "headroom": 2.301
     }
    ],
    "floor_drop": 13.474,
@@ -45834,11 +46731,26 @@
      "anchor": "air",
      "clear_radius": 0.909,
      "headroom": 14.48
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.85,
+     "headroom": 2.61
     }
    ],
    "floor_drop": 0.077,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     58.3,
+     130.0,
+     -14.9
+    ],
+    "anchor": "floor",
+    "distance": 2.69,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -45883,6 +46795,11 @@
      "anchor": "air",
      "clear_radius": 0.869,
      "headroom": 11.831
+    },
+    {
+     "anchor": "floor",
+     "clear_radius": 0.85,
+     "headroom": 2.61
     }
    ],
    "floor_drop": 8.303,
@@ -46185,11 +47102,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.148
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     27.5,
+     151.0,
+     -67.7
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -46243,7 +47175,17 @@
    ],
    "floor_drop": 0.008,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     24.105,
+     151.0,
+     -67.265
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -46293,11 +47235,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.15
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     15.075,
+     151.0,
+     -74.2
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -46371,7 +47328,17 @@
    ],
    "floor_drop": 0.008,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     16.294,
+     151.0,
+     -68.872
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -46421,11 +47388,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 53.303
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     25.875,
+     151.0,
+     -74.2
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -46479,7 +47461,17 @@
    ],
    "floor_drop": 0.008,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     15.507,
+     151.02,
+     -67.272
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -46553,7 +47545,17 @@
    ],
    "floor_drop": 0.008,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     23.35,
+     151.0,
+     -68.891
+    ],
+    "anchor": "floor",
+    "distance": 3.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": false,
    "offers_from": "region",
    "water_near": false
@@ -46603,11 +47605,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 6.328
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     12.1,
+     151.0,
+     -69.05
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -46657,11 +47674,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 52.217
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     27.5,
+     151.0,
+     -57.7
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -46711,11 +47743,26 @@
      "anchor": "air",
      "clear_radius": 0.98,
      "headroom": 6.328
+    },
+    {
+     "anchor": "wall",
+     "clear_radius": 1.65,
+     "headroom": 3.24
     }
    ],
    "floor_drop": 0.0,
    "water_depth": null,
-   "nearest_open": null,
+   "nearest_open": {
+    "pos": [
+     12.1,
+     151.0,
+     -59.05
+    ],
+    "anchor": "floor",
+    "distance": 2.0,
+    "clear_radius": 1.5,
+    "headroom": 2.5
+   },
    "has_voids": null,
    "offers_from": "point",
    "water_near": false
@@ -47809,6 +48856,11 @@
      "anchor": "underwater",
      "clear_radius": 0.75,
      "headroom": 1.432
+    },
+    {
+     "anchor": "underwater",
+     "clear_radius": 0.95,
+     "headroom": 1.0
     }
    ],
    "floor_drop": 0.0,
@@ -48194,6 +49246,11 @@
      "anchor": "air",
      "clear_radius": 0.807,
      "headroom": 1.901
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.093,
@@ -48257,6 +49314,11 @@
      "anchor": "air",
      "clear_radius": 0.807,
      "headroom": 1.901
+    },
+    {
+     "anchor": "air",
+     "clear_radius": 0.25,
+     "headroom": 3.95
     }
    ],
    "floor_drop": 0.093,
