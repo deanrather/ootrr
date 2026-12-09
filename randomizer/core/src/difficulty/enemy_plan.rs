@@ -1012,10 +1012,8 @@ mod tests {
                         let e: &mut usize = most.get_mut(w).unwrap();
                         *e = (*e).max(real.get(w).copied().unwrap_or(0));
                     }
-                    println!("MAP-KINDS {seed} {} {pct}: HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, max {:?}, picks {}, gate guards {} ({} swapped), kept for the cap {crowd}, extras {} of {all}, over {}", mix.name(), real["HyruleField_Adult"], real["ForestTemple_Adult"], real["DodongoCavern_Child"], real.iter().max_by_key(|x| *x.1).unwrap(), plan.picks.len(), gate.len(), gate.iter().filter(|k| k.from != k.to).count(), adds.len(), over.len());
-                    let why: Vec<String> = rows.iter().filter(|r| over.iter().any(|o| o.starts_with(&cw::label(r.0, if r.1 == Age::Child { Age::Child } else { Age::Adult })))).filter(|r| !nat.get(&cw::label(r.0, if r.1 == Age::Child { Age::Child } else { Age::Adult })).is_some_and(|s| s.contains(r.2))).map(|r| r.2.to_string()).collect::<Set<String>>().into_iter().collect();
-                    let al: Vec<String> = adds.iter().filter(|a| d.placement(&a.id).unwrap().always && over.iter().any(|o| o.starts_with(&a.map))).map(|a| format!("{}:{}->{}", a.id, d.placement(&a.id).unwrap().kind, a.kind)).collect();
-                    assert!(over.is_empty(), "{seed} {mix:?} {pct}: over the cap, the map's own kinds held: {over:?}; foreign {why:?}; always {al:?}");
+                    println!("MAP-KINDS {seed} {} {pct}: HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, DodongoCavern_Adult {}, max {:?}, picks {}, gate guards {} ({} swapped), kept for the cap {crowd}, extras {} of {all}, over {}", mix.name(), real["HyruleField_Adult"], real["ForestTemple_Adult"], real["DodongoCavern_Child"], real.get("DodongoCavern_Adult").copied().unwrap_or(0), real.iter().max_by_key(|x| *x.1).unwrap(), plan.picks.len(), gate.len(), gate.iter().filter(|k| k.from != k.to).count(), adds.len(), over.len());
+                    assert!(over.is_empty(), "{seed} {mix:?} {pct}: over the cap, the map's own kinds held: {over:?}");
                     assert!(real.iter().all(|(k, n)| *n <= held[k]));
                     full += held.iter().filter(|(k, n)| **n == cw::MAX_KINDS && nat.get(*k).map_or(0, |s| s.len()) < cw::MAX_KINDS).count();
                     runs += 1;
