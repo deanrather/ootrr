@@ -22,6 +22,7 @@ pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
+pub mod hand;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
