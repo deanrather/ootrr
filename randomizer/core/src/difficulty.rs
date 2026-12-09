@@ -1277,7 +1277,10 @@ mod tests {
         let adds: Vec<enemy_plan::Add> = enemy_plan::extras("seed", swap_mix::Mix::Vanilla, 100, enemy_data::data().unwrap()).unwrap();
         let solo: Vec<Out> = enemy_write::write_extras(&mut rf, &none, &adds).unwrap();
         for r in minions::ROOMS.iter() {
-            let now: Byml = Byml::parse(&rf.zs.decompress(&at(r.free).z).unwrap()).unwrap();
+            let now: Byml = match outs.iter().find(|x| x.path == r.free) {
+                Some(x) => Byml::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(),
+                None => rf.read_byml(r.free).unwrap(),
+            };
             let base: Byml = match solo.iter().find(|x| x.path == r.free) {
                 Some(x) => Byml::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(),
                 None => rf.read_byml(r.free).unwrap(),

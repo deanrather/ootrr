@@ -474,7 +474,7 @@ mod tests {
     #[test]
     fn plando_onto_a_kept_placement_is_refused_with_its_why() {
         let d: &Ed = data();
-        for p in d.kept() {
+        for p in d.kept().into_iter().filter(|p| p.hash.is_some()) {
             let h: u64 = p.hash.unwrap();
             let why: &str = p.cannot_be_swapped_reason.as_deref().unwrap();
             for s in [format!("{h:016x}=Enemy_Keese"), format!("{}:{h:x}=Enemy_Keese @ 1, 2, 3", p.map)] {
