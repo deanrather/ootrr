@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path as P;
 
+use ootrr_core::difficulty::enemy_crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
@@ -27,9 +28,76 @@ pub fn placements(modkit: Option<&P>, map: &str) -> Res<Json> {
     Ok(Json::obj().with("map", map.into()).with("rows", Json::Arr(out)))
 }
 
+fn num(j: Option<&Json>) -> Json {
+    match j.and_then(Json::as_f64) {
+        Some(v) => Json::Num(v),
+        None => Json::Null,
+    }
+}
+
+fn hp(notes: Option<&Json>) -> Json {
+    let local: Option<&Json> = notes.and_then(|n| n.get("local")).and_then(|l| l.get("hp"));
+    let old: Option<&Json> = notes.and_then(|n| n.get("old_table_3dec")).and_then(|o| o.get("hp")).and_then(|h| h.get("value"));
+    num(local.filter(|v| v.as_f64().is_some()).or(old))
+}
+
+pub fn kinds(modkit: Option<&P>) -> Res<Json> {
+    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no enemy kinds"))?;
+    let text: String = fs::read_to_string(mk.join("data").join("enemy_kinds.json"))?;
+    let all: Json = ootrr_core::json::parse(&text)?;
+    let Json::Obj(rows) = &all else {
+        return Err(Error::Format("enemy_kinds.json is not an object"));
+    };
+    let mut out: Vec<Json> = Vec::new();
+    for (k, r) in rows {
+        if r.get("can_be_placed").and_then(Json::as_bool) != Some(true) {
+            continue;
+        }
+        let body: Option<&Json> = r.get("body");
+        let o: Json = Json::obj()
+            .with("kind", k.as_str().into())
+            .with("name", r.get("name").cloned().unwrap_or(Json::Null))
+            .with("type", r.get("type").cloned().unwrap_or(Json::Null))
+            .with("radius", num(body.and_then(|b| b.get("radius"))))
+            .with("height", num(body.and_then(|b| b.get("height"))))
+            .with("hp", hp(r.get("notes")))
+            .with("rank", num(r.get("rank")));
+        out.push(o);
+    }
+    let mut loads: Json = Json::obj();
+    for (k, _) in SP {
+        let l: Vec<Json> = ld(k).into_iter().map(Json::from).collect();
+        loads.put(k, Json::Arr(l));
+    }
+    Ok(Json::obj().with("max_kinds", (MK as i64).into()).with("loads", loads).with("kinds", Json::Arr(out)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kinds_are_the_placeable_ones_with_the_randomizers_limit_and_companions() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("em03_{}", std::process::id()));
+        fs::create_dir_all(d.join("data")).unwrap();
+        fs::write(
+            d.join("data").join("enemy_kinds.json"),
+            r#"{"Enemy_Keese":{"name":"Keese","type":"ordinary","rank":2,"can_be_placed":true,"body":{"radius":0.5,"height":0.4},"notes":{"local":{"hp":1}}},"Enemy_X":{"can_be_placed":false},"Enemy_Y":{"name":"Y","type":"mimic","can_be_placed":true,"notes":{"old_table_3dec":{"hp":{"value":3}}}}}"#,
+        )
+        .unwrap();
+        let j: Json = kinds(Some(&d)).unwrap();
+        let ks: &[Json] = j.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(ks.len(), 2);
+        assert_eq!(ks[0].get("hp").and_then(Json::as_f64), Some(1.0));
+        assert_eq!(ks[1].get("hp").and_then(Json::as_f64), Some(3.0));
+        assert!(ks[1].get("rank").is_some_and(|r| *r == Json::Null));
+        assert_eq!(j.get("max_kinds").and_then(Json::as_i64), Some(MK as i64));
+        let l: &[Json] = j.get("loads").and_then(|l| l.get("Enemy_Keese")).and_then(Json::as_arr).unwrap();
+        assert_eq!(l.len(), ld("Enemy_Keese").len());
+        assert!(l.len() > 1);
+        assert!(kinds(None).is_err());
+        fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn only_the_asked_map_comes_back_with_the_fields_the_page_reads() {

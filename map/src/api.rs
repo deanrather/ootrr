@@ -380,6 +380,7 @@ impl Api {
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
             }
             "/api/enemies/placements" => Answer::json(&crate::enemies::placements(self.modkit.as_deref(), p("map")?)?),
+            "/api/enemies/kinds" => Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
