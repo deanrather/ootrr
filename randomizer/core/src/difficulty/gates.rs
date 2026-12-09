@@ -66,7 +66,7 @@ pub const GIANT: f32 = 2.5;
 pub const LEEVER_GUARD: &str = "Enemy_Leever_Gate";
 pub const LEEVER_GIANT: &str = "Enemy_Leever_Gate_Giant";
 pub const KEESE_GUARD: &str = "Enemy_Keese";
-pub const DARKLINK_GUARD: &str = "Enemy_MiddleBoss_DarkLink";
+pub const DARKLINK_GUARD: &str = crate::difficulty::darklink::CLASS;
 pub const BARRIER_HALF: f32 = 1.0;
 pub const INSET: f32 = 2.5 + BARRIER_HALF;
 pub const LEAST: f32 = 2.0;
@@ -1235,7 +1235,8 @@ mod tests {
         assert!(rf.read("Pack/Actor/Obj_EnemyCounter_A_08.pack.zs").is_ok());
         assert!(rf.read(&format!("Pack/Actor/{ZORA_GUARD}.pack.zs")).is_ok());
         for k in GATES.iter().flat_map(|g| [g.new_kind, g.more_kind]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
-            assert!(rf.read(&format!("Pack/Actor/{k}.pack.zs")).is_ok(), "{k}");
+            let o: &str = crate::difficulty::copies::origin(k);
+            assert!(rf.read(&format!("Pack/Actor/{o}.pack.zs")).is_ok(), "{k}");
         }
         let meadow: Byml = rf.read_byml(&file(&GATES[0], "Static")).unwrap();
         assert_eq!(actors(&meadow).iter().filter(|a| text(a, "Gyaml") == BARRIER).count(), 1);
@@ -1321,7 +1322,7 @@ mod tests {
         let mut yd: Byml = map(Vec::new(), false);
         let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
         assert_eq!(f.guards.len(), 1);
-        assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_MiddleBoss_DarkLink");
+        assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_DarkLink_Roam");
         let ranch: &Gate = GATES.iter().find(|g| g.id == 20).unwrap();
         assert_eq!((ranch.new_kind, ranch.more.len()), (SKELETON_GUARD, 2));
         for id in [21u8, 22] {
@@ -1329,6 +1330,16 @@ mod tests {
             assert_eq!((lake.new_kind, lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
         }
         assert_eq!(GATES.iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
+    }
+
+    #[test]
+    fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let g: &Gate = GATES.iter().find(|g| g.id == 23).unwrap();
+        let p = d.placement("extra/gate/23/0").unwrap();
+        assert_eq!(p.kind, g.new_kind);
+        assert!(d.can_be_placed(g.new_kind));
+        assert_eq!(g.new_kind, crate::difficulty::darklink::CLASS);
     }
 
     #[test]
