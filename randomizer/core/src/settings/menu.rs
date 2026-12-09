@@ -815,6 +815,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_rocks"),
             Entry::Plain("shuffle_grass"),
             Entry::Plain("shuffle_beehives"),
+            Entry::Plain(crate::enemy_insanity::plan::SETTING),
             Entry::View(&FREESTANDING),
             Entry::Plain(crate::pot_slice::strict::SETTING),
         ],
@@ -1114,7 +1115,7 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_enemy_items", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
         assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
