@@ -580,7 +580,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if picks.iter().any(|p| p.to == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
         outs.push(rl::stage_pack(rf, have)?);
     }
-    cm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == cm::KIND))?;
+    cm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == cm::KIND) || forced.iter().any(|e| e.kind == cm::KIND))?;
     Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
 }
 

@@ -7404,8 +7404,9 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free, and enemy_fix_club_moblin patches LostTargetAngle to 180 and DiscoverAngle to 360 for 360-degree aggro and shockwave attacks"
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
