@@ -293,7 +293,8 @@ function addTile(id, buf) {
   if (dv.getUint32(0, false) !== 0x4D565431) throw new Error("not a tile of the viewer");
   const ln = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, ln)));
   if (!h.tris) return null;
-  const t = { id, lo: h.lo, step: h.step, chunks: h.chunks, tris: h.tris, v: new Uint16Array(buf, 8 + ln, h.verts * 4), ix: new Uint32Array(buf, 8 + ln + h.verts * 8, h.tris * 3) };
+  const t = { id, lo: h.lo, step: h.step, chunks: h.chunks, tris: h.tris, v: new Uint16Array(buf, 8 + ln, h.verts * 4), ix: new Uint32Array(buf, 8 + ln + h.verts * 8, h.tris * 3),
+    surfs: h.surfs || null, surfnote: h.surfnote || "", sf: h.surfs ? new Uint16Array(buf, 8 + ln + h.verts * 8 + h.tris * 12, h.tris) : null };
   t.vao = gl.createVertexArray(); t.vb = gl.createBuffer(); t.ib = gl.createBuffer();
   gl.bindVertexArray(t.vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, t.vb); gl.bufferData(gl.ARRAY_BUFFER, t.v, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, false, 8, 0);
@@ -661,7 +662,7 @@ function pickGround(x, y) {
 }
 function pickHit(x, y) {
   const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy), O = F.e;
-  let best = 1e9, bn = null;
+  let best = 1e9, bn = null, bt = null, bk = -1;
   if (!S.look.mesh) return null;
   for (const t of S.tiles) for (const c of t.chunks) {
     let a = F.near, b = best;
@@ -678,12 +679,25 @@ function pickHit(x, y) {
       if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
       if (!S.walls.ceiling && n[1] / Math.hypot(...n) < -0.3) continue;
       if (S.cutOn && (O[1] + D[1] * s > S.cut || (S.flOn && O[1] + D[1] * s < S.fl))) continue;
-      best = s; bn = n;
+      best = s; bn = n; bt = t; bk = k;
     }
   }
   if (!(best < 1e9)) return null;
   const nl = Math.hypot(...bn) || 1, toward = dot(bn, D) > 0 ? -1 : 1;
-  return { at: add(O, D, best), normal: bn.map(v => toward * v / nl) };
+  return { at: add(O, D, best), normal: bn.map(v => toward * v / nl), up: bn[1] / nl, fl: bt.v[bt.ix[bk] * 4 + 3], surf: bt.sf ? bt.surfs[bt.sf[bk / 3]] : null, surfnote: bt.surfnote };
+}
+function wallKind(fl, up) {
+  const s = fl & 3;
+  return s === 0 ? "soft" : fl & 32 ? "hidden" : fl & 16 ? "climb" : s === 2 ? "unknown" : fl & 4 ? "moves"
+    : up > 0.766 ? "floor" : up > 0.3 ? "steep" : up < -0.3 ? "ceiling" : "wall";
+}
+const surfaceWord = up => up > 0.3 ? "Floor" : up < -0.3 ? "Ceiling" : "Wall";
+function surfaceCard(h) {
+  card("Surface", [], h.at, null, true); $("card").lastChild.remove();
+  const sec = (head, rows) => { const dl = el("dl"); for (const [k, v] of rows) if (v) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v })); return [el("h4", { textContent: head }), dl]; };
+  const [mat, owner] = h.surf || [null, null];
+  $("card").append(...sec("Surface", [["Surface", surfaceWord(h.up)], ["Class", WALLS[wallKind(h.fl, h.up)][0]], ["Material", mat], ["Owner", owner]]),
+    ...(h.surfnote ? [el("div", { className: "soft", textContent: h.surfnote })] : []), ...sec("Position", [["Position", two(h.at)]]));
 }
 const two = p => p.map(v => v.toFixed(2)).join(", ");
 const BIG = 160;
@@ -831,8 +845,8 @@ function click(x, y, shift) {
     }
     return select(i);
   }
-  const g = pickGround(x, y); S.sel = -1; S.ground = g;
-  if (g) card("Ground", [["position", two(g)]], g, null, true); else $("card").style.display = "none";
+  const h = pickHit(x, y), g = h ? h.at : null; S.sel = -1; S.ground = g;
+  if (h) surfaceCard(h); else $("card").style.display = "none";
   touch();
 }
 

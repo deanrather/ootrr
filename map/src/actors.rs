@@ -76,6 +76,7 @@ pub struct Actors {
     walls: Map<String, bool>,
     pub(crate) boxes: Map<String, Result<Option<crate::air::Span>, String>>,
     pub(crate) pit_rows: Option<Result<std::collections::BTreeMap<String, crate::air::Span>, String>>,
+    pub(crate) mats: Option<Result<crate::surf::Mats, String>>,
 }
 
 pub(crate) fn text<'a>(n: &'a Node, k: &str) -> Option<&'a str> {

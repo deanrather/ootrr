@@ -57,6 +57,7 @@ mod shape;
 mod show;
 mod solid;
 mod spots;
+mod surf;
 mod tables;
 mod tag;
 mod target;
