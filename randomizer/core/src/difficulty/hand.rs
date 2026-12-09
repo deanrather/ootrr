@@ -38,6 +38,8 @@ pub const SEND: &str = "OneShotSendFloormasterLittleEnlargementMessage";
 pub const FORCE: &str = "SelectorGenericForceResult";
 pub const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 pub const MODULE_ROOT: u16 = 500;
+pub const TITLE_AT: usize = 0x08;
+pub const FILE_ROW: usize = 12;
 
 pub fn own() -> [&'static str; 5] {
     [ACTOR_NEW, BSA_NEW, ROOT_NEW, ATTACK_NEW, MORPH_NEW]
@@ -58,10 +60,50 @@ pub fn stem(p: &str) -> &str {
     p.strip_prefix("AI/").and_then(|s| s.strip_suffix(".ainb")).unwrap_or(p)
 }
 
+pub fn file(p: &str) -> &str {
+    p.strip_prefix("AI/").unwrap_or(p)
+}
+
 pub fn rename(a: &mut Ainb, i: usize, name: &str) {
     let o: u32 = a.pool.add(name);
     a.els[i][8..12].copy_from_slice(&o.to_le_bytes());
     a.els[i][12..16].copy_from_slice(&murmur3_32(name.as_bytes(), 0).to_le_bytes());
+}
+
+fn word(b: &[u8], o: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
+}
+
+pub fn title(a: &Ainb) -> Option<&str> {
+    a.pool.get(word(&a.hdr, TITLE_AT)?)
+}
+
+pub fn retitle(a: &mut Ainb, name: &str) {
+    let o: u32 = a.pool.add(name);
+    a.hdr[TITLE_AT..TITLE_AT + 4].copy_from_slice(&o.to_le_bytes());
+}
+
+fn file_rows(a: &Ainb) -> usize {
+    word(&a.modc, 0).unwrap_or(0) as usize
+}
+
+fn file_at(a: &Ainb, i: usize) -> Option<&str> {
+    a.pool.get(word(&a.modc, 4 + FILE_ROW * i)?)
+}
+
+pub fn files(a: &Ainb) -> Vec<&str> {
+    (0..file_rows(a)).filter_map(|i| file_at(a, i)).collect()
+}
+
+pub fn repoint(a: &mut Ainb, old: &str, new: &str) -> Res<()> {
+    let at: Vec<usize> = (0..file_rows(a)).filter(|i| file_at(a, *i) == Some(old)).collect();
+    if at.len() != 1 {
+        return Err(Error::Msg(format!("small hand: the file table does not name {old} exactly once")));
+    }
+    let o: u32 = a.pool.add(new);
+    let p: usize = 4 + FILE_ROW * at[0];
+    a.modc[p..p + 4].copy_from_slice(&o.to_le_bytes());
+    Ok(())
 }
 
 fn reaches(a: &Ainb, from: usize, name: &str, seen: &mut Vec<usize>) -> bool {
@@ -120,7 +162,15 @@ pub fn root(raw: &[u8]) -> Res<Vec<u8>> {
             return Err(Error::Msg(format!("small hand: the action list does not name {} exactly once", stem(old))));
         }
         rename(&mut a, at[0], stem(new));
+        repoint(&mut a, file(old), file(new))?;
     }
+    retitle(&mut a, stem(ROOT_NEW));
+    checked(&a)
+}
+
+pub fn titled(raw: &[u8], path: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    retitle(&mut a, stem(path));
     checked(&a)
 }
 
@@ -152,8 +202,8 @@ pub fn build(base: &[Entry]) -> Res<Vec<Entry>> {
     out.push(Entry { name: ACTOR_NEW.to_string(), data: actor_param(&get(base, ACTOR)?.data)? });
     out.push(Entry { name: BSA_NEW.to_string(), data: bsa(&get(base, BSA)?.data)? });
     out.push(Entry { name: ROOT_NEW.to_string(), data: root(&get(base, ROOT)?.data)? });
-    out.push(Entry { name: ATTACK_NEW.to_string(), data: no_merge(&get(base, ATTACK)?.data)? });
-    out.push(Entry { name: MORPH_NEW.to_string(), data: no_merge(&get(base, MORPH)?.data)? });
+    out.push(Entry { name: ATTACK_NEW.to_string(), data: titled(&no_merge(&get(base, ATTACK)?.data)?, ATTACK_NEW)? });
+    out.push(Entry { name: MORPH_NEW.to_string(), data: titled(&no_merge(&get(base, MORPH)?.data)?, MORPH_NEW)? });
     Ok(out)
 }
 
@@ -385,6 +435,72 @@ mod tests {
         assert_eq!(tg.tags_of(CLASS), tg.tags_of(BASE));
         let again: Made = stage(&mut rf, &none, &t).unwrap();
         assert!(m.outs.iter().zip(again.outs.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
+    }
+
+    fn agree(es: &[Entry], path: &str) {
+        let a: Ainb = Ainb::parse(&get(es, path).unwrap().data).unwrap();
+        assert_eq!(title(&a), Some(stem(path)), "{path} header");
+        let mut listed: Vec<String> = (0..a.els.len()).map(|i| a.el_name(i)).filter(|n| n.ends_with(".module")).map(|n| format!("{n}.ainb")).collect();
+        listed.sort();
+        listed.dedup();
+        let mut table: Vec<String> = files(&a).into_iter().map(str::to_string).collect();
+        table.sort();
+        assert_eq!(table, listed, "{path}: the file table and the module elements");
+        for f in table {
+            let Some(e) = es.iter().find(|e| e.name == format!("AI/{f}")) else { continue };
+            assert_eq!(title(&Ainb::parse(&e.data).unwrap()), f.strip_suffix(".ainb"), "{path} names {f}");
+        }
+    }
+
+    #[test]
+    fn list_names_file_table_and_file_headers_agree_in_the_game_hand_and_the_clone() {
+        let Some(r) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let es: Vec<Entry> = base(&mut rf);
+        for p in [ROOT, ATTACK, MORPH] {
+            agree(&es, p);
+        }
+        let out: Vec<Entry> = build(&es).unwrap();
+        for p in [ROOT_NEW, ATTACK_NEW, MORPH_NEW] {
+            agree(&out, p);
+        }
+        let a: Ainb = Ainb::parse(&get(&out, ROOT_NEW).unwrap().data).unwrap();
+        let rows: Vec<&str> = files(&a);
+        let was: Ainb = Ainb::parse(&get(&es, ROOT).unwrap().data).unwrap();
+        assert_eq!(rows.len(), files(&was).len());
+        let moved: Vec<(&str, &str)> = files(&was).into_iter().zip(rows.iter().copied()).filter(|(x, y)| x != y).collect();
+        assert_eq!(moved, vec![(file(ATTACK), file(ATTACK_NEW)), (file(MORPH), file(MORPH_NEW))]);
+    }
+
+    #[test]
+    fn a_build_with_encounters_on_ships_the_clone_the_pot_table_names() {
+        let Some(r) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::difficulty::MORE, crate::settings::Value::Int(200)).unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "small hand build", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/hand_mods").join(std::process::id().to_string());
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-hand", crate::modpack::Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let at = |p: &str| -> PB { p.split('/').fold(b.root.join("romfs"), |a, s| a.join(s)) };
+        let pot: Vec<Entry> = sarc::parse(&rf.zs.decompress(&fs::read(at("Pack/Actor/Obj_Pot_A_01.pack.zs")).unwrap()).unwrap()).unwrap();
+        let table: String = format!("Drop/DropSubTable/{}.game__drop__DropSubTable.bgyml", crate::difficulty::surprises::POT.own);
+        let rows: String = format!("{:?}", Byml::parse(&get(&pot, &table).unwrap().data).unwrap().root);
+        assert!(rows.contains(&format!("{CLASS}.engine__actor__ActorParam.gyml")), "the pot table names the clone");
+        assert!(at(&pack_of()).is_file(), "the build writes {}", pack_of());
+        let clone: Vec<Entry> = sarc::parse(&rf.zs.decompress(&fs::read(at(&pack_of())).unwrap()).unwrap()).unwrap();
+        for p in own() {
+            assert!(clone.iter().any(|e| e.name == p), "{p}");
+        }
+        for p in [ROOT_NEW, ATTACK_NEW, MORPH_NEW] {
+            agree(&clone, p);
+        }
     }
 
     fn built(rf: &mut Romfs, outs: &[Out], p: &str) -> Vec<Entry> {
