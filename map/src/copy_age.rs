@@ -1,9 +1,11 @@
+use ootrr_core::difficulty::enemy_data::Kind;
+use ootrr_core::difficulty::ground::Ground as Nav;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 
-use crate::attach::Put;
+use crate::attach::{self, Put};
 use crate::land::Land;
 use crate::library::Library;
 use crate::place::{self, Click};
@@ -78,23 +80,27 @@ pub fn plan(rows: &[Json], j: &Json) -> Hr<Plan> {
     })
 }
 
-pub fn snap(lib: &mut Library, to: &str, at: [f64; 3]) -> Res<Option<f64>> {
-    let land: Land = Land::of(lib, to)?;
-    Ok(land.nav.as_ref().and_then(|n| n.floor_near(at[0] as f32, at[1] as f32, at[2] as f32, REACH, REACH)).map(|f| f.0 as f64))
+pub fn settle(lib: &mut Library, p: &Plan, k: &Kind) -> Res<Result<Put, String>> {
+    let mut land: Land = Land::of(lib, &p.to)?;
+    if attach::needs_solid(k) {
+        land.near(lib, p.at[0], p.at[2]);
+    }
+    let nav: Option<&Nav> = land.nav.as_ref();
+    let floor = |a: [f64; 3], up: f64, down: f64| nav.and_then(|n| n.floor_near(a[0] as f32, a[1] as f32, a[2] as f32, up as f32, down as f32)).map(|f| f.0 as f64);
+    Ok(attach::again(k, &land.solid, p.at, p.rot, REACH as f64, &floor))
 }
 
 pub fn no_variant(p: &Plan) -> Fail {
     Fail::new(404, &format!("{} has no {} variant", p.base, p.age))
 }
 
-pub fn no_ground(p: &Plan) -> Fail {
-    Fail::new(409, &format!("no ground there: {} has no floor within {REACH} units of this spot", p.to))
+pub fn refused(p: &Plan, why: &str) -> Fail {
+    Fail::new(409, &format!("{} can't go on {}: {why}", p.kind, p.to))
 }
 
-pub fn finish(p: &Plan, at: [f64; 3], spot: Json, room: Option<i32>) -> Json {
-    let c: Click = Click { variant: p.to.clone(), kind: p.kind.clone(), at, normal: None };
-    let mut rec: Json = place::record(&c, &Put { at, rot_y: p.rot }, &p.base, p.age, spot, room);
-    rec.put("rot_y", Json::Num(p.rot));
+pub fn finish(p: &Plan, put: &Put, spot: Json, room: Option<i32>) -> Json {
+    let c: Click = Click { variant: p.to.clone(), kind: p.kind.clone(), at: put.at, normal: None };
+    let mut rec: Json = place::record(&c, put, &p.base, p.age, spot, room);
     rec.put("scale", p.scale.clone());
     Json::obj().with("record", rec).with("map", p.to.as_str().into()).with("from", p.from.as_str().into())
 }
@@ -145,5 +151,27 @@ mod tests {
         assert_eq!(ask("KokiriForest_Child", "b").err().map(|f| f.status), Some(409));
         assert_eq!(ask("KokiriForest_Adult", "a").err().map(|f| f.status), Some(409));
         assert_eq!(ask("Market_Child", "a").err().map(|f| f.status), Some(400));
+    }
+
+    #[test]
+    fn a_flier_copied_to_the_other_age_floats_over_that_maps_ground_and_keeps_its_facing() {
+        let p: Plan = ask("KokiriForest_Child", "a").unwrap();
+        let k: &Kind = place::kind_of(&p.kind).unwrap();
+        let s: crate::solid::Solid = crate::solid::Solid::default();
+        let ground = |y: f64| move |a: [f64; 3], up: f64, down: f64| (y <= a[1] + up && a[1] - y <= down).then_some(y);
+        let old = ground(-1.0);
+        assert!(old(p.at, REACH as f64, REACH as f64).is_none(), "the old snap found no floor 3 units under a flier");
+        let put: Put = attach::again(k, &s, p.at, p.rot, REACH as f64, &ground(-1.0)).unwrap();
+        let r: Json = finish(&p, &put, Json::Null, Some(4));
+        let rec: &Json = r.get("record").unwrap();
+        assert_eq!(rec.get("pos"), Some(&Json::Arr(vec![Json::Num(1.0), Json::Num(2.0), Json::Num(3.0)])));
+        assert_eq!(rec.get("rot_y"), Some(&Json::Num(1.571)));
+        assert_eq!((rec.get("age").and_then(Json::as_str), rec.get("room")), (Some("adult"), Some(&Json::Int(4))));
+        assert_eq!(r.get("map").and_then(Json::as_str), Some("KokiriForest_Adult"));
+        let lower: Put = attach::again(k, &s, p.at, p.rot, REACH as f64, &ground(-2.5)).unwrap();
+        assert_eq!(lower.at, [1.0, 0.5, 3.0]);
+        let e: String = attach::again(k, &s, p.at, p.rot, REACH as f64, &ground(-9.0)).unwrap_err();
+        let f: Fail = refused(&p, &e);
+        assert!(f.status == 409 && f.msg.starts_with("Enemy_Keese can't go on KokiriForest_Adult: no ground there"), "{}", f.msg);
     }
 }

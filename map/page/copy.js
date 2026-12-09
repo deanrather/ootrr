@@ -14,7 +14,7 @@ function cpTarget() {
 
 function cpButtons(box) {
   const t = cpTarget(); if (!t) return;
-  const b = el("button", { id: "cp-copy", textContent: `Copy to ${t.age}`, title: `Put a separate copy of the selected enemies on ${t.to}, on the ground at the same spot.` });
+  const b = el("button", { id: "cp-copy", textContent: `Copy to ${t.age}`, title: `Put a separate copy of the selected enemies on ${t.to} at the same spot, held the way its kind is: on the ground, 3 units above it for fliers, 1 for water kinds, or on the same wall or ceiling.` });
   b.addEventListener("click", cpRun);
   box.append(el("div", {}, b));
 }

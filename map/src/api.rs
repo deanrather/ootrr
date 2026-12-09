@@ -163,11 +163,11 @@ impl Api {
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
             return Err(crate::copy_age::no_variant(&p));
         }
-        let y: f64 = self.with(|s| crate::copy_age::snap(&mut s.lib, &p.to, p.at))?.ok_or_else(|| crate::copy_age::no_ground(&p))?;
-        let at: [f64; 3] = [p.at[0], y, p.at[2]];
-        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &p.to, kind, at))?;
+        let put: Result<attach::Put, String> = self.with(|s| crate::copy_age::settle(&mut s.lib, &p, kind))?;
+        let put: attach::Put = put.map_err(|m| crate::copy_age::refused(&p, &m))?;
+        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &p.to, kind, put.at))?;
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
-        Ok(crate::copy_age::finish(&p, at, spot, room))
+        Ok(crate::copy_age::finish(&p, &put, spot, room))
     }
 
     fn gates_file(&self) -> Hr<PB> {
