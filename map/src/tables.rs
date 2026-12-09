@@ -302,7 +302,7 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
             })
             .unwrap_or_default();
         let mut kills_obj = Json::obj();
-        for w in ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"] {
+        for w in ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrow"] {
             let field = format!("dies_by_{w}");
             let v = match mk_rec.and_then(|r| r.get(&field)) {
                 Some(Json::Bool(b)) => Json::Bool(*b),
