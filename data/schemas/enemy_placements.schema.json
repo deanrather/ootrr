@@ -76,6 +76,20 @@
           "description": "Required when can_be_swapped is false: what it is, what was seen, or \"untested\". May be null or absent when it is true.",
           "type": ["string", "null"],
           "minLength": 1
+        },
+        "always": {
+          "description": "Extra placements only: when true, always included whenever the setting is on (e.g. special encounters and ambushes), regardless of multiplier.",
+          "type": "boolean"
+        },
+        "behavior": {
+          "description": "Extra placements only: optional named code hook that attaches extra actors, triggers, or presence flags (e.g. zora_ambush, dead_hand_hands, mad_scrub_leaf, temple_beamos, lake_octorok).",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "generated": {
+          "description": "Extra placements only: dev-tool generation stamp (e.g. generated-2026-12-09) so re-running the tool replaces generated spots while keeping hand-authored ones.",
+          "type": ["string", "null"],
+          "minLength": 1
         }
       },
       "allOf": [

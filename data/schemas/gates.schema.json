@@ -18,6 +18,8 @@
         { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } }
       ],
       "properties": {
+        "source": { "enum": ["vanilla", "extra"] },
+        "setting": { "type": ["string", "null"] },
         "map": { "type": "string", "minLength": 1 },
         "room": { "type": ["integer", "null"] },
         "module": { "type": ["string", "null"] },

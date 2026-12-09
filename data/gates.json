@@ -3975,5 +3975,643 @@
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
   "guards_cannot_be_swapped_reason": "needs fixing: Wolfos death does not clear the room (no cutscene, door shut)"
+ },
+ "extra/gate_01": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "SacredForestMeadow",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/01/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_02": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/02/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_03": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "ZoraRiver",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/03/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_04": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "ZoraRiver",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/04/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_05": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "ZoraRiver",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/05/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/05/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_06": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "KokiriForest",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Kokiri Forest -> KF Outside Deku Tree"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/gate/06/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
+ },
+ "extra/gate_07": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "LostWood",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/07/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_09": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "LostWood",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/09/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_11": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "Market",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/11/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_12": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "GerudoValley",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "GV Fortress Side -> Gerudo Fortress"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/gate/12/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/12/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
+ },
+ "extra/gate_13": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Hyrule Field -> Gerudo Valley"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/gate/13/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
+ },
+ "extra/gate_14": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainCrater",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/14/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_15": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/15/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_16": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/16/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/16/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/16/2",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/16/3",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_17": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "Graveyard",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/17/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/17/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/17/2",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_18": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "Graveyard",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/18/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/18/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/18/2",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_19": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Hyrule Field -> Lake Hylia"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/gate/19/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/19/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/19/2",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
+ },
+ "extra/gate_20": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Hyrule Field -> Lon Lon Ranch"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/gate/20/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/20/1",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/gate/20/2",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null
+ },
+ "extra/gate_21": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/21/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_22": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "HyruleField",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/22/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
+ },
+ "extra/gate_23": {
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "InsideGanonCastle",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": null,
+  "watches": [
+   {
+    "placement": "extra/gate/23/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "requires": null,
+  "is_gate": true,
+  "not_a_gate_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet"
  }
 }

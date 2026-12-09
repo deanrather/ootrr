@@ -207,7 +207,7 @@ def main():
             if i in ids:
                 errors.append("enemy_placements.json: id %s occurs twice" % i)
             ids.add(i)
-            if p.get("can_be_swapped") is False and not p.get("hash"):
+            if p.get("source") == "vanilla" and p.get("can_be_swapped") is False and not p.get("hash"):
                 errors.append("enemy_placements.json %s: cannot be swapped but has no hash, so the randomizer cannot find it" % i)
             if kinds is not None and p.get("kind") not in kinds:
                 errors.append("enemy_placements.json %s: kind %s is not in enemy_kinds.json" % (i, p.get("kind")))

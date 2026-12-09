@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::byml::{Byml as By, Node as Nd};
-use crate::difficulty::ambush::vec3 as v3;
+use crate::difficulty::ambush::{self as am, vec3 as v3};
+use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
-use crate::difficulty::enemy_data::{self as ed, Source as Src};
-use crate::difficulty::enemy_plan::{self as plan, Pick as Pk};
+use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
+use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::swap_why::Why as W;
-use crate::difficulty::extras::{files, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
+use crate::difficulty::extras::{files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
 use crate::difficulty::swap_plando::Entry as En;
 use crate::difficulty::{copies as cp, horde as hd, leevers as lv, tektites as tk, wake as wk};
@@ -579,6 +580,153 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
         outs.push(rl::stage_pack(rf, have)?);
     }
     Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
+}
+
+fn age_ok(age: Age, file: &str) -> bool {
+    let stem: String = hd::map_of(file).unwrap_or_default();
+    match age {
+        Age::Child => stem.ends_with("_Child"),
+        Age::Adult => stem.ends_with("_Adult") || stem.ends_with("_Adult_Alternative"),
+        Age::Both => true,
+    }
+}
+
+fn presence(flag: &str) -> Nd {
+    Nd::Map(vec![
+        ("FlagName".to_string(), Nd::Str(flag.to_string())),
+        ("IsCheckLazy".to_string(), Nd::Bool(false)),
+        ("IsNegation".to_string(), Nd::Bool(false)),
+    ])
+}
+
+pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
+    if adds.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut outs: Vec<Ot> = Vec::new();
+    let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
+    if has_ambush {
+        outs.extend(am::stage(rf, have)?);
+    }
+    let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
+    if live.is_empty() {
+        return Ok(outs);
+    }
+    let kinds: Vec<&str> = live.iter().map(|a| a.kind.as_str()).collect();
+    let s: Scan = scan(rf, have, &kinds)?;
+    let mut sh: Map<String, Vec<(String, Nd)>> = Map::new();
+    for a in &live {
+        if sh.contains_key(&a.kind) {
+            continue;
+        }
+        if let Some(d) = shape_for(&s.every, &s.seen, &a.kind) {
+            sh.insert(a.kind.clone(), d);
+        }
+    }
+    let mut seen: Map<u64, u32> = s.seen;
+    let mut by: Tree<&str, Vec<&Ad>> = Tree::new();
+    for a in &live {
+        by.entry(a.map.as_str()).or_default().push(a);
+    }
+    let all_files: Vec<String> = files(rf)?;
+    let mut rng: Rng = Rng::from_text("enemy-write-extras");
+    let mut grounds: Map<String, Option<Gr>> = Map::new();
+    for (map, xs) in by {
+        let dir: String = format!("{BANC}{map}/");
+        let statics: Vec<&String> = all_files.iter().filter(|f| f.starts_with(&dir) && f.ends_with(&format!("_Static{EXT}"))).collect();
+        for f in statics {
+            let here: Vec<&Ad> = xs.iter().copied().filter(|a| age_ok(a.age, f)).collect();
+            if here.is_empty() {
+                continue;
+            }
+            let cur_have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
+            let (b, id): (Vec<u8>, Option<u32>) = raw(rf, &cur_have, f)?;
+            let mut y: By = By::parse(&b)?;
+            let stem: String = hd::map_of(f).unwrap_or_else(|| map.to_string());
+            let mut added_rails: Vec<Nd> = Vec::new();
+            for a in here {
+                let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
+                let yaw: f32 = a.rot_y as f32;
+                let beh: Option<&str> = a.behavior.as_deref();
+                if beh == Some("dead_hand_hands") {
+                    let seed: String = format!("{} {stem} {}", enc::SEED, a.id);
+                    let (body, hands): (Nd, Vec<Nd>) = enc::dead_hand_nodes(at, yaw, &[&b], &seed);
+                    let mut group: Vec<u64> = hands.iter().filter_map(hof).collect();
+                    group.extend(hof(&body));
+                    group.sort();
+                    let acts: &mut Vec<Nd> = am::list(&mut y, "Actors")?;
+                    acts.push(body);
+                    acts.extend(hands);
+                    for g in enc::GROUPS {
+                        am::list(&mut y, g)?.push(Nd::Arr(group.iter().map(|h| Nd::U64(*h)).collect()));
+                    }
+                    continue;
+                }
+                let h: u64 = fresh(&mut seen, &mut rng);
+                let mut n: Nd = am::actor(&a.kind, h, at, am::euler(0.0, yaw));
+                let mut dyn_m: Vec<(String, Nd)> = sh.get(&a.kind).cloned().unwrap_or_default().into_iter().filter(|e| e.0 != ROOM).collect();
+                if let Some(rm) = a.room {
+                    dyn_m.push((ROOM.to_string(), Nd::I32(rm as i32)));
+                }
+                if a.kind == hd::wake_kind() && !dyn_m.iter().any(|e| e.0 == wk::KEY) {
+                    dyn_m.push((wk::KEY.to_string(), Nd::Bool(true)));
+                }
+                if !dyn_m.is_empty() {
+                    dyn_m.sort_by(|x, y| x.0.cmp(&y.0));
+                    n.set("Dynamic", Nd::Map(dyn_m));
+                }
+                if let Some(sc) = a.scale {
+                    n.set("Scale", am::floats([sc as f32; 3]));
+                }
+                if beh == Some("temple_beamos") {
+                    n.set("Presence", presence(enc::FIRST_ADULT));
+                }
+                if beh == Some("lake_octorok") && stem == enc::ADULT {
+                    n.set("Presence", presence(enc::LAKE_FULL));
+                }
+                if a.kind == rl::KIND {
+                    if !grounds.contains_key(&stem) {
+                        grounds.insert(stem.clone(), ground::load(rf, &stem)?);
+                    }
+                    if let Some(l) = grounds.get(&stem).and_then(|g| g.as_ref()).and_then(|g| rl::lane(g, at, yaw)) {
+                        let (rh, rn): (u64, Nd) = rl::build(&l, &mut seen, &mut rng);
+                        rl::attach(&mut n, rh, l.yaw);
+                        added_rails.push(rn);
+                    }
+                }
+                am::list(&mut y, "Actors")?.push(n);
+                if beh == Some("mad_scrub_leaf") {
+                    let lh: u64 = fresh(&mut seen, &mut rng);
+                    let mut leaf: Nd = am::actor(enc::LEAF, lh, at, am::euler(0.0, yaw));
+                    let mut lk: Nd = Nd::Map(Vec::new());
+                    lk.set("Dst", Nd::U64(h));
+                    lk.set("Gyaml", Nd::Str("Reference".to_string()));
+                    lk.set("Name", Nd::Str("Reference".to_string()));
+                    lk.set("Src", Nd::U64(lh));
+                    leaf.set("Links", Nd::Arr(vec![lk]));
+                    am::list(&mut y, "Actors")?.push(leaf);
+                }
+            }
+            if !added_rails.is_empty() {
+                rl::add(&mut y.root, added_rails);
+            }
+            let new: Vec<u8> = y.write()?;
+            let out: Ot = Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? };
+            if let Some(slot) = outs.iter_mut().find(|x| x.path == out.path) {
+                *slot = out;
+            } else {
+                outs.push(out);
+            }
+        }
+    }
+    let woke: bool = live.iter().any(|a| a.kind == hd::wake_kind());
+    if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
+        outs.push(wk::stage(rf, have)?);
+    }
+    if live.iter().any(|a| a.kind == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
+        outs.push(rl::stage_pack(rf, have)?);
+    }
+    Ok(outs)
 }
 
 #[cfg(test)]

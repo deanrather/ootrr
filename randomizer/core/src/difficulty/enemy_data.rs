@@ -203,6 +203,9 @@ pub struct Placement {
     pub drop: Option<String>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
+    pub always: bool,
+    pub behavior: Option<String>,
+    pub generated: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -222,6 +225,8 @@ pub struct Watch {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: String,
+    pub source: Source,
+    pub setting: Option<String>,
     pub map: String,
     pub room: Option<i64>,
     pub module: Option<String>,
@@ -454,6 +459,9 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
+        always: if j.get("always").is_some() { must(j, w, "always", J::as_bool, "true or false")? } else { false },
+        behavior: if j.get("behavior").is_some() { maybe(j, w, "behavior", text, "text")? } else { None },
+        generated: if j.get("generated").is_some() { maybe(j, w, "generated", text, "text")? } else { None },
         id,
     })
 }
@@ -467,6 +475,8 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
     Ok(Gate {
         id: id.to_string(),
+        source: if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla },
+        setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
         module: maybe(j, w, "module", text, "text")?,
@@ -575,7 +585,7 @@ impl Data {
             if d.ids.insert(p.id.clone(), d.placements.len()).is_some() {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "id", "occurs twice"));
             }
-            if !p.can_be_swapped {
+            if !p.can_be_swapped && p.source == Source::Vanilla {
                 let h: u64 = p.hash.ok_or_else(|| bad(&format!("{PLACEMENTS_FILE} {}", p.id), "can_be_swapped", "is false on a placement with no hash"))?;
                 d.keeps.entry(h).or_insert(d.placements.len());
             }
@@ -685,7 +695,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 981, 102));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 2639, 123));
         assert_eq!(ranked, 124);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -711,7 +721,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (981, 62));
+        assert_eq!((scoped, misfits.len()), (2639, 62));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1000,8 +1010,11 @@ mod tests {
         let kept: Vec<&Placement> = d.kept();
         let mut by: Tree<&str, usize> = Tree::new();
         for p in &kept {
-            let h: u64 = p.hash.unwrap();
-            assert!(d.keep(h).is_some(), "{}", p.id);
+            if let Some(h) = p.hash {
+                assert!(d.keep(h).is_some(), "{}", p.id);
+            } else {
+                assert_eq!(p.source, Source::Extra, "{}", p.id);
+            }
             *by.entry(p.cannot_be_swapped_reason.as_deref().unwrap()).or_insert(0) += 1;
         }
         let ordinary: usize = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.can_be_swapped).count();

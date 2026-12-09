@@ -13,6 +13,7 @@ mod entr_cmd;
 mod entrance_cmd;
 mod entrance_json;
 mod event_chests_cmd;
+mod extra_enemies_cmd;
 mod flags_cmd;
 mod flow_cmd;
 mod flow_sim_cmd;
@@ -434,6 +435,7 @@ fn main() -> ExitCode {
         Some("event-chests") => event_chests_cmd::run(&a[1..]),
         Some("event-chest-show") => event_chests_cmd::show(&a[1..]),
         Some("event-chests-testmod") => event_chests_cmd::testmod(&a[1..]),
+        Some("gen-extra-enemies") => extra_enemies_cmd::run(&a[1..]),
         Some("treasure-testmod") => treasure_cmd::testmod(&a[1..]),
         Some("shelf-testmod") => shelf_cmd::testmod(&a[1..]),
         Some("shop-audit") => shelf_cmd::audit_seeds(&a[1..]),

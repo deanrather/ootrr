@@ -257,11 +257,16 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if !p.difficulty.mix.on() && enemies.is_empty() {
+    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() {
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
-    let picks: Vec<EP> = crate::difficulty::picks(&p.difficulty, seed, enemies)?;
+    let mut picks: Vec<EP> = if p.difficulty.mix.on() || !enemies.is_empty() {
+        crate::difficulty::picks(&p.difficulty, seed, enemies)?
+    } else {
+        Vec::new()
+    };
+    picks.extend(crate::difficulty::gate_picks(&p.difficulty, seed)?);
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
         over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));

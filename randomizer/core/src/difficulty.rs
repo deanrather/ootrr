@@ -269,10 +269,7 @@ impl Opts {
             out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
-            out.push(format!("About {} in 100 of the ordinary enemies that no door, chest or event depends on get a twin next to them.", self.extra.min(extras::FULL)));
-        }
-        if self.extra > horde::FROM {
-            out.push(format!("More enemies at {}x: each area fills up toward that many times its usual enemies (at most {} per map), with fliers, water enemies and, from 5x, new kinds, small groups and the odd miniboss.", (self.extra + 100) as f32 / 100.0, horde::MAP_CAP));
+            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the pre-generated extra enemy placements from enemy data (randomized when Enemy Randomizer is on).", (self.extra + 100) as f32 / 100.0));
         }
         if self.respawn {
             out.push("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game.".to_string());
@@ -527,6 +524,11 @@ pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<ene
     enemy_plan::plan(seed, o.mix, enemy_data::data()?, plando)
 }
 
+pub fn gate_picks(o: &Opts, seed: &str) -> Res<Vec<enemy_plan::Pick>> {
+    let ids: Vec<u8> = o.gate_list().into_iter().map(|g| g.id).collect();
+    enemy_plan::extra_gate_picks(seed, o.mix, &ids, enemy_data::data()?)
+}
+
 pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
@@ -586,9 +588,6 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             step(rf, &mut outs, have, |rf, have| Ok(vec![edit_plain(rf, have, &f, respawn::always)?]))?;
         }
     }
-    if o.extra > 0 {
-        step(rf, &mut outs, have, |rf, have| extras::stage(rf, have, seed, o.extra.min(extras::FULL)))?;
-    }
     if o.minibosses {
         for s in &minibosses::SPOTS {
             step(rf, &mut outs, have, |rf, have| Ok(minibosses::one(rf, have, s)?.to_vec()))?;
@@ -598,8 +597,6 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, minions::stage)?;
     }
     if o.encounters {
-        step(rf, &mut outs, have, ambush::stage)?;
-        step(rf, &mut outs, have, encounters::stage)?;
         step(rf, &mut outs, have, |rf, have| surprises::stage(rf, have, seed))?;
     }
     if o.cucco {
@@ -625,7 +622,9 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     let gl: Vec<gates::Gate> = o.gate_list();
     if !gl.is_empty() {
-        step(rf, &mut outs, have, |rf, have| gates::stage(rf, have, &gl))?;
+        let gp: Vec<enemy_plan::Pick> = gate_picks(o, seed)?;
+        let ov: std::collections::HashMap<String, String> = gp.into_iter().filter(|p| p.from != p.to).map(|p| (p.id, p.to)).collect();
+        step(rf, &mut outs, have, |rf, have| gates::stage_with_kinds(rf, have, &gl, &ov))?;
     }
     if o.mix.on() || !plando.is_empty() {
         let picked: Vec<enemy_plan::Pick> = picks(o, seed, plando)?;
@@ -641,8 +640,14 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, scrub_leaf::stage)?;
     }
-    if o.extra > horde::FROM {
-        step(rf, &mut outs, have, |rf, have| horde::stage(rf, have, seed, o.extra, o.encounters))?;
+    if o.extra > 0 {
+        let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?)?;
+        let xs: Vec<Out> = {
+            let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
+            enemy_write::write_extras(rf, &seen, &adds)?
+        };
+        notes.push(format!("More enemies: {} extra enemies placed from enemy data.", adds.len()));
+        merge(&mut outs, xs);
     }
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
@@ -919,7 +924,7 @@ mod tests {
         assert!(o.any() && o.packs());
         assert_eq!(o.notes().len(), 31);
         assert_eq!(o.notes().iter().collect::<std::collections::BTreeSet<&String>>().len(), o.notes().len());
-        assert!(o.notes().iter().any(|n| n.contains("About 50 in 100")));
+        assert!(o.notes().iter().any(|n| n.contains("More enemies at 1.5x:")));
         assert!(Opts { extra: 100, ..Opts::default() }.any() && !Opts { extra: 100, ..Opts::default() }.packs());
         assert!(s.set(MORE, Value::Int(1050)).is_err() || s.clone().finish().is_err());
         assert!(o.notes().iter().any(|n| n.contains("Queen Gohma (Stalfos)") && n.contains("Phantom Ganon (weak Stalfos)") && n.contains("Played with")));
@@ -1237,9 +1242,6 @@ mod tests {
         assert!(only.iter().all(|x| x.path.starts_with(respawn::DIR) && x.new > x.old && x.z == respawn::always(&rf.read(&x.path).unwrap()).unwrap()));
         for m in ambush::MAPS {
             at(&ambush::file(m, "Static"));
-        }
-        for f in encounters::files() {
-            at(&f);
         }
         for f in surprises::drop_packs(&rf).unwrap() {
             at(&f);

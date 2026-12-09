@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::enemy_data::{self as ed, Data, Kind, Placement, Scope, Source, RANK_MIN};
+use crate::difficulty::enemy_data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
 use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::enemy_write::clings as cl;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
@@ -290,6 +290,91 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             out.picks.push(pick(p, cur[i]));
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Add {
+    pub id: String,
+    pub map: String,
+    pub age: Age,
+    pub room: Option<i64>,
+    pub kind: String,
+    pub pos: [f64; 3],
+    pub rot_y: f64,
+    pub scale: Option<f64>,
+    pub behavior: Option<String>,
+}
+
+pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
+    if extra_pct <= 0 {
+        return Ok(Vec::new());
+    }
+    let mut always: Vec<&Placement> = Vec::new();
+    let mut pool: Vec<&Placement> = Vec::new();
+    for p in &d.placements {
+        if p.source != Source::Extra || p.scope != Scope::Enemy || p.setting.as_deref() != Some("more_enemies") {
+            continue;
+        }
+        if p.always {
+            always.push(p);
+        } else {
+            pool.push(p);
+        }
+    }
+    let mut rng: Rng = Rng::from_text(&format!("enemy-extra|{seed}"));
+    rng.shuffle(&mut pool);
+    let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
+    let take: usize = ((pool.len() as f64) * share).round() as usize;
+    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
+    let bag: Vec<&Kind> = d.placeable();
+    let w: [u32; RANKS] = row(mix)?;
+    let mut out: Vec<Add> = Vec::with_capacity(active.len());
+    for p in active {
+        let mut kind: String = p.kind.clone();
+        if mix.on() && p.can_be_swapped {
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ws: Vec<u64> = ok.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect();
+            let total: u64 = ws.iter().sum();
+            if total > 0 {
+                let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
+                kind = ok[mx::at(&ws, r.below(total))].id.clone();
+            }
+        }
+        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind, pos: p.pos, rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
+    }
+    Ok(out)
+}
+
+pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data) -> Res<Vec<Pick>> {
+    if active_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let bag: Vec<&Kind> = d.placeable();
+    let w: [u32; RANKS] = row(mix)?;
+    let mut out: Vec<Pick> = Vec::new();
+    for &id in active_ids {
+        let gid: String = format!("extra/gate_{id:02}");
+        let Some(g) = d.gates.get(&gid) else {
+            continue;
+        };
+        for watch in &g.watches {
+            let Some(p) = d.placement(&watch.placement) else {
+                continue;
+            };
+            let mut kind: String = p.kind.clone();
+            if mix.on() && g.guards_can_be_swapped && p.can_be_swapped {
+                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.id != "Enemy_Moblin" && k.can_kill.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                let ws: Vec<u64> = ok.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect();
+                let total: u64 = ws.iter().sum();
+                if total > 0 {
+                    let mut r: Rng = Rng::from_text(&format!("enemy-gate|{seed}|{}", p.id));
+                    kind = ok[mx::at(&ws, r.below(total))].id.clone();
+                }
+            }
+            out.push(pick(p, &kind));
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -687,5 +772,40 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(std::path::Path::new(&dir).join("after.json"), format!("{{\n{}\n}}\n", body.join(",\n"))).unwrap();
         }
+    }
+
+    #[test]
+    fn extras_includes_always_spots_and_scales_pool_with_extra_pct() {
+        let d: &Data = data();
+        assert!(extras("s1", Mix::Vanilla, 0, d).unwrap().is_empty());
+        let low: Vec<Add> = extras("s1", Mix::Vanilla, 100, d).unwrap();
+        let high: Vec<Add> = extras("s1", Mix::Vanilla, 900, d).unwrap();
+        let always_n: usize = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some("more_enemies") && p.always).count();
+        assert!(low.len() > always_n && high.len() > low.len());
+        assert_eq!(low.iter().take(always_n).count(), always_n);
+        assert!(low.iter().all(|a| a.kind == d.placement(&a.id).unwrap().kind));
+        let rand: Vec<Add> = extras("s1", Mix::PureRandom, 100, d).unwrap();
+        assert_eq!(rand.len(), low.len());
+        assert!(rand.iter().any(|a| a.kind != d.placement(&a.id).unwrap().kind));
+    }
+
+    #[test]
+    fn extra_gate_picks_covers_active_gates_and_swaps_traced_ones_when_mix_is_on() {
+        let d: &Data = data();
+        let ids: Vec<u8> = vec![6, 12, 13, 19, 20, 1];
+        let van: Vec<Pick> = extra_gate_picks("g1", Mix::Vanilla, &ids, d).unwrap();
+        assert!(!van.is_empty());
+        assert!(van.iter().all(|p| p.from == p.to));
+        let rnd: Vec<Pick> = extra_gate_picks("g1", Mix::PureRandom, &ids, d).unwrap();
+        assert_eq!(rnd.len(), van.len());
+        assert!(rnd.iter().any(|p| p.from != p.to));
+        for p in &rnd {
+            if p.from != p.to {
+                assert_ne!(p.to, "Enemy_Moblin");
+                assert!(d.kind(&p.to).unwrap().can_kill.is_some());
+            }
+        }
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
+        assert_eq!(terms.len(), 5);
     }
 }

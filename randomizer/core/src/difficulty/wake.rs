@@ -266,8 +266,10 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let outs: Vec<Out> = crate::difficulty::encounters::stage(&mut rf, &none).unwrap();
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let adds: Vec<crate::difficulty::enemy_plan::Add> = crate::difficulty::enemy_plan::extras("seed", crate::difficulty::swap_mix::Mix::Vanilla, 100, d).unwrap();
+        let outs: Vec<Out> = crate::difficulty::enemy_write::write_extras(&mut rf, &none, &adds).unwrap();
         let packs: Vec<&str> = outs.iter().filter(|o| o.path.ends_with(".pack.zs")).map(|o| o.path.as_str()).collect();
-        assert_eq!(packs, vec![PACK]);
+        assert!(packs.iter().all(|p| *p == PACK || *p == crate::difficulty::enemy_rail::PACK));
     }
 }
