@@ -9,6 +9,7 @@ use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 use ootrr_web::req::Req;
 
+use crate::attach;
 use crate::files::Files;
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
@@ -136,13 +137,15 @@ impl Api {
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         place::crowd(rows, base, age, &c.kind)?;
-        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| {
+        let rule: attach::Rule = attach::rule(kind, c.normal)?;
+        let (put, spot, room): (Result<attach::Put, String>, Option<Json>, Option<i32>) = self.with(|s| {
             s.lib.def(&c.variant)?;
-            place::measure(&mut s.lib, &c.variant, kind, c.at)
+            place::settle(&mut s.lib, kind, &c, rule)
         })?;
+        let put: attach::Put = put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?;
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
         let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
-        let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, base, age, spot, room));
+        let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
         Ok(crate::placements::edit(&f, &add)?)
     }
 

@@ -3,6 +3,7 @@ mod air;
 mod age;
 mod api;
 mod args;
+mod attach;
 mod ask;
 mod audit;
 mod audit_facts;

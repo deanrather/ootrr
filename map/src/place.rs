@@ -13,6 +13,7 @@ use ootrr_core::json::Json;
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 
+use crate::attach::{self, Put, Rule};
 use crate::land::Land;
 use crate::library::Library;
 
@@ -22,20 +23,35 @@ pub struct Click {
     pub variant: String,
     pub kind: String,
     pub at: [f64; 3],
+    pub normal: Option<[f64; 3]>,
+}
+
+fn three(list: Option<&[Json]>, why: &str) -> Hr<[f64; 3]> {
+    let list: &[Json] = list.filter(|l| l.len() == 3).ok_or_else(|| Fail::bad(why))?;
+    let mut at: [f64; 3] = [0.0; 3];
+    for (i, v) in list.iter().enumerate() {
+        at[i] = v.as_f64().filter(|x| x.is_finite() && x.abs() < FAR).ok_or_else(|| Fail::bad(why))?;
+    }
+    Ok(at)
 }
 
 pub fn parse(j: &Json) -> Hr<Click> {
     let variant: &str = body::text(j, "map")?;
     let kind: &str = body::text(j, "kind")?;
-    let list: &[Json] = j.get("pos").and_then(Json::as_arr).ok_or_else(|| Fail::bad("field pos must be a list of three numbers"))?;
-    let mut at: [f64; 3] = [0.0; 3];
-    if list.len() != 3 {
-        return Err(Fail::bad("field pos must be a list of three numbers"));
-    }
-    for (i, v) in list.iter().enumerate() {
-        at[i] = v.as_f64().filter(|x| x.is_finite() && x.abs() < FAR).ok_or_else(|| Fail::bad("field pos must be a list of three numbers"))?;
-    }
-    Ok(Click { variant: variant.to_string(), kind: kind.to_string(), at })
+    let at: [f64; 3] = three(j.get("pos").and_then(Json::as_arr), "field pos must be a list of three numbers")?;
+    let normal: Option<[f64; 3]> = match j.get("normal") {
+        None | Some(Json::Null) => None,
+        Some(v) => {
+            let why: &str = "field normal must be a list of three numbers, not all near 0";
+            let n: [f64; 3] = three(v.as_arr(), why)?;
+            let len: f64 = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            if len < 0.1 {
+                return Err(Fail::bad(why));
+            }
+            Some(n.map(|x| x / len))
+        }
+    };
+    Ok(Click { variant: variant.to_string(), kind: kind.to_string(), at, normal })
 }
 
 pub fn base_of(variant: &str) -> &str {
@@ -110,6 +126,23 @@ pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<
     Ok((spot, room_near(&rooms, p)))
 }
 
+pub fn settle(lib: &mut Library, k: &Kind, c: &Click, r: Rule) -> Res<(Result<Put, String>, Option<Json>, Option<i32>)> {
+    let up: Option<Result<[f64; 3], String>> = if attach::casts_up(r, c.normal) {
+        let mut land: Land = Land::of(lib, &c.variant)?;
+        land.near(lib, c.at[0], c.at[2]);
+        Some(attach::roof(&land.solid, c.at))
+    } else {
+        None
+    };
+    match attach::put(r, c.at, c.normal, up) {
+        Ok(p) => {
+            let (spot, room): (Option<Json>, Option<i32>) = measure(lib, &c.variant, k, p.at)?;
+            Ok((Ok(p), spot, room))
+        }
+        Err(e) => Ok((Err(e), None, None)),
+    }
+}
+
 pub fn rooms_at(lib: &mut Library, variant: &str, at: &[[f64; 3]]) -> Res<Vec<Option<i32>>> {
     let land: Land = Land::of(lib, variant)?;
     let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
@@ -140,7 +173,7 @@ pub fn too_tight(k: &Kind) -> Fail {
     Fail::new(409, &format!("{} needs clear ground of radius {} and headroom {} (the generator's one-point rule), and this spot has less", k.id, need(c), need(h)))
 }
 
-pub fn record(c: &Click, base: &str, age: &str, spot: Json, room: Option<i32>) -> Json {
+pub fn record(c: &Click, p: &Put, base: &str, age: &str, spot: Json, room: Option<i32>) -> Json {
     Json::obj()
         .with("hash", Json::Null)
         .with("source", "extra".into())
@@ -153,8 +186,8 @@ pub fn record(c: &Click, base: &str, age: &str, spot: Json, room: Option<i32>) -
         .with("kind", c.kind.as_str().into())
         .with("scale", Json::Null)
         .with("scope", "enemy".into())
-        .with("pos", Json::Arr(c.at.iter().map(|v| Json::Num(r3(*v))).collect()))
-        .with("rot_y", Json::Num(0.0))
+        .with("pos", Json::Arr(p.at.iter().map(|v| Json::Num(r3(*v))).collect()))
+        .with("rot_y", Json::Num(r3(p.rot_y)))
         .with("spot", spot)
         .with("drop", Json::obj().with("location", Json::Null))
         .with("can_be_swapped", Json::Bool(true))
@@ -227,9 +260,10 @@ mod tests {
 
     #[test]
     fn the_record_has_the_fields_the_generator_writes_and_a_hand_origin() {
-        let c: Click = Click { variant: "KokiriForest_Child".into(), kind: "Enemy_Keese".into(), at: [1.00049, 2.0, -3.25] };
+        let c: Click = Click { variant: "KokiriForest_Child".into(), kind: "Enemy_Keese".into(), at: [9.0, 9.0, 9.0], normal: None };
         let spot: Json = spot_for(kind_of("Enemy_Keese").unwrap(), [1.0, 2.0, -3.25], None).unwrap();
-        let r: Json = record(&c, "KokiriForest", "child", spot, Some(3));
+        let p: Put = Put { at: [1.00049, 2.0, -3.25], rot_y: 0.0 };
+        let r: Json = record(&c, &p, "KokiriForest", "child", spot, Some(3));
         let keys: Vec<&str> = match &r {
             Json::Obj(m) => m.iter().map(|e| e.0.as_str()).collect(),
             _ => Vec::new(),
@@ -243,7 +277,22 @@ mod tests {
         assert_eq!(r.get("rot_y"), Some(&Json::Num(0.0)));
         assert_eq!(r.get("room"), Some(&Json::Int(3)));
         assert_eq!(r.get("pos"), Some(&Json::Arr(vec![Json::Num(1.0), Json::Num(2.0), Json::Num(-3.25)])));
-        assert_eq!(record(&c, "M", "child", Json::Null, None).get("room"), Some(&Json::Null));
+        assert_eq!(record(&c, &p, "M", "child", Json::Null, None).get("room"), Some(&Json::Null));
+        let turned: Put = Put { at: [0.0; 3], rot_y: -1.234_56 };
+        assert_eq!(record(&c, &turned, "M", "child", Json::Null, None).get("rot_y"), Some(&Json::Num(-1.235)));
+    }
+
+    #[test]
+    fn a_click_normal_is_optional_made_one_long_and_a_bad_one_refused() {
+        let none: Json = ootrr_core::json::parse(r#"{"map":"M","kind":"K","pos":[1,2,3]}"#).unwrap();
+        assert_eq!(parse(&none).unwrap().normal, None);
+        let null: Json = ootrr_core::json::parse(r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":null}"#).unwrap();
+        assert_eq!(parse(&null).unwrap().normal, None);
+        let n: Json = ootrr_core::json::parse(r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":[0,0,-2]}"#).unwrap();
+        assert_eq!(parse(&n).unwrap().normal, Some([0.0, 0.0, -1.0]));
+        for b in [r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":[0,0]}"#, r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":[0,0,0.01]}"#, r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":"up"}"#] {
+            assert_eq!(parse(&ootrr_core::json::parse(b).unwrap()).err().map(|f| f.status), Some(400), "{b}");
+        }
     }
 
     #[test]
