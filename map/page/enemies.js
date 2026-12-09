@@ -124,6 +124,7 @@ async function emLoad() {
       const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(name));
       if (seq !== EM.seq) return;
       EM.gates = gj.rows; EM.gwhy = "";
+      await gedLoad(base);
     } catch (e) {
       if (seq !== EM.seq) return;
       EM.gates = []; EM.gwhy = `Gates can't be read: ${e.message}`;
@@ -260,12 +261,13 @@ function emGateInfo(gt) {
   box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
   box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
   box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
+  gedControls(gt, box);
 }
 
 function drawEnemyDots(F, g) {
   if (!EM.open || !S.map) return;
   if (S.map.name !== EM.name) { emLoad(); return; }
-  if (EM.gshow) drawGates(F, g);
+  if (EM.gshow) { drawGates(F, g); gedDraw(F, g); }
   const k = devicePixelRatio;
   for (const r of EM.rows) {
     if (!emShown(r)) continue;

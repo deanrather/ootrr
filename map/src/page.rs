@@ -1,4 +1,4 @@
-const FILES: [(&str, &str, &str); 22] = [
+const FILES: [(&str, &str, &str); 23] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -13,6 +13,7 @@ const FILES: [(&str, &str, &str); 22] = [
     ("/editor.js", "text/javascript; charset=utf-8", include_str!("../page/editor.js")),
     ("/shell.js", "text/javascript; charset=utf-8", include_str!("../page/shell.js")),
     ("/enemies.js", "text/javascript; charset=utf-8", include_str!("../page/enemies.js")),
+    ("/gate-edit.js", "text/javascript; charset=utf-8", include_str!("../page/gate-edit.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),
     ("/graph/node-graph.js", "text/javascript; charset=utf-8", include_str!("../page/graph/node-graph.js")),
