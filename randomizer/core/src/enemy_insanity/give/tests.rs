@@ -3,7 +3,7 @@ use std::path::PathBuf as PB;
 
 use super::*;
 use crate::ainb::Input;
-use crate::difficulty::enemy_data::data;
+use crate::difficulty::enemy_data::{data, Death};
 use crate::slice::silver_rooms::is_read;
 
 fn real() -> Option<Romfs> {
@@ -15,12 +15,15 @@ fn real() -> Option<Romfs> {
     Some(Romfs::open(&p).unwrap())
 }
 
-/// The real enemy data with a check name on every vanilla enemy that has an item spot (real rows
-/// have no names yet). The two age copies of a hash share their name.
 fn fixture() -> Ed {
     let mut d: Ed = data().unwrap().clone();
+    for k in d.kinds.values_mut() {
+        k.holds_item = Some(true);
+        k.dies = Some(Death::Once);
+    }
+    let pass: BS<String> = d.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && crate::enemy_insanity::pick::passes(&d, p)).map(|p| p.id.clone()).collect();
     let mut by: BM<u64, String> = BM::new();
-    for p in d.placements.iter_mut().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.item_spot.is_some()) {
+    for p in d.placements.iter_mut().filter(|p| pass.contains(&p.id)) {
         let Some(h) = p.hash else { continue };
         let n: usize = by.len() + 1;
         let name: String = by.entry(h).or_insert_with(|| format!("Fixture Enemy {n}")).clone();
@@ -49,7 +52,6 @@ fn short(e: &str) -> String {
     t.chars().take(60).collect()
 }
 
-/// Which names `apply_with` takes alone, and why it refuses the others.
 fn census(rf: &mut Romfs, d: &Ed) -> (Vec<String>, BM<String, usize>) {
     let mut ok: Vec<String> = Vec::new();
     let mut why: BM<String, usize> = BM::new();
@@ -81,6 +83,26 @@ fn group_of(y: &Byml, h: u64) -> Vec<(String, String)> {
 
 fn edited(edits: &[Edited], f: &str) -> Byml {
     Byml::parse(&edits.iter().find(|e| e.file == f).unwrap().bytes).unwrap()
+}
+
+#[test]
+fn a_pair_member_that_fails_the_count_rule_gets_no_pickup_and_no_flag() {
+    let e: Ed = crate::enemy_insanity::apply::tests::proven();
+    let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some()).unwrap().clone();
+    let name: String = base.drop.clone().unwrap();
+    let mut child: Pl = base.clone();
+    child.id = format!("{}/c", base.id);
+    let mut adult: Pl = base.clone();
+    adult.id = format!("{}/a", base.id);
+    adult.hash = base.hash.map(|h| h ^ 1);
+    adult.item_spot = None;
+    let mut d: Ed = e.clone();
+    d.placements = vec![child.clone(), adult];
+    assert!(crate::enemy_insanity::pick::passes(&d, &d.placements[0]) && !crate::enemy_insanity::pick::passes(&d, &d.placements[1]));
+    let ms: Vec<&Pl> = members(&d, &name);
+    assert_eq!(ms.iter().map(|p| p.id.as_str()).collect::<Vec<&str>>(), vec![child.id.as_str()]);
+    let want: BS<String> = [flag(child.hash.unwrap())].into_iter().collect();
+    assert_eq!(crate::enemy_insanity::check::flags_in(&d, &name), want);
 }
 
 #[test]
@@ -233,11 +255,6 @@ fn a_new_group_creates_each_enemy_and_its_pickup() {
     assert!(build(&t, &[ms[0].clone(), ms[0].clone()]).is_err());
 }
 
-/// One room graph that two features edit, in the shape the pot shuffle leaves it: an earlier
-/// step repointed the enemy's room group at its own copy of the graph, staged late in `outs`.
-/// The enemy copy is then made from that copy, so the group's graph has both edits. No vanilla
-/// room group steers both a counted enemy and a breakable the pot shuffle twins, so the earlier
-/// step's edit is a marker reveal.
 #[test]
 fn a_room_graph_another_step_copied_keeps_its_edit_when_an_enemy_joins_it() {
     let Some(mut rf) = real() else { return };
@@ -278,8 +295,6 @@ fn a_room_graph_another_step_copied_keeps_its_edit_when_an_enemy_joins_it() {
     assert_eq!(file_of(&g[0].0).unwrap(), p.copies[0].path, "the group runs the copy with both");
 }
 
-/// The same for a graph that an earlier step edited in place and wrote to the mod folder (the
-/// silver rupee rooms do so): the copy is made from the written file, not from the game's.
 #[test]
 fn a_copy_is_made_from_the_graph_as_the_build_left_it() {
     let Some(mut rf) = real() else { return };

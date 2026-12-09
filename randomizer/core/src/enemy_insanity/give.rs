@@ -8,6 +8,7 @@ use crate::difficulty::ambush::{actor, fresh};
 use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::difficulty::extras::{files, EXT};
 use crate::difficulty::gates::id_for;
+use crate::enemy_insanity::apply::kept;
 use crate::enemy_insanity::check::flag;
 use crate::enemy_insanity::credit::Item;
 use crate::error::{Error as E, Res};
@@ -103,7 +104,7 @@ impl Plan {
         let moved: usize = self.spots.iter().filter(|s| s.moved).count();
         let tells: usize = self.spots.iter().filter(|s| s.tell).count();
         Some(format!(
-            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a firefly tell while their item is not taken. None of this is tested in the game yet.",
+            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a firefly tell while their item is not taken. Not tested in the game: the item appearing when the enemy dies, the saved flag and the tell.",
             self.spots.len(),
             self.maps().len(),
             owned,
@@ -117,7 +118,8 @@ impl Plan {
 }
 
 pub fn members<'a>(ed: &'a Ed, loc: &str) -> Vec<&'a Pl> {
-    ed.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash.is_some() && p.drop.as_deref() == Some(loc)).collect()
+    let found: Vec<&Pl> = ed.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash.is_some() && p.drop.as_deref() == Some(loc)).collect();
+    kept(ed, found)
 }
 
 fn in_file(id: &str, f: &str) -> bool {
@@ -242,11 +244,6 @@ struct Job<'a> {
     h: u64,
 }
 
-/// Gives each enemy check its item: a pickup at the placement's item spot, hidden until the
-/// scene logic creates it on the enemy's `Dead` output, and gone for good once the check's flag
-/// is on. An enemy that a logic group of the scene already steers stays in that group, which runs
-/// a copy of its own graph (built late by `stage`, so the copy keeps every other edit of that
-/// graph); any other enemy joins a new group that creates it.
 pub fn apply(rf: &mut Romfs, items: &[Item], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {
     if items.is_empty() {
         return Ok(Plan::default());
@@ -414,7 +411,6 @@ fn checked(a: &Ainb, what: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-/// A new group's graph: each enemy is created by the group, and its `Dead` creates its pickup.
 pub fn build(template: &[u8], ms: &[Member]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(template)?;
     for m in ms {
@@ -460,8 +456,6 @@ fn adopt_one(a: &mut Ainb, m: &Member) -> Res<()> {
     Ok(())
 }
 
-/// A room graph with each enemy's own node driving the pickup of that enemy: the node keeps its
-/// place and its readers, its `Dead` output is marked read, and two nodes are added per enemy.
 pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     for m in adds {
@@ -470,7 +464,6 @@ pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
     checked(&a, "a copied room graph")
 }
 
-/// What each enemy's pickup is created by and what it sets, read back from a graph.
 pub fn wired(a: &Ainb) -> Vec<Member> {
     let mut out: Vec<Member> = Vec::new();
     for i in a.find_els(SET) {
@@ -496,9 +489,6 @@ fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
     rf.read(path)
 }
 
-/// The graphs: the new groups' and the copies of the room graphs, each copy made from the graph
-/// as the rest of the build left it (another feature's copy staged in `outs`, a file written to
-/// `work`, or the game's).
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<()> {
     for (path, bytes) in &plan.graphs {
         outs.push(Out { path: path.clone(), old: 0, new: bytes.len(), z: bytes.clone() });

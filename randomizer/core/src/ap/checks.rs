@@ -68,8 +68,14 @@ pub fn markable(d: &Data, name: &str) -> bool {
 /// The flag of each of `names` that only a mark can show, by location.
 pub fn wanted<'a>(d: &Data, names: impl Iterator<Item = &'a str>) -> Res<BM<String, String>> {
     let det: Detect = Detect::load()?;
-    let shared: BS<String> = det.shared(d);
-    Ok(names.filter(|n| det.needs_mark(d, &shared, n)).map(|n| (n.to_string(), flag(n))).collect())
+    let shared: BS<String> = det.shared(d)?;
+    let mut out: BM<String, String> = BM::new();
+    for n in names {
+        if det.needs_mark(d, &shared, n)? {
+            out.insert(n.to_string(), flag(n));
+        }
+    }
+    Ok(out)
 }
 
 /// The flags of `marks` whose checks the plan skips: a new game gives their items, so the scenes

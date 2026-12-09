@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 
-use crate::difficulty::enemy_data::{Data as Ed, Scope as Sc, Source as Sr};
+use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
+use crate::enemy_insanity::apply::kept;
 use crate::error::Res;
 
 pub const FLAG_HEAD: &str = "RandoEnm.";
@@ -15,12 +16,8 @@ pub fn is_check(name: &str) -> bool {
 }
 
 pub fn flags_in(d: &Ed, name: &str) -> BS<String> {
-    d.placements
-        .iter()
-        .filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.drop.as_deref() == Some(name))
-        .filter_map(|p| p.hash)
-        .map(flag)
-        .collect()
+    let found: Vec<&Pl> = d.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.drop.as_deref() == Some(name)).collect();
+    kept(d, found).into_iter().filter_map(|p| p.hash).map(flag).collect()
 }
 
 pub fn flags(name: &str) -> Res<BS<String>> {
@@ -56,7 +53,8 @@ mod tests {
     #[test]
     fn the_flag_is_the_hash_in_sixteen_hex_digits_and_a_pair_gives_one_flag() {
         assert_eq!(flag(255), "RandoEnm.00000000000000ff");
-        let mut a: Pl = data().unwrap().placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash.is_some()).unwrap().clone();
+        let base: Ed = crate::enemy_insanity::apply::tests::proven();
+        let mut a: Pl = base.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.region.is_some() && p.hash.is_some()).unwrap().clone();
         a.drop = Some("Test Enemy 7".to_string());
         a.hash = Some(0xabc);
         let mut b: Pl = a.clone();
@@ -65,7 +63,7 @@ mod tests {
         c.id = format!("{}/other", a.id);
         c.hash = Some(0xdef);
         c.drop = Some("Test Enemy 8".to_string());
-        let mut d: Ed = Ed::default();
+        let mut d: Ed = base;
         d.placements = vec![a, b, c];
         assert_eq!(flags_in(&d, "Test Enemy 7").into_iter().collect::<Vec<String>>(), vec!["RandoEnm.0000000000000abc".to_string()]);
         assert_eq!(flags_in(&d, "Test Enemy 8").into_iter().collect::<Vec<String>>(), vec!["RandoEnm.0000000000000def".to_string()]);

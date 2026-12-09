@@ -77,7 +77,7 @@ pub fn notes(d: &Ed, w: &World, m: Mode) -> Vec<String> {
     let mut line: String = format!("Enemy items: {} of {seen} enemy placements hold a shuffled item.", counted.len());
     if !left.is_empty() {
         let why: Vec<String> = left.iter().map(|(r, n)| format!("{n} {r}")).collect();
-        let _ = write!(line, " Left out: {}.", why.join("; "));
+        let _ = write!(line, " Left out: {}.", why.join(", "));
     }
     out.push(line);
     out

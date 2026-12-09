@@ -17,8 +17,12 @@ pub(crate) fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
     passing(d, p, found)
 }
 
+pub(crate) fn kept<'a>(d: &Ed, found: Vec<&'a Pl>) -> Vec<&'a Pl> {
+    found.into_iter().filter(|m| passes(d, m)).collect()
+}
+
 fn passing<'a>(d: &Ed, p: &'a Pl, found: Vec<&'a Pl>) -> Vec<&'a Pl> {
-    let mut out: Vec<&Pl> = found.into_iter().filter(|m| passes(d, m)).collect();
+    let mut out: Vec<&Pl> = kept(d, found);
     if out.is_empty() {
         out.push(p);
     }

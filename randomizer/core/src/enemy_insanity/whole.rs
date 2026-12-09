@@ -1,10 +1,3 @@
-//! A built seed with Enemy Insanity, Pot Insanity and ten times the enemies, read back: every
-//! enemy check is a hidden pickup at its item spot that one logic group reveals, its rows are
-//! kept, the build repeats byte for byte, and the edited flows load. With the setting off the
-//! build carries none of it. No kind of the real enemy data is proven to hold an item yet, so on
-//! it this proves only that the setting builds; the fixture branch, whose data marks the kinds,
-//! proves the rest.
-
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
@@ -71,7 +64,7 @@ fn build(on: bool, tag: &str) -> Built {
     let g: Generated = generate_data(&d, &settings(on), "enemy items whole", &GenOpts::default()).unwrap();
     let load: PB = std::env::temp_dir().join(format!("ootrr_enemy_items_{tag}_{}", std::process::id()));
     let _ = fs::remove_dir_all(&load);
-    let b = crate::slice::edit::build_for(&g.seed_file, &root, &load, "enemy_items", Host::Hookshot).unwrap();
+    let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &root, &load, "enemy_items", Host::Hookshot).unwrap();
     Built { g, root: b.root.join("romfs"), load }
 }
 
@@ -151,7 +144,7 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
                 let gp: String = crate::pot_slice::twin::steer::file_of(&owner[0]).unwrap();
                 let z: &Vec<u8> = fa.get(&gp).unwrap_or_else(|| panic!("{gp} was not written"));
                 assert!(rst.get(&gp).is_some(), "{gp} has no size");
-                let ws = graphs.entry(gp.clone()).or_insert_with(|| wired(&crate::ainb::Ainb::parse(z).unwrap()));
+                let ws: &mut Vec<crate::pot_slice::twin::logic::Member> = graphs.entry(gp.clone()).or_insert_with(|| wired(&crate::ainb::Ainb::parse(z).unwrap()));
                 assert!(ws.iter().any(|m| m.flag == flag), "{gp} does not set {flag}");
                 assert_eq!(rows.get(&ph), Some(&24), "{loc} keeps its pickup row");
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
@@ -161,6 +154,33 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     }
     eprintln!("enemy items whole: {spots} pickups in {} map files, {} graphs", maps.len(), graphs.len());
     assert!(spots >= checks.len());
+}
+
+fn enemy_lines(text: &str) -> Option<(String, usize)> {
+    let at: usize = text.lines().position(|l| l.starts_with("Enemies, "))?;
+    let head: String = text.lines().nth(at)?.to_string();
+    Some((head, text.lines().skip(at + 1).take_while(|l| l.starts_with("  ")).count()))
+}
+
+#[test]
+fn a_generated_spoiler_has_one_enemies_line_per_placed_enemy_check_and_off_has_none() {
+    let d: Data = Data::load().unwrap();
+    let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+    let on: Generated = generate_data(&d, &settings(true), "enemy items spoiler", &o).unwrap();
+    let off: Generated = generate_data(&d, &settings(false), "enemy items spoiler", &o).unwrap();
+    let placed: usize = on.seed_file.placements.keys().filter(|l| is_check(l)).count();
+    let text: String = on.spoiler.clone().unwrap();
+    let section: Option<(String, usize)> = enemy_lines(&text);
+    eprintln!("enemy items spoiler: {placed} enemy checks placed, section {section:?}, {} spoiler lines", text.lines().count());
+    match section {
+        Some((head, n)) => {
+            assert_eq!(head, format!("Enemies, {placed}"));
+            assert_eq!(n, placed);
+        }
+        None => assert_eq!(placed, 0, "enemy checks are placed but the spoiler has no Enemies section"),
+    }
+    assert!(!off.seed_file.placements.keys().any(|l| is_check(l)));
+    assert!(enemy_lines(&off.spoiler.unwrap()).is_none());
 }
 
 #[test]

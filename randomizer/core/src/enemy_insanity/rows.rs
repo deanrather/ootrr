@@ -3,9 +3,6 @@ use crate::error::Res;
 use crate::romfs::Romfs;
 use crate::staging::Out;
 
-/// The saved state of the enemy checks: a permanent row for each revealed pickup, so a taken one
-/// never returns, and the check's own flag, which a new game starts as off. The enemies keep
-/// their rows: they respawn as in the game.
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, plan: &Plan) -> Res<()> {
     crate::pot_slice::rows::stage_twins(rf, more, &plan.picks(), &plan.flags())
 }
@@ -39,7 +36,7 @@ mod tests {
         assert_eq!(more[0].path, LIST);
         let y: Byml = Byml::parse(&rf.zs.decompress(&more[0].z).unwrap()).unwrap();
         let was: Byml = rf.read_byml(LIST).unwrap();
-        let rows = resets(&y);
+        let rows: std::collections::HashMap<u64, i64> = resets(&y);
         for h in p.picks() {
             assert_eq!(rows.get(&h), Some(&24), "{h:016x}");
             assert_eq!(resets(&was).get(&h), None);
