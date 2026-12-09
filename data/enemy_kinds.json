@@ -627,7 +627,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "cannot_be_placed_reason": "taken out by the user, 4 Dec: a different version of Enemy_Beamos"
  },
  "Enemy_Beamos_Temple": {
   "name": "Temple Beamos",
@@ -3809,7 +3809,7 @@
   "drops": "Enemy_FlyingPot",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
  },
  "Enemy_FlyingPot_Dictionary": {
   "name": "Flying Pot",
@@ -3917,7 +3917,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
  },
  "Enemy_FlyingPot_ShadowTemple": {
   "name": "Flying Pot (Shadow Temple)",
@@ -3961,7 +3961,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "spawned and killed in a kill sitting; not yet switched on"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
  },
  "Enemy_FlyingPot_SpiritTemple": {
   "name": "Flying Pot (Spirit Temple)",
@@ -4151,7 +4151,7 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 20,
+  "max_per_room": 10,
   "drops": "Drop_LowLevelEnemy_03",
   "outputs": [
    "Dead",
@@ -4726,11 +4726,12 @@
  },
  "Enemy_Gohma_Larva": {
   "name": "Gohma Larva",
+  "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Gohma",
-  "soul": null,
+  "soul": "Gohma_Larvae",
   "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -4742,7 +4743,7 @@
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
-  "movement": null,
+  "movement": "walks",
   "anchors": [
    "floor"
   ],
@@ -4758,11 +4759,16 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 100,
+  "max_per_room": 20,
   "drops": "Drop_Enemy_RangedWeapon_02",
-  "outputs": null,
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "untested: bare shape added in enemy_write.rs; ready for M1 in-game spawn, Y-drop, and kill check"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -4866,7 +4872,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "taken out by the user, 4 Dec: Enemy_Guay_Fixed is the Guay we use"
  },
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
@@ -5904,7 +5910,7 @@
   "drops": "Drop_Enemy_MagicJar_02",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs, 2 Dec); SoH leaves it out for the same reason (no spawner)"
  },
  "Enemy_Leever_Big": {
   "name": "Leever (Big)",
@@ -5944,7 +5950,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs, 2 Dec); SoH leaves it out for the same reason (no spawner)"
  },
  "Enemy_Leever_Big_Dictionary": {
   "name": "Leever (Big)",
@@ -7405,8 +7411,9 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free, and enemy_fix_club_moblin patches LostTargetAngle to 180 and DiscoverAngle to 360 for 360-degree aggro and shockwave attacks"
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "untested: awaiting emulator verification of Turn verb 22 + HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
@@ -7835,7 +7842,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "a group: one placement spawned 4 larvae (sweep 2 Dec); group kinds are out of v2 scope, Enemy_Peahat_Larva_Independent is the single larva"
  },
  "Enemy_Peahat_Larva_Dictionary": {
   "name": "Peahat Larva",
@@ -9042,7 +9049,7 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 20,
+  "max_per_room": 10,
   "drops": "Enemy_ReDead",
   "outputs": [
    "Dead",
@@ -9089,7 +9096,7 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 20,
+  "max_per_room": 10,
   "drops": null,
   "outputs": [
    "Dead",
@@ -10282,7 +10289,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: not in the randomizer's draw tables yet"
+  "cannot_be_placed_reason": "needs fixing: he vanishes by himself before he can be killed (the user, sitting 52); his kills on 4 Dec took 15 s and 35 s"
  },
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
@@ -10892,7 +10899,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 3 of 3 sweep runs on 2 Dec"
  },
  "Enemy_Stalchild_Big": {
   "name": "Stalchild (Boss)",
@@ -10932,7 +10939,7 @@
   "drops": "Enemy_Stalchild_Big",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run on 2 Dec"
  },
  "Enemy_Stalchild_Big_Dictionary": {
   "name": "Stalchild (Boss)",
@@ -11283,7 +11290,7 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 20,
+  "max_per_room": 15,
   "drops": "Drop_MiddleLevelEnemy_00",
   "outputs": [
    "Dead",
@@ -12170,7 +12177,7 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
  },
  "Enemy_TrickyDoor_Dictionary": {
   "name": "False Door",
