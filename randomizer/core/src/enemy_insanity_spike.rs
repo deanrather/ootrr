@@ -5,10 +5,12 @@ use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::gates::id_for;
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
-use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, NAME, STR};
-use crate::pot_slice::twin::place::{before, claimed, group, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
+use crate::pot_slice::twin::logic::{self, Member, ACTOR, BOOL, CREATE, DEAD, DRIVE, FLAG, NAME, SET, STR};
+use crate::pot_slice::twin::place::{before, claim, claimed, extend, group, ids, Claim, FIXED, MOTION, PLAIN, PRESENCE, ROOM};
+use crate::pot_slice::twin::steer::file_of;
 use crate::romfs::Romfs;
 use crate::slice::edit::Edited;
+use crate::slice::silver_rooms::{mark_read, out_word};
 
 pub const HEAD: &str = "RandoEnm.";
 pub const SEED: &str = "ootrr enemy insanity spike";
@@ -83,11 +85,56 @@ pub fn graph(template: &[u8], enemy: &str, create: bool, pick: &str, flag: &str)
     Ok(out)
 }
 
+pub fn dead_of(a: &Ainb, i: usize) -> Option<i16> {
+    let n: u32 = a.params.get(i)?.ioe[BOOL][3];
+    (0..n).filter_map(|k| i16::try_from(k).ok()).find(|k| out_word(a, i, *k).is_some_and(|w| a.s(w & 0x3fff_ffff) == DEAD))
+}
+
+pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
+    let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(id)).collect();
+    match hits.as_slice() {
+        [i] => Ok(*i),
+        _ => Err(E::Msg(format!("enemy insanity spike: the owning graph has {} nodes named {id}", hits.len()))),
+    }
+}
+
+pub fn adopt(owner: &[u8], enemy: &str, pick: &str, flag: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(owner)?;
+    logic::unused(&a, pick)?;
+    let at: usize = node_named(&a, enemy)?;
+    if a.role(at) != QUERY {
+        return Err(E::Msg(format!("enemy insanity spike: the node {enemy} ({}) is not a query node", a.el_name(at))));
+    }
+    let dead: i16 = dead_of(&a, at).ok_or_else(|| E::Msg(format!("enemy insanity spike: the node {enemy} ({}) has no Dead output", a.el_name(at))))?;
+    mark_read(&mut a, at, dead)?;
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let name: Vec<u8> = a.pool.add(pick).to_le_bytes().to_vec();
+    let seed: String = format!("{SEED} {pick}");
+    let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name).linked(BOOL, CREATE, at, dead);
+    s = s.idle(BOOL, "Logic_Delete", zero.clone()).idle(BOOL, "RespawnTrigger", zero).out(BOOL, DEAD).spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    let taken: usize = a.add_node(&s)?;
+    let fl: Vec<u8> = a.pool.add(flag).to_le_bytes().to_vec();
+    let seed2: String = format!("{SEED} {pick} set");
+    let mut t: Spec = Spec::node(SET, &seed2).idle(0, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, taken, 0).constant(STR, FLAG, fl);
+    t.role = QUERY;
+    a.add_node(&t)?;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy insanity spike: the owning graph no longer checks out: {}", bad.join(", "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    if Ainb::parse(&out)?.write()? != out {
+        return Err(E::Format("enemy insanity spike: the owning graph does not read back"));
+    }
+    Ok(out)
+}
+
 pub fn pick_hash(h: u64) -> u64 {
     crate::pot_slice::twin::pick_hash(h ^ 0x454e_4d00_0000_0000)
 }
 
-fn edit(y: &mut Byml, raw: &[u8], s: &Spot, tag: u16, template: &[u8], out: &mut Done) -> Res<()> {
+fn edit(rf: &Romfs, y: &mut Byml, raw: &[u8], s: &Spot, tag: u16, template: &[u8], out: &mut Done) -> Res<()> {
     let owned: bool = claimed(y, s.hash);
     let acts: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("enemy insanity spike: no actor list"))?;
     let at: usize = acts.iter().position(|a| hash_of(a) == Some(s.hash)).ok_or_else(|| E::Msg(format!("enemy insanity spike: {} {:016x} is not in the static map of {}", s.label, s.hash, s.map)))?;
@@ -117,14 +164,37 @@ fn edit(y: &mut Byml, raw: &[u8], s: &Spot, tag: u16, template: &[u8], out: &mut
         t.set(PRESENCE, before(&flag));
         acts.push(t);
     }
-    let (module, path): (String, String) = logic::names(tag);
-    let enemy_id: String = id_for(&kind, &format!("{SEED} {} enemy", s.label), &[]);
-    let pick_id: String = id_for(ITEM, &format!("{SEED} {} pick", s.label), &[enemy_id.clone()]);
-    group(y, fresh(&[raw], &format!("{SEED} {} group", s.label)), &module, &[(enemy_id.clone(), s.hash), (pick_id.clone(), ph)])?;
-    out.graphs.push((path, graph(template, &enemy_id, !owned, &pick_id, &flag)?));
+    let tell: &str = if s.tell { ", tell on" } else { "" };
+    if owned {
+        let c: Claim = claim(y, s.hash).ok_or_else(|| E::Msg(format!("enemy insanity spike: {} is steered by more than one group or not by its own id", s.label)))?;
+        let file: String = file_of(&c.module).ok_or_else(|| E::Msg(format!("enemy insanity spike: {} is not a graph", c.module)))?;
+        let mine: Option<usize> = out.graphs.iter().position(|g| g.0 == file);
+        let base: Vec<u8> = match mine {
+            Some(k) => out.graphs[k].1.clone(),
+            None => rf.read(&file)?,
+        };
+        let pick_id: String = id_for(ITEM, &format!("{SEED} {} pick", s.label), &ids(y, c.group));
+        let bytes: Vec<u8> = adopt(&base, &c.id, &pick_id, &flag)?;
+        let (module, path): (String, String) = match mine {
+            Some(_) => (c.module.clone(), file.clone()),
+            None => logic::names(tag),
+        };
+        extend(y, c.group, &c.module, &module, &[(pick_id.clone(), ph)])?;
+        match mine {
+            Some(k) => out.graphs[k].1 = bytes,
+            None => out.graphs.push((path.clone(), bytes)),
+        }
+        out.notes.push(format!("{} {} {:016x} in {}: pickup {ph:016x} ({pick_id}), owning group {:016x} extended: runs {path} (a copy of {}), the pickup's Create reads the Dead of the vanilla node {}{tell}", s.label, kind, s.hash, s.map, c.group, if mine.is_some() { "this spike's own copy" } else { file.as_str() }, c.id));
+    } else {
+        let (module, path): (String, String) = logic::names(tag);
+        let enemy_id: String = id_for(&kind, &format!("{SEED} {} enemy", s.label), &[]);
+        let pick_id: String = id_for(ITEM, &format!("{SEED} {} pick", s.label), &[enemy_id.clone()]);
+        group(y, fresh(&[raw], &format!("{SEED} {} group", s.label)), &module, &[(enemy_id.clone(), s.hash), (pick_id.clone(), ph)])?;
+        out.graphs.push((path.clone(), graph(template, &enemy_id, true, &pick_id, &flag)?));
+        out.notes.push(format!("{} {} {:016x} in {}: pickup {ph:016x}, no group, new group runs {path}, node Create=1{tell}", s.label, kind, s.hash, s.map));
+    }
     out.picks.push(ph);
     out.flags.push(flag);
-    out.notes.push(format!("{} {} {:016x} in {}: pickup {ph:016x}, {}{}", s.label, kind, s.hash, s.map, if owned { "owned by a room group, node Create=0" } else { "no group, node Create=1" }, if s.tell { ", tell on" } else { "" }));
     Ok(())
 }
 
@@ -172,7 +242,7 @@ pub fn apply(rf: &mut Romfs, edits: &mut Vec<Edited>) -> Res<Done> {
         if let Some(n) = moved {
             y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("enemy insanity spike: no actor list"))?.push(n);
         }
-        edit(&mut y, &raw, s, TAG + 1 + i as u16, &template, &mut out)?;
+        edit(rf, &mut y, &raw, s,TAG + 1 + i as u16, &template, &mut out)?;
         let bytes: Vec<u8> = y.write()?;
         store(edits, &f, old, at, bytes);
     }
@@ -187,6 +257,44 @@ pub fn apply(rf: &mut Romfs, edits: &mut Vec<Edited>) -> Res<Done> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::Input;
+
+    #[test]
+    fn an_owned_enemy_reveals_through_its_owning_groups_own_node() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut owned: usize = 0;
+        for s in SPOTS.iter().filter(|s| !s.dynamic) {
+            let y: Byml = rf.read_byml(&path_of(s)).unwrap();
+            let c: Claim = claim(&y, s.hash).unwrap();
+            let raw: Vec<u8> = rf.read(&file_of(&c.module).unwrap()).unwrap();
+            let flag: String = flag_of(s.hash);
+            let out: Vec<u8> = adopt(&raw, &c.id, "Obj_Rupee_Blue_test", &flag).unwrap();
+            let (a, b): (Ainb, Ainb) = (Ainb::parse(&raw).unwrap(), Ainb::parse(&out).unwrap());
+            assert_eq!(b.els.len(), a.els.len() + 2, "{}", s.label);
+            let e: usize = node_named(&b, &c.id).unwrap();
+            assert_eq!(e, node_named(&a, &c.id).unwrap());
+            let d: i16 = dead_of(&b, e).unwrap();
+            assert!(silver_read(&b, e, d), "{} Dead is read", s.label);
+            let p: usize = node_named(&b, "Obj_Rupee_Blue_test").unwrap();
+            let x: Input = b.input(BOOL, b.find_in(p, BOOL, CREATE).unwrap()).unwrap();
+            assert_eq!((x.src as usize, x.plug), (e, d), "{} the pickup is created by the enemy's own Dead", s.label);
+            let set: usize = b.find_els(SET).into_iter().find(|&i| b.in_str(i, FLAG) == Some(flag.as_str())).unwrap();
+            let z: Input = b.input(BOOL, b.find_in(set, BOOL, DRIVE).unwrap()).unwrap();
+            assert_eq!((z.src as usize, z.plug), (p, 0));
+            println!("OWNED {} {} group {:016x} node {} ({}) Dead out {d}", s.label, c.module, c.group, c.id, b.el_name(e));
+            owned += 1;
+        }
+        assert_eq!(owned, 4);
+    }
+
+    fn silver_read(a: &Ainb, i: usize, o: i16) -> bool {
+        crate::slice::silver_rooms::is_read(a, i, o)
+    }
 
     #[test]
     #[ignore]
