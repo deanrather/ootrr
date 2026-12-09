@@ -72,13 +72,19 @@ pub fn termed(d: &Data) -> Set<&str> {
     d.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
+pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
+    if k.can_kill.is_some() {
+        return None;
+    }
+    let g: &str = d.gates.iter().find(|x| x.1.is_gate && x.1.guards_can_be_swapped && x.1.opens.is_some() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
+    Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
+}
+
 pub fn fits_of(d: &Data) -> Fits<'_> {
     let pool: Vec<&Kind> = d.placeable();
-    let held: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
-        let logged: bool = held.contains(p.id.as_str());
-        at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+        at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
     let (ps, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, present(d).map(|x| x.1).collect(), standing(d).collect());
     Fits { at, near: Nr::of(ps, kept), placed }
@@ -444,7 +450,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
         let mut ok: Vec<&Kind> = Vec::new();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            ok = bag.iter().copied().filter(|k| ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            ok = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
@@ -640,6 +646,28 @@ mod tests {
         }
         println!("{} placeable kinds with no kill helper {bare:?}, {places} gate-watched places, {drawn} picks at them", bare.len());
         assert!(drawn > 0);
+    }
+
+    #[test]
+    fn a_kind_with_no_kill_helper_is_refused_at_a_traced_gate_guard_and_only_there() {
+        let d: &Data = data();
+        let held: Set<&str> = termed(d);
+        let mut bare: Kind = d.placeable()[0].clone();
+        bare.can_kill = None;
+        let (mut at_gate, mut elsewhere): (usize, usize) = (0, 0);
+        for p in d.placements.iter().filter(|p| p.scope == Scope::Enemy) {
+            let why: Option<String> = gate_refusal(d, &bare, p);
+            if held.contains(p.id.as_str()) {
+                at_gate += 1;
+                assert!(why.as_deref().is_some_and(|w| w.contains("no kill helper") && w.contains(&bare.id)), "{}", p.id);
+                assert!(gate_refusal(d, d.placeable()[0], p).is_none() || d.placeable()[0].can_kill.is_none());
+            } else {
+                elsewhere += 1;
+                assert!(why.is_none(), "{}", p.id);
+            }
+        }
+        println!("GATE-REFUSAL {at_gate} traced gate guard placements refuse a kind with no kill helper, {elsewhere} others do not");
+        assert!(at_gate > 0 && elsewhere > 0);
     }
 
     #[test]
