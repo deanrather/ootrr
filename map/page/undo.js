@@ -47,6 +47,7 @@ function undoBody(r, seen) {
   if (r.before === null) return { op: "delete", id: r.id, version, rev: s.revs[r.id] };
   if (r.after === null) {
     const b = { op: "add", version, record: undoCopy(r.before) };
+    if (r.kind === "gate") b.id = r.id;
     if (r.at !== null) b.index = r.at;
     if (r.raw !== null) b.raw = r.raw;
     return b;
@@ -66,9 +67,7 @@ function undoSync(r, j) {
     }
     return;
   }
-  GED.ver = j.version; GED.revs[r.id] = j.rev; GED.recs[r.id] = j.record;
-  const gt = EM.gates.find(g => g.id === r.id);
-  if (gt) { gt.walls = undoCopy(j.record.barrier.walls); gt.zone = undoCopy(j.record.barrier.zone); }
+  gedSync(r, j);
 }
 
 async function undoRun() {

@@ -452,6 +452,12 @@ impl Api {
                 let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
                 Answer::json(&crate::zone::check(mk, p("id")?, c, h, y[0])?)
             }
+            "/api/gates/zone-new" => {
+                let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;
+                let b: [f32; 3] = crate::zone::nums(p("b")?, "b")?;
+                let s: [f32; 3] = crate::zone::nums(p("spot")?, "spot")?;
+                Answer::json(&crate::zone::fresh(a, b, s)?)
+            }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;

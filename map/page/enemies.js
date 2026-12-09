@@ -157,6 +157,7 @@ function emPlaceLine() {
 }
 
 function emShow() {
+  gedNewShow();
   $("em-btn").className = EM.open ? "on" : "";
   $("em-panel").className = EM.open ? "open" : "";
   emPlaceLine();
