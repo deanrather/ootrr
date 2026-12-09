@@ -11,7 +11,7 @@ use crate::difficulty::swap_why::Why as W;
 use crate::difficulty::extras::{files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
 use crate::difficulty::swap_plando::Entry as En;
-use crate::difficulty::{copies as cp, horde as hd, leevers as lv, tektites as tk, wake as wk};
+use crate::difficulty::{copies as cp, enemy_fix_poe as pfx, horde as hd, leevers as lv, tektites as tk, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
@@ -579,6 +579,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if picks.iter().any(|p| p.to == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
         outs.push(rl::stage_pack(rf, have)?);
     }
+    pfx::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| p.to == LEEVER), linked, fates, points })
 }
 
@@ -726,6 +727,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     if live.iter().any(|a| a.kind == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
         outs.push(rl::stage_pack(rf, have)?);
     }
+    pfx::maybe_stage_extras(rf, have, &live, &mut outs)?;
     Ok(outs)
 }
 

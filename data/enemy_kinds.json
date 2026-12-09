@@ -8092,7 +8092,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.5,
+   "clear_radius": 8.0,
    "headroom": 1.5
   },
   "enters_voids": null,
@@ -8105,7 +8105,8 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
+  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Amy_Dictionary": {
   "name": "Amy (fourth born)",
@@ -8241,7 +8242,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.5,
+   "clear_radius": 8.0,
    "headroom": 1.5
   },
   "enters_voids": null,
@@ -8254,7 +8255,8 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
+  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Beth_Dictionary": {
   "name": "Beth (third born)",
@@ -8603,12 +8605,12 @@
   "family": "Poe",
   "soul": null,
   "can_kill": null,
-  "dies_by_sword": false,
+  "dies_by_sword": null,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
   "dies_by_stick": null,
   "dies_by_slingshot": true,
-  "dies_by_hammer": false,
+  "dies_by_hammer": null,
   "dies_by_dins_fire": null,
   "dies_by_hookshot": null,
   "dies_by_shield": null,
@@ -8624,7 +8626,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.5,
+   "clear_radius": 8.0,
    "headroom": 1.5
   },
   "enters_voids": null,
@@ -8639,7 +8641,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: immune to the hammer and probably more"
+  "cannot_be_placed_reason": "needs fixing: SubLayerSensor and GuardCalculator patched in enemy_fix_poe, awaiting emulator sword/hammer and 8m clear_radius verification (stays manually placeable via --plando-enemy)"
  },
  "Enemy_Poe_Hyrule_Dictionary": {
   "name": "Poe (Hyrule Field, fire Poe)",
@@ -8735,7 +8737,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.5,
+   "clear_radius": 8.0,
    "headroom": 1.5
   },
   "enters_voids": null,
@@ -8748,7 +8750,8 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: her death may write the Forest Temple's saved flags (ForestTemple_DefeatAmy and ForestTemple_DefeatBeth are named in the room modules of rooms 2, 13 and 16), not traced"
+  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Joelle_Dictionary": {
   "name": "Joelle (Jo, second born)",
