@@ -10168,7 +10168,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Boulder Maze Upper Enemy 2"
   },
   "region": "Fire Temple Boulder Maze Upper",
   "item_spot": {
@@ -10230,7 +10230,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Boulder Maze Upper Enemy 3"
   },
   "region": "Fire Temple Boulder Maze Upper",
   "item_spot": {
@@ -10348,7 +10348,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Boulder Maze Upper Enemy 4"
   },
   "region": "Fire Temple Boulder Maze Upper",
   "item_spot": {
@@ -10469,7 +10469,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Flame Maze Enemy 2"
   },
   "region": "Fire Temple Flame Maze",
   "item_spot": {
@@ -10540,7 +10540,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Flame Maze Far Side Enemy 2"
   },
   "region": "Fire Temple Flame Maze Far Side",
   "item_spot": {
@@ -10695,7 +10695,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Flame Maze Far Side Enemy 1"
   },
   "region": "Fire Temple Flame Maze Far Side",
   "item_spot": {
@@ -10766,7 +10766,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Flame Maze Enemy 1"
   },
   "region": "Fire Temple Flame Maze",
   "item_spot": {
@@ -11005,7 +11005,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Upper Enemy 2"
   },
   "region": "Fire Temple Upper",
   "item_spot": {
@@ -31522,7 +31522,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Light Trial Enemy 3"
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": {
@@ -31595,7 +31595,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Light Trial Enemy 2"
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": {
@@ -31668,7 +31668,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Light Trial Enemy 4"
   },
   "region": "Ganons Castle Light Trial",
   "item_spot": {
@@ -31726,7 +31726,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Light Trial Boulder Room Enemy 1"
   },
   "region": "Ganons Castle Light Trial Boulder Room",
   "item_spot": {
@@ -32645,7 +32645,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Water Trial Enemy 4"
   },
   "region": "Ganons Castle Water Trial",
   "item_spot": {
@@ -32701,7 +32701,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Water Trial Enemy 2"
   },
   "region": "Ganons Castle Water Trial",
   "item_spot": {
@@ -32787,7 +32787,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Water Trial Enemy 3"
   },
   "region": "Ganons Castle Water Trial",
   "item_spot": {
@@ -32843,7 +32843,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Water Trial Enemy 1"
   },
   "region": "Ganons Castle Water Trial",
   "item_spot": {
