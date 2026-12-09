@@ -17,6 +17,7 @@ mod cut;
 mod deps;
 mod diff;
 mod editor;
+mod enemies;
 mod eventflow;
 mod files;
 mod flags;
