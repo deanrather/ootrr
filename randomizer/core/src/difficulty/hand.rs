@@ -37,6 +37,8 @@ pub const MAIN_NEW: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Little_Solo.act
 pub const SEND: &str = "OneShotSendFloormasterLittleEnlargementMessage";
 pub const FORCE: &str = "SelectorGenericForceResult";
 pub const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+pub const FORCED: &str = "ForcedResult";
+pub const RESULT_SUCCESS: i32 = 2;
 pub const MODULE_ROOT: u16 = 500;
 pub const TITLE_AT: usize = 0x08;
 pub const FILE_ROW: usize = 12;
@@ -151,6 +153,7 @@ pub fn no_merge(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(Error::Format("small hand: the graph does not have exactly one merge step to cut"));
     }
     a.params[cut[0]].plugs[0].a = done as u32;
+    a.set_prop_s32(cut[0], FORCED, RESULT_SUCCESS)?;
     checked(&a)
 }
 
@@ -352,6 +355,24 @@ mod tests {
             assert!(!live(&new), "{n}");
             assert_eq!(new.els.len(), old.els.len(), "{n}");
             assert!(audit(&new).is_empty(), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_cut_selector_reports_success_not_busy() {
+        let Some(r) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let es: Vec<Entry> = base(&mut rf);
+        for n in [ATTACK, MORPH] {
+            let old: Ainb = Ainb::parse(&get(&es, n).unwrap().data).unwrap();
+            let new: Ainb = Ainb::parse(&no_merge(&get(&es, n).unwrap().data).unwrap()).unwrap();
+            let cut: Vec<usize> = (0..old.els.len()).filter(|&i| old.params[i].plugs.first().map(|p| p.a) != new.params[i].plugs.first().map(|p| p.a)).collect();
+            assert_eq!(cut.len(), 1, "{n}");
+            assert_eq!(old.prop_s32(cut[0], FORCED), Some(1), "{n}");
+            assert_eq!(new.prop_s32(cut[0], FORCED), Some(RESULT_SUCCESS), "{n}");
         }
     }
 

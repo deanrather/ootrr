@@ -2,6 +2,7 @@ use super::tab::{INSZ, PSZ};
 use super::Ainb;
 use crate::error::{Error, Res};
 
+pub const S32: usize = 0;
 pub const BOOL: usize = 1;
 pub const STR: usize = 3;
 pub const CONST: u32 = 0x180_0000;
@@ -17,6 +18,25 @@ impl Ainb {
             let e: &[u8] = self.props[STR].get(g * PSZ[STR]..(g + 1) * PSZ[STR])?;
             Some(self.s(u32::from_le_bytes([e[8], e[9], e[10], e[11]])))
         })
+    }
+
+    pub fn prop_s32(&self, i: usize, name: &str) -> Option<i32> {
+        let g: usize = self.find_prop(S32, i, name)?;
+        let e: &[u8] = self.props[S32].get(g * PSZ[S32]..(g + 1) * PSZ[S32])?;
+        Some(i32::from_le_bytes([e[8], e[9], e[10], e[11]]))
+    }
+
+    pub fn set_prop_s32(&mut self, i: usize, name: &str, v: i32) -> Res<()> {
+        let g: usize = self.find_prop(S32, i, name).ok_or(Error::Format("ainb: the element has no such s32 property"))?;
+        let e: &mut [u8] = self.props[S32].get_mut(g * PSZ[S32]..(g + 1) * PSZ[S32]).ok_or(Error::Format("ainb: property out of range"))?;
+        e[8..12].copy_from_slice(&v.to_le_bytes());
+        Ok(())
+    }
+
+    fn find_prop(&self, k: usize, i: usize, name: &str) -> Option<usize> {
+        let b: usize = self.params.get(i)?.pe[k][0] as usize;
+        let n: usize = self.params.get(i)?.pe[k][1] as usize;
+        (b..b + n).find(|&g| self.prop_name(k, g) == Some(name))
     }
 
     pub fn add_bool_input(&mut self, i: usize, name: &str, v: bool) -> Res<bool> {
