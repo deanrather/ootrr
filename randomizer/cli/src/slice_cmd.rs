@@ -132,6 +132,16 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 2;
             continue;
         }
+        if a[i] == "--n64-rom" {
+            cos.n64_rom = Some(a.get(i + 1).map(std::path::PathBuf::from).ok_or(Error::Format("missing file after --n64-rom"))?);
+            i += 2;
+            continue;
+        }
+        if a[i] == "--custom-music" {
+            cos.custom_music = Some(a.get(i + 1).map(std::path::PathBuf::from).ok_or(Error::Format("missing folder after --custom-music"))?);
+            i += 2;
+            continue;
+        }
         if a[i] == "--sfx" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing mode after --sfx"))?;
             cos.sfx = Sfx::parse(v).ok_or(Error::Format("--sfx is off, grouped or anywhere"))?;

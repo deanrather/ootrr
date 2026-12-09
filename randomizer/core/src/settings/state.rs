@@ -103,6 +103,11 @@ impl Schema {
                     {
                         val = Value::s(n);
                     }
+                    if let Value::Bool(b) = val
+                        && k == crate::slice::treasure::SETTING
+                    {
+                        val = Value::s(crate::slice::treasure::old_value(b));
+                    }
                     s.check(&val)?;
                     v.insert(k.clone(), val);
                 }

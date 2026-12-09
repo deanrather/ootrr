@@ -61,6 +61,7 @@ pub mod tier_census;
 pub mod tier_fix;
 pub mod tier_order;
 pub mod tier_sim;
+pub mod tcg_keys;
 pub mod treasure;
 pub mod unsupported;
 pub mod watch;
