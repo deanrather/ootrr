@@ -23,6 +23,7 @@ pub mod enemy_fix_leever;
 pub mod enemy_fix_mad_scrub;
 pub mod enemy_fix_poe;
 pub mod enemy_fix_wallmaster;
+pub mod enemy_bound;
 pub mod enemy_plan;
 pub mod enemy_rail;
 pub mod enemy_write;
