@@ -149,7 +149,7 @@ function emPlaceLine() {
   box.replaceChildren();
   if (EM.sel.size) {
     const names = [...EM.sel].map(k => { const r = EM.kinds.find(x => x.kind === k); return r && r.name ? r.name : k; });
-    box.append(el("div", { textContent: `Placing: ${names.join(", ")}. Click the floor to put one there; Esc stops.` }));
+    box.append(el("div", { textContent: `Placing: ${names.join(", ")}. Click the floor to put one there, or press and drag to aim it; Ctrl+click adds kinds (one is picked at random each time); Esc stops.` }));
   }
   const hint = mvHint();
   if (hint) box.append(el("div", { textContent: hint }));
@@ -293,6 +293,7 @@ function drawEnemyDots(F, g) {
     if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
   }
   mvDraw(F, g);
+  emDrawAim(F, g);
   if (EM.hover) {
     const p = project(F, EM.hover.pos);
     if (p) { g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 11 * k, 0, 7); g.stroke(); }
@@ -323,17 +324,22 @@ const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r
 const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
 function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
 
-async function emPlace(x, y) {
+const emPickKind = () => { const ks = [...EM.sel]; return ks[Math.floor(Math.random() * ks.length)]; };
+
+async function emPlace(x, y, aim) {
   if (EM.busy) return;
-  const h = pickHit(x, y);
+  const h = aim ? aim.h : pickHit(x, y);
   if (!h) { emSay("No floor under that click (the Collision layer must be on).", true); return; }
-  const ks = [...EM.sel], kind = ks[Math.floor(Math.random() * ks.length)], name = S.map.name;
+  const kind = aim ? aim.kind : emPickKind(), name = S.map.name, body = { map: name, kind, pos: h.at, normal: h.normal };
+  const turned = aim && aim.yaw !== null;
+  if (turned) body.rot_y = Math.round(aim.yaw * 1000) / 1000;
   EM.busy = true; emSay(`Placing ${kind}...`);
   try {
-    const j = await post("/api/enemies/place", { map: name, kind, pos: h.at, normal: h.normal });
+    const j = await post("/api/enemies/place", body);
     if (EM.name === name) EM.rows.push(emRec(j.record));
     undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
-    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.`);
+    const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
+    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : ""));
     emShow(); touch();
   } catch (e) { emSay(e.message, true); }
   EM.busy = false;
@@ -344,7 +350,44 @@ document.addEventListener("keydown", e => {
   EM.sel = new Set(); EM.said = null; emShow();
 });
 
-let emDown = null;
+let emDown = null, emAim = null;
+const emXY = e => { const b = $("gl").getBoundingClientRect(); return [(e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height]; };
+function emYaw(a, e) {
+  const g = pickHit(...emXY(e));
+  if (g && Math.hypot(g.at[0] - a.h.at[0], g.at[2] - a.h.at[2]) > 0.05) return Math.atan2(g.at[0] - a.h.at[0], g.at[2] - a.h.at[2]);
+  const dx = e.clientX - a.x0, dy = e.clientY - a.y0, r = rightv(), f = fwd(), fl = Math.hypot(f[0], f[2]) || 1;
+  return Math.atan2(r[0] * dx - f[0] / fl * dy, r[2] * dx - f[2] / fl * dy);
+}
+function emDrawAim(F, g) {
+  if (!emAim || emAim.yaw === null) return;
+  const k = devicePixelRatio, a = emAim.h.at, s = Math.sin(emAim.yaw), c = Math.cos(emAim.yaw);
+  const at = d => [a[0] + s * d, a[1] + 0.3, a[2] + c * d], p = project(F, [a[0], a[1] + 0.3, a[2]]), q = project(F, at(3));
+  if (!p || !q) return;
+  g.strokeStyle = "#fff"; g.lineWidth = 3 * k; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+  const l = project(F, [at(2.3)[0] - c * 0.5, a[1] + 0.3, at(2.3)[2] + s * 0.5]), r = project(F, [at(2.3)[0] + c * 0.5, a[1] + 0.3, at(2.3)[2] - s * 0.5]);
+  if (l && r) { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.stroke(); }
+}
+$("gl").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.shiftKey || !EM.open || EM.busy || !emPlacing()) return;
+  const h = pickHit(...emXY(e));
+  if (!h) return;
+  e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
+  try { $("gl").setPointerCapture(e.pointerId); } catch {}
+  emAim = { h, kind: emPickKind(), x0: e.clientX, y0: e.clientY, yaw: null };
+}, true);
+$("gl").addEventListener("pointermove", e => {
+  if (!emAim) return;
+  e.stopImmediatePropagation();
+  if (emAim.yaw === null && Math.abs(e.clientX - emAim.x0) + Math.abs(e.clientY - emAim.y0) < 4) return;
+  emAim.yaw = emYaw(emAim, e); touch();
+}, true);
+$("gl").addEventListener("pointerup", e => {
+  const a = emAim; if (!a) return;
+  emAim = null; e.stopImmediatePropagation();
+  if (a.yaw !== null) a.yaw = emYaw(a, e);
+  emPlace(0, 0, a); touch();
+}, true);
+$("gl").addEventListener("pointercancel", () => { if (emAim) { emAim = null; touch(); } }, true);
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
   if (!EM.open || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;

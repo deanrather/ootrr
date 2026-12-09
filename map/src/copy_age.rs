@@ -99,7 +99,7 @@ pub fn refused(p: &Plan, why: &str) -> Fail {
 }
 
 pub fn finish(p: &Plan, put: &Put, spot: Json, room: Option<i32>) -> Json {
-    let c: Click = Click { variant: p.to.clone(), kind: p.kind.clone(), at: put.at, normal: None };
+    let c: Click = Click { variant: p.to.clone(), kind: p.kind.clone(), at: put.at, normal: None, turn: None };
     let mut rec: Json = place::record(&c, put, &p.base, p.age, spot, room);
     rec.put("scale", p.scale.clone());
     Json::obj().with("record", rec).with("map", p.to.as_str().into()).with("from", p.from.as_str().into())

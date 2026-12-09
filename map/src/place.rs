@@ -24,6 +24,7 @@ pub struct Click {
     pub kind: String,
     pub at: [f64; 3],
     pub normal: Option<[f64; 3]>,
+    pub turn: Option<f64>,
 }
 
 fn three(list: Option<&[Json]>, why: &str) -> Hr<[f64; 3]> {
@@ -51,7 +52,18 @@ pub fn parse(j: &Json) -> Hr<Click> {
             Some(n.map(|x| x / len))
         }
     };
-    Ok(Click { variant: variant.to_string(), kind: kind.to_string(), at, normal })
+    let turn: Option<f64> = match j.get("rot_y") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(v.as_f64().filter(|x| x.is_finite() && x.abs() <= 7.0).map(|x| x.sin().atan2(x.cos())).ok_or_else(|| Fail::bad("field rot_y must be an angle in radians, between -7 and 7"))?),
+    };
+    Ok(Click { variant: variant.to_string(), kind: kind.to_string(), at, normal, turn })
+}
+
+pub fn aim(r: Rule, p: Put, turn: Option<f64>) -> Put {
+    match (r, turn) {
+        (Rule::Wall, _) | (_, None) => p,
+        (_, Some(t)) => Put { rot_y: t, ..p },
+    }
 }
 
 pub fn base_of(variant: &str) -> &str {
@@ -260,7 +272,7 @@ mod tests {
 
     #[test]
     fn the_record_has_the_fields_the_generator_writes_and_a_hand_origin() {
-        let c: Click = Click { variant: "KokiriForest_Child".into(), kind: "Enemy_Keese".into(), at: [9.0, 9.0, 9.0], normal: None };
+        let c: Click = Click { variant: "KokiriForest_Child".into(), kind: "Enemy_Keese".into(), at: [9.0, 9.0, 9.0], normal: None, turn: None };
         let spot: Json = spot_for(kind_of("Enemy_Keese").unwrap(), [1.0, 2.0, -3.25], None).unwrap();
         let p: Put = Put { at: [1.00049, 2.0, -3.25], rot_y: 0.0 };
         let r: Json = record(&c, &p, "KokiriForest", "child", spot, Some(3));
@@ -280,6 +292,23 @@ mod tests {
         assert_eq!(record(&c, &p, "M", "child", Json::Null, None).get("room"), Some(&Json::Null));
         let turned: Put = Put { at: [0.0; 3], rot_y: -1.234_56 };
         assert_eq!(record(&c, &turned, "M", "child", Json::Null, None).get("rot_y"), Some(&Json::Num(-1.235)));
+    }
+
+    #[test]
+    fn a_drag_turns_every_kind_but_a_wall_kind_and_a_bad_angle_is_refused() {
+        let p: Put = Put { at: [1.0, 2.0, 3.0], rot_y: 0.5 };
+        for r in [Rule::Floor, Rule::Flier, Rule::Water, Rule::Ceiling] {
+            assert_eq!(aim(r, p, Some(-1.25)).rot_y, -1.25);
+            assert_eq!(aim(r, p, None), p);
+        }
+        assert_eq!(aim(Rule::Wall, p, Some(-1.25)), p);
+        let mk = |t: &str| parse(&ootrr_core::json::parse(&format!(r#"{{"map":"M","kind":"K","pos":[1,2,3]{t}}}"#)).unwrap());
+        assert_eq!(mk("").unwrap().turn, None);
+        assert_eq!(mk(r#","rot_y":null"#).unwrap().turn, None);
+        assert!((mk(r#","rot_y":4.0"#).unwrap().turn.unwrap() - (4.0 - std::f64::consts::TAU)).abs() < 1e-9);
+        for b in [r#","rot_y":"x""#, r#","rot_y":9"#] {
+            assert_eq!(mk(b).err().map(|f| f.status), Some(400), "{b}");
+        }
     }
 
     #[test]

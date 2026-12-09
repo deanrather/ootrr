@@ -142,7 +142,7 @@ impl Api {
             s.lib.def(&c.variant)?;
             place::settle(&mut s.lib, kind, &c, rule)
         })?;
-        let put: attach::Put = put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?;
+        let put: attach::Put = place::aim(rule, put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?, c.turn);
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
         let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
         let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
