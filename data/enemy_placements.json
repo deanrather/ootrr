@@ -255,7 +255,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Big Green Bubble not ready"
  },
  {
   "id": "6f884669d4775aa9",
@@ -13387,7 +13388,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "16bf797c856ddcc9",
@@ -13536,7 +13538,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "9276eb0746a540dd",
@@ -13600,8 +13603,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "83f6b86e8f4f6d29",
@@ -13705,8 +13708,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "95909a6202a618f1",
@@ -13765,8 +13768,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "4d7e47789c6f2627",
@@ -14190,7 +14193,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "30a1ef43d42daa76",
@@ -14766,7 +14770,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "ad0b4c3f79a8d2b5",
@@ -14830,7 +14835,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
  },
  {
   "id": "d43b64999c272d7c",
@@ -20377,7 +20383,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor"
  },
  {
   "id": "d0cbdf3cb0920d74",
@@ -20426,7 +20433,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor"
  },
  {
   "id": "e1d037c9568a3bcc",
@@ -20525,7 +20533,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor"
  },
  {
   "id": "09e87f80acfe0cb3",
@@ -40974,8 +40983,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Club Moblin turns too slow, shockwave about 45 degrees off"
  },
  {
   "id": "55f595b17492b7c5",
@@ -85847,7 +85856,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -85888,7 +85898,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -85929,7 +85940,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -85970,7 +85982,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86544,7 +86557,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86585,7 +86599,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86626,7 +86641,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86667,7 +86683,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86708,7 +86725,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86913,7 +86931,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86954,7 +86973,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -86995,7 +87015,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -143383,7 +143404,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -143424,7 +143446,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -143465,7 +143488,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -143506,7 +143530,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144080,7 +144105,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144121,7 +144147,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144162,7 +144189,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144203,7 +144231,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144367,7 +144396,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144408,7 +144438,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144449,7 +144480,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144531,7 +144563,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144572,7 +144605,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144613,7 +144647,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144736,7 +144771,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144777,7 +144813,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144941,7 +144978,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -144982,7 +145020,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145023,7 +145062,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145269,7 +145309,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145474,7 +145515,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145515,7 +145557,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145720,7 +145763,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -145761,7 +145805,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -146417,7 +146462,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -146458,7 +146504,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -146499,7 +146546,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
@@ -146540,7 +146588,8 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true,
+  "can_be_swapped": false,
+  "cannot_be_swapped_reason": "not ready: h21 10 Dec: Leever does not chase and sticks to the floor",
   "always": false,
   "generated": "generated-2026-12-09"
  },
