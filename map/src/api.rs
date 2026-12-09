@@ -105,6 +105,11 @@ impl Api {
         Ok(crate::placements::path(mk))
     }
 
+    fn gates_file(&self) -> Hr<PB> {
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
+        Ok(crate::gates::path(mk))
+    }
+
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
         self.tools = tools.filter(|t| warp::tools_ok(t));
         self
@@ -392,6 +397,11 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::placements::list(&f, r.param("map"))?)
             }
+            "/api/gates" => {
+                let f: PB = self.gates_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::gates::list(&f, r.param("map"))?)
+            }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
@@ -452,6 +462,14 @@ impl Api {
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::placements::edit(&f, &j)?)
+            }
+            "/api/gates/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("gate edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.gates_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::gates::edit(&f, &j)?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
@@ -713,6 +731,40 @@ mod tests {
         let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
         let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
         let b: String = format!("{{\"op\":\"update\",\"id\":\"a1\",\"version\":\"{ver}\",\"record\":{{\"room\":2}}}}");
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h, &b).0, 403, "{h:?}");
+        }
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), t);
+        let (st, t2): (u16, String) = post(&a, &[own], &b);
+        assert!(st == 200 && t2.contains("\"room\":2"), "{st} {t2}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn gate_edits_are_taken_only_from_this_program_s_own_page() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-gates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        let f: PB = crate::gates::path(&d);
+        let t: &str = "{\n \"extra/gate_01\": {\n  \"map\": \"M\"\n }\n}\n";
+        std::fs::write(&f, t).unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/gates/edit", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let bare: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&bare, &[own], "{}");
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        assert_eq!(bare.answer(&rq("GET", "/api/gates", &[], "")).status, 409);
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let g: Answer = a.answer(&rq("GET", "/api/gates", &[], ""));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
+        let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
+        assert!(v.get("gates").and_then(|g| g.get("extra/gate_01")).is_some());
+        let b: String = format!("{{\"op\":\"update\",\"id\":\"extra/gate_01\",\"version\":\"{ver}\",\"record\":{{\"room\":2}}}}");
         for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
             assert_eq!(post(&a, &h, &b).0, 403, "{h:?}");
         }
