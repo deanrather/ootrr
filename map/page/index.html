@@ -48,6 +48,9 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 .m-pop { display: none; position: fixed; z-index: 20; width: 320px; max-width: calc(100vw - 16px); max-height: min(72vh, 560px); overflow-y: auto; background: #1d222bfa; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.55); padding: 10px; }
 .m-pop input[type=text] { width: 100%; }
 #pop-show { width: 350px; }
+#legend { margin-left: 18px; }
+#legend.off { opacity: .45; }
+#legend.off label { cursor: default; }
 #maps { height: 240px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
 #maps div { padding: 3px 8px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
 #maps div:hover { background: #262d38; }
@@ -256,8 +259,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="qn" class="soft"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
-      <button data-pop="pop-display">Display ▾</button>
-      <button data-pop="pop-collision">Collision ▾</button>
+      <button data-pop="pop-view">View ▾</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
@@ -285,12 +287,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="dfilters" style="margin-top:8px">connecting...</div>
       <details id="absent" class="soft" style="display:none"></details>
     </div>
-    <div id="pop-display" class="m-pop">
-      <h3>Display</h3>
+    <div id="pop-view" class="m-pop">
+      <h3>View</h3>
       <div id="look"></div>
-    </div>
-    <div id="pop-collision" class="m-pop">
-      <h3>Collision</h3>
+      <div id="collision"></div>
       <div id="legend"></div>
     </div>
     <div id="pop-mods" class="m-pop">

@@ -504,11 +504,17 @@ function showFilters() {
     }),
     (() => { const b = el("button", { textContent: "Only what the data names" }); b.title = "Everything above off, every data filter on";
       b.addEventListener("click", () => setAll(k => isData(k))); return el("div", { className: "row" }, b); })()] : [el("div", { className: "soft", textContent: S.dataReady ? "The filters of the data files are NOT available: see Notes." : "connecting..." })]));
-  $("look").replaceChildren(...Object.keys(LOOK).map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; rebuild(); })));
+  $("look").replaceChildren(...Object.keys(LOOK).filter(k => k !== "mesh").map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; rebuild(); })));
+  $("collision").replaceChildren(el("h4", { textContent: "Collision", style: "margin:8px 0 2px;font-size:12px" }), check("l_mesh", LOOK.mesh[0], S.look.mesh, v => { S.look.mesh = v; legendState(); rebuild(); }));
   $("legend").replaceChildren(...Object.keys(WALLS).map(k => {
     const l = check("w_" + k, WALLS[k][0], S.walls[k], v => { S.walls[k] = v; touch(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = WALLS[k][1]; return l;
   }));
+  legendState();
+}
+function legendState() {
+  $("legend").className = S.look.mesh ? "" : "off";
+  for (const i of $("legend").querySelectorAll("input")) i.disabled = !S.look.mesh;
 }
 function showMods() {
   $("modbox").style.display = S.mods.length ? "" : "none";
