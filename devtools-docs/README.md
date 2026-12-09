@@ -31,12 +31,26 @@ target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> 
 | **Flags** | [devtools-flags.md](devtools-flags.md) | Global `GameData` flag explorer (`Bool`, `BoolExp`, `Int`, Murmur3 hashes) showing every writer and reader across Banc, Logic, EventFlows, and Challenges |
 | **Logic** | [devtools-logic.md](devtools-logic.md) | Repo `data/*.json` catalog editor (verification search, batch pot/actor naming, single-row editing) + Check Dependency Tree |
 | **Settings** | [devtools-settings.md](devtools-settings.md) | Game/mod source switcher, running-game bridge status, seed/settings reachability tester |
+| **Actor Validator** | [devtools-check-actor.md](devtools-check-actor.md) | Offline actor pack validator (`check-actor` CLI & `/api/graph/check-actor` API) checking components, BFRES skeletons/materials/shapes, anim clips, bone refs, and RSDB rows |
 
 All six tabs share a stationary top navigation bar, keep the browser address-bar hash synchronized for bookmarking and deep links, and inter-link directly (`Map` ↔ `Graph` ↔ `EventFlow` ↔ `Actor Pack` ↔ `Flags` ↔ `Data` ↔ `Logic`).
 
+## Live JSON Endpoints (`http://127.0.0.1:47840` — `ootrr-devtools`)
+
+(Parsed live on demand from `romfs` + active `--mod` + `--modkit`; no stale derived files.)
+
+- `GET /api/graph/ai?kind=<ActorKind>[&mod=none]` — Full parsed `.ainb` node/wire/param graphs for every AI brain, action, and module inside an actor's `.pack.zs`. Use it to inspect or diff an enemy's behavior tree when fixing broken AI, attacks, aggro, or death triggers.
+- `GET /api/graph/pack?kind=<ActorKind>` — Complete inventory of `Pack/Actor/<Kind>.pack.zs` for any of the 8,373 actors (not just enemies), with file types, sizes, flattened `.bgyml` fields on modded packs, and changed/added/removed diff vs vanilla. Use it to see what files an actor depends on or verify what a mod actually changed inside a pack.
+- `GET /api/graph/check-actor?kind=<ActorKind>[&mod=none]` — Offline structural validator for any actor pack (also available via CLI as `ootrr-devtools check-actor <ActorKind> [--mod <dir>]`). Walks the `ActorParam`/`ModelInfo`/`AnimationParam` `$parent` chains, extracts BFRES `FMDL`/`FSKL` bones/materials/shapes and `.anim.bfres.zs` clips, flags missing skeleton bone refs and `ControllerSetParam` LookIK mismatches, and verifies `ActorInfo`/`GameActorInfo`/`Tag` RSDB rows.
+- `GET /api/graph/map?name=<MapName>[&mod=none]` — Every `AiGroup` logic graph in a map, including expanded nested `.module.ainb` sub-module frames, cross-border wires, room IDs, and bound actor metadata. Use it to trace how switches, enemies, counters, doors, and chests are wired in a room (and diff vanilla vs `--mod`).
+- `GET /api/graph/eventflow?name=<FlowOrEventSettingId>[&mod=none]` — Parsed EventFlow graph (entry points, actions, switch queries/cases, sub-flows, timelines), automatically resolving `RSDB/EventSetting` IDs from `RequestEventName`. Use it to see what flags, items, or actors a cutscene or NPC script touches before editing or skipping it.
+- `GET /api/graph/ainb?path=<Sequence/...ainb>[&mod=none]` — Parsed standalone `.ainb` state machine from `Sequence/` or `AI/`. Use it when debugging scene/dungeon flow or top-level game sequences.
+- `GET /api/flags/summary` & `GET /api/flags/detail?q=<NameOrHash>` — Whole-game `GameData` flag index (`Bool`, `BoolExp` formulas, `Int`, etc.) listing every static writer and reader across Banc actors, `Logic/*.ainb`, EventFlows, and `RSDB/Challenge`. Use it to answer "what sets this flag?" or "what breaks if I flip this flag?".
+- `GET /api/tables/summary` — Combined live view of Enemy Kinds, Kill Tracker, Placements, and Gates/AiGroups merged from `romfs`, `--mod`, and `modkit/data/`. Use it for quick programmatic queries across all enemy-rando state at once.
+
 ## Architecture
 
-- **Backend (`map/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB & sub-module parsing (`graph.rs`), EventFlow graphs (`eventflow.rs`), global GameData flag cross-references (`flags.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
+- **Backend (`map/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB & sub-module parsing (`graph.rs`), actor pack validation (`check_actor.rs`), EventFlow graphs (`eventflow.rs`), global GameData flag cross-references (`flags.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
 - **Frontend (`map/page/`):** Vanilla ES modules/IIFEs with zero `innerHTML` or `eval`, verified by `page::tests` (`cargo test -p ootrr-map --bin ootrr-devtools`).
 
 ## Backlog

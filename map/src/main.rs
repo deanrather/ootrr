@@ -11,6 +11,7 @@ mod audit_probe;
 mod bin;
 mod body;
 mod boxes;
+mod check_actor;
 mod cli;
 mod cut;
 mod deps;

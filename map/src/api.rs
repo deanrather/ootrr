@@ -332,6 +332,15 @@ impl Api {
                 let kind: &str = p("kind")?;
                 Answer::json(&self.with(|s| crate::graph::pack_one(&mut s.lib, kind))?)
             }
+            "/api/graph/check-actor" => {
+                let kind: &str = p("kind")?;
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?,
+                };
+                Answer::json(&self.with(|s| crate::check_actor::check(&mut s.lib, kind, mi))?)
+            }
             "/api/graph/ainb" => {
                 let rel: &str = p("path")?;
                 let mi: Option<usize> = match r.param("mod") {
