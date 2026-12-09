@@ -2,7 +2,8 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
 const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a";
-const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1 };
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "" };
+const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
   ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
 ];
@@ -113,12 +114,20 @@ async function emLoad() {
   const name = S.map ? S.map.name : "";
   if (!EM.open || !name || name === EM.name) return;
   const seq = ++EM.seq;
-  EM.name = name; EM.rows = []; EM.why = "loading..."; emShow();
+  EM.name = name; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
   const base = name.replace(/_(Adult|Child).*$/, ""), me = S.maps.find(m => m.name === name), age = me ? me.age : "";
   try {
     const j = await get("/api/enemies/placements?map=" + encodeURIComponent(base));
     if (seq !== EM.seq) return;
     EM.rows = j.rows.filter(r => !age || r.age === "both" || r.age === age); EM.why = "";
+    try {
+      const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(name));
+      if (seq !== EM.seq) return;
+      EM.gates = gj.rows; EM.gwhy = "";
+    } catch (e) {
+      if (seq !== EM.seq) return;
+      EM.gates = []; EM.gwhy = `Gates can't be read: ${e.message}`;
+    }
   } catch (e) {
     if (seq !== EM.seq) return;
     EM.rows = []; EM.why = `Enemy placements can't be read: ${e.message}`;
@@ -145,12 +154,118 @@ function emShow() {
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
   for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); });
   emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; }, true);
+  if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
+  else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
   org.append(el("div", { className: "soft", textContent: `${EM.rows.length} placements, ${EM.rows.filter(emShown).length} drawn` }));
+}
+
+function emZone(z) {
+  const c = z.yaw ? Math.cos(z.yaw) : 1, s = z.yaw ? Math.sin(z.yaw) : 0, [cx, cy, cz] = z.center, [hw, hd] = z.half;
+  return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, d]) => [cx + x * c + d * s, cy, cz - x * s + d * c]);
+}
+const emUp = (p, h) => [p[0], p[1] + h, p[2]];
+function emAnchor(gt) {
+  if (gt.zone) return [gt.zone.center[0], gt.zone.center[1] + gt.zone.height / 2, gt.zone.center[2]];
+  const w = gt.walls && gt.walls[0];
+  return w ? [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 2, (w[0][2] + w[1][2]) / 2] : null;
+}
+function emLine(F, g, a, b) {
+  const p = project(F, a), q = project(F, b);
+  if (!p || !q) return;
+  g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+}
+function emGateOn(gt) { return !S.cutOn || (emAnchor(gt) || [0, 0, 0])[1] <= S.cut + 2; }
+function emSegDist(x, y, p, q) {
+  const dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / l)) : 0;
+  return Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy);
+}
+function emGateEdges(gt) {
+  const out = [];
+  for (const w of gt.walls || []) out.push([w[0], w[1]], [emUp(w[0], 3), emUp(w[1], 3)]);
+  if (gt.zone) { const z = emZone(gt.zone), h = gt.zone.height; for (let i = 0; i < 4; i++) out.push([z[i], z[(i + 1) % 4]], [emUp(z[i], h), emUp(z[(i + 1) % 4], h)]); }
+  return out;
+}
+function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id); }
+
+function drawGates(F, g) {
+  const k = devicePixelRatio;
+  for (const gt of EM.gates) {
+    if (!emGateOn(gt)) continue;
+    const held = !!gt.held, colour = held ? EM_HELD : EM_GATE, sel = EM.gsel === gt.id;
+    g.setLineDash(held ? [8 * k, 6 * k] : []);
+    g.strokeStyle = colour; g.lineWidth = (sel ? 4 : 2.5) * k;
+    for (const w of gt.walls || []) {
+      emLine(F, g, w[0], w[1]);
+      g.lineWidth = 1 * k; emLine(F, g, emUp(w[0], 3), emUp(w[1], 3)); emLine(F, g, w[0], emUp(w[0], 3)); emLine(F, g, w[1], emUp(w[1], 3));
+      g.lineWidth = (sel ? 4 : 2.5) * k;
+    }
+    if (gt.zone) {
+      const z = emZone(gt.zone), h = gt.zone.height, pb = z.map(v => project(F, v)), pt = z.map(v => project(F, emUp(v, h)));
+      g.lineWidth = (sel ? 3 : 1.5) * k;
+      if (pt.every(Boolean)) {
+        g.fillStyle = held ? "#8a8f9922" : "#c58bff22";
+        g.beginPath(); pt.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); g.stroke();
+      }
+      if (pb.every(Boolean)) { g.lineWidth = 1 * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
+      g.lineWidth = 1 * k;
+      for (let i = 0; i < 4; i++) emLine(F, g, z[i], emUp(z[i], h));
+    }
+    g.setLineDash([6 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = EM_GUARD;
+    const a = emAnchor(gt);
+    if (a) for (const r of emGuards(gt)) if (emShown(r)) emLine(F, g, a, r.pos);
+    g.setLineDash([]);
+    const ap = a && project(F, a);
+    if (ap) {
+      g.fillStyle = colour; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+      g.beginPath(); g.moveTo(ap[0], ap[1] - 8 * k); g.lineTo(ap[0] + 7 * k, ap[1]); g.lineTo(ap[0], ap[1] + 8 * k); g.lineTo(ap[0] - 7 * k, ap[1]); g.closePath(); g.fill(); g.stroke();
+      g.font = `${11 * k}px system-ui, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3 * k;
+      const t = (held ? "held " : "") + gt.id.replace("extra/", "");
+      g.strokeText(t, ap[0] + 11 * k, ap[1]); g.fillText(t, ap[0] + 11 * k, ap[1]);
+    }
+  }
+  g.setLineDash([]);
+}
+
+function emPickGate(x, y) {
+  if (!EM.open || !EM.gshow || !S.map || S.map.name !== EM.name) return null;
+  const F = frame();
+  let best = null, bd = 10 * devicePixelRatio;
+  for (const gt of EM.gates) {
+    if (!emGateOn(gt)) continue;
+    const a = emAnchor(gt), ap = a && project(F, a);
+    if (ap) { const d = Math.hypot(ap[0] - x, ap[1] - y); if (d < bd) { bd = d; best = gt; } }
+    for (const [u, v] of emGateEdges(gt)) {
+      const p = project(F, u), q = project(F, v); if (!p || !q) continue;
+      const d = emSegDist(x, y, p, q);
+      if (d < bd) { bd = d; best = gt; }
+    }
+  }
+  return best;
+}
+
+function emOpens(o) {
+  if (!o) return "nothing the logic names";
+  const parts = [];
+  if (o.locations && o.locations.length) parts.push("checks: " + o.locations.join(", "));
+  if (o.exits && o.exits.length) parts.push("exits: " + o.exits.join(", "));
+  if (o.entries && o.entries.length) parts.push("entries: " + o.entries.join(", "));
+  return parts.length ? parts.join("; ") : "nothing the logic names";
+}
+
+function emGateInfo(gt) {
+  const box = $("em-info");
+  box.replaceChildren();
+  box.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600" }));
+  box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
+  box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
+  box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
 }
 
 function drawEnemyDots(F, g) {
   if (!EM.open || !S.map) return;
   if (S.map.name !== EM.name) { emLoad(); return; }
+  if (EM.gshow) drawGates(F, g);
   const k = devicePixelRatio;
   for (const r of EM.rows) {
     if (!emShown(r)) continue;
@@ -181,9 +296,19 @@ function emPick(x, y) {
 
 function emInfo() {
   const r = EM.hover;
+  if (!r && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}` : "";
 }
 
+let emDown = null;
+$("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
+$("gl").addEventListener("pointerup", e => {
+  if (!EM.open || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;
+  const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
+  if (emPick(x, y)) return;
+  const gt = emPickGate(x, y);
+  EM.gsel = gt ? gt.id : ""; emInfo(); touch();
+});
 $("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) emLoadKinds(); touch(); });
 $("gl").addEventListener("pointermove", e => {
   if (!EM.open) return;

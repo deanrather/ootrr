@@ -72,9 +72,52 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
     Ok(Json::obj().with("max_kinds", (MK as i64).into()).with("loads", loads).with("kinds", Json::Arr(out)))
 }
 
+pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
+    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no gates"))?;
+    let text: String = fs::read_to_string(mk.join("data").join("gates.json"))?;
+    let all: Json = ootrr_core::json::parse(&text)?;
+    let Json::Obj(rows) = &all else {
+        return Err(Error::Format("gates.json is not an object"));
+    };
+    let mut out: Vec<Json> = Vec::new();
+    for (k, r) in rows {
+        let Some(b) = r.get("barrier") else {
+            continue;
+        };
+        if k.starts_with("extra/") && b.get("map").and_then(Json::as_str) == Some(map) {
+            let mut o: Json = Json::obj().with("id", k.as_str().into());
+            for f in ["name", "walls", "zone", "held"] {
+                o.put(f, b.get(f).cloned().unwrap_or(Json::Null));
+            }
+            o.put("opens", r.get("opens").cloned().unwrap_or(Json::Null));
+            out.push(o);
+        }
+    }
+    Ok(Json::obj().with("map", map.into()).with("rows", Json::Arr(out)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_custom_gates_of_the_asked_map_come_back() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("em14_{}", std::process::id()));
+        fs::create_dir_all(d.join("data")).unwrap();
+        fs::write(
+            d.join("data").join("gates.json"),
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
+        )
+        .unwrap();
+        let j: Json = gates(Some(&d), "M1_Child").unwrap();
+        let rows: &[Json] = j.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("id").and_then(Json::as_str), Some("extra/gate_01"));
+        assert_eq!(rows[0].get("held").and_then(Json::as_bool), Some(true));
+        assert!(rows[0].get("zone").is_some_and(|z| *z != Json::Null));
+        assert!(gates(None, "M1_Child").is_err());
+        fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn kinds_are_the_placeable_ones_with_the_randomizers_limit_and_companions() {
