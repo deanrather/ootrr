@@ -88,9 +88,19 @@
           "description": "Present when every placement of the kind in the game files is linked, but those links only matter at the game's own spot: the randomizer may copy the kind's parameters from a linked placement without its links. The text says why, from the kind's own files.",
           "type": "string",
           "minLength": 1
+        },
+        "soul_exempt": {
+          "description": "Present and true when the kind is never soul-bound (Enemy Souls): business and stage scrubs, leaf, haribote, climax-only, ghost-picture and dictionary kinds. Absent means false.",
+          "type": "boolean"
+        },
+        "soul_exempt_reason": {
+          "description": "Required when soul_exempt is true: why the kind is never soul-bound.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "allOf": [
+        { "if": { "properties": { "soul_exempt": { "const": true } }, "required": ["soul_exempt"] }, "then": { "required": ["soul_exempt_reason"] } },
         { "if": { "properties": { "can_be_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },

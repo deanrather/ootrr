@@ -231,6 +231,8 @@ mod tests {
             always: false,
             behavior: None,
             generated: None,
+            soul_exempt: false,
+            soul_exempt_reason: None,
         }
     }
 

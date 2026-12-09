@@ -77,6 +77,15 @@
           "type": ["string", "null"],
           "minLength": 1
         },
+        "soul_exempt": {
+          "description": "Present and true when this placement is never soul-bound (Enemy Souls): an enemy used as a tool or wired to a non-enemy actor that no traced gate covers. Absent means false.",
+          "type": "boolean"
+        },
+        "soul_exempt_reason": {
+          "description": "Required when soul_exempt is true: what the enemy is used for.",
+          "type": "string",
+          "minLength": 1
+        },
         "always": {
           "description": "Extra placements only: when true, always included whenever the setting is on (e.g. special encounters and ambushes), regardless of multiplier.",
           "type": "boolean"
@@ -93,6 +102,7 @@
         }
       },
       "allOf": [
+        { "if": { "properties": { "soul_exempt": { "const": true } }, "required": ["soul_exempt"] }, "then": { "required": ["soul_exempt_reason"] } },
         { "if": { "properties": { "can_be_swapped": { "const": false } } }, "then": { "required": ["cannot_be_swapped_reason"], "properties": { "cannot_be_swapped_reason": { "type": "string" } } } },
         { "if": { "properties": { "source": { "const": "vanilla" } } }, "then": { "properties": { "hash": { "type": "string" }, "setting": { "type": "null" } } } },
         { "if": { "properties": { "source": { "const": "extra" } } }, "then": { "properties": { "hash": { "type": "null" }, "id": { "pattern": "^extra/" }, "setting": { "type": "string", "minLength": 1 } } } }

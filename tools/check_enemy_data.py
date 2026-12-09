@@ -6,7 +6,7 @@ Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (ea
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
-anchors and needs the fit rule reads, no kind needs less room than its measured body, a kind that cannot says why, and a placement that cannot be swapped has a hash. Counts the gates
+anchors and needs the fit rule reads, no kind needs less room than its measured body, a kind that cannot says why, a placement that cannot be swapped has a hash, and the soul rules (soul_errors: one of the 36, one soul per can_kill family, a custom kind has its base's soul, soul_exempt has a reason). Counts the gates
 whose opens is null (not traced) and those traced as guarding nothing. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
@@ -156,8 +156,39 @@ def self_fit(kinds, places):
     return out
 
 
+SOULS = frozenset("""Armos Baby_Dodongo Beamos Biri_and_Bari Bubble Deku_Baba Deku_Scrub Dodongo Flare_Dancer Floormaster Freezard
+Gohma_Larvae Guay Iron_Knuckle Keese Like_Like Lizalfos_and_Dinalfos Octorok Peahat Redead_and_Gibdo Skulltula Stalfos Stinger
+Tailpasaran Tektite Torch_Slug Wallmaster Wolfos Moblin Shell_Blade Spike Shabom Anubis Dead_Hand Big_Octo Dark_Link""".split())
+
+
+def soul_errors(kinds, places=None):
+    """Enemy Souls: a soul is one of the 36; one can_kill family has one soul; a custom kind has its base's soul;
+    soul_exempt (on a kind or a placement) says why."""
+    out = []
+    family = {}
+    for k, v in kinds.items():
+        if not isinstance(v, dict):
+            continue
+        s = v.get("soul")
+        if s is not None and s not in SOULS:
+            out.append("enemy_kinds.json %s: soul %s is not one of the %d souls" % (k, s, len(SOULS)))
+        if v.get("can_kill") and s is not None:
+            family.setdefault(v["can_kill"], {}).setdefault(s, []).append(k)
+        b = kinds.get(v.get("base")) if v.get("source") == "custom" else None
+        if isinstance(b, dict) and b.get("soul") != s:
+            out.append("enemy_kinds.json %s: soul %s is not its base %s's soul %s" % (k, s, v["base"], b.get("soul")))
+    for c, by in family.items():
+        if len(by) > 1:
+            out.append("enemy_kinds.json: can_kill %s has two souls: %s" % (c, ", ".join("%s (%s)" % (s, "/".join(ks)) for s, ks in sorted(by.items()))))
+    for name, rows in (("enemy_kinds.json", kinds.items() if isinstance(kinds, dict) else []), ("enemy_placements.json", [(p.get("id"), p) for p in places or [] if isinstance(p, dict)])):
+        for i, v in rows:
+            if isinstance(v, dict) and v.get("soul_exempt") is True and not str(v.get("soul_exempt_reason") or "").strip():
+                out.append("%s %s: soul_exempt without a soul_exempt_reason" % (name, i))
+    return out
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
     ap.add_argument("--fit", action="store_true", help="list each ordinary enemy that does not fit its own kind at its own spot")
     args = ap.parse_args()
@@ -198,6 +229,7 @@ def main():
                 errors.append("enemy_kinds.json %s: cannot be placed with no reason" % k)
         drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_placed") is True]
         print("can_be_placed: %d of %d kinds may be drawn" % (len(drawn), len(kinds)))
+        errors.extend(soul_errors(kinds, places))
     ids = set()
     if places is not None:
         for p in places:

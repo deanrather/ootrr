@@ -4140,7 +4140,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "1fb8e72052e7163a",
@@ -4524,7 +4526,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "5834878c268d0519",
@@ -4842,7 +4846,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "826de4f9f7f02092",
@@ -4930,7 +4936,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "b846608897049b15",
@@ -5376,7 +5384,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "6df121511c8cd0fe",
@@ -5580,7 +5590,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "7a38748fd4ede9d8",
@@ -5643,7 +5655,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "7e320e65f893f206",
@@ -5691,7 +5705,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "985fce60c2b8bfeb",
@@ -5739,7 +5755,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "d3b3120cc09dd8f0",
@@ -5787,7 +5805,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "fb04412dd4d4f860",
@@ -5880,7 +5900,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "5745392b33ce8d4a",
@@ -7165,7 +7187,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "c5e562732d66a59f",
@@ -7228,7 +7252,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "ea38eee5665401e4",
@@ -7291,7 +7317,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "155ce1b2ba5028cf",
@@ -7830,7 +7858,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "940fb176f7a9a561",
@@ -7956,7 +7986,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "d9f4017f14b6faa1",
@@ -8034,7 +8066,9 @@
   "drop": {
    "location": null
   },
-  "can_be_swapped": true
+  "can_be_swapped": true,
+  "soul_exempt": true,
+  "soul_exempt_reason": "Baby Dodongos in Dodongo's Cavern blast bomb walls (tool); their absence may leave a wall shut. Which of the twelve blast a wall is not checked, so all stay"
  },
  {
   "id": "ac338ad970a45bb5",
@@ -15204,7 +15238,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "untested",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "40220d8659bdd00a",
@@ -15410,7 +15446,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "untested",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "51fd0e40a3108b2b",
@@ -20336,7 +20374,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "0217ef86e62da57f",
@@ -20707,7 +20747,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "101e03f9d3b6f17c",
@@ -21228,7 +21270,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "24c0f175a8f66a37",
@@ -21447,7 +21491,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "32fd5d111bf9bb58",
@@ -21540,7 +21586,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "3f00914c1406df1f",
@@ -22542,7 +22590,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "6c94a1c9343a850d",
@@ -23416,7 +23466,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "8978c3f8418f92c3",
@@ -23842,7 +23894,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "9e5c61dcd64f5e7c",
@@ -26286,7 +26340,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "fb4298f742c5c14b",
@@ -26417,7 +26473,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to FieldAndDungeonEntranceEventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "fd6c8585193a9ccf",
@@ -34404,7 +34462,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub puzzle before Gohma's room"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub puzzle before Gohma's room",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_Heart, Obj_Rupee_Green, Obj_SwitchShutter_A_01, Obj_SwitchShutter_A_02, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "282f9be0f907855f",
@@ -34952,7 +35012,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub puzzle before Gohma's room"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub puzzle before Gohma's room",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_Heart, Obj_Rupee_Green, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "68fc4b31150a5f3d",
@@ -35046,7 +35108,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_MovableBox_A_01, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "6de27644868407f1",
@@ -35652,7 +35716,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "927ab536d2e86500",
@@ -35696,7 +35762,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "9b04ae25f50c7fca",
@@ -35740,7 +35808,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_Heart, Obj_Rupee_Green, Obj_SwitchShutter_A_01, Obj_SwitchShutter_A_02, Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "b50a9ca039a4accb",
@@ -36097,7 +36167,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "22c71a0ceae0d4a0",
@@ -36689,7 +36761,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "7e432fa8180b1382",
@@ -36733,7 +36807,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_TBox_A_01_NoBake, Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "8a827eda8a78c21b",
@@ -36816,7 +36892,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "9496a5c68b6a942f",
@@ -37179,7 +37257,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Obj_TBox_A_01_NoBake, Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "bf5544bd991669d1",
@@ -37689,7 +37769,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame"
+  "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "fc29187ae9e8945e",
@@ -40128,7 +40210,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "4cd1a6a866b41ca8",
@@ -44920,7 +45004,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "untested"
+  "cannot_be_swapped_reason": "untested",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "33020beacaafeab5",
@@ -45303,7 +45389,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "437ba3c8c323effe",
@@ -45425,7 +45513,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "b80f29b76e43f1bb",
@@ -46695,7 +46785,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle"
+  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle",
+  "soul_exempt": true,
+  "soul_exempt_reason": "the Armos is pushed onto the step switch to open the way (tool); without it the switch cannot be pressed"
  },
  {
   "id": "5013e9967f71bb13",
@@ -46759,7 +46851,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle"
+  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle",
+  "soul_exempt": true,
+  "soul_exempt_reason": "the Armos is pushed onto the step switch to open the way (tool); without it the switch cannot be pressed"
  },
  {
   "id": "b42b1b750470fad3",
@@ -46813,7 +46907,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle"
+  "cannot_be_swapped_reason": "The Spirit Temple room 22 Armos are part of a puzzle",
+  "soul_exempt": true,
+  "soul_exempt_reason": "the Armos is pushed onto the step switch to open the way (tool); without it the switch cannot be pressed"
  },
  {
   "id": "b3407d11a768ae6c",
@@ -48367,7 +48463,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "Nabooru's Iron Knuckle, story reasons"
+  "cannot_be_swapped_reason": "Nabooru's Iron Knuckle, story reasons",
+  "soul_exempt": true,
+  "soul_exempt_reason": "Nabooru's Iron Knuckle is a story fight (Spirit Temple); same as Mozencaz"
  },
  {
   "id": "5c87c1f945a0640d",
@@ -48441,7 +48539,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventProxyRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "8864ac67106405dc",
@@ -48638,7 +48738,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventProxyRequestActor, EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "263bdbdc0e801b68",
@@ -48687,7 +48789,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "5eee4fec87940cc0",
@@ -48766,7 +48870,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "ae096987198c2824",
@@ -48830,7 +48936,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "c49f1804fd042fa4",
@@ -48874,7 +48982,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "22eb47e3e8213c42",
@@ -49385,7 +49495,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "8439586825894188",
@@ -49429,7 +49541,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "87376287b68eff0b",
@@ -49473,7 +49587,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "c06bdc295c9c04ac",
@@ -49517,7 +49633,9 @@
    "location": null
   },
   "can_be_swapped": true,
-  "cannot_be_swapped_reason": null
+  "cannot_be_swapped_reason": null,
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "e01e13b2d518bb12",
@@ -49561,7 +49679,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "f7e48e7ca54be316",
@@ -49605,7 +49725,9 @@
    "location": null
   },
   "can_be_swapped": false,
-  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+  "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+  "soul_exempt": true,
+  "soul_exempt_reason": "wired to EventRequestActor, which a room puzzle, event or reward may wait on; the enemy stays always present"
  },
  {
   "id": "ca0b6ad1db9fa38f",
