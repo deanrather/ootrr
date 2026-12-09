@@ -35717,8 +35717,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
-  "soul_exempt": true,
-  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
+  "soul_exempt": false,
+  "soul_exempt_reason": null
  },
  {
   "id": "927ab536d2e86500",
@@ -35763,8 +35763,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
-  "soul_exempt": true,
-  "soul_exempt_reason": "wired to Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
+  "soul_exempt": false,
+  "soul_exempt_reason": null
  },
  {
   "id": "9b04ae25f50c7fca",
@@ -35809,8 +35809,8 @@
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "Part of the Deku Scrub brothers minigame",
-  "soul_exempt": true,
-  "soul_exempt_reason": "wired to Obj_Heart, Obj_Rupee_Green, Obj_SwitchShutter_A_01, Obj_SwitchShutter_A_02, Scrub_Deku_Brothers_Manager, which a room puzzle, event or reward may wait on; the enemy stays always present"
+  "soul_exempt": false,
+  "soul_exempt_reason": null
  },
  {
   "id": "b50a9ca039a4accb",

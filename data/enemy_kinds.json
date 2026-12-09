@@ -3581,7 +3581,7 @@
   "type": "other",
   "base": null,
   "family": "FlockGuayManager",
-  "soul": null,
+  "soul": "Guay",
   "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": null,
