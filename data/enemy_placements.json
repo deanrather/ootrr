@@ -59,7 +59,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Fake Walls Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -138,7 +138,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Fake Walls Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -253,7 +253,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Fake Walls Enemy 1"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Big Green Bubble not ready"
@@ -333,7 +333,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -611,7 +611,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -666,7 +666,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -781,7 +781,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -846,7 +846,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -990,7 +990,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -1049,7 +1049,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -1103,7 +1103,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -1162,7 +1162,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -1260,7 +1260,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Locked Doors Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -1393,7 +1393,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -1442,7 +1442,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Behind Fake Walls Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -1915,7 +1915,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -1989,7 +1989,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -2043,7 +2043,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Bottom of the Well Main Area Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -2152,7 +2152,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Hammer Grotto Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -2216,7 +2216,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Hammer Grotto Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2291,7 +2291,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Central Nearby Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2336,7 +2336,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Central Nearby Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2431,7 +2431,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Hammer Grotto Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -2505,7 +2505,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Central Nearby Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2550,7 +2550,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Central Nearby Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2645,7 +2645,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMC Hammer Grotto Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2695,7 +2695,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2740,7 +2740,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2785,7 +2785,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2850,7 +2850,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 9"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -2910,7 +2910,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -2959,7 +2959,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -3018,7 +3018,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -3082,7 +3082,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3132,7 +3132,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -3241,7 +3241,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3291,7 +3291,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3336,7 +3336,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3381,7 +3381,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3431,7 +3431,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -3490,7 +3490,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Summit Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -3539,7 +3539,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3589,7 +3589,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3634,7 +3634,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3759,7 +3759,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Death Mountain Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3869,7 +3869,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 10"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3919,7 +3919,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -3984,7 +3984,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -4114,7 +4114,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "DMT Storms Grotto Enemy 8"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -4209,7 +4209,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -4294,7 +4294,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -4373,7 +4373,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -4432,7 +4432,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -4491,7 +4491,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -4550,7 +4550,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -4599,7 +4599,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -4649,7 +4649,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -4708,7 +4708,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -4767,7 +4767,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -4826,7 +4826,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -4875,7 +4875,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -4924,7 +4924,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -5013,7 +5013,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Desert Colossus Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -5068,7 +5068,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -5192,7 +5192,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 12"
   },
   "can_be_swapped": true
  },
@@ -5271,7 +5271,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -5325,7 +5325,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Colossus Grotto Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -5369,7 +5369,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Climb Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -5423,7 +5423,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lobby Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -5467,7 +5467,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Far Bridge Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -5532,7 +5532,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Far Bridge Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -5596,7 +5596,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lobby Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -5675,7 +5675,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Climb Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -5739,7 +5739,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -5788,7 +5788,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -5837,7 +5837,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Before Upper Lizalfos Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -5886,7 +5886,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -5980,7 +5980,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Before Upper Lizalfos Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -6034,7 +6034,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -6128,7 +6128,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -6182,7 +6182,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -6251,7 +6251,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -6340,7 +6340,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -6534,7 +6534,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Torch Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -6598,7 +6598,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Torch Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -6662,7 +6662,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Torch Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -6800,7 +6800,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -6894,7 +6894,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -6963,7 +6963,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -7042,7 +7042,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -7151,7 +7151,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -7205,7 +7205,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Staircase Room Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -7284,7 +7284,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Before Upper Lizalfos Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -7348,7 +7348,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -7412,7 +7412,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Lower Right Side Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -7709,7 +7709,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -7783,7 +7783,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -7847,7 +7847,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Before Boss Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -7896,7 +7896,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Before Boss Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -7960,7 +7960,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -8024,7 +8024,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -8088,7 +8088,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -8167,7 +8167,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Dodongos Cavern Mouth Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -8349,7 +8349,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8394,7 +8394,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8454,7 +8454,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8632,7 +8632,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8702,7 +8702,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8747,7 +8747,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -8847,7 +8847,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -9025,7 +9025,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Big Lava Room Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -9155,7 +9155,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Elevator Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -9199,7 +9199,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Elevator Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -9258,7 +9258,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Elevator Room Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -9322,7 +9322,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Boulder Maze Upper Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -9376,7 +9376,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -9430,7 +9430,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -10712,7 +10712,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10807,7 +10807,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10882,7 +10882,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10932,7 +10932,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -10997,7 +10997,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11072,7 +11072,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Lower Locked Door Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11117,7 +11117,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11177,7 +11177,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11237,7 +11237,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11307,7 +11307,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 8"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11357,7 +11357,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11407,7 +11407,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11467,7 +11467,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11607,7 +11607,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -11667,7 +11667,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Narrow Path Room Enemy 9"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -12420,7 +12420,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Elevator Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -12479,7 +12479,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Elevator Room Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -12696,7 +12696,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Fire Temple Upper Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -13090,7 +13090,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Lobby Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -13144,7 +13144,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Lobby Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -13188,7 +13188,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Lobby Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -13232,7 +13232,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Lobby Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -13386,7 +13386,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 4"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -13536,7 +13536,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple NW Outdoors Enemy 1"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -13601,7 +13601,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Block Push Room Enemy 1"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -13661,7 +13661,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Block Push Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -13706,7 +13706,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Block Push Room Enemy 2"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -13766,7 +13766,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Block Push Room Enemy 3"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -14039,7 +14039,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -14142,7 +14142,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -14191,7 +14191,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 1"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -14330,7 +14330,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Well Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -14419,7 +14419,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -14464,7 +14464,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Bow Region Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -14768,7 +14768,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Straightened Hall Enemy 2"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -14833,7 +14833,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Forest Temple Straightened Hall Enemy 1"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Blue Bubble floats high and does not attack"
@@ -16526,7 +16526,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hideout 1 Torch Jail Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16626,7 +16626,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16691,7 +16691,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16756,7 +16756,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16811,7 +16811,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16861,7 +16861,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16911,7 +16911,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -16961,7 +16961,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17011,7 +17011,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17061,7 +17061,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17111,7 +17111,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17231,7 +17231,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17281,7 +17281,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Heavy Block Room Enemy 8"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17336,7 +17336,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Hammer Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17461,7 +17461,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Hammer Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -17566,7 +17566,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lava Room Front Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -17640,7 +17640,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Hammer Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -17709,7 +17709,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -17763,7 +17763,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -17817,7 +17817,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Lobby Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -17976,7 +17976,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Like Like Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -18026,7 +18026,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Like Like Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -18076,7 +18076,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Gerudo Training Ground Like Like Room Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -18561,7 +18561,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -18695,7 +18695,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -18754,7 +18754,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 13"
   },
   "can_be_swapped": true
  },
@@ -18813,7 +18813,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -18888,7 +18888,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -18948,7 +18948,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 14"
   },
   "can_be_swapped": true
  },
@@ -18992,7 +18992,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -19086,7 +19086,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -19145,7 +19145,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -19225,7 +19225,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Dampes Grave Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -19319,7 +19319,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -19368,7 +19368,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Dampes Grave Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -19427,7 +19427,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -19502,7 +19502,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 8"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -19547,7 +19547,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -19606,7 +19606,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -19666,7 +19666,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Dampes Grave Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -19760,7 +19760,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 12"
   },
   "can_be_swapped": true
  },
@@ -19899,7 +19899,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -19994,7 +19994,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Royal Familys Tomb Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -20069,7 +20069,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Shield Grave Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -20143,7 +20143,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Shield Grave Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -20232,7 +20232,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Graveyard Dampes Grave Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -20601,7 +20601,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HC Storms Grotto Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -20661,7 +20661,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HC Storms Grotto Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -20790,7 +20790,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 40"
   },
   "can_be_swapped": true
  },
@@ -20834,7 +20834,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 62"
   },
   "can_be_swapped": true
  },
@@ -20961,7 +20961,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 41"
   },
   "can_be_swapped": true
  },
@@ -21005,7 +21005,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -21130,7 +21130,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 32"
   },
   "can_be_swapped": true
  },
@@ -21304,7 +21304,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 21"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -21349,7 +21349,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 10"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -21529,7 +21529,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 24"
   },
   "can_be_swapped": true
  },
@@ -21573,7 +21573,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 50"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -21803,7 +21803,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -21887,7 +21887,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 22"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22072,7 +22072,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 18"
   },
   "can_be_swapped": true
  },
@@ -22160,7 +22160,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 12"
   },
   "can_be_swapped": true
  },
@@ -22204,7 +22204,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 25"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22378,7 +22378,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 36"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22423,7 +22423,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 17"
   },
   "can_be_swapped": true
  },
@@ -22467,7 +22467,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 15"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22512,7 +22512,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 16"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22646,7 +22646,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22691,7 +22691,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 49"
   },
   "can_be_swapped": true
  },
@@ -22735,7 +22735,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -22790,7 +22790,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 57"
   },
   "can_be_swapped": true
  },
@@ -22918,7 +22918,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 65"
   },
   "can_be_swapped": true
  },
@@ -23052,7 +23052,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 37"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23167,7 +23167,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 54"
   },
   "can_be_swapped": true
  },
@@ -23211,7 +23211,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 30"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23256,7 +23256,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 60"
   },
   "can_be_swapped": true
  },
@@ -23320,7 +23320,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HF Grotto South of LLR Tower Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23459,7 +23459,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 51"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23504,7 +23504,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 61"
   },
   "can_be_swapped": true
  },
@@ -23548,7 +23548,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -23632,7 +23632,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 19"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23677,7 +23677,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 44"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -23767,7 +23767,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -23811,7 +23811,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 59"
   },
   "can_be_swapped": true
  },
@@ -23985,7 +23985,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 14"
   },
   "can_be_swapped": true
  },
@@ -24157,7 +24157,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -24410,7 +24410,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 55"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -24455,7 +24455,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -24539,7 +24539,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 42"
   },
   "can_be_swapped": true
  },
@@ -24583,7 +24583,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 47"
   },
   "can_be_swapped": true
  },
@@ -24717,7 +24717,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 64"
   },
   "can_be_swapped": true
  },
@@ -24801,7 +24801,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 53"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -24846,7 +24846,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 13"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -24981,7 +24981,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HF Cow Grotto Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25026,7 +25026,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25081,7 +25081,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 58"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25206,7 +25206,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 48"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25261,7 +25261,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 20"
   },
   "can_be_swapped": true
  },
@@ -25305,7 +25305,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25350,7 +25350,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 29"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25395,7 +25395,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 26"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25475,7 +25475,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HF Cow Grotto Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25520,7 +25520,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25565,7 +25565,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 39"
   },
   "can_be_swapped": true
  },
@@ -25653,7 +25653,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25698,7 +25698,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 63"
   },
   "can_be_swapped": true
  },
@@ -25742,7 +25742,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 46"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25787,7 +25787,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -25831,7 +25831,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 28"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25876,7 +25876,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -25921,7 +25921,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 56"
   },
   "can_be_swapped": true
  },
@@ -25965,7 +25965,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 35"
   },
   "can_be_swapped": true
  },
@@ -26009,7 +26009,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 27"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26054,7 +26054,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 38"
   },
   "can_be_swapped": true
  },
@@ -26143,7 +26143,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 45"
   },
   "can_be_swapped": true
  },
@@ -26232,7 +26232,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 52"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26277,7 +26277,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 31"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26451,7 +26451,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -26660,7 +26660,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "HF Grotto South of LLR Tower Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26705,7 +26705,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 34"
   },
   "can_be_swapped": true
  },
@@ -26749,7 +26749,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 33"
   },
   "can_be_swapped": true
  },
@@ -26833,7 +26833,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 23"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -26878,7 +26878,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Hyrule Field Enemy 43"
   },
   "can_be_swapped": true
  },
@@ -26967,7 +26967,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Lake Hylia Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -27131,7 +27131,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Beginning Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -27200,7 +27200,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Beginning Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -27269,7 +27269,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Beginning Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -27486,7 +27486,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Spinning Scythe Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -27540,7 +27540,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Map Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -27733,7 +27733,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Spinning Scythe Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -27866,7 +27866,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Map Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -27936,7 +27936,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Map Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -28016,7 +28016,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Map Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -28175,7 +28175,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Behind Ice Walls Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -28229,7 +28229,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Behind Ice Walls Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -28283,7 +28283,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Behind Ice Walls Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -28337,7 +28337,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern Behind Ice Walls Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -28401,7 +28401,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern End Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -28465,7 +28465,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ice Cavern End Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -28687,7 +28687,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Forest Trial Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -28741,7 +28741,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Forest Trial Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -28820,7 +28820,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Forest Trial Wind Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -29128,7 +29128,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Shadow Trial First Gap Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -29221,7 +29221,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Fire Trial Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -29449,7 +29449,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Light Trial Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -29849,7 +29849,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Spirit Trial Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -30003,7 +30003,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Spirit Trial Second Room Front Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -30153,7 +30153,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Spirit Trial Second Room Front Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -30864,7 +30864,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -30914,7 +30914,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -30964,7 +30964,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31014,7 +31014,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31069,7 +31069,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -31123,7 +31123,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Ganons Castle Tower Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -31295,7 +31295,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Before Boss Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31375,7 +31375,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Before Boss Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31425,7 +31425,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 13"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31645,7 +31645,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 14"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31755,7 +31755,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 10"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -31820,7 +31820,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -31899,7 +31899,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -31963,7 +31963,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 12"
   },
   "can_be_swapped": true
  },
@@ -32042,7 +32042,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -32391,7 +32391,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -32505,7 +32505,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -32699,7 +32699,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -32828,7 +32828,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -32878,7 +32878,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -33243,7 +33243,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -33302,7 +33302,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -33361,7 +33361,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -33445,7 +33445,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -33499,7 +33499,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -33639,7 +33639,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -33824,7 +33824,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -33919,7 +33919,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Depths Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -34335,7 +34335,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Jabu Jabus Belly Main Enemy 15"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -34768,7 +34768,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Lobby Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -34902,7 +34902,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Lobby Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -34962,7 +34962,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Lobby Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -35157,7 +35157,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Slingshot Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -35206,7 +35206,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Compass Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -35265,7 +35265,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Compass Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -35314,7 +35314,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Compass Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -35373,7 +35373,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -35422,7 +35422,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -35486,7 +35486,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -35550,7 +35550,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -35704,7 +35704,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Water Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -35779,7 +35779,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Water Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -35858,7 +35858,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Water Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -35932,7 +35932,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Water Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -35981,7 +35981,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -36055,7 +36055,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -36114,7 +36114,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -36168,7 +36168,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -36227,7 +36227,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -36276,7 +36276,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -36470,7 +36470,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Deku Tree Basement Back Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -36559,7 +36559,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 18"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36679,7 +36679,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 14"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36729,7 +36729,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 9"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36819,7 +36819,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 8"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36879,7 +36879,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36929,7 +36929,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 13"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -36974,7 +36974,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37019,7 +37019,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 19"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37109,7 +37109,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 22"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37199,7 +37199,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 7"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37244,7 +37244,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 16"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37584,7 +37584,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 11"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37644,7 +37644,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37739,7 +37739,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37784,7 +37784,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 21"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37924,7 +37924,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -37974,7 +37974,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 10"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -38019,7 +38019,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 15"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -38139,7 +38139,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 20"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -38289,7 +38289,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -38354,7 +38354,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 17"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -38474,7 +38474,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Kokiri Forest Enemy 12"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -40009,7 +40009,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -40053,7 +40053,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 12"
   },
   "can_be_swapped": true
  },
@@ -40097,7 +40097,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -40156,7 +40156,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -40200,7 +40200,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 13"
   },
   "can_be_swapped": true
  },
@@ -40249,7 +40249,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -40293,7 +40293,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -40337,7 +40337,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -40381,7 +40381,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -40425,7 +40425,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -40469,7 +40469,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -40513,7 +40513,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 11"
   },
   "can_be_swapped": true
  },
@@ -40557,7 +40557,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Market Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -40601,7 +40601,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -40711,7 +40711,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "SFM Entryway Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -40846,7 +40846,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -40936,7 +40936,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 6"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -40981,7 +40981,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 2"
   },
   "can_be_swapped": false,
   "cannot_be_swapped_reason": "not ready: h21 10 Dec: Club Moblin turns too slow, shockwave about 45 degrees off"
@@ -41091,7 +41091,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "SFM Entryway Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41251,7 +41251,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "SFM Entryway Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41296,7 +41296,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "SFM Entryway Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41361,7 +41361,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "SFM Entryway Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41451,7 +41451,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41721,7 +41721,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Sacred Forest Meadow Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41830,7 +41830,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beginning Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -41915,7 +41915,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beginning Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -42030,7 +42030,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beginning Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -42095,7 +42095,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beginning Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -42694,7 +42694,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple First Beamos Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -43129,7 +43129,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Huge Pit Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -43318,7 +43318,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Huge Pit Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -43368,7 +43368,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Huge Pit Enemy 5"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -43448,7 +43448,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Huge Pit Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -43498,7 +43498,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Huge Pit Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -43558,7 +43558,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Invisible Spikes Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -43617,7 +43617,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Invisible Spikes Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -43975,7 +43975,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Wind Tunnel Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -44080,7 +44080,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Wind Tunnel Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -44438,7 +44438,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beyond Boat Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -44487,7 +44487,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple After Wind Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -44546,7 +44546,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beyond Boat Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -44606,7 +44606,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beyond Boat Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -44656,7 +44656,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Shadow Temple Beyond Boat Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -44987,7 +44987,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -45095,7 +45095,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -45198,7 +45198,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -45292,7 +45292,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -45346,7 +45346,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -45400,7 +45400,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Lobby Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -45454,7 +45454,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -45529,7 +45529,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -45712,7 +45712,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Climb Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -45817,7 +45817,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -45921,7 +45921,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -45975,7 +45975,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -46029,7 +46029,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -46103,7 +46103,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Beyond Metal Bridges Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -46157,7 +46157,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Climb Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -46227,7 +46227,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Climb Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -46281,7 +46281,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Child Spirit Temple Climb Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -46706,7 +46706,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Central Chamber Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -46755,7 +46755,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Boulder Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -46854,7 +46854,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Boulder Room Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -46918,7 +46918,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Adult Spirit Temple Climb Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -47205,7 +47205,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Adult Spirit Temple Climb Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -47299,7 +47299,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Anubis Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -48081,7 +48081,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Big Mirror Room Enemy 4"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -48236,7 +48236,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Big Mirror Room Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -48371,7 +48371,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Big Mirror Room Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -48456,7 +48456,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Spirit Temple Big Mirror Room Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -49922,7 +49922,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Water Temple South Basement Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -50196,7 +50196,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Dragon Statue Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -50265,7 +50265,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Dragon Statue Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -51001,7 +51001,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Central Bow Target Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -51065,7 +51065,7 @@
    "water_near": true
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Boss Key Chest Room Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -51503,7 +51503,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Lowered Water Levels Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -51553,7 +51553,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Lowered Water Levels Enemy 3"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -51603,7 +51603,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Water Temple Lowered Water Levels Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -51948,7 +51948,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 6"
   },
   "can_be_swapped": true
  },
@@ -52027,7 +52027,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 8"
   },
   "can_be_swapped": true
  },
@@ -52223,7 +52223,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 10"
   },
   "can_be_swapped": true
  },
@@ -52302,7 +52302,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 7"
   },
   "can_be_swapped": true
  },
@@ -52381,7 +52381,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 9"
   },
   "can_be_swapped": true
  },
@@ -52430,7 +52430,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -52489,7 +52489,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 5"
   },
   "can_be_swapped": true
  },
@@ -52553,7 +52553,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 4"
   },
   "can_be_swapped": true
  },
@@ -52636,7 +52636,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Zoras Fountain Enemy 1"
   },
   "can_be_swapped": true
  },
@@ -52685,7 +52685,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 2"
   },
   "can_be_swapped": true
  },
@@ -52749,7 +52749,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "ZF Hidden Cave Enemy 3"
   },
   "can_be_swapped": true
  },
@@ -53111,7 +53111,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Zora River Enemy 1"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -53195,7 +53195,7 @@
    "water_near": false
   },
   "drop": {
-   "location": null
+   "location": "Zora River Enemy 2"
   },
   "can_be_swapped": true,
   "cannot_be_swapped_reason": null
@@ -312834,7 +312834,7 @@
   "id": "extra/horde/ZoraFountain_Child/0025",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -312844,20 +312844,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   51.552,
-   107.047,
-   -33.818
+   30.309,
+   88.423,
+   -42.87
   ],
   "rot_y": -0.915,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 2.029,
+     "headroom": 12.546
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -312875,7 +312875,7 @@
   "id": "extra/horde/ZoraFountain_Child/0026",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -312885,20 +312885,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   53.484,
-   107.047,
-   -31.633
+   38.064,
+   84.91,
+   -41.535
   ],
   "rot_y": 1.507,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 7.556,
+     "headroom": 16.137
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 8.165,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -313490,7 +313490,7 @@
   "id": "extra/horde/ZoraFountain_Child/0041",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -313500,20 +313500,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   49.455,
-   101.047,
-   -27.45
+   49.375,
+   78.702,
+   -42.709
   ],
   "rot_y": -1.297,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 5.737,
+     "headroom": 22.345
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 4.433,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -313736,7 +313736,7 @@
   "id": "extra/horde/ZoraFountain_Child/0047",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -313746,20 +313746,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   53.05,
-   107.047,
-   -17.756
+   18.424,
+   78.189,
+   -40.717
   ],
   "rot_y": 0.831,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 11.581,
+     "headroom": 19.941
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -313777,7 +313777,7 @@
   "id": "extra/horde/ZoraFountain_Child/0048",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -313787,20 +313787,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   50.753,
-   107.047,
-   -18.441
+   61.681,
+   73.243,
+   -20.277
   ],
   "rot_y": 1.01,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 3.689,
+     "headroom": 27.804
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 1.001,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -313818,7 +313818,7 @@
   "id": "extra/horde/ZoraFountain_Child/0049",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -313828,9 +313828,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   54.973,
-   107.047,
-   -16.741
+   72.426,
+   110.775,
+   -13.815
   ],
   "rot_y": 0.518,
   "spot": {
@@ -313841,7 +313841,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 9.728,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -314597,7 +314597,7 @@
   "id": "extra/horde/ZoraFountain_Child/0068",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -314607,20 +314607,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   46.855,
-   101.047,
-   -24.623
+   18.272,
+   104.544,
+   -36.153
   ],
   "rot_y": -0.226,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
+     "anchor": "floor",
+     "clear_radius": 6.591,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 3.497,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -314638,7 +314638,7 @@
   "id": "extra/horde/ZoraFountain_Child/0069",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -314648,20 +314648,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   46.111,
-   101.047,
-   -26.163
+   19.285,
+   104.428,
+   -33.431
   ],
   "rot_y": -0.932,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
+     "anchor": "floor",
+     "clear_radius": 4.487,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 3.381,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -314679,7 +314679,7 @@
   "id": "extra/horde/ZoraFountain_Child/0070",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -314689,20 +314689,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   47.993,
-   101.047,
-   -22.759
+   65.644,
+   80.965,
+   -14.176
   ],
   "rot_y": -0.485,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 4.599,
+     "headroom": 20.082
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 5.512,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -314720,7 +314720,7 @@
   "id": "extra/horde/ZoraFountain_Child/0071",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -314730,15 +314730,15 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   46.535,
-   101.047,
-   -27.73
+   10.909,
+   107.271,
+   -34.57
   ],
   "rot_y": -0.062,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
+     "anchor": "floor",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -315007,7 +315007,7 @@
   "id": "extra/horde/ZoraFountain_Child/0078",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315017,17 +315017,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   27.139,
-   101.047,
-   -18.001
+   27.549,
+   94.637,
+   -15.921
   ],
   "rot_y": 0.714,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 6.146,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 0.969,
+     "headroom": 6.41
     }
    ],
    "floor_drop": 0.0,
@@ -315048,7 +315048,7 @@
   "id": "extra/horde/ZoraFountain_Child/0079",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315058,20 +315058,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   53.36,
-   107.047,
-   -27.174
+   62.728,
+   75.9,
+   -41.037
   ],
   "rot_y": -1.046,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 0.292,
+     "headroom": 25.147
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -315089,7 +315089,7 @@
   "id": "extra/horde/ZoraFountain_Child/0080",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315099,20 +315099,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   55.727,
-   107.047,
-   -25.311
+   79.282,
+   84.61,
+   -43.833
   ],
   "rot_y": 0.759,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 4.454,
+     "headroom": 16.437
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 4.942,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -315130,7 +315130,7 @@
   "id": "extra/horde/ZoraFountain_Child/0081",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315140,20 +315140,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   55.134,
-   107.047,
-   -25.66
+   64.532,
+   88.587,
+   -45.522
   ],
   "rot_y": -0.32,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 0.268,
+     "headroom": 12.46
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -315171,7 +315171,7 @@
   "id": "extra/horde/ZoraFountain_Child/0082",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315181,9 +315181,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   50.544,
-   107.047,
-   -27.025
+   13.506,
+   108.336,
+   -37.148
   ],
   "rot_y": 1.189,
   "spot": {
@@ -315194,7 +315194,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -315417,7 +315417,7 @@
   "id": "extra/horde/ZoraFountain_Child/0088",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315427,20 +315427,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   42.195,
-   101.047,
-   -25.075
+   4.547,
+   110.164,
+   -25.699
   ],
   "rot_y": -1.122,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
+     "anchor": "floor",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 7.611,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -315745,7 +315745,7 @@
   "id": "extra/horde/ZoraFountain_Child/0096",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -315755,17 +315755,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   52.939,
-   101.047,
-   -20.747
+   72.758,
+   76.8,
+   -47.529
   ],
   "rot_y": 0.503,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 11.985,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 5.355,
+     "headroom": 24.247
     }
    ],
    "floor_drop": 0.0,
@@ -316893,7 +316893,7 @@
   "id": "extra/horde/ZoraFountain_Child/0124",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -316903,17 +316903,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   54.46,
-   101.047,
-   -26.243
+   77.514,
+   75.097,
+   -46.271
   ],
   "rot_y": 0.864,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 7.258,
+     "headroom": 25.95
     }
    ],
    "floor_drop": 0.0,
@@ -316934,7 +316934,7 @@
   "id": "extra/horde/ZoraFountain_Child/0125",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -316944,17 +316944,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   57.59,
-   101.047,
-   -24.485
+   49.396,
+   77.592,
+   -10.952
   ],
   "rot_y": -0.294,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 2.438,
+     "headroom": 23.455
     }
    ],
    "floor_drop": 0.0,
@@ -316975,7 +316975,7 @@
   "id": "extra/horde/ZoraFountain_Child/0126",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -316985,17 +316985,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   55.165,
-   101.047,
-   -23.873
+   48.688,
+   70.367,
+   -17.568
   ],
   "rot_y": -1.268,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 2.401,
+     "headroom": 4.292
     }
    ],
    "floor_drop": 0.0,
@@ -317713,7 +317713,7 @@
   "id": "extra/horde/ZoraFountain_Child/0144",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -317723,17 +317723,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   48.752,
-   101.047,
-   -31.011
+   31.165,
+   75.869,
+   -39.96
   ],
   "rot_y": -1.205,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 2.312,
+     "headroom": 25.178
     }
    ],
    "floor_drop": 0.0,
@@ -317754,7 +317754,7 @@
   "id": "extra/horde/ZoraFountain_Child/0145",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -317764,15 +317764,15 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   51.222,
-   101.047,
-   -32.024
+   51.751,
+   131.603,
+   -30.607
   ],
   "rot_y": 0.904,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
+     "anchor": "floor",
      "clear_radius": 12.0,
      "headroom": 12.0
     }
@@ -318943,7 +318943,7 @@
   "id": "extra/horde/ZoraFountain_Child/0174",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -318953,17 +318953,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   42.59,
-   101.047,
-   -33.502
+   25.542,
+   83.001,
+   -44.16
   ],
   "rot_y": -1.392,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 1.777,
+     "headroom": 11.506
     }
    ],
    "floor_drop": 0.0,
@@ -319148,7 +319148,7 @@
   "id": "extra/horde/ZoraFountain_Child/0179",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -319158,17 +319158,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   37.459,
-   101.047,
-   -38.978
+   21.754,
+   99.617,
+   -46.8
   ],
   "rot_y": -1.566,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 0.523,
+     "headroom": 1.428
     }
    ],
    "floor_drop": 0.0,
@@ -319230,7 +319230,7 @@
   "id": "extra/horde/ZoraFountain_Child/0181",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -319240,20 +319240,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   38.45,
-   101.047,
-   -36.356
+   34.517,
+   77.374,
+   -36.246
   ],
   "rot_y": -1.157,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 4.333,
+     "headroom": 23.673
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 0.383,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -319599,7 +319599,7 @@
   "id": "extra/horde/ZoraFountain_Child/0190",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -319609,9 +319609,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   47.797,
-   101.047,
-   -20.911
+   1.017,
+   106.91,
+   -33.56
   ],
   "rot_y": 0.869,
   "spot": {
@@ -319622,7 +319622,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 5.188,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -320460,7 +320460,7 @@
   "id": "extra/horde/ZoraFountain_Child/0211",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320470,20 +320470,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   58.942,
-   101.047,
-   -27.474
+   51.313,
+   76.002,
+   -46.606
   ],
   "rot_y": -0.855,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 1.548,
+     "headroom": 25.045
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 1.191,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -320501,7 +320501,7 @@
   "id": "extra/horde/ZoraFountain_Child/0212",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320511,17 +320511,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   56.468,
-   101.047,
-   -28.319
+   46.913,
+   69.552,
+   -46.339
   ],
   "rot_y": 0.837,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
+     "anchor": "floor",
      "clear_radius": 12.0,
-     "headroom": 12.0
+     "headroom": 31.495
     }
    ],
    "floor_drop": 0.0,
@@ -320747,7 +320747,7 @@
   "id": "extra/horde/ZoraFountain_Child/0218",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320757,20 +320757,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   50.378,
-   101.047,
-   -16.576
+   52.602,
+   104.922,
+   -13.332
   ],
   "rot_y": 0.333,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 7.618,
+     "anchor": "wall",
+     "clear_radius": 12.0,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 3.875,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -320788,7 +320788,7 @@
   "id": "extra/horde/ZoraFountain_Child/0219",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320798,17 +320798,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   48.843,
-   101.047,
-   -15.758
+   46.2,
+   100.257,
+   -13.095
   ],
   "rot_y": -1.484,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 7.019,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 5.937,
+     "headroom": 0.79
     }
    ],
    "floor_drop": 0.0,
@@ -320829,7 +320829,7 @@
   "id": "extra/horde/ZoraFountain_Child/0220",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320839,17 +320839,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   47.767,
-   101.047,
-   -15.658
+   42.774,
+   99.936,
+   -11.209
   ],
   "rot_y": -1.276,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 7.269,
-     "headroom": 12.0
+     "anchor": "wall",
+     "clear_radius": 7.28,
+     "headroom": 1.111
     }
    ],
    "floor_drop": 0.0,
@@ -320911,7 +320911,7 @@
   "id": "extra/horde/ZoraFountain_Child/0222",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -320921,17 +320921,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   53.602,
-   101.047,
-   -20.075
+   15.462,
+   74.75,
+   -8.081
   ],
   "rot_y": 1.531,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 11.45,
-     "headroom": 12.0
+     "clear_radius": 12.0,
+     "headroom": 27.2
     }
    ],
    "floor_drop": 0.0,
@@ -322264,7 +322264,7 @@
   "id": "extra/horde/ZoraFountain_Child/0255",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -322274,17 +322274,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   39.857,
-   101.047,
-   -14.191
+   41.408,
+   90.894,
+   -8.975
   ],
   "rot_y": -0.685,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 11.761,
-     "headroom": 12.0
+     "clear_radius": 0.598,
+     "headroom": 10.153
     }
    ],
    "floor_drop": 0.0,
@@ -322838,7 +322838,7 @@
   "id": "extra/horde/ZoraFountain_Child/0269",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -322848,17 +322848,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   47.934,
-   101.047,
-   -20.217
+   54.899,
+   67.002,
+   -20.356
   ],
   "rot_y": 0.366,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 11.566,
-     "headroom": 12.0
+     "anchor": "floor",
+     "clear_radius": 12.0,
+     "headroom": 4.631
     }
    ],
    "floor_drop": 0.0,
@@ -322879,7 +322879,7 @@
   "id": "extra/horde/ZoraFountain_Child/0270",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -322889,16 +322889,16 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   51.011,
-   101.047,
-   -19.589
+   18.825,
+   49.496,
+   -54.219
   ],
   "rot_y": -0.054,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 10.637,
+     "anchor": "floor",
+     "clear_radius": 12.0,
      "headroom": 12.0
     }
    ],
@@ -323207,7 +323207,7 @@
   "id": "extra/horde/ZoraFountain_Child/0278",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -323217,17 +323217,17 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   54.455,
-   101.047,
-   -23.916
+   81.11,
+   78.651,
+   -39.126
   ],
   "rot_y": -0.506,
   "spot": {
    "offers": [
     {
      "anchor": "air",
-     "clear_radius": 12.0,
-     "headroom": 12.0
+     "clear_radius": 1.39,
+     "headroom": 22.396
     }
    ],
    "floor_drop": 0.0,
@@ -323699,7 +323699,7 @@
   "id": "extra/horde/ZoraFountain_Child/0290",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -323709,9 +323709,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   44.473,
-   107.047,
-   -11.73
+   44.893,
+   108.016,
+   -9.299
   ],
   "rot_y": 0.092,
   "spot": {
@@ -323722,7 +323722,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 6.969,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -323740,7 +323740,7 @@
   "id": "extra/horde/ZoraFountain_Child/0291",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -323750,9 +323750,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   41.371,
-   107.047,
-   -13.237
+   35.963,
+   105.406,
+   -8.745
   ],
   "rot_y": 0.42,
   "spot": {
@@ -323763,7 +323763,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 4.359,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -323781,7 +323781,7 @@
   "id": "extra/horde/ZoraFountain_Child/0292",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -323791,9 +323791,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   41.209,
-   107.047,
-   -12.711
+   42.045,
+   109.654,
+   -7.542
   ],
   "rot_y": 0.692,
   "spot": {
@@ -323804,7 +323804,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 8.607,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -324724,7 +324724,7 @@
   "id": "extra/horde/ZoraFountain_Child/0315",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -324734,20 +324734,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   49.969,
-   101.047,
-   -15.861
+   51.72,
+   103.941,
+   -13.175
   ],
   "rot_y": 0.969,
   "spot": {
    "offers": [
     {
-     "anchor": "air",
-     "clear_radius": 6.928,
+     "anchor": "wall",
+     "clear_radius": 4.319,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 2.894,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -325093,7 +325093,7 @@
   "id": "extra/horde/ZoraFountain_Child/0324",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -325103,9 +325103,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   43.709,
-   107.047,
-   -12.489
+   45.193,
+   135.254,
+   -4.921
   ],
   "rot_y": 1.0,
   "spot": {
@@ -325116,7 +325116,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 0.0,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -325134,7 +325134,7 @@
   "id": "extra/horde/ZoraFountain_Child/0325",
   "hash": null,
   "source": "extra",
-  "origin": "generated",
+  "origin": "hand",
   "setting": "more_enemies",
   "shuffle": true,
   "map": "ZoraFountain",
@@ -325144,9 +325144,9 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   43.023,
-   107.047,
-   -14.453
+   41.334,
+   107.711,
+   -10.365
   ],
   "rot_y": 1.508,
   "spot": {
@@ -325157,7 +325157,7 @@
      "headroom": 12.0
     }
    ],
-   "floor_drop": 6.0,
+   "floor_drop": 6.664,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
