@@ -17,7 +17,7 @@ use crate::zs;
 pub use hook::{actor_of, flag, switch, ACTOR_INFO, GLOBAL, GRAPH, GRAPHS, MODULES, STALFOS_GRAPH};
 
 pub const LABEL: &str = "enemy backup";
-pub const ADDED: usize = 28 + fx::CUE_ADDED;
+pub const ADDED: usize = 26 + fx::CUE_ADDED;
 pub const HOOK: Hook = Hook { label: LABEL, taken, build };
 pub const REQUEST: &str = "OneShotActorHolderTryRequestCreateActor";
 pub const WAKE: &str = "OneShotActorHolderTryCancelSleepActor";
@@ -101,7 +101,7 @@ pub const WHO_CALLS_WHOM: &[(&str, usize)] = &[
     ("Enemy_Skulltula", 0),
     ("Enemy_Gohma_Larva", 0),
     ("Enemy_Wallmaster", 0),
-    ("Enemy_LikeLike", 12),
+    ("Enemy_LikeLike", 0),
     ("Enemy_Poe", 0),
     ("Enemy_Amos", 0),
     ("Enemy_Spike", 0),
@@ -224,10 +224,8 @@ pub fn build(a: &mut Ainb, tag: &str) -> Res<usize> {
             .prop(3, "BlackboardKey", used_key)
             .constant(1, "Bool", flag(true)),
     )?;
-    let call: usize = a.add_node(&request_spec(&s("call"), key.clone()))?;
-    let second: usize = a.add_node(&request_spec(&s("call second"), key))?;
-    let pair: usize = a.add_node(&both(&s("calls"), call, second))?;
-    let calls: usize = fx::with_flash(a, &s("call"), pair)?;
+    let call: usize = a.add_node(&request_spec(&s("call"), key))?;
+    let calls: usize = fx::with_flash(a, &s("call"), call)?;
     let request: usize = a.add_node(&both(&s("request"), calls, latch))?;
     let wait: usize = a.add_node(&Spec::node(IDLE, &s("idle wait")))?;
     let timer: usize = a.add_node(
@@ -646,6 +644,19 @@ mod tests {
     }
 
     #[test]
+    fn nobody_calls_a_small_floormaster() {
+        let mut callers: Vec<String> = WHO_CALLS_WHOM.iter().map(|r| r.0.to_string()).collect();
+        callers.push("Enemy_Unlisted".to_string());
+        if let Some(dir) = dump() {
+            let rf: Romfs = Romfs::open(&dir).unwrap();
+            callers.extend(rf.list("Pack/Actor").unwrap().iter().filter_map(|f| actor_of(f)).filter(|a| a.starts_with(CALLERS)).map(str::to_string));
+        }
+        for a in callers.iter().filter(|a| !excluded(a)) {
+            assert_ne!(HELPERS[helper_of(a)].0, "Enemy_Floormaster_Little", "{a}: a small hand with no Floormaster behind it jumps in place for ever");
+        }
+    }
+
+    #[test]
     fn bosses_and_their_kin_are_left_out_and_helpers_follow_the_caller() {
         for a in ["Enemy_DungeonBoss_Gohma", "Enemy_MiddleBoss_DarkLink", "Enemy_IronKnuckle_Black", "Enemy_DeadHand", "Enemy_DeadHand_Hand", "Enemy_PhantomGanonHorse", "Enemy_GhostPicturePerformer_PhantomGanon", "Enemy_Guay_Boss"] {
             assert!(excluded(a), "{a}");
@@ -691,7 +702,7 @@ mod tests {
             ("Enemy_Skulltula", "Enemy_Keese", 1),
             ("Enemy_Gohma_Larva", "Enemy_Keese", 1),
             ("Enemy_Wallmaster", "Enemy_Keese", 1),
-            ("Enemy_LikeLike", "Enemy_Floormaster_Little", 1),
+            ("Enemy_LikeLike", "Enemy_Keese", 1),
             ("Enemy_Poe", "Enemy_Keese", 1),
             ("Enemy_Poe_Big", "Enemy_Keese", 1),
             ("Enemy_Poe_Hyrule", "Enemy_Keese", 1),
@@ -864,10 +875,9 @@ mod tests {
         assert_eq!((a.el_name(kids(timer)[0]), a.el_type(request)), (IDLE, PARALLEL));
         let calls: usize = kids(request)[0];
         assert_eq!((a.el_type(calls), a.el_name(kids(request)[1])), (PARALLEL, SETB));
-        let pair: usize = kids(calls)[0];
-        assert_eq!((a.el_type(pair), a.el_name(kids(calls)[1])), (PARALLEL, fx::EMIT), "the call flashes");
+        assert_eq!((a.el_name(kids(calls)[0]), a.el_name(kids(calls)[1])), (REQUEST, fx::EMIT), "the call flashes");
         assert_eq!(a.in_str(kids(calls)[1], "XLinkKeyName"), Some(fx::KEY));
-        assert_eq!((a.el_name(kids(pair)[0]), a.el_name(kids(pair)[1])), (REQUEST, REQUEST), "two tries: the holder's MaxActors decides whether one or two come");
+        assert_eq!(a.find_els(REQUEST), vec![kids(calls)[0]], "one request: a second one waits in the holder and brings a new helper when the first dies");
         let source = |i: usize| -> usize { a.input(1, a.input_ids(i, 1)[0]).unwrap().src as usize };
         let reads = |i: usize| -> String { a.el_name(source(i)).to_string() };
         assert_eq!((reads(guard), reads(unused), reads(gate), reads(alone), reads(battle)), (GETB.to_string(), GETB.to_string(), READY.to_string(), EMPTY.to_string(), FIGHT.to_string()));
