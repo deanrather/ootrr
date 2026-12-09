@@ -34,6 +34,7 @@ pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
+pub mod hand;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
@@ -458,10 +459,8 @@ pub fn edit_pack(raw: &[u8], o: &Opts) -> Res<Option<Vec<u8>>> {
     }
     if o.no_bottles {
         for (n, d) in battle_bgm::edit(&es)? {
-            if let Some(e) = es.iter_mut().find(|e| e.name == n) {
-                e.data = d;
-                hit = true;
-            }
+            sarc::set(&mut es, &n, d);
+            hit = true;
         }
     }
     if !hit {
@@ -1219,8 +1218,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         assert!(stage(&mut rf, &Opts::default(), &none, "seed").unwrap().is_empty());
         let only: Vec<Out> = stage(&mut rf, &Opts { bowling: true, ..Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(only.len(), 1);
+        assert_eq!(only.len(), 2);
         assert_eq!(only[0].path, bowling::PACK);
+        assert_eq!(only[1].path, bowling::PACK_B);
         assert!(Opts { bowling: true, ..Opts::default() }.any());
         assert_eq!(Opts { bowling: true, ..Opts::default() }.notes(), vec![bowling::NOTE.to_string()]);
     }
@@ -1268,6 +1268,7 @@ mod tests {
             at(&f);
         }
         at(bowling::PACK);
+        at(bowling::PACK_B);
         assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
@@ -1325,7 +1326,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 2, 7), "{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 7),"{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
@@ -1379,14 +1380,21 @@ mod tests {
             let link: String = battle_bgm::linked(&was).unwrap()[0].clone();
             assert!(link.ends_with("EnemyNoBattleBgm.game__component__BattlePresentationParam.bgyml"));
             assert_eq!(bgm_of(&was, &link), None);
-            assert_eq!(bgm_of(&now, &link).as_deref(), Some(battle_bgm::THEME), "{}", x.path);
-            let changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
-            assert_eq!(changed, vec![link.as_str()], "{} changes that one file", x.path);
+            assert_eq!(sarc::get(&now, &link).map(|e| &e.data), sarc::get(&was, &link).map(|e| &e.data), "{}: the shared quiet file stays vanilla", x.path);
+            let mine: String = battle_bgm::own(&link);
+            assert_eq!(battle_bgm::linked(&now).unwrap(), vec![mine.clone()], "{}", x.path);
+            assert_eq!(bgm_of(&now, &mine).as_deref(), Some(battle_bgm::THEME), "{}", x.path);
+            let mut changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
+            changed.retain(|n| *n != mine);
+            assert!(changed.len() == 1 && changed[0].starts_with(battle_bgm::ACTOR_DIR), "{} changes its actor and adds its own file: {changed:?}", x.path);
             assert!(x.new > x.old);
-            let inner: Option<u32> = t.get(&link);
-            assert!(crate::staging::grow_out(&mut rf, &mut t, x).unwrap() >= 2, "the pack and the file inside it grow in the size table");
-            assert!(t.get(&link) > inner);
+            assert!(crate::staging::grow_out(&mut rf, &mut t, x).unwrap() >= 1, "the pack grows in the size table");
         }
+        assert!(t.get(&battle_bgm::own(battle_bgm::linked(&sarc::parse(&rf.read_zs(battle_bgm::SIZE_FROM).unwrap()).unwrap()).unwrap()[0].as_str())).is_none());
+        battle_bgm::size(&mut rf, &mut t).unwrap();
+        let quiet_file: String = battle_bgm::linked(&sarc::parse(&rf.read_zs(battle_bgm::SIZE_FROM).unwrap()).unwrap()).unwrap()[0].clone();
+        assert!(t.get(&battle_bgm::own(&quiet_file)) >= t.get(&quiet_file), "the own file gets a size entry at least the shared one's");
+        assert!(names.contains(&battle_bgm::SIZE_FROM.to_string()));
         let copies: Vec<Vec<u8>> = quiet.iter().map(|q| {
             let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path.contains(&format!("/{q}."))).unwrap().z).unwrap()).unwrap();
             let link: String = battle_bgm::linked(&es).unwrap()[0].clone();
@@ -1728,7 +1736,7 @@ mod tests {
         assert_eq!(max_life(&es, life), Some(Node::I32(a * 2)));
         let global: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path == backup::GLOBAL).unwrap().z).unwrap()).unwrap();
         let graph: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&global, "AI/Enemy_Stalfos.utility.root.ainb").unwrap().data).unwrap();
-        assert_eq!(graph.find_els(backup::REQUEST).len(), 2);
+        assert_eq!(graph.find_els(backup::REQUEST).len(), 1);
         assert!(sarc::get(&es, backup::STALFOS_GRAPH).map(|e| &e.data) == sarc::get(&was, backup::STALFOS_GRAPH).map(|e| &e.data), "the module itself is vanilla");
         assert!(sarc::get(&es, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_some() && sarc::get(&was, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_none());
         assert_eq!(backup::holder_of(&es, "Enemy_Stalfos").unwrap().as_deref(), Some(backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1));

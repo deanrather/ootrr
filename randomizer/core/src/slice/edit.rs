@@ -850,6 +850,30 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.difficulty.encounters {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::surprises::size(&mut rf, t)?;
+        }
+    }
+    if p.difficulty.bowling {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::bowling::size(&mut rf, t)?;
+        }
+    }
+    if p.difficulty.no_bottles {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::battle_bgm::size(&mut rf, t)?;
+        }
+    }
     // The merged carpenter and Link the Goron schedules need their parsed size, not their file growth.
     if rst.is_none() {
         rst = Some(rsizetable::load(&mut rf)?);
@@ -869,6 +893,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     extra += crate::difficulty::darklink::write(&mut rf, &pk, &mut rst, &dark_copies)?;
     if p.difficulty.encounters {
         extra += crate::difficulty::beamos::write(&mut rf, &pk, &mut rst)?;
+        extra += crate::difficulty::hand::write(&mut rf, &pk, &mut rst)?;
     }
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
         let (n, l): (usize, Vec<String>) = crate::difficulty::volvagia::write(&mut rf, &pk, &mut rst)?;

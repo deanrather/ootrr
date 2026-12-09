@@ -750,7 +750,7 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
         outs.push(Out { path: p.graph.clone(), old: 0, new: g.len(), z: g });
     }
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
-        outs.push(wake::stage(rf, have)?);
+        outs.extend(wake::stage(rf, have)?);
     }
     Ok(outs)
 }
