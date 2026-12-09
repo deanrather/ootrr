@@ -19,7 +19,7 @@ target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> 
 - Set `--data <dir>` (or `OOTRR_DATA_DIR`) to point the Logic Editor at any worktree's `data/` folder without rebuilding `ootrr-devtools`.
 - Runs locally on `127.0.0.1` (default port `47822`, configurable with `--port`).
 - Passing `--no-live` disables polling for a running game process.
-- All game files and `--mod` folders are **read-only**. The only write endpoint is the Logic Editor (`POST /api/editor/apply`), which is origin-checked and allow-listed to the five catalog JSONs under `data/`.
+- All game files and `--mod` folders are **read-only**. There are two write endpoints, both taken only from this program's own page (the request's `Origin` must be this server): the Logic Editor (`POST /api/editor/apply`), allow-listed to the five catalog JSONs under `data/`, and the placement editor (`POST /api/placements/edit`), which writes only `<modkit>/data/enemy_placements.json`.
 
 ## Tabs & Guides
 
@@ -46,11 +46,13 @@ All six tabs share a stationary top navigation bar, keep the browser address-bar
 - `GET /api/graph/eventflow?name=<FlowOrEventSettingId>[&mod=none]` — Parsed EventFlow graph (entry points, actions, switch queries/cases, sub-flows, timelines), automatically resolving `RSDB/EventSetting` IDs from `RequestEventName`. Use it to see what flags, items, or actors a cutscene or NPC script touches before editing or skipping it.
 - `GET /api/graph/ainb?path=<Sequence/...ainb>[&mod=none]` — Parsed standalone `.ainb` state machine from `Sequence/` or `AI/`. Use it when debugging scene/dungeon flow or top-level game sequences.
 - `GET /api/flags/summary` & `GET /api/flags/detail?q=<NameOrHash>` — Whole-game `GameData` flag index (`Bool`, `BoolExp` formulas, `Int`, etc.) listing every static writer and reader across Banc actors, `Logic/*.ainb`, EventFlows, and `RSDB/Challenge`. Use it to answer "what sets this flag?" or "what breaks if I flip this flag?".
+- `GET /api/placements[?map=<MapName>]` — The records of `<modkit>/data/enemy_placements.json` (all, or one map variant's), with the file's `version` and each record's `rev`, which an edit sends back.
+- `POST /api/placements/edit` — Adds, changes or deletes one placement record: `{"op":"add","version":V,"record":{...}}` (no `id` and the server picks one), `{"op":"update","id":ID,"version":V,"rev":R,"record":{fields to set},"unset":[fields to drop]}`, `{"op":"delete","id":ID,"version":V,"rev":R}`. Only the touched record's bytes change; every other record and its `notes` stay byte-identical; it writes a temp file and renames it over the old one. When the file changed on disk since `version`, the edit is made again on the new file if the touched record's `rev` still matches, else refused (409). The reply is `{op, id, record (as saved, null after a delete), rev, version, changed, reapplied}`.
 - `GET /api/tables/summary` — Combined live view of Enemy Kinds, Kill Tracker, Placements, and Gates/AiGroups merged from `romfs`, `--mod`, and `modkit/data/`. Use it for quick programmatic queries across all enemy-rando state at once.
 
 ## Architecture
 
-- **Backend (`map/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB & sub-module parsing (`graph.rs`), actor pack validation (`check_actor.rs`), EventFlow graphs (`eventflow.rs`), global GameData flag cross-references (`flags.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
+- **Backend (`map/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB & sub-module parsing (`graph.rs`), actor pack validation (`check_actor.rs`), EventFlow graphs (`eventflow.rs`), global GameData flag cross-references (`flags.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), placement editing (`placements.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
 - **Frontend (`map/page/`):** Vanilla ES modules/IIFEs with zero `innerHTML` or `eval`, verified by `page::tests` (`cargo test -p ootrr-map --bin ootrr-devtools`).
 
 ## Backlog

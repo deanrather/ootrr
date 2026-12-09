@@ -50,6 +50,7 @@ pub struct Api {
     data_dir: Option<PB>,
     warps: Warps,
     finder: Finder,
+    placing: Mutex<()>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,7 +97,12 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default() }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()) }
+    }
+
+    fn placements_file(&self) -> Hr<PB> {
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no placements file"))?;
+        Ok(crate::placements::path(mk))
     }
 
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
@@ -380,6 +386,11 @@ impl Api {
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
             }
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
+            "/api/placements" => {
+                let f: PB = self.placements_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::placements::list(&f, r.param("map"))?)
+            }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
@@ -432,6 +443,14 @@ impl Api {
                     return Err(Fail::deny("logic edits are accepted from this program's own page only"));
                 }
                 Answer::json(&crate::editor::apply_edits(self.data_dir.as_deref(), &j)?)
+            }
+            "/api/placements/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("placement edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.placements_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::placements::edit(&f, &j)?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
@@ -668,6 +687,38 @@ mod tests {
         let id: u64 = a.warps.begin("A", [1.0, 2.0, 3.0]).unwrap();
         let (st, t): (u16, String) = get(&id.to_string());
         assert!(st == 200 && t.contains("\"state\":\"running\""), "{st} {t}");
+    }
+
+    #[test]
+    fn placement_edits_are_taken_only_from_this_program_s_own_page() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-placements-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        let f: PB = crate::placements::path(&d);
+        let t: &str = "[\n {\n  \"id\": \"a1\",\n  \"map\": \"M\"\n }\n]\n";
+        std::fs::write(&f, t).unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/placements/edit", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let bare: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&bare, &[own], "{}");
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let g: Answer = a.answer(&rq("GET", "/api/placements", &[], ""));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
+        let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
+        let b: String = format!("{{\"op\":\"update\",\"id\":\"a1\",\"version\":\"{ver}\",\"record\":{{\"room\":2}}}}");
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h, &b).0, 403, "{h:?}");
+        }
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), t);
+        let (st, t2): (u16, String) = post(&a, &[own], &b);
+        assert!(st == 200 && t2.contains("\"room\":2"), "{st} {t2}");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

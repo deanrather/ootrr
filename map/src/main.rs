@@ -37,6 +37,7 @@ mod opts;
 mod oracle;
 mod page;
 mod pit;
+mod placements;
 mod ray;
 mod rules;
 mod search;
