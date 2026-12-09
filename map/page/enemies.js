@@ -323,12 +323,12 @@ function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlac
 
 async function emPlace(x, y) {
   if (EM.busy) return;
-  const g = pickGround(x, y);
-  if (!g) { emSay("No floor under that click (the Collision layer must be on).", true); return; }
+  const h = pickHit(x, y);
+  if (!h) { emSay("No floor under that click (the Collision layer must be on).", true); return; }
   const ks = [...EM.sel], kind = ks[Math.floor(Math.random() * ks.length)], name = S.map.name;
   EM.busy = true; emSay(`Placing ${kind}...`);
   try {
-    const j = await post("/api/enemies/place", { map: name, kind, pos: g });
+    const j = await post("/api/enemies/place", { map: name, kind, pos: h.at, normal: h.normal });
     if (EM.name === name) EM.rows.push(emRec(j.record));
     undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
     emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.`);

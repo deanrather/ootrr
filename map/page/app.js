@@ -612,8 +612,12 @@ function pickActor(x, y) {
   return best;
 }
 function pickGround(x, y) {
+  const h = pickHit(x, y);
+  return h ? h.at : null;
+}
+function pickHit(x, y) {
   const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy), O = F.e;
-  let best = 1e9;
+  let best = 1e9, bn = null;
   if (!S.look.mesh) return null;
   for (const t of S.tiles) for (const c of t.chunks) {
     let a = F.near, b = best;
@@ -630,10 +634,12 @@ function pickGround(x, y) {
       if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
       if (!S.walls.ceiling && n[1] / Math.hypot(...n) < -0.3) continue;
       if (S.cutOn && O[1] + D[1] * s > S.cut) continue;
-      best = s;
+      best = s; bn = n;
     }
   }
-  return best < 1e9 ? add(O, D, best) : null;
+  if (!(best < 1e9)) return null;
+  const nl = Math.hypot(...bn) || 1, toward = dot(bn, D) > 0 ? -1 : 1;
+  return { at: add(O, D, best), normal: bn.map(v => toward * v / nl) };
 }
 const two = p => p.map(v => v.toFixed(2)).join(", ");
 const BIG = 160;
@@ -842,4 +848,4 @@ async function loadMaps() {
   showFilters(); listMaps(); showMods(); notes(); status(); absentShow(); rebuild();
   return true;
 }
-window.mapview = { S, bench, frame, project, pickActor, pickGround, openMap, two, labelOf, select, draw, hashText, applyMapHash };
+window.mapview = { S, bench, frame, project, pickActor, pickGround, pickHit, openMap, two, labelOf, select, draw, hashText, applyMapHash };
