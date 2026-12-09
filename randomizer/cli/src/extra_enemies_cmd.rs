@@ -1,18 +1,25 @@
-use std::collections::{BTreeMap as Tree, HashSet as Set};
+use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::byml::{Byml, Node as Nd};
 use ootrr_core::difficulty::ambush::vec3 as v3;
-use ootrr_core::difficulty::enemy_data::{self as ed, Anchor, Kind};
+use ootrr_core::difficulty::enemy_data::{self as ed, Anchor, Kind, Origin};
+use ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde;
 use ootrr_core::error::{Error as E, Res};
-use ootrr_core::json::Json as J;
+use ootrr_core::json::{self, Json as J};
 use ootrr_core::placement::hash_of;
+use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::staging::Out;
+
+const WANT: usize = 7000;
+const KEEP_AWAY: f64 = 6.0;
+const STEPS: [i64; 6] = [900, 1000, 1200, 1500, 2000, 3000];
+const POOL_SEED: &str = "extra-pool-v1";
 
 fn r3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
@@ -81,63 +88,91 @@ fn age_of(stem: &str) -> &'static str {
     }
 }
 
-fn row(
-    id: String,
-    map: &str,
-    rm: Option<i64>,
-    age: &str,
-    kind: &str,
-    scale: Option<f64>,
-    at: [f64; 3],
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub map: String,
+    pub room: Option<i64>,
+    pub pos: [f64; 3],
+}
+
+#[derive(Clone, Debug)]
+struct Cand {
+    stem: String,
+    at: Spot,
+    age: &'static str,
+    kind: String,
     yaw: f64,
     spot: J,
-    can_swap: bool,
-    why: Option<&str>,
-    always: bool,
-    behavior: Option<&str>,
-    generated: Option<&str>,
-) -> J {
-    let mut o: J = J::obj()
+}
+
+fn near(a: [f64; 3], b: [f64; 3]) -> bool {
+    let d: f64 = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    d < KEEP_AWAY
+}
+
+fn pick(cands: Vec<Cand>, fixed: &[Spot], want: usize) -> Vec<Cand> {
+    let mut used: Map<(String, i64), usize> = Map::new();
+    for f in fixed {
+        if let Some(r) = f.room {
+            *used.entry((f.map.clone(), r)).or_insert(0) += 1;
+        }
+    }
+    let mut by_map: Map<&str, Vec<[f64; 3]>> = Map::new();
+    for f in fixed {
+        by_map.entry(f.map.as_str()).or_default().push(f.pos);
+    }
+    let free: Vec<usize> = (0..cands.len())
+        .filter(|i| !by_map.get(cands[*i].at.map.as_str()).is_some_and(|v| v.iter().any(|p| near(*p, cands[*i].at.pos))))
+        .collect();
+    let mut order: Vec<usize> = free;
+    let mut rng: Rng = Rng::from_text(&format!("{POOL_SEED}|pick"));
+    rng.shuffle(&mut order);
+    let mut keep: Vec<usize> = Vec::new();
+    for i in order {
+        if keep.len() >= want {
+            break;
+        }
+        if let Some(r) = cands[i].at.room {
+            let n: &mut usize = used.entry((cands[i].at.map.clone(), r)).or_insert(0);
+            if *n >= ROOM_CAP {
+                continue;
+            }
+            *n += 1;
+        }
+        keep.push(i);
+    }
+    keep.sort_unstable();
+    keep.into_iter().map(|i| cands[i].clone()).collect()
+}
+
+fn row(id: String, c: &Cand, stamp: &str) -> J {
+    let at: [f64; 3] = c.at.pos;
+    J::obj()
         .with("id", J::Str(id))
         .with("hash", J::Null)
         .with("source", J::Str("extra".to_string()))
+        .with("origin", J::Str("generated".to_string()))
         .with("setting", J::Str("more_enemies".to_string()))
         .with("shuffle", J::Bool(true))
-        .with("map", J::Str(map.to_string()))
-        .with("room", rm.map_or(J::Null, J::Int))
-        .with("age", J::Str(age.to_string()))
-        .with("kind", J::Str(kind.to_string()))
-        .with("scale", scale.map_or(J::Null, J::Num))
+        .with("map", J::Str(c.at.map.clone()))
+        .with("room", c.at.room.map_or(J::Null, J::Int))
+        .with("age", J::Str(c.age.to_string()))
+        .with("kind", J::Str(c.kind.clone()))
+        .with("scale", J::Null)
         .with("scope", J::Str("enemy".to_string()))
         .with("pos", J::Arr(vec![J::Num(r3(at[0])), J::Num(r3(at[1])), J::Num(r3(at[2]))]))
-        .with("rot_y", J::Num(r3(yaw)))
-        .with("spot", spot)
+        .with("rot_y", J::Num(r3(c.yaw)))
+        .with("spot", c.spot.clone())
         .with("drop", J::obj().with("location", J::Null))
-        .with("can_be_swapped", J::Bool(can_swap));
-    if let Some(w) = why {
-        o = o.with("cannot_be_swapped_reason", J::Str(w.to_string()));
-    }
-    o = o.with("always", J::Bool(always));
-    if let Some(b) = behavior {
-        o = o.with("behavior", J::Str(b.to_string()));
-    }
-    if let Some(g) = generated {
-        o = o.with("generated", J::Str(g.to_string()));
-    }
-    o
+        .with("can_be_swapped", J::Bool(true))
+        .with("always", J::Bool(false))
+        .with("generated", J::Str(stamp.to_string()))
 }
 
-pub fn run(args: &[String]) -> Res<()> {
-    if args.len() < 2 || args.len() > 3 {
-        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> [generated-YYYY-MM-DD]"));
-    }
-    let stamp: String = args.get(2).cloned().unwrap_or_else(|| "generated-2026-12-09".to_string());
-    let mut rf: Romfs = Romfs::open(P::new(&args[0]))?;
-    let d: &ed::Data = ed::data()?;
+fn candidates(rf: &mut Romfs, d: &ed::Data, extra: i64) -> Res<Vec<Cand>> {
     let none = |_: &str| -> Option<Vec<u8>> { None };
-    let outs: Vec<Out> = horde::stage(&mut rf, &none, "extra-pool-v1", 900, true)?;
-    let mut rows: Vec<J> = Vec::new();
-    let mut per_map: Tree<String, usize> = Tree::new();
+    let outs: Vec<Out> = horde::stage(rf, &none, POOL_SEED, extra, true)?;
+    let mut found: Vec<Cand> = Vec::new();
     let mut grounds: Tree<String, Option<Ground>> = Tree::new();
     for o in &outs {
         if !o.path.starts_with("Banc/") || !o.path.ends_with(".bcett.byml.zs") {
@@ -146,21 +181,13 @@ pub fn run(args: &[String]) -> Res<()> {
         let dir: &str = o.path.split('/').nth(1).unwrap_or("");
         let stem: String = horde::map_of(&o.path).unwrap_or_else(|| dir.to_string());
         if !grounds.contains_key(&stem) {
-            let loaded: Option<Ground> = ground::load(&mut rf, &stem)?;
+            let loaded: Option<Ground> = ground::load(rf, &stem)?;
             grounds.insert(stem.clone(), loaded);
         }
         let g: Option<&Ground> = grounds.get(&stem).and_then(|x| x.as_ref());
-        let age: &str = age_of(&stem);
         let van_raw: Vec<u8> = rf.zs.decompress(&rf.read(&o.path)?)?;
         let van: Byml = Byml::parse(&van_raw)?;
-        let old: Set<u64> = van
-            .root
-            .get("Actors")
-            .and_then(Nd::as_arr)
-            .unwrap_or(&[])
-            .iter()
-            .filter_map(hash_of)
-            .collect();
+        let old: Set<u64> = van.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).iter().filter_map(hash_of).collect();
         let new_raw: Vec<u8> = rf.zs.decompress(&o.z)?;
         let cur: Byml = Byml::parse(&new_raw)?;
         for a in cur.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]) {
@@ -177,34 +204,178 @@ pub fn run(args: &[String]) -> Res<()> {
             let Some(at) = pos(a) else {
                 continue;
             };
-            let yaw: f64 = v3(a, "Rotate").map_or(0.0, |r| r[1] as f64);
             let Some(spot) = spot_for(k, at, g) else {
                 continue;
             };
-            let idx: &mut usize = per_map.entry(stem.clone()).or_insert(0);
-            *idx += 1;
-            let id: String = format!("extra/horde/{stem}/{:04}", *idx);
-            rows.push(row(
-                id,
-                dir,
-                room(a).map(i64::from),
-                age,
-                kind,
-                None,
-                [at[0] as f64, at[1] as f64, at[2] as f64],
-                yaw,
+            found.push(Cand {
+                stem: stem.clone(),
+                at: Spot { map: dir.to_string(), room: room(a).map(i64::from), pos: [at[0] as f64, at[1] as f64, at[2] as f64] },
+                age: age_of(&stem),
+                kind: kind.to_string(),
+                yaw: v3(a, "Rotate").map_or(0.0, |r| r[1] as f64),
                 spot,
-                true,
-                None,
-                false,
-                None,
-                Some(&stamp),
-            ));
+            });
         }
     }
-    let horde_n: usize = rows.len();
-    let out: String = format!("{}\n", J::Arr(rows).pretty());
-    fs::write(&args[1], out)?;
-    println!("gen-extra-enemies: wrote {} generated horde placements to {}", horde_n, args[1]);
+    Ok(found)
+}
+
+fn fixed_from(text: &str) -> Res<Vec<Spot>> {
+    let j: J = json::parse(text)?;
+    let rows: &[J] = j.as_arr().ok_or(E::Format("gen-extra-enemies: the base file is not a list"))?;
+    let mut out: Vec<Spot> = Vec::new();
+    for r in rows {
+        if !matches!(r.get("origin").and_then(J::as_str), Some("special") | Some("hand")) {
+            continue;
+        }
+        let p: &[J] = r.get("pos").and_then(J::as_arr).ok_or(E::Format("gen-extra-enemies: a row has no pos"))?;
+        let c: Vec<f64> = p.iter().filter_map(J::as_f64).collect();
+        if c.len() != 3 {
+            return Err(E::Format("gen-extra-enemies: a pos is not three numbers"));
+        }
+        out.push(Spot {
+            map: r.get("map").and_then(J::as_str).ok_or(E::Format("gen-extra-enemies: a row has no map"))?.to_string(),
+            room: r.get("room").and_then(J::as_i64),
+            pos: [c[0], c[1], c[2]],
+        });
+    }
+    Ok(out)
+}
+
+fn fixed_from_data(d: &ed::Data) -> Vec<Spot> {
+    d.placements.iter().filter(|p| matches!(p.origin, Origin::Special | Origin::Hand)).map(|p| Spot { map: p.map.clone(), room: p.room, pos: p.pos }).collect()
+}
+
+pub fn run(args: &[String]) -> Res<()> {
+    let mut pos_args: Vec<&String> = Vec::new();
+    let mut base: Option<&String> = None;
+    let mut want: usize = WANT;
+    let mut i: usize = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--base" => {
+                i += 1;
+                base = Some(args.get(i).ok_or(E::Format("--base needs a placements file"))?);
+            }
+            "--rows" => {
+                i += 1;
+                want = args.get(i).and_then(|s| s.parse().ok()).ok_or(E::Format("--rows needs a number"))?;
+            }
+            _ => pos_args.push(&args[i]),
+        }
+        i += 1;
+    }
+    if pos_args.len() < 2 || pos_args.len() > 3 {
+        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> [generated-YYYY-MM-DD] [--base <placements.json>] [--rows N]"));
+    }
+    let stamp: String = pos_args.get(2).map_or_else(|| "generated-2026-12-09".to_string(), |s| s.to_string());
+    let mut rf: Romfs = Romfs::open(P::new(pos_args[0]))?;
+    let d: &ed::Data = ed::data()?;
+    let fixed: Vec<Spot> = match base {
+        Some(b) => fixed_from(&fs::read_to_string(b)?)?,
+        None => fixed_from_data(d),
+    };
+    let mut chosen: Vec<Cand> = Vec::new();
+    for extra in STEPS {
+        let found: Vec<Cand> = candidates(&mut rf, d, extra)?;
+        chosen = pick(found, &fixed, want);
+        println!("gen-extra-enemies: extra {extra}: {} placements kept of the pool, wanted {want}", chosen.len());
+        if chosen.len() >= want {
+            break;
+        }
+    }
+    let mut per_map: Tree<String, usize> = Tree::new();
+    let mut rows: Vec<J> = Vec::new();
+    for c in &chosen {
+        let n: &mut usize = per_map.entry(c.stem.clone()).or_insert(0);
+        *n += 1;
+        rows.push(row(format!("extra/horde/{}/{:04}", c.stem, *n), c, &stamp));
+    }
+    let n: usize = rows.len();
+    fs::write(pos_args[1], format!("{}\n", J::Arr(rows).pretty()))?;
+    println!("gen-extra-enemies: wrote {n} generated horde placements to {}", pos_args[1]);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(map: &str, room: Option<i64>, x: f64) -> Cand {
+        Cand { stem: map.to_string(), at: Spot { map: map.to_string(), room, pos: [x, 0.0, 0.0] }, age: "both", kind: "Enemy_K".to_string(), yaw: 0.0, spot: J::Null }
+    }
+
+    fn fix(map: &str, room: Option<i64>, x: f64) -> Spot {
+        Spot { map: map.to_string(), room, pos: [x, 0.0, 0.0] }
+    }
+
+    fn counts(chosen: &[Cand], fixed: &[Spot]) -> Map<(String, i64), usize> {
+        let mut m: Map<(String, i64), usize> = Map::new();
+        for r in chosen.iter().map(|c| &c.at).chain(fixed.iter()) {
+            if let Some(n) = r.room {
+                *m.entry((r.map.clone(), n)).or_insert(0) += 1;
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn a_room_never_holds_more_than_the_cap_counting_the_hand_and_special_rows() {
+        let fixed: Vec<Spot> = (0..5).map(|i| fix("M", Some(1), 1000.0 + i as f64 * 100.0)).collect();
+        let mut cands: Vec<Cand> = (0..40).map(|i| cand("M", Some(1), i as f64 * 10.0)).collect();
+        cands.extend((0..40).map(|i| cand("M", Some(2), i as f64 * 10.0)));
+        cands.extend((0..40).map(|i| cand("M", None, i as f64 * 10.0)));
+        let got: Vec<Cand> = pick(cands, &fixed, 1000);
+        let c: Map<(String, i64), usize> = counts(&got, &fixed);
+        assert_eq!(c[&("M".to_string(), 1)], ROOM_CAP);
+        assert_eq!(c[&("M".to_string(), 2)], ROOM_CAP);
+        assert_eq!(got.iter().filter(|x| x.at.room == Some(1)).count(), ROOM_CAP - 5);
+        assert_eq!(got.iter().filter(|x| x.at.room.is_none()).count(), 40);
+    }
+
+    #[test]
+    fn a_full_room_of_fixed_rows_takes_no_new_row() {
+        let fixed: Vec<Spot> = (0..ROOM_CAP).map(|i| fix("M", Some(3), 1000.0 + i as f64 * 100.0)).collect();
+        let cands: Vec<Cand> = (0..10).map(|i| cand("M", Some(3), i as f64 * 10.0)).collect();
+        assert!(pick(cands, &fixed, 100).is_empty());
+    }
+
+    #[test]
+    fn a_new_row_stands_at_least_six_units_from_every_fixed_row_of_its_map() {
+        let fixed: Vec<Spot> = vec![fix("M", None, 0.0)];
+        let cands: Vec<Cand> = vec![cand("M", None, 5.9), cand("M", None, 6.0), cand("M", None, -3.0), cand("N", None, 1.0)];
+        let got: Vec<Cand> = pick(cands, &fixed, 10);
+        let xs: Vec<(String, f64)> = got.iter().map(|c| (c.at.map.clone(), c.at.pos[0])).collect();
+        assert_eq!(xs, vec![("M".to_string(), 6.0), ("N".to_string(), 1.0)]);
+        for c in &got {
+            for f in fixed.iter().filter(|f| f.map == c.at.map) {
+                assert!(!near(f.pos, c.at.pos));
+            }
+        }
+    }
+
+    #[test]
+    fn the_pick_stops_at_the_wanted_count_and_is_repeatable() {
+        let cands: Vec<Cand> = (0..100).map(|i| cand("M", None, i as f64 * 10.0)).collect();
+        let a: Vec<Cand> = pick(cands.clone(), &[], 30);
+        let b: Vec<Cand> = pick(cands, &[], 30);
+        assert_eq!(a.len(), 30);
+        assert_eq!(a.iter().map(|c| c.at.pos[0] as i64).collect::<Vec<i64>>(), b.iter().map(|c| c.at.pos[0] as i64).collect::<Vec<i64>>());
+        assert!(a.windows(2).all(|w| w[0].at.pos[0] < w[1].at.pos[0]));
+    }
+
+    #[test]
+    fn a_generated_row_carries_its_origin_and_stamp_and_no_gate() {
+        let r: J = row("extra/horde/M/0001".to_string(), &cand("M", Some(1), 0.0), "generated-x");
+        assert_eq!(r.get("origin").and_then(J::as_str), Some("generated"));
+        assert_eq!(r.get("generated").and_then(J::as_str), Some("generated-x"));
+        assert!(r.get("gate").is_none());
+    }
+
+    #[test]
+    fn the_fixed_rows_are_the_special_and_hand_ones_of_the_base_file() {
+        let text: &str = r#"[{"origin":"vanilla","map":"A","room":1,"pos":[0,0,0]},{"origin":"special","map":"B","room":2,"pos":[1,2,3]},{"origin":"hand","map":"C","room":null,"pos":[4,5,6]},{"origin":"generated","map":"D","room":1,"pos":[0,0,0]}]"#;
+        let got: Vec<Spot> = fixed_from(text).unwrap();
+        assert_eq!(got, vec![Spot { map: "B".to_string(), room: Some(2), pos: [1.0, 2.0, 3.0] }, Spot { map: "C".to_string(), room: None, pos: [4.0, 5.0, 6.0] }]);
+    }
 }
