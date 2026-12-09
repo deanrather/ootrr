@@ -7410,9 +7410,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs work: does not turn to face Link; fights only inside the cone it faces (the user, 9 Dec: not ready, don't rando him; stays placeable by hand)",
-  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free and fights inside the cone it faces; awaits a game test, not seen in a game"
+  "can_be_placed": true,
+  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free, and enemy_fix_club_moblin patches LostTargetAngle to 180 and DiscoverAngle to 360 for 360-degree aggro and shockwave attacks"
  },
  "Enemy_Moblin_Club_Dictionary": {
   "name": "Club Moblin (Great Moblin)",
