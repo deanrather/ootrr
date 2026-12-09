@@ -837,7 +837,7 @@ mod tests {
         assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
             assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
-            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none();
+            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none() && k.id != crate::difficulty::enemy_fix_mad_scrub::KIND;
             assert!(!(held && k.can_be_placed), "{}", k.id);
             if k.can_be_placed {
                 assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);

@@ -26,6 +26,14 @@ fn acts(y: &Byml) -> &[Node] {
     y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[])
 }
 
+fn owner(leaf: &str) -> Option<&'static str> {
+    match leaf {
+        "Enemy_Scrub_Mad_Leaf" => Some("Enemy_Scrub_Mad"),
+        "Enemy_Scrub_Deku_Leaf" => Some("Enemy_Scrub_Deku"),
+        _ => None,
+    }
+}
+
 fn held(a: &Node) -> bool {
     gyaml(a).starts_with(PRE) && gyaml(a).ends_with(END)
 }
@@ -39,7 +47,8 @@ fn scrubs(y: &Byml) -> HashSet<(u64, &str)> {
 }
 
 fn strip(y: &mut Byml, changed: &HashSet<u64>) -> Res<Vec<u64>> {
-    let gone: Vec<u64> = acts(y).iter().filter(|a| held(a) && leads(a, |d| changed.contains(&d))).filter_map(hash_of).collect();
+    let live: HashSet<(u64, String)> = scrubs(y).into_iter().map(|(h, s)| (h, s.to_string())).collect();
+    let gone: Vec<u64> = acts(y).iter().filter(|a| held(a) && leads(a, |d| changed.contains(&d)) && !owner(gyaml(a)).is_some_and(|s| leads(a, |d| live.contains(&(d, s.to_string()))))).filter_map(hash_of).collect();
     if gone.is_empty() {
         return Ok(gone);
     }
