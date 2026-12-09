@@ -30,7 +30,7 @@ fn fixture() -> Ed {
     d
 }
 
-fn names(d: &Ed) -> Vec<String> {
+fn locs(d: &Ed) -> Vec<String> {
     let v: BS<String> = d.placements.iter().filter_map(|p| p.drop.clone()).collect();
     v.into_iter().collect()
 }
@@ -54,7 +54,7 @@ fn short(e: &str) -> String {
 fn census(rf: &mut Romfs, d: &Ed) -> (Vec<String>, BM<String, usize>) {
     let mut ok: Vec<String> = Vec::new();
     let mut why: BM<String, usize> = BM::new();
-    for n in names(d) {
+    for n in locs(d) {
         let mut edits: Vec<Edited> = Vec::new();
         match apply_with(rf, d, &[item(&n)], &mut edits, &Extra::default()) {
             Ok(_) => ok.push(n),
@@ -111,7 +111,7 @@ fn nothing_to_give_changes_nothing() {
 fn each_enemy_with_an_item_spot_is_given_or_refused_for_a_stated_reason() {
     let Some(mut rf) = real() else { return };
     let d: Ed = fixture();
-    let all: usize = names(&d).len();
+    let all: usize = locs(&d).len();
     let (ok, why): (Vec<String>, BM<String, usize>) = census(&mut rf, &d);
     eprintln!("enemy items: {} of {all} named spots can be given alone; refused: {why:?}", ok.len());
     assert_eq!(ok.len() + why.values().sum::<usize>(), all);
