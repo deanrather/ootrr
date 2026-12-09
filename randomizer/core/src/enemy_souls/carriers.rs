@@ -45,10 +45,11 @@ mod tests {
     }
 
     fn plant(d: &Dt, s: &St, want: &[(String, String)]) -> Gn {
-        let junk: [&str; 2] = ["Rupees (5)", "Rupees (20)"];
-        let es: Vec<crate::slice::plando::Entry> = want.iter().enumerate().map(|(k, (l, _))| crate::slice::plando::parse(&format!("{l}={}", junk[k % junk.len()])).unwrap()).collect();
+        let es: Vec<crate::slice::plando::Entry> = want.iter().map(|(l, i)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect();
         let mut g: Gn = mkseed(d, s, "enemy souls carriers", &Go { plando: es, ..Go::default() }).unwrap();
         for (loc, item) in want {
+            assert_eq!(g.seed_file.placements.values().filter(|v| *v == item).count(), 1, "{item} is placed once");
+            assert_eq!(g.seed_file.placements.get(loc), Some(item), "{loc}");
             g.seed_file.placements.insert(loc.clone(), item.clone());
             if let Some(e) = g.seed_file.shops.get_mut(loc) {
                 e.item = item.clone();
