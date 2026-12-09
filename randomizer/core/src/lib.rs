@@ -26,6 +26,7 @@ pub mod cow_clone;
 pub mod debug_names;
 pub mod deku_bridge;
 pub mod difficulty;
+pub mod enemy_insanity_spike;
 pub mod always;
 pub mod bombchu_bag;
 pub mod bombchu_open;
