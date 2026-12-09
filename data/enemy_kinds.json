@@ -180,7 +180,7 @@
   },
   "scale": null,
   "needs": {
-   "clear_radius": 0.502,
+   "clear_radius": 6.0,
    "headroom": 2.301
   },
   "enters_voids": null,
@@ -188,9 +188,13 @@
   "companions": [],
   "max_per_room": 100,
   "drops": null,
-  "outputs": null,
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: does not work when spawned; the hammer does not kill it"
+  "cannot_be_placed_reason": "needs fixing: Center and WayPoint anchors plus PointSymmetryMoving AINB gate staged in enemy_fix_anubis, awaiting emulator visibility and fire kill verification (stays manually placeable via --plando-enemy)",
+  "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
  },
  "Enemy_Anubis_Dictionary": {
   "name": "Anubis",
