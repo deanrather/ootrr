@@ -1,4 +1,5 @@
 use std::path::{Path as P, PathBuf as PB};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use ootrr_core::error::Res;
@@ -51,6 +52,8 @@ pub struct Api {
     warps: Warps,
     finder: Finder,
     placing: Mutex<()>,
+    export_to: Option<PB>,
+    exporting: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,7 +100,23 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()) }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false) }
+    }
+
+    pub fn with_export_to(mut self, to: Option<PB>) -> Api {
+        self.export_to = to;
+        self
+    }
+
+    fn export(&self, j: &Json) -> Hr<Json> {
+        let check_only: bool = j.get("check").and_then(Json::as_bool).unwrap_or(false);
+        let p: crate::export::Plan = crate::export::plan(self.modkit.as_deref(), self.export_to.as_deref(), check_only)?;
+        if self.exporting.swap(true, Ordering::SeqCst) {
+            return Err(Fail::new(409, "an export is already running; wait for it to end"));
+        }
+        let out: Json = crate::export::run(&p);
+        self.exporting.store(false, Ordering::SeqCst);
+        Ok(out)
     }
 
     fn placements_file(&self) -> Hr<PB> {
@@ -465,6 +484,12 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::placements::edit(&f, &j)?)
             }
+            "/api/enemies/export" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("an export is accepted from this program's own page only"));
+                }
+                Answer::json(&self.export(&j)?)
+            }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
@@ -773,6 +798,40 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&f).unwrap(), t);
         let (st, t2): (u16, String) = post(&a, &[own], &b);
         assert!(st == 200 && t2.contains("\"room\":2"), "{st} {t2}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_export_is_taken_from_this_program_s_own_page_and_not_while_another_runs() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (mk, t): (PB, PB) = (d.join("modkit"), d.join("target"));
+        std::fs::create_dir_all(mk.join("tools/data")).unwrap();
+        std::fs::create_dir_all(t.join("data")).unwrap();
+        std::fs::create_dir_all(t.join("tools")).unwrap();
+        std::fs::write(mk.join("tools/data/enemy_data.py"), "").unwrap();
+        std::fs::write(t.join("tools/check_enemy_data.py"), "").unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)]| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/enemies/export", &h, "{}"));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&Api::new(false, false), &[own]);
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_modkit(Some(mk)).with_export_to(Some(t));
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h).0, 403, "{h:?}");
+        }
+        a.exporting.store(true, Ordering::SeqCst);
+        let (st, t2): (u16, String) = post(&a, &[own]);
+        assert!(st == 409 && t2.contains("already running"), "{st} {t2}");
+        assert!(a.exporting.load(Ordering::SeqCst));
+        a.exporting.store(false, Ordering::SeqCst);
+        let (st, t2): (u16, String) = post(&a, &[own]);
+        assert!(st == 200 && t2.contains("\"export\"") && t2.contains("\"check\""), "{st} {t2}");
+        assert!(!a.exporting.load(Ordering::SeqCst));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

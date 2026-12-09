@@ -310,6 +310,20 @@ $("gl").addEventListener("pointerup", e => {
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
 $("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) emLoadKinds(); touch(); });
+async function emExport() {
+  const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");
+  btn.disabled = true; st.textContent = "running..."; out.textContent = "";
+  try {
+    const j = await post("/api/enemies/export", {});
+    const part = (n, s) => `${n} (exit ${s.code === null ? "none" : s.code})\n${s.lines.join("\n")}\n`;
+    out.textContent = `target ${j.target}\n\n${part("Export", j.export)}\n${part("Checker", j.check)}`;
+    st.textContent = j.export.code === 0 && j.check.code === 0 ? "done" : "finished with errors, see below";
+  } catch (e) {
+    out.textContent = e.message; st.textContent = "not run";
+  }
+  btn.disabled = false;
+}
+$("em-export-btn").addEventListener("click", emExport);
 $("gl").addEventListener("pointermove", e => {
   if (!EM.open) return;
   const b = $("gl").getBoundingClientRect(), r = emPick((e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height);
