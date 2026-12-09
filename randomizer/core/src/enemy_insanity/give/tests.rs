@@ -4,7 +4,6 @@ use std::path::PathBuf as PB;
 use super::*;
 use crate::ainb::Input;
 use crate::difficulty::enemy_data::data;
-use crate::pot_slice::twin::steer::{self, can, Steered};
 use crate::slice::silver_rooms::is_read;
 
 fn real() -> Option<Romfs> {
@@ -58,7 +57,11 @@ fn census(rf: &mut Romfs, d: &Ed) -> (Vec<String>, BM<String, usize>) {
         let mut edits: Vec<Edited> = Vec::new();
         match apply_with(rf, d, &[item(&n)], &mut edits, &Extra::default()) {
             Ok(_) => ok.push(n),
-            Err(e) => *why.entry(short(&e.to_string())).or_insert(0) += 1,
+            Err(e) => {
+                let hs: Vec<String> = members(d, &n).iter().filter_map(|p| p.hash).map(|h| format!("{h:016x}")).collect();
+                eprintln!("enemy items refused: {} {e}", hs.join(","));
+                *why.entry(short(&e.to_string())).or_insert(0) += 1
+            }
         }
     }
     (ok, why)
@@ -230,61 +233,49 @@ fn a_new_group_creates_each_enemy_and_its_pickup() {
     assert!(build(&t, &[ms[0].clone(), ms[0].clone()]).is_err());
 }
 
-/// One room graph that two features edit: a room group that steers both a breakable the pot
-/// shuffle twins and an enemy that holds an item. The pots run first and repoint the group at
-/// their copy, which is staged late; the enemy copy is then made from the pots' copy, so the
-/// group's graph has both.
+/// One room graph that two features edit, in the shape the pot shuffle leaves it: an earlier
+/// step repointed the enemy's room group at its own copy of the graph, staged late in `outs`.
+/// The enemy copy is then made from that copy, so the group's graph has both edits. No vanilla
+/// room group steers both a counted enemy and a breakable the pot shuffle twins, so the earlier
+/// step's edit is a marker reveal.
 #[test]
-fn a_room_graph_the_pot_shuffle_copied_keeps_its_twins_when_an_enemy_joins_it() {
+fn a_room_graph_another_step_copied_keeps_its_edit_when_an_enemy_joins_it() {
     let Some(mut rf) = real() else { return };
     let d: Ed = fixture();
     let (ok, _): (Vec<String>, BM<String, usize>) = census(&mut rf, &d);
-    let mut found: Option<(String, String, u64, Claim, String)> = None;
-    'outer: for name in &ok {
-        let mut edits: Vec<Edited> = Vec::new();
-        let p: Plan = apply_with(&mut rf, &d, &[item(name)], &mut edits, &Extra::default()).unwrap();
-        let Some(s) = p.spots.first().filter(|s| s.owned) else { continue };
+    let mut found: Option<(String, String, Claim)> = None;
+    for name in &ok {
+        let p: Plan = apply_with(&mut rf, &d, &[item(name)], &mut Vec::new(), &Extra::default()).unwrap();
+        let Some(s) = p.spots.first().filter(|s| s.owned && !s.moved) else { continue };
         let y: Byml = rf.read_byml(&s.file).unwrap();
-        let c: Claim = claim(&y, s.hash).unwrap();
-        let a: Ainb = Ainb::parse(&rf.read(&file_of(&c.module).unwrap()).unwrap()).unwrap();
-        for r in y.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|g| g.as_arr()).unwrap().iter().filter(|g| hash_of(g) == Some(c.group)).flat_map(|g| g.get("References").and_then(|r| r.as_arr()).unwrap()) {
-            let id: &str = r.get("Id").and_then(|v| v.as_str()).unwrap();
-            let Some(Node::U64(h)) = r.get("Reference") else { continue };
-            if crate::pot_slice::twin::place::twinable(&y, *h).is_ok() && can(&a, id) {
-                found = Some((name.clone(), s.file.clone(), *h, c, id.to_string()));
-                break 'outer;
-            }
-        }
+        found = Some((name.clone(), s.file.clone(), claim(&y, s.hash).unwrap()));
+        break;
     }
-    let Some((name, file, pot, c, pot_id)) = found else { panic!("no room group steers both a twinnable breakable and a given enemy") };
-    eprintln!("enemy items: {name} shares group {:016x} ({}) with {pot_id} in {file}", c.group, c.module);
+    let Some((name, file, c)) = found else { panic!("no given enemy is steered by a room group") };
+    eprintln!("enemy items: {name} in group {:016x} ({}) of {file}", c.group, c.module);
     let mut y: Byml = rf.read_byml(&file).unwrap();
     let raw: Vec<u8> = rf.read_zs(&file).unwrap();
-    let k: &'static crate::pot_slice::twin::Kind = crate::pot_slice::twin::place::twinable(&y, pot).unwrap();
-    let flag2: String = "RandoBrk.0000000000000001".to_string();
-    let tw: u64 = crate::pot_slice::twin::place::split(&mut y, &raw, pot, k, &flag2).unwrap();
-    let pp: u64 = crate::pot_slice::twin::place::reveal(&mut y, &raw, pot, k, &flag2, "Obj_Rupee_Red", 0.0).unwrap();
-    let twin: Member = Member { id: format!("{}_aaaa", k.name()), pick: "Obj_Rupee_Red_aaaa".to_string(), flag: flag2.clone() };
     let (m1, p1): (String, String) = logic::names(0x7777);
-    extend(&mut y, c.group, &c.module, &m1, &[(twin.id.clone(), tw), (twin.pick.clone(), pp)]).unwrap();
-    let vanilla: String = file_of(&c.module).unwrap();
-    let mut outs: Vec<Out> = vec![Out { path: p1.clone(), old: 0, new: 0, z: steer::build(&rf.read(&vanilla).unwrap(), &[Steered { of: pot_id.clone(), member: twin.clone() }]).unwrap() }];
+    extend(&mut y, c.group, &c.module, &m1, &[]).unwrap();
+    let mut a: Ainb = Ainb::parse(&rf.read(&file_of(&c.module).unwrap()).unwrap()).unwrap();
+    let marker: Member = Member { id: "Enemy_Marker_0001".to_string(), pick: "Obj_Rupee_Gold_0001".to_string(), flag: crate::enemy_insanity::check::flag(1) };
+    let at: usize = enemy_node(&mut a, &marker.id).unwrap();
+    logic::reveal(&mut a, at, &marker).unwrap();
+    let mut outs: Vec<Out> = vec![Out { path: p1.clone(), old: 0, new: 0, z: a.write().unwrap() }];
     let mut edits: Vec<Edited> = vec![Edited { file: file.clone(), old_len: raw.len(), bytes: y.write().unwrap(), hits: Vec::new(), used: Vec::new(), hearts: Vec::new(), wraps: Vec::new(), touched: Vec::new() }];
     let p: Plan = apply_with(&mut rf, &d, &[item(&name)], &mut edits, &Extra::default()).unwrap();
     assert_eq!(p.copies.len(), 1);
-    assert_eq!(p.copies[0].from, p1, "the enemy copy is made from the pots' copy");
+    assert_eq!(p.copies[0].from, p1, "the enemy copy is made from the earlier copy");
     stage(&mut rf, &std::env::temp_dir(), &mut outs, &p).unwrap();
     let last: &Out = outs.last().unwrap();
     assert_eq!(last.path, p.copies[0].path);
-    let b: Ainb = Ainb::parse(&last.z).unwrap();
-    assert_eq!(crate::pot_slice::twin::logic::wired(&b), vec![twin], "the twin's reveal is kept");
-    assert_eq!(wired(&b), p.copies[0].adds, "and the enemy's is added");
+    let got: Vec<Member> = wired(&Ainb::parse(&last.z).unwrap());
+    assert!(got.contains(&marker), "the earlier reveal is kept: {got:?}");
+    assert!(p.copies[0].adds.iter().all(|m| got.contains(m)), "and the enemy's is added: {got:?}");
     let now: Byml = edited(&edits, &file);
-    let g: Vec<(String, String)> = group_of(&now, tw);
+    let g: Vec<(String, String)> = group_of(&now, p.spots[0].hash);
     assert_eq!(g.len(), 1);
     assert_eq!(file_of(&g[0].0).unwrap(), p.copies[0].path, "the group runs the copy with both");
-    assert_eq!(group_of(&now, pot).iter().map(|x| x.0.clone()).collect::<Vec<String>>(), vec![g[0].0.clone()]);
-    assert_eq!(group_of(&now, p.spots[0].hash).iter().map(|x| x.0.clone()).collect::<Vec<String>>(), vec![g[0].0.clone()]);
 }
 
 /// The same for a graph that an earlier step edited in place and wrote to the mod folder (the

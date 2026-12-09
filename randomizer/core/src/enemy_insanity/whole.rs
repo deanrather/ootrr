@@ -175,7 +175,7 @@ fn with_the_setting_off_the_build_has_no_enemy_item() {
     assert!(!fs.keys().any(|k| k.contains(BASE)));
     let mut seen: usize = 0;
     for (k, z) in fs.iter().filter(|(k, _)| k.starts_with("Banc/")) {
-        let raw: Vec<u8> = rf.zs.decompress(z).unwrap();
+        let raw: Vec<u8> = if k.ends_with(".zs") { rf.zs.decompress(z).unwrap() } else { z.clone() };
         assert!(!raw.windows(FLAG_HEAD.len()).any(|w| w == FLAG_HEAD.as_bytes()), "{k} names an enemy check flag");
         seen += 1;
     }
