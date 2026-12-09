@@ -108,7 +108,7 @@ function emColour(o) {
   const extra = emOrigins().filter(x => !EM_COLOUR[x]).indexOf(o);
   return EM_SPARE[Math.max(0, extra) % EM_SPARE.length];
 }
-const emShown = r => !EM.off.has(emOrigin(r)) && (EM.guards || !emGuard(r)) && (!S.cutOn || r.pos[1] <= S.cut + 2);
+const emShown = r => !EM.off.has(emOrigin(r)) && (EM.guards || !emGuard(r)) && inCut(r.pos[1]);
 
 async function emLoad() {
   const name = S.map ? S.map.name : "";
@@ -191,7 +191,7 @@ function emLine(F, g, a, b) {
   if (!p || !q) return;
   g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
 }
-function emGateOn(gt) { return !S.cutOn || (emAnchor(gt) || [0, 0, 0])[1] <= S.cut + 2; }
+function emGateOn(gt) { return inCut((emAnchor(gt) || [0, 0, 0])[1]); }
 function emSegDist(x, y, p, q) {
   const dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy;
   const t = l ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / l)) : 0;

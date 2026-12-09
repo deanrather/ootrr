@@ -39,7 +39,7 @@ function labelOf(r, kind = S.label) {
   return [names[0] + (names.length > 1 ? ` (+${names.length - 1} more)` : ""), false];
 }
 
-const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
+const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, flOn: false, fl: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0, multi: new Set() };
 for (const k in TAGS) S.on[k] = true;
@@ -92,9 +92,9 @@ const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
 const vec = c => `vec3(${hex(c).map(v => v.toFixed(3)).join(",")})`;
 const PM = program(`in vec4 a; uniform mat4 m; uniform vec3 lo, step_, e; out vec3 v; out float y; flat out int fl;
 void main() { vec3 w = lo + a.xyz * step_; v = w - e; y = w.y; fl = int(a.w + 0.5); gl_Position = m * vec4(v, 1.0); }`,
-`in vec3 v; in float y; flat in int fl; uniform float cut; uniform int walls; out vec4 o;
+`in vec3 v; in float y; flat in int fl; uniform float cut, flo; uniform int walls; out vec4 o;
 void main() {
-  if (y > cut) discard;
+  if (y > cut || y < flo) discard;
   int s = fl & 3;
   vec3 n = normalize(cross(dFdx(v), dFdy(v))); if (dot(n, v) > 0.0) n = -n;
   float lit = 0.45 + 0.55 * abs(dot(n, normalize(vec3(0.35, 0.8, 0.5))));
@@ -145,7 +145,7 @@ function draw() {
   let drawn = 0;
   if (S.look.mesh) {
     gl.useProgram(PM.p); gl.uniformMatrix4fv(PM.m, false, F.m); gl.uniform3fv(PM.e, F.e);
-    gl.uniform1f(PM.cut, S.cutOn ? S.cut : 1e9); gl.uniform1i(PM.walls, wallMask());
+    gl.uniform1f(PM.cut, S.cutOn ? S.cut : 1e9); gl.uniform1f(PM.flo, S.cutOn && S.flOn ? S.fl : -1e9);gl.uniform1i(PM.walls, wallMask());
     for (const t of S.tiles) {
       const c = t.chunks.filter(k => boxSeen(F, k));
       if (!c.length) continue;
@@ -255,7 +255,8 @@ function compass(F) {
   l2.textAlign = "left"; l2.textBaseline = "alphabetic";
 }
 const axisOnScreen = (F, a) => [dot(a, F.r), -dot(a, F.u)];
-const visibleY = r => !S.cutOn || r.p[1] <= S.cut + 2;
+const inCut = y => !S.cutOn || (y <= S.cut + 2 && (!S.flOn || y >= S.fl - 2));
+const visibleY = r => inCut(r.p[1]);
 
 let dirty = true, last = 0;
 const keys = new Set();
@@ -319,6 +320,7 @@ async function openMap(name, view, keep) {
   const ys = ps.map(p => p[1]).sort((a, b) => a - b);
   S.lo = ys.length ? ys[0] - 5 : 0; S.hi = ys.length ? ys[ys.length - 1] + 20 : 100;
   if (!(S.cutOn && S.cut >= S.lo && S.cut <= S.hi)) { S.cutOn = false; S.cut = S.hi; }
+  if (!(S.cutOn && S.flOn && S.fl >= S.lo && S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed();
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;
   const todo = m.tiles.slice().sort((a, b) => mid2(a) - mid2(b));
@@ -466,7 +468,7 @@ function rebuild() {
     const dead = S.map && !tot[k] && !absentOf(k) && !S.mods.length && !(k === "got" && S.foundChecks), box = e.parentElement; if (box) box.style.display = dead ? "none" : "";
   }
   for (const g of document.querySelectorAll("#filters .kgroup")) { const ks = [...g.querySelectorAll("label")]; g.style.display = ks.length && ks.every(l => l.style.display === "none") ? "none" : ""; }
-  $("qn").textContent = S.map ? (q ? `${found} of ${S.rows.length} actors shown` : `${found} actors shown`) + (unnamed ? `, ${unnamed} hidden by the search` : "") + (above ? `, ${above} hidden above the height cut` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
+  $("qn").textContent = S.map ? (q ? `${found} of ${S.rows.length} actors shown` : `${found} actors shown`) + (unnamed ? `, ${unnamed} hidden by the search` : "") + (above ? `, ${above} hidden outside the height slice` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
   touch();
 }
 function check(id, text, on, set, extra) {
@@ -516,8 +518,48 @@ function showMods() {
     const x = t[i]; l.append(el("span", { className: "n", textContent: x ? `+${x.added} moved ${x.moved} renamed ${x.changed} edited ${x.edited} -${x.removed}` : "" })); return l;
   }));
 }
-function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? S.cut.toFixed(0) : "off"; $("cutbox").className = S.cutOn ? "" : "off"; $("cuthi").textContent = S.hi.toFixed(0); $("cutlo").textContent = S.lo.toFixed(0); }
-$("cut").addEventListener("input", () => { S.cutOn = true; S.cut = S.lo + (S.hi - S.lo) * $("cut").value / 1000; cutShow(); rebuild(); changed(); });
+const cutFrac = v => (S.hi - v) / (S.hi - S.lo || 1);
+function cutShow() {
+  if (S.flOn && !(S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
+  const fl = S.flOn ? S.fl : S.lo, a = cutFrac(S.cut) * 100, b = cutFrac(fl) * 100;
+  $("cuton").checked = S.cutOn; $("cutv").textContent = S.cutOn ? S.cut.toFixed(0) : "off"; $("cutfv").textContent = S.cutOn && S.flOn ? S.fl.toFixed(0) : "off";
+  $("cutbox").className = S.cutOn ? (S.flOn ? "" : "nofl") : "off"; $("cuthi").textContent = S.hi.toFixed(0); $("cutlo").textContent = S.lo.toFixed(0);
+  $("cuth").style.top = a + "%"; $("cutf").style.top = b + "%"; $("cutband").style.top = a + "%"; $("cutband").style.height = Math.max(0, b - a) + "%";
+}
+const cutDrag = { m: null };
+const cutVal = e => { const b = $("cut").getBoundingClientRect(); return S.hi - Math.min(1, Math.max(0, (e.clientY - b.top) / (b.height || 1))) * (S.hi - S.lo); };
+const cutGap = () => (S.hi - S.lo) * 0.01;
+function cutSet(top, fl) {
+  S.cutOn = true; S.cut = Math.min(S.hi, Math.max(S.lo, top));
+  if (fl === null) S.flOn = false;
+  else { S.fl = Math.max(S.lo, Math.min(fl, S.cut - cutGap())); S.flOn = S.fl > S.lo + cutGap() / 2; }
+  cutShow(); rebuild(); changed();
+}
+$("cut").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !(S.hi > S.lo)) return;
+  const b = $("cut").getBoundingClientRect(), py = f => b.top + f * b.height, v = cutVal(e);
+  const pt = py(cutFrac(S.cut)), pf = py(cutFrac(S.flOn ? S.fl : S.lo));
+  const dt = Math.abs(e.clientY - pt), df = Math.abs(e.clientY - pf);
+  let m;
+  if (Math.min(dt, df) <= 7) m = dt < df || (dt === df && e.clientY < pt) ? "top" : "fl";
+  else if (S.cutOn && S.flOn && e.clientY > pt && e.clientY < pf) m = "band";
+  else m = e.clientY < pt || !S.flOn ? "top" : "fl";
+  cutDrag.m = m; cutDrag.v0 = v; cutDrag.t0 = S.cut; cutDrag.f0 = S.flOn ? S.fl : S.lo; cutDrag.fon = S.flOn;
+  $("cut").setPointerCapture(e.pointerId); e.preventDefault(); cutMove(e, true);
+});
+function cutMove(e, first) {
+  if (!cutDrag.m) return;
+  const v = cutVal(e);
+  if (cutDrag.m === "top") cutSet(S.flOn ? Math.max(v, S.fl + cutGap()) : v, S.flOn ? S.fl : null);
+  else if (cutDrag.m === "fl") cutSet(S.cutOn ? S.cut : S.hi, v);
+  else if (!first) {
+    const d = Math.max(S.lo - cutDrag.f0, Math.min(S.hi - cutDrag.t0, v - cutDrag.v0));
+    S.cutOn = true; S.cut = cutDrag.t0 + d; S.fl = cutDrag.f0 + d; S.flOn = true; cutShow(); rebuild(); changed();
+  }
+}
+$("cut").addEventListener("pointermove", e => cutMove(e, false));
+$("cut").addEventListener("pointerup", () => { cutDrag.m = null; });
+$("cut").addEventListener("pointercancel", () => { cutDrag.m = null; });
 $("cuton").addEventListener("change", () => { S.cutOn = $("cuton").checked; cutShow(); rebuild(); changed(); });
 $("q").addEventListener("input", () => { S.q = $("q").value; rebuild(); changed(); });
 $("mapq").addEventListener("input", listMaps);
@@ -551,6 +593,7 @@ function hashText() {
   if (S.check) p.set("check", S.check);
   if (S.mods.length) p.set("mods", S.mods.map((m, i) => modOn(i) ? 1 : 0).join(""));
   if (S.cutOn && S.cut !== L.cut) p.set("cut", n(S.cut));
+  if (S.cutOn && S.flOn) p.set("floor", n(S.fl));
   if (S.q) p.set("q", S.q);
   if (S.ltab !== "map") p.set("ltab", S.ltab);
   p.set("label", S.label);
@@ -583,6 +626,7 @@ function readHash() {
   ltabShow(p.get("ltab"));
   S.label = Object.hasOwn(LABELS, p.get("label")) ? p.get("label") : "ootrr"; $("label").value = S.label;
   S.cutOn = p.has("cut") && isFinite(+p.get("cut")); if (S.cutOn) S.cut = +p.get("cut");
+  S.flOn = S.cutOn && p.has("floor") && isFinite(+p.get("floor")); if (S.flOn) S.fl = +p.get("floor");
   const v = c.slice(1).map(Number);
   return { map: p.get("map"), view: v.length === 6 && v.every(isFinite) && ["orbit", "fly"].includes(c[0]) ? { mode: c[0], t: v.slice(0, 3), d: Math.max(0.5, v[3]), yaw: v[4], pitch: v[5] } : null };
 }
@@ -633,7 +677,7 @@ function pickHit(x, y) {
       const v = (d11 * d20 - d01 * d21) / m, w = (d00 * d21 - d01 * d20) / m;
       if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
       if (!S.walls.ceiling && n[1] / Math.hypot(...n) < -0.3) continue;
-      if (S.cutOn && O[1] + D[1] * s > S.cut) continue;
+      if (S.cutOn && (O[1] + D[1] * s > S.cut || (S.flOn && O[1] + D[1] * s < S.fl))) continue;
       best = s; bn = n;
     }
   }
