@@ -109,9 +109,11 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
-    let pl: crate::slice::support::Plan = plan(&seed.settings()?.settings)?;
+    let settings = seed.settings()?.settings;
+    let pl: crate::slice::support::Plan = plan(&settings)?;
     let stripped: bool = crate::start_items::pool::active(&pl);
     let hunt: bool = pl.triforce.is_some();
+    let hearts_changed: bool = settings.int("starting_hearts")? != crate::start_items::give::VANILLA_HEARTS;
     let mut out: BM<String, String> = BM::new();
     for (item, locs) in &dests {
         let mut acts: Vec<String> = pool.get(item).cloned().unwrap_or_default();
@@ -122,7 +124,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             acts = vec![a; locs.len()];
         }
         adjust(d, item, net, &mut acts);
-        if stripped || hunt {
+        if stripped || hunt || (hearts_changed && crate::start_items::pool::heart_adjusted_item(item)) {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
         if pl.rewards.trade {

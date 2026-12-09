@@ -512,7 +512,7 @@ const WORLD_TAB: &[PortSection] = &[
 ];
 
 const STARTING_TAB: &[PortSection] = &[
-    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
     port("Songs", &[Entry::Plain("starting_songs")]),
     port("Items", &[Entry::Plain("starting_items")]),
 ];
