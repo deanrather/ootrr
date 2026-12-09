@@ -193,11 +193,12 @@ pub struct Opts {
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
     pub timers: i64,
+    pub insanity: crate::slice::support::Mode,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -387,7 +388,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -396,7 +397,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
+    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, ..o }
 
 }
 
@@ -528,7 +530,8 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
-    enemy_plan::plan(seed, o.mix, enemy_data::data()?, plando)
+    let ed: &enemy_data::Data = enemy_data::data()?;
+    Ok(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_for(ed, o.insanity != crate::slice::support::Mode::Off), plando)?.picks)
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
@@ -630,7 +633,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of(ed), plando)?)
+        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_for(ed, o.insanity != crate::slice::support::Mode::Off), plando)?)
     } else {
         None
     };

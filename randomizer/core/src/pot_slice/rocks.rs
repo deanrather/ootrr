@@ -93,7 +93,7 @@ pub(crate) fn named(fields: &[(String, Lj)], region: &str) -> bool {
     fields.iter().any(|(k, v)| k == "region_name" && v.as_str() == Some(region))
 }
 
-fn put(files: &mut [Lj], s: &Spot) -> Res<usize> {
+pub(crate) fn put(files: &mut [Lj], s: &Spot) -> Res<usize> {
     let mut n: usize = 0;
     for f in files.iter_mut() {
         let Lj::Arr(regions) = f else {

@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Scope as Sc, Source as Sr};
+use crate::difficulty::enemy_data::{Age as Ag, Placement as Pl};
 use crate::difficulty::enemy_plan::Pick as Pk;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
@@ -103,6 +104,22 @@ fn term_of(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Option<String>> {
         }
     }
     Ok(if hs.is_empty() { None } else { Some(hs.into_iter().collect::<Vec<String>>().join(" and ")) })
+}
+
+pub fn per_placement_term(d: &Ed, p: &Pl, by: &Map<&str, &str>) -> Res<String> {
+    let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
+    let Some(kill) = d.kind(kind).and_then(|k| k.can_kill.as_ref()) else {
+        return Err(E::Msg(format!("enemy rules: {} holds a check but its final kind {kind} has no kill helper to ask of the logic", p.id)));
+    };
+    let mut out: String = match p.age {
+        Ag::Child => format!("is_child and {kill}"),
+        Ag::Adult => format!("is_adult and {kill}"),
+        Ag::Both => kill.clone(),
+    };
+    if let Some(r) = p.requires.as_deref() {
+        out = format!("{out} and ({r})");
+    }
+    Ok(out)
 }
 
 pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {

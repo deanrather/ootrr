@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::difficulty::enemy_data::{Data, Death, Kind, Placement, Scope, Source};
 use crate::pot_slice::pick::cut;
@@ -23,11 +23,13 @@ fn dies_once(k: &Kind) -> bool {
     matches!(k.dies, Some(Death::Once) | Some(Death::RespawnsOnLoad)) && !k.id.ends_with("_AlwaysRespawn")
 }
 
-fn judge<'a>(d: &'a Data, w: &World, m: Mode, p: &'a Placement) -> Option<&'static str> {
+fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
     if !p.can_be_swapped {
         return Some(NOT_SWAPPABLE);
     }
-    let k: &Kind = d.kinds.get(&p.kind)?;
+    let Some(k) = d.kinds.get(&p.kind) else {
+        return Some(NO_KILL);
+    };
     if k.can_kill.is_none() {
         return Some(NO_KILL);
     }
@@ -37,7 +39,33 @@ fn judge<'a>(d: &'a Data, w: &World, m: Mode, p: &'a Placement) -> Option<&'stat
     if !dies_once(k) {
         return Some(NOT_ONCE);
     }
-    let (Some(r), Some(_)) = (p.region.as_deref(), p.item_spot) else {
+    if p.region.is_none() || p.item_spot.is_none() {
+        return Some(NO_SPOT);
+    }
+    None
+}
+
+pub fn held(d: &Data) -> BS<&str> {
+    let mut hashes: BS<u64> = BS::new();
+    let mut ids: BS<&str> = BS::new();
+    for p in d.placements.iter().filter(|p| p.source == Source::Vanilla && p.scope == Scope::Enemy) {
+        if let (None, Some(h)) = (intrinsic(d, p), p.hash) {
+            hashes.insert(h);
+        }
+    }
+    for p in d.placements.iter().filter(|p| p.source == Source::Vanilla && p.scope == Scope::Enemy) {
+        if p.hash.is_some_and(|h| hashes.contains(&h)) || intrinsic(d, p).is_none() {
+            ids.insert(p.id.as_str());
+        }
+    }
+    ids
+}
+
+fn judge<'a>(d: &'a Data, w: &World, m: Mode, p: &'a Placement) -> Option<&'static str> {
+    if let Some(r) = intrinsic(d, p) {
+        return Some(r);
+    }
+    let Some(r) = p.region.as_deref() else {
         return Some(NO_SPOT);
     };
     let Some(i) = w.region(r) else {

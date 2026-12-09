@@ -347,7 +347,7 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() {
+    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && p.difficulty.insanity == crate::slice::support::Mode::Off {
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
@@ -363,7 +363,14 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
-    crate::slice::enemy_rules::patch_plan(&mut s, &picks, crate::difficulty::enemy_data::data()?)?;
+    let ed: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data()?;
+    crate::slice::enemy_rules::patch_plan(&mut s, &picks, ed)?;
+    if p.difficulty.insanity != crate::slice::support::Mode::Off {
+        let probe: World = crate::slice::logic::world_from(s.clone())?;
+        let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let counted: Vec<&crate::difficulty::enemy_data::Placement> = crate::enemy_insanity::pick::add(ed, &probe, p.difficulty.insanity, &mut left).1;
+        crate::enemy_insanity::apply::patch(&mut s, ed, &counted, &picks)?;
+    }
     Ok((crate::slice::logic::world_from(s)?, picks))
 }
 

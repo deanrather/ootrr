@@ -60,6 +60,7 @@ pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
     pub near: Nr<'a>,
     pub placed: usize,
+    pub must: Set<&'a str>,
 }
 
 type Room<'a> = (&'a str, Option<i64>);
@@ -81,7 +82,25 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
         at[i] = pool.iter().copied().filter(|k| (!logged || k.can_kill.is_some()) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
     let (ps, kept, placed): (Vec<&Placement>, usize, usize) = layout(d, present(d).map(|x| x.1).collect(), standing(d).collect());
-    Fits { at, near: Nr::of(ps, kept), placed }
+    Fits { at, near: Nr::of(ps, kept), placed, must: Set::new() }
+}
+
+pub fn holds_item(k: &Kind) -> bool {
+    k.holds_item == Some(true) && k.can_kill.is_some()
+}
+
+pub fn fits_for(d: &Data, insanity: bool) -> Fits<'_> {
+    let mut f: Fits = fits_of(d);
+    if !insanity {
+        return f;
+    }
+    f.must = crate::enemy_insanity::pick::held(d);
+    for (i, p) in present(d) {
+        if f.must.contains(p.id.as_str()) {
+            f.at[i].retain(|k| holds_item(k));
+        }
+    }
+    f
 }
 
 pub fn fixed(d: &Data) -> Set<&str> {
@@ -226,6 +245,9 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         for p in hit {
             if !done.insert(p.id.as_str()) {
                 continue;
+            }
+            if f.must.contains(p.id.as_str()) && !d.kind(&e.kind).is_some_and(holds_item) {
+                return Err(E::Msg(format!("enemy plan: the forced entry {e} puts {} at {}, which holds a shuffled item and needs a kind that is proven to hold one (holds_item) and has a kill rule", e.kind, p.id)));
             }
             if let Some(v) = c.node(&p.id) {
                 set.push((e, v, c.kinds(v)));
@@ -1204,5 +1226,82 @@ mod tests {
         assert!(d.ground_y("Enemy_Bari", h, low.pos[1]).is_some_and(|y| y >= low.pos[1] + lift - 1e-6));
         let vanilla: &Placement = present(d).find(|x| x.1.kind == "Enemy_Bari").unwrap().1;
         assert_eq!(d.ground_y("Enemy_Bari", vanilla.hash.unwrap(), vanilla.pos[1]), None);
+    }
+
+    fn insane(skip: &str) -> Data {
+        let mut alt: Data = data().clone();
+        for k in alt.kinds.values_mut() {
+            k.holds_item = Some(k.id != skip);
+            k.dies = Some(ed::Death::Once);
+        }
+        for p in alt.placements.iter_mut().filter(|p| p.source == Source::Vanilla && p.scope == Scope::Enemy && p.region.is_some()) {
+            p.item_spot = Some([0.0, 0.0, 0.0]);
+        }
+        alt
+    }
+
+    fn most_drawn(d: &Data) -> String {
+        let f: Fits = fits_of(d);
+        let mut n: Tree<&str, usize> = Tree::new();
+        for (i, p) in present(d).filter(|(_, p)| p.can_be_swapped && p.region.is_some()) {
+            for k in f.at[i].iter().filter(|k| k.can_kill.is_some() && k.id != p.kind) {
+                *n.entry(k.id.as_str()).or_insert(0) += 1;
+            }
+        }
+        n.into_iter().max_by_key(|x| x.1).map(|x| x.0.to_string()).unwrap()
+    }
+
+    #[test]
+    fn with_insanity_on_a_counted_placement_draws_only_kinds_that_hold_an_item() {
+        let skip: String = most_drawn(&insane(""));
+        let d: Data = insane(&skip);
+        let must: Set<&str> = crate::enemy_insanity::pick::held(&d);
+        assert!(must.len() > 100, "{}", must.len());
+        let on: Fits = fits_for(&d, true);
+        let off: Fits = fits_for(&d, false);
+        assert_eq!(on.must, must);
+        assert!(off.must.is_empty());
+        for (i, p) in present(&d) {
+            if must.contains(p.id.as_str()) {
+                assert!(on.at[i].iter().all(|k| holds_item(k) && k.id != skip), "{}", p.id);
+            } else {
+                assert_eq!(on.at[i].len(), off.at[i].len(), "{}", p.id);
+            }
+        }
+        let (mut cut_on, mut cut_off): (usize, usize) = (0, 0);
+        for mix in [Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare, Mix::Shuffle] {
+            for s in 0..10 {
+                let seed: String = format!("holds-{s}");
+                let a: Plan = planned(&seed, mix, &d, &on, &[]).unwrap();
+                let b: Plan = planned(&seed, mix, &d, &off, &[]).unwrap();
+                cut_on += a.picks.iter().filter(|k| must.contains(k.id.as_str()) && k.to == skip).count();
+                cut_off += b.picks.iter().filter(|k| must.contains(k.id.as_str()) && k.to == skip).count();
+                assert!(a.picks.iter().filter(|k| must.contains(k.id.as_str())).all(|k| d.kind(&k.to).is_some_and(holds_item)), "{mix:?} {seed}");
+            }
+        }
+        println!("{skip} is not proven: drawn at a counted placement {cut_on} times with the fit, {cut_off} times without it");
+        assert_eq!(cut_on, 0);
+        assert!(cut_off > 0);
+    }
+
+    #[test]
+    fn a_seed_that_forces_a_kind_without_holds_item_on_a_counted_placement_cannot_be_generated() {
+        let skip: String = most_drawn(&insane(""));
+        let d: Data = insane(&skip);
+        let must: Set<&str> = crate::enemy_insanity::pick::held(&d);
+        let p: &Placement = present(&d).map(|x| x.1).find(|p| must.contains(p.id.as_str()) && p.hash.is_some_and(|h| d.at_hash(h).len() == 1) && p.kind != skip).unwrap();
+        let e: Entry = Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: skip.clone(), at: None, yaw: None };
+        let on: Fits = fits_for(&d, true);
+        let off: Fits = fits_for(&d, false);
+        for mix in [Mix::Vanilla, Mix::PureRandom] {
+            let err: String = planned("forced", mix, &d, &on, std::slice::from_ref(&e)).unwrap_err().to_string();
+            assert!(err.contains("holds_item"), "{err}");
+            assert!(planned("forced", mix, &d, &off, std::slice::from_ref(&e)).is_ok());
+        }
+        let own: Entry = Entry { kind: p.kind.clone(), ..e.clone() };
+        assert!(planned("forced", Mix::PureRandom, &d, &on, &[own]).is_ok());
+        let free: &Placement = present(&d).map(|x| x.1).find(|p| !must.contains(p.id.as_str()) && p.hash.is_some_and(|h| d.at_hash(h).len() == 1) && p.kind != skip).unwrap();
+        let loose: Entry = Entry { map: Some(free.map.clone()), hash: free.hash.unwrap(), ..e };
+        assert!(planned("forced", Mix::Vanilla, &d, &on, &[loose]).is_ok(), "a placement that holds no item may take any kind");
     }
 }

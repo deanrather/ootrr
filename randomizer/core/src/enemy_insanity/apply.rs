@@ -1,0 +1,250 @@
+use std::collections::{BTreeSet as BS, HashMap as Map};
+
+use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
+use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::error::{Error as E, Res};
+use crate::logic_json::Json as Lj;
+use crate::pot_slice::rocks::{put, Spot};
+use crate::slice::enemy_rules::per_placement_term;
+use crate::world::Spec;
+
+fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
+    let mut out: Vec<&Pl> = match p.hash {
+        Some(h) => d.at_hash(h).into_iter().filter(|m| m.source == Sr::Vanilla && m.scope == Sc::Enemy).collect(),
+        None => Vec::new(),
+    };
+    if out.is_empty() {
+        out.push(p);
+    }
+    out
+}
+
+pub fn rule_of(d: &Ed, ms: &[&Pl], by: &Map<&str, &str>) -> Res<String> {
+    let mut terms: BS<String> = BS::new();
+    for m in ms {
+        terms.insert(per_placement_term(d, m, by)?);
+    }
+    Ok(match terms.len() {
+        1 => terms.into_iter().collect::<Vec<String>>().remove(0),
+        _ => terms.into_iter().map(|t| format!("({t})")).collect::<Vec<String>>().join(" or "),
+    })
+}
+
+pub fn spots(d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spot>> {
+    let by: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+    let mut seen: BS<&str> = BS::new();
+    let mut out: Vec<Spot> = Vec::with_capacity(counted.len());
+    for p in counted {
+        let name: &str = p.drop.as_deref().ok_or_else(|| E::Msg(format!("enemy items: {} is counted but has no drop.location", p.id)))?;
+        let region: &str = p.region.as_deref().ok_or_else(|| E::Msg(format!("enemy items: {} is counted but has no region", p.id)))?;
+        if !seen.insert(name) {
+            return Err(E::Msg(format!("enemy items: the location name {name} is used by more than one placement")));
+        }
+        out.push(Spot { name: name.to_string(), region: region.to_string(), rule: rule_of(d, &members(d, p), &by)? });
+    }
+    Ok(out)
+}
+
+pub fn apply_with(files: &mut [Lj], spots: &[Spot]) -> Res<usize> {
+    for s in spots {
+        match put(files, s)? {
+            1 => {}
+            n => return Err(E::Msg(format!("enemy items: {} found {n} regions named {} instead of one", s.name, s.region))),
+        }
+    }
+    Ok(spots.len())
+}
+
+pub fn patch(s: &mut Spec, d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spot>> {
+    let sp: Vec<Spot> = spots(d, counted, picks)?;
+    apply_with(&mut s.regions, &sp)?;
+    Ok(sp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap as BM;
+
+    use crate::difficulty::enemy_data::{data, Age, Death};
+    use crate::difficulty::enemy_plan::{fits_for, planned, Fits, Plan};
+    use crate::difficulty::swap_mix::Mix;
+    use crate::enemy_insanity::pick::add;
+    use crate::slice::data::Data as SliceData;
+    use crate::slice::logic::{spec, world, world_from};
+    use crate::slice::support::Mode;
+    use crate::world::World;
+
+    const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
+
+    fn proven() -> Ed {
+        let mut d: Ed = data().unwrap().clone();
+        for k in d.kinds.values_mut() {
+            k.holds_item = Some(true);
+            k.dies = Some(Death::Once);
+        }
+        let mut n: usize = 0;
+        for p in d.placements.iter_mut().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy) {
+            if p.region.is_some() {
+                p.item_spot = Some([0.0, 0.0, 0.0]);
+                n += 1;
+                p.drop = Some(format!("Test Enemy {n}"));
+            }
+        }
+        d
+    }
+
+    fn counted<'a>(d: &'a Ed, w: &World) -> Vec<&'a Pl> {
+        let mut left: BM<String, usize> = BM::new();
+        add(d, w, Mode::All, &mut left).1
+    }
+
+    fn lj(t: &str) -> Lj {
+        crate::logic_json::parse(t).unwrap()
+    }
+
+    #[test]
+    fn a_location_must_land_in_exactly_one_region() {
+        let mut f: Vec<Lj> = vec![lj("[{\"region_name\":\"R\",\"locations\":{\"A\":\"True\"}},{\"region_name\":\"S\"}]")];
+        let a: Spot = Spot { name: "R Enemy 1".to_string(), region: "R".to_string(), rule: "is_child and can_kill_x".to_string() };
+        let b: Spot = Spot { name: "S Enemy 1".to_string(), region: "S".to_string(), rule: "can_kill_y".to_string() };
+        assert_eq!(apply_with(&mut f, &[a, b]).unwrap(), 2);
+        assert_eq!(f[0], lj("[{\"region_name\":\"R\",\"locations\":{\"A\":\"True\",\"R Enemy 1\":\"is_child and can_kill_x\"}},{\"region_name\":\"S\",\"locations\":{\"S Enemy 1\":\"can_kill_y\"}}]"));
+        let none: Spot = Spot { name: "X".to_string(), region: "Nowhere".to_string(), rule: "True".to_string() };
+        assert!(apply_with(&mut f, &[none]).unwrap_err().to_string().contains("found 0 regions"));
+        let mut twice: Vec<Lj> = vec![lj("[{\"region_name\":\"R\"},{\"region_name\":\"R\"}]")];
+        let again: Spot = Spot { name: "Y".to_string(), region: "R".to_string(), rule: "True".to_string() };
+        assert!(apply_with(&mut twice, &[again]).unwrap_err().to_string().contains("found 2 regions"));
+    }
+
+    #[test]
+    fn a_counted_placement_without_a_name_a_region_or_a_kill_rule_is_an_error() {
+        let d: Ed = proven();
+        let p: &Pl = d.placements.iter().find(|p| p.drop.is_some() && p.region.is_some()).unwrap();
+        assert!(spots(&d, &[p], &[]).is_ok());
+        let mut a: Pl = p.clone();
+        a.drop = None;
+        assert!(spots(&d, &[&a], &[]).unwrap_err().to_string().contains("no drop.location"));
+        let mut b: Pl = p.clone();
+        b.region = None;
+        assert!(spots(&d, &[&b], &[]).unwrap_err().to_string().contains("no region"));
+        assert!(spots(&d, &[p, p], &[]).unwrap_err().to_string().contains("more than one"));
+        let bare: &str = d.kinds.values().find(|k| k.can_kill.is_none()).map(|k| k.id.as_str()).unwrap();
+        let pick: Pk = Pk { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap_or(0), from: p.kind.clone(), to: bare.to_string() };
+        assert!(spots(&d, &[p], &[pick]).unwrap_err().to_string().contains("no kill helper"));
+    }
+
+    #[test]
+    fn a_pair_is_one_location_with_a_term_for_each_age() {
+        let e: Ed = proven();
+        let mut child: Pl = e.placements.iter().find(|p| p.drop.is_some() && p.region.is_some()).unwrap().clone();
+        let mut adult: Pl = child.clone();
+        adult.id = format!("{}/twin", child.id);
+        child.age = Age::Child;
+        adult.age = Age::Adult;
+        let other: &str = e.kinds.values().find(|k| k.can_kill.is_some() && k.can_kill != e.kinds[&child.kind].can_kill).map(|k| k.id.as_str()).unwrap();
+        let by: Map<&str, &str> = [(adult.id.as_str(), other)].into_iter().collect();
+        let k1: String = e.kinds[&child.kind].can_kill.clone().unwrap();
+        let k2: String = e.kinds[other].can_kill.clone().unwrap();
+        let want: BS<String> = [format!("(is_child and {k1})"), format!("(is_adult and {k2})")].into_iter().collect();
+        let got: String = rule_of(&e, &[&child, &adult], &by).unwrap();
+        assert_eq!(got.split(" or ").map(|s| s.to_string()).collect::<BS<String>>(), want);
+        assert_eq!(rule_of(&e, &[&child, &child], &by).unwrap(), format!("is_child and {k1}"));
+        assert_eq!(members(&e, &child).len(), 1);
+    }
+
+    #[test]
+    fn the_term_is_the_age_the_kill_helper_of_the_final_kind_and_the_requires() {
+        let d: Ed = proven();
+        let p: &Pl = d.placements.iter().find(|p| p.drop.is_some() && p.can_be_swapped).unwrap();
+        let k: String = d.kinds[&p.kind].can_kill.clone().unwrap();
+        let by: Map<&str, &str> = Map::new();
+        for (age, want) in [(Age::Child, format!("is_child and {k}")), (Age::Adult, format!("is_adult and {k}")), (Age::Both, k.clone())] {
+            let mut q: Pl = p.clone();
+            q.age = age;
+            assert_eq!(per_placement_term(&d, &q, &by).unwrap(), want);
+            q.requires = Some("can_use(Iron_Boots)".to_string());
+            assert_eq!(per_placement_term(&d, &q, &by).unwrap(), format!("{want} and (can_use(Iron_Boots))"));
+        }
+        let other: &str = d.kinds.values().find(|x| x.can_kill.is_some() && x.can_kill.as_deref() != Some(&k)).map(|x| x.id.as_str()).unwrap();
+        let by: Map<&str, &str> = [(p.id.as_str(), other)].into_iter().collect();
+        assert!(per_placement_term(&d, p, &by).unwrap().contains(d.kinds[other].can_kill.as_deref().unwrap()));
+    }
+
+    #[test]
+    fn at_pure_random_each_counted_location_names_the_picked_kinds_kill_helper() {
+        let sd: SliceData = SliceData::load().unwrap();
+        let w: World = world(&sd).unwrap();
+        let d: Ed = proven();
+        let f: Fits = fits_for(&d, true);
+        let mut checked: usize = 0;
+        let mut changed: usize = 0;
+        for s in 0..4 {
+            let plan: Plan = planned(&format!("insane-{s}"), Mix::PureRandom, &d, &f, &[]).unwrap();
+            let by: Map<&str, &str> = plan.picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+            let c: Vec<&Pl> = counted(&d, &w);
+            let sp: Vec<Spot> = spots(&d, &c, &plan.picks).unwrap();
+            assert_eq!(sp.len(), c.len());
+            for (p, x) in c.iter().zip(&sp) {
+                let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
+                assert!(x.rule.contains(d.kinds[kind].can_kill.as_deref().unwrap()), "{} {} {}", p.id, kind, x.rule);
+                checked += 1;
+                changed += usize::from(kind != p.kind);
+            }
+            let mut sp2: crate::world::Spec = spec(&SliceData::load().unwrap(), &KILLS).unwrap();
+            patch(&mut sp2, &d, &c, &plan.picks).unwrap();
+            let w2: World = world_from(sp2).unwrap();
+            assert!(sp.iter().all(|x| w2.loc(&x.name).is_some()), "every counted location is in the built world");
+        }
+        println!("{checked} counted locations checked over 4 seeds, {changed} of them with a kind other than the vanilla one (fixture: every kind proven, names and spots filled; real rows have neither yet)");
+        assert!(checked > 100 && changed > 0);
+    }
+
+    #[test]
+    fn a_kill_helper_holds_the_soul_of_its_family_unless_the_kind_has_none() {
+        let d: &Ed = data().unwrap();
+        let fams: BM<String, Vec<&crate::difficulty::enemy_data::Kind>> = crate::difficulty::kill_gen::families(d).unwrap();
+        let (mut with, mut without): (usize, usize) = (0, 0);
+        for k in d.kinds.values().filter(|k| k.can_kill.is_some()) {
+            let f: &String = k.can_kill.as_ref().unwrap();
+            let text: String = crate::difficulty::kill_gen::rule(f, &fams[f]).unwrap();
+            let p: Pl = Pl { drop: Some("n".to_string()), requires: None, age: Age::Both, kind: k.id.clone(), ..d.placements.iter().find(|p| p.source == Sr::Vanilla).unwrap().clone() };
+            let t: String = per_placement_term(d, &p, &Map::new()).unwrap();
+            assert_eq!(t, *f);
+            match &k.soul {
+                Some(s) => {
+                    assert!(text.starts_with(&format!("has_soul({s}) and (")), "{} {text}", k.id);
+                    with += 1;
+                }
+                None => {
+                    assert!(!text.contains("has_soul"), "{} {text}", k.id);
+                    without += 1;
+                }
+            }
+        }
+        println!("{with} kinds whose helper asks for the family soul, {without} whose helper has none (has_soul is True with Enemy Souls off; the exempt flag is the enemy-souls branch's)");
+        assert!(with > 0);
+    }
+
+    #[test]
+    fn with_insanity_off_nothing_is_injected_and_the_world_files_are_unchanged() {
+        let sd: SliceData = SliceData::load().unwrap();
+        let mut s: crate::world::Spec = spec(&sd, &KILLS).unwrap();
+        let before: Vec<Lj> = s.regions.clone();
+        assert!(patch(&mut s, data().unwrap(), &[], &[]).unwrap().is_empty());
+        assert_eq!(s.regions, before);
+        let w: World = world(&sd).unwrap();
+        let mut left: BM<String, usize> = BM::new();
+        assert!(add(data().unwrap(), &w, Mode::Off, &mut left).1.is_empty());
+        let off: Fits = fits_for(data().unwrap(), false);
+        let plain: Fits = crate::difficulty::enemy_plan::fits_of(data().unwrap());
+        assert!(off.must.is_empty());
+        assert_eq!(off.at.iter().map(|a| a.iter().map(|k| k.id.as_str()).collect::<Vec<&str>>()).collect::<Vec<Vec<&str>>>(), plain.at.iter().map(|a| a.iter().map(|k| k.id.as_str()).collect::<Vec<&str>>()).collect::<Vec<Vec<&str>>>());
+        for s in 0..3 {
+            let a: Plan = planned(&format!("off-{s}"), Mix::PureRandom, data().unwrap(), &off, &[]).unwrap();
+            let b: Plan = planned(&format!("off-{s}"), Mix::PureRandom, data().unwrap(), &plain, &[]).unwrap();
+            assert_eq!(a.picks, b.picks);
+        }
+        assert_eq!(crate::difficulty::Opts::default().insanity, Mode::Off);
+    }
+}
