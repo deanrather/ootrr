@@ -1129,7 +1129,12 @@ mod tests {
             }
         }
         let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
-        assert_eq!(terms.len(), 5);
+        let traced: usize = ids
+            .iter()
+            .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
+            .count();
+        assert!(traced >= 5, "gates 6, 12, 13, 19 and 20 are traced");
+        assert_eq!(terms.len(), traced);
     }
 
     #[test]
