@@ -20,7 +20,7 @@ pub const BRAIN: &str = "AI/Enemy_MiddleBoss_BigOcto.brain.root.ainb";
 pub const BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_BigOcto.engine__component__BlackboardParamTable.bgyml";
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_MiddleBoss_BigOcto.game__component__PerceptionReceiverParam.bgyml";
 
-pub const ORBIT_RADIUS: f32 = 3.5;
+pub const ORBIT_RADIUS: f32 = 2.5;
 const PERC_REF: &str = "PerceptionReceiverRef";
 const USE_INTUITION: &str = "UseIntuition";
 const SIGHT_PARAM: &str = "SightParam";

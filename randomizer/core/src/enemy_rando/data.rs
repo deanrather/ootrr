@@ -972,7 +972,7 @@ mod tests {
             assert!(d.can_be_placed(m), "{m}");
         }
         assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
-        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig"] {
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_Bubble_Blue"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }

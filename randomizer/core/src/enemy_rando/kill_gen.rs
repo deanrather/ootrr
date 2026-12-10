@@ -144,7 +144,7 @@ mod tests {
         ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name. The Bombs way of a child is gone (dies_by_bomb is false)"),
         ("can_kill_freezard", Dir::Both, "the sword counts for a child, and sticks are excluded"),
         ("can_kill_gohma_larva", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_green_bubble", Dir::Both, "under shuffle_master_sword an adult's Bow alone is gone, and Din's Fire and Hookshot are in because unplaceable Enemy_Bubble_Green_Big no longer narrows the family"),
+        ("can_kill_green_bubble", Dir::Narrower, "Deku Stick dropped and Enemy_C_BubbleGreenBig joins the family, narrowing to sword/bomb/hammer/slingshot"),
         ("can_kill_guay", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_iron_knuckle", Dir::Narrower, "the Sticks-with-Slingshot way of a child is gone"),
         ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone. Under shuffle_master_sword an adult's Bow alone is gone too"),

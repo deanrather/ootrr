@@ -22,7 +22,6 @@ pub const LAND_BATTLE: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_Land
 pub const WANDER: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_Wander.game__bsa__ActionSeqContainer.bgyml";
 pub const BRAIN_BATTLE: &str = "AI/Guay_Flock.brain.landbattle.module.ainb";
 pub const BRAIN_WANDER: &str = "AI/Guay_Flock.brain.wander.module.ainb";
-pub const BRAIN_HOME: &str = "AI/Guay.brain.returntohomeposition.module.ainb";
 pub const ATTACK_AIN: &str = "Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain";
 pub const WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain";
 pub const NONE_COND: &str = "Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml";
@@ -123,7 +122,7 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     lb.data = patch_container(&lb.data, ATTACK_AIN)?;
     let wd: &mut Entry = out.iter_mut().find(|e| e.name == WANDER).ok_or(E::Format("guay fix: pack lacks Flock Wander container"))?;
     wd.data = patch_container(&wd.data, WANDER_AIN)?;
-    for (path, verb) in [(BRAIN_BATTLE, BATTLE_BRAIN), (BRAIN_WANDER, WANDER_BRAIN), (BRAIN_HOME, WANDER_BRAIN)] {
+    for (path, verb) in [(BRAIN_BATTLE, BATTLE_BRAIN), (BRAIN_WANDER, WANDER_BRAIN)] {
         let bm: &mut Entry = out.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("guay fix: pack lacks {path}")))?;
         bm.data = patch_brain_no_disappear(&bm.data, verb)?;
     }
@@ -197,7 +196,7 @@ mod tests {
                 assert_eq!(arr[0].get(AIN_KEY), Some(&Nd::Str(ain.to_string())));
                 assert_eq!(arr[0].get(COND_KEY), Some(&Nd::Str(NONE_COND.to_string())));
             }
-            for bm in [BRAIN_BATTLE, BRAIN_WANDER, BRAIN_HOME] {
+            for bm in [BRAIN_BATTLE, BRAIN_WANDER] {
                 let e: &Entry = es.iter().find(|x| x.name == bm).unwrap();
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&a).is_empty(), "{class} {bm}");

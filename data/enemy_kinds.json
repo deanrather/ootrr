@@ -1520,8 +1520,7 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\""
+    "can_be_placed": true
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
