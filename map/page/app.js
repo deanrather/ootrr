@@ -20,7 +20,7 @@ const LOOK = {
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
   floor: ["Floor", "#7fa36b", true], steep: ["Steep slope", "#b08d57", true], wall: ["Wall", "#7086a8", true], ceiling: ["Ceiling", "#8c5a8a", false],
-  moves: ["Moves or switches", "#d8b030", true], climb: ["Climbing surface", "#4fb3a5", true], hidden: ["Invisible wall", "#c77dd8", true],
+  moves: ["Moves or switches", "#d8b030", true], climb: ["Climbing surface", "#4fb3a5", true], hidden: ["Invisible wall", "#c77dd8", false],
   unknown: ["Not known to stop Link", "#c46a3a", true], soft: ["Doesn't stop Link", "#e673b8", false],
 };
 const WALL_BIT = Object.fromEntries(Object.keys(WALLS).map((k, i) => [k, 1 << i]));

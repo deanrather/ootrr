@@ -13,8 +13,8 @@ use crate::mat::V3;
 
 pub const ENV: &str = "OOTRR_PLAYTEST_DIR";
 pub const NEEDS_TOOLS: &str = "warp needs the playtest tools folder";
-const GOTO: [&str; 2] = ["panel", "goto.py"];
-const ATTACH: [&str; 2] = ["tools", "attach.py"];
+const GOTO: [&str; 3] = ["tools", "panel", "goto.py"];
+const ATTACH: [&str; 3] = ["tools", "game", "attach.py"];
 const PYTHON: &str = "python";
 const LIMIT: Dur = Dur::from_secs(240);
 const LOOK_LIMIT: Dur = Dur::from_secs(30);
@@ -186,13 +186,26 @@ pub fn users(why: &str) -> bool {
     !why.contains(UNSURE) && (why.starts_with(HANDS_ON) || OWN.iter().any(|s| why.contains(s)))
 }
 
+pub fn target(row: &Row) -> String {
+    if !row.run.is_empty() {
+        row.run.clone()
+    } else if row.pipe.starts_with(r"\\.\pipe\") {
+        row.pipe.clone()
+    } else {
+        format!(r"\\.\pipe\{}", tail(&row.pipe))
+    }
+}
+
 pub fn pick(rows: &[Row], pid: u32, manifest: &dyn Fn(&str) -> Option<Json>) -> Result<Row, String> {
     let r: &Row = rows.iter().find(|r| r.pid == pid).ok_or("no control pipe was found for this game: it was started without HOS_CONTROL")?;
     if !users(&r.user) {
         return Err("this game isn't known to be the user's own, so it isn't warped from here".to_string());
     }
     if r.run.is_empty() {
-        return Err("the playtest tools hold no run folder for this game, so goto can't reach it".to_string());
+        if r.pipe.is_empty() {
+            return Err("the playtest tools hold no run folder for this game, so goto can't reach it".to_string());
+        }
+        return Ok(r.clone());
     }
     let m: Json = manifest(&r.run).ok_or("the run folder of this game has no readable manifest")?;
     let same: bool = m.get("pid").and_then(Json::as_i64) == Some(i64::from(r.pid)) && m.get("socket").and_then(Json::as_str).is_some_and(|s| tail(s) == tail(&r.pipe));
@@ -516,7 +529,8 @@ mod tests {
         assert!(no(99).contains("no control pipe"));
         assert!(no(11).contains("isn't known to be the user's own"));
         assert!(no(12).contains("isn't known to be the user's own"));
-        assert!(no(13).contains("no run folder"));
+        assert_eq!(pick(&r, 13, &|_| ok("x")).unwrap().pipe, "q");
+        assert!(pick(&[Row { pid: 14, pipe: String::new(), run: String::new(), owner: String::new(), user: "no folder: the user's game".into() }], 14, &|_| None).unwrap_err().contains("no run folder"));
         assert!(pick(&r, 10, &|_| None).unwrap_err().contains("no readable manifest"));
         assert!(pick(&r, 10, &|_| ok("longshot-control-zz")).unwrap_err().contains("doesn't name"));
         assert!(pick(&r, 10, &|_| manifest(77, "longshot-control-aa")).unwrap_err().contains("doesn't name"));
@@ -556,8 +570,8 @@ mod tests {
     fn a_folder_holds_the_tools_only_when_goto_and_attach_are_there() {
         let d: PB = std::env::temp_dir().join(format!("ootrr-map-warp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(d.join("panel")).unwrap();
-        fs::create_dir_all(d.join("tools")).unwrap();
+        fs::create_dir_all(d.join("tools").join("panel")).unwrap();
+        fs::create_dir_all(d.join("tools").join("game")).unwrap();
         assert!(!tools_ok(&d));
         fs::write(goto_of(&d), "x").unwrap();
         assert!(!tools_ok(&d));

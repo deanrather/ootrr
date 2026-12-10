@@ -31,7 +31,11 @@ pub fn default_target(modkit: &P) -> Hr<PB> {
         return Err(Fail::new(409, &format!("{}: \"worktree\" must be <repo>/<name>", text(&f))));
     }
     let root: &P = modkit.parent().ok_or_else(|| Fail::new(409, "the modkit folder has no parent"))?;
-    Ok(root.join("wt").join(w))
+    if w.starts_with("repos/") {
+        Ok(root.join(w))
+    } else {
+        Ok(root.join("wt").join(w))
+    }
 }
 
 pub fn plan(modkit: Option<&P>, to: Option<&P>, check_only: bool) -> Hr<Plan> {

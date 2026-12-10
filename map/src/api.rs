@@ -292,7 +292,7 @@ impl Api {
             return Err(no(&format!("{map} is no map of the open game")));
         }
         let id: u64 = self.warps.begin_teleport(map).map_err(|m| no(&m))?;
-        self.warps.start(id, warp::teleport_command("python", tools, &row.run, map));
+        self.warps.start(id, warp::teleport_command("python", tools, &warp::target(&row), map));
         Ok(Json::obj().with("id", Json::Int(id as i64)))
     }
 
@@ -320,7 +320,7 @@ impl Api {
         })?;
         let floor: V3 = floor.map_err(|m| no(&m))?;
         let id: u64 = self.warps.begin(map, floor).map_err(|m| no(&m))?;
-        self.warps.start(id, warp::warp_command("python", tools, &row.run, map, floor));
+        self.warps.start(id, warp::warp_command("python", tools, &warp::target(&row), map, floor));
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
     }
 
