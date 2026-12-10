@@ -1067,7 +1067,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     for k in KINDS {
         let home: bool = local(k);
         let fits: bool = match k.class {
-            Class::Sand => sand,
+            Class::Sand => sand && ask.is_none(),
             Class::Water => !ctx.water.is_empty(),
             Class::Ceiling => dungeon,
             Class::Fly => !(k.gyaml == "Enemy_Guay_Fixed" && dungeon),
@@ -1662,12 +1662,13 @@ mod tests {
     }
 
     #[test]
-    fn reshuffle_the_kind_limit_refuses_a_seventeenth_kind_but_not_a_kind_already_there() {
-        let full: Vec<String> = (0..16).map(|i| format!("Enemy_Made{i}")).chain(["Enemy_Wolfos".to_string()]).skip(1).collect();
+    fn reshuffle_the_kind_limit_refuses_an_extra_kind_but_not_a_kind_already_there() {
+        let cap: usize = crate::enemy_rando::crowd::MAX_KINDS;
+        let full: Vec<String> = (0..cap).map(|i| format!("Enemy_Made{i}")).chain(["Enemy_Wolfos".to_string()]).skip(1).collect();
         let s: Shares = Shares::new([1, 0, 0], 5, [true; 3], &[full.clone(), Vec::new()]);
         assert!(s.allows(kind("Enemy_Wolfos").unwrap()));
         assert!(!s.allows(kind("Enemy_Stalfos").unwrap()));
-        let mut open: Shares = Shares::new([1, 0, 0], 5, [true; 3], &[full[..14].to_vec()]);
+        let mut open: Shares = Shares::new([1, 0, 0], 5, [true; 3], &[full[..cap - 2].to_vec()]);
         assert!(open.allows(kind("Enemy_Stalfos").unwrap()));
         open.took(kind("Enemy_Stalfos").unwrap());
         open.took(kind("Enemy_Dinolfos").unwrap());
