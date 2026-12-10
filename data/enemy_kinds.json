@@ -1431,7 +1431,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "handson-7 SKIP: re-testing at Lake Hylia shore in Part B"
   },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
@@ -1525,7 +1526,8 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": true
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "handson-7 FAIL: looks at Link but never attacks; deferred to v2 or background fix"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1981,8 +1983,9 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
+    "can_be_placed": false,
+    "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
+    "cannot_be_placed_reason": "handson-7 FAIL: head turns but body/attack stay fixed direction; deferred to v2 or background fix"
   },
   "Enemy_C_MoblinSpear": {
     "name": "Custom Moblin (Spear)",
@@ -2250,8 +2253,9 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "rank": 2
+    "can_be_placed": false,
+    "rank": 2,
+    "cannot_be_placed_reason": "handson-7 SKIP: re-testing at Lake Hylia shore in Part B"
   },
   "Enemy_C_StalchildBig": {
     "name": "Big Stalchild (anytime)",
@@ -2471,7 +2475,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "handson-7 FAIL: ceiling-only and two visible at once; deferred to v2 or background fix"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Mimic Tile",
@@ -13366,9 +13371,10 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
+    "can_be_placed": false,
     "rank": 2,
-    "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
+    "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None",
+    "cannot_be_placed_reason": "handson-7 FAIL: not visible at Hyrule Field spot; deferred to v2 or background fix"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -13414,8 +13420,9 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails"
+    "can_be_placed": false,
+    "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails",
+    "cannot_be_placed_reason": "handson-7 PARTIAL: opens barred door on death, but stands still without attacking; deferred to v2 or background fix"
   },
   "Enemy_C_BigOcto": {
     "name": "Custom Big Octo",
@@ -13618,7 +13625,8 @@
       "IsReceiveAimTerror",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear"
+    "can_be_placed": false,
+    "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
+    "cannot_be_placed_reason": "handson-7 FAIL: stuck in crying animation (missing phase trigger); deferred to v2 or background fix"
   }
 }
