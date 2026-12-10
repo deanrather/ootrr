@@ -59,6 +59,11 @@ impl Ainb {
         self.set_prop_4(F32, i, name, v.to_le_bytes(), "ainb: the element has no such f32 property")
     }
 
+    pub fn set_prop_str(&mut self, i: usize, name: &str, v: &str) -> Res<()> {
+        let off: u32 = self.pool.add(v);
+        self.set_prop_4(STR, i, name, off.to_le_bytes(), "ainb: the element has no such str property")
+    }
+
     fn find_prop(&self, k: usize, i: usize, name: &str) -> Option<usize> {
         let b: usize = self.params.get(i)?.pe[k][0] as usize;
         let n: usize = self.params.get(i)?.pe[k][1] as usize;

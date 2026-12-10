@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
@@ -44,6 +45,10 @@ const BLUE_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_Blue_Wan
 const BLUE_WANDER_AIN: &str = "AI/Enemy_Bubble_Blue_Wander.actionseq.root.ainb";
 const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_MoveToBombAndAction.game__bsa__ConditionContainer.bgyml";
 const BLUE_WANDER_FILES: [&str; 3] = [BLUE_WANDER_ASC, BLUE_WANDER_AIN, BLUE_BOMB_COND];
+const BASIC_ATTACK_MOD: &str = "AI/Bubble.action.basicattack.module.ainb";
+const FLY_MOD: &str = "AI/Bubble.action.fly.module.ainb";
+const AS_PLAY: &str = "ExecuteASPlay";
+const AS_CMD: &str = "ASCommand";
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -149,7 +154,31 @@ fn patch_common(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("bubble fix: EnemyCommonParam has no SelectIdleBrainVerbDefault"));
     }
     by.root.set("IsDirectionAngleAttackDirection", Nd::Bool(false));
+    by.root.set("IsEnableOutRoomHomePos", Nd::Bool(true));
     by.write()
+}
+
+fn patch_as_cmd(raw: &[u8], from_cmd: &str, to_cmd: &str, what: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut hit: usize = 0;
+    for i in a.find_els(AS_PLAY) {
+        if a.prop_str(i, AS_CMD) == Some(from_cmd) {
+            a.set_prop_str(i, AS_CMD, to_cmd)?;
+            hit += 1;
+        }
+    }
+    if hit == 0 {
+        return Err(E::Msg(format!("bubble fix: {what} lacks ExecuteASPlay {from_cmd}")));
+    }
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("bubble fix: {what} failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    if Ainb::parse(&out)?.write()? != out {
+        return Err(E::Msg(format!("bubble fix: {what} does not read back")));
+    }
+    Ok(out)
 }
 
 fn movement_param() -> Res<Vec<u8>> {
@@ -281,7 +310,17 @@ pub fn build_with(base: &[Entry], extra: &[Entry], from: &str, class: &str) -> R
             }
         }
         let dst_bub: String = bubble_file(class);
-        out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, &bubble_file(from))?.data)? });
+        out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, SRC_BASE_BUBBLE)?.data)? });
+        if let Some(e) = out.iter_mut().find(|e| e.name == BASIC_ATTACK_MOD) {
+            e.data = patch_as_cmd(&e.data, "Attack_St", "Attack", BASIC_ATTACK_MOD)?;
+        } else {
+            return Err(E::Msg(format!("bubble fix: pack is missing {BASIC_ATTACK_MOD}")));
+        }
+        if let Some(e) = out.iter_mut().find(|e| e.name == FLY_MOD) {
+            e.data = patch_as_cmd(&e.data, "AppearOneTime", "Walk", FLY_MOD)?;
+        } else {
+            return Err(E::Msg(format!("bubble fix: pack is missing {FLY_MOD}")));
+        }
         let dst_com: String = common_file(class);
         out.push(Entry { name: dst_com.clone(), data: patch_common(&find(base, &common_file(from))?.data)? });
         let dst_mov: String = mov_file(class);

@@ -30,7 +30,12 @@ const USE_SIGHT: &str = "UseSight";
 const USE_INTUITION: &str = "UseIntuition";
 const INTUITION_PARAM: &str = "IntuitionParam";
 const RANGE_KEY: &str = "Range";
-const INTUITION_RANGE: f32 = 4.0;
+const TRACK_RANGE_KEY: &str = "TrackRange";
+const INTUITION_RANGE: f32 = 12.0;
+const INTUITION_TRACK: f32 = 20.0;
+const SIGHT_PARAM: &str = "SightParam";
+const SIGHT_RANGE: f32 = 30.0;
+const VERT_MIN: f32 = -30.0;
 const SEQS_KEY: &str = "ActionSeqs";
 const AIN_KEY: &str = "AinPath";
 const COND_KEY: &str = "ConditionsRef";
@@ -55,11 +60,18 @@ fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     }
     y.root.set(USE_SIGHT, Nd::Bool(true));
     y.root.set(USE_INTUITION, Nd::Bool(true));
+    y.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
+    y.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
     let Nd::Map(root) = &mut y.root else {
         return Err(E::Format("guay fix: perception root is not a map"));
     };
+    let sight: &mut Nd = root.iter_mut().find(|e| e.0 == SIGHT_PARAM).map(|e| &mut e.1).ok_or(E::Format("guay fix: perception lacks SightParam"))?;
+    sight.set("DiscoverHorizontalRange", Nd::F32(SIGHT_RANGE));
+    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_MIN));
     let intui: &mut Nd = root.iter_mut().find(|e| e.0 == INTUITION_PARAM).map(|e| &mut e.1).ok_or(E::Format("guay fix: perception lacks IntuitionParam"))?;
     intui.set(RANGE_KEY, Nd::F32(INTUITION_RANGE));
+    intui.set(TRACK_RANGE_KEY, Nd::F32(INTUITION_TRACK));
     let out: Vec<u8> = y.write()?;
     if By::parse(&out)?.root != y.root {
         return Err(E::Format("guay fix: perception file does not read back"));
