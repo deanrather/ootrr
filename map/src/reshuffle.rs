@@ -225,6 +225,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let count: usize = random_count(target, goal.len(), hand, special);
     let mut notes: Vec<String> = Vec::new();
     let mut moving_checked: bool = false;
+    let mut water_checked: bool = false;
     let mut skips: bool = false;
     let p: Option<Plan> = if count == 0 {
         if goal.is_empty() {
@@ -232,7 +233,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         } else {
             let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
             let none = |_: &str| -> Option<Vec<u8>> { None };
-            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None)?.is_none();
+            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None, None)?.is_none();
         }
         None
     } else {
@@ -246,9 +247,21 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
+        let pool: Option<crate::water::Pool> = match crate::water::pool(lib, v) {
+            Ok(w) => {
+                water_checked = true;
+                Some(w)
+            }
+            Err(e) => {
+                notes.push(format!("water was not checked ({e})"));
+                None
+            }
+        };
         let ask: HAsk = HAsk { count, goal: goal.clone(), others, rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref())?
+        let under = |p: [f32; 3]| -> bool { pool.as_ref().is_some_and(|w| w.under_water([p[0] as f64, p[1] as f64, p[2] as f64])) };
+        let under_fn: Option<&horde::UnderWater> = pool.as_ref().map(|_| &under as &horde::UnderWater);
+        horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref(), under_fn)?
     };
     let skip_kept: usize = gone.len();
     let skips: bool = skips || (p.is_none() && count > 0);
@@ -288,11 +301,15 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         }
     }
     let moving: usize = p.as_ref().map_or(0, |p| p.moving);
+    let underwater: usize = p.as_ref().map_or(0, |p| p.underwater);
     let van: [usize; 3] = p.as_ref().map(|p| p.mix.vanilla).unwrap_or([0; 3]);
     let mut line: String = format!("{v}: deleted {}, placed {} of {count}", gone.len(), added.len());
     line += &format!(" (target {target}, minus {} in goal, {hand} hand, {special} special)", goal.len());
     if p.is_some() {
         line += &if moving_checked { format!(". {moving} tries refused by the moving-surface rule on the 1 map checked") } else { format!(". {}", crate::movers::NOT_CHECKED) };
+        if water_checked {
+            line += &format!(", {underwater} underwater");
+        }
         line += &format!(". Vanilla {}, placed {} ({})", shares(van), shares(placed), SHARES.join("/"));
     }
     let room: usize = p.as_ref().map_or(0, |p| p.target);
@@ -324,6 +341,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         .with("room", Json::Int(room as i64))
         .with("moving_checked", moving_checked.into())
         .with("refused_moving", Json::Int(moving as i64))
+        .with("water_checked", water_checked.into())
+        .with("refused_underwater", Json::Int(underwater as i64))
         .with("no_spot", Json::Int(no_spot as i64))
         .with("mix", mix)
         .with("spot_refused", Json::obj().with("checked", Json::Int(dry.len() as i64)).with("refused", Json::Int(refused_n as i64)).with("why", refused))
@@ -352,7 +371,7 @@ fn num(j: &Json, k: &str) -> usize {
     j.get(k).and_then(Json::as_i64).unwrap_or(0).max(0) as usize
 }
 
-pub const SUMS: [&str; 9] = ["in_goal", "hand", "special", "random", "deleted", "placed", "refused_moving", "no_spot", "spot_refused"];
+pub const SUMS: [&str; 10] = ["in_goal", "hand", "special", "random", "deleted", "placed", "refused_moving", "refused_underwater", "no_spot", "spot_refused"];
 
 pub fn left(rows: &[Json], maps: &[String]) -> usize {
     let seen: BS<(&str, &str)> = maps.iter().map(|v| (base_of(v), age_of(v))).collect();
@@ -364,7 +383,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
     let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
     let mut ops: Vec<Json> = Vec::new();
     let mut each: Vec<Json> = Vec::new();
-    let mut sums: [usize; 9] = [0; 9];
+    let mut sums: [usize; 10] = [0; 10];
     let mut mix: [[usize; 3]; 2] = [[0; 3]; 2];
     let mut unchecked: Vec<String> = Vec::new();
     for v in maps {
@@ -388,7 +407,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
     }
     let kept: usize = left(rows, maps);
     let mut line: String = format!("{} maps and ages: deleted {}, placed {} of {}", maps.len(), sums[4], sums[5], sums[3]);
-    line += &format!(". {} tries refused by the moving-surface rule", sums[6]);
+    line += &format!(". {} tries refused by the moving-surface rule, {} underwater", sums[6], sums[7]);
     if !unchecked.is_empty() {
         line += &format!(", not checked on {}", unchecked.join(", "));
     }
@@ -783,5 +802,27 @@ mod tests {
         let all: Vec<&Json> = adds.iter().copied().chain(rs.iter().filter(|x| OTHERS.contains(&text(x, "origin")))).collect();
         let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM).collect();
         assert!(full.is_empty(), "rooms over 12: {full:?}");
+    }
+
+    #[test]
+    fn reshuffle_places_no_ground_enemy_under_water_on_water_maps() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        for map in ["ZoraRiver_Child", "ZoraFountain_Child", "WaterTemple", "HyruleField_Child"] {
+            let out: Out = planned(&mut g, &[], "water-check", map);
+            let pool: crate::water::Pool = crate::water::pool(&mut g.lib, map).unwrap();
+            let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
+            for a in &adds {
+                let Some(k) = horde::kind(text(a, "kind")) else {
+                    continue;
+                };
+                if horde::share_of(k.class) == 0 {
+                    let p: [f32; 3] = xyz(a);
+                    assert!(!pool.under_water([p[0] as f64, p[1] as f64, p[2] as f64]), "{map}: ground {} placed underwater at {p:?}", text(a, "kind"));
+                }
+            }
+        }
     }
 }

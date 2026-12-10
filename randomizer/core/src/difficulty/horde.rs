@@ -312,6 +312,7 @@ pub struct Plan {
     pub areas: Vec<Area>,
     pub arrivals: Vec<[f32; 3]>,
     pub moving: usize,
+    pub underwater: usize,
     pub mix: Mix,
 }
 
@@ -857,8 +858,14 @@ pub fn floor_of(k: &Kind, at: [f32; 3], dungeon: bool) -> f32 {
     if k.class == Class::Water { at[1] } else { at[1] - lift_of(k, dungeon) }
 }
 
+pub type UnderWater<'a> = dyn Fn([f32; 3]) -> bool + 'a;
+
 fn moves(mv: Option<&Mv>, k: &Kind, at: [f32; 3], dungeon: bool) -> bool {
     mv.is_some_and(|m| mg::moving_surface(m, at, floor_of(k, at, dungeon)).is_some())
+}
+
+fn submerged(under: Option<&UnderWater>, k: &Kind, at: [f32; 3]) -> bool {
+    share_of(k.class) == 0 && under.is_some_and(|f| f(at))
 }
 
 fn walks(k: &Kind, asked: bool) -> bool {
@@ -888,7 +895,7 @@ pub fn spare_new(cap: usize, taken: usize, s: usize, open: [bool; 3], covered: [
     spare > (0..3).filter(|i| *i != s && open[*i] && !covered[*i]).count()
 }
 
-fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>, ask: Option<&Ask>) -> Plan {
+fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>, ask: Option<&Ask>, under: Option<&UnderWater>) -> Plan {
     let m: i64 = (extra + 100) / 100;
     let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{extra}", sc.map));
     let mut foes: Vec<[f32; 3]> = Vec::new();
@@ -994,7 +1001,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach };
     let before: usize = ctx.foes.len();
     let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone(), moving: 0, mix: Mix::default() };
+    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone(), moving: 0, underwater: 0, mix: Mix::default() };
     if let Some(a) = ask {
         plan.mix.vanilla = mix_of(g, &a.goal);
     }
@@ -1055,7 +1062,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     }
     let local = |k: &Kind| -> bool { homes.contains_key(k.gyaml) };
     let sand: bool = SAND_MAPS.contains(&sc.map.as_str());
-    let rising: bool = RISING_WATER.contains(&sc.map.as_str());
+    let rising: bool = under.is_none() && RISING_WATER.contains(&sc.map.as_str());
     let mut pool: Vec<(&'static Kind, u32)> = Vec::new();
     for k in KINDS {
         let home: bool = local(k);
@@ -1159,6 +1166,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             plan.moving += 1;
             continue;
         }
+        if submerged(under, k, at) {
+            plan.underwater += 1;
+            continue;
+        }
         if (ask.is_some() && room_full(&used, r)) || !kept_away(fixed, at) {
             continue;
         }
@@ -1204,6 +1215,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             };
             if moves(mv, k, p, dungeon) {
                 plan.moving += 1;
+                continue;
+            }
+            if submerged(under, k, p) {
+                plan.underwater += 1;
                 continue;
             }
             if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free(&crowd, k, p, g0, GROUP_SPACING) {
@@ -1265,7 +1280,7 @@ fn scene_of(rf: &mut Romfs, have: Have, map: &str) -> Res<Option<Scene>> {
     Ok(sc)
 }
 
-pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, mv: Option<&Mv>) -> Res<Option<Plan>> {
+pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, mv: Option<&Mv>, under: Option<&UnderWater>) -> Res<Option<Plan>> {
     if !wanted(map) {
         return Ok(None);
     }
@@ -1276,7 +1291,7 @@ pub fn reshuffle(rf: &mut Romfs, have: Have, map: &str, seed: &str, ask: &Ask, m
         return Ok(None);
     };
     let mut seen: Map<u64, u32> = Map::new();
-    Ok(Some(plan_map(&sc, &g, RESHUFFLE_EXTRA, seed, &mut seen, mv, Some(ask))))
+    Ok(Some(plan_map(&sc, &g, RESHUFFLE_EXTRA, seed, &mut seen, mv, Some(ask), under)))
 }
 
 fn scenes(rf: &mut Romfs, have: Have, seen: &mut Map<u64, u32>, all: &mut Vec<Node>) -> Res<Vec<Scene>> {
@@ -1332,7 +1347,7 @@ pub fn plan_with(rf: &mut Romfs, have: Have, seed: &str, extra: i64, movers: &mu
             continue;
         };
         let mv: Option<Mv> = movers(&sc.map)?;
-        let mut p: Plan = plan_map(sc, &g, extra, seed, &mut seen, mv.as_ref(), None);
+        let mut p: Plan = plan_map(sc, &g, extra, seed, &mut seen, mv.as_ref(), None, None);
         let mut counts: Vec<usize> = vec![0; sc.files.len()];
         for (i, a) in &sc.acts {
             if fighting(gyaml(a)) {
@@ -1695,7 +1710,7 @@ mod tests {
             let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
             let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
             let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
-            let p: Plan = reshuffle(&mut rf, &none, map, "mix", &ask, None).unwrap().unwrap();
+            let p: Plan = reshuffle(&mut rf, &none, map, "mix", &ask, None, None).unwrap().unwrap();
             let n: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.placed[s]).sum::<usize>().max(1);
             let v: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.vanilla[s]).sum::<usize>().max(1);
             let gap: Vec<i64> = (0..3).map(|s| if p.mix.closed[s] { 0 } else { (p.mix.placed[s] * 100 / n) as i64 - (p.mix.vanilla[s] * 100 / v) as i64 }).collect();
@@ -1719,14 +1734,14 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        assert!(reshuffle(&mut rf, &none, "Market_Child", "t", &Ask::default(), None).unwrap().is_none());
+        assert!(reshuffle(&mut rf, &none, "Market_Child", "t", &Ask::default(), None, None).unwrap().is_none());
         for map in ["ZoraFountain_Child", "DodongoCavern", "HyruleField_Adult"] {
             let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
             let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
             let others: Vec<[f32; 3]> = goal.iter().take(2).map(|p| [p[0] + 3.0, p[1], p[2]]).collect();
             let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: others.clone(), rooms: Vec::new(), sides: vec![Vec::new()] };
-            let p: Plan = reshuffle(&mut rf, &none, map, "a", &ask, None).unwrap().unwrap();
-            let q: Plan = reshuffle(&mut rf, &none, map, "b", &ask, None).unwrap().unwrap();
+            let p: Plan = reshuffle(&mut rf, &none, map, "a", &ask, None, None).unwrap().unwrap();
+            let q: Plan = reshuffle(&mut rf, &none, map, "b", &ask, None, None).unwrap().unwrap();
             let mut got: [usize; 3] = [0; 3];
             for s in &p.spots {
                 got[share_of(s.class)] += 1;
@@ -1753,6 +1768,23 @@ mod tests {
             }
             assert_ne!(p.spots.iter().map(|s| s.at).collect::<Vec<_>>(), q.spots.iter().map(|s| s.at).collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn reshuffle_rejects_underwater_ground_enemies_and_keeps_air_enemies() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let sc: Scene = scene_of(&mut rf, &none, "HyruleField_Child").unwrap().unwrap();
+        let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
+        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
+        let wet = |_: [f32; 3]| -> bool { true };
+        let p: Plan = reshuffle(&mut rf, &none, "HyruleField_Child", "wet", &ask, None, Some(&wet)).unwrap().unwrap();
+        assert!(p.underwater > 0, "ground tries should be refused when everything is underwater");
+        assert!(p.spots.iter().all(|s| share_of(s.class) != 0), "no ground/floor enemy may be placed underwater");
+        assert!(p.spots.iter().any(|s| share_of(s.class) != 0), "air or water enemies still place");
     }
 
     #[test]

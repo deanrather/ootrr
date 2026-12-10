@@ -173,6 +173,10 @@ impl Pool {
         }
     }
 
+    pub fn under_water(&self, p: V3) -> bool {
+        self.at(p).is_some_and(|(_, u)| u)
+    }
+
     pub fn answer(&self, p: V3) -> Json {
         let r3 = |x: f64| (x * 1000.0).round() / 1000.0 + 0.0;
         let j: Json = Json::obj().with("map", self.map.as_str().into()).with("at", vec(p));
