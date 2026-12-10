@@ -8,4 +8,6 @@ pub mod plan;
 pub mod rows;
 pub mod spoiler;
 #[cfg(test)]
+mod beat;
+#[cfg(test)]
 mod whole;

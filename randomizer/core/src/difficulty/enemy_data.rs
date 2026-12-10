@@ -589,7 +589,31 @@ pub fn fits(k: &Kind, p: &Placement) -> bool {
 
 pub const NEEDS_FIXING: &str = "needs fixing: ";
 
+#[cfg(test)]
+thread_local! {
+    static OVER: std::cell::Cell<Option<&'static Data>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub struct Over(Option<&'static Data>);
+
+#[cfg(test)]
+impl Drop for Over {
+    fn drop(&mut self) {
+        OVER.with(|c| c.set(self.0));
+    }
+}
+
+#[cfg(test)]
+pub fn over(d: &'static Data) -> Over {
+    Over(OVER.with(|c| c.replace(Some(d))))
+}
+
 pub fn data() -> Res<&'static Data> {
+    #[cfg(test)]
+    if let Some(d) = OVER.with(|c| c.get()) {
+        return Ok(d);
+    }
     static D: Once<Result<Data, String>> = Once::new();
     match D.get_or_init(|| Data::parse(KINDS, PLACEMENTS, GATES).map_err(|e| e.to_string())) {
         Ok(d) => Ok(d),

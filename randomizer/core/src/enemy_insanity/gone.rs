@@ -1,4 +1,4 @@
-pub const STEERED: &str = "steered by more than one logic group, or not by its own id";
+pub const STEERED: &str = "not steered by its own logic group alone";
 
 pub const GONE: [(&str, u64, &str); 15] = [
     ("Fire Temple Narrow Path Room Enemy 1", 0x460cfbb46eea7096, STEERED),
