@@ -914,6 +914,10 @@ pub fn build() -> Schema {
             .opt(crate::boss_shuffle::FULL, "Full", "Any boss door can lead to any boss.")
             .tip("Each dungeon's boss door leads to another dungeon's boss. The blue warp and Navi's warp take you back to the dungeon you came from."),
     );
+    s.push(
+        Setting::toggle(crate::grotto_shuffle::NUM, crate::grotto_shuffle::SETTING, "world", "Grotto Shuffle", false)
+            .tip("Each grotto hole leads into a different grotto. Leaving a grotto takes you back up the hole you came in by. Child-only and adult-only grottos only swap with others of the same age. Untested in game."),
+    );
     s.extend(crate::progression_places::settings());
     s.extend(crate::wallet_prices::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));

@@ -365,6 +365,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(b) = &bosses {
         crate::boss_shuffle::apply_maps(&mut rf, b, &mut edits)?;
     }
+    let grottos: Option<crate::grotto_shuffle::Pairing> = crate::grotto_shuffle::Pairing::from_map(&seed.entrances)?;
+    if let Some(g) = grottos.as_ref().filter(|g| g.moved()) {
+        crate::grotto_shuffle::apply_maps(&mut rf, g, &mut edits)?;
+    }
     for (i, t) in ts.iter().enumerate() {
         let got: Vec<&str> = edits
             .iter()
@@ -723,6 +727,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
+    }
+    if let Some(g) = grottos.as_ref().filter(|g| g.moved()) {
+        crate::grotto_shuffle::stage(&mut rf, &mut late, &work, g)?;
     }
     crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape, p.souls.ganon()))?;
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
