@@ -30,6 +30,7 @@ const SRC_MOV: &str = "BSA/MovementParam/Enemy_Bubble_Blue.game__bsa__MovementPa
 const SRC_LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_BubbleBase_LandBattle.game__bsa__ActionSeqContainer.bgyml";
 const BLUE_LAND_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_Blue_LandBattle.actionseq.root.ain";
 const DISCOVER_RANGE: f32 = 12.0;
+const SUB_DISCOVER_RANGE: f32 = 30.0;
 const INTUITION_RANGE: f32 = 4.0;
 const FULL_ANGLE: f32 = 180.0;
 const VERT_CLOSE_MIN: f32 = -15.0;
@@ -39,6 +40,10 @@ const APPROACH_DIST: f32 = 12.0;
 const FLOAT_HEIGHT: f32 = 1.0;
 const WANDER_VERB: i64 = 696_969_026;
 const BATTLE_VERB: i64 = 860_217_336;
+const BLUE_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_Blue_Wander.game__bsa__ActionSeqContainer.bgyml";
+const BLUE_WANDER_AIN: &str = "AI/Enemy_Bubble_Blue_Wander.actionseq.root.ainb";
+const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_MoveToBombAndAction.game__bsa__ConditionContainer.bgyml";
+const BLUE_WANDER_FILES: [&str; 3] = [BLUE_WANDER_ASC, BLUE_WANDER_AIN, BLUE_BOMB_COND];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -80,19 +85,35 @@ fn bsa_file(name: &str) -> String {
     format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
 }
 
+fn patch_sight(sight: &mut Nd, range: f32) {
+    sight.set("DiscoverAngle", Nd::F32(FULL_ANGLE));
+    sight.set("DiscoverHorizontalRange", Nd::F32(range));
+    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_CLOSE_MIN));
+    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+}
+
 fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     let mut by: By = By::parse(raw)?;
     let Nd::Map(ref mut root) = by.root else {
         return Err(E::Format("bubble fix: perception root is not a map"));
     };
     let sight: &mut Nd = root.iter_mut().find(|e| e.0 == "SightParam").map(|e| &mut e.1).ok_or(E::Format("bubble fix: perception has no SightParam"))?;
-    sight.set("DiscoverAngle", Nd::F32(FULL_ANGLE));
-    sight.set("DiscoverHorizontalRange", Nd::F32(DISCOVER_RANGE));
-    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_CLOSE_MIN));
-    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+    patch_sight(sight, DISCOVER_RANGE);
+    let mut sub_sight: Nd = sight.clone();
+    patch_sight(&mut sub_sight, SUB_DISCOVER_RANGE);
+    let custom: &mut Nd = root.iter_mut().find(|e| e.0 == "CustomSightParam").map(|e| &mut e.1).ok_or(E::Format("bubble fix: perception has no CustomSightParam"))?;
+    match custom.get_mut("Sub") {
+        Some(existing) => patch_sight(existing, SUB_DISCOVER_RANGE),
+        None => {
+            custom.set("Sub", sub_sight);
+        }
+    }
     let intui: &mut Nd = root.iter_mut().find(|e| e.0 == "IntuitionParam").map(|e| &mut e.1).ok_or(E::Format("bubble fix: perception has no IntuitionParam"))?;
     intui.set("Range", Nd::F32(INTUITION_RANGE));
     intui.set("TrackRange", Nd::F32(INTUITION_RANGE));
+    by.root.set("DefaultFilter", Nd::Str("PerceptionFilterEnemy".to_string()));
+    by.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
+    by.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
     by.root.set("UseIntuition", Nd::Bool(true));
     by.write()
 }
@@ -214,6 +235,11 @@ fn patch_scheduler(raw: &[u8], land_path: &str) -> Res<Vec<u8>> {
     let Nd::Arr(verbs) = by.root.get_mut("BrainVerbs").ok_or(E::Format("bubble fix: SchedulerParam has no BrainVerbs"))? else {
         return Err(E::Format("bubble fix: BrainVerbs is not an array"));
     };
+    let wander: &mut Nd = verbs
+        .iter_mut()
+        .find(|n| verb_id(n) == Some(WANDER_VERB))
+        .ok_or(E::Format("bubble fix: SchedulerParam has no Wander verb"))?;
+    wander.set("ActionSeqContainer", Nd::Str(pk::work(BLUE_WANDER_ASC)));
     let battle: &mut Nd = verbs
         .iter_mut()
         .find(|n| verb_id(n) == Some(BATTLE_VERB))
@@ -228,7 +254,7 @@ fn patch_bsa(raw: &[u8], sched_path: &str) -> Res<Vec<u8>> {
     by.write()
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+pub fn build_with(base: &[Entry], extra: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("bubble copy: the {from} pack already holds files named {class}")));
     }
@@ -249,6 +275,11 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         out.push(Entry { name: dst_gpt.clone(), data: patch_gpt(&find(base, &gpt_file(from))?.data, &[("BubbleBaseParam", format!("?{dst_bub}"))])? });
         comps.push((GPT_REF, format!("?{dst_gpt}")));
     } else if class == GREEN_BIG {
+        for p in BLUE_WANDER_FILES {
+            if !out.iter().any(|e| e.name == p) {
+                out.push(find(extra, p)?.clone());
+            }
+        }
         let dst_bub: String = bubble_file(class);
         out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, &bubble_file(from))?.data)? });
         let dst_com: String = common_file(class);
@@ -280,6 +311,10 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     Ok(out)
 }
 
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    build_with(base, &[], from, class)
+}
+
 pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[WHITE, GREEN_BIG, BLUE])
 }
@@ -297,23 +332,39 @@ fn sized_copy(rst: &Rst, out_es: &[Entry], near: &[(String, usize)], dst: &str, 
 }
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    let mut m: Made = pk::stage_with(rf, have, rst, classes, base_of, build)?;
+    let blue_entries: Vec<Entry> = if classes.contains(&GREEN_BIG) {
+        let bz: Vec<u8> = match have(&pk::pack_of(BLUE_BASE)) {
+            Some(z) => z,
+            None => rf.read(&pk::pack_of(BLUE_BASE))?,
+        };
+        crate::sarc::parse(&rf.zs.decompress(&bz)?)?
+    } else {
+        Vec::new()
+    };
+    let mut m: Made = Made::default();
+    let (iraw, iid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::rows::ACTOR_INFO)?;
+    let (graw, gid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::rows::GAME_ACTOR_INFO)?;
+    let (traw, tid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::tag::TAG)?;
+    let mut info: By = By::parse(&iraw)?;
+    let mut game: By = By::parse(&graw)?;
+    let mut tag: crate::pickup_pack::tag::Table = crate::pickup_pack::tag::Table::parse(&traw)?;
     for c in classes {
         let from: &str = base_of(c).ok_or_else(|| E::Msg(format!("bubble copy: unknown class {c}")))?;
+        if rf.has(&pk::pack_of(c))? {
+            return Err(E::Msg(format!("bubble copy: the game already ships {c}")));
+        }
         let bz: Vec<u8> = match have(&pk::pack_of(from)) {
             Some(z) => z,
             None => rf.read(&pk::pack_of(from))?,
         };
-        let near: Vec<(String, usize)> = crate::sarc::parse(&rf.zs.decompress(&bz)?)?
-            .into_iter()
-            .map(|e| (e.name, e.data.len()))
-            .collect();
-        let pack_out: &Out = m
-            .outs
-            .iter()
-            .find(|o| o.path == pk::pack_of(c))
-            .ok_or_else(|| E::Msg(format!("bubble copy: missing staged pack for {c}")))?;
-        let out_es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&pack_out.z)?)?;
+        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+        let base: Vec<Entry> = crate::sarc::parse(&braw)?;
+        let pid: u32 = crate::flow_locations::dict_id(&bz).unwrap_or(crate::pickup_pack::PACK_DICT);
+        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        let out_es: Vec<Entry> = build_with(&base, &blue_entries, from, c)?;
+        let raw: Vec<u8> = crate::sarc::write(&out_es)?;
+        let own: String = pk::actor_file(c);
+        m.sizes.push((own.clone(), file_size(rst, &near, &own, find(&out_es, &own)?.data.len())?));
         let src_perc: String = if *c == BLUE { SRC_PERC_BASE.to_string() } else { pk::perception_file(from) };
         m.sizes.push(sized_copy(rst, &out_es, &near, &pk::perception_file(c), &src_perc)?);
         m.sizes.push(sized_copy(rst, &out_es, &near, &pa_file(c), SRC_PA)?);
@@ -330,7 +381,17 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
             m.sizes.push(sized_copy(rst, &out_es, &near, &sched_file(c), &sched_file(from))?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &bsa_file(c), &bsa_file(from))?);
         }
+        m.sizes.push((pk::pack_of(c), crate::pickup_pack::sizes::pack_size(raw.len())?));
+        m.outs.push(Out { path: pk::pack_of(c), z: crate::zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+        pk::rows(&mut info, &mut game, from, c, braw.len(), raw.len())?;
+        pk::tags(&mut tag, from, c)?;
     }
+    for (p, y, old, id) in [(crate::pickup_pack::rows::ACTOR_INFO, &info, iraw.len(), iid), (crate::pickup_pack::rows::GAME_ACTOR_INFO, &game, graw.len(), gid)] {
+        let out: Vec<u8> = y.write()?;
+        m.outs.push(Out { path: p.to_string(), z: crate::zs::compress_raw(&out, Some(id))?, old, new: out.len() });
+    }
+    let tout: Vec<u8> = tag.write()?;
+    m.outs.push(Out { path: crate::pickup_pack::tag::TAG.to_string(), z: crate::zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
     Ok(m)
 }
 
@@ -373,14 +434,24 @@ mod tests {
         let w_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(WHITE)).unwrap();
         let w_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&w_out.z).unwrap()).unwrap();
         let w_by: By = By::parse(&w_es.iter().find(|e| e.name == pk::perception_file(WHITE)).unwrap().data).unwrap();
+        assert_eq!(w_by.root.get("DefaultFilter"), Some(&Nd::Str("PerceptionFilterEnemy".to_string())));
+        assert_eq!(w_by.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
+        assert_eq!(w_by.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Nd::Bool(false)));
         assert_eq!(w_by.root.get("SightParam").and_then(|n| n.get("DiscoverHorizontalRange")), Some(&Nd::F32(DISCOVER_RANGE)));
         assert_eq!(w_by.root.get("SightParam").and_then(|n| n.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(VERT_CLOSE_MIN)));
+        assert_eq!(w_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverAngle")), Some(&Nd::F32(FULL_ANGLE)));
+        assert_eq!(w_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverHorizontalRange")), Some(&Nd::F32(SUB_DISCOVER_RANGE)));
+        assert_eq!(w_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(VERT_CLOSE_MIN)));
         assert_eq!(w_by.root.get("IntuitionParam").and_then(|n| n.get("Range")), Some(&Nd::F32(INTUITION_RANGE)));
 
         let g_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(GREEN_BIG)).unwrap();
         let g_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&g_out.z).unwrap()).unwrap();
         let g_by: By = By::parse(&g_es.iter().find(|e| e.name == pk::perception_file(GREEN_BIG)).unwrap().data).unwrap();
+        assert_eq!(g_by.root.get("DefaultFilter"), Some(&Nd::Str("PerceptionFilterEnemy".to_string())));
+        assert_eq!(g_by.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
         assert_eq!(g_by.root.get("SightParam").and_then(|n| n.get("DiscoverAngle")), Some(&Nd::F32(FULL_ANGLE)));
+        assert_eq!(g_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverAngle")), Some(&Nd::F32(FULL_ANGLE)));
+        assert_eq!(g_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverHorizontalRange")), Some(&Nd::F32(SUB_DISCOVER_RANGE)));
         assert_eq!(g_by.root.get("IntuitionParam").and_then(|n| n.get("Range")), Some(&Nd::F32(INTUITION_RANGE)));
         assert_eq!(g_by.root.get("UseIntuition"), Some(&Nd::Bool(true)));
         let g_com: By = By::parse(&g_es.iter().find(|e| e.name == common_file(GREEN_BIG)).unwrap().data).unwrap();
@@ -396,11 +467,22 @@ mod tests {
             }).and_then(|n| n.get("AinPath")),
             Some(&Nd::Str(BLUE_LAND_AIN.to_string()))
         );
+        let g_sched: By = By::parse(&g_es.iter().find(|e| e.name == sched_file(GREEN_BIG)).unwrap().data).unwrap();
+        let g_wander: Option<&Nd> = g_sched.root.get("BrainVerbs").and_then(|n| match n {
+            Nd::Arr(v) => v.iter().find(|b| verb_id(b) == Some(WANDER_VERB)),
+            _ => None,
+        });
+        assert_eq!(g_wander.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(pk::work(BLUE_WANDER_ASC))));
+        assert!(BLUE_WANDER_FILES.iter().all(|p| g_es.iter().any(|e| e.name == *p)));
+        let gw_ain: crate::ainb::Ainb = crate::ainb::Ainb::parse(&g_es.iter().find(|e| e.name == BLUE_WANDER_AIN).unwrap().data).unwrap();
+        assert!(crate::ainb::audit(&gw_ain).is_empty());
 
         let b_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(BLUE)).unwrap();
         let b_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&b_out.z).unwrap()).unwrap();
         let b_perc: By = By::parse(&b_es.iter().find(|e| e.name == pk::perception_file(BLUE)).unwrap().data).unwrap();
+        assert_eq!(b_perc.root.get("DefaultFilter"), Some(&Nd::Str("PerceptionFilterEnemy".to_string())));
         assert_eq!(b_perc.root.get("SightParam").and_then(|n| n.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(VERT_CLOSE_MIN)));
+        assert_eq!(b_perc.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverAngle")), Some(&Nd::F32(FULL_ANGLE)));
         assert_eq!(b_perc.root.get("IntuitionParam").and_then(|n| n.get("Range")), Some(&Nd::F32(INTUITION_RANGE)));
         let b_bub: By = By::parse(&b_es.iter().find(|e| e.name == bubble_file(BLUE)).unwrap().data).unwrap();
         assert_eq!(b_bub.root.get("FloatHeight"), Some(&Nd::F32(FLOAT_HEIGHT)));
