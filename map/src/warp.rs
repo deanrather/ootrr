@@ -25,6 +25,7 @@ const LINE: usize = 300;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub pid: u32,
+    pub server_pid: Option<u32>,
     pub pipe: String,
     pub run: String,
     pub owner: String,
@@ -167,7 +168,7 @@ pub fn rows(text: &str) -> Result<Vec<Row>, String> {
     let j: Json = json::parse(text).map_err(|e| format!("the game list isn't JSON: {e}"))?;
     let all: &[Json] = j.as_arr().ok_or("the game list isn't a list")?;
     let s = |r: &Json, k: &str| r.get(k).and_then(Json::as_str).unwrap_or("").to_string();
-    Ok(all.iter().filter_map(|r| Some(Row { pid: u32::try_from(r.get("pid")?.as_i64()?).ok()?, pipe: s(r, "pipe"), run: s(r, "run"), owner: s(r, "owner"), user: s(r, "user") })).collect())
+    Ok(all.iter().filter_map(|r| Some(Row { pid: u32::try_from(r.get("pid")?.as_i64()?).ok()?, server_pid: r.get("server_pid").and_then(Json::as_i64).and_then(|v| u32::try_from(v).ok()), pipe: s(r, "pipe"), run: s(r, "run"), owner: s(r, "owner"), user: s(r, "user") })).collect())
 }
 
 fn tail(p: &str) -> &str {
@@ -208,7 +209,9 @@ pub fn pick(rows: &[Row], pid: u32, manifest: &dyn Fn(&str) -> Option<Json>) -> 
         return Ok(r.clone());
     }
     let m: Json = manifest(&r.run).ok_or("the run folder of this game has no readable manifest")?;
-    let same: bool = m.get("pid").and_then(Json::as_i64) == Some(i64::from(r.pid)) && m.get("socket").and_then(Json::as_str).is_some_and(|s| tail(s) == tail(&r.pipe));
+    let mpid: Option<i64> = m.get("pid").and_then(Json::as_i64);
+    let pid_ok: bool = mpid == Some(i64::from(r.pid)) || r.server_pid.is_some_and(|sp| mpid == Some(i64::from(sp)));
+    let same: bool = pid_ok && m.get("socket").and_then(Json::as_str).is_some_and(|s| tail(s) == tail(&r.pipe));
     if !same {
         return Err("the run folder's manifest doesn't name this game's pid and pipe".to_string());
     }
@@ -530,10 +533,14 @@ mod tests {
         assert!(no(11).contains("isn't known to be the user's own"));
         assert!(no(12).contains("isn't known to be the user's own"));
         assert_eq!(pick(&r, 13, &|_| ok("x")).unwrap().pipe, "q");
-        assert!(pick(&[Row { pid: 14, pipe: String::new(), run: String::new(), owner: String::new(), user: "no folder: the user's game".into() }], 14, &|_| None).unwrap_err().contains("no run folder"));
+        assert!(pick(&[Row { pid: 14, server_pid: None, pipe: String::new(), run: String::new(), owner: String::new(), user: "no folder: the user's game".into() }], 14, &|_| None).unwrap_err().contains("no run folder"));
         assert!(pick(&r, 10, &|_| None).unwrap_err().contains("no readable manifest"));
         assert!(pick(&r, 10, &|_| ok("longshot-control-zz")).unwrap_err().contains("doesn't name"));
         assert!(pick(&r, 10, &|_| manifest(77, "longshot-control-aa")).unwrap_err().contains("doesn't name"));
+        let v4: Row = Row { pid: 10, server_pid: Some(77), pipe: "\\\\.\\pipe\\longshot-control-aa".into(), run: "R1".into(), owner: String::new(), user: "the user's hands-on game (h)".into() };
+        assert_eq!(pick(&[v4], 10, &|_| manifest(77, "longshot-control-aa")).unwrap().pid, 10);
+        let bad_v4: Row = Row { pid: 10, server_pid: Some(78), pipe: "\\\\.\\pipe\\longshot-control-aa".into(), run: "R1".into(), owner: String::new(), user: "the user's hands-on game (h)".into() };
+        assert!(pick(&[bad_v4], 10, &|_| manifest(77, "longshot-control-aa")).unwrap_err().contains("doesn't name"));
     }
 
     #[test]
@@ -557,7 +564,7 @@ mod tests {
 
     #[test]
     fn the_reasons_come_in_order_and_a_found_game_is_the_only_yes() {
-        let ok: Result<Row, String> = Ok(Row { pid: 1, pipe: String::new(), run: String::new(), owner: String::new(), user: String::new() });
+        let ok: Result<Row, String> = Ok(Row { pid: 1, server_pid: None, pipe: String::new(), run: String::new(), owner: String::new(), user: String::new() });
         assert_eq!(why_not(false, Some(1), false, Some(&ok)).as_deref(), Some(NEEDS_TOOLS));
         assert!(why_not(true, None, false, Some(&ok)).unwrap().contains("no running game"));
         assert!(why_not(true, Some(1), true, Some(&ok)).unwrap().contains("already running"));
