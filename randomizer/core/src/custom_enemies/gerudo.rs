@@ -72,7 +72,7 @@ pub fn thief(g: &str) -> bool {
 }
 
 pub fn among_thieves(map: &str) -> bool {
-    crate::difficulty::enemy_data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
+    crate::enemy_rando::data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
 }
 
 pub fn pack_of(name: &str) -> String {
@@ -462,7 +462,7 @@ mod tests {
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         assert!(d.kind(CLASS).is_some_and(|k| k.can_be_placed));
         assert!(d.kinds.iter().filter(|(g, _)| g.starts_with(BASE)).all(|(_, k)| !k.can_be_placed));
         assert_eq!(parent_of(&actor_file(CLASS)), actor_file(BASE));
@@ -476,11 +476,11 @@ mod tests {
 
     #[test]
     fn gerudo_fighter_is_the_only_placeable_thief_and_takes_the_thief_kill_booleans_and_body() {
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let (k, v) = (d.kind(CLASS).unwrap(), d.kind(BASE).unwrap());
         assert!(k.can_be_placed && k.cannot_be_placed_reason.is_none());
         assert_eq!(k.base.as_deref(), Some(BASE));
-        let mut kd: crate::difficulty::enemy_data::Dies = k.dies_by.clone();
+        let mut kd: crate::enemy_rando::data::Dies = k.dies_by.clone();
         assert_eq!((kd.hookshot, v.dies_by.hookshot), (Some(false), None));
         kd.hookshot = None;
         assert_eq!((kd, k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));

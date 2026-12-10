@@ -36,7 +36,7 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
     let lay: Option<crate::shops::Layout> = crate::shops::seed::layout(seed)?;
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let foes: Vec<crate::difficulty::swap_plando::Entry> = crate::difficulty::swap_plando::parse_all(&seed.enemies)?;
+    let foes: Vec<crate::enemy_rando::swap_plando::Entry> = crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?;
     let mut w: World = crate::slice::generate::world_for(d, &p, lay.as_ref(), &seed.seed, &foes)?.0;
     if crate::slice::generate::settle_keys(d, &mut p, &w) {
         w = crate::slice::generate::world_for(d, &p, lay.as_ref(), &seed.seed, &foes)?.0;

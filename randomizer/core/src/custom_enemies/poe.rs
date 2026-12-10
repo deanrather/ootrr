@@ -256,9 +256,9 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::difficulty::enemy_data::{self as ed, Age, Placement, Scope, Source as Src};
-    use crate::difficulty::enemy_write as ew;
-    use crate::difficulty::swap_plando::parse as pe;
+    use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
+    use crate::enemy_rando::write as ew;
+    use crate::enemy_rando::swap_plando::parse as pe;
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
@@ -317,16 +317,16 @@ mod tests {
 
         let d: &ed::Data = ed::data().unwrap();
         let from: &Placement = d.placements.iter().find(|p: &&Placement| p.scope == Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();
-        let pki: crate::difficulty::enemy_plan::Pick = crate::difficulty::enemy_plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: HYRULE.to_string() };
+        let pki: crate::enemy_rando::plan::Pick = crate::enemy_rando::plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: HYRULE.to_string() };
         let w: ew::Written = ew::write(&mut rf, &none, &[pki]).unwrap();
         assert_eq!(placed(&mut rf, &w.outs).unwrap(), vec![HYRULE]);
 
-        let fe: crate::difficulty::swap_plando::Entry = pe(&format!("{}:{:016x}={AMY}", from.map, from.hash.unwrap())).unwrap();
-        let fpk: crate::difficulty::enemy_plan::Pick = crate::difficulty::enemy_plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: BETH.to_string() };
+        let fe: crate::enemy_rando::swap_plando::Entry = pe(&format!("{}:{:016x}={AMY}", from.map, from.hash.unwrap())).unwrap();
+        let fpk: crate::enemy_rando::plan::Pick = crate::enemy_rando::plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: BETH.to_string() };
         let fw: ew::Written = ew::write_forced(&mut rf, &none, &[fpk], &[fe]).unwrap();
         assert_eq!(placed(&mut rf, &fw.outs).unwrap(), vec![BETH]);
 
-        let add: crate::difficulty::enemy_plan::Add = crate::difficulty::enemy_plan::Add { id: "extra-pj".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: JOELLE.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
+        let add: crate::enemy_rando::plan::Add = crate::enemy_rando::plan::Add { id: "extra-pj".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: JOELLE.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
         let xs: Vec<Out> = ew::write_extras(&mut rf, &none, &[add]).unwrap();
         assert_eq!(placed(&mut rf, &xs).unwrap(), vec![JOELLE]);
     }

@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Scope as Sc, Source as Sr};
-use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::enemy_rando::data::{Data as Ed, Gate as Eg, Scope as Sc, Source as Sr};
+use crate::enemy_rando::plan::Pick as Pk;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
 use crate::world::Spec;
@@ -143,12 +143,12 @@ pub fn summary(picks: &[Pk], terms: &[Term]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data as ed;
-    use crate::difficulty::enemy_plan as plan;
-    use crate::difficulty::swap_mix::Mix as Mx;
+    use crate::enemy_rando::data as ed;
+    use crate::enemy_rando::plan as plan;
+    use crate::enemy_rando::swap_mix::Mix as Mx;
     use crate::logic_json::parse;
 
-    const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
+    const KILLS: [(&str, &str); 1] = [(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)];
     const JABU: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
     const ICE: &str = "IceCavern/IceCavern_Level_Room_01_Prefab_38f7";
     const FIRE: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
@@ -355,7 +355,7 @@ mod tests {
         assert!(picked == 10 && differ > 0);
         let g: &ed::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
         let w: &ed::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.source == Sr::Vanilla && p.kind != "Enemy_Wolfos").unwrap();
-        let e: crate::difficulty::swap_plando::Entry = crate::difficulty::swap_plando::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
         let (_, ps): (crate::world::World, Vec<Pk>) = world_for(&d, &off, None, "kill-1", std::slice::from_ref(&e)).unwrap();
         assert!(!ps.is_empty() && !terms(&ps, ed).unwrap().is_empty(), "a plando entry in a gate room adds its rule with the option off");
     }
@@ -363,7 +363,7 @@ mod tests {
     #[test]
     fn the_logic_and_the_written_maps_agree_on_three_seeds() {
         use crate::byml::Byml as By;
-        use crate::difficulty::enemy_write::{write as wr, Written as Wn, BANC};
+        use crate::enemy_rando::write::{write as wr, Written as Wn, BANC};
         use crate::difficulty::extras::{gyaml as gy, EXT};
         use crate::placement::hash_of as hof;
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {

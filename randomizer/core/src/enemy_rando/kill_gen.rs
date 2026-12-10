@@ -1,6 +1,6 @@
 use std::collections::BTreeMap as Tree;
 
-use crate::difficulty::enemy_data::{self as ed, Dies, Kind};
+use crate::enemy_rando::data::{self as ed, Dies, Kind};
 use crate::error::{Error as E, Res};
 use crate::json::Json;
 

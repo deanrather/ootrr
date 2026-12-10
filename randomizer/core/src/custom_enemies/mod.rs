@@ -5,7 +5,6 @@ pub mod darklink;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod knuckles;
-pub mod leever_placed;
 pub mod leevers;
 pub mod likelike_storage;
 pub mod mad_scrub;
@@ -13,7 +12,6 @@ pub mod moblin_club;
 pub mod moblin_spear;
 pub mod pack;
 pub mod poe;
-pub mod scrub_leaf;
 pub mod tektites;
 pub mod volvagia;
 pub mod wallmaster;
@@ -36,6 +34,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| moblin_spear::base_of(g))
         .or_else(|| poe::base_of(g))
         .or_else(|| wallmaster::base_of(g))
+        .or_else(|| (g == beamos::CLASS).then_some(beamos::BASE))
 }
 
 pub fn origin(g: &str) -> &str {
@@ -79,7 +78,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         knuckles: knuckles::placed(rf, late)?,
         gerudos: gerudo::placed(rf, late)?,
         darklinks: darklink::placed(rf, late)?,
-        leevers: leever_placed::classes(rf, late, giant, swapped_leevers)?,
+        leevers: leevers::classes_placed(rf, late, giant, swapped_leevers)?,
         anubis: anubis::placed(rf, late)?,
         bubbles: bubble::placed(rf, late)?,
         moblin_clubs: moblin_club::placed(rf, late)?,

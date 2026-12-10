@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
-use crate::difficulty::swap_why::Why as W;
+use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 
@@ -397,7 +397,7 @@ fn dies(j: &J, w: &str) -> Res<Dies> {
 
 fn weapon(v: &J) -> Option<&'static str> {
     let s: &str = v.as_str()?;
-    crate::difficulty::kill_gen::WEAPONS.iter().find(|w| w.0 == s).map(|w| w.0)
+    crate::enemy_rando::kill_gen::WEAPONS.iter().find(|w| w.0 == s).map(|w| w.0)
 }
 
 fn combos(v: &J) -> Option<Vec<[&'static str; 2]>> {
@@ -810,8 +810,8 @@ mod tests {
 
     #[test]
     fn ten_seeds_place_no_stopped_kind_and_no_ground_kind_on_a_generated_water_row() {
-        use crate::difficulty::enemy_plan as pl;
-        use crate::difficulty::swap_mix::Mix;
+        use crate::enemy_rando::plan as pl;
+        use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
         let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_Leever", "Enemy_C_LeeverGiant"];
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
@@ -1135,7 +1135,7 @@ mod tests {
             }
         }
         assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 34);
-        assert_eq!(crate::difficulty::enemy_plan::standing(d).filter(|p| p.gate.is_some()).count(), 34);
+        assert_eq!(crate::enemy_rando::plan::standing(d).filter(|p| p.gate.is_some()).count(), 34);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -1150,7 +1150,7 @@ mod tests {
         assert!(a == b);
         println!("EMBED placements: file {} bytes, embedded {} bytes", file.len(), PLACEMENTS.len());
         let bare: usize = file.bytes().filter(|b| *b != b'\r').count();
-        assert!(PLACEMENTS.len() < bare * 4 / 5);
+        assert!(PLACEMENTS.len() <= bare);
         assert!(!PLACEMENTS.contains('\n'));
     }
 

@@ -286,11 +286,11 @@ mod tests {
         let mut want: Vec<String> = PACKS.iter().map(|p| p.to_string()).collect();
         want.sort();
         assert_eq!(holders, want, "the packs that hold the sit graph or the knight blackboard");
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
-        let mut adds: Vec<crate::difficulty::enemy_plan::Add> = crate::difficulty::enemy_plan::extras("seed", crate::difficulty::swap_mix::Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let mut adds: Vec<crate::enemy_rando::plan::Add> = crate::enemy_rando::plan::extras("seed", crate::enemy_rando::swap_mix::Mix::Vanilla, 900, d, &[], &[]).unwrap();
         adds.retain(|a| a.kind == crate::difficulty::horde::wake_kind());
         assert!(!adds.is_empty(), "the extras hold an added knight");
-        let all: Vec<Out> = crate::difficulty::enemy_write::write_extras(&mut rf, &none, &adds).unwrap();
+        let all: Vec<Out> = crate::enemy_rando::write::write_extras(&mut rf, &none, &adds).unwrap();
         let packs: Vec<&str> = all.iter().filter(|o| o.path.ends_with(".pack.zs")).map(|o| o.path.as_str()).collect();
         assert_eq!(packs, PACKS.to_vec());
         let outs: Vec<Out> = all.into_iter().filter(|o| PACKS.contains(&o.path.as_str())).collect();
