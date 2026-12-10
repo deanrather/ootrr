@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 
-use crate::enemy_rando::data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
+use crate::enemy_rando::data::{Data as Dt, Gate as Gt, Opens as Op};
 use crate::enemy_rando::plan::{present as pr, Add as Ad, Pick as Pk};
 use crate::enemy_souls::souls::{FLAG_PREFIX as FP, SOULS as SL};
 

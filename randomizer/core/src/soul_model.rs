@@ -1,7 +1,7 @@
 use std::collections::BTreeMap as BM;
 use std::path::{Path as P, PathBuf as PB};
 
-use crate::boss_souls::{of_tag, Boss, BOSSES, POSES};
+use crate::boss_souls::{of_tag, Boss, POSES};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::pickup_pack::rows::{self, ACTOR_INFO};
