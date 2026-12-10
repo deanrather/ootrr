@@ -149,7 +149,7 @@ pub fn spot(d: &Data, loc: &str) -> Option<Spot> {
         Some(Spot::Shelf)
     } else if crate::slice::skulls::is_skull(d, loc) {
         None
-    } else if d.pots.has(loc) {
+    } else if crate::pot_slice::targets::is_loc(d, loc) {
         Some(Spot::Holder)
     } else if d.cat.by_name(loc).is_some_and(crate::slice::pickups::on_ground) {
         Some(Spot::Ground)
@@ -477,6 +477,23 @@ mod tests {
         assert_eq!(spot(&d, "KF Shop Right Side Top Left"), Some(Spot::Shelf));
         let heart: &str = d.cat.locs.iter().find(|l| l.kind == "bossheart").map(|l| l.name.as_str()).unwrap();
         assert_eq!(spot(&d, heart), Some(Spot::Ground));
+        assert_eq!(spot(&d, "Hyrule Field Enemy 4"), Some(Spot::Holder));
+    }
+
+    #[test]
+    fn an_enemy_check_with_a_dungeon_item_gets_its_pack_and_credit() {
+        let d: Data = d();
+        let mut m: BM<String, String> = BM::new();
+        m.insert("Forest Temple Bow Region Enemy 2".to_string(), "Small Key (Forest Temple)".to_string());
+        m.insert("Forest Temple Bow Region Enemy 3".to_string(), "Boss Key (Forest Temple)".to_string());
+        let s: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", m).unwrap();
+        let small: Pack = Pack { kind: Kind::Small, dungeon: "ForestTemple" };
+        let boss: Pack = Pack { kind: Kind::Boss, dungeon: "ForestTemple" };
+        assert!(placed(&d, &s).contains(&small) && placed(&d, &s).contains(&boss));
+        assert!(picked_up(&d, &s).contains(&small) && picked_up(&d, &s).contains(&boss));
+        let cs: BM<String, Pack> = credits(&d, &s);
+        assert_eq!(cs.get("Obj_SmallKey_ForestTemple"), Some(&small));
+        assert_eq!(cs.get("Obj_BossKey_ForestTemple"), Some(&boss));
     }
 
     fn actor(name: &str, acts: &[&str], queries: &[&str]) -> Actor {
