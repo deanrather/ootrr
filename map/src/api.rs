@@ -1,5 +1,5 @@
 use std::path::{Path as P, PathBuf as PB};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
@@ -36,8 +36,15 @@ struct Shown {
     flags: Option<crate::flags::FlagIndex>,
 }
 
+#[derive(Default, Clone)]
+struct OpenPaths {
+    game: String,
+    update: String,
+    mods: Vec<String>,
+}
+
 pub struct Api {
-    names: OnceLock<Names>,
+    names: Mutex<Option<Arc<Names>>>,
     data: OnceLock<Data>,
     words: OnceLock<Words>,
     shown: Mutex<Option<Shown>>,
@@ -46,8 +53,9 @@ pub struct Api {
     desktop: bool,
     look: bool,
     tools: Option<PB>,
-    modkit: Option<PB>,
-    data_dir: Option<PB>,
+    modkit: Mutex<Option<PB>>,
+    data_dir: Mutex<Option<PB>>,
+    paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
 }
@@ -96,7 +104,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default() }
     }
 
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
@@ -104,14 +112,22 @@ impl Api {
         self
     }
 
-    pub fn with_modkit(mut self, modkit: Option<PB>) -> Api {
-        self.modkit = modkit.filter(|p| p.is_dir());
+    pub fn with_modkit(self, modkit: Option<PB>) -> Api {
+        *lock(&self.modkit) = modkit.filter(|p| p.is_dir());
         self
     }
 
-    pub fn with_data_dir(mut self, data_dir: Option<PB>) -> Api {
-        self.data_dir = data_dir.filter(|p| p.is_dir());
+    pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
+        *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
         self
+    }
+
+    fn current_modkit(&self) -> Option<PB> {
+        lock(&self.modkit).clone()
+    }
+
+    fn current_data_dir(&self) -> Option<PB> {
+        lock(&self.data_dir).clone()
     }
 
     fn found(&self, pid: Option<u32>) -> Option<Result<Row, String>> {
@@ -192,7 +208,8 @@ impl Api {
             if !s.lib.defs.iter().any(|d| d.base == map) {
                 return Ok(Err(format!("{map} is no map of the open game")));
             }
-            Ok(spots::floor_under(&mut s.lib, self.names()?, map, at))
+            let n: Arc<Names> = self.names()?;
+            Ok(spots::floor_under(&mut s.lib, &n, map, at))
         })?;
         let floor: V3 = floor.map_err(|m| no(&m))?;
         let id: u64 = self.warps.begin(map, floor).map_err(|m| no(&m))?;
@@ -200,8 +217,20 @@ impl Api {
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
     }
 
-    fn names(&self) -> Res<&Names> {
-        once(&self.names, Names::load)
+    fn names(&self) -> Res<Arc<Names>> {
+        let mut g: MutexGuard<Option<Arc<Names>>> = lock(&self.names);
+        if let Some(n) = g.as_ref() {
+            return Ok(Arc::clone(n));
+        }
+        let ov: Option<PB> = self.current_data_dir();
+        let dir: Option<PB> = crate::editor::data_dir(ov.as_deref());
+        let loaded: Arc<Names> = Arc::new(Names::load_from(dir.as_deref())?);
+        *g = Some(Arc::clone(&loaded));
+        Ok(loaded)
+    }
+
+    fn invalidate_names(&self) {
+        *lock(&self.names) = None;
     }
 
     fn data(&self) -> Res<&Data> {
@@ -223,6 +252,11 @@ impl Api {
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
         *slot = Some(Shown { name, lib, flags: None });
+        *lock(&self.paths) = OpenPaths {
+            game: game.to_string_lossy().into_owned(),
+            update: update.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            mods: folders.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        };
         Ok(n)
     }
 
@@ -238,6 +272,10 @@ impl Api {
 
     fn info(&self) -> Json {
         let g: MutexGuard<Option<Shown>> = lock(&self.shown);
+        let paths: OpenPaths = lock(&self.paths).clone();
+        let mk: String = self.current_modkit().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let dd_set: Option<PB> = self.current_data_dir();
+        let dd_res: String = crate::editor::data_dir(dd_set.as_deref()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         Json::obj()
             .with("commit", COMMIT.into())
             .with("version", env!("CARGO_PKG_VERSION").into())
@@ -245,6 +283,12 @@ impl Api {
             .with("live", (self.desktop && self.look).into())
             .with("open", g.is_some().into())
             .with("game", g.as_ref().map(|s| Json::from(s.name.as_str())).unwrap_or(Json::Null))
+            .with("game_path", paths.game.as_str().into())
+            .with("update_path", paths.update.as_str().into())
+            .with("mod_paths", Json::strs(paths.mods.iter().map(String::as_str)))
+            .with("modkit_path", mk.as_str().into())
+            .with("data_dir", dd_set.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().as_str().into())
+            .with("resolved_data_dir", dd_res.as_str().into())
             .with("why", lock(&self.why).as_str().into())
     }
 
@@ -252,12 +296,13 @@ impl Api {
         let p = |k: &str| r.param(k).ok_or_else(|| Fail::bad(&format!("{k} is missing")));
         Ok(match r.path.as_str() {
             "/api/info" => Answer::json(&self.info()),
-            "/api/maps" => Answer::json(&self.with(|s| Ok(s.lib.list(self.names()?)))?),
+            "/api/maps" => Answer::json(&self.with(|s| Ok(s.lib.list(&*self.names()?)))?),
             "/api/map" => {
                 let n: &str = p("name")?;
                 Answer::json(&self.with(|s| {
-                    let mut page: Json = s.lib.page(n, self.names()?)?;
-                    if let Some(note) = crate::audit::viewer_guess(&mut s.lib, self.names()?, n).ok().flatten() {
+                    let names: Arc<Names> = self.names()?;
+                    let mut page: Json = s.lib.page(n, &names)?;
+                    if let Some(note) = crate::audit::viewer_guess(&mut s.lib, &names, n).ok().flatten() {
                         if let Json::Obj(v) = &mut page {
                             if let Some(e) = v.iter_mut().find(|e| e.0 == "notes") {
                                 if let Json::Arr(a) = &mut e.1 {
@@ -275,21 +320,21 @@ impl Api {
                 if ids.len() > MAX_TILES {
                     return Err(Fail::bad(&format!("more than {MAX_TILES} tiles in one request")));
                 }
-                Answer::bytes("application/octet-stream", self.with(|s| s.lib.tiles(n, &ids, self.names()?))?)
+                Answer::bytes("application/octet-stream", self.with(|s| s.lib.tiles(n, &ids, &*self.names()?))?)
             }
-            "/api/search" => Answer::json(&crate::search::all(self.names()?)),
-            "/api/mismatch" => Answer::json(&self.with(|s| crate::search::mismatch(&mut s.lib, self.names()?))?),
+            "/api/search" => Answer::json(&crate::search::all(&*self.names()?)),
+            "/api/mismatch" => Answer::json(&self.with(|s| crate::search::mismatch(&mut s.lib, &*self.names()?))?),
             "/api/versions" => {
                 let pick: Option<usize> = match r.param("mod") {
                     Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
                     None => None,
                 };
                 Answer::json(&self.with(|s| {
-                    let n: &Names = self.names()?;
+                    let n: Arc<Names> = self.names()?;
                     crate::versions::all(&mut s.lib, pick, &n.entries, &n.logic)
                 })?)
             }
-            "/api/check" => Answer::json(&crate::search::card(self.names()?, p("name")?)),
+            "/api/check" => Answer::json(&crate::search::card(&*self.names()?, p("name")?)),
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
             p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
@@ -367,10 +412,59 @@ impl Api {
                 Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
-                let mk: Option<PB> = self.modkit.clone();
+                let mk: Option<PB> = self.current_modkit();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
             }
-            "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
+            "/api/editor/catalog" => {
+                let ov: Option<PB> = self.current_data_dir();
+                Answer::json(&crate::editor::catalog(ov.as_deref())?)
+            }
+            "/api/cross/actor" => {
+                let map: &str = p("map")?;
+                let hash: &str = p("hash")?;
+                let tol: f64 = match r.param("tol") {
+                    Some(t) => t.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| Fail::bad("tol must be a non-negative number"))?,
+                    None => crate::cross::DEFAULT_TOL,
+                };
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::cross::actor_matches(&mut s.lib, &names, dd.as_deref(), map, hash, tol)
+                })?)
+            }
+            "/api/cross/list" => {
+                let area: Option<&str> = r.param("area").filter(|s| !s.is_empty());
+                let tol: f64 = match r.param("tol") {
+                    Some(t) => t.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| Fail::bad("tol must be a non-negative number"))?,
+                    None => crate::cross::DEFAULT_TOL,
+                };
+                let locations_only: bool = r.param("scope") != Some("all");
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::cross::list_matches(&mut s.lib, &names, dd.as_deref(), area, tol, locations_only)
+                })?)
+            }
+            "/api/drops/actor" => {
+                let map: &str = p("map")?;
+                let hash: &str = p("hash")?;
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::drops::actor_drop(&mut s.lib, &names, dd.as_deref(), map, hash)
+                })?)
+            }
+            "/api/drops/audit" => {
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::drops::audit(&mut s.lib, &names, dd.as_deref())
+                })?)
+            }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
@@ -402,9 +496,76 @@ impl Api {
             "/api/open" => {
                 let update: Option<PB> = body::opt_text(&j, "update")?.filter(|t| !t.is_empty()).map(PB::from);
                 let folders: Vec<PB> = texts(&j, "mods").into_iter().map(PB::from).collect();
-                let game: PB = PB::from(body::text(&j, "game")?);
-                let n: usize = self.open(&game, update.as_deref(), &folders)?;
-                Answer::json(&Json::obj().with("maps", Json::Int(n as i64)))
+                let game_str: &str = body::opt_text(&j, "game")?.unwrap_or_default();
+                let modkit_opt: Option<&str> = body::opt_text(&j, "modkit")?;
+                let data_opt: Option<&str> = body::opt_text(&j, "data_dir")?;
+                if (modkit_opt.is_some() || data_opt.is_some()) && r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("settings updates are accepted from this program's own page only"));
+                }
+                if let Some(mk) = modkit_opt {
+                    let t: &str = mk.trim();
+                    let v: Json = validate_path_field("modkit", t, "", "");
+                    if !t.is_empty() && v.get("ok").and_then(Json::as_bool) != Some(true) {
+                        return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid modkit_dir")));
+                    }
+                }
+                if let Some(dd) = data_opt {
+                    let t: &str = dd.trim();
+                    let v: Json = validate_path_field("data_dir", t, "", "");
+                    if !t.is_empty() && v.get("ok").and_then(Json::as_bool) != Some(true) {
+                        return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid ootrr_data_dir")));
+                    }
+                }
+                let n: usize = if !game_str.trim().is_empty() {
+                    let game: PB = PB::from(game_str.trim());
+                    self.open(&game, update.as_deref(), &folders)?
+                } else {
+                    lock(&self.shown).as_ref().map(|s| s.lib.defs.len()).unwrap_or(0)
+                };
+                if let Some(mk) = modkit_opt {
+                    let t: &str = mk.trim();
+                    *lock(&self.modkit) = (!t.is_empty()).then(|| PB::from(t));
+                }
+                if let Some(dd) = data_opt {
+                    let t: &str = dd.trim();
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    self.invalidate_names();
+                }
+                Answer::json(&Json::obj().with("maps", Json::Int(n as i64)).with("info", self.info()))
+            }
+            "/api/settings/validate" => {
+                let field: &str = body::text(&j, "field")?;
+                let value: &str = body::opt_text(&j, "value")?.unwrap_or_default();
+                let game_ctx: &str = body::opt_text(&j, "game")?.unwrap_or_default();
+                let update_ctx: &str = body::opt_text(&j, "update")?.unwrap_or_default();
+                Answer::json(&validate_path_field(field, value.trim(), game_ctx.trim(), update_ctx.trim()))
+            }
+            "/api/settings/paths" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("settings updates are accepted from this program's own page only"));
+                }
+                if let Some(mk) = body::opt_text(&j, "modkit")? {
+                    let t: &str = mk.trim();
+                    if !t.is_empty() {
+                        let v: Json = validate_path_field("modkit", t, "", "");
+                        if v.get("ok").and_then(Json::as_bool) != Some(true) {
+                            return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid modkit_dir")));
+                        }
+                    }
+                    *lock(&self.modkit) = (!t.is_empty()).then(|| PB::from(t));
+                }
+                if let Some(dd) = body::opt_text(&j, "data_dir")? {
+                    let t: &str = dd.trim();
+                    if !t.is_empty() {
+                        let v: Json = validate_path_field("data_dir", t, "", "");
+                        if v.get("ok").and_then(Json::as_bool) != Some(true) {
+                            return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid ootrr_data_dir")));
+                        }
+                    }
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    self.invalidate_names();
+                }
+                Answer::json(&self.info())
             }
             "/api/warp" => Answer::json(&self.warp(&j)?),
             "/api/teleport" => Answer::json(&self.teleport(&j)?),
@@ -422,7 +583,46 @@ impl Api {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("logic edits are accepted from this program's own page only"));
                 }
-                Answer::json(&crate::editor::apply_edits(self.data_dir.as_deref(), &j)?)
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::apply_edits(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/editor/associate" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::associate_refs(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/editor/create" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::create_location(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/editor/retire" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::set_retired(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/editor/vanilla" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::update_vanilla(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
@@ -445,6 +645,129 @@ impl Api {
             }
         };
         out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) })
+    }
+}
+
+fn val_res(field: &str, ok: bool, empty: bool, detail: &str, error: &str) -> Json {
+    Json::obj()
+        .with("field", field.into())
+        .with("ok", ok.into())
+        .with("empty", empty.into())
+        .with("detail", detail.into())
+        .with("error", error.into())
+}
+
+pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx: &str) -> Json {
+    match field {
+        "game" => {
+            if value.is_empty() {
+                return val_res(field, false, true, "", "Game romfs folder or .nup/.nx package is required.");
+            }
+            let p: &P = P::new(value);
+            if !p.exists() {
+                return val_res(field, false, false, "", &format!("Path does not exist: {value}"));
+            }
+            let upd: Option<&P> = (!update_ctx.is_empty()).then(|| P::new(update_ctx));
+            match Files::open(p, upd) {
+                Ok(_) => val_res(field, true, false, "Valid game source (romfs / package readable).", ""),
+                Err(e) => val_res(field, false, false, "", &e.to_string()),
+            }
+        }
+        "update" => {
+            if value.is_empty() {
+                return val_res(field, true, true, "Optional: not set.", "");
+            }
+            let p: &P = P::new(value);
+            if !p.exists() {
+                return val_res(field, false, false, "", &format!("Update path does not exist: {value}"));
+            }
+            if !game_ctx.is_empty() {
+                match ootrr_web::game_input::check(P::new(game_ctx), Some(p)) {
+                    ootrr_web::game_input::Found::Ok(_) => val_res(field, true, false, "Valid v1.1.1 update for the selected game.", ""),
+                    ootrr_web::game_input::Found::Refused(why) | ootrr_web::game_input::Found::Unknown(why) => {
+                        val_res(field, false, false, "", &why)
+                    }
+                }
+            } else if p.is_file() {
+                match ootrr_core::container::Archive::open(p) {
+                    Ok(_) => val_res(field, true, false, "Valid archive file (select game folder/package to verify v1.1.1 pairing).", ""),
+                    Err(e) => val_res(field, false, false, "", &format!("Not a readable .nup/.nx package: {e}")),
+                }
+            } else if p.join("romfs").is_dir() || p.join("Banc").is_dir() || p.join("Pack").is_dir() {
+                val_res(field, true, false, "Update folder looks valid (select game folder/package to verify v1.1.1 pairing).", "")
+            } else {
+                val_res(field, false, false, "", "Folder does not contain romfs/, Banc/, or Pack/ (select a v1.1.1 update folder or .nup/.nx file).")
+            }
+        }
+        "mods" => {
+            if value.is_empty() {
+                return val_res(field, true, true, "Optional: no mod overlay selected.", "");
+            }
+            let parts: Vec<&str> = value.split(';').map(str::trim).filter(|s| !s.is_empty()).collect();
+            let mut names: Vec<String> = Vec::new();
+            for part in parts {
+                match mods::find(P::new(part)) {
+                    Ok(m) => names.push(m.name),
+                    Err(e) => return val_res(field, false, false, "", &e.to_string()),
+                }
+            }
+            val_res(field, true, false, &format!("Valid mod overlay(s): {}", names.join(", ")), "")
+        }
+        "modkit" => {
+            if value.is_empty() {
+                return val_res(field, true, true, "Optional: standalone mode (no Enemy Rando modkit metadata).", "");
+            }
+            let p: &P = P::new(value);
+            if !p.is_dir() {
+                return val_res(field, false, false, "", &format!("Modkit folder does not exist or is not a directory: {value}"));
+            }
+            let data_d: PB = p.join("data");
+            if !data_d.is_dir() {
+                return val_res(field, false, false, "", "Missing data/ subfolder inside modkit folder (expected data/enemy_kinds.json, enemy_placements.json, gates.json, or goal-rules.json).");
+            }
+            let expected: [&str; 4] = ["enemy_kinds.json", "enemy_placements.json", "gates.json", "goal-rules.json"];
+            let mut found: Vec<&str> = Vec::new();
+            for f in expected {
+                let fp: PB = data_d.join(f);
+                if fp.is_file() {
+                    match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
+                        Ok(_) => found.push(f),
+                        Err(e) => return val_res(field, false, false, "", &format!("data/{f} is not valid JSON: {e}")),
+                    }
+                }
+            }
+            if found.is_empty() {
+                return val_res(field, false, false, "", "data/ folder has none of the expected modkit files (enemy_kinds.json, enemy_placements.json, gates.json, goal-rules.json).");
+            }
+            val_res(field, true, false, &format!("Found {} modkit file(s): {}", found.len(), found.join(", ")), "")
+        }
+        "data_dir" => {
+            if value.is_empty() {
+                return match crate::editor::data_dir(None) {
+                    Some(d) => val_res(field, true, true, &format!("Using default data/ folder: {}", d.display()), ""),
+                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select data/ for Logic Editor writes.", ""),
+                };
+            }
+            let p: &P = P::new(value);
+            if !p.is_dir() {
+                return val_res(field, false, false, "", &format!("Data folder does not exist or is not a directory: {value}"));
+            }
+            let mut found: Vec<&str> = Vec::new();
+            for f in crate::editor::CATALOG_FILES {
+                let fp: PB = p.join(f);
+                if fp.is_file() {
+                    match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
+                        Ok(_) => found.push(f),
+                        Err(e) => return val_res(field, false, false, "", &format!("{f} is not valid JSON: {e}")),
+                    }
+                }
+            }
+            if found.is_empty() {
+                return val_res(field, false, false, "", "Folder does not contain any OOTRR catalog JSONs (expected locations.json, pots_catalog.json, pots_remake.json, free_remake.json, or rocks_catalog.json).");
+            }
+            val_res(field, true, false, &format!("Found {}/{} catalog file(s): {}", found.len(), crate::editor::CATALOG_FILES.len(), found.join(", ")), "")
+        }
+        _ => val_res(field, false, false, "", &format!("Unknown path field '{field}'")),
     }
 }
 
@@ -667,5 +990,47 @@ mod tests {
         let r: Answer = a.answer(&rq("POST", "/api/open", &[("content-type", "application/json")], "{\"game\":\"no/such/folder\"}"));
         assert_eq!(r.status, 422);
         assert_eq!(a.answer(&rq("GET", "/api/maps", &[], "")).status, 409);
+    }
+
+    #[test]
+    fn cross_and_associate_endpoints_enforce_origin_and_game_state() {
+        let a: Api = Api::new(false, false);
+        let r_no_origin: Answer = a.answer(&rq("POST", "/api/editor/associate", &[("content-type", "application/json")], "{}"));
+        assert_eq!(r_no_origin.status, 403);
+        let r_evil: Answer = a.answer(&rq("POST", "/api/editor/associate", &[("content-type", "application/json"), ("origin", "https://evil.example")], "{}"));
+        assert_eq!(r_evil.status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/create", &[("content-type", "application/json")], "{}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/retire", &[("content-type", "application/json")], "{}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/vanilla", &[("content-type", "application/json")], "{}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/settings/paths", &[("content-type", "application/json")], "{}")).status, 403);
+        let r_list: Answer = a.answer(&rq("GET", "/api/cross/list", &[], ""));
+        assert_eq!(r_list.status, 409);
+        assert_eq!(a.answer(&rq("GET", "/api/drops/audit", &[], "")).status, 409);
+        let mut r_actor_req: Req = rq("GET", "/api/cross/actor", &[], "");
+        r_actor_req.query = vec![("map".into(), "KokiriForest_Child".into()), ("hash".into(), "123".into())];
+        assert_eq!(a.answer(&r_actor_req).status, 409);
+        let mut r_drop_req: Req = rq("GET", "/api/drops/actor", &[], "");
+        r_drop_req.query = vec![("map".into(), "KokiriForest_Child".into()), ("hash".into(), "123".into())];
+        assert_eq!(a.answer(&r_drop_req).status, 409);
+    }
+
+    #[test]
+    fn validate_path_fields_checks_modkit_and_data_dir() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-val-paths-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let dd: PB = base.join("data");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(&dd).unwrap();
+
+        assert_eq!(validate_path_field("modkit", mk.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(false));
+        std::fs::write(mk.join("data/enemy_kinds.json"), "{}").unwrap();
+        assert_eq!(validate_path_field("modkit", mk.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(true));
+
+        assert_eq!(validate_path_field("data_dir", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(false));
+        std::fs::write(dd.join("locations.json"), "{\"format\":1,\"locations\":[]}").unwrap();
+        assert_eq!(validate_path_field("data_dir", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(true));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -245,6 +245,18 @@ fn row(a: &Act) -> Json {
             j.put("sc", nums(&sc, 3));
         }
     }
+    if let Some(dynm) = a.node.get("Dynamic") {
+        for (k, out_k) in [
+            ("Drop__DropActor", "drop"),
+            ("Drop__DropTable", "dtab"),
+            ("Drop__DropActor_Substitute", "dsub"),
+            ("Drop__CheckActor", "dchk"),
+        ] {
+            if let Some(s) = dynm.get(k).and_then(Node::as_str).filter(|s| !s.is_empty()) {
+                j.put(out_k, s.into());
+            }
+        }
+    }
     j
 }
 

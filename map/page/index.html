@@ -86,6 +86,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #card { position: absolute; right: 40px; top: 44px; width: 380px; max-width: calc(100% - 56px); max-height: calc(100% - 88px); overflow-y: auto; background: #1d222bf5; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); padding: 10px 12px; display: none; z-index: 4; }
 #card dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; margin: 6px 0; }
 #card dt { color: var(--soft); } #card dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-line; }
+.cross-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cross-box h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--hot); }
+.cross-item { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 3px; }
+.cross-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cross-code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #c7d6ee; user-select: text; }
+.cross-assoc { margin-top: 6px; padding: 8px; background: #181f2b; border: 1px solid var(--hot); border-radius: 5px; display: flex; flex-direction: column; gap: 6px; }
+.cross-assoc select, .cross-assoc input[type=text] { width: 100%; }
+.cross-rm-row { font-size: 12px; color: var(--warn); }
 #needs { margin: 6px 0; user-select: text; overflow-wrap: anywhere; }
 #needs h4 { margin: 8px 0 2px; font-size: 13px; }
 #needs .path { border-left: 3px solid var(--hot); padding-left: 7px; margin: 4px 0 8px; }
@@ -157,6 +165,29 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .le-field input, .le-field select { width: 100%; }
 .le-chk { padding: 4px 0; font-weight: 600; color: var(--ok); }
 
+/* Cross-Map Hashes inside Logic tab */
+#cross-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#cross-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#cross-q { width: 240px; max-width: 100%; }
+#cross-tol { width: 64px; }
+#cross-main { display: flex; flex: 1; min-height: 0; }
+#cross-table { flex: 1; min-width: 0; overflow: auto; }
+#cross-drawer { display: none; width: 390px; flex: none; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+.cross-actor-list { display: flex; flex-direction: column; gap: 3px; }
+.cross-actor-chip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+
+/* Vanilla Drops inside Logic tab */
+#vd-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#vd-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#vd-q { width: 250px; max-width: 100%; }
+#vd-main { display: flex; flex: 1; min-height: 0; }
+#vd-table { flex: 1; min-width: 0; overflow: auto; }
+#vd-drawer { display: none; width: 410px; flex: none; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+.vd-combo-list { max-height: 180px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); margin-top: 3px; }
+.vd-combo-opt { padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 1px; }
+.vd-combo-opt:hover, .vd-combo-opt.sel { background: #1f3550; }
+.vd-combo-opt small { color: var(--soft); font-size: 11px; }
+
 /* Dependency Tree inside Logic tab */
 #deps { display: none; flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 #depin { padding: 12px 16px; max-width: 960px; min-width: 480px; }
@@ -198,6 +229,16 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .set-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
 #seed textarea { width: 100%; background: #0f1215; color: var(--text); border: 1px solid var(--line); border-radius: 5px; font: inherit; }
 #seed select, #game input { width: 100%; }
+.set-field { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px solid #282f3a; }
+.set-field:last-of-type { border-bottom: 0; }
+.set-flabel { font-weight: 600; color: var(--text); font-size: 13px; }
+.set-fdesc { color: var(--soft); font-size: 12px; }
+.set-fexpect { color: #8da4c2; font-size: 11.5px; }
+.set-inprow { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.set-inprow input { flex: 1; min-width: 0; }
+.set-chk { width: 20px; flex: none; text-align: center; font-weight: 700; font-size: 15px; color: var(--ok); }
+.set-err { color: #ff7b72; font-size: 12px; }
+.set-okmsg { color: var(--ok); font-size: 11.5px; }
 </style>
 </head>
 <body data-tab="map">
@@ -264,7 +305,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button id="mismatch">What doesn't match up</button>
       <div class="soft" style="margin:3px 0 8px">Where the data and the maps disagree: checks with no logic, data rows with no actor, actors named two ways.</div>
       <button id="versions">Checks in one version of a map</button>
-      <div class="soft" style="margin-top:3px">Checks that only some versions of a map have (child or adult, or with a mod).</div>
+      <div class="soft" style="margin:3px 0 8px">Checks that only some versions of a map have (child or adult, or with a mod).</div>
+      <button id="cross-audit" class="dt-linkbtn">Cross-map actor / hash matches</button>
+      <div class="soft" style="margin-top:3px">Find actors with the same name &amp; position but different hashes across sibling maps (e.g. Child vs Adult) and associate them in data/*.json.</div>
     </div>
     <div id="pop-notes" class="m-pop">
       <h3>Notes</h3>
@@ -305,6 +348,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <div id="logic-bar">
       <div id="logic-subtabs">
         <button class="on" data-sub="edit">Logic Editor</button>
+        <button data-sub="cross">Cross-Map Hashes</button>
+        <button data-sub="drops">Vanilla Drops</button>
         <button data-sub="deps">Dependency Tree</button>
       </div>
       <span id="le-status"></span>
@@ -322,6 +367,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <option value="pooled">Pooled</option>
           <option value="likely">Likely / Guess</option>
           <option value="conf">Item / Forced</option>
+          <option value="retired">Retired</option>
         </select>
         <button id="le-preset-gs" class="dt-linkbtn" title="Quick filter: Gold Skulltulas that are not yet verified">Unverified GSs</button>
         <button id="le-clear">Clear</button>
@@ -341,6 +387,46 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="le-main">
         <div id="le-table"></div>
         <div id="le-drawer"></div>
+      </div>
+    </div>
+    <div id="cross-wrap">
+      <div id="cross-filters">
+        <input id="cross-q" type="search" placeholder="Search area, actor, location, hash...">
+        <select id="cross-area" aria-label="Filter by area"><option value="">All areas</option></select>
+        <select id="cross-scope" aria-label="Actor scope">
+          <option value="locations">Locations &amp; check actors</option>
+          <option value="all">All actors</option>
+        </select>
+        <select id="cross-status" aria-label="Association status">
+          <option value="needs">Needs association (partial / split)</option>
+          <option value="partial">Partial (missing hash)</option>
+          <option value="split">Split (different rows)</option>
+          <option value="unmapped">Unmapped</option>
+          <option value="linked">Already linked</option>
+          <option value="all">All matches</option>
+        </select>
+        <label class="soft" title="Max distance between actor positions across sibling maps">Tol: <input id="cross-tol" type="number" step="0.1" min="0" value="0.5"></label>
+        <button id="cross-refresh" class="dt-linkbtn">Scan</button>
+        <button id="cross-clear">Clear</button>
+      </div>
+      <div id="cross-main">
+        <div id="cross-table"></div>
+        <div id="cross-drawer"></div>
+      </div>
+    </div>
+    <div id="vd-wrap">
+      <div id="vd-filters">
+        <button id="vd-mode-mm" class="dt-chip on">Drop Mismatches</button>
+        <button id="vd-mode-unm" class="dt-chip">Unmatched Vanilla Drops</button>
+        <input id="vd-q" type="search" placeholder="Search location, area, drop, actor, hash...">
+        <select id="vd-area" aria-label="Filter by area"><option value="">All areas</option></select>
+        <select id="vd-file" aria-label="Filter by catalog file"><option value="">All catalog files</option></select>
+        <button id="vd-refresh" class="dt-linkbtn">Scan</button>
+        <button id="vd-clear">Clear</button>
+      </div>
+      <div id="vd-main">
+        <div id="vd-table"></div>
+        <div id="vd-drawer"></div>
       </div>
     </div>
     <div id="deps"><div id="depin">

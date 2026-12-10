@@ -722,7 +722,8 @@ function select(i) {
   S.sel = i; S.ground = null; const r = S.rows[i];
   const src = S.map && S.map.named ? S.map.named.src : [], dlab = d => { const x = S.data.find(q => q.id === d); return x ? x.label + (x.setting ? ` (${x.setting})` : "") : d; };
   const title = labelOf(r)[0] || labelOf(r, "ootrr")[0], names = ootrrNames(r); S.check = names[0] || "";
-  card(title, [["game's name", title !== r.n ? r.n : ""], ["hash", r.h || "none in the file"],["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
+  const dropSummary = [r.drop ? `Drop__DropActor: ${r.drop}` : "", r.dtab ? `Drop__DropTable: ${r.dtab}` : "", r.dsub ? `Substitute: ${r.dsub}` : "", r.dchk ? `CheckActor: ${r.dchk}` : ""].filter(Boolean).join("\n");
+  card(title, [["game's name", title !== r.n ? r.n : ""], ["hash", r.h || "none in the file"],["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["base drop", dropSummary], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],
@@ -756,7 +757,39 @@ function select(i) {
     if (nav.childNodes.length) $("card").querySelector(".row").after(nav);
   }
   const lk = linkedEl(r); if (lk) $("card").append(lk);
+  if (window.CrossMap && window.CrossMap.attachCard && S.map && r.h) {
+    window.CrossMap.attachCard($("card"), S.map.name, r);
+  }
   changed();
+}
+async function refreshMapActors(keepHash) {
+  if (!S.map) return;
+  const name = S.map.name;
+  try {
+    const [m, sj] = await Promise.all([
+      get("/api/map?name=" + encodeURIComponent(name)),
+      get("/api/search").catch(() => null)
+    ]);
+    if (!S.map || S.map.name !== name) return;
+    S.map.named = m.named;
+    S.map.rows = m.rows;
+    S.rows = m.rows;
+    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+    kindCheck();
+    if (sj && sj.checks && typeof P !== "undefined") {
+      P.checks = sj.checks;
+      P.byName = new Map(sj.checks.map(c => [c.n, c]));
+      if (typeof showFound === "function") showFound();
+    }
+    rebuild();
+    absentShow();
+    if (keepHash) {
+      const idx = S.rows.findIndex(r => r.h === String(keepHash));
+      if (idx >= 0) select(idx);
+    }
+  } catch (e) {
+    fail(`Map reload failed: ${e.message}`);
+  }
 }
 function updateMultiBar() {
   const bar = $("msel-bar"), cnt = $("msel-cnt");
@@ -842,4 +875,4 @@ async function loadMaps() {
   showFilters(); listMaps(); showMods(); notes(); status(); absentShow(); rebuild();
   return true;
 }
-window.mapview = { S, bench, frame, project, pickActor, pickGround, openMap, two, labelOf, select, draw, hashText, applyMapHash };
+window.mapview = { S, bench, frame, project, pickActor, pickGround, openMap, refreshMapActors, two, labelOf, select, draw, hashText, applyMapHash };
