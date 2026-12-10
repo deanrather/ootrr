@@ -4,8 +4,7 @@ use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
 use crate::difficulty::enemy_bound::{report, Counts as Ct, Row, Verdict as Vd};
-use crate::difficulty::enemy_data::{Data, Scope as Sc, Source as Src};
-use crate::difficulty::enemy_plan::{Add as Ad, Pick as Pk};
+use crate::difficulty::enemy_data::{Data, Source as Src};
 use crate::difficulty::enemy_write::{Put, BANC};
 use crate::difficulty::extras::{files, raw, EXT};
 use crate::enemy_souls::souls::FLAG_PREFIX;
@@ -116,14 +115,6 @@ fn put(w: &mut Want, file: &str, h: u64, id: &str, f: &str) -> Res<()> {
             Ok(())
         }
     }
-}
-
-pub fn guards(d: &Data, picks: &[Pk]) -> Vec<Ad> {
-    picks
-        .iter()
-        .filter_map(|k| d.placement(&k.id).filter(|p| p.source != Src::Vanilla || p.scope != Sc::Enemy).map(|p| (k, p)))
-        .map(|(k, p)| Ad { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: k.to.clone(), pos: p.pos, rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() })
-        .collect()
 }
 
 fn dir_of(file: &str) -> &str {
@@ -633,23 +624,10 @@ mod tests {
                 }
             }
         }
-        let rows: Vec<Row> = bound(d, true, &base, &[]);
         let left: Vec<&String> = want.difference(&got).collect();
-        for id in &left {
-            let p: &Placement = d.placement(id).unwrap();
-            let gid: u8 = id.split('/').nth(2).unwrap().parse().unwrap();
-            assert!(crate::difficulty::gates::GATES.iter().any(|g| g.id == gid && g.new_kind.is_empty()), "{id} is bound but not written");
-            let near: usize = rows
-                .iter()
-                .filter(|r| matches!(r.verdict, Vd::Bound(_)))
-                .filter_map(|r| d.placement(&r.id).filter(|q| q.source == Src::Vanilla && q.map == p.map))
-                .filter(|q| ((q.pos[0] - p.pos[0]).powi(2) + (q.pos[1] - p.pos[1]).powi(2) + (q.pos[2] - p.pos[2]).powi(2)).sqrt() < f64::from(crate::difficulty::gates::REACH))
-                .count();
-            println!("GATE SOULS {id} is a vanilla guard: {near} bound vanilla placements within reach");
-            assert!(near > 0, "{id}: no vanilla actor carries its soul");
-        }
         println!("GATE SOULS {mix:?} {seed}: logic binds {}, build writes {}", want.len(), got.len());
-        assert!(got.is_subset(&want) && left.len() + got.len() == want.len(), "the guards the logic asks a soul for are the guards the build gives one");
+        assert!(left.is_empty(), "the logic binds {left:?} but the build writes no soul for it");
+        assert_eq!(got, want, "the guards the logic asks a soul for are the guards the build gives one");
         (want.len(), got.len())
     }
 

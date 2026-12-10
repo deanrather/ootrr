@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
+use crate::difficulty::gates as gt;
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
 use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Opens as Op, Scope as Sc, Source as Sr};
 use crate::difficulty::enemy_plan::{Add as Ad, Pick as Pk};
@@ -84,13 +85,35 @@ fn way(s: &str, id: &str) -> Res<(String, String)> {
     s.split_once(ARROW).map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| E::Msg(format!("enemy rules: {id}: the way {s} is not written as region -> region")))
 }
 
-fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
-    let mut hs: Set<String> = Set::new();
+fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
     for w in &g.watches {
-        let Some(p) = d.placement(&w.placement) else {
+        let near: Vec<String> = match d.placement(&w.placement).filter(|_| gt::bare(&w.placement)) {
+            Some(a) => d
+                .placements
+                .iter()
+                .filter(|q| q.source == Sr::Vanilla && q.scope == Sc::Enemy && q.map == a.map)
+                .filter(|q| q.pos.iter().zip(a.pos.iter()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt() < f64::from(gt::REACH))
+                .map(|q| q.id.clone())
+                .collect(),
+            None => vec![w.placement.clone()],
+        };
+        for id in near {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    ids
+}
+
+fn kills(d: &Ed, g: &Eg, ids: &[String], by: &Map<&str, &str>) -> Res<Set<String>> {
+    let mut hs: Set<String> = Set::new();
+    for id in ids {
+        let Some(p) = d.placement(id) else {
             continue;
         };
-        let picked: Option<&str> = by.get(w.placement.as_str()).copied();
+        let picked: Option<&str> = by.get(id.as_str()).copied();
         if picked.is_none() && (p.source != Sr::Vanilla || p.scope != Sc::Enemy) {
             continue;
         }
@@ -106,7 +129,7 @@ fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
     Ok(hs)
 }
 
-fn added(d: &Ed, picks: &[Pk]) -> Vec<Ad> {
+pub fn added(d: &Ed, picks: &[Pk]) -> Vec<Ad> {
     picks
         .iter()
         .filter_map(|k| d.placement(&k.id).filter(|p| p.source != Sr::Vanilla || p.scope != Sc::Enemy).map(|p| (k, p)))
@@ -141,11 +164,12 @@ pub fn terms_with(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
         let Some(o) = traced(g) else {
             continue;
         };
+        let ids: Vec<String> = watched(d, g);
         let mut hs: Set<String> = Set::new();
-        if g.guards_can_be_swapped && g.watches.iter().any(|w| by.contains_key(w.placement.as_str())) {
-            hs.extend(kills(d, g, &by)?);
+        if g.guards_can_be_swapped && ids.iter().any(|i| by.contains_key(i.as_str())) {
+            hs.extend(kills(d, g, &ids, &by)?);
         }
-        hs.extend(g.watches.iter().filter_map(|w| held.get(&w.placement).cloned()));
+        hs.extend(ids.iter().filter_map(|i| held.get(i).cloned()));
         if hs.is_empty() {
             continue;
         }
@@ -430,8 +454,8 @@ mod tests {
             for t in &ts {
                 let g: &ed::Gate = ed.gate(&t.gate).unwrap();
                 let mut hs: Set<String> = Set::new();
-                for wt in &g.watches {
-                    let Some(p) = ed.placement(&wt.placement) else {
+                for wt in watched(ed, g) {
+                    let Some(p) = ed.placement(&wt) else {
                         continue;
                     };
                     let Some(h) = p.hash else {
@@ -536,9 +560,9 @@ mod tests {
 
     fn gate_souls(ed: &ed::Data, rows: &[eb::Row], gate: &str) -> Set<String> {
         let g: &ed::Gate = ed.gate(gate).unwrap();
-        g.watches
+        watched(ed, g)
             .iter()
-            .filter_map(|w| rows.iter().find(|r| r.id == w.placement))
+            .filter_map(|w| rows.iter().find(|r| &r.id == w))
             .filter_map(|r| match &r.verdict {
                 Vd::Bound(s) => Some(soul_item(s)),
                 Vd::Unbound(_) => None,
@@ -601,6 +625,37 @@ mod tests {
         println!("souls on, randomizer off: {} picks, {n} gates termed", ps.len());
         assert!(ps.is_empty() && n > 0);
         assert_ne!(format!("{:?}", ws.locs), format!("{:?}", plain.locs), "the souls-on world carries the gate terms with the randomizer off");
+    }
+
+    #[test]
+    fn a_gate_that_makes_no_guard_is_termed_on_the_final_kinds_of_the_vanilla_actors_near_its_spot() {
+        let ed: &ed::Data = ed::data().unwrap();
+        let g: &ed::Gate = ed.gate("extra/gate_06").unwrap();
+        assert!(gt::bare("extra/gate/06/0") && !gt::bare("extra/gate/01/0"));
+        let near: Vec<String> = watched(ed, g);
+        println!("GATE 06 watches {near:?}");
+        assert!(!near.is_empty() && near.iter().all(|i| ed.placement(i).is_some_and(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy)));
+        let mut helpers: Vec<(String, String)> = Vec::new();
+        for k in ed.placeable() {
+            let Some(h) = k.can_kill.clone() else {
+                continue;
+            };
+            if k.id != "Enemy_Moblin" && helpers.iter().all(|x| x.1 != h) && ed.kind("Enemy_Dekubaba").and_then(|b| b.can_kill.as_ref()) != Some(&h) {
+                helpers.push((k.id.clone(), h));
+            }
+        }
+        assert!(helpers.len() >= near.len());
+        let picks: Vec<Pk> = near.iter().zip(helpers.iter()).map(|(i, h)| Pk { id: i.clone(), map: String::new(), hash: 0, from: ed.placement(i).unwrap().kind.clone(), to: h.0.clone() }).collect();
+        let want: Set<String> = helpers.iter().take(near.len()).map(|h| h.1.clone()).collect();
+        for souls in [false, true] {
+            let t: Vec<Term> = terms_with(&picks, ed, souls).unwrap();
+            let x: &Term = t.iter().find(|x| x.gate == "extra/gate_06").unwrap();
+            let named: Set<String> = x.term.split(" and ").map(|s| s.to_string()).collect();
+            println!("GATE 06 souls {souls}: {}", x.term);
+            assert_eq!(named, want);
+        }
+        let none: Vec<Term> = terms_with(&[], ed, false).unwrap();
+        assert!(none.iter().all(|x| x.gate != "extra/gate_06"));
     }
 
     #[test]
@@ -675,7 +730,7 @@ mod tests {
 
     const LISTED: &[(&str, &str, &str)] = &[
         ("Bottom of the Well Dead Hand Area", "Bottom of the Well Lens of Truth Chest", "BottomOfTheWell/BottomOfTheWell_Level_Room_06_Prefab_9f8c"),
-        ("KF Outside Deku Tree", "Deku Baba Nuts", "- a Deku Baba event: it asks for Deku Baba Soul itself (soul_rules)"),
+        ("KF Outside Deku Tree", "Deku Baba Nuts", "extra/gate_06"),
         ("Dodongos Cavern Lower Right Side", "Dodongos Cavern Lower Lizalfos Chest", "DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807"),
         ("Dodongos Cavern Upper Lizalfos", "Dodongos Cavern Upper Lizalfos Chest", "DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3"),
         ("Forest Temple Central Area", "Forest Temple First Stalfos Chest", "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc"),

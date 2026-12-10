@@ -684,7 +684,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if souls {
         let ed: &enemy_data::Data = enemy_data::data()?;
         let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
-        let mut every: Vec<enemy_plan::Add> = enemy_presence::guards(ed, &wrote);
+        let mut every: Vec<enemy_plan::Add> = crate::slice::enemy_rules::added(ed, &wrote);
         every.extend(adds.iter().cloned());
         let rows: Vec<enemy_bound::Row> = enemy_bound::bound(ed, true, &picked, &every);
         let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
