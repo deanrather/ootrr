@@ -955,11 +955,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
-    let lone: bool = crate::slice::tcg_keys::ringed() && !crate::key_colors::tcg_ring::shared(&d, seed, colors);
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
-    }
-    if lone {
+        crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;
         crate::key_colors::tcg_ring::wear_actor(&mut rf, &work, &mut key_outs)?;
     }
     for o in key_outs {
@@ -1060,9 +1058,6 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     };
     let mut notes: Vec<String> = p.notes.clone();
     notes.extend(difficulty_notes);
-    if crate::slice::tcg_keys::ringed() && !lone {
-        notes.push(crate::key_colors::tcg_ring::NOTE.to_string());
-    }
     if !debug_missed.is_empty() {
         notes.push(format!("Debug location names could not hook: {}", debug_missed.join(", ")));
     }

@@ -1,10 +1,14 @@
+use std::fs;
+use std::path::PathBuf as PB;
+
+use super::poe;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs as Rf;
-use crate::rsizetable::Rst;
+use crate::rsizetable::{self, Rst};
 use crate::sarc::Entry;
 use crate::staging::Out;
 
@@ -17,6 +21,11 @@ pub const BREAKING_UP: &str = "Game/BSA/ActionSeqContainer/Enemy_SkullKid_Breaki
 pub const BRAIN_ROOT: &str = "AI/Enemy_SkullKid.brain.root.ainb";
 pub const BRAIN_BATTLE: &str = "AI/SkullKid.brain.landbattle.module.ainb";
 pub const BRAIN_DMG: &str = "AI/SkullKid.brain.returnfromdamage.module.ainb";
+pub const UTIL_ROOT: &str = "AI/Enemy_SkullKid.utility.root.ainb";
+pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_SkullKid.game__component__PerceptionReceiverParam.bgyml";
+const PERC_REF: &str = "PerceptionReceiverRef";
+const SIGHT_RANGE: f32 = 24.0;
+const VERT_MIN: f32 = -30.0;
 
 const FORCE_NOT_DISAPPEAR: &str = "SkullKid_IsForceNotDisappear";
 const BOOL_ARR: &str = "BlackboardParamBoolArray";
@@ -142,6 +151,22 @@ fn patch_brain_module(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    y.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
+    y.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
+    y.root.set("UseIntuition", Nd::Bool(true));
+    let sight: &mut Nd = y.root.get_mut("SightParam").ok_or(E::Format("skull kid fix: perception lacks SightParam"))?;
+    sight.set("DiscoverHorizontalRange", Nd::F32(SIGHT_RANGE));
+    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_MIN));
+    let out: Vec<u8> = y.write()?;
+    if By::parse(&out)?.root != y.root {
+        return Err(E::Format("skull kid fix: perception does not read back"));
+    }
+    Ok(out)
+}
+
 fn entry<'a>(out: &'a mut [Entry], path: &str) -> Res<&'a mut Entry> {
     out.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("skull kid fix: pack lacks {path}")))
 }
@@ -161,16 +186,40 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         let e: &mut Entry = entry(&mut out, m)?;
         e.data = patch_brain_module(&e.data)?;
     }
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    let bb_room: &mut Entry = entry(&mut out, BRAIN_BATTLE)?;
+    bb_room.data = poe::patch_land_room(&bb_room.data, BRAIN_BATTLE)?.0;
+    let util: &mut Entry = entry(&mut out, UTIL_ROOT)?;
+    util.data = poe::patch_utility_anchor(&util.data, UTIL_ROOT)?.0;
+    let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("skull kid fix: pack lacks perception file"))?;
+    let dst_perc: String = pk::perception_file(class);
+    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
+    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
     Ok(out)
 }
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
+    let parent: u32 = rst.get(SRC_PERC).ok_or(E::Format("skull kid copy: perception has no size table entry"))?;
+    m.sizes.push((pk::perception_file(CLASS), parent));
+    Ok(m)
 }
 
 pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build)
+    if classes.is_empty() {
+        return Ok(0);
+    }
+    let root: PB = pack.work.join("romfs");
+    if rst.is_none() {
+        *rst = Some(rsizetable::load(rf)?);
+    }
+    let t: &mut Rst = rst.as_mut().ok_or(E::Format("skull kid copy: no size table"))?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
+    let m: Made = stage(rf, &have, t)?;
+    for o in &m.outs {
+        pack.write_romfs(&o.path, &o.z)?;
+    }
+    pk::sized(rf, t, &m)?;
+    Ok(m.outs.len())
 }
 
 #[cfg(test)]

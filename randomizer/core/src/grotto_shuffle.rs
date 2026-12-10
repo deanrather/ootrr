@@ -634,8 +634,17 @@ fn dest(sites: &[Site], grotto: usize, child: bool, landing: bool) -> Res<Dest> 
     let pick = |alt: bool| sites.iter().find(|s| s.grotto == grotto && s.child() == child && s.alternative() == alt);
     let main: &Site = pick(false).ok_or_else(|| E::Msg(format!("grotto shuffle: {} has no {} map", GROTTOS[grotto].name, if child { "child" } else { "adult" })))?;
     let alt: Option<(String, String)> = pick(true).and_then(|a| ALTERNATIVE.iter().find(|(m, _)| *m == main.variant).map(|(_, flag)| (flag.to_string(), a.variant.clone())));
-    let spot: Spot = if landing { main.landing } else { main.surface };
+    let spot: Spot = if landing { ahead(main.landing, STEP) } else { main.surface };
     Ok(Dest { map: main.variant.clone(), alt, spot })
+}
+
+/// How far in front of the grotto's plant Link lands after a hole on another map.
+const STEP: f32 = 2.5;
+
+/// The spot `d` ahead of `s` along its facing, so Link lands off the plant and walks on facing
+/// the way the grotto's own landing faces.
+fn ahead(s: Spot, d: f32) -> Spot {
+    Spot { pos: [s.pos[0] + d * s.yaw.sin(), s.pos[1], s.pos[2] + d * s.yaw.cos()], yaw: s.yaw }
 }
 
 fn marker_in(i: usize) -> String {

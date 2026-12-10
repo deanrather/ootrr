@@ -5,11 +5,12 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, anubis as anf, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
+use crate::enemy_rando::swap_miniboss as smb;
 use crate::enemy_rando::swap_plando::Entry as En;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
@@ -29,6 +30,8 @@ pub const BARE: &[&str] = &[
     "Enemy_C_GuayFlock",
     "Enemy_C_GuayBoss",
     "Enemy_C_BigOcto",
+    "Enemy_C_FlareDancer",
+    "Enemy_C_MiddleBossLizalfos",
     "Enemy_MiddleBoss_FlareDancer_FireBody",
     "Enemy_Stalchild",
     "Enemy_Stalchild_Big",
@@ -415,6 +418,11 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
         return Ok((a.clone(), Fate::Kept));
     }
     let mut n: Nd = generic(a, &p.to, s);
+    if let Some(sc) = to.scale {
+        if sc.min == sc.max && (sc.min - 1.0).abs() > 1e-6 {
+            n.set("Scale", am::floats([sc.min as f32; 3]));
+        }
+    }
     let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), d.placement(&p.id).and_then(|x| x.spot.as_ref()), g);
     Ok((n, fate))
 }
@@ -600,11 +608,14 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
+    outs.extend(smb::fix(rf, have, picks)?);
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
     anf::attach_banc_forced(rf, picks, forced, &mut outs)?;
+    fdf::attach_banc_forced(rf, picks, forced, &mut outs)?;
+    mlf::attach_banc_forced(rf, picks, forced, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
 }
 
@@ -724,7 +735,8 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
                     dyn_m.sort_by(|x, y| x.0.cmp(&y.0));
                     n.set("Dynamic", Nd::Map(dyn_m));
                 }
-                if let Some(sc) = a.scale {
+                let k_scale: Option<f64> = ed::data().ok().and_then(|d| d.kind(&a.kind)).and_then(|k| k.scale).filter(|s| s.min == s.max && (s.min - 1.0).abs() > 1e-6).map(|s| s.min);
+                if let Some(sc) = a.scale.or(k_scale) {
                     n.set("Scale", am::floats([sc as f32; 3]));
                 }
                 if beh == Some("temple_beamos") {
@@ -768,6 +780,8 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
         outs.extend(wk::stage(rf, have)?);
     }
     anf::attach_banc_extras(rf, &live, &mut outs)?;
+    fdf::attach_banc_extras(rf, &live, &mut outs)?;
+    mlf::attach_banc_extras(rf, &live, &mut outs)?;
     Ok((outs, puts))
 }
 
@@ -1419,7 +1433,7 @@ mod tests {
         assert_eq!(spawn_slots("Enemy_DeadHand"), 5);
         assert_eq!(spawn_slots("Enemy_Peahat_AircraftCarrier"), 4);
         assert_eq!(spawn_slots("Enemy_Scrub_Mad"), 2);
-        assert_eq!(spawn_slots("Enemy_C_Beamos"), 2);
+        assert_eq!(spawn_slots("Enemy_C_BeamosLongRange"), 2);
         assert_eq!(spawn_slots("Enemy_Wolfos"), 1);
     }
 }

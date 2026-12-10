@@ -957,7 +957,7 @@ mod tests {
         let f: Fits = fits_of(d);
         let mut low: usize = 0;
         for (i, p) in present(d) {
-            let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Air).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
+            let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Floor).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
             let peahat: bool = f.at[i].iter().any(|k| k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0));
             if room < 12.0 {
                 low += 1;

@@ -81,9 +81,13 @@ export const FIELDS = [
   { id: "music", page: COSMETICS, section: "Music and sound", label: "Music shuffle", choices: [...SHUFFLE("music"), { id: "none", label: "No Music" }],
     tip: "Shuffle the music. Fanfares only swap with fanfares. No Music turns it all off, including the Lost Woods music that guides you." },
   { id: "custom_music", page: COSMETICS, section: "Music and sound", label: "Custom music folder",
-    tip: "Optional. A folder of .wav songs, and of Ship of Harkinian .otr or .o2r music packs, that join the music shuffle. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. With a music shuffle, every song gets a place while places last; you can also pick songs for places in Music by place. Untested in game." },
+    tip: "Optional. A folder of .wav and .ogg (Vorbis or Opus) songs, and of Ship of Harkinian .otr or .o2r music packs (sequence packs need the N64 ROM; streamed-audio packs, with their left and right channels joined, do not), that join the music shuffle. An .ogg song loops at its LOOPSTART/LOOPEND tags when it has them. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. With a music shuffle, every song gets a place while places last; you can also pick songs for places in Music by place. Untested in game." },
   { id: "n64_rom", page: COSMETICS, section: "Music and sound", label: "N64 ROM for music packs",
     tip: "Only for .otr and .o2r music packs: they hold the notes of each tune, and the instruments come from your own Ocarina of Time N64 ROM (NTSC 1.0, .z64, .n64 or .v64). Leave it empty if the ROM is in the custom music folder." },
+  { id: "battle_music", page: COSMETICS, section: "Music and sound", label: "Battle music",
+    tip: "Turn it off and ordinary enemies no longer start the battle music, so the area music plays on through fights. Mini-bosses and bosses keep their music. Untested in game." },
+  { id: "now_playing", page: COSMETICS, section: "Music and sound", label: "Song title card",
+    tip: "When the music of an area starts, a small card in the corner names the song, a little after the card that names the place. It needs a music shuffle, music picks or custom music; battle, boss and fanfare music show no card. Untested in game." },
   { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
@@ -104,9 +108,12 @@ function set_status(el, kind, title) {
   el.hidden = kind === "none";
 }
 
+// Fields that are one checkbox: drawn as the box with its label beside it.
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "battle_music", "now_playing", "title_logo", "hud_icon"]);
+
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
-  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others" || f.id === "install";
+  const check = CHECKS.has(f.id);
   const head = check
     ? h("div", { class: "wl" }, h("label", { class: "chk", for: `f_${f.id}` }, control, h("span", null, marked(f.label, terms))), tip)
     : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, badge || null);
@@ -351,13 +358,13 @@ export function field_el(f, terms = []) {
         const r = await get(`/api/fs?path=${q(v)}`);
         if (v !== (cos.custom_music || "").trim()) return;
         const files = (r.entries || []).filter((e) => e.kind === "file");
-        const songs = files.filter((e) => /\.wav$/i.test(e.name)).length;
+        const songs = files.filter((e) => /\.(wav|ogg)$/i.test(e.name)).length;
         const packs = files.filter((e) => /\.(otr|o2r)$/i.test(e.name)).length;
         const rom = files.some((e) => /\.(z64|n64|v64)$/i.test(e.name));
         if (!songs && !packs) {
           set_status(stat, "bad", "No songs");
           out.classList.add("err");
-          out.textContent = "This folder has no songs. Put .wav songs, or .otr/.o2r music packs, in it.";
+          out.textContent = "This folder has no songs. Put .wav or .ogg songs, or .otr/.o2r music packs, in it.";
           return;
         }
         set_status(stat, "ok", "Folder found");
@@ -365,7 +372,7 @@ export function field_el(f, terms = []) {
         const parts = [];
         if (songs) parts.push(`${songs} song${songs === 1 ? "" : "s"}`);
         if (packs) parts.push(`${packs} music pack${packs === 1 ? "" : "s"}${rom ? " and an N64 ROM" : ""}`);
-        const need = packs && !rom && !(cos.n64_rom || "").trim() ? " Music packs need your N64 ROM: set it below, or put it in this folder." : "";
+        const need = packs && !rom && !(cos.n64_rom || "").trim() ? " Sequence music packs need your N64 ROM (streamed-audio packs do not): set it below, or put it in this folder." : "";
         out.textContent = `${parts.join(" and ")} found.${need}${shuffled ? "" : " Set Music shuffle to a shuffle, or pick them in Music by place, to use them."}`;
         music_changed();
       } catch (e) {
@@ -399,9 +406,13 @@ export function field_el(f, terms = []) {
       touch();
       if (recheck_songs) recheck_songs();
     };
+    const later = debounce(() => {
+      if (recheck_songs) recheck_songs();
+    }, 350);
     inp.addEventListener("input", () => {
       cos.n64_rom = inp.value;
       touch();
+      later();
     });
     const browse = pick_button("Browse", "Browse for your Ocarina of Time N64 ROM", pick_package, () => inp.value.trim(), "Pick your Ocarina of Time N64 ROM", set);
     const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse));
@@ -463,6 +474,22 @@ export function field_el(f, terms = []) {
     const box = h("input", { type: "checkbox", id: "f_title_logo", checked: cos.title !== false });
     box.addEventListener("change", () => {
       cos.title = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "battle_music") {
+    const box = h("input", { type: "checkbox", id: "f_battle_music", checked: cos.battle !== false });
+    box.addEventListener("change", () => {
+      cos.battle = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "now_playing") {
+    const box = h("input", { type: "checkbox", id: "f_now_playing", checked: cos.now_playing === true });
+    box.addEventListener("change", () => {
+      cos.now_playing = box.checked;
       touch();
     });
     return row(f, terms, box);

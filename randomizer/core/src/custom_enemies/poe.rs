@@ -24,12 +24,14 @@ pub const HYRULE_BASE: &str = "Enemy_Poe_Hyrule";
 pub const AMY_BASE: &str = "Enemy_Poe_Amy";
 pub const BETH_BASE: &str = "Enemy_Poe_Beth";
 pub const JOELLE_BASE: &str = "Enemy_Poe_Joelle";
+pub const MEG_BASE: &str = "Enemy_MiddleBoss_Poe_Meg";
 pub const HYRULE: &str = "Enemy_C_PoeFire";
 pub const AMY: &str = "Enemy_C_PoeGreen";
 pub const BETH: &str = "Enemy_C_PoeBlue";
 pub const JOELLE: &str = "Enemy_C_PoeRed";
-pub const KINDS: [&str; 4] = [HYRULE, AMY, BETH, JOELLE];
-pub const PAIRS: [(&str, &str); 4] = [(HYRULE_BASE, HYRULE), (AMY_BASE, AMY), (BETH_BASE, BETH), (JOELLE_BASE, JOELLE)];
+pub const MEG: &str = "Enemy_C_PoeMeg";
+pub const KINDS: [&str; 5] = [HYRULE, AMY, BETH, JOELLE, MEG];
+pub const PAIRS: [(&str, &str); 5] = [(HYRULE_BASE, HYRULE), (AMY_BASE, AMY), (BETH_BASE, BETH), (JOELLE_BASE, JOELLE), (MEG_BASE, MEG)];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -50,6 +52,13 @@ const HYRULE_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeFire.game__component
 const SISTERS_BRAIN: &str = "AI/Enemy_Poe_Sisters.brain.root.ainb";
 const SISTERS_LAND: &str = "AI/PoeSisters.brain.landbattle.module.ainb";
 const SISTERS_UTIL: &str = "AI/Enemy_Poe_Sisters.utility.root.ainb";
+const MEG_BRAIN: &str = "AI/Enemy_MiddleBoss_Poe_Meg.brain.root.ainb";
+const MEG_UTIL: &str = "AI/Enemy_MiddleBoss_Poe_Meg.utility.root.ainb";
+const MEG_BB: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_Poe_Meg.engine__component__BlackboardParamTable.bgyml";
+const MEG_BATTLE_DISABLED: &str = "PoeMeg_IsBattleDisabledUntilAppear";
+const BOKOBLIN_WAIT: &str = "Bokoblin.brain.wait.module";
+const MEG_SIGHT: f32 = 20.0;
+const MEG_INTUITION: f32 = 8.0;
 const PERC_DIR: &str = "Component/PerceptionReceiverParam/";
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
@@ -89,8 +98,12 @@ pub fn is_sister(kind: &str) -> bool {
     kind == AMY || kind == BETH || kind == JOELLE
 }
 
+pub fn is_meg(kind: &str) -> bool {
+    kind == MEG
+}
+
 pub fn is_fixed(kind: &str) -> bool {
-    is_hyrule(kind) || is_sister(kind)
+    is_hyrule(kind) || is_sister(kind) || is_meg(kind)
 }
 
 pub fn pack_of(kind: &str) -> String {
@@ -270,7 +283,7 @@ fn finish_ainb(a: Ainb, ctx: &str) -> Res<(Vec<u8>, bool)> {
     Ok((out, true))
 }
 
-fn patch_land_room(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
+pub(super) fn patch_land_room(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let rooms: Vec<usize> = a.find_els(ROOM_CHK);
     let [room_el] = rooms.as_slice() else {
@@ -296,7 +309,7 @@ fn patch_land_room(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
     finish_ainb(a, file)
 }
 
-fn patch_utility_anchor(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
+pub(super) fn patch_utility_anchor(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let anchors: Vec<usize> = a.find_els(ANCHOR_HOME);
     let [anchor_el] = anchors.as_slice() else {
@@ -459,6 +472,51 @@ pub fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn patch_meg_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+    let (step1, _): (Vec<u8>, bool) = patch_sisters_brain(raw)?;
+    let mut a: Ainb = Ainb::parse(&step1)?;
+    let waits: Vec<usize> = a.find_els(BOKOBLIN_WAIT);
+    let [wait_el] = waits.as_slice() else {
+        return Err(E::Format("enemy fix poe: meg brain lacks unique Bokoblin.brain.wait.module"));
+    };
+    a.set_prop_bool(*wait_el, "IsCheckTargetBySystem", true)?;
+    finish_ainb(a, MEG_BRAIN)
+}
+
+fn patch_meg_perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let base_perc: Vec<u8> = patch_perc(raw)?;
+    let mut y: Byml = Byml::parse(&base_perc)?;
+    y.root.set("UseIntuition", Node::Bool(true));
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: meg perception has no SightParam"))?;
+    sight.set("DiscoverHorizontalRange", Node::F32(MEG_SIGHT));
+    let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(E::Format("enemy fix poe: meg perception has no IntuitionParam"))?;
+    intui.set("Range", Node::F32(MEG_INTUITION));
+    intui.set("TrackRange", Node::F32(MEG_INTUITION));
+    y.write()
+}
+
+pub fn patch_meg_bb(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let arr: &mut Vec<Node> = y
+        .root
+        .get_mut("BlackboardParamBoolArray")
+        .and_then(|v: &mut Node| v.as_arr_mut())
+        .ok_or(E::Format("enemy fix poe: meg blackboard missing BlackboardParamBoolArray"))?;
+    let mut changed: bool = false;
+    for item in arr.iter_mut() {
+        if item.get("BBKey").and_then(Node::as_str) == Some(MEG_BATTLE_DISABLED) {
+            if item.get("InitVal") != Some(&Node::Bool(false)) {
+                item.set("InitVal", Node::Bool(false));
+                changed = true;
+            }
+        }
+    }
+    if !changed {
+        return Ok((raw.to_vec(), false));
+    }
+    Ok((y.write()?, true))
+}
+
 fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, bool)>) -> Res<bool> {
     let pos: usize = es.iter().position(|e: &Entry| e.name == name).ok_or_else(|| E::Msg(format!("enemy fix poe: pack missing {name}")))?;
     let (next, changed): (Vec<u8>, bool) = f(&es[pos].data)?;
@@ -493,6 +551,12 @@ pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &
         es.push(Entry { name: HYRULE_BSA_NEW.to_string(), data: patch_hyrule_bsa(&entry(base, HYRULE_BSA)?.data)? });
         es.push(Entry { name: dst_perc.clone(), data: patch_hyrule_perc(&p_entry.data)? });
         es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{HYRULE_BSA_NEW}"))])? });
+    } else if is_meg(class) {
+        replace_entry(&mut es, MEG_BRAIN, patch_meg_brain)?;
+        replace_entry(&mut es, MEG_UTIL, |b| patch_utility_anchor(b, MEG_UTIL))?;
+        replace_entry(&mut es, MEG_BB, patch_meg_bb)?;
+        es.push(Entry { name: dst_perc.clone(), data: patch_meg_perc(&p_entry.data)? });
+        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
     } else {
         replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
         replace_entry(&mut es, SISTERS_LAND, |b| patch_land_room(b, SISTERS_LAND))?;
@@ -702,6 +766,22 @@ mod tests {
                 ainbs += 1;
             }
             assert!(ainbs >= 9, "{k}: {ainbs}");
+        }
+
+        let mo: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(MEG)).unwrap();
+        let mes: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&mo.z).unwrap()).unwrap();
+        assert!(mes.iter().any(|e| e.name == pk::actor_file(MEG)));
+        let m_bb: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_BB).unwrap().data).unwrap();
+        let m_bools: &[Node] = m_bb.root.get("BlackboardParamBoolArray").unwrap().as_arr().unwrap();
+        assert!(m_bools.iter().any(|x| x.get("BBKey").and_then(Node::as_str) == Some(MEG_BATTLE_DISABLED) && x.get("InitVal") == Some(&Node::Bool(false))));
+        let m_perc: Byml = Byml::parse(&crate::sarc::get(&mes, &pk::perception_file(MEG)).unwrap().data).unwrap();
+        assert_eq!(m_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
+        let m_util: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_UTIL).unwrap().data).unwrap();
+        let m_anch: usize = m_util.find_els(ANCHOR_HOME)[0];
+        assert!(!(0..m_util.els.len()).filter(|&i| m_util.el_type(i) == 3).any(|i| m_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == m_anch))));
+        for e in mes.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{MEG} {}: {:?}", e.name, audit(&a));
         }
 
         let d: &ed::Data = ed::data().unwrap();
