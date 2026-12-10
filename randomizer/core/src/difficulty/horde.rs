@@ -48,10 +48,16 @@ pub const GROUP_SPACING: f32 = 0.5;
 pub const GROUP_REACH: (f32, f32) = (1.6, 3.6);
 pub const NEAR_HOME: (f32, f32) = (4.0, 14.0);
 pub const WATER_REACH: (f32, f32) = (3.0, 15.0);
+pub const RESHUFFLE_WATER_REACH: (f32, f32) = (0.0, 2.5);
 pub const WATER_DRY: f32 = 3.0;
+pub const RESHUFFLE_WATER_DRY: f32 = 0.8;
 pub const WATER_SHORE_ROOFED: f32 = 4.5;
 pub const WATER_SHORE_OPEN: f32 = 9.0;
+pub const RESHUFFLE_WATER_SHORE_OPEN: f32 = 24.0;
 pub const WATER_ROOF: f32 = 10.0;
+pub const RESHUFFLE_VANILLA_WEIGHT: usize = 25;
+pub const RESHUFFLE_BASE_WEIGHT: usize = 75;
+pub const RESHUFFLE_BASE_SHARES: [usize; 3] = [55, 25, 20];
 pub const TRIES: usize = 40;
 pub const MAX_FACE: f32 = 20000.0;
 pub const MIN_PATCH: f32 = 150.0;
@@ -174,8 +180,12 @@ pub const KINDS: &[Kind] = &[
     k("Enemy_Floormaster", Class::Flat, 2, 0.0, 1, false),
     k("Enemy_Dodongo", Class::Flat, 2, 0.0, 2, false),
     k("Enemy_Amos", Class::Flat, 1, 0.0, 2, false),
+    k("Enemy_Peahat", Class::Flat, 2, 0.0, 1, true),
+    k("Enemy_Freezard", Class::Flat, 2, 0.0, 2, false),
+    k("Enemy_Spike", Class::Flat, 1, 0.0, 2, false),
     k("Enemy_LikeLike", Class::Gentle, 3, 0.0, 2, true),
     k("Enemy_ReDead", Class::Gentle, 1, 0.0, 3, false),
+    k("Enemy_Gibdo", Class::Gentle, 2, 0.0, 2, false),
     k("Enemy_BabyDodongo", Class::Gentle, 2, 0.0, 4, true),
     k("Enemy_TorchSlug", Class::Gentle, 1, 0.0, 2, false),
     k("Enemy_Dekubaba", Class::Gentle, 2, 0.0, 3, false),
@@ -191,7 +201,10 @@ pub const KINDS: &[Kind] = &[
     k("Enemy_Bubble_Red", Class::Fly, 1, 1.5, 2, false),
     k("Enemy_Shabom_AlwaysRespawn", Class::Fly, 1, 2.0, 3, true),
     k("Enemy_Biri", Class::Fly, 1, 2.0, 3, false),
+    k("Enemy_Bari", Class::Fly, 2, 3.0, 2, false),
     k("Enemy_Octorok", Class::Water, 2, 0.0, 3, false),
+    k("Enemy_ShellBlade", Class::Water, 2, 0.0, 1, false),
+    k("Enemy_Stinger_UnderWater", Class::Water, 2, 0.0, 1, false),
     k("Enemy_Skulltula", Class::Ceiling, 2, 4.5, 1, false),
     k("Enemy_Wallmaster", Class::Ceiling, 2, 4.0, 1, false),
     k("Enemy_Leever_Fixed", Class::Sand, 3, 0.0, 4, true),
@@ -201,7 +214,6 @@ pub const NEVER: &[&str] = &[
     "Enemy_DungeonBoss",
     "Enemy_MiddleBoss",
     "Enemy_DeadHand",
-    "Enemy_Gibdo",
     "Enemy_Bubble_Blue",
     "Enemy_Poe_Big",
     "Enemy_Poe_Hyrule",
@@ -211,7 +223,6 @@ pub const NEVER: &[&str] = &[
     "Enemy_Moblin",
     "Enemy_Scrub",
     "Enemy_Skulltula_Gold",
-    "Enemy_Peahat",
     "Enemy_Gohma",
     "Enemy_Tentacle",
     "Enemy_Anubis",
@@ -222,17 +233,12 @@ pub const NEVER: &[&str] = &[
     "Enemy_Lizalfos",
     "Enemy_IronKnuckle_White",
     "Enemy_IronKnuckle_Black",
-    "Enemy_Spike",
-    "Enemy_Stinger",
-    "Enemy_ShellBlade",
-    "Enemy_Bari",
     "Enemy_Tailpasaran",
     "Enemy_Stalchild",
     "Enemy_Floormaster_Little",
     "Enemy_SkullKid",
     "Enemy_Leever_Big",
     "Enemy_Shabom_BigOctoChild",
-    "Enemy_Freezard",
 ];
 
 pub fn limits(c: Class) -> (f32, f32, f32) {
@@ -334,6 +340,7 @@ pub struct Ask {
     pub others: Vec<[f32; 3]>,
     pub rooms: Vec<i32>,
     pub sides: Vec<Vec<String>>,
+    pub water: Vec<[f32; 3]>,
 }
 
 pub fn room_full(used: &BTreeMap<i32, usize>, r: Option<i32>) -> bool {
@@ -401,9 +408,43 @@ pub struct Shares {
     last: Option<(usize, usize)>,
 }
 
+pub fn reshuffle_weights(vanilla: [usize; 3], has: [bool; 3]) -> [usize; 3] {
+    let base_raw: [usize; 3] = [0, 1, 2].map(|i| if has[i] { RESHUFFLE_BASE_SHARES[i] } else { 0 });
+    let base_sum: usize = base_raw.iter().sum();
+    let van_raw: [usize; 3] = [0, 1, 2].map(|i| if has[i] { vanilla[i] } else { 0 });
+    let van_sum: usize = van_raw.iter().sum();
+    if base_sum == 0 {
+        return [0; 3];
+    }
+    if van_sum == 0 {
+        return base_raw;
+    }
+    [0, 1, 2].map(|i| {
+        if !has[i] {
+            0
+        } else {
+            let v: usize = van_raw[i] * 1000 / van_sum;
+            let b: usize = base_raw[i] * 1000 / base_sum;
+            v * RESHUFFLE_VANILLA_WEIGHT + b * RESHUFFLE_BASE_WEIGHT
+        }
+    })
+}
+
 impl Shares {
     pub fn new(vanilla: [usize; 3], want: usize, has: [bool; 3], sides: &[Vec<String>]) -> Shares {
         let mix: Mix = Mix { vanilla, want: split(want, vanilla), ..Mix::default() };
+        let mut s: Shares = Shares { mix, runs: [0; 3], sides: sides.iter().map(|v| v.iter().cloned().collect()).collect(), last: None };
+        for (i, h) in has.iter().enumerate() {
+            if !h {
+                s.close(i);
+            }
+        }
+        s
+    }
+
+    pub fn for_reshuffle(vanilla: [usize; 3], want: usize, has: [bool; 3], sides: &[Vec<String>]) -> Shares {
+        let w: [usize; 3] = reshuffle_weights(vanilla, has);
+        let mix: Mix = Mix { vanilla, want: split(want, w), ..Mix::default() };
         let mut s: Shares = Shares { mix, runs: [0; 3], sides: sides.iter().map(|v| v.iter().cloned().collect()).collect(), last: None };
         for (i, h) in has.iter().enumerate() {
             if !h {
@@ -778,22 +819,56 @@ impl Ctx<'_> {
         Some((self.g.point_in(f as usize, rng), f))
     }
 
-    fn wet(&self, rng: &mut Rng) -> Option<[f32; 3]> {
-        if self.water.is_empty() {
+    fn wet_at(&self, k: &Kind, p: [f32; 3], asked: bool, under: Option<&UnderWater>) -> Option<[f32; 3]> {
+        if asked && under.is_some_and(|f| !f([p[0], p[1] - 0.2, p[2]])) {
             return None;
         }
-        let a: [f32; 3] = self.water[rng.below(self.water.len() as u64) as usize];
-        let d: f32 = WATER_REACH.0 + unit(rng) * (WATER_REACH.1 - WATER_REACH.0);
-        let t: f32 = unit(rng) * std::f32::consts::TAU;
-        let p: [f32; 3] = [a[0] + d * t.cos(), a[1], a[2] + d * t.sin()];
-        if self.g.floor_near(p[0], p[1], p[2], WATER_DRY, WATER_DRY).is_some() || !self.open_water(p) {
+        if self.g.roof(p, WATER_ROOF) {
+            return None;
+        }
+        if k.gyaml == "Enemy_ShellBlade" {
+            let (y, _): (f32, u32) = self.g.floor_near(p[0], p[1] - 0.5, p[2], 0.0, 25.0)?;
+            if p[1] - y < 1.0 {
+                return None;
+            }
+            return Some([p[0], y, p[2]]);
+        }
+        if k.gyaml == "Enemy_Stinger_UnderWater" {
+            let (y, _): (f32, u32) = self.g.floor_near(p[0], p[1] - 0.5, p[2], 0.0, 25.0)?;
+            let depth: f32 = p[1] - y;
+            if depth < 1.2 {
+                return None;
+            }
+            let at_y: f32 = if depth >= 3.0 { p[1] - 1.5 } else { y + depth * 0.5 };
+            return Some([p[0], at_y, p[2]]);
+        }
+        let dry: f32 = if asked { RESHUFFLE_WATER_DRY } else { WATER_DRY };
+        if self.g.floor_near(p[0], p[1], p[2], dry, dry).is_some() || !self.open_water_with(p, asked) {
             return None;
         }
         Some(p)
     }
 
-    fn open_water(&self, p: [f32; 3]) -> bool {
-        let reach: f32 = if self.dungeon { WATER_SHORE_ROOFED } else { WATER_SHORE_OPEN };
+    fn wet(&self, k: &Kind, rng: &mut Rng, asked: bool, under: Option<&UnderWater>) -> Option<[f32; 3]> {
+        if self.water.is_empty() {
+            return None;
+        }
+        let a: [f32; 3] = self.water[rng.below(self.water.len() as u64) as usize];
+        let reach: (f32, f32) = if asked { RESHUFFLE_WATER_REACH } else { WATER_REACH };
+        let d: f32 = reach.0 + unit(rng) * (reach.1 - reach.0);
+        let t: f32 = unit(rng) * std::f32::consts::TAU;
+        let p: [f32; 3] = [a[0] + d * t.cos(), a[1], a[2] + d * t.sin()];
+        self.wet_at(k, p, asked, under)
+    }
+
+    fn open_water_with(&self, p: [f32; 3], asked: bool) -> bool {
+        let reach: f32 = if self.dungeon {
+            WATER_SHORE_ROOFED
+        } else if asked {
+            RESHUFFLE_WATER_SHORE_OPEN
+        } else {
+            WATER_SHORE_OPEN
+        };
         self.g.shore(p, reach) <= reach && !self.g.roof(p, WATER_ROOF)
     }
 }
@@ -996,6 +1071,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     }
     if let Some(a) = ask {
         foes.extend(a.others.iter().copied());
+        water.extend(a.water.iter().copied());
     }
     let lived: Vec<bool> = lives.iter().map(|n| *n >= LIVED_MIN).collect();
     let propped = |p: [f32; 3]| -> bool { near_prop(&props, p) };
@@ -1091,11 +1167,11 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         let home: bool = local(k);
         let fits: bool = match k.class {
             Class::Sand => sand && ask.is_none(),
-            Class::Water => !ctx.water.is_empty(),
+            Class::Water => !ctx.water.is_empty() && (ask.is_some() || k.gyaml == "Enemy_Octorok"),
             Class::Ceiling => dungeon,
-            Class::Fly => !(k.gyaml == "Enemy_Guay_Fixed" && dungeon),
+            Class::Fly => !(k.gyaml == "Enemy_Guay_Fixed" && dungeon) && (ask.is_some() || k.gyaml != "Enemy_Bari"),
             Class::Mini => m >= 5 && !NO_MINIBOSS.contains(&sc.map.as_str()) && !rising,
-            _ => !rising || home,
+            _ => (!rising || home) && !(k.gyaml == "Enemy_Peahat" && dungeon) && (ask.is_some() || !matches!(k.gyaml, "Enemy_Peahat" | "Enemy_Freezard" | "Enemy_Spike" | "Enemy_Gibdo")),
         };
         if !fits || (HOME_ONLY.contains(&k.gyaml) && !home) || (BLASTERS.contains(&k.gyaml) && blastable && (!home || NO_BLASTERS.contains(&sc.map.as_str()))) || (percher(k.gyaml) && perches.is_empty()) {
             continue;
@@ -1113,7 +1189,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     }
     let mut sh: Option<Shares> = ask.map(|a| {
         let has: [bool; 3] = [0, 1, 2].map(|s| pool.iter().any(|(k, _)| share_of(k.class) == s));
-        Shares::new(plan.mix.vanilla, want, has, &a.sides)
+        Shares::for_reshuffle(plan.mix.vanilla, want, has, &a.sides)
     });
     let mut crowd: Crowd = Crowd::new(&ctx.foes).with_arrivals(arrivals.clone());
     let gmax: u32 = group_max(extra);
@@ -1145,7 +1221,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             let knight_cap: usize = if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE };
             let open: [bool; 3] = sh.as_ref().map_or([false; 3], |s| [0, 1, 2].map(|i| !s.mix.closed[i] && s.need(i) > 0));
             let covered: [bool; 3] = [0, 1, 2].map(|i| pool.iter().any(|(k, _)| share_of(k.class) == i && (local(k) || news.contains(&k.gyaml))));
-            let usable = |k: &Kind| -> bool { (k.class != Class::Mini || minis < mini) && (!k.gyaml.starts_with(KNIGHT_PREFIX) || knights < knight_cap) && (local(k) || news.contains(&k.gyaml) || spare_new(NEW_KINDS_CAP, news.len(), share_of(k.class), open, covered)) };
+            let usable = |k: &Kind| -> bool { (k.class != Class::Mini || minis < mini) && (!k.gyaml.starts_with(KNIGHT_PREFIX) || knights < knight_cap) && (ask.is_some() || local(k) || news.contains(&k.gyaml) || spare_new(NEW_KINDS_CAP, news.len(), share_of(k.class), open, covered)) };
             if let Some(s) = sh.as_mut() {
                 for i in 0..3 {
                     if !s.mix.closed[i] && s.need(i) > 0 && !pool.iter().any(|(k, _)| share_of(k.class) == i && usable(k) && s.allows(k)) {
@@ -1178,7 +1254,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), h[1], h[2] + d * t.sin(), 4.0, 4.0);
                 (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "guarding a landmark")
             } else if k.class == Class::Water {
-                (ctx.wet(&mut rng).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
+                (ctx.wet(k, &mut rng, ask.is_some(), under).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
             } else if ask.is_none() && home && rng.below(100) < NEAR_SHARE {
                 let hs: &Vec<[f32; 3]> = &homes[k.gyaml];
                 let h: [f32; 3] = hs[rng.below(hs.len() as u64) as usize];
@@ -1244,7 +1320,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
                 let q: [f32; 3] = [at[0] + d * t.cos(), at[1] - k.lift, at[2] + d * t.sin()];
                 let got: Option<([f32; 3], Option<i32>, i64)> = if k.class == Class::Water {
-                    if g.floor_near(q[0], at[1], q[2], WATER_DRY, WATER_DRY).is_none() && ctx.open_water([q[0], at[1], q[2]]) { Some(([q[0], at[1], q[2]], r, WATER_KEY)) } else { None }
+                    ctx.wet_at(k, [q[0], at[1], q[2]], ask.is_some(), under).map(|p| (p, r, WATER_KEY))
                 } else {
                     g.floor_near(q[0], q[1], q[2], 1.5, 1.5).and_then(|(y, f)| ctx.settle(k, [q[0], y, q[2]], f))
                 };
@@ -1716,7 +1792,14 @@ mod tests {
         assert!(!open.allows(kind("Enemy_Amos").unwrap()) && open.allows(kind("Enemy_Stalfos").unwrap()));
     }
 
-    const MIX_SLACK: i64 = 5;
+    #[test]
+    fn reshuffle_weights_gives_every_open_layer_a_share() {
+        let w: [usize; 3] = reshuffle_weights([0, 5, 0], [true, true, true]);
+        let s: [usize; 3] = split(45, w);
+        assert!(s[0] >= 15 && s[1] >= 15 && s[2] >= 5, "all open layers get a share: {s:?}");
+        let dry: [usize; 3] = split(45, reshuffle_weights([6, 0, 0], [true, true, false]));
+        assert!(dry[0] > 0 && dry[1] > 0 && dry[2] == 0, "closed water stays 0: {dry:?}");
+    }
 
     #[test]
     fn reshuffle_a_room_holds_12_and_nothing_comes_within_6_u_of_hand_or_special() {
@@ -1751,20 +1834,16 @@ mod tests {
         for map in ["KokiriForest_Adult", "HyruleField_Child", "HyruleField_Adult", "ShadowTemple", "FireTemple", "SpiritTemple"] {
             let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
             let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
-            let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
+            let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
             let p: Plan = reshuffle(&mut rf, &none, map, "mix", &ask, None, None).unwrap().unwrap();
-            let n: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.placed[s]).sum::<usize>().max(1);
-            let v: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.vanilla[s]).sum::<usize>().max(1);
-            let gap: Vec<i64> = (0..3).map(|s| if p.mix.closed[s] { 0 } else { (p.mix.placed[s] * 100 / n) as i64 - (p.mix.vanilla[s] * 100 / v) as i64 }).collect();
-            println!("{map}: vanilla {:?}, placed {:?} of {}, closed {:?}, points off vanilla {gap:?}", p.mix.vanilla, p.mix.placed, ask.count, p.mix.closed);
-            if p.areas.iter().any(|a| a.key != WATER_KEY && a.key < OUTDOOR) {
-                continue;
-            }
             for s in 0..3 {
-                if p.mix.closed[s] {
-                    continue;
-                }
-                assert!(gap[s].abs() <= MIX_SLACK, "{map}: share {} is {} points off its vanilla share", SHARES[s], gap[s]);
+                assert!(p.mix.closed[s] || p.mix.placed[s] == p.mix.want[s], "{map}: share {} placed {} of {}", SHARES[s], p.mix.placed[s], p.mix.want[s]);
+            }
+            if !p.mix.closed[0] {
+                assert!(p.mix.placed[0] > 0, "{map}: open ground share should get enemies");
+            }
+            if !p.mix.closed[1] {
+                assert!(p.mix.placed[1] > 0, "{map}: open air share should get enemies");
             }
         }
     }
@@ -1781,7 +1860,7 @@ mod tests {
             let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
             let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
             let others: Vec<[f32; 3]> = goal.iter().take(2).map(|p| [p[0] + 3.0, p[1], p[2]]).collect();
-            let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: others.clone(), rooms: Vec::new(), sides: vec![Vec::new()] };
+            let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: others.clone(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
             let p: Plan = reshuffle(&mut rf, &none, map, "a", &ask, None, None).unwrap().unwrap();
             let q: Plan = reshuffle(&mut rf, &none, map, "b", &ask, None, None).unwrap().unwrap();
             let mut got: [usize; 3] = [0; 3];
@@ -1821,7 +1900,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let sc: Scene = scene_of(&mut rf, &none, "HyruleField_Child").unwrap().unwrap();
         let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
-        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
+        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
         let wet = |_: [f32; 3]| -> bool { true };
         let p: Plan = reshuffle(&mut rf, &none, "HyruleField_Child", "wet", &ask, None, Some(&wet)).unwrap().unwrap();
         assert!(p.underwater > 0, "ground tries should be refused when everything is underwater");
@@ -1838,7 +1917,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let sc: Scene = scene_of(&mut rf, &none, "WaterTemple").unwrap().unwrap();
         let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
-        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
+        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
         let dry = |_: [f32; 3]| -> bool { false };
         let p: Plan = reshuffle(&mut rf, &none, "WaterTemple", "wt", &ask, None, Some(&dry)).unwrap().unwrap();
         let mut homes: Map<&str, u32> = Map::new();

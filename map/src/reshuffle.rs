@@ -231,7 +231,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         if goal.is_empty() {
             notes.push("no vanilla enemy of this map and age is in the goal, so it gets no generated enemies".to_string());
         } else {
-            let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
+            let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age), water: Vec::new() };
             let none = |_: &str| -> Option<Vec<u8>> { None };
             skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None, None)?.is_none();
         }
@@ -257,7 +257,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let ask: HAsk = HAsk { count, goal: goal.clone(), others, rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
+        let water: Vec<[f32; 3]> = pool.as_ref().map_or_else(Vec::new, crate::water::Pool::surface_samples);
+        let ask: HAsk = HAsk { count, goal: goal.clone(), others, rooms: rooms(rows, base, age), sides: sides(rows, base, age), water };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let under = |p: [f32; 3]| -> bool { pool.as_ref().is_some_and(|w| w.under_water([p[0] as f64, p[1] as f64, p[2] as f64])) };
         let under_fn: Option<&horde::UnderWater> = pool.as_ref().map(|_| &under as &horde::UnderWater);

@@ -20,6 +20,10 @@ pub const NAME: &str = "name";
 const LEVEL: f64 = 0.5;
 const FLAT: f64 = 0.05;
 const SLACK: f64 = 1e-9;
+const SAMPLE_FLAT: f64 = 0.98;
+const SAMPLE_STEP: f64 = 4.0;
+const SAMPLE_CAP: usize = 160;
+const SKIP_WATER: &str = "QuickSand";
 
 pub const NOTES: [&str; 5] = [
     "water: the surfaces are the model meshes of the placed actors with a body on the game's Water collision layer, or whose name holds WaterPlane (EftLoc_ effect markers left out), at their placed height",
@@ -175,6 +179,46 @@ impl Pool {
 
     pub fn under_water(&self, p: V3) -> bool {
         self.at(p).is_some_and(|(_, u)| u)
+    }
+
+    pub fn surface_samples(&self) -> Vec<[f32; 3]> {
+        let mut out: Vec<[f32; 3]> = Vec::new();
+        for w in &self.rows {
+            if w.place.actor.contains(SKIP_WATER) || w.tris.is_empty() {
+                continue;
+            }
+            let flat_tris: Vec<&Tri> = w
+                .tris
+                .iter()
+                .filter(|t| {
+                    let n: V3 = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l: f64 = len(n);
+                    l > SLACK && n[1].abs() / l >= SAMPLE_FLAT
+                })
+                .collect();
+            if flat_tris.is_empty() {
+                continue;
+            }
+            let span_x: f64 = (w.hi[0] - w.lo[0]).max(0.0);
+            let span_z: f64 = (w.hi[1] - w.lo[1]).max(0.0);
+            let step: f64 = SAMPLE_STEP.max(((span_x * span_z).max(1.0) / SAMPLE_CAP as f64).sqrt());
+            let mut x: f64 = w.lo[0] + step * 0.5;
+            while x <= w.hi[0] {
+                let mut z: f64 = w.lo[1] + step * 0.5;
+                while z <= w.hi[1] {
+                    if let Some(y) = flat_tris.iter().filter_map(|t| height(t, x, z)).reduce(f64::max) {
+                        out.push([x as f32, y as f32, z as f32]);
+                    }
+                    z += step;
+                }
+                x += step;
+            }
+        }
+        if out.len() > SAMPLE_CAP {
+            let n: usize = out.len();
+            out = (0..SAMPLE_CAP).map(|i| out[i * n / SAMPLE_CAP]).collect();
+        }
+        out
     }
 
     pub fn answer(&self, p: V3) -> Json {
