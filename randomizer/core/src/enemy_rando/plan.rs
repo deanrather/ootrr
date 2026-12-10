@@ -77,9 +77,11 @@ pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
 
 pub fn fits_of(d: &Data) -> Fits<'_> {
     let pool: Vec<&Kind> = d.placeable();
+    let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
-        at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+        let gated: bool = watched.contains(p.id.as_str());
+        at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
     Fits { at }
 }
@@ -90,6 +92,31 @@ fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
 
 fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
     ks.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect()
+}
+
+fn adult_ok(k: &Kind) -> bool {
+    let w: ed::Dies = k.dies_by;
+    let single: bool = [w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow].contains(&Some(true));
+    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow")));
+    single || combo
+}
+
+fn child_ok(k: &Kind) -> bool {
+    let w: ed::Dies = k.dies_by;
+    let single: bool = [w.sword, w.bomb, w.boomerang, w.slingshot, w.dins_fire, w.shield].contains(&Some(true));
+    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "boomerang" | "slingshot" | "dins_fire" | "shield")));
+    single || combo
+}
+
+pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
+    if gated {
+        return adult_ok(k) && child_ok(k);
+    }
+    match p.age {
+        Age::Child => child_ok(k),
+        Age::Adult => adult_ok(k),
+        Age::Both => adult_ok(k) && child_ok(k),
+    }
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
@@ -352,7 +379,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _
         let mut kind: &str = p.kind.as_str();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
@@ -386,7 +413,7 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base
     for (p, swap) in guards {
         let mut kind: &str = p.kind.as_str();
         if mix.on() && swap && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
