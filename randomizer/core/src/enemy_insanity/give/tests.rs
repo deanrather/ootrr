@@ -47,7 +47,7 @@ fn item(loc: &str) -> Item {
 fn short(e: &str) -> String {
     let t: String = e.split(':').skip(1).collect::<Vec<&str>>().join(":");
     let t: &str = t.trim();
-    for k in ["is in", "would move", "is steered by", "is not a query", "has no Dead", "nodes named", "has no", "already used"] {
+    for k in ["is in a dungeon room", "is in", "would move", "is steered by", "is not a query", "has no Dead", "nodes named", "has no", "already used"] {
         if t.contains(k) {
             return k.to_string();
         }
@@ -320,4 +320,53 @@ fn a_copy_is_made_from_the_graph_as_the_build_left_it() {
     let got: Vec<Member> = wired(&b);
     assert!(got.contains(&marker) && got.contains(&c.adds[0]), "{got:?}");
     let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn every_steered_dungeon_placement_is_listed_in_gone_and_every_listed_one_is_steered() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let mut edits: Vec<Edited> = Vec::new();
+    let mut fs: Files = Files { all: files(&rf).unwrap(), edits: &mut edits, open: BM::new(), dirty: BS::new() };
+    let mut steered: BS<u64> = BS::new();
+    for p in d.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.room.is_some()) {
+        let Some(h) = p.hash else { continue };
+        let home: String = fs.home(&mut rf, p, h).unwrap();
+        let stat: String = static_of(&home).unwrap();
+        let owned: bool = claimed(&fs.get(&mut rf, &stat).unwrap().0, h);
+        if owned {
+            steered.insert(h);
+            assert!(crate::enemy_insanity::gone::reason_of(p).is_some(), "{} ({h:016x}) is claimed in {stat} but not in gone.rs", p.id);
+            assert!(!crate::enemy_insanity::pick::passes(d, p), "{} ({h:016x}) passed pick::passes despite being claimed", p.id);
+        } else {
+            assert_ne!(crate::enemy_insanity::gone::reason_of(p), Some(crate::enemy_insanity::gone::DUNGEON_STEERED), "{} ({h:016x}) is listed as DUNGEON_STEERED but not claimed", p.id);
+        }
+    }
+    for (n, h, r) in crate::enemy_insanity::gone::DUNGEON_GONE {
+        assert_eq!(r, crate::enemy_insanity::gone::DUNGEON_STEERED);
+        assert!(steered.contains(&h), "{n:?} ({h:016x}) is in DUNGEON_GONE but not claimed in RomFS");
+    }
+}
+
+#[test]
+fn an_owned_dungeon_room_enemy_is_refused_at_build_time() {
+    let Some(mut rf) = real() else { return };
+    let d: Ed = fixture();
+    let p: &Pl = d.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.room.is_some() && p.drop.is_some() && p.hash.is_some()).unwrap();
+    let h: u64 = p.hash.unwrap();
+    let name: &str = p.drop.as_deref().unwrap();
+    let mut edits: Vec<Edited> = Vec::new();
+    let (stat, raw, mut y): (String, Vec<u8>, Byml) = {
+        let mut fs: Files = Files { all: files(&rf).unwrap(), edits: &mut edits, open: BM::new(), dirty: BS::new() };
+        let home: String = fs.home(&mut rf, p, h).unwrap();
+        let stat: String = static_of(&home).unwrap();
+        let (y, raw): &(Byml, Vec<u8>) = fs.get(&mut rf, &stat).unwrap();
+        (stat, raw.clone(), y.clone())
+    };
+    assert!(!claimed(&y, h));
+    group(&mut y, 0xdead_beef_cafe_0001, "Logic/Module/Dummy.logic.module.ain", &[("Enemy_Dummy_0001".to_string(), h)]).unwrap();
+    assert!(claimed(&y, h));
+    edits.push(Edited { file: stat, old_len: raw.len(), bytes: y.write().unwrap(), hits: Vec::new(), used: Vec::new(), hearts: Vec::new(), wraps: Vec::new(), touched: Vec::new() });
+    let err: String = apply_with(&mut rf, &d, &[item(name)], &mut edits, &Extra::default()).unwrap_err().to_string();
+    assert!(err.contains("is in a dungeon room and steered by a vanilla logic group"), "{err}");
 }

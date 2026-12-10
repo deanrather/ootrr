@@ -303,6 +303,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
         let kind: String = node.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let room: Option<Node> = node.get("Dynamic").and_then(|d| d.get(ROOM)).cloned();
+        let in_room: bool = room.is_some();
         let ph: u64 = pick_hash(j.h);
         let fl: String = flag(j.h);
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
@@ -327,6 +328,9 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         fs.dirty.insert(stat.clone());
         let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell };
         if owned {
+            if in_room {
+                return Err(E::Msg(format!("enemy items: {} is in a dungeon room and steered by a vanilla logic group, which freezes the map from outside the room", j.p.id)));
+            }
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), Vec::new())).1.push((c.id, s));
         } else {

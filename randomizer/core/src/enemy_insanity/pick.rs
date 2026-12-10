@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::enemy_rando::data::{Data, Death, Kind, Placement, Scope, Source};
-use crate::enemy_insanity::gone::{reason as gone_reason, STEERED};
+use crate::enemy_insanity::gone::{reason_of, DUNGEON_STEERED, STEERED};
 use crate::pot_slice::pick::cut;
 use crate::slice::support::Mode;
 use crate::world::World;
@@ -13,7 +13,6 @@ pub const NOT_PROVEN: &str = "kind not proven to hold an item";
 pub const NOT_ONCE: &str = "kind respawns every time, splits, revives or has no clean death";
 pub const NO_SPOT: &str = "no logic region or item spot in the data";
 pub const NO_REGION: &str = "region is not in the logic world";
-pub const DUNGEON_ROOM: &str = "stands in a dungeon room, its item would freeze the map";
 pub const HELD_BACK: &str = STEERED;
 
 fn key(p: &Placement) -> String {
@@ -35,8 +34,8 @@ fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
     if !p.can_be_swapped {
         return Some(NOT_SWAPPABLE);
     }
-    if p.drop.as_deref().is_some_and(|n| gone_reason(n).is_some()) {
-        return Some(HELD_BACK);
+    if let Some(r) = reason_of(p) {
+        return Some(r);
     }
     let Some(k) = d.kinds.get(&p.kind) else {
         return Some(NO_KIND);
@@ -49,9 +48,6 @@ fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
             return Some(NOT_PROVEN);
         }
         return Some(NOT_ONCE);
-    }
-    if p.room.is_some() {
-        return Some(DUNGEON_ROOM);
     }
     if p.region.is_none() || p.item_spot.is_none() {
         return Some(NO_SPOT);
@@ -257,22 +253,27 @@ mod tests {
     }
 
     #[test]
-    fn a_placement_in_a_dungeon_room_is_left_out_with_its_reason_and_an_overworld_one_counts() {
+    fn an_unowned_dungeon_room_placement_counts_and_a_steered_one_is_left_out_with_its_reason() {
         let mut f: Fix = fix();
         let base: Placement = f.d.placements.iter().find(|p| p.id == "c").unwrap().clone();
-        let room: Placement = Placement { id: "room1".to_string(), hash: Some(201), room: Some(7), ..base.clone() };
-        let open: Placement = Placement { id: "open1".to_string(), hash: Some(202), room: None, ..base };
-        f.d.placements.push(room.clone());
-        f.d.placements.push(open.clone());
-        assert!(!passes(&f.d, &room));
-        assert!(passes(&f.d, &open));
-        assert!(!held(&f.d).contains("room1"));
-        assert!(held(&f.d).contains("open1"));
-        assert!(crate::enemy_insanity::apply::kept(&f.d, vec![&room, &open]).iter().all(|p| p.id == "open1"));
+        let free: Placement = Placement { id: "room1".to_string(), hash: Some(201), room: Some(7), drop: Some("Dodongos Cavern Beginning Enemy 1".to_string()), ..base.clone() };
+        let steered: Placement = Placement { id: "room2".to_string(), hash: Some(202), room: Some(7), drop: Some("Bottom of the Well Main Area Enemy 5".to_string()), ..base.clone() };
+        let unnamed: Placement = Placement { id: "room3".to_string(), hash: Some(0x95c6281cedf26cef), room: Some(7), drop: None, ..base };
+        f.d.placements.push(free.clone());
+        f.d.placements.push(steered.clone());
+        f.d.placements.push(unnamed.clone());
+        assert!(passes(&f.d, &free));
+        assert!(!passes(&f.d, &steered));
+        assert!(!passes(&f.d, &unnamed));
+        assert!(held(&f.d).contains("room1"));
+        assert!(!held(&f.d).contains("room2"));
+        assert!(!held(&f.d).contains("room3"));
+        assert!(crate::enemy_insanity::apply::kept(&f.d, vec![&free, &steered, &unnamed]).iter().all(|p| p.id == "room1"));
         let (_, ids, left): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::All);
-        assert!(!ids.contains(&"room1".to_string()));
-        assert!(ids.contains(&"open1".to_string()));
-        assert_eq!(left.get(DUNGEON_ROOM), Some(&1));
+        assert!(ids.contains(&"room1".to_string()));
+        assert!(!ids.contains(&"room2".to_string()));
+        assert!(!ids.contains(&"room3".to_string()));
+        assert_eq!(left.get(DUNGEON_STEERED), Some(&2));
     }
 
     #[test]
