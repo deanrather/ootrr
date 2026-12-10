@@ -22,6 +22,9 @@ fn fixture() -> Ed {
         k.dies = Some(Death::Once);
     }
     let pass: BS<String> = d.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && crate::enemy_insanity::pick::passes(&d, p)).map(|p| p.id.clone()).collect();
+    for p in d.placements.iter_mut().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && !pass.contains(&p.id)) {
+        p.drop = None;
+    }
     let mut by: BM<u64, String> = BM::new();
     for p in d.placements.iter_mut().filter(|p| pass.contains(&p.id)) {
         let Some(h) = p.hash else { continue };
@@ -88,7 +91,7 @@ fn edited(edits: &[Edited], f: &str) -> Byml {
 #[test]
 fn a_pair_member_that_fails_the_count_rule_gets_no_pickup_and_no_flag() {
     let e: Ed = crate::enemy_insanity::apply::tests::proven();
-    let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some()).unwrap().clone();
+    let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some() && p.room.is_none()).unwrap().clone();
     let name: String = base.drop.clone().unwrap();
     let mut child: Pl = base.clone();
     child.id = format!("{}/c", base.id);

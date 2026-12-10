@@ -251,7 +251,7 @@ pub(crate) mod tests {
     #[test]
     fn a_pair_rule_uses_only_the_members_that_pass_the_count_rule() {
         let e: Ed = proven();
-        let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some()).unwrap().clone();
+        let base: Pl = e.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.drop.is_some() && p.region.is_some() && p.hash.is_some() && p.room.is_none()).unwrap().clone();
         let k1: String = e.kinds[&base.kind].can_kill.clone().unwrap();
         let mut child: Pl = Pl { age: Age::Child, ..base.clone() };
         child.id = format!("{}/c", base.id);

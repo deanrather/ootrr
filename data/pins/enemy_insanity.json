@@ -1,10 +1,10 @@
 {
-  "off extras pin a checks 390": "ade98a0e7e4e6ccd8b6adcc99d0e7b3a1cbeff2b56ab97b06e107db42431edd6",
-  "off extras pin b checks 390": "cef030835c96c5f09f2fc9c3ef35ab4f6daf5188c026efb80b6d487641871f59",
-  "off plain pin a checks 390": "ce1d7f53d42595f76cf8bcc0af08e3fdbb994720fecb9f04f5e0fcf6390a3e4c",
-  "off plain pin b checks 390": "24e1cfc206feceb6c249563290157c912b5c39bf4697807efd4716df0a39a2bb",
-  "random extras pin a checks 390": "ade98a0e7e4e6ccd8b6adcc99d0e7b3a1cbeff2b56ab97b06e107db42431edd6",
-  "random extras pin b checks 390": "2dac428676f5dc6a5348d6056e6de922543faa437d66dbec0df67550168be68c",
-  "random plain pin a checks 390": "ce1d7f53d42595f76cf8bcc0af08e3fdbb994720fecb9f04f5e0fcf6390a3e4c",
-  "random plain pin b checks 390": "24e1cfc206feceb6c249563290157c912b5c39bf4697807efd4716df0a39a2bb"
+  "off extras pin a checks 169": "471a37b83f7d2fe144dc192e5bdb416b33c519f0c4094926339aa2052ed1cfd8",
+  "off extras pin b checks 169": "b9af2f6e3f9b00ed8c3d6ecbc8ad2e47d8d7b7ac68453a63ce623fcde713f920",
+  "off plain pin a checks 169": "8281231fca384c411b3d4b1f772eaf2599a2c65522c80cb13c1e6a67345e3932",
+  "off plain pin b checks 169": "b1d3ca6606ab809992de6f31438765a514a739ad9b549c01e414b01662687f28",
+  "random extras pin a checks 169": "471a37b83f7d2fe144dc192e5bdb416b33c519f0c4094926339aa2052ed1cfd8",
+  "random extras pin b checks 169": "b9af2f6e3f9b00ed8c3d6ecbc8ad2e47d8d7b7ac68453a63ce623fcde713f920",
+  "random plain pin a checks 169": "8281231fca384c411b3d4b1f772eaf2599a2c65522c80cb13c1e6a67345e3932",
+  "random plain pin b checks 169": "b1d3ca6606ab809992de6f31438765a514a739ad9b549c01e414b01662687f28"
 }

@@ -168,7 +168,7 @@ mod tests {
         assert!(n[1].starts_with(&format!("Enemy items: {} of ", names.len())), "{}", n[1]);
         let dun: Vec<String> = notes(&d, &w, Mode::Dungeons);
         let ove: Vec<String> = notes(&d, &w, Mode::Overworld);
-        assert!(dun[1].contains("its shuffle setting is dungeons only") && ove[1].contains("its shuffle setting is overworld only"), "{} {}", dun[1], ove[1]);
+        assert!(dun[1].contains("its shuffle setting is dungeons only") && ove[1].contains(crate::enemy_insanity::pick::DUNGEON_ROOM), "{} {}", dun[1], ove[1]);
         let real: Vec<String> = notes(crate::difficulty::enemy_data::data().unwrap(), &w, Mode::All);
         assert!(real[1].starts_with("Enemy items: 0 of ") && real[1].contains("Left out:"), "{}", real[1]);
         println!("{}\n{}\n{}\n{}", n[1], dun[1], ove[1], real[1]);

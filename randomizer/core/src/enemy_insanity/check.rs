@@ -54,7 +54,7 @@ mod tests {
     fn the_flag_is_the_hash_in_sixteen_hex_digits_and_a_pair_gives_one_flag() {
         assert_eq!(flag(255), "RandoEnm.00000000000000ff");
         let base: Ed = crate::enemy_insanity::apply::tests::proven();
-        let mut a: Pl = base.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.region.is_some() && p.hash.is_some()).unwrap().clone();
+        let mut a: Pl = base.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.region.is_some() && p.hash.is_some() && p.room.is_none()).unwrap().clone();
         a.drop = Some("Test Enemy 7".to_string());
         a.hash = Some(0xabc);
         let mut b: Pl = a.clone();

@@ -13,6 +13,7 @@ pub const NOT_PROVEN: &str = "kind not proven to hold an item";
 pub const NOT_ONCE: &str = "kind respawns every time, splits, revives or has no clean death";
 pub const NO_SPOT: &str = "no logic region or item spot in the data";
 pub const NO_REGION: &str = "region is not in the logic world";
+pub const DUNGEON_ROOM: &str = "stands in a dungeon room, its item would freeze the map";
 pub const HELD_BACK: &str = STEERED;
 
 fn key(p: &Placement) -> String {
@@ -48,6 +49,9 @@ fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
             return Some(NOT_PROVEN);
         }
         return Some(NOT_ONCE);
+    }
+    if p.room.is_some() {
+        return Some(DUNGEON_ROOM);
     }
     if p.region.is_none() || p.item_spot.is_none() {
         return Some(NO_SPOT);
@@ -159,6 +163,7 @@ mod tests {
                 region: region.map(|r| r.to_string()),
                 item_spot: region.map(|_| [0.0, 0.0, 0.0]),
                 requires: None,
+                room: None,
                 ..p0.clone()
             }
         };
@@ -249,6 +254,25 @@ mod tests {
         assert!(!ids.contains(&"gone1".to_string()));
         assert!(ids.contains(&"gone2".to_string()));
         assert_eq!(left.get(HELD_BACK), Some(&1));
+    }
+
+    #[test]
+    fn a_placement_in_a_dungeon_room_is_left_out_with_its_reason_and_an_overworld_one_counts() {
+        let mut f: Fix = fix();
+        let base: Placement = f.d.placements.iter().find(|p| p.id == "c").unwrap().clone();
+        let room: Placement = Placement { id: "room1".to_string(), hash: Some(201), room: Some(7), ..base.clone() };
+        let open: Placement = Placement { id: "open1".to_string(), hash: Some(202), room: None, ..base };
+        f.d.placements.push(room.clone());
+        f.d.placements.push(open.clone());
+        assert!(!passes(&f.d, &room));
+        assert!(passes(&f.d, &open));
+        assert!(!held(&f.d).contains("room1"));
+        assert!(held(&f.d).contains("open1"));
+        assert!(crate::enemy_insanity::apply::kept(&f.d, vec![&room, &open]).iter().all(|p| p.id == "open1"));
+        let (_, ids, left): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::All);
+        assert!(!ids.contains(&"room1".to_string()));
+        assert!(ids.contains(&"open1".to_string()));
+        assert_eq!(left.get(DUNGEON_ROOM), Some(&1));
     }
 
     #[test]
