@@ -3,7 +3,7 @@ use std::collections::HashMap as Map;
 
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler};
-use crate::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
+pub use crate::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use crate::difficulty::extras::{fresh, gyaml, pos, raw, room, tally, ANY_EXT, EXT, ROOM, SKIP_DIR};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::moving_ground::{self as mg, Movers as Mv};
@@ -326,12 +326,12 @@ pub struct Plan {
     pub moving: usize,
     pub underwater: usize,
     pub mix: Mix,
+    pub room_caps: BTreeMap<i32, usize>,
 }
 
 pub const RESHUFFLE_EXTRA: i64 = 900;
 pub const SHARES: [&str; 3] = ["ground", "air", "water"];
 pub const CLOSE_RUN: usize = TRIES * 10;
-pub const KEEP_AWAY: f32 = 6.0;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ask {
@@ -343,12 +343,15 @@ pub struct Ask {
     pub water: Vec<[f32; 3]>,
 }
 
-pub fn room_full(used: &BTreeMap<i32, usize>, r: Option<i32>) -> bool {
-    r.is_some_and(|r| used.get(&r).copied().unwrap_or(0) >= ROOM_CAP)
+pub fn room_cap(area: f32) -> usize {
+    if !area.is_finite() || area <= 0.0 {
+        return ROOM_CAP;
+    }
+    ((area / AREA_PER_FOE).floor() as usize).max(ROOM_CAP)
 }
 
-pub fn kept_away(fixed: &[[f32; 3]], p: [f32; 3]) -> bool {
-    fixed.iter().all(|f| near(*f, p) >= KEEP_AWAY)
+pub fn room_full(used: &BTreeMap<i32, usize>, caps: &BTreeMap<i32, usize>, r: Option<i32>) -> bool {
+    r.is_some_and(|r| used.get(&r).copied().unwrap_or(0) >= caps.get(&r).copied().unwrap_or(ROOM_CAP))
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1100,7 +1103,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, walk, props, reach };
     let before: usize = ctx.foes.len();
     let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone(), moving: 0, underwater: 0, mix: Mix::default() };
+    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone(), moving: 0, underwater: 0, mix: Mix::default(), room_caps: BTreeMap::new() };
     if let Some(a) = ask {
         plan.mix.vanilla = mix_of(g, &a.goal);
     }
@@ -1124,6 +1127,9 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     }
     for (key, (ug, ua)) in &usable {
         areas.insert(*key, Area { key: *key, ground_cap: (ug / GROUND_AREA) as usize, air_cap: (ua / AIR_AREA) as usize, ..Area::default() });
+        if dungeon {
+            plan.room_caps.insert(*key as i32, room_cap(*ua));
+        }
     }
     areas.insert(WATER_KEY, Area { key: WATER_KEY, ..Area::default() });
     for p in &ctx.foes {
@@ -1197,7 +1203,6 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let mut minis: usize = 0;
     let mut news: Vec<&str> = Vec::new();
     let mut tries: usize = 0;
-    let fixed: &[[f32; 3]] = ask.map_or(&[], |a| a.others.as_slice());
     let mut used: BTreeMap<i32, usize> = BTreeMap::new();
     for rm in ask.map_or(&[][..], |a| a.rooms.as_slice()) {
         *used.entry(*rm).or_insert(0) += 1;
@@ -1282,7 +1287,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 plan.underwater += 1;
                 continue;
             }
-            if (ask.is_some() && room_full(&used, r)) || !kept_away(fixed, at) {
+            if ask.is_some() && room_full(&used, &plan.room_caps, r) {
                 continue;
             }
             if !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, at, crowd.pts.len(), space, space, cap) {
@@ -1338,7 +1343,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
                 if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, p, g0, ggap, space, cap) {
                     continue;
                 }
-                if (ask.is_some() && room_full(&used, pr)) || !kept_away(fixed, p) {
+                if ask.is_some() && room_full(&used, &plan.room_caps, pr) {
                     continue;
                 }
                 if let Some(a) = areas.get_mut(&key) {
@@ -1802,13 +1807,33 @@ mod tests {
     }
 
     #[test]
-    fn reshuffle_a_room_holds_12_and_nothing_comes_within_6_u_of_hand_or_special() {
+    fn reshuffle_room_cap_scales_by_area_with_min_12() {
+        assert_eq!(room_cap(0.0), ROOM_CAP);
+        assert_eq!(room_cap(-30.0), ROOM_CAP);
+        assert_eq!(room_cap(f32::NAN), ROOM_CAP);
+        assert_eq!(room_cap(f32::INFINITY), ROOM_CAP);
+        assert_eq!(room_cap(f32::NEG_INFINITY), ROOM_CAP);
+        assert_eq!(room_cap(120.0), ROOM_CAP);
+        assert_eq!(room_cap(360.0), ROOM_CAP);
+        assert_eq!(room_cap(389.9), ROOM_CAP);
+        assert_eq!(room_cap(390.0), 13);
+        assert_eq!(room_cap(600.0), 20);
+        let mut caps: BTreeMap<i32, usize> = BTreeMap::new();
+        caps.insert(1, 20);
+        caps.insert(2, ROOM_CAP);
         let mut used: BTreeMap<i32, usize> = BTreeMap::new();
         used.insert(1, ROOM_CAP);
         used.insert(2, ROOM_CAP - 1);
-        assert!(room_full(&used, Some(1)) && !room_full(&used, Some(2)) && !room_full(&used, Some(3)) && !room_full(&used, None));
-        let fixed: Vec<[f32; 3]> = vec![[0.0, 0.0, 0.0]];
-        assert!(!kept_away(&fixed, [5.99, 0.0, 0.0]) && kept_away(&fixed, [6.0, 0.0, 0.0]) && !kept_away(&fixed, [3.0, 3.0, 3.0]) && kept_away(&[], [0.0; 3]));
+        used.insert(3, ROOM_CAP);
+        assert!(!room_full(&used, &caps, Some(1)));
+        used.insert(1, 19);
+        assert!(!room_full(&used, &caps, Some(1)));
+        used.insert(1, 20);
+        assert!(room_full(&used, &caps, Some(1)));
+        assert!(!room_full(&used, &caps, Some(2)));
+        assert!(room_full(&used, &caps, Some(3)));
+        assert!(!room_full(&used, &caps, Some(4)));
+        assert!(!room_full(&used, &caps, None));
     }
 
     #[test]
@@ -1863,10 +1888,11 @@ mod tests {
             let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: others.clone(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
             let p: Plan = reshuffle(&mut rf, &none, map, "a", &ask, None, None).unwrap().unwrap();
             let q: Plan = reshuffle(&mut rf, &none, map, "b", &ask, None, None).unwrap().unwrap();
+            let min_gap: f32 = SPREAD_STAGES.last().unwrap().0;
             let mut got: [usize; 3] = [0; 3];
             for s in &p.spots {
                 got[share_of(s.class)] += 1;
-                assert!(others.iter().all(|o| near(*o, s.at) >= KEEP_AWAY), "{map}: a spot within {KEEP_AWAY} u of a hand enemy");
+                assert!(others.iter().all(|o| near(*o, s.at) >= min_gap), "{map}: a spot within {min_gap} u of a hand enemy");
             }
             println!("{map}: in goal {}, asked {}, placed {} ({:?}), vanilla mix {:?}, wanted {:?}, closed {:?}, before {}", goal.len(), ask.count, p.spots.len(), got, p.mix.vanilla, p.mix.want, p.mix.closed, p.before);
             assert_eq!(p.before, sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).count() + others.len());
@@ -1878,7 +1904,10 @@ mod tests {
                     *rooms.entry(r).or_insert(0) += 1;
                 }
             }
-            assert!(rooms.values().all(|n| *n <= ROOM_CAP), "{map}: a room over 12: {rooms:?}");
+            for (r, n) in &rooms {
+                let cap: usize = p.room_caps.get(r).copied().unwrap_or(ROOM_CAP);
+                assert!(*n <= cap, "{map}: room {r} holds {n} over cap {cap}");
+            }
             if rooms.is_empty() {
                 assert_eq!(p.spots.len(), ask.count.min(MAP_CAP - p.before), "{map} misses its count");
             } else {
@@ -1889,6 +1918,85 @@ mod tests {
             }
             assert_ne!(p.spots.iter().map(|s| s.at).collect::<Vec<_>>(), q.spots.iter().map(|s| s.at).collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn reshuffle_large_dungeon_rooms_exceed_12_while_small_rooms_stay_capped() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut any_over_12: bool = false;
+        let mut tested_room: Option<(&str, i32, usize)> = None;
+        for map in ["FireTemple", "DodongoCavern", "ShadowTemple", "SpiritTemple"] {
+            let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
+            let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
+            let ask: Ask = Ask { count: goal.len() * 10, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
+            let p: Plan = reshuffle(&mut rf, &none, map, "caps", &ask, None, None).unwrap().unwrap();
+            assert!(!p.room_caps.is_empty(), "{map}: expected dungeon room_caps");
+            assert!(p.room_caps.values().any(|c| *c > ROOM_CAP), "{map}: expected at least one room with cap > {ROOM_CAP}");
+            assert!(p.room_caps.values().any(|c| *c == ROOM_CAP), "{map}: expected at least one room with cap == {ROOM_CAP}");
+            let mut rooms: BTreeMap<i32, usize> = BTreeMap::new();
+            for s in &p.spots {
+                if let Some(r) = s.room {
+                    *rooms.entry(r).or_insert(0) += 1;
+                }
+            }
+            for (r, n) in &rooms {
+                let cap: usize = p.room_caps.get(r).copied().unwrap_or(ROOM_CAP);
+                assert!(*n <= cap, "{map}: room {r} holds {n} over cap {cap}");
+                if cap == ROOM_CAP {
+                    assert!(*n <= ROOM_CAP, "{map}: small room {r} exceeded {ROOM_CAP}: {n}");
+                }
+                if *n > ROOM_CAP {
+                    any_over_12 = true;
+                    if tested_room.is_none() {
+                        tested_room = Some((map, *r, cap));
+                    }
+                }
+            }
+        }
+        assert!(any_over_12, "expected at least one large dungeon room to place more than {ROOM_CAP}");
+        let (map, rm, cap): (&str, i32, usize) = tested_room.unwrap();
+        let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
+        let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
+        let fixed_in_room: usize = cap - 2;
+        let ask: Ask = Ask { count: goal.len() * 10, goal, others: Vec::new(), rooms: vec![rm; fixed_in_room], sides: vec![Vec::new()], water: Vec::new() };
+        let p: Plan = reshuffle(&mut rf, &none, map, "caps", &ask, None, None).unwrap().unwrap();
+        let placed_in_room: usize = p.spots.iter().filter(|s| s.room == Some(rm)).count();
+        assert!(placed_in_room <= 2, "{map}: room {rm} placed {placed_in_room} plus {fixed_in_room} fixed over cap {cap}");
+    }
+
+    #[test]
+    fn reshuffle_spots_can_land_within_6_u_of_hand_or_special_without_breaking_min_spacing() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let map: &str = "HyruleField_Child";
+        let sc: Scene = scene_of(&mut rf, &none, map).unwrap().unwrap();
+        let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
+        let seed_ask: Ask = Ask { count: 80, goal: goal.clone(), others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
+        let seed_plan: Plan = reshuffle(&mut rf, &none, map, "seed-others", &seed_ask, None, None).unwrap().unwrap();
+        let others: Vec<[f32; 3]> = seed_plan.spots.iter().take(40).map(|s| s.at).collect();
+        assert!(!others.is_empty());
+        let ask: Ask = Ask { count: 600, goal, others: others.clone(), rooms: Vec::new(), sides: vec![Vec::new()], water: Vec::new() };
+        let p: Plan = reshuffle(&mut rf, &none, map, "near-others", &ask, None, None).unwrap().unwrap();
+        let min_gap: f32 = SPREAD_STAGES.last().unwrap().0;
+        let mut min_seen: f32 = f32::MAX;
+        let mut under_6: usize = 0;
+        for s in &p.spots {
+            let d: f32 = others.iter().map(|o| near(*o, s.at)).fold(f32::MAX, f32::min);
+            assert!(d >= min_gap, "{map}: spot at {:?} is {d} u from others (< {min_gap})", s.at);
+            min_seen = min_seen.min(d);
+            if d < 6.0 {
+                under_6 += 1;
+            }
+        }
+        println!("{map}: placed {}, within 6 u of others: {under_6}, min_dist: {min_seen:.3}", p.spots.len());
+        assert!(under_6 > 0, "{map}: expected at least one spot within 6.0 u of hand/special rows");
     }
 
     #[test]

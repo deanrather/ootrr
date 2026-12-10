@@ -201,7 +201,7 @@ pub fn short_why(count: usize, room: usize, short: usize) -> Option<&'static str
     } else if room < count {
         Some("the generator's caps are full (its area caps and 900 a map)")
     } else {
-        Some("no free spot was found in the generator's tries (its spot rules, 12 a room and 6 u from hand and special rows)")
+        Some("no free spot was found in the generator's tries (its spot rules, normal spacing and area-scaled room cap, min 12)")
     }
 }
 
@@ -327,6 +327,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     if skips {
         line += &format!(". {}", skipped(skip_kept));
     }
+    let mut caps: Json = Json::obj();
+    if let Some(p) = &p {
+        for (r, c) in &p.room_caps {
+            caps.put(&r.to_string(), Json::Int(*c as i64));
+        }
+    }
     let mix: Json = Json::obj().with("vanilla", Json::Arr(van.iter().map(|n| Json::Int(*n as i64)).collect())).with("placed", Json::Arr(placed.iter().map(|n| Json::Int(*n as i64)).collect())).with("closed", Json::Arr(p.as_ref().map(|p| p.mix.closed).unwrap_or([false; 3]).iter().map(|b| Json::Bool(*b)).collect()));
     let summary: Json = Json::obj()
         .with("map", v.into())
@@ -340,6 +346,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         .with("deleted", Json::Int(gone.len() as i64))
         .with("placed", Json::Int(added.len() as i64))
         .with("room", Json::Int(room as i64))
+        .with("room_caps", caps)
         .with("moving_checked", moving_checked.into())
         .with("refused_moving", Json::Int(moving as i64))
         .with("water_checked", water_checked.into())
@@ -507,7 +514,7 @@ mod tests {
         assert_eq!(random_count(500, 0, 0, 0), 0);
         assert_eq!(random_count(0, 0, 4, 2), 0);
         assert_eq!(short_why(333, 270, 63), Some("the generator's caps are full (its area caps and 900 a map)"));
-        assert_eq!(short_why(333, 333, 2), Some("no free spot was found in the generator's tries (its spot rules, 12 a room and 6 u from hand and special rows)"));
+        assert_eq!(short_why(333, 333, 2), Some("no free spot was found in the generator's tries (its spot rules, normal spacing and area-scaled room cap, min 12)"));
         assert_eq!(short_why(333, 270, 0), None);
         let rs: Vec<Json> = rows();
         assert_eq!(rs.iter().filter(|x| other(x, "LostWood", "adult")).count(), 2);
@@ -703,6 +710,10 @@ mod tests {
         by
     }
 
+    fn cap_of(summary: &Json, room: i64) -> usize {
+        summary.get("room_caps").and_then(|c| c.get(&room.to_string())).and_then(Json::as_i64).map_or(horde::ROOM_CAP, |n| n as usize)
+    }
+
     #[test]
     fn reshuffle_deletes_nothing_on_a_map_the_generator_skips_and_says_why() {
         let Some(mut g) = game() else {
@@ -729,7 +740,7 @@ mod tests {
     }
 
     #[test]
-    fn reshuffle_plan_deletes_only_its_own_generated_rows_and_keeps_12_a_room_and_6_u_from_hand_and_special() {
+    fn reshuffle_plan_deletes_only_its_own_generated_rows_and_keeps_room_caps_and_spacing() {
         let Some(mut g) = game() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -757,13 +768,15 @@ mod tests {
             assert_eq!((text(a, "map"), age(a), text(a, "origin")), (map, "both", "generated"), "{}", text(a, "id"));
             assert!(!kept.contains(text(a, "id")), "{} takes a kept id", text(a, "id"));
         }
+        let min_gap: f32 = horde::SPREAD_STAGES.last().unwrap().0;
         let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
-        let near: usize = adds.iter().filter(|a| others.iter().any(|o| far(xyz(a), xyz(o)) < horde::KEEP_AWAY)).count();
+        let near: usize = adds.iter().filter(|a| others.iter().any(|o| far(xyz(a), xyz(o)) < min_gap)).count();
         let all: Vec<&Json> = adds.iter().copied().chain(others.iter().copied()).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM).collect();
-        println!("{map}: placed {}, {} hand and special in room {room}, rooms over 12: {full:?}, new rows within 6 u of a hand or special row: {near}", adds.len(), others.len());
-        assert!(full.is_empty(), "{map}: rooms over 12 counting hand and special: {full:?}");
-        assert_eq!(near, 0, "{map}: new rows within 6 u of a hand or special row");
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > cap_of(&out.summary, x.0.1)).collect();
+        println!("{map}: placed {}, {} hand and special in room {room}, rooms over cap: {full:?}, new rows within {min_gap} u of a hand or special row: {near}", adds.len(), others.len());
+        assert!(out.summary.get("room_caps").and_then(Json::as_obj).is_some_and(|c| c.iter().any(|(_, v)| v.as_i64().is_some_and(|x| x as usize > horde::ROOM_CAP))));
+        assert!(full.is_empty(), "{map}: rooms over cap counting hand and special: {full:?}");
+        assert_eq!(near, 0, "{map}: new rows within {min_gap} u of a hand or special row");
         assert!(text(&out.summary, "line").contains(&format!("{} hand, {} special", 4, 4)));
     }
 
@@ -800,9 +813,25 @@ mod tests {
             assert!(run.contains(&(text(a, "map"), age(a))), "{} is on no map of the run", text(a, "id"));
             assert!(ids.insert(text(a, "id")), "{} repeats an id", text(a, "id"));
         }
-        let all: Vec<&Json> = adds.iter().copied().chain(rs.iter().filter(|x| OTHERS.contains(&text(x, "origin")))).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM).collect();
-        assert!(full.is_empty(), "rooms over 12: {full:?}");
+        let mut caps: BM<(String, i64), usize> = BM::new();
+        for m in out.summary.get("maps").and_then(Json::as_arr).unwrap() {
+            let b: String = text(m, "base").to_string();
+            if let Some(rc) = m.get("room_caps").and_then(Json::as_obj) {
+                for (k, v) in rc {
+                    if let (Ok(rm), Some(n)) = (k.parse::<i64>(), v.as_i64()) {
+                        caps.insert((b.clone(), rm), n as usize);
+                    }
+                }
+            }
+        }
+        assert!(caps.values().any(|c| *c > horde::ROOM_CAP));
+        let min_gap: f32 = horde::SPREAD_STAGES.last().unwrap().0;
+        let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
+        let near: usize = adds.iter().filter(|a| others.iter().any(|o| text(o, "map") == text(a, "map") && covers(age(o), age(a)) && far(xyz(a), xyz(o)) < min_gap)).count();
+        assert_eq!(near, 0, "new rows within {min_gap} u of a hand or special row");
+        let all: Vec<&Json> = adds.iter().copied().chain(others).collect();
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > caps.get(&x.0).copied().unwrap_or(horde::ROOM_CAP)).collect();
+        assert!(full.is_empty(), "rooms over cap: {full:?}");
     }
 
     #[test]
