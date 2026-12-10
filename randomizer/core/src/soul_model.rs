@@ -553,6 +553,7 @@ pub fn report(done: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::boss_souls::BOSSES;
 
     const ANIMS: &str = "Component/AnimationParam/Obj_Soul_Gohma.engine__component__AnimationParam.bgyml";
     const KIT_AS: &str = "?AS/Item_Common.root.asb";
