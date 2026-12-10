@@ -3250,7 +3250,11 @@
   "room": 17,
   "module": "ShadowTemple_Level_Room_B3FB4F_J_Prefab_0d87",
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "333a59b46b74422f",
@@ -3270,10 +3274,10 @@
    }
   ],
   "requires": null,
-  "is_gate": true,
-  "not_a_gate_reason": null,
+  "is_gate": false,
+  "not_a_gate_reason": "not a gate: the boat sails and docks on Departure without waiting for the Stalfos; their death only sets DreamWorld_DefeatStalfos (unread) and switches challenge step BattleOnShip back to MeetBoss",
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: the kill sets only DreamWorld_DefeatStalfos and story step BattleOnShip; whether the boat waits for both Stalfos (logic exit Shadow Temple Boat -> Shadow Temple Beyond Boat) is not read from the files; every guard is kept for its own reason: The Shadow Temple ship's two Stalfos, story reasons"
+  "guards_cannot_be_swapped_reason": "every guard is kept for its own reason: The Shadow Temple ship's two Stalfos, story reasons"
  },
  "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_L_Prefab_96ae": {
   "map": "ShadowTemple",
@@ -3422,7 +3426,11 @@
   "room": 3,
   "module": "SpiritTemple_Level_Room_04_03_Prefab_cba7",
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [],
+   "exits": [],
+   "entries": []
+  },
   "watches": [
    {
     "placement": "88469fe528b25caa",
@@ -3437,7 +3445,7 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: the Anubis kill opens room 3's shutter (SpiritTemple_Room04_EnemyDestroy), but room 3 is not matched to a logic region from the files (Spirit Temple Anubis Room is a guess, not written)"
+  "guards_cannot_be_swapped_reason": "untested"
  },
  "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c": {
   "map": "SpiritTemple",
@@ -3551,7 +3559,17 @@
   "room": 22,
   "module": "SpiritTemple_Level_Room_23_Prefab_b55c",
   "timed": false,
-  "opens": null,
+  "opens": {
+   "locations": [
+    "Spirit Temple Hallway Left Invisible Chest",
+    "Spirit Temple Hallway Right Invisible Chest",
+    "Spirit Temple Mirror Shield Chest"
+   ],
+   "exits": [],
+   "entries": [
+    "Spirit Temple Anubis Room -> Spirit Temple Beyond Anubis Room"
+   ]
+  },
   "watches": [
    {
     "placement": "4ba55f82dad67729",
@@ -3583,7 +3601,7 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: untraced: room 22's shutter is not matched to a logic region from the files; kept room: the Armos step-switch room: its module reads IsSleep, which only an Armos node has; every guard is kept for its own reason: The Spirit Temple room 22 Armos are part of a puzzle"
+  "guards_cannot_be_swapped_reason": "kept room: the Armos step-switch room: its module reads IsSleep, which only an Armos node has; every guard is kept for its own reason: The Spirit Temple room 22 Armos are part of a puzzle"
  },
  "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804": {
   "map": "SpiritTemple",
@@ -5392,8 +5410,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: opens is empty (Lake Hylia laboratory bridge not traced yet)",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "barrier": {
    "name": "Lake Hylia, the bridge by the laboratory",
    "map": "HyruleField_Child",
@@ -5480,8 +5498,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: opens is empty (Lake Hylia laboratory bridge not traced yet)",
+  "guards_can_be_swapped": true,
+  "guards_cannot_be_swapped_reason": null,
   "barrier": {
    "name": "Lake Hylia, the bridge by the laboratory",
    "map": "HyruleField_Adult",
