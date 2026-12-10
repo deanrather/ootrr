@@ -1,11 +1,8 @@
 pub mod ambush;
-pub mod beamos;
 pub mod fireballs;
 pub mod gates;
 pub mod hook;
 pub mod hurt;
-pub mod leevers;
-pub mod mega_like;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bowling;
@@ -16,15 +13,7 @@ pub mod dupes;
 pub mod encounters;
 pub mod enemy_crowd;
 pub mod enemy_data;
-pub mod enemy_fix_anubis;
-pub mod enemy_fix_bubble;
-pub mod enemy_fix_club_moblin;
-pub mod enemy_fix_leever;
-pub mod enemy_fix_mad_scrub;
-pub mod enemy_fix_poe;
-pub mod enemy_fix_wallmaster;
 pub mod enemy_plan;
-pub mod enemy_rail;
 pub mod enemy_write;
 pub mod extras;
 pub mod ground;
@@ -35,7 +24,6 @@ pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
-pub mod hand;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
@@ -43,7 +31,6 @@ pub mod regen;
 pub mod respawn;
 pub mod spawn;
 pub mod stats;
-pub mod scrub_leaf;
 pub mod surprises;
 pub mod sizes;
 pub mod swap_ceiling;
@@ -51,14 +38,8 @@ pub mod swap_mix;
 pub mod swap_plando;
 pub mod swap_why;
 pub mod kill_gen;
-pub mod knuckles;
-pub mod copies;
-pub mod gerudo;
-pub mod darklink;
 pub mod target;
-pub mod tektites;
 pub mod timers;
-pub mod volvagia;
 pub mod wake;
 
 use std::fs;
@@ -317,10 +298,10 @@ impl Opts {
             out.push(spawn::NOTE.to_string());
         }
         if self.volvagia {
-            out.push(volvagia::NOTE.to_string());
+            out.push(crate::custom_enemies::volvagia::NOTE.to_string());
         }
         if self.mega_like {
-            out.push(mega_like::NOTE.to_string());
+            out.push(crate::custom_enemies::likelike_storage::NOTE.to_string());
         }
         if self.mix.on() {
             out.push(enemy_write::NOTE.to_string());
@@ -343,7 +324,7 @@ impl Opts {
                 out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
             }
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
-                out.push(leevers::NOTE.to_string());
+                out.push(crate::custom_enemies::leevers::NOTE.to_string());
             }
             if let Some(n) = gates::shuffle_note(self.entrances) {
                 out.push(n);
@@ -562,7 +543,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.regen || o.fairy_helps {
         step(rf, &mut outs, have, fx::link_stage)?;
     } else if o.mega_like {
-        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![mega_like::BASE.to_string()]))?;
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup {
         step(rf, &mut outs, have, |rf, have| Ok(backup::stage(rf, have, ACTOR_PACKS)?.1))?;
@@ -656,7 +637,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         merge(&mut outs, w.outs);
     }
     if o.mix.on() || !plando.is_empty() {
-        step(rf, &mut outs, have, scrub_leaf::stage)?;
+        step(rf, &mut outs, have, crate::custom_enemies::scrub_leaf::stage)?;
     }
     if o.extra > 0 {
         let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;

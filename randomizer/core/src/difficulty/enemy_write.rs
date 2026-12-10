@@ -5,16 +5,13 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
-use crate::difficulty::enemy_fix_bubble as bb;
-use crate::difficulty::enemy_fix_club_moblin as cm;
-use crate::difficulty::enemy_fix_wallmaster as wm;
+use crate::custom_enemies::{self as cp, anubis as anf, leever_placed as lvf, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
 use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
-use crate::difficulty::enemy_rail as rl;
 use crate::difficulty::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
 use crate::difficulty::swap_plando::Entry as En;
-use crate::difficulty::{copies as cp, enemy_fix_anubis as anf, enemy_fix_leever as lvf, enemy_fix_mad_scrub as msf, enemy_fix_poe as pfx, horde as hd, leevers as lv, tektites as tk, wake as wk};
+use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
@@ -584,14 +581,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
-    if picks.iter().any(|p| p.to == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
-        outs.push(rl::stage_pack(rf, have)?);
-    }
-    cm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == cm::KIND) || forced.iter().any(|e| e.kind == cm::KIND))?;
-    pfx::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
-    anf::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
-    bb::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == bb::WHITE) || forced.iter().any(|e| e.kind == bb::WHITE), picks.iter().any(|p| p.to == bb::GREEN_BIG) || forced.iter().any(|e| e.kind == bb::GREEN_BIG))?;
-    wm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == wm::KIND) || forced.iter().any(|e| e.kind == wm::KIND))?;
+    anf::attach_banc_forced(rf, picks, forced, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lvf::is_custom(&p.to)), linked, fates, points })
 }
 
@@ -734,14 +724,7 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
-    if live.iter().any(|a| a.kind == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
-        outs.push(rl::stage_pack(rf, have)?);
-    }
-    cm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == cm::KIND))?;
-    pfx::maybe_stage_extras(rf, have, &live, &mut outs)?;
-    anf::maybe_stage_extras(rf, have, &live, &mut outs)?;
-    bb::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == bb::WHITE), live.iter().any(|a| a.kind == bb::GREEN_BIG))?;
-    wm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == wm::KIND))?;
+    anf::attach_banc_extras(rf, &live, &mut outs)?;
     Ok(outs)
 }
 

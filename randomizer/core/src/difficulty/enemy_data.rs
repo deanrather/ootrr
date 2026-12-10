@@ -794,8 +794,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 8046, 123));
-        assert_eq!(ranked, 125);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (345, 8046, 123));
+        assert_eq!(ranked, 135);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -813,7 +813,7 @@ mod tests {
         use crate::difficulty::enemy_plan as pl;
         use crate::difficulty::swap_mix::Mix;
         let d: &Data = data().unwrap();
-        let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_Leever_Gate", "Enemy_Leever_Gate_Giant"];
+        let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_Leever", "Enemy_C_LeeverGiant"];
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let mut stopped_rows: usize = 0;
         let mut ground_on_water: usize = 0;
@@ -896,7 +896,7 @@ mod tests {
         let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
         println!("{} kinds with a measured body and needs, none below the body", measured.len());
         assert!(measured.len() > 100);
-        let k: &Kind = d.kind("Enemy_IronKnuckle_Silver_Awake").unwrap();
+        let k: &Kind = d.kind("Enemy_C_KnuckleSilver").unwrap();
         assert_eq!(k.needs, Some(Space { clear_radius: Some(1.0), headroom: Some(2.763) }));
         let s: &Kind = d.kind("Enemy_Stalfos").unwrap();
         assert_eq!((s.body.map(|b| b.rise), s.needs.and_then(|n| n.headroom)), (Some(2.0), Some(4.13)));
@@ -918,7 +918,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_DarkLink_Roam", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true)), ("Enemy_Tektite_Red_Indoor", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -974,17 +974,17 @@ mod tests {
         assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
             assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
-            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none() && k.id != crate::difficulty::enemy_fix_mad_scrub::KIND;
+            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::custom_enemies::knuckles::base_of(&k.id).is_none() && k.id != crate::custom_enemies::mad_scrub::KIND;
             assert!(!(held && k.can_be_placed), "{}", k.id);
             if k.can_be_placed {
                 assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);
             }
         }
-        for m in ["Enemy_DarkLink_Roam", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
+        for m in ["Enemy_C_DarkLink", "Enemy_Octorok", "Enemy_ReDead", "Enemy_C_TektiteRed"] {
             assert!(d.can_be_placed(m), "{m}");
         }
         assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
-        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_Anubis", "Enemy_Poe_Hyrule", "Enemy_Wallmaster", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White"] {
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_C_Anubis", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }
@@ -993,8 +993,8 @@ mod tests {
     #[test]
     fn the_wallmaster_is_held_out_until_its_spawn_is_understood() {
         let d: &Data = data().unwrap();
-        let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
-        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
+        let w: &Kind = d.kind("Enemy_C_Wallmaster").unwrap();
+        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_C_Wallmaster"));
         assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
     }
 
@@ -1206,7 +1206,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 335);
+        assert_eq!(all.len(), 345);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

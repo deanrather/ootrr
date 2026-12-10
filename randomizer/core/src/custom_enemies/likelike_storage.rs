@@ -21,7 +21,7 @@ use crate::staging::{Out, BANC_DICT, MARGIN};
 use crate::zs;
 
 pub const BASE: &str = "Enemy_LikeLike";
-pub const CLASS: &str = "Enemy_LikeLike_Mega";
+pub const CLASS: &str = "Enemy_C_LikeLikeStorage";
 pub const SEED: &str = "ootrr mega like likes";
 pub const SHIELDS: [&str; 3] = ["Weapon_Shield_Mirror", "Weapon_Shield_Hylian", "Weapon_Shield_Deku"];
 pub const LIFE_TIMES: i32 = 3;

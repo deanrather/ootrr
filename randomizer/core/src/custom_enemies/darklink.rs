@@ -3,8 +3,8 @@ use std::path::PathBuf as PB;
 
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::leevers::{sized, Made};
-use crate::difficulty::tektites;
+use crate::custom_enemies::leevers::{sized, Made};
+use crate::custom_enemies::tektites;
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -13,7 +13,7 @@ use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_DarkLink";
-pub const CLASS: &str = "Enemy_DarkLink_Roam";
+pub const CLASS: &str = "Enemy_C_DarkLink";
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_DarkLink.brain.root.ainb";
 pub const MODULE: &str = "Common.MinimumPerceptionSetTarget.module";
 pub const SYSTEM: &str = "IsCheckTargetBySystem";

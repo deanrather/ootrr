@@ -10,7 +10,7 @@ use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::floats;
 use crate::difficulty::extras::{files, gyaml, pos, raw, room, EXT, OWN, SKIP_DIR};
 use crate::difficulty::horde;
-use crate::difficulty::leevers::{self, Made};
+use crate::custom_enemies::leevers::{self, Made};
 use crate::difficulty::swap_why::{BOSS, MINIBOSS};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;

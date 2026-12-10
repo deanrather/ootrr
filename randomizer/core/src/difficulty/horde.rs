@@ -249,7 +249,7 @@ pub fn percher(g: &str) -> bool {
 }
 
 pub fn kind(g: &str) -> Option<&'static Kind> {
-    let g: &str = crate::difficulty::tektites::plain(g);
+    let g: &str = crate::custom_enemies::tektites::plain(g);
     KINDS.iter().find(|k| k.gyaml == g)
 }
 
@@ -668,7 +668,7 @@ pub fn node(s: &Spot, temps: &Map<String, Node>, srt: u32) -> Node {
     } else {
         n.set("Dynamic", Node::Map(d));
     }
-    n.set("Gyaml", Node::Str(crate::difficulty::tektites::worn(&s.gyaml).to_string()));
+    n.set("Gyaml", Node::Str(crate::custom_enemies::tektites::worn(&s.gyaml).to_string()));
     n
 }
 

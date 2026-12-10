@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_crowd::{self as cw, Crowd as Cr, Near as Nr};
 use crate::difficulty::enemy_data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
-use crate::difficulty::enemy_rail as rl;
+use crate::custom_enemies::moblin_spear as rl;
 use crate::difficulty::enemy_write::clings as cl;
 use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
 use crate::difficulty::swap_plando::Entry;
@@ -181,7 +181,7 @@ fn room(p: &Placement) -> Room<'_> {
     (p.map.as_str(), p.room)
 }
 
-pub const PER_MAP: &[(&str, u32)] = &[("Enemy_DarkLink_Roam", 1)];
+pub const PER_MAP: &[(&str, u32)] = &[("Enemy_C_DarkLink", 1)];
 
 fn per_map(kind: &str) -> u32 {
     PER_MAP.iter().find(|x| x.0 == kind).map_or(u32::MAX, |x| x.1)
@@ -1138,7 +1138,7 @@ mod tests {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let ids: Vec<u8> = all_gates();
-        let kind: &str = "Enemy_DarkLink_Roam";
+        let kind: &str = "Enemy_C_DarkLink";
         let mut most: usize = 0;
         let mut runs: usize = 0;
         for seed in ["cap24A", "every1", "crowd-2", "crowd-3"] {

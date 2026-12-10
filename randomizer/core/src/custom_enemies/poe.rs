@@ -1,24 +1,29 @@
-use std::collections::BTreeSet as Set;
-
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::enemy_plan::{Add, Pick};
-use crate::difficulty::extras::raw;
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;
-use crate::difficulty::swap_plando::Entry as En;
 use crate::error::{Error as E, Res};
-use crate::qol::Have;
+use crate::modpack::Pack;
 use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
+use crate::rsizetable::Rst;
+use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
-pub const HYRULE: &str = "Enemy_Poe_Hyrule";
-pub const AMY: &str = "Enemy_Poe_Amy";
-pub const BETH: &str = "Enemy_Poe_Beth";
-pub const JOELLE: &str = "Enemy_Poe_Joelle";
+pub const HYRULE_BASE: &str = "Enemy_Poe_Hyrule";
+pub const AMY_BASE: &str = "Enemy_Poe_Amy";
+pub const BETH_BASE: &str = "Enemy_Poe_Beth";
+pub const JOELLE_BASE: &str = "Enemy_Poe_Joelle";
+pub const HYRULE: &str = "Enemy_C_PoeFire";
+pub const AMY: &str = "Enemy_C_PoeGreen";
+pub const BETH: &str = "Enemy_C_PoeBlue";
+pub const JOELLE: &str = "Enemy_C_PoeRed";
 pub const KINDS: [&str; 4] = [HYRULE, AMY, BETH, JOELLE];
+pub const PAIRS: [(&str, &str); 4] = [(HYRULE_BASE, HYRULE), (AMY_BASE, AMY), (BETH_BASE, BETH), (JOELLE_BASE, JOELLE)];
+
+pub fn base_of(g: &str) -> Option<&'static str> {
+    PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
+}
 
 const HYRULE_TGT: &str = "Phive/RigidBodySensorParam/Enemy_Poe_Hyrule_Tgt.phive__RigidBodySensorParam.bgyml";
 const HYRULE_DMG: &str = "Life/DamageParameters/Enemy_Poe_Hyrule.game__life__DamageParameters.bgyml";
@@ -219,47 +224,31 @@ fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, boo
     Ok(changed)
 }
 
-pub fn stage_pack(rf: &mut Romfs, have: Have, kind: &str) -> Res<Option<Out>> {
-    if !is_fixed(kind) {
-        return Ok(None);
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(class)) {
+        return Err(E::Msg(format!("enemy fix poe: the {from} pack already holds files named {class}")));
     }
-    let path: String = pack_of(kind);
-    let (bytes, id): (Vec<u8>, Option<u32>) = raw(rf, have, &path)?;
-    let mut es: Vec<Entry> = sarc::parse(&bytes)?;
-    let changed: bool = if is_hyrule(kind) {
-        let a: bool = replace_entry(&mut es, HYRULE_TGT, patch_hyrule_tgt)?;
-        let b: bool = replace_entry(&mut es, HYRULE_DMG, patch_hyrule_dmg)?;
-        a || b
+    let mut es: Vec<Entry> = base.to_vec();
+    if is_hyrule(class) {
+        replace_entry(&mut es, HYRULE_TGT, patch_hyrule_tgt)?;
+        replace_entry(&mut es, HYRULE_DMG, patch_hyrule_dmg)?;
     } else {
-        replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?
-    };
-    if !changed {
-        return Ok(None);
+        replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
     }
-    let packed: Vec<u8> = sarc::write(&es)?;
-    Ok(Some(Out { path, old: bytes.len(), new: packed.len(), z: zs::compress_raw(&packed, id)? }))
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    Ok(es)
 }
 
-fn stage_all<'a>(rf: &mut Romfs, have: Have, kinds: impl Iterator<Item = &'a str>, outs: &mut Vec<Out>) -> Res<()> {
-    let want: Set<&str> = kinds.filter(|k: &&str| is_fixed(k)).collect();
-    for kind in want {
-        let path: String = pack_of(kind);
-        if outs.iter().any(|o: &Out| o.path == path) {
-            continue;
-        }
-        if let Some(o) = stage_pack(rf, have, kind)? {
-            outs.push(o);
-        }
-    }
-    Ok(())
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pk::placed_of(rf, outs, &KINDS)
 }
 
-pub fn maybe_stage_forced(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[En], outs: &mut Vec<Out>) -> Res<()> {
-    stage_all(rf, have, picks.iter().map(|p: &Pick| p.to.as_str()).chain(forced.iter().map(|e: &En| e.kind.as_str())), outs)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    pk::stage_with(rf, have, rst, classes, base_of, build)
 }
 
-pub fn maybe_stage_extras(rf: &mut Romfs, have: Have, adds: &[&Add], outs: &mut Vec<Out>) -> Res<()> {
-    stage_all(rf, have, adds.iter().map(|a: &&Add| a.kind.as_str()), outs)
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    pk::write_with(rf, pack, rst, classes, base_of, build)
 }
 
 #[cfg(test)]
@@ -297,23 +286,25 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let ho: Out = stage_pack(&mut rf, &none, HYRULE).unwrap().unwrap();
-        let hes: Vec<Entry> = sarc::parse(&rf.zs.decompress(&ho.z).unwrap()).unwrap();
-        let tgt: Byml = Byml::parse(&sarc::get(&hes, HYRULE_TGT).unwrap().data).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &rst, &KINDS).unwrap();
+        let ho: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(HYRULE)).unwrap();
+        let hes: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&ho.z).unwrap()).unwrap();
+        assert!(hes.iter().any(|e| e.name == pk::actor_file(HYRULE)));
+        let tgt: Byml = Byml::parse(&crate::sarc::get(&hes, HYRULE_TGT).unwrap().data).unwrap();
         assert!(tgt.root.get(SUBLAYER_KEY).is_none());
-        let dmg_raw: &[u8] = &sarc::get(&hes, HYRULE_DMG).unwrap().data;
+        let dmg_raw: &[u8] = &crate::sarc::get(&hes, HYRULE_DMG).unwrap().data;
         let dmg_vo: usize = guard_val_offset(dmg_raw).unwrap();
         assert_eq!(u32_le(dmg_raw, dmg_vo).unwrap(), GUARD_CALC);
         for e in hes.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             assert!(audit(&a).is_empty(), "{HYRULE} {}: {:?}", e.name, audit(&a));
         }
-        let h_have = |p: &str| -> Option<Vec<u8>> { (p == ho.path).then(|| ho.z.clone()) };
-        assert!(stage_pack(&mut rf, &h_have, HYRULE).unwrap().is_none());
 
         for k in [AMY, BETH, JOELLE] {
-            let so: Out = stage_pack(&mut rf, &none, k).unwrap().unwrap();
-            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&so.z).unwrap()).unwrap();
+            let so: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
+            let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&so.z).unwrap()).unwrap();
+            assert!(es.iter().any(|e| e.name == pk::actor_file(k)));
             let mut ainbs: usize = 0;
             for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -322,24 +313,21 @@ mod tests {
                 ainbs += 1;
             }
             assert!(ainbs >= 9, "{k}: {ainbs}");
-            let s_have = |p: &str| -> Option<Vec<u8>> { (p == so.path).then(|| so.z.clone()) };
-            assert!(stage_pack(&mut rf, &s_have, k).unwrap().is_none());
         }
 
         let d: &ed::Data = ed::data().unwrap();
         let from: &Placement = d.placements.iter().find(|p: &&Placement| p.scope == Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();
-        let pk: Pick = Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: HYRULE.to_string() };
-        let w: ew::Written = ew::write(&mut rf, &none, &[pk]).unwrap();
-        assert!(w.outs.iter().any(|o: &Out| o.path == pack_of(HYRULE)));
+        let pki: crate::difficulty::enemy_plan::Pick = crate::difficulty::enemy_plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: HYRULE.to_string() };
+        let w: ew::Written = ew::write(&mut rf, &none, &[pki]).unwrap();
+        assert_eq!(placed(&mut rf, &w.outs).unwrap(), vec![HYRULE]);
 
-        let fe: En = pe(&format!("{}:{:016x}={AMY}", from.map, from.hash.unwrap())).unwrap();
-        let fpk: Pick = Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: BETH.to_string() };
+        let fe: crate::difficulty::swap_plando::Entry = pe(&format!("{}:{:016x}={AMY}", from.map, from.hash.unwrap())).unwrap();
+        let fpk: crate::difficulty::enemy_plan::Pick = crate::difficulty::enemy_plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: BETH.to_string() };
         let fw: ew::Written = ew::write_forced(&mut rf, &none, &[fpk], &[fe]).unwrap();
-        assert!(fw.outs.iter().any(|o: &Out| o.path == pack_of(AMY)));
-        assert!(fw.outs.iter().any(|o: &Out| o.path == pack_of(BETH)));
+        assert_eq!(placed(&mut rf, &fw.outs).unwrap(), vec![BETH]);
 
-        let add: Add = Add { id: "extra-pj".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: JOELLE.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
+        let add: crate::difficulty::enemy_plan::Add = crate::difficulty::enemy_plan::Add { id: "extra-pj".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: JOELLE.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
         let xs: Vec<Out> = ew::write_extras(&mut rf, &none, &[add]).unwrap();
-        assert!(xs.iter().any(|o: &Out| o.path == pack_of(JOELLE)));
+        assert_eq!(placed(&mut rf, &xs).unwrap(), vec![JOELLE]);
     }
 }

@@ -20,20 +20,20 @@ use crate::staging::Out;
 use crate::zs;
 
 pub const BASE: &str = "Enemy_Floormaster_Little";
-pub const CLASS: &str = "Enemy_Floormaster_Little_Solo";
+pub const CLASS: &str = "Enemy_C_FloormasterMini";
 pub const ROOT: &str = "AI/Enemy_Floormaster_Little.action.root.ainb";
-pub const ROOT_NEW: &str = "AI/Enemy_Floormaster_Little_Solo.action.root.ainb";
+pub const ROOT_NEW: &str = "AI/Enemy_C_FloormasterMini.action.root.ainb";
 pub const ATTACK: &str = "AI/Floormaster_Little.action.basicattack.module.ainb";
-pub const ATTACK_NEW: &str = "AI/Floormaster_Little_Solo.action.basicattack.module.ainb";
+pub const ATTACK_NEW: &str = "AI/FloormasterMini.action.basicattack.module.ainb";
 pub const MORPH: &str = "AI/Floormaster_Little.action.metamorphose.module.ainb";
-pub const MORPH_NEW: &str = "AI/Floormaster_Little_Solo.action.metamorphose.module.ainb";
+pub const MORPH_NEW: &str = "AI/FloormasterMini.action.metamorphose.module.ainb";
 pub const BSA: &str = "Component/BSAParam/Enemy_Floormaster_Little.game__component__BSAParam.bgyml";
-pub const BSA_NEW: &str = "Component/BSAParam/Enemy_Floormaster_Little_Solo.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_FloormasterMini.game__component__BSAParam.bgyml";
 pub const ACTOR: &str = "Actor/Enemy_Floormaster_Little.engine__actor__ActorParam.bgyml";
-pub const ACTOR_NEW: &str = "Actor/Enemy_Floormaster_Little_Solo.engine__actor__ActorParam.bgyml";
+pub const ACTOR_NEW: &str = "Actor/Enemy_C_FloormasterMini.engine__actor__ActorParam.bgyml";
 pub const MAIN_KEY: &str = "ActionSlotMainAin";
 pub const MAIN_OLD: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Little.action.root.ain";
-pub const MAIN_NEW: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Little_Solo.action.root.ain";
+pub const MAIN_NEW: &str = "Work/AI/Root/Enemy/Enemy_C_FloormasterMini.action.root.ain";
 pub const SEND: &str = "OneShotSendFloormasterLittleEnlargementMessage";
 pub const FORCE: &str = "SelectorGenericForceResult";
 pub const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
@@ -332,11 +332,11 @@ mod tests {
     #[test]
     fn the_names_stay_apart_and_the_stem_drops_the_folder_and_extension() {
         assert_eq!(stem(ATTACK), "Floormaster_Little.action.basicattack.module");
-        assert_eq!(stem(MORPH_NEW), "Floormaster_Little_Solo.action.metamorphose.module");
+        assert_eq!(stem(MORPH_NEW), "FloormasterMini.action.metamorphose.module");
         assert_eq!(own().len(), 5);
-        assert!(own().iter().all(|p| p.contains("_Solo")));
-        assert!(CLASS.starts_with(BASE));
-        assert_eq!(pack_of(), "Pack/Actor/Enemy_Floormaster_Little_Solo.pack.zs");
+        assert!(own().iter().all(|p| p.contains("FloormasterMini")));
+        assert!(CLASS.starts_with("Enemy_C_"));
+        assert_eq!(pack_of(), "Pack/Actor/Enemy_C_FloormasterMini.pack.zs");
         assert_eq!(work(ACTOR), "Work/Actor/Enemy_Floormaster_Little.engine__actor__ActorParam.gyml");
     }
 

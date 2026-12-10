@@ -1,21 +1,31 @@
+use std::fs;
+use std::path::PathBuf as PB;
+
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
-use crate::qol::Have;
+use crate::modpack::Pack;
 use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
+use crate::rsizetable::{self, Rst};
+use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
-pub const KIND: &str = "Enemy_Moblin_Club";
-pub const PACK: &str = "Pack/Actor/Enemy_Moblin_Club.pack.zs";
+pub const BASE: &str = "Enemy_Moblin_Club";
+pub const CLASS: &str = "Enemy_C_MoblinClub";
+pub const KIND: &str = CLASS;
 pub const LAND_BATTLE: &str = "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb";
 pub const BASIC_ATTACK: &str = "AI/MoblinClub.action.basicattack.module.ainb";
 pub const SIGHT: &str = "Component/PerceptionReceiverParam/Enemy_Moblin_Club.game__component__PerceptionReceiverParam.bgyml";
+pub const REF: &str = "PerceptionReceiverRef";
 pub const SIGHT_KEY: &str = "SightParam";
 pub const DISCOVER_KEY: &str = "DiscoverAngle";
 pub const DISCOVER_ANGLE: f32 = 360.0;
+
+pub fn base_of(g: &str) -> Option<&'static str> {
+    (g == CLASS).then_some(BASE)
+}
 
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 const SELECTOR: &str = "SelectorRangeAntiChattering";
@@ -157,9 +167,14 @@ pub fn patch_sight(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn patch_entries(es: &mut [Entry]) -> Res<()> {
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(class)) {
+        return Err(E::Msg(format!("club moblin: the {from} pack already holds files named {class}")));
+    }
+    let mut out: Vec<Entry> = base.to_vec();
     let mut n: usize = 0;
-    for e in es.iter_mut() {
+    let mut sight_raw: Option<Vec<u8>> = None;
+    for e in out.iter_mut() {
         if e.name == LAND_BATTLE {
             e.data = patch_land_battle(&e.data)?;
             n += 1;
@@ -167,33 +182,47 @@ pub fn patch_entries(es: &mut [Entry]) -> Res<()> {
             e.data = patch_basic_attack(&e.data)?;
             n += 1;
         } else if e.name == SIGHT {
-            e.data = patch_sight(&e.data)?;
+            sight_raw = Some(patch_sight(&e.data)?);
             n += 1;
         }
     }
+    let sight_data: Vec<u8> = sight_raw.ok_or(E::Format("club moblin: Enemy_Moblin_Club pack is missing PerceptionReceiverParam"))?;
     if n != 3 {
         return Err(E::Format("club moblin: Enemy_Moblin_Club pack is missing LandBattle, basicattack, or PerceptionReceiverParam"));
     }
-    Ok(())
+    let dst_perc: String = pk::perception_file(class);
+    out.push(Entry { name: dst_perc.clone(), data: sight_data });
+    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(REF, format!("?{dst_perc}"))])? });
+    Ok(out)
 }
 
-pub fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
-    let raw: Vec<u8> = match have(PACK) {
-        Some(b) => b,
-        None => rf.read(PACK)?,
-    };
-    let old: Vec<u8> = rf.zs.decompress(&raw)?;
-    let mut es: Vec<Entry> = sarc::parse(&old)?;
-    patch_entries(&mut es)?;
-    let new: Vec<u8> = sarc::write(&es)?;
-    Ok(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, None)? })
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn maybe_stage(rf: &mut Romfs, have: Have, outs: &mut Vec<Out>, used: bool) -> Res<()> {
-    if used && !outs.iter().any(|o| o.path == PACK) {
-        outs.push(stage_pack(rf, have)?);
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
+    let parent: u32 = rst.get(SIGHT).ok_or(E::Format("club moblin: the perception file has no size table entry"))?;
+    m.sizes.push((pk::perception_file(CLASS), parent));
+    Ok(m)
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    if !classes.contains(&CLASS) {
+        return Ok(0);
     }
-    Ok(())
+    let root: PB = pack.work.join("romfs");
+    if rst.is_none() {
+        *rst = Some(rsizetable::load(rf)?);
+    }
+    let t: &mut Rst = rst.as_mut().ok_or(E::Format("club moblin: no size table"))?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
+    let m: Made = stage(rf, &have, t)?;
+    for o in &m.outs {
+        pack.write_romfs(&o.path, &o.z)?;
+    }
+    pk::sized(rf, t, &m)?;
+    Ok(m.outs.len())
 }
 
 #[cfg(test)]
@@ -237,28 +266,19 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let raw_pack: Vec<u8> = rf.read_zs(PACK).unwrap();
-        let before: Vec<Entry> = sarc::parse(&raw_pack).unwrap();
+        let raw_pack: Vec<u8> = rf.read_zs(&pk::pack_of(BASE)).unwrap();
+        let before: Vec<Entry> = crate::sarc::parse(&raw_pack).unwrap();
         let lb0: &Entry = before.iter().find(|e| e.name == LAND_BATTLE).unwrap();
         let ab0: Ainb = Ainb::parse(&lb0.data).unwrap();
         assert_eq!(ab0.atts.len(), 1);
         assert!(audit(&ab0).is_empty());
         assert_eq!(ab0.write().unwrap(), lb0.data);
 
-        let out1: Out = stage_pack(&mut rf, &|_| None).unwrap();
-        assert_eq!(out1.path, PACK);
-        let after1: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out1.z).unwrap()).unwrap();
-        assert_eq!(after1.len(), before.len());
-
-        let mut changed: Vec<String> = Vec::new();
-        for (a, b) in before.iter().zip(after1.iter()) {
-            assert_eq!(a.name, b.name);
-            if a.data != b.data {
-                changed.push(a.name.clone());
-            }
-        }
-        changed.sort();
-        assert_eq!(changed, vec![LAND_BATTLE.to_string(), BASIC_ATTACK.to_string(), SIGHT.to_string()]);
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let out1: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let after1: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&out1.z).unwrap()).unwrap();
+        assert_eq!(after1.len(), before.len() + 2);
 
         let lb1: Ainb = Ainb::parse(&after1.iter().find(|e| e.name == LAND_BATTLE).unwrap().data).unwrap();
         assert_eq!(lb1.els.len(), ab0.els.len() + 1);
@@ -277,11 +297,8 @@ mod tests {
         let vg: usize = ba1.find_in(set_home, VEC3_K, VEC_IN).unwrap();
         assert_eq!(ba1.input(VEC3_K, vg).unwrap().src, fwd as i16);
 
-        let asg: &Entry = after1.iter().find(|e| e.name == SIGHT).unwrap();
+        let asg: &Entry = after1.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap();
         assert_eq!(By::parse(&asg.data).unwrap().root.get(SIGHT_KEY).and_then(|s| s.get(DISCOVER_KEY)), Some(&Nd::F32(DISCOVER_ANGLE)));
-
-        let out2: Out = stage_pack(&mut rf, &|p| (p == PACK).then(|| out1.z.clone())).unwrap();
-        assert_eq!(out2.z, out1.z);
 
         let mut audited: usize = 0;
         for e in &after1 {
