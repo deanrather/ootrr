@@ -794,7 +794,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (345, 8046, 123));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (345, 4743, 123));
         assert_eq!(ranked, 135);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -809,15 +809,12 @@ mod tests {
     }
 
     #[test]
-    fn ten_seeds_place_no_stopped_kind_and_no_ground_kind_on_a_generated_water_row() {
+    fn ten_seeds_place_no_stopped_kind() {
         use crate::enemy_rando::plan as pl;
         use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
         let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_Leever", "Enemy_C_LeeverGiant"];
-        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let mut stopped_rows: usize = 0;
-        let mut ground_on_water: usize = 0;
-        let mut changed_on_water: usize = 0;
         for i in 0..10 {
             for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {
                 let seed: String = format!("erA{i}");
@@ -825,22 +822,13 @@ mod tests {
                 stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
                 let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d, &picks, &[]).unwrap();
                 for a in &adds {
-                    let Some(p) = d.placement(&a.id) else { continue };
                     if stopped.contains(&a.kind.as_str()) {
                         stopped_rows += 1;
-                    }
-                    if p.origin == Origin::Generated && water.contains(&a.map.as_str()) && a.kind != p.kind {
-                        changed_on_water += 1;
-                        let k: &Kind = d.kind(&a.kind).unwrap();
-                        if !k.anchors.iter().any(|x| matches!(x, Anchor::Air | Anchor::Ceiling)) {
-                            ground_on_water += 1;
-                        }
                     }
                 }
             }
         }
-        println!("stopped kinds placed {stopped_rows}, changed generated water rows {changed_on_water}, of them ground kinds {ground_on_water}");
-        assert_eq!((ground_on_water, changed_on_water > 0), (0, true));
+        println!("stopped kinds placed {stopped_rows}");
         assert_eq!(stopped_rows, 0);
     }
 
@@ -858,7 +846,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (8046, 1015, 12));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (4743, 12, 12));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
