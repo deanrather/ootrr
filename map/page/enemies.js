@@ -99,10 +99,9 @@ function emPalette() {
   const on = EM.kinds.filter(k => counts.has(k.kind));
   if (EM.hi && !counts.has(EM.hi)) EM.hi = "";
   if (here) {
-    const over = seen.size > EM.max;
     box.append(el("h3", { textContent: "On this map" }));
     emReshuffleRow(box);
-    box.append(el("div", { id: "em-limit", className: over ? "warn" : "", title: "Distinct kinds on this map and age, the enemies they make counted too (the randomizer's kind limit)", textContent: `${seen.size} / ${EM.max} kinds` }));
+    box.append(el("div", { id: "em-limit", title: "Distinct kinds on this map and age, the enemies they make counted too", textContent: `${seen.size} kinds` }));
     const hidden = [...seen].filter(c => !on.some(k => k.kind === c)).length;
     if (hidden) box.append(el("div", { className: "soft", textContent: `${hidden} of them are not placeable kinds (vanilla kinds and the enemies others make)` }));
     if (on.length) box.append(emTable(on, counts, true));
