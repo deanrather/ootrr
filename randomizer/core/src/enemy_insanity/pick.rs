@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::enemy_rando::data::{Data, Death, Kind, Placement, Scope, Source};
-use crate::enemy_insanity::gone::{reason_of, DUNGEON_STEERED, STEERED};
+use crate::enemy_insanity::gone::{reason_of, STEERED};
 use crate::pot_slice::pick::cut;
 use crate::slice::support::Mode;
 use crate::world::World;
@@ -273,7 +273,7 @@ mod tests {
         assert!(ids.contains(&"room1".to_string()));
         assert!(!ids.contains(&"room2".to_string()));
         assert!(!ids.contains(&"room3".to_string()));
-        assert_eq!(left.get(DUNGEON_STEERED), Some(&2));
+        assert_eq!(left.get(crate::enemy_insanity::gone::DUNGEON_STEERED), Some(&2));
     }
 
     #[test]
