@@ -618,7 +618,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         gate = gate_picks(o, seed, base)?;
         let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
         step(rf, &mut outs, have, |rf, have| {
-            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_puts(rf, have, &gl, &ov)?;
+            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_souls(rf, have, &gl, &ov, souls)?;
             gput = ps;
             Ok(x)
         })?;

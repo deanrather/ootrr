@@ -6,6 +6,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::write::Put as Pt;
+use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -506,6 +507,7 @@ pub struct Plan {
     pub area: String,
     pub counters: Vec<(usize, String)>,
     pub sword: bool,
+    pub soul_flags: Vec<Option<String>>,
 }
 
 pub fn id_for(gyaml: &str, seed: &str, taken: &[String]) -> String {
@@ -544,7 +546,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child") }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child"), soul_flags: Vec::new() }
 }
 
 fn pair(a: u64, b: u64) -> Node {
@@ -711,6 +713,18 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     for (j, id) in p.guards.iter().enumerate() {
         at.push(actor_node(a, id, p.modes[j], inside_at, armed, true)?);
     }
+    let mut done: Vec<(usize, i16)> = Vec::new();
+    for (j, &g_at) in at.iter().enumerate() {
+        let fin: (usize, i16) = match p.soul_flags.get(j).and_then(|x| x.as_deref()) {
+            Some(sf) => {
+                let s_at: usize = bool_node(a, sf, &format!("{SEED} {} soul", p.guards[j]))?;
+                let a_at: usize = multi_node(a, SWORD_AND, &format!("{SEED} {} done", p.guards[j]), &[(g_at, 0), (s_at, 0)])?;
+                (a_at, 1)
+            }
+            None => (g_at, 0),
+        };
+        done.push(fin);
+    }
     for id in &p.hands {
         actor_node(a, id, Mode::Trigger, inside_at, armed, false)?;
     }
@@ -720,7 +734,7 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
         let mut s: Spec = Spec::node(COUNTER_NODE, &seed)
             .prop(STR, NAME, n)
             .constant(INT, "MaxNum", zero.clone())
-            .linked(BOOL, FINISH, at[*j], 0)
+            .linked(BOOL, FINISH, done[*j].0, done[*j].1)
             .linked(BOOL, CREATE, inside_at, 1)
             .idle(BOOL, DELETE, zero.clone())
             .idle(BOOL, RESPAWN, zero.clone())
@@ -776,6 +790,27 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
 }
 
 pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<(Vec<Out>, Vec<Pt>)> {
+    stage_with_souls(rf, have, gates, overrides, false)
+}
+
+fn guard_souls(d: &ed::Data, g: &Gate, found: &Found) -> Vec<Option<String>> {
+    let gid: String = format!("extra/gate_{:02}", g.id);
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    if !traced {
+        return Vec::new();
+    }
+    found
+        .guards
+        .iter()
+        .map(|n| {
+            let k: &str = text(n, "Gyaml");
+            d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref()).map(|s| format!("{FP}{s}"))
+        })
+        .collect()
+}
+
+pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, souls: bool) -> Res<(Vec<Out>, Vec<Pt>)> {
+    let ed_data: Option<&ed::Data> = if souls { Some(ed::data()?) } else { None };
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
     let mut puts: Vec<Pt> = Vec::new();
@@ -803,7 +838,11 @@ pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
                 puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: vec![h] });
             }
         }
-        plans.push(place(&mut m.ys, &raws, g, &found)?);
+        let mut plan: Plan = place(&mut m.ys, &raws, g, &found)?;
+        if let Some(d) = ed_data {
+            plan.soul_flags = guard_souls(d, g, &found);
+        }
+        plans.push(plan);
     }
     let mut outs: Vec<Out> = Vec::new();
     for m in &maps {
@@ -1614,5 +1653,28 @@ mod tests {
                 assert!(d - reach >= 8.0, "gate {} wall {d}", g.id);
             }
         }
+    }
+
+    #[test]
+    fn enemy_gate_barriers_require_the_guard_soul_flag_when_enemy_souls_is_on() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let g20: Gate = *gs().iter().find(|g| g.id == 20).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (off, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), false).unwrap();
+        let (on, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), true).unwrap();
+        let g_off: &Out = off.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
+        let g_on: &Out = on.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
+        let a_off: Ainb = Ainb::parse(&g_off.z).unwrap();
+        let a_on: Ainb = Ainb::parse(&g_on.z).unwrap();
+        assert!(audit(&a_on).is_empty(), "{:?}", audit(&a_on));
+        let raw_off: String = String::from_utf8_lossy(&g_off.z).into_owned();
+        let raw_on: String = String::from_utf8_lossy(&g_on.z).into_owned();
+        assert!(!raw_off.contains("Ootrr_EnemySoul_Stalfos"));
+        assert!(raw_on.contains("Ootrr_EnemySoul_Stalfos"));
+        assert_eq!(a_on.els.len(), a_off.els.len() + 6);
     }
 }

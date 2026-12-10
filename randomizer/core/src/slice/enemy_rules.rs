@@ -11,6 +11,17 @@ use crate::world::Spec;
 pub const SPOTS: &[&str] = &["locations", "events"];
 pub const EXITS: &str = "exits";
 pub const ARROW: &str = " -> ";
+pub const WARP_SONG: &str = "(can_play(Minuet_of_Forest) or can_play(Bolero_of_Fire) or can_play(Serenade_of_Water) or can_play(Requiem_of_Spirit) or can_play(Nocturne_of_Shadow) or can_play(Prelude_of_Light))";
+const ADULT_DUNGEONS: [&str; 8] = [
+    "FireTemple",
+    "ForestTemple",
+    "GerudoTrainingGround",
+    "IceCavern",
+    "InsideGanonCastle",
+    "ShadowTemple",
+    "SpiritTemple",
+    "WaterTemple",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Term {
@@ -169,7 +180,11 @@ pub fn terms_with(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
         if g.guards_can_be_swapped && ids.iter().any(|i| by.contains_key(i.as_str())) {
             hs.extend(kills(d, g, &ids, &by)?);
         }
+        let has_soul_guard: bool = ids.iter().any(|i| held.contains_key(i));
         hs.extend(ids.iter().filter_map(|i| held.get(i).cloned()));
+        if souls && has_soul_guard && !g.id.starts_with("extra/") && ADULT_DUNGEONS.contains(&g.map.as_str()) {
+            hs.insert(WARP_SONG.to_string());
+        }
         if hs.is_empty() {
             continue;
         }
@@ -939,5 +954,20 @@ mod tests {
             }
         }
         println!("{seeds} plans over {} modes: {} held Deku Babas never changed; {moved} other Deku Babas on those maps changed kind; an enemy plando entry still turns {} of {} held Deku Babas into a Wolfos: {plando:?}", MODES.iter().filter(|m| m.on()).count(), ids.len(), plando.len(), kept.len());
+    }
+
+    #[test]
+    fn souls_on_adult_dungeon_gates_require_a_warp_song_and_child_or_overworld_gates_do_not() {
+        let d: &ed::Data = ed::data().unwrap();
+        let on: Vec<Term> = terms_with(&[], d, true).unwrap();
+        let off: Vec<Term> = terms_with(&[], d, false).unwrap();
+        assert!(off.iter().all(|t| !t.term.contains("Minuet_of_Forest")));
+        let adult_with_warp: usize = on.iter().filter(|t| t.term.contains("Minuet_of_Forest")).count();
+        assert!(adult_with_warp > 0);
+        for t in &on {
+            let g: &ed::Gate = d.gates.get(&t.gate).unwrap();
+            let want_warp: bool = !g.id.starts_with("extra/") && ADULT_DUNGEONS.contains(&g.map.as_str());
+            assert_eq!(t.term.contains("Minuet_of_Forest"), want_warp, "{}", t.gate);
+        }
     }
 }
