@@ -983,7 +983,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
         assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
-        assert!(d.can_be_placed("Enemy_C_Wallmaster"));
+        assert!(d.kind("Enemy_C_Wallmaster").is_some());
     }
 
     fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {

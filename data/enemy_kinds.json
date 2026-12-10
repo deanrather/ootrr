@@ -8425,7 +8425,7 @@
     "dies_by_bow": true,
     "movement": "flies",
     "anchors": [
-      "air"
+      "floor"
     ],
     "body": {
       "radius": 1.5,
@@ -8469,7 +8469,7 @@
     "dies_by_bow": null,
     "movement": "flies",
     "anchors": [
-      "air"
+      "floor"
     ],
     "body": {
       "radius": 1.5,
