@@ -258,7 +258,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Bosses spawn minions", false)
             .tip("Bosses bring Keese, Biri or Baby Dodongos. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemies block the way", false)
-            .tip("Barriers block ten narrow paths until you beat their guards. Off with shuffled entrances."),
+            .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
             .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling grass", false)
@@ -914,6 +914,10 @@ pub fn build() -> Schema {
             .opt(crate::boss_shuffle::AGE, "Age Restricted", "Child dungeons lead to child bosses, adult dungeons to adult bosses.")
             .opt(crate::boss_shuffle::FULL, "Full", "Any boss door can lead to any boss.")
             .tip("Each dungeon's boss door leads to another dungeon's boss. The blue warp and Navi's warp take you back to the dungeon you came from."),
+    );
+    s.push(
+        Setting::toggle(crate::grotto_shuffle::NUM, crate::grotto_shuffle::SETTING, "world", "Grotto Shuffle", false)
+            .tip("Each grotto hole leads into a different grotto. Leaving a grotto takes you back up the hole you came in by. Child-only and adult-only grottos only swap with others of the same age. Untested in game."),
     );
     s.extend(crate::progression_places::settings());
     s.extend(crate::wallet_prices::settings());

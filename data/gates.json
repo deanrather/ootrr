@@ -2610,7 +2610,7 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: the room opened with five Wolfos (8 Dec), but DieObstacleTentacle_Blue stayed 0: the blue tentacle blocking the way elsewhere may stay; hands-on h5 checks it"
+  "guards_cannot_be_swapped_reason": "needs fixing: the room opened with five Wolfos, but DieObstacleTentacle_Blue stayed 0: the blue tentacle blocking the way elsewhere may stay"
  },
  "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03": {
   "map": "InsideJabuJabuBelly",
@@ -5392,8 +5392,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs fixing: opens is empty (Lake Hylia laboratory bridge not traced yet)",
   "barrier": {
    "name": "Lake Hylia, the bridge by the laboratory",
    "map": "HyruleField_Child",
@@ -5480,8 +5480,8 @@
   "requires": null,
   "is_gate": true,
   "not_a_gate_reason": null,
-  "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null,
+  "guards_can_be_swapped": false,
+  "guards_cannot_be_swapped_reason": "needs fixing: opens is empty (Lake Hylia laboratory bridge not traced yet)",
   "barrier": {
    "name": "Lake Hylia, the bridge by the laboratory",
    "map": "HyruleField_Adult",

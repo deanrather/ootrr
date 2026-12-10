@@ -106,6 +106,10 @@ impl Ainb {
     pub fn force_f32(&mut self, i: usize, name: &str, v: f32) -> Res<bool> {
         self.force_val(i, F32, name, v.to_le_bytes())
     }
+
+    pub fn force_s32(&mut self, i: usize, name: &str, v: i32) -> Res<bool> {
+        self.force_val(i, S32, name, v.to_le_bytes())
+    }
 }
 
 #[cfg(test)]

@@ -1,4 +1,3 @@
-pub mod crowd;
 pub mod data;
 pub mod kill_gen;
 pub mod plan;

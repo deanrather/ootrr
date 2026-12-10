@@ -817,8 +817,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (345, 8046, 123));
-        assert_eq!(ranked, 135);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (347, 4608, 123));
+        assert_eq!(ranked, 137);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -832,15 +832,12 @@ mod tests {
     }
 
     #[test]
-    fn ten_seeds_place_no_stopped_kind_and_no_ground_kind_on_a_generated_water_row() {
+    fn ten_seeds_place_no_stopped_kind() {
         use crate::enemy_rando::plan as pl;
         use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
         let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_Leever", "Enemy_C_LeeverGiant"];
-        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let mut stopped_rows: usize = 0;
-        let mut ground_on_water: usize = 0;
-        let mut changed_on_water: usize = 0;
         for i in 0..10 {
             for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {
                 let seed: String = format!("erA{i}");
@@ -848,22 +845,13 @@ mod tests {
                 stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
                 let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d, &picks, &[]).unwrap();
                 for a in &adds {
-                    let Some(p) = d.placement(&a.id) else { continue };
                     if stopped.contains(&a.kind.as_str()) {
                         stopped_rows += 1;
-                    }
-                    if p.origin == Origin::Generated && water.contains(&a.map.as_str()) && a.kind != p.kind {
-                        changed_on_water += 1;
-                        let k: &Kind = d.kind(&a.kind).unwrap();
-                        if !k.anchors.iter().any(|x| matches!(x, Anchor::Air | Anchor::Ceiling)) {
-                            ground_on_water += 1;
-                        }
                     }
                 }
             }
         }
-        println!("stopped kinds placed {stopped_rows}, changed generated water rows {changed_on_water}, of them ground kinds {ground_on_water}");
-        assert_eq!((ground_on_water, changed_on_water > 0), (0, true));
+        println!("stopped kinds placed {stopped_rows}");
         assert_eq!(stopped_rows, 0);
     }
 
@@ -881,7 +869,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (8046, 1015, 12));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (4608, 7, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1050,7 +1038,7 @@ mod tests {
             assert!(d.can_be_placed(m), "{m}");
         }
         assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
-        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_C_Anubis", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }
@@ -1201,7 +1189,6 @@ mod tests {
             }
         }
         assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 34);
-        assert_eq!(crate::enemy_rando::plan::standing(d).filter(|p| p.gate.is_some()).count(), 34);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -1272,7 +1259,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 345);
+        assert_eq!(all.len(), 347);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

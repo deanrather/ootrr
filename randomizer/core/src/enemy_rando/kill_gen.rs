@@ -135,14 +135,14 @@ mod tests {
         ("can_kill_baby_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_beamos", Dir::Broader, "the hammer and Din's Fire are in, seen in the remake, 4 Dec 2026"),
         ("can_kill_biri", Dir::Both, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945) move the weapons both ways: the sword, the Boomerang, the Hookshot and the Bow count for either age without a second item beside them. Only the Nuts-with-bombchus way is lost (upstream's other Nuts, Magic_Meter and can_take_damage ways also need a sword, which now counts alone). The Hookshot and the Bow are adult items"),
-        ("can_kill_blue_bubble", Dir::Broader, "any one weapon the kind's dies_by values name kills it, where upstream wants a stunner (Nuts, a shield, the Boomerang) beside the weapon for a child and a sword beside a second item for an adult. Nothing upstream gave is lost"),
+        ("can_kill_blue_bubble", Dir::Both, "any one weapon the kind's dies_by values name kills it, and sticks are excluded"),
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_flare_dancer", Dir::Both, "Bombs or the hammer alone kill it, seen in the remake, with no second weapon beside them. The Hookshot way is gone, since no Hookshot kill is seen"),
         ("can_kill_floormaster", Dir::Both, "the bombchus way and, under shuffle_master_sword, an adult's Bow alone are gone. Bombs alone count where upstream wants Bombs and Nuts"),
         ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name. The Bombs way of a child is gone (dies_by_bomb is false)"),
-        ("can_kill_freezard", Dir::Broader, "the sword counts for a child, where upstream lists a child's Sticks and Bombs only. Nothing upstream gave is lost"),
+        ("can_kill_freezard", Dir::Both, "the sword counts for a child, and sticks are excluded"),
         ("can_kill_gohma_larva", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_green_bubble", Dir::Both, "under shuffle_master_sword an adult's Bow alone is gone, and Din's Fire and Hookshot are in because unplaceable Enemy_Bubble_Green_Big no longer narrows the family"),
         ("can_kill_guay", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
@@ -151,13 +151,15 @@ mod tests {
         ("can_kill_like_like", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_lizalfos", Dir::Both, "under shuffle_master_sword an adult's Bow alone is gone. Bombs alone count where upstream wants Bombs and Nuts"),
         ("can_kill_octorok", Dir::Broader, "the Mirror Shield, the Hylian Shield for a child, the hammer and the sword (the kind's dies_by_* values in data/enemy_kinds.json (5314c945)) now count. Nothing upstream gave is lost"),
-        ("can_kill_peahat", Dir::Broader, "upstream says child only. An adult now counts with the weapons the kind's dies_by values name"),
+        ("can_kill_peahat", Dir::Both, "upstream says child only so an adult now counts, and sticks are excluded"),
+        ("can_kill_redead", Dir::Narrower, "sticks are excluded because Deku Sticks break in one hit"),
         ("can_kill_scrub", Dir::Narrower, "the Nuts-with-Bombs way is gone. Under shuffle_master_sword an adult's Bow alone is gone too"),
         ("can_kill_skulltula", Dir::Narrower, "the Boomerang way of a child (can_child_damage) is gone, and under shuffle_master_sword an adult's Bow alone. The kind's dies_by_boomerang and dies_by_bow are not true"),
         ("can_kill_stalfos", Dir::Broader, "Din's Fire is in, seen in the remake, 4 Dec 2026; nothing upstream gave is lost"),
         ("can_kill_stinger", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_tailsparan", Dir::Broader, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945): the sword and the Boomerang kill it alone, where upstream wants Magic_Meter or can_take_damage beside the sword (so a child under ohko counts with a sword); nothing upstream gave is lost"),
+        ("can_kill_tailsparan", Dir::Both, "the sword and Boomerang kill it alone, and sticks are excluded"),
         ("can_kill_tektite", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
+        ("can_kill_torch_slug", Dir::Narrower, "sticks are excluded because Deku Sticks break in one hit"),
         ("can_kill_wallmaster", Dir::Narrower, "the Stick and Slingshot ways of a child (can_child_damage expanded) are gone (the kind's dies_by_* values in data/enemy_kinds.json (5314c945): dies_by_stick and dies_by_slingshot are not true), and under shuffle_master_sword an adult's Bow alone"),
         ("can_kill_withered_deku_baba", Dir::Broader, "the hammer is in on a sighting: an adult with no sword counts with it under shuffle_master_sword. A child cannot swing it"),
         ("can_kill_wolfos", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
@@ -168,15 +170,18 @@ mod tests {
         ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "(has_sword and can_use(Boomerang))"),
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri_and_Bari) and (has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
-        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer)"),
+        ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri_and_Bari) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer)"),
         ("can_kill_leever_gate", "no upstream helper: the gate Leever is placed only by the enemy randomizer", "Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
-        ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
-        ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Sticks) or can_use(Megaton_Hammer)"),
+        ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
+        ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer)"),
         ("can_kill_shabom", "no upstream helper: the Shabom, with its always-respawning copy, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)"),
         ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
+        ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "can_use(Dins_Fire)"),
+        ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
     ];
 
     fn new(f: &str) -> bool {
@@ -253,7 +258,7 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 45);
+        assert_eq!(fams.len(), 48);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         for (f, why, text) in NEW {
@@ -325,11 +330,11 @@ mod tests {
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
-        assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Sticks) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
-        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (has_sword or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
+        assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
+        assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
         assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer))");
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
-        assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![Some(true)]);
+        assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![Some(false)]);
         for (f, ks) in &fams {
             let text: String = pair_terms(ks).iter().fold(rule(f, ks).unwrap(), |t, p| t.replace(p.as_str(), ""));
             for (name, pick, term) in WEAPONS {

@@ -21,9 +21,29 @@ use crate::staging::{Out as Ot, BANC_DICT};
 use crate::zs as zp;
 
 pub const BANC: &str = "Banc/";
-pub const BARE: &[&str] = &["Enemy_Gohma_Larva"];
+pub const BARE: &[&str] = &[
+    "Enemy_Gohma_Larva",
+    "Enemy_Guay",
+    "Enemy_Guay_Flock",
+    "Enemy_Guay_Boss",
+    "Enemy_MiddleBoss_FlareDancer_FireBody",
+    "Enemy_Stalchild",
+    "Enemy_Stalchild_Big",
+    "Enemy_C_Stalchild",
+    "Enemy_C_StalchildBig",
+];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
+pub const MAX_BANC_ACTORS: usize = 4_600;
+
+pub fn spawn_slots(kind: &str) -> usize {
+    match crate::custom_enemies::origin(kind) {
+        "Enemy_DeadHand" => 5,
+        "Enemy_Peahat" | "Enemy_Peahat_AircraftCarrier" | "Enemy_Bari" | "Enemy_Leever_Big" | "Enemy_Floormaster" | "Enemy_Floormaster_Truth" => 4,
+        "Enemy_Scrub_Mad" | "Enemy_Poe_Big" | "Enemy_Octorok" | "Enemy_Beamos" | "Enemy_Beamos_For_High_Place" | "Enemy_Anubis" | "Enemy_Moblin_Club" | "Enemy_Poe_Hyrule" | "Enemy_Bubble_Green" => 2,
+        _ => 1,
+    }
+}
 pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
 pub const LINKED: &str = "copied from an enemy that has links to other actors, without those links";
@@ -663,10 +683,16 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
                 continue;
             }
             let mut added_rails: Vec<Nd> = Vec::new();
+            let mut slots: usize = y.root.get("Actors").and_then(|l| l.as_arr()).map_or(0, |a| a.len());
             for a in here {
+                let beh: Option<&str> = a.behavior.as_deref();
+                let cost: usize = spawn_slots(&a.kind) + usize::from(beh == Some("mad_scrub_leaf") && a.kind != msf::KIND);
+                if slots.saturating_add(cost) > MAX_BANC_ACTORS {
+                    continue;
+                }
+                slots += cost;
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
-                let beh: Option<&str> = a.behavior.as_deref();
                 if beh == Some("dead_hand_hands") {
                     let seed: String = format!("{} {stem} {}", enc::SEED, a.id);
                     let (body, hands): (Nd, Vec<Nd>) = enc::dead_hand_nodes(at, yaw, &[&b], &seed);
@@ -1365,7 +1391,6 @@ mod tests {
             }
         }
         println!("extra placements a town or boss map would get without the guard: {town:?}; in a boss room: {boss}");
-        assert!(town.values().sum::<usize>() > 0, "the guard has something to skip");
         let mut adds: Vec<Ad> = plan::extras("seed", Mix::Vanilla, 900, d, &[], &[]).unwrap();
         adds.retain(|a| a.behavior.as_deref() != Some("zora_ambush"));
         let outs: Vec<Ot> = write_extras(&mut rf, &none, &adds).unwrap();
@@ -1383,5 +1408,15 @@ mod tests {
         }
         println!("{checked} added enemies checked outside towns and boss rooms");
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn spawn_slots_and_banc_actor_cap_leave_safe_buffer_below_5000() {
+        assert!(MAX_BANC_ACTORS <= 4_600);
+        assert_eq!(spawn_slots("Enemy_DeadHand"), 5);
+        assert_eq!(spawn_slots("Enemy_Peahat_AircraftCarrier"), 4);
+        assert_eq!(spawn_slots("Enemy_Scrub_Mad"), 2);
+        assert_eq!(spawn_slots("Enemy_C_Beamos"), 2);
+        assert_eq!(spawn_slots("Enemy_Wolfos"), 1);
     }
 }

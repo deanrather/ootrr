@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
-use crate::enemy_rando::crowd::{self as cw, Crowd as Cr, Near as Nr};
 use crate::enemy_rando::data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
 use crate::custom_enemies::moblin_spear as rl;
 use crate::enemy_rando::write::clings as cl;
@@ -30,7 +29,6 @@ pub enum Keep {
     DrewOwnKind,
     Cap,
     NoTrade,
-    Crowd,
 }
 
 impl Keep {
@@ -44,7 +42,6 @@ impl Keep {
             Keep::DrewOwnKind => "drew_its_own_kind",
             Keep::Cap => "max_per_room",
             Keep::NoTrade => "shuffle: no spot to trade with",
-            Keep::Crowd => "max_kinds_per_map",
         }
     }
 }
@@ -58,8 +55,6 @@ pub struct Plan {
 
 pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
-    pub near: Nr<'a>,
-    pub placed: usize,
 }
 
 type Room<'a> = (&'a str, Option<i64>);
@@ -86,31 +81,7 @@ pub fn fits_of(d: &Data) -> Fits<'_> {
     for (i, p) in present(d) {
         at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
-    let (ps, kept, placed): (Vec<&Placement>, Vec<bool>, usize) = layout(d, present(d).map(|x| x.1).collect(), standing(d).collect());
-    Fits { at, near: Nr::of(ps, &kept), placed }
-}
-
-pub fn fixed(d: &Data) -> Set<&str> {
-    let mut s: Set<&str> = d.gates.iter().filter(|x| x.0.starts_with("extra/gate_") && !x.1.guards_can_be_swapped).flat_map(|x| x.1.watches.iter().map(|w| w.placement.as_str())).collect();
-    s.extend(standing(d).filter(|p| !p.can_be_swapped).map(|p| p.id.as_str()));
-    s
-}
-
-fn layout<'a>(d: &'a Data, first: Vec<&'a Placement>, rest: Vec<&'a Placement>) -> (Vec<&'a Placement>, Vec<bool>, usize) {
-    let fx: Set<&str> = fixed(d);
-    let gk: Map<&str, Keep> = gate_keeps(d);
-    let (stay, free): (Vec<&Placement>, Vec<&Placement>) = rest.into_iter().partition(|p| fx.contains(p.id.as_str()));
-    let (guard, free): (Vec<&Placement>, Vec<&Placement>) = free.into_iter().partition(|p| p.gate.is_some());
-    let placed: usize = first.len() + stay.len() + guard.len();
-    let mut res: Vec<bool> = first.iter().map(|p| !p.can_be_swapped || gk.contains_key(p.id.as_str())).collect();
-    res.extend(stay.iter().map(|_| true));
-    res.extend(guard.iter().map(|_| false));
-    res.resize(placed + free.len(), false);
-    (first.into_iter().chain(stay).chain(guard).chain(free).collect(), res, placed)
-}
-
-pub fn standing(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
-    d.placements.iter().filter(|p| p.source == Source::Extra && p.gate.is_some()).chain(always(d))
+    Fits { at }
 }
 
 fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
@@ -119,20 +90,6 @@ fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
 
 fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
     ks.iter().map(|k| w[(k.rank.unwrap_or(mx::NO_RANK) - RANK_MIN) as usize] as u64).collect()
-}
-
-fn calm<'a>(c: &Cr<'a, '_>, v: usize, w: &[u32; RANKS], ok: &[&'a Kind], own: &str, rng: &mut Rng) -> Option<&'a Kind> {
-    let here: Set<&str> = c.here(v);
-    let mut alt: Vec<&'a Kind> = ok.iter().copied().filter(|k| k.id != own && here.contains(k.id.as_str()) && c.fits(v, &k.id)).collect();
-    if alt.iter().any(|k| c.native(v, &k.id)) {
-        alt.retain(|k| c.native(v, &k.id));
-    }
-    let ws: Vec<u64> = weigh(w, &alt);
-    let total: u64 = ws.iter().sum();
-    if total == 0 {
-        return None;
-    }
-    Some(alt[mx::at(&ws, rng.below(total))])
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
@@ -181,51 +138,6 @@ fn room(p: &Placement) -> Room<'_> {
     (p.map.as_str(), p.room)
 }
 
-pub const PER_MAP: &[(&str, u32)] = &[("Enemy_C_DarkLink", 1)];
-
-fn per_map(kind: &str) -> u32 {
-    PER_MAP.iter().find(|x| x.0 == kind).map_or(u32::MAX, |x| x.1)
-}
-
-fn labels(p: &Placement) -> Vec<String> {
-    cw::sides(p.age).iter().map(|s| cw::label(&p.map, *s)).collect()
-}
-
-struct Maps {
-    n: Map<(String, String), u32>,
-}
-
-impl Maps {
-    fn of(d: &Data, picks: &[Pick], gate: &[Pick]) -> Maps {
-        let to: Map<&str, &str> = picks.iter().chain(gate).map(|k| (k.id.as_str(), k.to.as_str())).collect();
-        let mut m: Maps = Maps { n: Map::new() };
-        for p in present(d).map(|x| x.1).chain(standing(d)) {
-            m.add(p, to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str()), true);
-        }
-        m
-    }
-
-    fn add(&mut self, p: &Placement, kind: &str, up: bool) {
-        if per_map(kind) == u32::MAX {
-            return;
-        }
-        for l in labels(p) {
-            let c: &mut u32 = self.n.entry((l, kind.to_string())).or_insert(0);
-            *c = if up { *c + 1 } else { c.saturating_sub(1) };
-        }
-    }
-
-    fn has_room(&self, p: &Placement, kind: &str) -> bool {
-        let cap: u32 = per_map(kind);
-        cap == u32::MAX || labels(p).into_iter().all(|l| self.n.get(&(l, kind.to_string())).copied().unwrap_or(0) < cap)
-    }
-
-    fn put(&mut self, p: &Placement, from: &str, to: &str) {
-        self.add(p, from, false);
-        self.add(p, to, true);
-    }
-}
-
 struct Rooms<'a> {
     n: Tree<Room<'a>, Tree<&'a str, u32>>,
 }
@@ -269,10 +181,7 @@ pub fn names(e: &Entry, p: &Placement) -> bool {
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
-    let mut maps: Maps = Maps::of(d, &[], &[]);
-    let mut c: Cr<'a, '_> = Cr::new(&f.near, f.placed);
     let mut done: Set<&str> = Set::new();
-    let mut set: Vec<(&Entry, usize, usize)> = Vec::new();
     for e in forced {
         let hit: Vec<&Placement> = d.at_hash(e.hash).into_iter().filter(|p| names(e, p)).collect();
         if hit.is_empty() {
@@ -282,21 +191,10 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
             if !done.insert(p.id.as_str()) {
                 continue;
             }
-            if let Some(v) = c.node(&p.id) {
-                set.push((e, v, c.kinds(v)));
-                c.set(v, Some(e.kind.as_str()));
-            }
             rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
-            maps.put(p, p.kind.as_str(), e.kind.as_str());
             if p.kind != e.kind || e.moves() {
                 out.picks.push(Pick { id: p.id.clone(), map: p.map.clone(), hash: e.hash, from: p.kind.clone(), to: e.kind.clone() });
             }
-        }
-    }
-    for (e, v, was) in set {
-        let n: usize = c.kinds(v);
-        if n > cw::MAX_KINDS && n > was {
-            out.warn.push(format!("Enemy plando: {e} leaves {n} enemy kinds in its map at one age, counting the enemies they make (the cap is {}; more has crashed the game).", cw::MAX_KINDS));
         }
     }
     if mix == Mix::Vanilla {
@@ -318,9 +216,9 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut maps, &mut c, &mut out);
+        shuffle(seed, d, f, &open, &mut rooms, &mut out);
     } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut maps, &mut c, &mut out)?;
+        draw(seed, mix, d, f, &open, &mut rooms, &mut out)?;
     }
     Ok(out)
 }
@@ -336,15 +234,14 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
     mx::weights()?.get(&mix).copied().ok_or_else(|| E::Msg(format!("enemy plan: {} has no weights in {}", mix.name(), mx::WEIGHTS_FILE)))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, maps: &mut Maps, c: &mut Cr<'a, '_>, out: &mut Plan) -> Res<()> {
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     for &(i, p) in open {
         if f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
             continue;
         }
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id == p.kind || (rooms.room_for(d, room(p), &k.id) && maps.has_room(p, &k.id))).collect();
+        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id == p.kind || rooms.room_for(d, room(p), &k.id)).collect();
         let ws: Vec<u64> = weigh(&w, &ok);
         let total: u64 = ws.iter().sum();
         if total == 0 {
@@ -352,31 +249,18 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             continue;
         }
         let mut rng: Rng = Rng::from_text(&format!("enemy-plan|{seed}|{}", p.id));
-        let mut k: &Kind = ok[mx::at(&ws, rng.below(total))];
+        let k: &Kind = ok[mx::at(&ws, rng.below(total))];
         if k.id == p.kind {
             out.kept.push((p.id.clone(), Keep::DrewOwnKind));
             continue;
         }
-        let v: Option<usize> = c.node(&p.id);
-        if let Some(v) = v {
-            if !c.fits(v, &k.id) {
-                let Some(x) = calm(c, v, &w, &ok, &p.kind, &mut rng) else {
-                    out.kept.push((p.id.clone(), Keep::Crowd));
-                    continue;
-                };
-                k = x;
-            }
-            c.set(v, Some(k.id.as_str()));
-        }
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
-        maps.put(p, p.kind.as_str(), k.id.as_str());
         out.picks.push(pick(p, &k.id));
     }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, maps: &mut Maps, c: &mut Cr<'a, '_>, out: &mut Plan) {
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
     for &(i, p) in open {
@@ -401,7 +285,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             let mates: Vec<usize> = (0..live.len())
                 .filter(|j| {
                     let (rj, b): (Room<'a>, &'a str) = (room(live[*j]), cur[*j]);
-                    b != a && b != orig[i] && a != orig[*j] && fit[i].contains(b) && fit[*j].contains(a) && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a))) && (labels(live[i]) == labels(live[*j]) || (maps.has_room(live[i], b) && maps.has_room(live[*j], a)))
+                    b != a && b != orig[i] && a != orig[*j] && fit[i].contains(b) && fit[*j].contains(a) && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
                 })
                 .collect();
             if mates.is_empty() {
@@ -409,21 +293,8 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             }
             let j: usize = mates[rng.below(mates.len() as u64) as usize];
             let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
-            if let (Some(vi), Some(vj)) = (c.node(&live[i].id), c.node(&live[j].id)) {
-                if !c.fits(vi, b) {
-                    continue;
-                }
-                c.set(vi, Some(b));
-                if !c.fits(vj, a) {
-                    c.set(vi, Some(a));
-                    continue;
-                }
-                c.set(vj, Some(a));
-            }
             rooms.put(ri, a, b);
             rooms.put(rj, b, a);
-            maps.put(live[i], a, b);
-            maps.put(live[j], b, a);
             cur.swap(i, j);
         }
     }
@@ -451,7 +322,7 @@ pub struct Add {
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
 
-pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], gate: &[Pick]) -> Res<Vec<Add>> {
+pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _gate: &[Pick]) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
     }
@@ -461,7 +332,6 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
-    let n_always: usize = always.len();
     let mut room_used: Map<(&str, i64), usize> = Map::new();
     let mut picked_pool: Vec<&Placement> = Vec::with_capacity(take);
     for p in pool.into_iter().take(take) {
@@ -477,65 +347,24 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
     let active: Vec<&Placement> = always.into_iter().chain(picked_pool).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
-    let base: Vec<&Placement> = present(d).map(|x| x.1).collect();
-    let from: usize = base.len();
-    let mut held: Vec<&Placement> = Vec::new();
-    for k in gate {
-        if let Some(p) = d.placement(&k.id).filter(|p| p.source != Source::Vanilla && !held.iter().any(|h| h.id == p.id)) {
-            held.push(p);
-        }
-    }
-    let (ps, mut kept, placed): (Vec<&Placement>, Vec<bool>, usize) = layout(d, base, held.iter().copied().chain(active.iter().take(n_always).copied()).collect());
-    kept.resize(kept.len() + active.len().saturating_sub(n_always), false);
-    let g: Nr = Nr::of(ps.into_iter().chain(active.iter().skip(n_always).copied()).collect(), &kept);
-    let mut c: Cr = Cr::new(&g, placed);
-    for k in picks {
-        if let Some(v) = c.node(&k.id).filter(|v| *v < from) {
-            c.set(v, Some(k.to.as_str()));
-        }
-    }
-    for k in gate {
-        if let Some(v) = c.node(&k.id).filter(|v| *v >= from && held.iter().any(|h| h.id == k.id)) {
-            c.set(v, Some(k.to.as_str()));
-        }
-    }
-    let mut maps: Maps = Maps::of(d, picks, gate);
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = p.kind.as_str();
-        let mut ok: Vec<&Kind> = Vec::new();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            ok = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && ((p.always && k.id == p.kind) || maps.has_room(p, &k.id))).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
         }
-        if !(p.always && kind == p.kind) && !maps.has_room(p, kind) {
-            continue;
-        }
-        if let Some(v) = c.node(&p.id) {
-            if !c.fits(v, kind) {
-                match calm(&c, v, &w, &ok, "", &mut r) {
-                    Some(k) => kind = k.id.as_str(),
-                    None if p.always || c.fits(v, &p.kind) => kind = p.kind.as_str(),
-                    None => continue,
-                }
-            }
-            if !(p.always && kind == p.kind) && !maps.has_room(p, kind) {
-                continue;
-            }
-            c.set(v, Some(kind));
-        }
-        maps.put(p, if p.always { p.kind.as_str() } else { "" }, kind);
         out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_at(kind, &p.id, p.pos[1]), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     Ok(out)
 }
 
-pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
+pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base: &[Pick]) -> Res<Vec<Pick>> {
     if active_ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -553,39 +382,18 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base:
             }
         }
     }
-    let ps: Vec<&Placement> = present(d).map(|x| x.1).collect();
-    let from: usize = ps.len();
-    let held: Vec<&Placement> = standing(d).filter(|p| !ps.iter().any(|b| b.id == p.id)).collect();
-    let (all, kept, placed): (Vec<&Placement>, Vec<bool>, usize) = layout(d, ps, held);
-    let g: Nr = Nr::of(all, &kept);
-    let mut c: Cr = Cr::new(&g, placed);
-    for k in base {
-        if let Some(v) = c.node(&k.id).filter(|v| *v < from) {
-            c.set(v, Some(k.to.as_str()));
-        }
-    }
-    let mut maps: Maps = Maps::of(d, base, &[]);
     let mut out: Vec<Pick> = Vec::new();
     for (p, swap) in guards {
         let mut kind: &str = p.kind.as_str();
         if mix.on() && swap && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.id != "Enemy_Moblin" && k.can_kill.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && (k.id == p.kind || maps.has_room(p, &k.id))).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 let mut r: Rng = Rng::from_text(&format!("enemy-gate|{seed}|{}", p.id));
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
-                if let Some(v) = c.node(&p.id).filter(|v| *v >= from) {
-                    if !c.fits(v, kind) {
-                        kind = calm(&c, v, &w, &ok, "", &mut r).map_or(p.kind.as_str(), |k| k.id.as_str());
-                    }
-                }
             }
         }
-        if let Some(v) = c.node(&p.id).filter(|v| *v >= from && mix.on()) {
-            c.set(v, Some(kind));
-        }
-        maps.put(p, p.kind.as_str(), kind);
         out.push(pick(p, kind));
     }
     Ok(out)
@@ -1036,37 +844,6 @@ mod tests {
         assert!(rand.iter().any(|a| a.kind != d.placement(&a.id).unwrap().kind));
     }
 
-    type Row<'a> = (&'a str, Age, &'a str);
-
-    fn built<'a>(d: &'a Data, picks: &'a [Pick], adds: &'a [Add], gate: &'a [Pick]) -> Vec<Row<'a>> {
-        let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
-        let mut all: Vec<Row> = present(d).map(|(_, p)| (p.map.as_str(), p.age, to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str()))).collect();
-        all.extend(gate.iter().map(|k| (d.placement(&k.id).unwrap(), k)).filter(|(p, _)| p.source != Source::Vanilla).map(|(p, k)| (p.map.as_str(), p.age, k.to.as_str())));
-        all.extend(adds.iter().map(|a| (a.map.as_str(), a.age, a.kind.as_str())));
-        all
-    }
-
-    fn natives(d: &Data, with_fixed: bool) -> Tree<String, Set<&str>> {
-        let mut by: Tree<String, Set<&str>> = Tree::new();
-        let fx: Set<&str> = if with_fixed { fixed(d) } else { Set::new() };
-        for p in present(d).map(|x| x.1).chain(standing(d).filter(|p| with_fixed && (fx.contains(p.id.as_str()) || p.gate.is_some()))) {
-            for s in cw::sides(p.age) {
-                by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
-            }
-        }
-        by
-    }
-
-    fn natives_with_always(d: &Data) -> Tree<String, Set<&str>> {
-        let mut by: Tree<String, Set<&str>> = natives(d, true);
-        for p in always(d) {
-            for s in cw::sides(p.age) {
-                by.entry(cw::label(&p.map, *s)).or_default().extend(cw::loads(&p.kind));
-            }
-        }
-        by
-    }
-
     fn fnv(s: &str) -> String {
         let mut h: u64 = 0xcbf29ce484222325;
         for b in s.bytes() {
@@ -1078,163 +855,6 @@ mod tests {
 
     fn all_gates() -> Vec<u8> {
         (0..40).collect()
-    }
-
-    #[test]
-    fn no_map_and_age_has_more_than_max_kinds() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let ids: Vec<u8> = all_gates();
-        let van: Tree<String, Set<&str>> = natives(d, false);
-        let nat: Tree<String, Set<&str>> = natives(d, true);
-        let nat_always: Tree<String, Set<&str>> = natives_with_always(d);
-        let raised: Vec<String> = nat.iter().filter(|(k, s)| s.len() > cw::MAX_KINDS.max(van.get(*k).map_or(0, |v| v.len()))).map(|(k, s)| format!("{k} {} (vanilla {}): {:?}", s.len(), van.get(k).map_or(0, |v| v.len()), s.difference(van.get(k).unwrap_or(&Set::new())).collect::<Vec<_>>())).collect();
-        println!("MAP-KINDS over max(cap, vanilla) by fixed gate guards or always extras alone: {raised:?}");
-        let gvan: Vec<Pick> = extra_gate_picks("every1", Mix::Vanilla, &ids, d, &[]).unwrap();
-        let always_n: usize = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some("more_enemies") && p.always).count();
-        let over_van: Vec<String> = van.iter().filter(|x| x.1.len() > cw::MAX_KINDS).map(|x| format!("{} {}", x.0, x.1.len())).collect();
-        println!("MAP-KINDS vanilla (with spawned kinds): HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, DodongoCavern_Adult {}; over the cap in vanilla {}: {over_van:?}", van["HyruleField_Adult"].len(), van["ForestTemple_Adult"].len(), van["DodongoCavern_Child"].len(), van.get("DodongoCavern_Adult").map_or(0, |s| s.len()), over_van.len());
-        let watch: [&str; 4] = ["HyruleField_Adult", "ForestTemple_Adult", "DodongoCavern_Child", "DodongoCavern_Adult"];
-        let mut most: Tree<&str, usize> = watch.iter().map(|w| (*w, 0)).collect();
-        let mut full: usize = 0;
-        let mut runs: usize = 0;
-        let capped: Vec<Mix> = DRAWN.iter().copied().chain([Mix::Vanilla]).collect();
-        for seed in ["every1", "crowd-2", "crowd-3"] {
-            for mix in &capped {
-                for pct in [200, 500, 1000] {
-                    let plan: Plan = planned(seed, *mix, d, &f, &[]).unwrap();
-                    let gate: Vec<Pick> = extra_gate_picks(seed, *mix, &ids, d, &plan.picks).unwrap();
-                    assert_eq!(gate.len(), gvan.len());
-                    assert!(gate.iter().zip(gvan.iter()).all(|(a, b)| a.id == b.id && a.from == b.from));
-                    let adds: Vec<Add> = extras(seed, *mix, pct, d, &plan.picks, &gate).unwrap();
-                    assert_eq!(adds, extras(seed, *mix, pct, d, &plan.picks, &gate).unwrap());
-                    assert_eq!(adds.iter().filter(|a| d.placement(&a.id).unwrap().always).count(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
-                    let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
-                    let real: Tree<String, usize> = cw::census(rows.iter().copied());
-                    let held: Tree<String, usize> = real.clone();
-                    let floor: &Tree<String, Set<&str>> = if *mix == Mix::Vanilla { &nat_always } else { &nat };
-                    let lim = |k: &str| -> usize { cw::MAX_KINDS.max(floor.get(k).map_or(0, |s| s.len())) };
-                    let over: Vec<String> = held.iter().filter(|(k, n)| **n > lim(k)).map(|(k, n)| format!("{k} {n} (cap {})", lim(k))).collect();
-                    let crowd: usize = plan.kept.iter().filter(|k| k.1 == Keep::Crowd).count();
-                    let all: usize = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap().len();
-                    for w in watch {
-                        let e: &mut usize = most.get_mut(w).unwrap();
-                        *e = (*e).max(real.get(w).copied().unwrap_or(0));
-                    }
-                    println!("MAP-KINDS {seed} {} {pct}: HyruleField_Adult {}, ForestTemple_Adult {}, DodongoCavern_Child {}, DodongoCavern_Adult {}, max {:?}, picks {}, gate guards {} ({} swapped), kept for the cap {crowd}, extras {} of {all}, over {}", mix.name(), real["HyruleField_Adult"], real["ForestTemple_Adult"], real["DodongoCavern_Child"], real.get("DodongoCavern_Adult").copied().unwrap_or(0), real.iter().max_by_key(|x| *x.1).unwrap(), plan.picks.len(), gate.len(), gate.iter().filter(|k| k.from != k.to).count(), adds.len(), over.len());
-                    assert!(over.is_empty(), "{seed} {mix:?} {pct}: over the cap, the map's own kinds held: {over:?}");
-                    assert!(real.iter().all(|(k, n)| *n <= held[k]));
-                    full += held.iter().filter(|(k, n)| **n == cw::MAX_KINDS && nat.get(*k).map_or(0, |s| s.len()) < cw::MAX_KINDS).count();
-                    runs += 1;
-                }
-            }
-        }
-        println!("MAP-KINDS {runs} runs, most kinds per map: {most:?}; (map, age) groups filled to the cap by foreign kinds: {full}");
-        assert!(full > 0);
-    }
-
-    #[test]
-    fn no_map_and_age_holds_more_than_one_dark_link() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let ids: Vec<u8> = all_gates();
-        let kind: &str = "Enemy_C_DarkLink";
-        let mut most: usize = 0;
-        let mut runs: usize = 0;
-        for seed in ["cap24A", "every1", "crowd-2", "crowd-3"] {
-            for mix in DRAWN.iter().copied().chain([Mix::Vanilla]) {
-                for pct in [0, 1000] {
-                    let plan: Plan = planned(seed, mix, d, &f, &[]).unwrap();
-                    let gate: Vec<Pick> = extra_gate_picks(seed, mix, &ids, d, &plan.picks).unwrap();
-                    let adds: Vec<Add> = extras(seed, mix, pct, d, &plan.picks, &gate).unwrap();
-                    let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
-                    let mut n: Tree<String, usize> = Tree::new();
-                    for (map, age, _) in rows.iter().copied().filter(|r| r.2 == kind) {
-                        for s in cw::sides(age) {
-                            *n.entry(cw::label(map, *s)).or_insert(0) += 1;
-                        }
-                    }
-                    let top: usize = n.values().copied().max().unwrap_or(0);
-                    most = most.max(top);
-                    runs += 1;
-                    assert!(top <= PER_MAP[0].1 as usize, "{seed} {mix:?} {pct}: {n:?}");
-                }
-            }
-        }
-        println!("DARKLINK {runs} runs, most Dark Links in one map and age: {most}");
-        assert!(most >= 1);
-    }
-
-    #[test]
-    fn crowded_maps_get_foreign_kinds_and_none_goes_over_24_packs() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let ids: Vec<u8> = all_gates();
-        let van: Tree<String, Set<&str>> = natives(d, false);
-        let big: [&str; 5] = ["SpiritTemple", "ForestTemple", "ShadowTemple", "InsideGanonCastle", "HyruleField_Adult"];
-        assert_eq!(cw::MAX_KINDS, 24);
-        let mut least: Tree<&str, usize> = big.iter().map(|b| (*b, usize::MAX)).collect();
-        let mut total: Tree<&str, usize> = Tree::new();
-        for seed in ["cap24-a", "cap24-b", "cap24-c"] {
-            for pct in [0, 1000] {
-                let plan: Plan = planned(seed, Mix::PureRandom, d, &f, &[]).unwrap();
-                let gate: Vec<Pick> = extra_gate_picks(seed, Mix::PureRandom, &ids, d, &plan.picks).unwrap();
-                let adds: Vec<Add> = extras(seed, Mix::PureRandom, pct, d, &plan.picks, &gate).unwrap();
-                let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
-                let real: Tree<String, usize> = cw::census(rows.iter().copied());
-                let mut got: Tree<String, Set<&str>> = Tree::new();
-                for (map, age, kind) in &rows {
-                    for s in cw::sides(*age) {
-                        got.entry(cw::label(map, *s)).or_default().extend(cw::loads(kind));
-                    }
-                }
-                let over: Vec<String> = real
-                    .iter()
-                    .filter(|(k, n)| {
-                        let floor: usize = f.near.names.iter().position(|x| x == *k).map_or(0, |g| f.near.keep[g].len());
-                        **n > cw::MAX_KINDS.max(floor).max(van.get(*k).map_or(0, |s| s.len()))
-                    })
-                    .map(|(k, n)| format!("{k} {n}"))
-                    .collect();
-                assert!(over.is_empty(), "{seed} {pct}: over 24 expanded packs (or the vanilla count, where vanilla is above 24): {over:?}");
-                for b in big {
-                    let foreign: usize = got.iter().filter(|(k, _)| k.starts_with(b)).map(|(k, s)| s.difference(van.get(k).unwrap_or(&Set::new())).count()).sum();
-                    let packs: Vec<(&String, &usize)> = real.iter().filter(|(k, _)| k.starts_with(b)).collect();
-                    println!("CAP24 {seed} {pct} {b}: foreign packs {foreign}, packs {packs:?}");
-                    let start: usize = van.iter().filter(|(k, _)| k.starts_with(b)).map(|(_, s)| s.len()).max().unwrap_or(0);
-                    assert!(foreign >= 1 || start > cw::MAX_KINDS, "{seed} {pct}: {b} got no foreign kind");
-                    let e: &mut usize = least.get_mut(b).unwrap();
-                    *e = (*e).min(foreign);
-                    *total.entry(b).or_insert(0) += foreign;
-                }
-            }
-        }
-        println!("CAP24 fewest foreign packs per map over every run: {least:?}; all runs {total:?}");
-        assert!(total.values().all(|n| *n >= 1), "{total:?}");
-    }
-
-    #[test]
-    fn plando_over_the_limit_is_kept_and_warned() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let g: &Nr = &f.near;
-        let solo = |v: &usize| -> bool { g.ps[*v].hash.is_some_and(|h| d.at_hash(h).len() == 1) && g.ps[*v].source == Source::Vanilla };
-        let gid: usize = (0..g.names.len()).max_by_key(|x| (0..g.ps.len()).filter(|v| g.groups[*v] == [*x] && solo(v)).count()).unwrap();
-        let near: Vec<usize> = (0..g.ps.len()).filter(|v| g.groups[*v] == [gid] && solo(v)).take(cw::MAX_KINDS + 10).collect();
-        let v: usize = near[0];
-        let kinds: Vec<&Kind> = d.placeable();
-        assert!(near.len() == cw::MAX_KINDS + 10 && kinds.len() >= near.len(), "{} {}", near.len(), kinds.len());
-        let forced: Vec<Entry> = near.iter().zip(kinds.iter()).map(|(u, k)| Entry { map: Some(g.ps[*u].map.clone()), hash: g.ps[*u].hash.unwrap(), kind: k.id.clone(), at: None, yaw: None }).collect();
-        for mix in [Mix::Vanilla, Mix::PureRandom] {
-            let plan: Plan = planned("crowd", mix, d, &f, &forced).unwrap();
-            for e in &forced {
-                assert!(plan.picks.iter().any(|k| k.hash == e.hash && k.to == e.kind) || d.at_hash(e.hash)[0].kind == e.kind, "{e}");
-            }
-            println!("PLANDO {:?}: {} forced near {}, {} warnings, first: {:?}", mix, forced.len(), g.ps[v].id, plan.warn.len(), plan.warn.first());
-            assert!(!plan.warn.is_empty());
-        }
-        let same: Vec<Entry> = forced.iter().map(|e| Entry { kind: d.at_hash(e.hash)[0].kind.clone(), ..e.clone() }).collect();
-        assert!(planned("crowd", Mix::PureRandom, d, &f, &same).unwrap().warn.is_empty());
     }
 
     #[test]
@@ -1254,32 +874,6 @@ mod tests {
         assert!(gate.iter().all(|k| k.from == k.to));
         got.insert("gate_guards".to_string(), format!("{} {}", gate.len(), fnv(&format!("{gate:?}"))));
         crate::slice::pins::verify("enemy_er_off", &got);
-    }
-
-    #[test]
-    fn a_full_neighbourhood_gives_the_maps_own_kinds_before_foreign_ones() {
-        let d: &Data = data();
-        let w: [u32; RANKS] = row(Mix::PureRandom).unwrap();
-        let kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| weigh(&w, &[*k])[0] > 0).take(cw::MAX_KINDS).collect();
-        assert_eq!(kinds.len(), cw::MAX_KINDS);
-        let t: Placement = present(d).next().unwrap().1.clone();
-        let half: usize = kinds.len() / 2;
-        let ps: Vec<Placement> = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, k)| Placement { id: format!("t{i}"), map: "T".to_string(), age: Age::Both, kind: k.id.clone(), pos: [i as f64, 0.0, 0.0], source: if i < half { Source::Vanilla } else { Source::Extra }, ..t.clone() })
-            .collect();
-        let g: Nr = Nr::of(ps.iter().collect(), &vec![true; half]);
-        let c: Cr = Cr::new(&g, ps.len());
-        let v: usize = ps.len() - 1;
-        let mut foreign: usize = 0;
-        for n in 0..60 {
-            let mut r: Rng = Rng::from_text(&format!("native-{n}"));
-            let k: &Kind = calm(&c, v, &w, &kinds, "", &mut r).unwrap();
-            foreign += usize::from(!c.native(v, &k.id));
-        }
-        assert_eq!(foreign, 0);
-        assert!(c.native(0, &kinds[0].id) && !c.native(v, &kinds[v].id));
     }
 
     #[test]
