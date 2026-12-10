@@ -311,17 +311,104 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     Ok(Out { summary, batch: batch(version, &gone, added) })
 }
 
+pub fn variants(defs: &[Def]) -> Vec<String> {
+    let mut by: HM<(&str, &str), &str> = HM::new();
+    for d in defs {
+        let k: (&str, &str) = (base_of(&d.base), age_of(&d.base));
+        let e: &mut &str = by.entry(k).or_insert(d.base.as_str());
+        if (d.base.len(), d.base.as_str()) < (e.len(), *e) {
+            *e = d.base.as_str();
+        }
+    }
+    let aged: BS<&str> = by.keys().filter(|k| k.1 != "both").map(|k| k.0).collect();
+    let mut out: Vec<String> = by.iter().filter(|(k, _)| k.1 != "both" || !aged.contains(k.0)).map(|(_, v)| v.to_string()).collect();
+    out.sort();
+    out
+}
+
+fn num(j: &Json, k: &str) -> usize {
+    j.get(k).and_then(Json::as_i64).unwrap_or(0).max(0) as usize
+}
+
+pub const SUMS: [&str; 9] = ["in_goal", "hand", "special", "random", "deleted", "placed", "refused_moving", "no_spot", "spot_refused"];
+
+pub fn left(rows: &[Json], maps: &[String]) -> usize {
+    let seen: BS<(&str, &str)> = maps.iter().map(|v| (base_of(v), age_of(v))).collect();
+    rows.iter().filter(|r| text(r, "origin") == "generated" && !seen.contains(&(text(r, "map"), age(r)))).count()
+}
+
+pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: &Json, maps: &[String], seed: &str, stamp: &str) -> Res<Out> {
+    let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+    let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
+    let mut ops: Vec<Json> = Vec::new();
+    let mut each: Vec<Json> = Vec::new();
+    let mut sums: [usize; 9] = [0; 9];
+    let mut mix: [[usize; 3]; 2] = [[0; 3]; 2];
+    let mut unchecked: Vec<String> = Vec::new();
+    for v in maps {
+        let job: Job = Job { variant: v.clone(), target: None, seed: format!("{seed}/{v}"), stamp: stamp.to_string() };
+        let out: Out = plan(lib, names, rf, data, listed, &job)?;
+        ops.extend(out.batch.get("ops").and_then(Json::as_arr).unwrap_or(&[]).iter().cloned());
+        let sm: &Json = &out.summary;
+        for (i, k) in SUMS.iter().enumerate() {
+            sums[i] += if *k == "spot_refused" { sm.get(k).map_or(0, |x| num(x, "refused")) } else { num(sm, k) };
+        }
+        for (i, k) in ["vanilla", "placed"].iter().enumerate() {
+            let m: &[Json] = sm.get("mix").and_then(|x| x.get(k)).and_then(Json::as_arr).unwrap_or(&[]);
+            for (j, n) in m.iter().take(3).enumerate() {
+                mix[i][j] += n.as_i64().unwrap_or(0).max(0) as usize;
+            }
+        }
+        if num(sm, "placed") > 0 && sm.get("moving_checked") != Some(&Json::Bool(true)) {
+            unchecked.push(v.clone());
+        }
+        each.push(out.summary);
+    }
+    let kept: usize = left(rows, maps);
+    let mut line: String = format!("{} maps and ages: deleted {}, placed {} of {}", maps.len(), sums[4], sums[5], sums[3]);
+    line += &format!(". {} tries refused by the moving-surface rule", sums[6]);
+    if !unchecked.is_empty() {
+        line += &format!(", not checked on {}", unchecked.join(", "));
+    }
+    line += &format!(". Vanilla {}, placed {} ({})", shares(mix[0]), shares(mix[1]), SHARES.join("/"));
+    if kept > 0 {
+        line += &format!(". {kept} generated rows left alone, their map and age is none of these");
+    }
+    let mut total: Json = Json::obj();
+    for (i, k) in SUMS.iter().enumerate() {
+        total.put(k, Json::Int(sums[i] as i64));
+    }
+    let summary: Json = Json::obj()
+        .with("line", line.as_str().into())
+        .with("seed", seed.into())
+        .with("total", total.with("left", Json::Int(kept as i64)))
+        .with("unchecked", Json::strs(unchecked.iter().map(String::as_str)))
+        .with("maps", Json::Arr(each));
+    Ok(Out { summary, batch: Json::obj().with("op", "batch".into()).with("version", version.into()).with("ops", Json::Arr(ops)) })
+}
+
 pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let f: &P = o.placements.as_deref().ok_or_else(|| No::from("reshuffle needs --placements <enemy_placements.json>, the file it changes".to_string()))?;
     if o.update.is_some() {
         return Err(No::from("reshuffle reads the game from one folder or package: leave out --update".to_string()));
     }
-    let v: String = s.map(&o.words[0])?;
+    if o.all == !o.words.is_empty() {
+        return Err(No::from("usage: reshuffle <map>, or reshuffle --all".to_string()));
+    }
+    if o.all && o.target.is_some() {
+        return Err(No::from("reshuffle --all gives every map its default target: leave out --target".to_string()));
+    }
     let data: &P = f.parent().ok_or_else(|| No::from(format!("{} has no folder", f.display())))?;
     let listed: Json = crate::placements::list(f, None).map_err(|e| No::from(e.msg))?;
     let mut rf: Romfs = Romfs::open(&o.home().map_err(No::from)?)?;
-    let job: Job = Job { variant: v, target: o.target, seed: o.seed.clone().unwrap_or_else(seed), stamp: today() };
-    let out: Out = plan(&mut s.lib, &s.names, &mut rf, data, &listed, &job)?;
+    let sd: String = o.seed.clone().unwrap_or_else(seed);
+    let out: Out = if o.all {
+        let maps: Vec<String> = variants(&s.lib.defs);
+        every(&mut s.lib, &s.names, &mut rf, data, &listed, &maps, &sd, &today())?
+    } else {
+        let job: Job = Job { variant: s.map(&o.words[0])?, target: o.target, seed: sd, stamp: today() };
+        plan(&mut s.lib, &s.names, &mut rf, data, &listed, &job)?
+    };
     let checked: Json = crate::origin::batch(f, &out.batch).map_err(|e| No::from(e.msg))?;
     let done: Json = crate::placements::edit(f, &checked).map_err(|e| No::from(e.msg))?;
     said(out.summary.with("version", done.get("version").cloned().unwrap_or(Json::Null)).with("file", f.display().to_string().as_str().into()), true)
@@ -416,6 +503,30 @@ mod tests {
         assert_eq!(civil(11_016), (2000, 2, 29));
         assert_eq!(shares([70, 25, 5]), "70/25/5 %");
         assert_eq!(shares([0, 0, 0]), "0/0/0 %");
+    }
+
+    fn def(base: &str, body: &str, variant: bool) -> Def {
+        Def { base: base.into(), area: "A".into(), body: body.into(), tiles: BS::new(), variant }
+    }
+
+    #[test]
+    fn reshuffle_all_takes_each_age_of_a_map_once_and_never_its_shared_body() {
+        let defs: Vec<Def> = vec![
+            def("DodongoCavern", "DodongoCavern", false),
+            def("HyruleField_Adult", "HyruleField_Adult", false),
+            def("HyruleField_Adult_WithLakeHyliaDrained", "HyruleField_Adult", true),
+            def("LostWood", "LostWood", false),
+            def("LostWood_Adult", "LostWood", true),
+            def("LostWood_Child", "LostWood", true),
+        ];
+        let maps: Vec<String> = variants(&defs);
+        assert_eq!(maps, ["DodongoCavern", "HyruleField_Adult", "LostWood_Adult", "LostWood_Child"], "one map per map and age, the plain name, the way the generator names its rows");
+        let rs: Vec<Json> = rows();
+        assert_eq!(left(&rs, &maps), 1, "Graveyard's generated row is no map of the list");
+        let mut more: Vec<Json> = rows();
+        more.push(r("x", "generated", "LostWood", "both", "Enemy_Keese"));
+        assert_eq!(left(&more, &maps), 2, "a row of age both on a map with an age each is left");
+        assert_eq!(left(&rs, &["LostWood_Adult".to_string(), "LostWood_Child".to_string(), "Graveyard_Adult".to_string()]), 0);
     }
 
     fn file(rs: &[Json]) -> String {
