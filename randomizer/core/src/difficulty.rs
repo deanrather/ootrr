@@ -28,6 +28,7 @@ pub mod enemy_rail;
 pub mod enemy_write;
 pub mod extras;
 pub mod ground;
+pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
 pub mod flows;

@@ -9,8 +9,12 @@ use ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde;
+use ootrr_core::difficulty::moving_ground::{self as mg, Movers as Mv};
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::{self, Json as J};
+use ootrr_core::json::Limits as Lim;
+
+const MOVERS_LIMIT: Lim = Lim { depth: 64, bytes: 1 << 30 };
 use ootrr_core::placement::hash_of;
 use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
@@ -213,9 +217,19 @@ fn row(id: String, c: &Cand, stamp: &str) -> J {
         .with("generated", J::Str(stamp.to_string()))
 }
 
-fn candidates(rf: &mut Romfs, d: &ed::Data, extra: i64) -> Res<Vec<Cand>> {
+fn candidates(rf: &mut Romfs, d: &ed::Data, extra: i64, movers: Option<&Tree<String, Mv>>, unknown: &mut Set<String>) -> Res<(Vec<Cand>, usize)> {
     let none = |_: &str| -> Option<Vec<u8>> { None };
-    let outs: Vec<Out> = horde::stage(rf, &none, POOL_SEED, extra, true)?;
+    let mut of = |m: &str| -> Res<Option<Mv>> {
+        let Some(all) = movers else {
+            return Ok(None);
+        };
+        let got: Option<Mv> = all.get(m).cloned();
+        if got.is_none() {
+            unknown.insert(m.to_string());
+        }
+        Ok(got)
+    };
+    let (outs, refused): (Vec<Out>, usize) = horde::stage_with(rf, &none, POOL_SEED, extra, true, &mut of)?;
     let mut found: Vec<Cand> = Vec::new();
     let mut grounds: Tree<String, Option<Ground>> = Tree::new();
     for o in &outs {
@@ -261,7 +275,7 @@ fn candidates(rf: &mut Romfs, d: &ed::Data, extra: i64) -> Res<Vec<Cand>> {
             });
         }
     }
-    Ok(found)
+    Ok((found, refused))
 }
 
 fn fixed_from(text: &str) -> Res<Vec<Spot>> {
@@ -303,9 +317,14 @@ pub fn run(args: &[String]) -> Res<()> {
     let mut pos_args: Vec<&String> = Vec::new();
     let mut base: Option<&String> = None;
     let mut want: usize = WANT;
+    let mut mfile: Option<&String> = None;
     let mut i: usize = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--movers" => {
+                i += 1;
+                mfile = Some(args.get(i).ok_or(E::Format("--movers needs a moving-surfaces file"))?);
+            }
             "--base" => {
                 i += 1;
                 base = Some(args.get(i).ok_or(E::Format("--base needs a placements file"))?);
@@ -319,9 +338,15 @@ pub fn run(args: &[String]) -> Res<()> {
         i += 1;
     }
     if pos_args.len() != 3 {
-        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> <generated-YYYY-MM-DD> [--base <placements.json>] [--rows N]"));
+        return Err(E::Format("usage: ootrr gen-extra-enemies <romfs_root> <out_json> <generated-YYYY-MM-DD> [--base <placements.json>] [--rows N] [--movers <moving_surfaces.json>]"));
     }
     let stamp: String = pos_args[2].to_string();
+    let movers: Option<Tree<String, Mv>> = match mfile {
+        Some(f) => Some(mg::read_all(&json::parse_with(&fs::read_to_string(f)?, &MOVERS_LIMIT)?)?),
+        None => None,
+    };
+    let mut unknown: Set<String> = Set::new();
+    let mut refused: usize = 0;
     let mut rf: Romfs = Romfs::open(P::new(pos_args[0]))?;
     let d: &ed::Data = ed::data()?;
     let fixed: Vec<Spot> = match base {
@@ -330,12 +355,20 @@ pub fn run(args: &[String]) -> Res<()> {
     };
     let mut chosen: Vec<Cand> = Vec::new();
     for extra in STEPS {
-        let found: Vec<Cand> = candidates(&mut rf, d, extra)?;
+        let (found, r): (Vec<Cand>, usize) = candidates(&mut rf, d, extra, movers.as_ref(), &mut unknown)?;
+        refused += r;
         chosen = pick(found, &fixed, want);
         println!("gen-extra-enemies: extra {extra}: {} placements kept of the pool, wanted {want}", chosen.len());
         if chosen.len() >= want {
             break;
         }
+    }
+    let mut miss: Vec<String> = unknown.into_iter().collect();
+    miss.sort();
+    match &movers {
+        Some(_) if miss.is_empty() => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule"),
+        Some(_) => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule; not checked, no entry in the moving-surfaces file: {}", miss.join(", ")),
+        None => println!("gen-extra-enemies: moving surfaces not checked: no --movers file given"),
     }
     let mut per_map: Tree<String, usize> = Tree::new();
     let mut rows: Vec<J> = Vec::new();
