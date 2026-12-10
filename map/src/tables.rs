@@ -21,22 +21,52 @@ fn is_excluded_goal_reason(reason: &str) -> bool {
         || reason.starts_with("always-respawning")
 }
 
-fn kind_status(rec: Option<&Json>, custom: bool, in_goal: bool) -> &'static str {
-    if !in_goal {
-        return "out of scope";
-    }
-    let Some(r) = rec else {
-        return if custom { "placed" } else { "in scope, not yet" };
-    };
-    let placed: bool = r.get("can_be_placed").and_then(Json::as_bool).unwrap_or(false);
-    let reason: &str = r.get("cannot_be_placed_reason").and_then(Json::as_str).unwrap_or("");
-    if placed {
-        "placed"
-    } else if reason.starts_with("needs fixing:") {
-        "needs fixing"
+fn kind_classification(
+    rec: Option<&Json>,
+    k: &str,
+    is_custom: bool,
+    has_modkit: bool,
+    standing: bool,
+    count: i64,
+    not_goal: &BS<String>,
+) -> (bool, bool, &'static str) {
+    let reason: &str = rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
+    let ktype: &str = rec.and_then(|r| r.get("type")).and_then(Json::as_str).unwrap_or("");
+    let placed: bool = rec.and_then(|r| r.get("can_be_placed")).and_then(Json::as_bool).unwrap_or(false);
+    let in_rando_pool: bool = if let Some(b) = rec.and_then(|r| r.get("in_rando_pool")).and_then(Json::as_bool) {
+        b
+    } else if k.contains("_Dictionary") || not_goal.contains(k) || is_excluded_goal_reason(reason) {
+        false
+    } else if has_modkit {
+        standing || is_custom
     } else {
-        "in scope, not yet"
-    }
+        ktype != "boss" && !k.contains("Skulltula_Gold") && !k.contains("Boss_") && (is_custom || count > 0)
+    };
+    let spawnable: bool = if let Some(b) = rec.and_then(|r| r.get("spawnable")).and_then(Json::as_bool) {
+        b
+    } else {
+        in_rando_pool
+            || placed
+            || (matches!(ktype, "mimic" | "boss") && !k.contains("_Dictionary") && !is_excluded_goal_reason(reason))
+    };
+    let status: &'static str = match rec.and_then(|r| r.get("status")).and_then(Json::as_str) {
+        Some("ready") => "ready",
+        Some("needs_work") => "needs_work",
+        Some("broken") => "broken",
+        Some("out_of_scope") => "out_of_scope",
+        _ => {
+            if !spawnable {
+                "out_of_scope"
+            } else if placed || (rec.is_none() && is_custom) {
+                "ready"
+            } else if reason.contains("FAIL") || reason.contains("broken") {
+                "broken"
+            } else {
+                "needs_work"
+            }
+        }
+    };
+    (spawnable, in_rando_pool, status)
 }
 
 fn placement_status(rec: Option<&Json>, in_goal: bool) -> &'static str {
@@ -297,15 +327,10 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
         let rank: i64 = mk_rec.and_then(|r| r.get("rank")).and_then(Json::as_i64).unwrap_or(0);
         let movement: &str = mk_rec.and_then(|r| r.get("movement")).and_then(Json::as_str).unwrap_or("");
         let reason: &str = mk_rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
-        let ktype: &str = mk_rec.and_then(|r| r.get("type")).and_then(Json::as_str).unwrap_or("");
-        let in_goal: bool = if k.contains("_Dictionary") || not_goal.contains(&k) || is_excluded_goal_reason(reason) {
-            false
-        } else if has_modkit {
-            standing_kinds.contains(&k) || is_custom
-        } else {
-            ktype != "boss" && !k.contains("Skulltula_Gold") && !k.contains("Boss_") && (is_custom || *kind_counts.get(&k).unwrap_or(&0) > 0)
-        };
-        let status: &str = kind_status(mk_rec, is_custom, in_goal);
+        let count: i64 = *kind_counts.get(&k).unwrap_or(&0);
+        let (spawnable, in_rando_pool, status): (bool, bool, &'static str) =
+            kind_classification(mk_rec, &k, is_custom, has_modkit, standing_kinds.contains(&k), count, &not_goal);
+        let in_goal: bool = in_rando_pool;
         let can_kill: &str = mk_rec.and_then(|r| r.get("can_kill")).and_then(Json::as_str).unwrap_or("");
         let pairs: String = mk_rec
             .and_then(|r| r.get("dies_by_combo"))
@@ -342,10 +367,12 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
                 .with("family", family.into())
                 .with("rank", Json::Int(rank))
                 .with("movement", movement.into())
+                .with("spawnable", spawnable.into())
+                .with("in_rando_pool", in_rando_pool.into())
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())
-                .with("placements", Json::Int(*kind_counts.get(&k).unwrap_or(&0)))
+                .with("placements", Json::Int(count))
                 .with("maps", Json::Int(maps.len() as i64)),
         );
     }
@@ -372,9 +399,19 @@ mod tests {
 
     #[test]
     fn kind_and_placement_status_follow_goal_rules() {
-        assert_eq!(kind_status(None, false, false), "out of scope");
+        let empty: BS<String> = BS::new();
+        assert_eq!(kind_classification(None, "Enemy_Foo", false, true, false, 0, &empty), (false, false, "out_of_scope"));
         let fixed: Json = Json::obj().with("can_be_placed", false.into()).with("cannot_be_placed_reason", "needs fixing: despawns".into());
-        assert_eq!(kind_status(Some(&fixed), false, true), "needs fixing");
+        assert_eq!(kind_classification(Some(&fixed), "Enemy_Foo", false, true, true, 1, &empty), (true, true, "needs_work"));
+        let broken: Json = Json::obj().with("can_be_placed", false.into()).with("cannot_be_placed_reason", "handson-7 FAIL".into());
+        assert_eq!(kind_classification(Some(&broken), "Enemy_Foo", true, true, false, 0, &empty), (true, true, "broken"));
+        let ready: Json = Json::obj().with("can_be_placed", true.into());
+        assert_eq!(kind_classification(Some(&ready), "Enemy_Foo", true, true, false, 0, &empty), (true, true, "ready"));
+        let explicit: Json = Json::obj()
+            .with("spawnable", true.into())
+            .with("in_rando_pool", false.into())
+            .with("status", "ready".into());
+        assert_eq!(kind_classification(Some(&explicit), "Enemy_Mimic", false, true, false, 0, &empty), (true, false, "ready"));
         let ok: Json = Json::obj().with("can_be_swapped", true.into());
         assert_eq!(placement_status(Some(&ok), true), "swapped");
     }
