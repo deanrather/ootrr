@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 20] = [
+pub const CMDS: [Cmd; 21] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -72,6 +72,13 @@ pub const CMDS: [Cmd; 20] = [
         opts: &["--placements", "--target", "--seed", "--all"],
     },
     Cmd { name: "check-actor", words: (1, 1), shape: "<kind>", what: "validate an actor pack's components, BFRES skeleton/materials/shapes, anims, bone refs, and RSDB rows", opts: &[] },
+    Cmd {
+        name: "water",
+        words: (1, 4),
+        shape: "<map> [<x> <y> <z>]",
+        what: "the water actors of a map (place, turn, scale, model, footprint), or whether a place is under a water surface: surface_y, depth, the actor",
+        opts: &["--file"],
+    },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
@@ -83,7 +90,7 @@ const OPTS: [(&str, &str); 34] = [
     ("--to", "<x,y,z>: the line ends here (no spaces). The other end is the place given"),
     ("--dir", "<x,y,z>: the line runs this way from the place; the length is --length"),
     ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),
-    ("--file", "<points.json>: judge every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),
+    ("--file", "<points.json>: answer for every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),
     ("--drop", "<units>: judge where Link lands after falling at most this far from the place, and say how far he fell (0)"),
     ("--all", "every map, in one answer"),
     ("--cut", "<file.svg>: write the collision round the check, or round the place of cut, as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
@@ -119,8 +126,8 @@ The answer is one line of JSON on stdout. Nothing is moved or served, and the
 only files any command writes are the drawing of show --cut and cut, and the
 placements file reshuffle is given.
 yaw is in degrees: 0 looks along +z, 90 along +x, 180 along -z, -90 along -x.
-Places are computed from the game's files, walked by nobody. Water, and whether
-a way leads there, aren't checked. A refusal names the actor or wall in the way.
+Places are computed from the game's files, walked by nobody. Only water asks
+about water, and whether a way leads there isn't checked. A refusal names the actor or wall in the way.
 Exit code: 0 answered, 1 nothing fits or is found (the reasons are in the JSON),
 2 not understood or more than one thing it could be (the choices are in the JSON),
 3 audit and show only: answered, but something of the files could not be read.
@@ -195,10 +202,12 @@ mod tests {
     }
 
     #[test]
-    fn the_help_of_spot_lists_file_and_no_other_command_takes_it() {
-        let c: &Cmd = cmd("spot").unwrap();
-        assert!(c.opts.contains(&"--file") && one(c).contains("--file <points.json>"));
-        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--file")).count() == 1);
-        assert!(one(c).contains(&MOST.to_string()));
+    fn the_help_of_spot_and_water_lists_file_and_no_other_command_takes_it() {
+        for name in ["spot", "water"] {
+            let c: &Cmd = cmd(name).unwrap();
+            assert!(c.opts.contains(&"--file") && one(c).contains("--file <points.json>"));
+            assert!(one(c).contains(&MOST.to_string()));
+        }
+        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--file")).count() == 2);
     }
 }

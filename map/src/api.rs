@@ -541,6 +541,14 @@ impl Api {
                 let mi: Option<usize> = self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?;
                 Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, map_name, mi))?)
             }
+            "/api/water" => {
+                let map: &str = p("map")?;
+                let mut at: V3 = [0.0; 3];
+                for (k, key) in ["x", "y", "z"].iter().enumerate() {
+                    at[k] = p(key)?.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| Fail::bad(&format!("{key} is not a number")))?;
+                }
+                Answer::json(&self.with(|s| crate::water::one(&mut s.lib, map, at))?)
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -612,6 +620,10 @@ impl Api {
                 Answer::json(&self.place(&j)?)
             }
             "/api/enemies/copy-age" => Answer::json(&self.copy_age(&j)?),
+            "/api/water" => {
+                let list: Vec<(String, V3)> = crate::water::parse(&j).map_err(|e| Fail::bad(&e))?;
+                Answer::json(&self.with(|s| crate::water::many(&mut s.lib, &list))?)
+            }
             "/api/enemies/room" => {
                 let (variant, at): (String, Vec<[f64; 3]>) = place::parse_room(&j)?;
                 let rooms: Vec<Option<i32>> = self.with(|s| {
@@ -669,6 +681,30 @@ mod tests {
             h.push((k.to_string(), v.to_string()));
         }
         Req { method: method.into(), path: path.into(), query: Vec::new(), heads: h, body: body.as_bytes().to_vec() }
+    }
+
+    #[test]
+    fn the_water_query_answers_one_place_by_get_and_many_by_post() {
+        let Some(root) = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let a: Api = Api::new(false, false);
+        a.open(&PB::from(root), None, &[]).unwrap();
+        let mut get: Req = rq("GET", "/api/water", &[], "");
+        get.query = [("map", "HyruleField_Child"), ("x", "-151.622"), ("y", "124.968"), ("z", "461.039")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let one: Answer = a.answer(&get);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8_lossy(&one.body)).unwrap();
+        println!("GET {j}");
+        assert_eq!((one.status, j.get("under_water").and_then(Json::as_bool)), (200, Some(true)), "{j}");
+        get.query[1].1 = "x".into();
+        assert_eq!(a.answer(&get).status, 400);
+        let body: &str = r#"{"points": [{"map": "HyruleField_Child", "x": -151.622, "y": 124.968, "z": 461.039}, {"map": "HyruleField_Child", "x": 0, "y": 140, "z": 0}, {"map": "ZoraRiver_Child", "x": -40.75, "y": 96.489, "z": 0}]}"#;
+        let many: Answer = a.answer(&rq("POST", "/api/water", &[("content-type", "application/json")], body));
+        let j: Json = ootrr_core::json::parse(&String::from_utf8_lossy(&many.body)).unwrap();
+        println!("POST {j}");
+        let under: Vec<Option<bool>> = j.get("answers").and_then(Json::as_arr).unwrap().iter().map(|x| x.get("under_water").and_then(Json::as_bool)).collect();
+        assert_eq!((many.status, under), (200, vec![Some(true), Some(false), Some(true)]), "{j}");
+        assert_eq!(a.answer(&rq("POST", "/api/water", &[("content-type", "application/json")], r#"{"points": []}"#)).status, 400);
     }
 
     #[test]

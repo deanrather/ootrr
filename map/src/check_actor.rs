@@ -115,7 +115,7 @@ fn read_layer(lib: &mut Library, rel: &str, mi: Option<usize>) -> Res<Option<Vec
     lib.fs.read_opt(rel)
 }
 
-fn read_dec(lib: &mut Library, rel: &str, mi: Option<usize>) -> Res<Option<Vec<u8>>> {
+pub(crate) fn read_dec(lib: &mut Library, rel: &str, mi: Option<usize>) -> Res<Option<Vec<u8>>> {
     let Some(z) = read_layer(lib, rel, mi)? else {
         return Ok(None);
     };
@@ -264,6 +264,25 @@ fn merge_byml_chain(pack: &BM<String, Vec<u8>>, start: &str) -> BM<String, Node>
         }
     }
     out
+}
+
+pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<String, String>> {
+    let pack_path: String = format!("Pack/Actor/{kind}.pack.zs");
+    let Some(raw) = read_dec(lib, &pack_path, mi)? else {
+        return Ok(Err(format!("no pack {pack_path}")));
+    };
+    let pack: BM<String, Vec<u8>> = sarc::parse(&raw)?.into_iter().map(|e| (e.name, e.data)).collect();
+    let mut errors: Vec<String> = Vec::new();
+    let comps: BM<String, String> = resolve_actor_components(&pack, kind, &mut errors);
+    let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v)) else {
+        return Ok(Err(format!("no ModelInfoRef in its components{}", errors.first().map(|e| format!(" ({e})")).unwrap_or_default())));
+    };
+    let merged: BM<String, Node> = merge_byml_chain(&pack, &mr);
+    let text = |k: &str| merged.get(k).and_then(Node::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    match (text("ModelProjectName"), text("FmdbName")) {
+        (Some(p), Some(f)) => Ok(Ok(format!("Model/{p}.{f}.bfres.zs"))),
+        _ => Ok(Err(format!("{mr} names no ModelProjectName and FmdbName"))),
+    }
 }
 
 pub fn check(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Json> {

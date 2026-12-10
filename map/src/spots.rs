@@ -574,7 +574,7 @@ pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     said(j.with("body", body_json(&b, &who)).with("places", Json::Arr(yes)).with("refused", Json::Arr(no)).with("notes", notes(s, &land)), found)
 }
 
-fn points(s: &Shelf, o: &Opts) -> Ask<Vec<(String, V3)>> {
+pub fn points(s: &Shelf, o: &Opts) -> Ask<Vec<(String, V3)>> {
     let path: &std::path::Path = o.file.as_deref().ok_or_else(|| No::from("no file".to_string()))?;
     let big: bool = std::fs::metadata(path).map(|m| m.len() > MOST_FILE).unwrap_or(false);
     if big {

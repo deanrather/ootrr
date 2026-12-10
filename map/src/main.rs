@@ -31,6 +31,7 @@ mod links;
 mod live;
 mod maps;
 mod mat;
+mod mesh;
 mod mods;
 mod movers;
 mod moving;
@@ -69,6 +70,7 @@ mod tree;
 mod version_flag;
 mod versions;
 mod warp;
+mod water;
 mod words;
 mod zone;
 
