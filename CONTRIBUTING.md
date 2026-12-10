@@ -39,6 +39,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 - `web`: the local web page and the tracker. Everything that is the page lives here, the randomizer lives in `randomizer/`
 - `data/`: location catalogs, logic data (`data/logic`: one file per dungeon in `World`, and one file per overworld area in `World/Overworld`, loaded in the order listed in `randomizer/core/src/slice/world_files.rs`), flag names (`data/flags.json`), start presets
 - `tools/audit.py`: the check that no game data slipped into the repo. Run it before a release.
+- `tools/test-tool/`: the in-game test tool, a Longshot script mod for developers (see below and its README). It is never built into a seed or a release.
 - `tools/repath_patch.py`: rewrites a patch made before the move to `randomizer/` and `web/` so it applies to the new paths (`python tools/repath_patch.py old.patch new.patch`). Hunks for the old `data/logic/World/Overworld.json` need moving by hand into its area file.
 - `packaging/`: installers
 - `site/`: the browser build of the app (see `site/README.md`)
@@ -146,6 +147,15 @@ Unnamed flags show as a hash such as `0xef10b80f` (the world clock in seconds).
 - Longshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
 - Keep test saves under the wallet cap, and place the player with `ootrr save-unlock ... --start Map/StartPos --romfs <game>`. Pick open field spots, not the chicken room in Lon Lon Ranch.
 - Say in your pull request what you tested in the game and what you did not. Experimental features stay marked experimental until someone has played them.
+
+### The in-game test tool
+
+`tools/test-tool/` is a Longshot 4.0 script mod for testing a seed in the running game: warp to a spot or a boss door, change age where Link stands, read and set flags, give items, clear enemies, turn on heart protection. It changes no game files, and nothing in the build or the release workflows touches it: it only runs when a developer starts it with `Longshot.exe --profile <dir> mod run . --eval` from its folder. Its README lists the commands and how to call them.
+
+AI agents (Claude Code and others) working in this repo:
+- Use the tool only when the developer asks you to test in game. Don't start it or add it to a profile on your own.
+- Never take screenshots (`mod shot`) or record clips unless asked. Read the game's state as text (`mod status`, `here()`, `flag()`).
+- The developer moves Link: ask them to walk, open doors and talk. Warp or change the age only to set up a test, once they agree. Clearing enemies with `kill()` is fine.
 
 ## Pull request checklist
 

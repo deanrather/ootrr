@@ -604,6 +604,34 @@ pub fn patch_doors(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Behind every boss door, once it opens, a fight Link left unfinished is undone
+/// (arena::undo_fight): each boss in its own room by its quest, and each boss in `moved` by its
+/// arena flags. Navi's trip lets Link leave a fight before the kill, which left the boss gone for
+/// good. The undo cannot run on the trip itself: clearing the flags while Link stands in the
+/// arena brings back the trigger that starts the fight, which then fires under him before the map
+/// changes. At the door, outside the room, a fight still marked as underway is always one left.
+pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("boss shuffle: the boss door flow is missing"))?;
+    crate::qol::navi_return::system_actor(f, "ChallengeSystemActor")?;
+    let cuts: Vec<u16> = ENTRIES.iter().map(|e| cut(f, e)).collect::<Res<_>>()?;
+    for c in cuts {
+        let Kind::Action { next: rest, .. } = f.events[usize::from(c)].kind else {
+            return Err(E::Format("boss shuffle: the wait after the door opens is not an action"));
+        };
+        let mut head: u16 = rest;
+        for d in (0..8).rev() {
+            head = arena::undo_fight(f, d, false, head)?;
+        }
+        for d in moved.iter().rev() {
+            head = arena::undo_fight(f, *d, true, head)?;
+        }
+        if let Kind::Action { next, .. } = &mut f.events[usize::from(c)].kind {
+            *next = head;
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_endings(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == crate::story_skip::ENDING_FLOW).ok_or(E::Format("boss shuffle: the dungeon ending flow is missing"))?;
     let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataInt")?;
@@ -717,20 +745,13 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Adds the moved arenas' flags and `OOTRR_BossFrom`, the boss door Link came through. The
+/// door is kept in the save: loading a game in a moved boss's room must still send Link back
+/// to the dungeon he came from, with Navi or the room's way out.
 pub fn add_flag(raw: &[u8], p: &Pairing) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     arena::add_rows(&mut y, &arena::moved(p))?;
-    let h: u32 = crate::ap::saved::hash(FROM);
-    let rows: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Int")).and_then(|b| b.as_arr_mut()).ok_or(E::Format("boss shuffle: the flag list has no Int table"))?;
-    if rows.iter().any(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)) {
-        return Err(E::Format("boss shuffle: the flag list already has OOTRR_BossFrom"));
-    }
-    rows.push(Node::Map(vec![
-        ("DefaultValue".to_string(), Node::I32(0)),
-        ("Hash".to_string(), Node::U32(h)),
-        ("ResetTypeValue".to_string(), Node::I32(crate::ap::saved::RESET_NEW_GAME)),
-        ("SaveFileIndex".to_string(), Node::I32(-1)),
-    ]));
+    crate::ap::saved::add_ints(&mut y, &[FROM.to_string()])?;
     y.write()
 }
 

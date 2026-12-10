@@ -728,6 +728,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
     }
+    if p.qol.navi != crate::qol::navi_return::Mode::Off {
+        let moved: Vec<usize> = bosses.as_ref().map(crate::boss_shuffle::arena::moved).unwrap_or_default();
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::boss_shuffle::FLOW, |f| crate::boss_shuffle::patch_door_undo(f, &moved))?;
+    }
     if let Some(g) = grottos.as_ref().filter(|g| g.moved()) {
         crate::grotto_shuffle::stage(&mut rf, &mut late, &work, g)?;
     }
@@ -1012,6 +1016,18 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.fast {
         let o: crate::staging::Out = crate::fast::reveal::stage_chest(&mut rf, &pk.work.join("romfs"))?;
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
+    // Last chest edit: the cow grotto rocks chest asks for the fairy note whatever event the
+    // features above gave it (crate::note_chest).
+    for o in crate::note_chest::stage(&mut rf, &pk.work.join("romfs"))? {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
         if rst.is_none() {

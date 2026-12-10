@@ -714,6 +714,13 @@ fn strip(f: &mut Flow, boss: usize) -> Res<()> {
         let to: u16 = past(*next)?;
         repoint(f, idx(*i)?, to);
     }
+    // An entry declares the subs it may call, and the event's analyzed row lists their flows
+    // from the events it reaches (crate::flow_extra::analyzed). A cut sub left declared names a
+    // flow the row no longer has, and the game then never starts the warp's event.
+    let gone: BS<u16> = cut.iter().map(|(i, _)| idx(*i)).collect::<Res<_>>()?;
+    for e in f.entries.iter_mut() {
+        e.subs.retain(|s| !gone.contains(s));
+    }
     Ok(())
 }
 
