@@ -41,6 +41,22 @@ pub fn origin(g: &str) -> &str {
     base_of(g).unwrap_or(g)
 }
 
+pub fn sources() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    out.extend(gerudo::sources());
+    out.extend(darklink::sources());
+    for (base, _) in knuckles::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    for (base, _) in tektites::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    out.push(pack::pack_of(moblin_spear::BASE_KIND));
+    out.push(pack::pack_of(leevers::BASE));
+    out.push(leevers::GLOBAL.to_string());
+    out
+}
+
 pub fn names() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = knuckles::copies();
     v.push(gerudo::CLASS);

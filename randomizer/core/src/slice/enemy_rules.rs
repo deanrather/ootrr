@@ -245,7 +245,8 @@ mod tests {
         assert!(reach(&plain, unarmed), "the unchanged room needs none of these");
         assert!(!reach(&stalfos, unarmed), "a Stalfos in the room needs the sword");
         assert!(reach(&stalfos, &["Dins Fire", "Song of Time"]), "the sword is enough");
-        assert!(reach(&redead, unarmed), "a ReDead also dies by sticks");
+        assert!(!reach(&redead, unarmed), "sticks no longer count for ReDead");
+        assert!(reach(&redead, &["Dins Fire", "Song of Time"]), "the sword is enough for ReDead");
         let none: Vec<Term> = terms(&[], ed::data().unwrap()).unwrap();
         assert!(none.is_empty(), "no pick, no term");
     }
