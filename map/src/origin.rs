@@ -137,6 +137,20 @@ pub fn rule(cur: Option<&Json>, j: &Json) -> Hr<Json> {
     }
 }
 
+pub fn batch(p: &P, j: &Json) -> Hr<Json> {
+    let all: Json = placements::list(p, None)?;
+    let rows: &[Json] = all.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+    let by: std::collections::HashMap<&str, &Json> = rows.iter().filter_map(|r| Some((r.get("id").and_then(Json::as_str)?, r))).collect();
+    for (n, o) in j.get("ops").and_then(Json::as_arr).unwrap_or(&[]).iter().enumerate() {
+        let cur: Option<&Json> = match body::text(o, "op")? {
+            "add" => None,
+            _ => o.get("id").and_then(Json::as_str).and_then(|id| by.get(id).copied()),
+        };
+        rule(cur, o).map_err(|f| Fail::new(f.status, &format!("edit {} of the batch: {}", n + 1, f.msg)))?;
+    }
+    Ok(j.clone())
+}
+
 pub fn current(p: &P, j: &Json) -> Hr<Option<Json>> {
     let id: Option<&str> = if j.get("op").and_then(Json::as_str) == Some("add") { None } else { j.get("id").and_then(Json::as_str) };
     Ok(match id {

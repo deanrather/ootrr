@@ -355,8 +355,128 @@ fn custom_only(k: &Kind, id: &str) -> Hr<()> {
     }
 }
 
+struct Seg {
+    id: String,
+    rec: Json,
+    text: String,
+}
+
+fn canonical(d: &Doc) -> bool {
+    let segs: Vec<&str> = d.items.iter().map(|x| cut(&d.text, x.at, x.end)).collect();
+    d.text == rebuilt(d, &segs)
+}
+
+fn rebuilt(d: &Doc, segs: &[&str]) -> String {
+    let (head, tail): (&str, &str) = (cut(&d.text, 0, d.open + 1), cut(&d.text, d.close, d.text.len()));
+    if segs.is_empty() {
+        return joined(&[head, tail]);
+    }
+    let sep: String = format!(",{} ", d.nl);
+    joined(&[head, d.nl, " ", &segs.join(&sep), d.nl, tail])
+}
+
+fn fresh_id(d: &Doc, segs: &[Seg]) -> String {
+    let t: u128 = ST::now().duration_since(EPOCH).map(|x| x.as_nanos()).unwrap_or(0);
+    let mut n: u32 = 0;
+    loop {
+        let id: String = format!("{}{}", d.k.fresh, hash(format!("{t} {n} {}", segs.len()).as_bytes()));
+        if !segs.iter().any(|x| x.id == id) {
+            return id;
+        }
+        n += 1;
+    }
+}
+
+pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
+    if k.keyed {
+        return Err(Fail::bad(&format!("the {} file takes no batch", k.plural)));
+    }
+    let version: &str = body::text(j, "version")?;
+    let ops: &[Json] = j.get("ops").and_then(Json::as_arr).ok_or_else(|| Fail::bad("ops must be a list of add and delete edits"))?;
+    let d: Doc = read(p, k)?;
+    if !canonical(&d) {
+        return Err(Fail::new(422, &format!("the {} file is not laid out the way this program writes it, so a batch edit would rewrite all of it; nothing was changed", k.plural)));
+    }
+    let stale: bool = version != hash(d.text.as_bytes());
+    let noun: &str = k.noun;
+    let mut segs: Vec<Seg> = d.items.iter().map(|x| Seg { id: x.id.clone(), rec: x.rec.clone(), text: cut(&d.text, x.at, x.end).to_string() }).collect();
+    let mut gone: Vec<Json> = Vec::new();
+    let mut made: Vec<(String, Json)> = Vec::new();
+    for (n, o) in ops.iter().enumerate() {
+        let at_op = |f: Fail| Fail::new(f.status, &format!("edit {} of the batch: {}", n + 1, f.msg));
+        match body::text(o, "op").map_err(at_op)? {
+            "delete" => {
+                let id: &str = body::text(o, "id").map_err(at_op)?;
+                let at: usize = segs.iter().position(|x| x.id == id).ok_or_else(|| at_op(if stale { Fail::new(409, &format!("{noun} {id} was deleted on disk since you read it; reload the {}", k.plural)) } else { Fail::new(404, &format!("no {noun} has id {id}")) }))?;
+                stale_check(&k, id, &segs[at].rec, stale, body::opt_text(o, "rev").map_err(at_op)?).map_err(at_op)?;
+                let s: Seg = segs.remove(at);
+                made.retain(|m| m.0 != s.id);
+                gone.push(Json::obj().with("id", s.id.as_str().into()).with("index", Json::Int(at as i64)).with("text", record_text(&s.rec, "\n").as_str().into()));
+            }
+            "add" => {
+                let parsed: Option<Json> = match o.get("raw") {
+                    None => None,
+                    Some(Json::Str(s)) => Some(json::parse_with(s, &BIG).map_err(|e| at_op(Fail::bad(&format!("raw is not a record: {e}"))))?),
+                    Some(_) => return Err(at_op(Fail::bad("raw must be a text"))),
+                };
+                let rec: &Json = parsed.as_ref().or_else(|| o.get("record")).filter(|r| matches!(r, Json::Obj(_))).ok_or_else(|| at_op(Fail::bad("record must be an object")))?;
+                let id: String = match rec.get("id") {
+                    None => fresh_id(&d, &segs),
+                    Some(Json::Str(s)) if !s.is_empty() => s.clone(),
+                    Some(_) => return Err(at_op(Fail::bad("id must be a text"))),
+                };
+                custom_only(&k, &id).map_err(at_op)?;
+                if segs.iter().any(|x| x.id == id) {
+                    let why: &str = if stale { "was added on disk since you read it" } else { "exists already" };
+                    return Err(at_op(Fail::new(409, &format!("{noun} {id} {why}"))));
+                }
+                let mut m: Vec<(String, Json)> = vec![("id".to_string(), id.as_str().into())];
+                m.extend(rec.as_obj().unwrap_or(&[]).iter().filter(|e| e.0 != "id").cloned());
+                let new: Json = Json::Obj(m);
+                let s: Seg = Seg { id: id.clone(), text: entry(&d, &id, &new), rec: new.clone() };
+                match o.get("index").and_then(Json::as_f64) {
+                    Some(i) if i >= 0.0 && (i as usize) < segs.len() => segs.insert(i as usize, s),
+                    _ => segs.push(s),
+                }
+                made.push((id, new));
+            }
+            _ => return Err(at_op(Fail::bad("a batch holds only add and delete edits"))),
+        }
+    }
+    let out: String = rebuilt(&d, &segs.iter().map(|s| s.text.as_str()).collect::<Vec<&str>>());
+    let changed: bool = out != d.text;
+    let after: Doc = if changed {
+        let check: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
+        if check.items.len() != segs.len() {
+            return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
+        }
+        save(p, &k, &out)?;
+        read(p, k)?
+    } else {
+        d
+    };
+    let mut added: Vec<Json> = Vec::new();
+    for (id, new) in &made {
+        let rec: Option<&Json> = after.items.iter().find(|x| &x.id == id).map(|x| &x.rec);
+        if rec != Some(new) {
+            return Err(Fail::new(500, &format!("{noun} {id} reads back different from what was saved")));
+        }
+        added.push(Json::obj().with("id", id.as_str().into()).with("rev", rev(new).into()));
+    }
+    Ok(Json::obj()
+        .with("op", "batch".into())
+        .with("version", hash(after.text.as_bytes()).into())
+        .with("changed", changed.into())
+        .with("reapplied", (stale && changed).into())
+        .with("deleted", Json::Arr(gone))
+        .with("added", Json::Arr(added)))
+}
+
 pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
     let op: &str = body::text(j, "op")?;
+    if op == "batch" {
+        return batch(p, k, j);
+    }
     let version: &str = body::text(j, "version")?;
     let given: Option<&str> = body::opt_text(j, "rev")?;
     let d: Doc = read(p, k)?;

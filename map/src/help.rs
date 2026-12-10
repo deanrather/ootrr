@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 19] = [
+pub const CMDS: [Cmd; 20] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -64,14 +64,22 @@ pub const CMDS: [Cmd; 19] = [
         what: "the floors and boxes of collision that moves or is switched, per map, for gen-extra-enemies. With --placements, how many generated placements stand on or in them, per map",
         opts: &["--placements"],
     },
+    Cmd {
+        name: "reshuffle",
+        words: (1, 1),
+        shape: "<map>",
+        what: "replace one map and age's generated enemies in the --placements file with fresh random ones, as the Reshuffle random button does, and say what changed",
+        opts: &["--placements", "--target", "--seed"],
+    },
     Cmd { name: "check-actor", words: (1, 1), shape: "<kind>", what: "validate an actor pack's components, BFRES skeleton/materials/shapes, anims, bone refs, and RSDB rows", opts: &[] },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 33] = [
-    ("--placements", "<enemy_placements.json>: count the generated rows that stand on or in collision that moves, per map, by the generator's moving-surface rule"),
+const OPTS: [(&str, &str); 34] = [
+    ("--placements", "<enemy_placements.json>: movers counts the generated rows of this file that stand on or in collision that moves, per map. reshuffle changes this file"),
+    ("--target", "<number>: how many enemies the map and age should hold in all (10 x its vanilla enemies in the goal)"),
     ("--to", "<x,y,z>: the line ends here (no spaces). The other end is the place given"),
     ("--dir", "<x,y,z>: the line runs this way from the place; the length is --length"),
     ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),
@@ -108,7 +116,8 @@ const OPTS: [(&str, &str); 33] = [
 
 const TAIL: &str = "\
 The answer is one line of JSON on stdout. Nothing is moved or served, and the
-only file any command writes is the drawing of show --cut and cut.
+only files any command writes are the drawing of show --cut and cut, and the
+placements file reshuffle is given.
 yaw is in degrees: 0 looks along +z, 90 along +x, 180 along -z, -90 along -x.
 Places are computed from the game's files, walked by nobody. Water, and whether
 a way leads there, aren't checked. A refusal names the actor or wall in the way.

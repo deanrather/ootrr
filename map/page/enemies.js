@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
 const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a", EM_LIGHT = "#ff4df0";
-const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
   ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
@@ -101,6 +101,7 @@ function emPalette() {
   if (here) {
     const over = seen.size > EM.max;
     box.append(el("h3", { textContent: "On this map" }));
+    emReshuffleRow(box);
     box.append(el("div", { id: "em-limit", className: over ? "warn" : "", title: "Distinct kinds on this map and age, the enemies they make counted too (the randomizer's kind limit)", textContent: `${seen.size} / ${EM.max} kinds` }));
     const hidden = [...seen].filter(c => !on.some(k => k.kind === c)).length;
     if (hidden) box.append(el("div", { className: "soft", textContent: `${hidden} of them are not placeable kinds (vanilla kinds and the enemies others make)` }));
@@ -146,7 +147,7 @@ async function emLoad() {
   const name = S.map ? S.map.name : "";
   if ((!EM.open && !EM.off.size) || !name || name === EM.name) return;
   const seq = ++EM.seq;
-  EM.name = name; EM.hi = ""; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
+  EM.name = name; EM.target = ""; EM.goal = null; EM.goalFor = ""; emGoalLoad(name); EM.hi = ""; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
   const base = name.replace(/_(Adult|Child).*$/, ""), me = S.maps.find(m => m.name === name), age = me ? me.age : "";
   try {
     const j = await get("/api/enemies/placements?map=" + encodeURIComponent(base));
@@ -361,6 +362,41 @@ const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", 
 const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
 const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
 function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
+
+function emReshuffleRow(box) {
+  const goal = EM.goalFor === EM.name ? EM.goal : null;
+  const n = el("input", { id: "em-target", type: "number", min: "0", step: "1", value: EM.target !== "" ? EM.target : goal === null ? "" : String(10 * goal), placeholder: "10 x in goal", style: "width:6em", title: goal === null ? "How many enemies this map and age should hold in all. Empty: 10 x its vanilla enemies in the goal." : `How many enemies this map and age should hold in all. ${goal} of its vanilla enemies are in the goal, so the default is ${10 * goal}. Not saved.` });
+  n.addEventListener("input", () => { EM.target = n.value; });
+  const b = el("button", { id: "em-reshuffle-btn", textContent: "Reshuffle random", disabled: EM.busy || UNDO.busy, title: "Delete this map and age's generated enemies and place fresh random ones: the target minus the vanilla enemies in the goal, the hand-placed and the special ones, in the vanilla ground/air/water mix. Vanilla, hand and special enemies stay. Ctrl+Z undoes it." });
+  b.addEventListener("click", emReshuffle);
+  box.append(el("div", { id: "em-reshuffle", style: "margin:4px 0 6px" }, b, el("span", { className: "soft", textContent: " target " }), n));
+}
+
+async function emGoalLoad(name) {
+  try {
+    const j = await get("/api/enemies/goal?map=" + encodeURIComponent(name));
+    if (EM.name !== name) return;
+    EM.goal = j.in_goal; EM.goalFor = name; emPalette();
+  } catch (e) { if (EM.name === name) { EM.goal = null; EM.goalFor = name; } }
+}
+
+async function emReshuffle() {
+  if (EM.busy || UNDO.busy || !S.map) return;
+  const name = S.map.name, base = undoBase(name), t = ($("em-target") || {}).value;
+  const body = { map: name };
+  if (t !== undefined && String(t).trim() !== "") body.target = Number(t);
+  EM.busy = true; emSay(`Reshuffling ${name}...`); emPalette();
+  try {
+    const plan = await post("/api/enemies/reshuffle", body);
+    const done = await post("/api/placements/edit", plan.batch);
+    if (done.deleted.length || done.added.length) undoBatch(`reshuffled ${name}`, base, done);
+    let stale = "";
+    try { await mvReload(); } catch (e) { stale = ` The enemies on the map can't be re-read: ${e.message}`; }
+    const notes = plan.notes.length ? ` ${plan.notes.join(". ")}.` : "";
+    emSay(`${plan.line}.${notes}${done.deleted.length || done.added.length ? " Ctrl+Z undoes it." : ""}${stale}`, plan.placed < plan.random || !!stale);
+  } catch (e) { emSay(`Not reshuffled: ${e.message}`, true); }
+  EM.busy = false; emShow(); touch();
+}
 
 const emPickKind = () => { const ks = [...EM.sel]; return ks[Math.floor(Math.random() * ks.length)]; };
 

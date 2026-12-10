@@ -35,6 +35,7 @@ pub struct Answer {
 
 struct Shown {
     name: String,
+    game: Option<PB>,
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
 }
@@ -152,6 +153,36 @@ impl Api {
             Some(w) => done.with("warning", w.as_str().into()),
             None => done,
         })
+    }
+
+    fn goal(&self, variant: &str) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let listed: Json = crate::placements::list(&f, None)?;
+        let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        let not_goal: std::collections::BTreeSet<String> = crate::tables::not_goal(&mk.join("data"));
+        let n: usize = self.with(|s| Ok(crate::reshuffle::goal(&mut s.lib, variant, rows, &not_goal)?.len()))?;
+        Ok(Json::obj().with("map", variant.into()).with("in_goal", Json::Int(n as i64)).with("target", Json::Int((crate::reshuffle::TIMES * n) as i64)))
+    }
+
+    fn reshuffle(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let variant: String = body::text(j, "map")?.to_string();
+        let target: Option<usize> = match j.get("target") {
+            None | Some(Json::Null) => None,
+            Some(v) => Some(v.as_f64().filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x <= crate::reshuffle::MOST as f64).ok_or_else(|| Fail::bad(&format!("target must be a whole number from 0 to {}", crate::reshuffle::MOST)))? as usize),
+        };
+        let names: &Names = self.names()?;
+        let listed: Json = crate::placements::list(&f, None)?;
+        let job: crate::reshuffle::Job = crate::reshuffle::Job { variant, target, seed: crate::reshuffle::seed(), stamp: crate::reshuffle::today() };
+        let out: crate::reshuffle::Out = self.with(|s| {
+            s.lib.def(&job.variant)?;
+            let game: &P = s.game.as_deref().ok_or_else(|| ootrr_core::error::Error::Msg("a reshuffle reads the game from one folder or package, and this program was opened with an update as well".into()))?;
+            let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(game)?;
+            crate::reshuffle::plan(&mut s.lib, names, &mut rf, &mk.join("data"), &listed, &job)
+        })?;
+        Ok(out.summary.with("batch", out.batch))
     }
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {
@@ -315,7 +346,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, lib, flags: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None });
         Ok(n)
     }
 
@@ -474,7 +505,8 @@ impl Api {
             }
             "/api/enemies/placements" => Answer::json(&crate::enemies::placements(self.modkit.as_deref(), p("map")?)?),
             "/api/enemies/gates" => Answer::json(&crate::enemies::gates(self.modkit.as_deref(), p("map")?)?),
-            "/api/enemies/kinds" => Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
+            "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
+            "/api/enemies/kinds" =>Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             "/api/placements" => {
                 let f: PB = self.placements_file()?;
@@ -558,10 +590,20 @@ impl Api {
                 }
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                let cur: Option<Json> = crate::origin::current(&f, &j)?;
-                let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
-                let checked: Json = self.respot(cur.as_ref(), checked)?;
-                Answer::json(&crate::placements::edit(&f, &checked)?)
+                if j.get("op").and_then(Json::as_str) == Some("batch") {
+                    Answer::json(&crate::placements::edit(&f, &crate::origin::batch(&f, &j)?)?)
+                } else {
+                    let cur: Option<Json> = crate::origin::current(&f, &j)?;
+                    let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
+                    let checked: Json = self.respot(cur.as_ref(), checked)?;
+                    Answer::json(&crate::placements::edit(&f, &checked)?)
+                }
+            }
+            "/api/enemies/reshuffle" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a reshuffle is accepted from this program's own page only"));
+                }
+                Answer::json(&self.reshuffle(&j)?)
             }
             "/api/enemies/place" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

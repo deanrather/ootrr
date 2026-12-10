@@ -540,6 +540,23 @@ pub fn floor_under(lib: &mut Library, names: &crate::names::Names, map: &str, p:
     }
 }
 
+pub fn refusals(lib: &mut Library, names: &crate::names::Names, map: &str, pts: &[V3]) -> ootrr_core::error::Res<BM<&'static str, usize>> {
+    let mut all: Vec<Target> = target::targets(lib, names, map)?;
+    let boxes: Json = lib.boxes()?;
+    reach(&boxes, &mut all);
+    let mut land: Land = crate::audit::land_for(lib, names, map)?;
+    let b: Body = Opts::default().link();
+    let mut out: BM<&'static str, usize> = BM::new();
+    for p in pts {
+        land.near(lib, p[0], p[2]);
+        let play: Play = Play::of(land.nav.as_ref(), &all);
+        if let Err((e, _)) = seek::lands(&within(&land, &all, &play), &b, *p, true, 0.0) {
+            *out.entry(e).or_insert(0) += 1;
+        }
+    }
+    Ok(out)
+}
+
 pub fn spot(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     if o.file.is_some() {
         return spots(s, o);

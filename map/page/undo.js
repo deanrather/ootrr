@@ -13,6 +13,25 @@ function undoPush(label, recs) {
   UNDO.steps.push({ label, recs: recs.map(r => ({ kind: r.kind, map: r.map, id: r.id, before: undoCopy(r.before), after: undoCopy(r.after), rev: r.rev === undefined ? null : r.rev, at: r.at === undefined ? null : r.at, raw: r.raw === undefined ? null : r.raw })) });
 }
 
+function undoBatch(label, map, done) {
+  UNDO.steps.push({ label, recs: [], batch: { map, deleted: done.deleted.map(g => ({ id: g.id, index: g.index, text: g.text })), added: done.added.map(a => ({ id: a.id, rev: a.rev })) } });
+}
+
+async function undoBatchRun(step) {
+  const b = step.batch, cur = await get("/api/placements?map=" + encodeURIComponent(b.map)), ids = new Set(cur.placements.map(r => r.id));
+  let why = "";
+  for (const a of b.added) {
+    if (!ids.has(a.id)) why = why || `enemy ${a.id} was deleted since then`;
+    else if (cur.revs[a.id] !== a.rev) why = why || `enemy ${a.id} was changed since then`;
+  }
+  const again = new Set(b.added.map(a => a.id));
+  for (const g of b.deleted) if (ids.has(g.id) && !again.has(g.id)) why = why || `enemy ${g.id} was added again since then`;
+  if (why) throw new Error(why);
+  const ops = b.added.map(a => ({ op: "delete", id: a.id, rev: a.rev })).concat(b.deleted.slice().reverse().map(g => ({ op: "add", index: g.index, raw: g.text })));
+  await post("/api/placements/edit", { op: "batch", version: cur.version, ops });
+  try { await mvReload(); } catch (e) { EM.rows = []; }
+}
+
 async function undoRead(recs) {
   const seen = {};
   for (const r of recs) {
@@ -76,6 +95,17 @@ async function undoRun() {
   UNDO.busy = true;
   const step = UNDO.steps[UNDO.steps.length - 1], todo = step.recs.slice().reverse();
   let done = 0;
+  if (step.batch) {
+    try {
+      await undoBatchRun(step);
+      UNDO.steps.pop();
+      emSay(`Undone: ${step.label}.`);
+    } catch (e) {
+      emSay(`Not undone, nothing was changed: ${e.message}. The edit stays in the list.`, true);
+    }
+    UNDO.busy = false; emShow(); emInfo(); touch();
+    return;
+  }
   try {
     const seen = await undoRead(todo), why = undoCheck(todo, seen);
     if (why) { emSay(`Not undone, nothing was changed: ${why}. The edit stays in the list.`, true); UNDO.busy = false; return; }

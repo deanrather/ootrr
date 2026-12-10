@@ -51,6 +51,34 @@ fn placement_status(rec: Option<&Json>, in_goal: bool) -> &'static str {
     }
 }
 
+pub fn not_goal(data: &P) -> BS<String> {
+    let mut out: BS<String> = BS::new();
+    if let Some(gr) = read_json_file(&data.join("goal-rules.json"))
+        && let Some(Json::Obj(ng)) = gr.get("not_goal")
+    {
+        for (k, _) in ng {
+            out.insert(k.clone());
+        }
+    }
+    out
+}
+
+pub fn scope_of<'a>(rec: Option<&'a Json>, gy: &str) -> &'a str {
+    rec.and_then(|r| r.get("scope")).and_then(Json::as_str).unwrap_or_else(|| {
+        if gy.contains("Skulltula_Gold") { "gold_skulltula" } else if gy.contains("Boss_") { "boss" } else { "enemy" }
+    })
+}
+
+pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
+    let scope: &str = scope_of(rec, gy);
+    let reason: &str = rec.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
+    if let Some(r) = rec {
+        scope == "enemy" && (r.get("can_be_swapped").and_then(Json::as_bool) == Some(true) || reason == "untested" || reason.starts_with("needs fixing: "))
+    } else {
+        scope == "enemy" && !not_goal.contains(gy)
+    }
+}
+
 pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
     let active_mod: Option<usize> = if lib.mods.is_empty() { None } else { Some(0) };
     let mut modkit_kinds: Option<Json> = None;
@@ -63,13 +91,7 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
     if let Some(mk) = modkit {
         let data_d = mk.join("data");
         modkit_kinds = read_json_file(&data_d.join("enemy_kinds.json"));
-        if let Some(gr) = read_json_file(&data_d.join("goal-rules.json"))
-            && let Some(Json::Obj(ng)) = gr.get("not_goal")
-        {
-            for (k, _) in ng {
-                not_goal.insert(k.clone());
-            }
-        }
+        not_goal = self::not_goal(&data_d);
         if let Some(Json::Arr(pl)) = read_json_file(&data_d.join("enemy_placements.json")) {
             for row in pl {
                 if row.get("scope").and_then(Json::as_str) == Some("enemy")
@@ -205,18 +227,9 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
                 let pos: [f64; 3] = vec3(a.get("Translate")).unwrap_or([0.0; 3]);
                 let gkeys: Vec<Json> = actor_groups.get(&h).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
                 let mk_p: Option<&Json> = modkit_placements.get(&hex_h);
-                let scope: &str = mk_p.and_then(|r| r.get("scope")).and_then(Json::as_str).unwrap_or_else(|| {
-                    if gy.contains("Skulltula_Gold") { "gold_skulltula" } else if gy.contains("Boss_") { "boss" } else { "enemy" }
-                });
+                let scope: &str = scope_of(mk_p, gy);
                 let reason: &str = mk_p.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
-                let in_goal: bool = if let Some(r) = mk_p {
-                    scope == "enemy"
-                        && (r.get("can_be_swapped").and_then(Json::as_bool) == Some(true)
-                            || reason == "untested"
-                            || reason.starts_with("needs fixing: "))
-                } else {
-                    scope == "enemy" && !not_goal.contains(gy)
-                };
+                let in_goal: bool = in_goal(mk_p, gy, &not_goal);
                 let status: &str = placement_status(mk_p, in_goal);
                 placements.push(
                     Json::obj()
