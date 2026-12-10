@@ -4027,7 +4027,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the passage out of the Sacred Forest Meadow's scrub lane",
+   "map": "SacredForestMeadow_Child",
+   "walls": [
+    [
+     [
+      -8.13,
+      114.46,
+      -82.57
+     ],
+     [
+      -5.03,
+      114.47,
+      -82.57
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Scrub_Mad",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -6.4,
+     103.81,
+     -53.4
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_02": {
   "source": "extra",
@@ -4061,7 +4100,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the Death Mountain Trail below the Dodongo's Cavern path",
+   "map": "DeathMountainTrail_Child",
+   "walls": [
+    [
+     [
+      -52.85,
+      106.91,
+      -2.46
+     ],
+     [
+      -47.86,
+      106.93,
+      -0.56
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Dodongo",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -54.67,
+     104.8,
+     6.39
+    ],
+    "half": [
+     9.974363,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_03": {
   "source": "extra",
@@ -4091,7 +4169,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Zora's River before the Bean Seller",
+   "map": "ZoraRiver_Child",
+   "walls": [
+    [
+     [
+      -60.62,
+      100.11,
+      -8.67
+     ],
+     [
+      -64.0,
+      99.85,
+      -7.09
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Lizalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -64.05,
+     98.71,
+     -14.09
+    ],
+    "half": [
+     2.4812033,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_04": {
   "source": "extra",
@@ -4121,7 +4238,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Zora's River, the second narrows",
+   "map": "ZoraRiver_Child",
+   "walls": [
+    [
+     [
+      -25.79,
+      107.46,
+      -23.17
+     ],
+     [
+      -23.86,
+      107.72,
+      -26.27
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Lizalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -18.84,
+     105.01,
+     -18.5
+    ],
+    "half": [
+     2.0,
+     5.9985266
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_05": {
   "source": "extra",
@@ -4159,7 +4315,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Zora's River, the upper narrows",
+   "map": "ZoraRiver_Child",
+   "walls": [
+    [
+     [
+      61.43,
+      108.87,
+      -21.08
+     ],
+     [
+      60.85,
+      108.64,
+      -14.65
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Lizalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     34.73,
+     105.31,
+     -24.81
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_06": {
   "source": "extra",
@@ -4189,7 +4384,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the path from Kokiri Forest to the Deku Tree",
+   "map": "KokiriForest_Child",
+   "walls": [
+    [
+     [
+      45.09,
+      113.77,
+      -26.27
+     ],
+     [
+      45.43,
+      112.83,
+      -19.5
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": null,
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": true,
+   "held": false,
+   "zone": {
+    "center": [
+     38.26,
+     112.25,
+     -17.34
+    ],
+    "half": [
+     3.271854,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_07": {
   "source": "extra",
@@ -4213,7 +4447,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": false,
-  "guards_cannot_be_swapped_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released"
+  "guards_cannot_be_swapped_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released",
+  "barrier": {
+   "name": "the Lost Woods, east passage",
+   "map": "LostWood_Child",
+   "walls": [
+    [
+     [
+      28.81,
+      100.18,
+      -50.21
+     ],
+     [
+      28.86,
+      100.23,
+      -45.78
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Wolfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": true,
+   "zone": {
+    "center": [
+     19.39,
+     98.67,
+     -48.13
+    ],
+    "half": [
+     5.830385,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_09": {
   "source": "extra",
@@ -4243,7 +4516,58 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the Lost Woods, both doors of the small room",
+   "map": "LostWood_Child",
+   "walls": [
+    [
+     [
+      -4.49,
+      100.3,
+      2.16
+     ],
+     [
+      -4.45,
+      100.19,
+      -2.56
+     ]
+    ],
+    [
+     [
+      4.48,
+      100.26,
+      -1.96
+     ],
+     [
+      4.52,
+      100.26,
+      2.08
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Stalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     0.0,
+     98.87,
+     -0.5
+    ],
+    "half": [
+     0.88258606,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_11": {
   "source": "extra",
@@ -4273,7 +4597,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the ruined Market, south entrance",
+   "map": "Market_Adult",
+   "walls": [
+    [
+     [
+      0.65,
+      102.04,
+      52.21
+     ],
+     [
+      -4.51,
+      102.07,
+      52.27
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_DeadHand",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -1.67,
+     99.07,
+     32.58
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_12": {
   "source": "extra",
@@ -4311,7 +4674,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Gerudo Valley, the way on to the fortress",
+   "map": "GerudoValley_Adult",
+   "walls": [
+    [
+     [
+      10.82,
+      98.0,
+      0.76
+     ],
+     [
+      11.23,
+      98.0,
+      -6.52
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Stalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     21.14,
+     97.18,
+     -3.23
+    ],
+    "half": [
+     6.0265555,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_13": {
   "source": "extra",
@@ -4341,7 +4743,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Hyrule Field, the way to Gerudo Valley",
+   "map": "HyruleField_Adult",
+   "walls": [
+    [
+     [
+      -251.35,
+      136.64,
+      206.06
+     ],
+     [
+      -246.42,
+      135.53,
+      187.44
+     ]
+    ]
+   ],
+   "sink": 0.5,
+   "radius": 10.0,
+   "guard_kind": "Enemy_IronKnuckle_Silver",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -214.24,
+     128.62,
+     194.89
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_14": {
   "source": "extra",
@@ -4371,7 +4812,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Death Mountain Crater, the west ledge by the Deku Scrub",
+   "map": "DeathMountainCrater_Adult",
+   "walls": [
+    [
+     [
+      -28.0,
+      119.35,
+      33.0
+     ],
+     [
+      -16.5,
+      119.4,
+      33.0
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 5.0,
+   "guard_kind": "Enemy_Dodongo",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -21.5,
+     118.39,
+     38.5
+    ],
+    "half": [
+     2.0,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_15": {
   "source": "extra",
@@ -4406,7 +4886,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Death Mountain Trail, the way up past the junction",
+   "map": "DeathMountainTrail_Child",
+   "walls": [
+    [
+     [
+      -16.99,
+      122.43,
+      -29.2
+     ],
+     [
+      -12.0,
+      122.58,
+      -29.2
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Dodongo",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -14.0,
+     122.61,
+     -23.7
+    ],
+    "half": [
+     2.0,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_16": {
   "source": "extra",
@@ -4467,7 +4986,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Death Mountain Trail, the way up past the junction",
+   "map": "DeathMountainTrail_Adult",
+   "walls": [
+    [
+     [
+      -16.82,
+      122.28,
+      -29.2
+     ],
+     [
+      -12.0,
+      122.54,
+      -29.2
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Dodongo",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -14.0,
+     122.13,
+     -23.7
+    ],
+    "half": [
+     2.0,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_17": {
   "source": "extra",
@@ -4513,7 +5071,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the Graveyard, the way to the Shadow Temple",
+   "map": "Graveyard_Child",
+   "walls": [
+    [
+     [
+      72.35,
+      108.56,
+      0.62
+     ],
+     [
+      72.35,
+      108.46,
+      4.34
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Poe",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     66.85,
+     107.64,
+     2.5
+    ],
+    "half": [
+     2.0,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_18": {
   "source": "extra",
@@ -4559,7 +5156,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "the Graveyard, the way to the Shadow Temple",
+   "map": "Graveyard_Adult",
+   "walls": [
+    [
+     [
+      72.35,
+      108.56,
+      0.62
+     ],
+     [
+      72.35,
+      108.46,
+      4.34
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Poe",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     66.85,
+     108.03,
+     2.5
+    ],
+    "half": [
+     2.0,
+     2.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_19": {
   "source": "extra",
@@ -4605,7 +5241,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Hyrule Field, the way down to Lake Hylia",
+   "map": "HyruleField_Child",
+   "walls": [
+    [
+     [
+      -104.13,
+      139.6,
+      371.34
+     ],
+     [
+      -61.78,
+      139.6,
+      401.59
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Lizalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -80.6,
+     140.11,
+     374.0
+    ],
+    "half": [
+     10.0,
+     2.7031195
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_20": {
   "source": "extra",
@@ -4651,7 +5326,46 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Lon Lon Ranch, the north gate",
+   "map": "HyruleField_Child",
+   "walls": [
+    [
+     [
+      -65.5,
+      150.0,
+      183.5
+     ],
+     [
+      -56.5,
+      150.0,
+      184.5
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_Stalfos",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -60.5,
+     149.02,
+     168.0
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_21": {
   "source": "extra",
@@ -4679,7 +5393,67 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Lake Hylia, the bridge by the laboratory",
+   "map": "HyruleField_Child",
+   "walls": [
+    [
+     [
+      -168.3,
+      137.6,
+      428.0
+     ],
+     [
+      -158.6,
+      137.3,
+      428.0
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_LikeLike",
+   "more_kind": null,
+   "loose": [
+    [
+     -157.0,
+     139.0,
+     419.0
+    ],
+    [
+     -157.0,
+     139.0,
+     423.5
+    ],
+    [
+     -164.0,
+     139.5,
+     418.0
+    ],
+    [
+     -160.0,
+     140.5,
+     424.0
+    ]
+   ],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -161.0,
+     136.05,
+     419.5
+    ],
+    "half": [
+     10.0,
+     5.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_22": {
   "source": "extra",
@@ -4707,7 +5481,67 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Lake Hylia, the bridge by the laboratory",
+   "map": "HyruleField_Adult",
+   "walls": [
+    [
+     [
+      -168.3,
+      137.6,
+      428.0
+     ],
+     [
+      -158.6,
+      137.3,
+      428.0
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_LikeLike",
+   "more_kind": null,
+   "loose": [
+    [
+     -157.0,
+     139.0,
+     419.0
+    ],
+    [
+     -157.0,
+     139.0,
+     423.5
+    ],
+    [
+     -164.0,
+     139.5,
+     418.0
+    ],
+    [
+     -160.0,
+     140.5,
+     424.0
+    ]
+   ],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     -161.0,
+     136.02,
+     419.5
+    ],
+    "half": [
+     10.0,
+     5.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  },
  "extra/gate_23": {
   "source": "extra",
@@ -4737,6 +5571,45 @@
   "is_gate": true,
   "not_a_gate_reason": null,
   "guards_can_be_swapped": true,
-  "guards_cannot_be_swapped_reason": null
+  "guards_cannot_be_swapped_reason": null,
+  "barrier": {
+   "name": "Ganon's Castle, the north exit of the first round room",
+   "map": "InsideGanonCastle",
+   "walls": [
+    [
+     [
+      -4.0,
+      110.3,
+      60.0
+     ],
+     [
+      4.0,
+      110.3,
+      60.0
+     ]
+    ]
+   ],
+   "sink": 0.0,
+   "radius": 10.0,
+   "guard_kind": "Enemy_C_DarkLink",
+   "more_kind": null,
+   "loose": [],
+   "scale": 1.0,
+   "closed_forest_only": false,
+   "held": false,
+   "zone": {
+    "center": [
+     0.0,
+     109.3,
+     76.0
+    ],
+    "half": [
+     10.0,
+     10.0
+    ],
+    "height": 8.0,
+    "yaw": 0.0
+   }
+  }
  }
 }

@@ -5,7 +5,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::extras::EXT;
-use crate::difficulty::leevers::{current, sized, Made};
+use crate::custom_enemies::leevers::{current, sized, Made};
 use crate::error::{Error, Res};
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
@@ -21,8 +21,8 @@ use crate::zs;
 pub const BOOL: usize = 1;
 pub const RED: &str = "Enemy_Tektite_Red";
 pub const BLUE: &str = "Enemy_Tektite_Blue";
-pub const RED_CLONE: &str = "Enemy_Tektite_Red_Indoor";
-pub const BLUE_CLONE: &str = "Enemy_Tektite_Blue_Indoor";
+pub const RED_CLONE: &str = "Enemy_C_TektiteRed";
+pub const BLUE_CLONE: &str = "Enemy_C_TektiteBlue";
 pub const PAIRS: [(&str, &str); 2] = [(RED, RED_CLONE), (BLUE, BLUE_CLONE)];
 pub const INDOOR_QUERY: &str = "QueryTargetIsIndoor";
 pub const GRAPHS: [&str; 3] = ["AI/EnemyTektite.brain.LandBattle.module.ainb", "AI/Enemy_Tektite_Red.actionseq.root.ainb", "AI/Enemy_Tektite_Red.utility.root.ainb"];
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(classes(&[BLUE_CLONE]), vec![BLUE_CLONE]);
         assert_eq!(classes(&[RED_CLONE, BLUE_CLONE]), vec![RED_CLONE, BLUE_CLONE]);
         assert_eq!(classes(&[RED]), Vec::<&str>::new());
-        assert!(PAIRS.iter().all(|p| p.1.starts_with("Enemy_Tektite")));
+        assert!(PAIRS.iter().all(|p| p.1.starts_with("Enemy_C_Tektite")));
     }
 
     #[test]
@@ -295,7 +295,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let global: Vec<Entry> = entries(&mut rf, crate::difficulty::leevers::GLOBAL);
+        let global: Vec<Entry> = entries(&mut rf, crate::custom_enemies::leevers::GLOBAL);
         let named = |d: &[u8]| -> bool { d.windows(INDOOR_QUERY.len()).any(|w| w == INDOOR_QUERY.as_bytes()) };
         let others: Vec<&str> = global.iter().filter(|e| e.name.ends_with(".ainb") && named(&e.data)).map(|e| e.name.as_str()).collect();
         eprintln!("shared AI graphs that name the indoor test: {others:?}");

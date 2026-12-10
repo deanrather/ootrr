@@ -1,11 +1,8 @@
 pub mod ambush;
-pub mod beamos;
 pub mod fireballs;
 pub mod gates;
 pub mod hook;
 pub mod hurt;
-pub mod leevers;
-pub mod mega_like;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bowling;
@@ -16,27 +13,19 @@ pub mod dupes;
 pub mod encounters;
 pub mod enemy_crowd;
 pub mod enemy_data;
-pub mod enemy_fix_anubis;
-pub mod enemy_fix_bubble;
-pub mod enemy_fix_club_moblin;
-pub mod enemy_fix_leever;
-pub mod enemy_fix_mad_scrub;
-pub mod enemy_fix_poe;
-pub mod enemy_fix_wallmaster;
 pub mod enemy_bound;
 pub mod enemy_plan;
 pub mod enemy_presence;
-pub mod enemy_rail;
 pub mod enemy_write;
 pub mod extras;
 pub mod ground;
+pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
 pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
-pub mod hand;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
@@ -44,7 +33,6 @@ pub mod regen;
 pub mod respawn;
 pub mod spawn;
 pub mod stats;
-pub mod scrub_leaf;
 pub mod surprises;
 pub mod sizes;
 pub mod swap_ceiling;
@@ -52,14 +40,8 @@ pub mod swap_mix;
 pub mod swap_plando;
 pub mod swap_why;
 pub mod kill_gen;
-pub mod knuckles;
-pub mod copies;
-pub mod gerudo;
-pub mod darklink;
 pub mod target;
-pub mod tektites;
 pub mod timers;
-pub mod volvagia;
 pub mod wake;
 
 use std::fs;
@@ -221,7 +203,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::GATES.iter().filter(|g| !gates::HELD.contains(&g.id) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
     }
 
     pub fn gates(&self) -> bool {
@@ -280,7 +262,7 @@ impl Opts {
             out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
-            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the pre-generated extra enemy placements from enemy data (randomized when Enemy Randomizer is on).", (self.extra + 100) as f32 / 100.0));
+            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the extra enemy spots (all of them at 10x), with their kinds drawn at random when Random enemies is on.", (self.extra + 100) as f32 / 100.0));
         }
         if self.respawn {
             out.push("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game.".to_string());
@@ -318,10 +300,10 @@ impl Opts {
             out.push(spawn::NOTE.to_string());
         }
         if self.volvagia {
-            out.push(volvagia::NOTE.to_string());
+            out.push(crate::custom_enemies::volvagia::NOTE.to_string());
         }
         if self.mega_like {
-            out.push(mega_like::NOTE.to_string());
+            out.push(crate::custom_enemies::likelike_storage::NOTE.to_string());
         }
         if self.mix.on() {
             out.push(enemy_write::NOTE.to_string());
@@ -344,7 +326,7 @@ impl Opts {
                 out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
             }
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
-                out.push(leevers::NOTE.to_string());
+                out.push(crate::custom_enemies::leevers::NOTE.to_string());
             }
             if let Some(n) = gates::shuffle_note(self.entrances) {
                 out.push(n);
@@ -564,7 +546,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.regen || o.fairy_helps {
         step(rf, &mut outs, have, fx::link_stage)?;
     } else if o.mega_like {
-        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![mega_like::BASE.to_string()]))?;
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup {
         step(rf, &mut outs, have, |rf, have| Ok(backup::stage(rf, have, ACTOR_PACKS)?.1))?;
@@ -657,13 +639,13 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_forced(rf, &seen, &picked, plando)?
         };
-        notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
+        notes.push(format!("Enemy randomizer: {} enemies changed to another kind, {} of them copied from an enemy that has links to other actors, without those links.", picked.len(), w.linked.len()));
         notes.extend(w.points);
         *gates |= w.leevers;
         merge(&mut outs, w.outs);
     }
     if o.mix.on() || !plando.is_empty() {
-        step(rf, &mut outs, have, scrub_leaf::stage)?;
+        step(rf, &mut outs, have, crate::custom_enemies::scrub_leaf::stage)?;
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
@@ -675,7 +657,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             puts = ps;
             xs
         };
-        notes.push(format!("More enemies: {} extra enemies placed from enemy data.", adds.len()));
+        notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
     }
     if o.sizes.on() {
@@ -914,14 +896,15 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
-        assert_eq!(o.gate_list().len(), gates::GATES.len() - gates::HELD.len());
+        let live: usize = gates::all().iter().filter(|g| !g.held).count();
+        assert_eq!(o.gate_list().len(), live);
         assert_eq!(o.notes().len(), 1);
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.gates() && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.gates() && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(true)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.mido_gone && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.mido_gone && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(false)).unwrap();
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);

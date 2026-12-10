@@ -3,8 +3,8 @@ use std::path::PathBuf as PB;
 
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::leevers::{sized, Made};
-use crate::difficulty::tektites;
+use crate::custom_enemies::leevers::{sized, Made};
+use crate::custom_enemies::tektites;
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -13,7 +13,7 @@ use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_DarkLink";
-pub const CLASS: &str = "Enemy_DarkLink_Roam";
+pub const CLASS: &str = "Enemy_C_DarkLink";
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_DarkLink.brain.root.ainb";
 pub const MODULE: &str = "Common.MinimumPerceptionSetTarget.module";
 pub const SYSTEM: &str = "IsCheckTargetBySystem";
@@ -35,8 +35,8 @@ pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
-pub fn beside_original(map: &str) -> bool {
-    crate::difficulty::enemy_data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
+pub fn beside_original(map: &str) -> Res<bool> {
+    Ok(crate::difficulty::enemy_data::data()?.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
 }
 
 pub fn perception_file(name: &str) -> String {
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn the_copy_is_refused_in_a_map_that_holds_the_original_and_allowed_elsewhere() {
-        assert!(beside_original("WaterTemple") && !beside_original("ShadowTemple") && !beside_original("HyruleField_Adult"));
+        assert!(beside_original("WaterTemple").unwrap() && !beside_original("ShadowTemple").unwrap() && !beside_original("HyruleField_Adult").unwrap());
     }
 
     #[test]
