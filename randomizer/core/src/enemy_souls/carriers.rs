@@ -267,7 +267,7 @@ mod tests {
                 let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
                 assert_eq!(crate::msbt::to_markup(&names.text(&format!("{pack}_GetMessage")).unwrap_or_else(|e| panic!("{lang} {pack}: {e}"))), soul(item).text, "{lang} {pack}");
                 let shown: String = crate::msbt::to_markup(&names.text(&format!("{pack}_Name")).unwrap());
-                assert!(shown.contains(soul(item).shown()), "{lang} {shown}");
+                assert!(shown.contains(&soul(item).shown()), "{lang} {shown}");
             }
         }
         eprintln!("{} language archives carry the soul texts", langs.len());
