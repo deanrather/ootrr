@@ -835,7 +835,13 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
         if makes(g) {
             for (j, n) in found.guards.iter().enumerate() {
                 let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
-                puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: vec![h] });
+                let mut hs: Vec<u64> = vec![h];
+                if j == 0 {
+                    for r in &found.ring {
+                        hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
+                    }
+                }
+                puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
             }
         }
         let mut plan: Plan = place(&mut m.ys, &raws, g, &found)?;

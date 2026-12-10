@@ -3,8 +3,12 @@ use crate::logic_json::Json as JS;
 
 pub const CALL: &str = "has_soul(";
 pub const BABA: &str = "Deku_Baba_Soul";
+pub const SKULLTULA: &str = "Skulltula_Soul";
+pub const POE: &str = "Poe_Soul";
+pub const SKULL_KID: &str = "Skull_Kid_Soul";
 pub const EVENTS: [&str; 2] = ["Deku Baba Sticks", "Deku Baba Nuts"];
 pub const REGIONS: [&str; 4] = ["Deku Tree Lobby", "Forest Temple NW Outdoors", "Forest Temple NE Outdoors", "KF Outside Deku Tree"];
+pub const EXTRA_LOCS: [(&str, &str, &str); 2] = [("Market Guard House", "Market 5 Big Poes", POE), ("Lost Woods", "LW Skull Kid", SKULL_KID)];
 
 pub fn token(kind: &str) -> String {
     format!("{kind}_Soul")
@@ -37,7 +41,11 @@ fn region_name(fields: &[(String, JS)]) -> &str {
     fields.iter().find(|(k, _)| k == "region_name").and_then(|(_, v)| v.as_str()).unwrap_or("")
 }
 
-fn wrap(files: &mut [JS], region: &str, event: &str) -> usize {
+fn is_gs(name: &str) -> bool {
+    name.contains(" GS ") || name.ends_with(" GS")
+}
+
+fn wrap(files: &mut [JS], region: &str, event: &str, soul: &str) -> usize {
     let mut n: usize = 0;
     for f in files.iter_mut() {
         let JS::Arr(regions) = f else {
@@ -62,7 +70,39 @@ fn wrap(files: &mut [JS], region: &str, event: &str) -> usize {
                         continue;
                     }
                     if let JS::Str(r) = rule {
-                        *rule = JS::Str(format!("({}) and {BABA}", r.trim()));
+                        *rule = JS::Str(format!("({}) and {soul}", r.trim()));
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    n
+}
+
+fn wrap_gs(files: &mut [JS]) -> usize {
+    let mut n: usize = 0;
+    for f in files.iter_mut() {
+        let JS::Arr(regions) = f else {
+            continue;
+        };
+        for reg in regions.iter_mut() {
+            let JS::Obj(fields) = reg else {
+                continue;
+            };
+            for (k, v) in fields.iter_mut() {
+                if k != "locations" {
+                    continue;
+                }
+                let JS::Obj(locs) = v else {
+                    continue;
+                };
+                for (name, rule) in locs.iter_mut() {
+                    if !is_gs(name) {
+                        continue;
+                    }
+                    if let JS::Str(r) = rule {
+                        *rule = JS::Str(format!("({}) and {SKULLTULA}", r.trim()));
                         n += 1;
                     }
                 }
@@ -79,12 +119,23 @@ pub fn apply(files: &mut [JS], on: bool) -> R<usize> {
     let mut done: usize = 0;
     for region in REGIONS {
         for event in EVENTS {
-            match wrap(files, region, event) {
+            match wrap(files, region, event, BABA) {
                 1 => done += 1,
                 n => return Err(E::Msg(format!("enemy souls: the logic {event} in {region} was found {n} times instead of once"))),
             }
         }
     }
+    for (region, loc, soul) in EXTRA_LOCS {
+        match wrap(files, region, loc, soul) {
+            1 => done += 1,
+            n => return Err(E::Msg(format!("enemy souls: the logic {loc} in {region} was found {n} times instead of once"))),
+        }
+    }
+    let gs: usize = wrap_gs(files);
+    if gs == 0 {
+        return Err(E::Msg("enemy souls: no Gold Skulltula locations were found in logic".to_string()));
+    }
+    done += gs;
     Ok(done)
 }
 
@@ -208,16 +259,18 @@ mod tests {
     #[test]
     fn soul_rules_each_deku_baba_event_is_rewritten_exactly_once() {
         let mut f: Vec<JS> = files();
-        let before: Vec<JS> = f.clone();
-        assert_eq!(apply(&mut f, true).unwrap(), 8);
-        let changed: usize = f.iter().zip(&before).filter(|(a, b)| a != b).count();
-        assert_eq!(changed, 3, "Deku Tree, Forest Temple and Kokiri Forest");
+        let got: usize = apply(&mut f, true).unwrap();
         let a: String = format!("{f:?}");
         assert_eq!(a.matches(BABA).count(), 8);
+        assert_eq!(a.matches(POE).count(), 1);
+        assert_eq!(a.matches(SKULL_KID).count(), 1);
+        let gs: usize = a.matches(SKULLTULA).count();
+        assert!(gs >= 96, "{gs}");
+        assert_eq!(got, 10 + gs);
         let d: D = D::load().unwrap();
         let none: WO = ww(&d, &[]).unwrap();
         let on: WO = ww(&d, &ON).unwrap();
-        for n in EVENTS {
+        for n in EVENTS.into_iter().chain(["Market 5 Big Poes", "LW Skull Kid", "KF GS Know It All House"]) {
             let i: usize = none.loc(n).unwrap();
             let j: usize = on.loc(n).unwrap();
             assert_ne!(format!("{:?}", none.locs[i].rule.node), format!("{:?}", on.locs[j].rule.node), "{n}");
@@ -233,6 +286,6 @@ mod tests {
         f.extend(twin);
         assert!(apply(&mut f, true).is_err());
         let mut g: Vec<JS> = files();
-        assert_eq!(apply(&mut g, true).unwrap(), 8);
+        assert!(apply(&mut g, true).unwrap() >= 106);
     }
 }

@@ -22,6 +22,7 @@ const ADULT_DUNGEONS: [&str; 8] = [
     "SpiritTemple",
     "WaterTemple",
 ];
+const CHILD_SPIRIT_GATE: &str = "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Term {
@@ -182,7 +183,8 @@ pub fn terms_with(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
         }
         let has_soul_guard: bool = ids.iter().any(|i| held.contains_key(i));
         hs.extend(ids.iter().filter_map(|i| held.get(i).cloned()));
-        if souls && has_soul_guard && !g.id.starts_with("extra/") && ADULT_DUNGEONS.contains(&g.map.as_str()) {
+        let locks_way: bool = !o.exits.is_empty() || !o.entries.is_empty();
+        if souls && has_soul_guard && locks_way && !g.id.starts_with("extra/") && g.id != CHILD_SPIRIT_GATE && ADULT_DUNGEONS.contains(&g.map.as_str()) {
             hs.insert(WARP_SONG.to_string());
         }
         if hs.is_empty() {
@@ -605,7 +607,7 @@ mod tests {
     }
 
     fn spots_open(w: &crate::world::World, s: &Search, t: &Term) -> Vec<(String, bool)> {
-        let mut out: Vec<(String, bool)> = t.locations.iter().map(|l| (l.clone(), s.loc_access(w.loc(l).unwrap()))).collect();
+        let mut out: Vec<(String, bool)> = t.locations.iter().filter_map(|l| w.loc(l).map(|id| (l.clone(), s.loc_access(id)))).collect();
         out.extend(t.exits.iter().map(|(a, b)| (format!("{a}{ARROW}{b}"), way_open(w, s, a, b))));
         out
     }
@@ -953,7 +955,7 @@ mod tests {
                 plando.push(p.id.as_str());
             }
         }
-        println!("{seeds} plans over {} modes: {} held Deku Babas never changed; {moved} other Deku Babas on those maps changed kind; an enemy plando entry still turns {} of {} held Deku Babas into a Wolfos: {plando:?}", MODES.iter().filter(|m| m.on()).count(), ids.len(), plando.len(), kept.len());
+        println!("{seeds} plans over {} modes: {} held Deku Babas never changed, {moved} other Deku Babas on those maps changed kind, an enemy plando entry still turns {} of {} held Deku Babas into a Wolfos: {plando:?}", MODES.iter().filter(|m| m.on()).count(), ids.len(), plando.len(), kept.len());
     }
 
     #[test]
@@ -966,7 +968,8 @@ mod tests {
         assert!(adult_with_warp > 0);
         for t in &on {
             let g: &ed::Gate = d.gates.get(&t.gate).unwrap();
-            let want_warp: bool = !g.id.starts_with("extra/") && ADULT_DUNGEONS.contains(&g.map.as_str());
+            let locks_way: bool = g.opens.as_ref().is_some_and(|o| !o.exits.is_empty() || !o.entries.is_empty());
+            let want_warp: bool = locks_way && !g.id.starts_with("extra/") && g.id != CHILD_SPIRIT_GATE && ADULT_DUNGEONS.contains(&g.map.as_str());
             assert_eq!(t.term.contains("Minuet_of_Forest"), want_warp, "{}", t.gate);
         }
     }

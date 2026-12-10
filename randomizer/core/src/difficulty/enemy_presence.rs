@@ -162,6 +162,25 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
             }
         }
     }
+    if let Some(soul) = d.kind("Enemy_Skulltula_Gold").filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) {
+        if rows.iter().any(|r| matches!(&r.verdict, Vd::Bound(s) if s == soul)) {
+            let f: String = flag(soul);
+            let cd: crate::slice::data::Data = crate::slice::data::Data::load()?;
+            for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+                let pid: String = format!("gs/{}", loc.name);
+                let mut n: usize = 0;
+                for r in &loc.refs {
+                    for file in &r.files {
+                        put(&mut want, file, r.hash, &pid, &f)?;
+                        n += 1;
+                    }
+                }
+                if n > 0 {
+                    need.insert(pid, Some(n));
+                }
+            }
+        }
+    }
     let list: By = By::parse(&raw(rf, have, LIST)?.0)?;
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
     let mut hits: Map<String, usize> = Map::new();
@@ -436,6 +455,17 @@ mod tests {
                 m.entry(f.clone()).or_default().insert(p.hash.unwrap(), flag(s));
             }
         }
+        if let Some(soul) = d.kind("Enemy_Skulltula_Gold").filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) {
+            let gf: String = flag(soul);
+            let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+            for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+                for r in &loc.refs {
+                    for file in &r.files {
+                        m.entry(file.clone()).or_default().insert(r.hash, gf.clone());
+                    }
+                }
+            }
+        }
         m
     }
 
@@ -466,7 +496,12 @@ mod tests {
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
         let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
         assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps));
-        assert_eq!(t.plain + t.exp, c.bound, "each bound vanilla placement is one actor");
+        let gs: usize = if d.kind("Enemy_Skulltula_Gold").is_some_and(|k| !k.soul_exempt && k.soul.is_some()) {
+            crate::slice::data::Data::load().unwrap().cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND).map(|l| l.refs.iter().map(|r| r.files.len()).sum::<usize>()).sum()
+        } else {
+            0
+        };
+        assert_eq!(t.plain + t.exp, c.bound + gs, "each bound vanilla placement and Gold Skulltula is one actor");
         assert_eq!(t.unwritten, 0);
         assert_eq!(outs.len(), t.files + usize::from(t.formulas > 0));
         let old: By = By::parse(&with_flags(&mut rf)).unwrap();
@@ -502,7 +537,7 @@ mod tests {
         let mut notes: Vec<String> = Vec::new();
         let on: Vec<Ot> = dm::stage_planned(&mut rf, &o, &none, "s", &[], &mut notes, &mut false, true).unwrap();
         assert!(!on.is_empty() && notes.iter().any(|n| n.starts_with("Enemy souls: ")));
-        let one: Vec<&Placement> = plan::present(d).map(|x| x.1).filter(|p| p.hash.is_some()).take(1).collect();
+        let one: Vec<&Placement> = plan::present(d).map(|x| x.1).filter(|p| p.hash.is_some() && d.kind(&p.kind).and_then(|k| k.soul.as_deref()) != Some("Skulltula")).take(1).collect();
         let rows: Vec<Row> = bound(d, true, &[], &[]).into_iter().map(|mut r| {
             if r.id != one[0].id {
                 r.verdict = Vd::Unbound(Why::NoSoul);
@@ -530,7 +565,7 @@ mod tests {
         assert!(off.iter().all(|n| !n.contains("souls, enemies held back per soul") && !n.starts_with("Enemy souls: ")), "{off:?}");
         let mut on: Vec<String> = Vec::new();
         dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut on, &mut false, true).unwrap();
-        let hits: Vec<&String> = on.iter().filter(|n| n.contains("36 souls, enemies held back per soul: ")).collect();
+        let hits: Vec<&String> = on.iter().filter(|n| n.contains("38 souls, enemies held back per soul: ")).collect();
         assert_eq!(hits.len(), 1, "{on:?}");
         let rows: Vec<Row> = bound(d, true, &[], &[]);
         let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));

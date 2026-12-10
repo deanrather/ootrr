@@ -33,6 +33,18 @@ class SoulRules(unittest.TestCase):
         self.assertEqual(len(e), 1)
         self.assertIn("can_kill_x has two souls", e[0])
 
+    def test_a_can_kill_family_mixing_soul_and_null_fails(self):
+        k = {"A": kind("Guay", "can_kill_guay"), "B": kind(None, "can_kill_guay")}
+        e = chk.soul_errors(k)
+        self.assertEqual(len(e), 1)
+        self.assertIn("can_kill_guay has two souls", e[0])
+
+    def test_a_placeable_kind_that_is_soul_exempt_fails(self):
+        k = {"A": dict(kind(None), can_be_placed=True, soul_exempt=True, soul_exempt_reason="ending only")}
+        e = chk.soul_errors(k)
+        self.assertEqual(len(e), 1)
+        self.assertIn("can_be_placed is true while soul_exempt is true", e[0])
+
     def test_a_custom_kind_with_another_soul_than_its_base_fails(self):
         for s in ("Tektite", None):
             k = {"A": kind("Keese"), "B": kind(s, None, "custom", "A")}
@@ -47,22 +59,22 @@ class SoulRules(unittest.TestCase):
             self.assertEqual(len(e), 2, bad)
             self.assertTrue(all("without a soul_exempt_reason" in x for x in e))
 
-    def test_a_soul_outside_the_36_fails(self):
+    def test_a_soul_outside_the_38_fails(self):
         e = chk.soul_errors({"A": kind("Keese_Soul"), "B": kind("Keese")})
         self.assertEqual(len(e), 1)
-        self.assertIn("is not one of the 36 souls", e[0])
+        self.assertIn("is not one of the 38 souls", e[0])
 
-    def test_the_list_holds_36_souls(self):
-        self.assertEqual(len(chk.SOULS), 36)
+    def test_the_list_holds_38_souls(self):
+        self.assertEqual(len(chk.SOULS), 38)
 
     def test_the_real_data_has_no_soul_error(self):
         self.assertEqual(chk.soul_errors(real()), [])
 
-    def test_the_distinct_souls_over_kinds_not_exempt_are_the_36(self):
+    def test_the_distinct_souls_over_kinds_not_exempt_are_the_38(self):
         k = real()
         got = {v["soul"] for v in k.values() if v.get("soul") and not v.get("soul_exempt")}
         self.assertEqual(got, set(chk.SOULS))
-        self.assertEqual(len(got), 36)
+        self.assertEqual(len(got), 38)
 
 
 if __name__ == "__main__":

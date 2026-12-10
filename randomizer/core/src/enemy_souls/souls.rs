@@ -8,34 +8,36 @@ const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &
     Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
 }
 
-pub const SOULS: [Bo; 36] = [
+pub const SOULS: [Bo; 38] = [
     soul("EAnubis", "Anubis", "Anubis Soul", "Ootrr_EnemySoul_Anubis", "You found the soul of the Anubis. Anubis now appear.", "Enemy_Anubis_Dictionary"),
     soul("EArmos", "Armos", "Armos Soul", "Ootrr_EnemySoul_Armos", "You found the soul of the Armos. Armos now appear.", "Enemy_Amos_Dictionary"),
-    soul("EBabyDodo", "Baby Dodongo", "Baby Dodongo Soul", "Ootrr_EnemySoul_Baby_Dodongo", "You found the soul of the Baby Dodongo. Baby Dodongos now appear.", "Enemy_BabyDodongo_Dictionary"),
     soul("EBeamos", "Beamos", "Beamos Soul", "Ootrr_EnemySoul_Beamos", "You found the soul of the Beamos. Beamos now appear.", "Enemy_Beamos_Dictionary"),
-    soul("EBigOcto", "Big Octo", "Big Octo Soul", "Ootrr_EnemySoul_Big_Octo", "You found the soul of the Big Octo. Big Octos now appear.", "Enemy_MiddleBoss_BigOcto_Dictionary"),
-    soul("EBiriBari", "Biri and Bari", "Biri and Bari Soul", "Ootrr_EnemySoul_Biri_and_Bari", "You found the soul of the Biri and Bari. Biri and Bari now appear.", "Enemy_Biri_Dictionary"),
+    soul("EBiri", "Biri", "Biri Soul", "Ootrr_EnemySoul_Biri", "You found the soul of the Biri. Biris and Baris now appear.", "Enemy_Biri_Dictionary"),
     soul("EBubble", "Bubble", "Bubble Soul", "Ootrr_EnemySoul_Bubble", "You found the soul of the Bubble. Bubbles now appear.", "Enemy_Bubble_Blue_Dictionary"),
-    soul("EDarkLink", "Dark Link", "Dark Link Soul", "Ootrr_EnemySoul_Dark_Link", "You found the soul of Dark Link. Dark Link now appears.", "Enemy_MiddleBoss_DarkLink_Dictionary"),
+    soul("EDarkLink", "Dark Link", "Dark Link Soul", "Ootrr_EnemySoul_Dark_Link", "You found the soul of Dark Link. Dark Link now appear.", "Enemy_MiddleBoss_DarkLink_Dictionary"),
     soul("EDeadHand", "Dead Hand", "Dead Hand Soul", "Ootrr_EnemySoul_Dead_Hand", "You found the soul of the Dead Hand. Dead Hands now appear.", "Enemy_DeadHand_Dictionary"),
     soul("EDekuBaba", "Deku Baba", "Deku Baba Soul", "Ootrr_EnemySoul_Deku_Baba", "You found the soul of the Deku Baba. Deku Babas now appear.", "Enemy_Dekubaba_Dictionary"),
-    soul("EScrub", "Deku Scrub", "Deku Scrub Soul", "Ootrr_EnemySoul_Deku_Scrub", "You found the soul of the Deku Scrub. Deku Scrubs now appear.", "Enemy_Scrub_Deku_Dictionary"),
+    soul("EDinolfos", "Dinolfos", "Dinolfos Soul", "Ootrr_EnemySoul_Dinolfos", "You found the soul of the Dinolfos. Dinolfos now appear.", "Enemy_Dinolfos_Dictionary"),
     soul("EDodongo", "Dodongo", "Dodongo Soul", "Ootrr_EnemySoul_Dodongo", "You found the soul of the Dodongo. Dodongos now appear.", "Enemy_Dodongo_Dictionary"),
     soul("EFlareDnc", "Flare Dancer", "Flare Dancer Soul", "Ootrr_EnemySoul_Flare_Dancer", "You found the soul of the Flare Dancer. Flare Dancers now appear.", "Enemy_MiddleBoss_FlareDancer_Dictionary"),
     soul("EFloorMst", "Floormaster", "Floormaster Soul", "Ootrr_EnemySoul_Floormaster", "You found the soul of the Floormaster. Floormasters now appear.", "Enemy_Floormaster_Dictionary"),
     soul("EFreezard", "Freezard", "Freezard Soul", "Ootrr_EnemySoul_Freezard", "You found the soul of the Freezard. Freezards now appear.", "Enemy_Freezard_Dictionary"),
+    soul("EGerudo", "Gerudo", "Gerudo Soul", "Ootrr_EnemySoul_Gerudo", "You found the soul of the Gerudo. Gerudo fighters now appear.", "Enemy_MiddleBoss_GerudoThief_Dictionary"),
     soul("EGohmaLrv", "Gohma Larvae", "Gohma Larvae Soul", "Ootrr_EnemySoul_Gohma_Larvae", "You found the soul of the Gohma Larvae. Gohma Larvae now appear.", "Enemy_Gohma_Larva_Dictionary"),
     soul("EGuay", "Guay", "Guay Soul", "Ootrr_EnemySoul_Guay", "You found the soul of the Guay. Guays now appear.", "Enemy_Guay_Dictionary"),
     soul("EIronKnck", "Iron Knuckle", "Iron Knuckle Soul", "Ootrr_EnemySoul_Iron_Knuckle", "You found the soul of the Iron Knuckle. Iron Knuckles now appear.", "Enemy_IronKnuckle_Black_Dictionary"),
     soul("EKeese", "Keese", "Keese Soul", "Ootrr_EnemySoul_Keese", "You found the soul of the Keese. Keese now appear.", "Enemy_Keese_Dictionary"),
+    soul("ELeever", "Leever", "Leever Soul", "Ootrr_EnemySoul_Leever", "You found the soul of the Leever. Leevers now appear.", "Enemy_Leever_Dictionary"),
     soul("ELikeLike", "Like Like", "Like Like Soul", "Ootrr_EnemySoul_Like_Like", "You found the soul of the Like Like. Like Likes now appear.", "Enemy_LikeLike_Dictionary"),
-    soul("ELizalfos", "Lizalfos and Dinolfos", "Lizalfos and Dinalfos Soul", "Ootrr_EnemySoul_Lizalfos_and_Dinalfos", "You found the soul of the Lizalfos and Dinolfos. Lizalfos and Dinolfos now appear.", "Enemy_Dinolfos_Dictionary"),
+    soul("ELizalfos", "Lizalfos", "Lizalfos Soul", "Ootrr_EnemySoul_Lizalfos", "You found the soul of the Lizalfos. Lizalfos now appear.", "Enemy_MiddleBoss_Lizalfos_Dictionary"),
     soul("EMoblin", "Moblin", "Moblin Soul", "Ootrr_EnemySoul_Moblin", "You found the soul of the Moblin. Moblins now appear.", "Enemy_Moblin_Dictionary"),
     soul("EOctorok", "Octorok", "Octorok Soul", "Ootrr_EnemySoul_Octorok", "You found the soul of the Octorok. Octoroks now appear.", "Enemy_Octorok_Dictionary"),
     soul("EPeahat", "Peahat", "Peahat Soul", "Ootrr_EnemySoul_Peahat", "You found the soul of the Peahat. Peahats now appear.", "Enemy_Peahat_Dictionary"),
-    soul("ERedead", "Redead and Gibdo", "Redead and Gibdo Soul", "Ootrr_EnemySoul_Redead_and_Gibdo", "You found the soul of the Redead and Gibdo. Redeads and Gibdos now appear.", "Enemy_ReDead_Dictionary"),
+    soul("EPoe", "Poe", "Poe Soul", "Ootrr_EnemySoul_Poe", "You found the soul of the Poe. Poes now appear.", "Enemy_Poe_Dictionary"),
+    soul("ERedead", "ReDead", "ReDead Soul", "Ootrr_EnemySoul_ReDead", "You found the soul of the ReDead. ReDeads and Gibdos now appear.", "Enemy_ReDead_Dictionary"),
     soul("EShabom", "Shabom", "Shabom Soul", "Ootrr_EnemySoul_Shabom", "You found the soul of the Shabom. Shaboms now appear.", "Enemy_Shabom_Dictionary"),
     soul("EShellBld", "Shell Blade", "Shell Blade Soul", "Ootrr_EnemySoul_Shell_Blade", "You found the soul of the Shell Blade. Shell Blades now appear.", "Enemy_ShellBlade_Dictionary"),
+    soul("ESkullKid", "Skull Kid", "Skull Kid Soul", "Ootrr_EnemySoul_Skull_Kid", "You found the soul of the Skull Kid. Skull Kids now appear.", "Enemy_SkullKid_Dictionary"),
     soul("ESkultula", "Skulltula", "Skulltula Soul", "Ootrr_EnemySoul_Skulltula", "You found the soul of the Skulltula. Skulltulas now appear.", "Enemy_Skulltula_Dictionary"),
     soul("ESpike", "Spike", "Spike Soul", "Ootrr_EnemySoul_Spike", "You found the soul of the Spike. Spikes now appear.", "Enemy_Spike_Dictionary"),
     soul("EStalfos", "Stalfos", "Stalfos Soul", "Ootrr_EnemySoul_Stalfos", "You found the soul of the Stalfos. Stalfos now appear.", "Enemy_Stalfos_Dictionary"),
@@ -68,10 +70,10 @@ mod tests {
     use crate::slice::data::Data as Da;
 
     #[test]
-    fn enemy_souls_are_the_36_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
+    fn enemy_souls_are_the_38_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
         let ed: &Ed = ed_mod::data().unwrap();
         let want: BS<String> = ed.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.clone()).collect();
-        assert_eq!(want.len(), 36, "{want:?}");
+        assert_eq!(want.len(), 38, "{want:?}");
         let got: BS<String> = SOULS.iter().map(|b| b.flag.strip_prefix(FLAG_PREFIX).unwrap().to_string()).collect();
         assert_eq!(got, want);
         let d: Da = Da::load().unwrap();
@@ -93,10 +95,10 @@ mod tests {
             assert_eq!(crate::boss_souls::tbox::content(b.tag), format!("TBox_Soul_{}", b.tag));
             assert!(crate::boss_souls::chest::event_name(b.tag, crate::progressive::Size::Small).len() <= 29, "{}", b.tag);
         }
-        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), 36);
-        assert_eq!(of_item("Lizalfos and Dinalfos Soul").unwrap().shown(), "Lizalfos and Dinolfos Soul");
+        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), 38);
+        assert_eq!(of_item("Lizalfos Soul").unwrap().shown(), "Lizalfos Soul");
         assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul"));
-        assert_eq!(flags(true).len(), 36);
+        assert_eq!(flags(true).len(), 38);
         assert!(flags(false).is_empty());
     }
 }

@@ -30,7 +30,7 @@ mod tests {
     }
 
     #[test]
-    fn enemy_souls_add_36_saved_flags_on_none_off_and_refuse_a_second_patch() {
+    fn enemy_souls_add_38_saved_flags_on_none_off_and_refuse_a_second_patch() {
         let r: PB = ootrr_game::test_romfs::path();
         if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
@@ -41,7 +41,7 @@ mod tests {
         let old: Vec<N> = rows(&By::parse(&raw).unwrap());
         let once: Vec<u8> = add_flags(&raw).unwrap();
         let new: Vec<N> = rows(&By::parse(&once).unwrap());
-        assert_eq!(new.len(), old.len() + 36);
+        assert_eq!(new.len(), old.len() + 38);
         assert_eq!(&new[..old.len()], &old[..]);
         let want: Vec<N> = fl(true).iter().map(|f| crate::ap::saved::row(f)).collect();
         assert_eq!(&new[old.len()..], &want[..]);
@@ -53,7 +53,7 @@ mod tests {
         stage(&mut rf, &mut on, true).unwrap();
         assert_eq!(on.len(), 1);
         let back: Vec<N> = rows(&By::parse(&rf.zs.decompress(&on[0].z).unwrap()).unwrap());
-        assert_eq!(back.len() - old.len(), 36);
+        assert_eq!(back.len() - old.len(), 38);
         eprintln!("flag list: {} saved Bools vanilla, {} with enemy souls on, {} off", old.len(), back.len(), old.len());
     }
 }

@@ -330,7 +330,7 @@ mod tests {
             assert_eq!(p.kind, "Enemy_BabyDodongo", "{id}");
             assert_eq!(p.map, "DodongoCavern", "{id}");
             assert!(!p.soul_exempt, "{id}");
-            assert_eq!(of(&r, id), &Verdict::Bound("Baby_Dodongo".to_string()), "{id}");
+            assert_eq!(of(&r, id), &Verdict::Bound("Dodongo".to_string()), "{id}");
         }
         let n: usize = d.placements.iter().filter(|p| p.kind == "Enemy_BabyDodongo" && p.map == "DodongoCavern" && p.source == So::Vanilla).count();
         assert_eq!(n, 12);
@@ -361,18 +361,18 @@ mod tests {
     }
 
     #[test]
-    fn the_full_report_names_all_36_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
+    fn the_full_report_names_all_38_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
         let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, true, &[], &[]);
         let mut c: Counts = counts(&r);
         c.multi = multi(d, &r);
         let t: String = full(&c);
-        assert!(t.starts_with("36 souls, enemies held back per soul: "), "{t}");
+        assert!(t.starts_with("38 souls, enemies held back per soul: "), "{t}");
         for b in SL.iter() {
             let key: &str = b.flag.strip_prefix(FP).unwrap();
             assert!(t.contains(&format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))), "{key}");
         }
-        assert!(c.per.len() <= 36);
+        assert!(c.per.len() <= 38);
         assert_eq!(c.per.values().sum::<usize>(), c.bound);
         assert!(c.multi >= 1, "{}", c.multi);
         assert!(t.contains(&format!("gates that need two or more souls: {}", c.multi)));

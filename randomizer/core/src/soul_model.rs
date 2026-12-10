@@ -322,7 +322,16 @@ fn projects(n: Option<&Node>) -> Vec<String> {
 
 pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
     let es: Vec<sarc::Entry> = sarc::parse(pack)?;
-    let own: Byml = Byml::parse(&sarc::get(&es, &info_file(b.dict)).ok_or_else(|| E::Msg(format!("soul model: {} has no model info", b.dict)))?.data)?;
+    let own_entry: &sarc::Entry = sarc::get(&es, &info_file(b.dict))
+        .or_else(|| {
+            let p: String = sarc::get(&es, &actor_file(b.dict))
+                .and_then(|e| Byml::parse(&e.data).ok())
+                .and_then(|y| y.root.get("Components").and_then(|c| c.get(MODEL_REF)).and_then(Node::as_str).map(unpacked))?;
+            sarc::get(&es, &p)
+        })
+        .or_else(|| es.iter().find(|e| e.name.starts_with("Component/ModelInfo/") && e.name.ends_with("_Dictionary.engine__component__ModelInfo.bgyml")))
+        .ok_or_else(|| E::Msg(format!("soul model: {} has no model info", b.dict)))?;
+    let own: Byml = Byml::parse(&own_entry.data)?;
     let mut variations: Node = own.root.get(VARIATIONS).cloned().ok_or_else(|| E::Msg(format!("soul model: {} has no pose", b.dict)))?;
     let from: String = format!("/{}/output/", b.poses);
     let to: String = format!("/{}/output/", pose_copy(b));

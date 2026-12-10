@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};

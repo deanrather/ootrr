@@ -23,7 +23,7 @@ mod tests {
     pub const PLANDO: [(&str, &str, Cr); 6] = [
         ("KF Midos Top Left Chest", "Keese Soul", Cr::Chest),
         ("Kak Man on Roof", "Wolfos Soul", Cr::Gift),
-        ("Kak Impas House Freestanding PoH", "Lizalfos and Dinalfos Soul", Cr::Ground),
+        ("Kak Impas House Freestanding PoH", "Lizalfos Soul", Cr::Ground),
         ("KF Shop Right Side Top Right", "Stalfos Soul", Cr::Shop),
         ("Market GS Guard House", "Octorok Soul", Cr::Skull),
         ("Ice Cavern Iron Boots Chest", "Freezard Soul", Cr::StoryChest),
@@ -263,12 +263,11 @@ mod tests {
                 assert_eq!(said, soul(item).text, "{lang} {n}");
                 assert_eq!(crate::msbt::to_markup(&names.text(&format!("{n}_Name")).unwrap()), soul(item).shown(), "{lang} {n}");
             }
-            for item in ["Lizalfos and Dinalfos Soul", "Stalfos Soul"] {
+            for item in ["Lizalfos Soul", "Stalfos Soul"] {
                 let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
                 assert_eq!(crate::msbt::to_markup(&names.text(&format!("{pack}_GetMessage")).unwrap_or_else(|e| panic!("{lang} {pack}: {e}"))), soul(item).text, "{lang} {pack}");
                 let shown: String = crate::msbt::to_markup(&names.text(&format!("{pack}_Name")).unwrap());
-                assert!(shown.contains("Dinolfos") || item != "Lizalfos and Dinalfos Soul", "{lang} {shown}");
-                assert!(!shown.contains("Dinalfos"), "{lang} {shown}");
+                assert!(shown.contains(soul(item).shown()), "{lang} {shown}");
             }
         }
         eprintln!("{} language archives carry the soul texts", langs.len());
@@ -287,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn boss_souls_and_enemy_souls_together_keep_45_flag_rows_in_one_list_and_stage_both_chest_entries() {
+    fn boss_souls_and_enemy_souls_together_keep_47_flag_rows_in_one_list_and_stage_both_chest_entries() {
         let r: PB = ootrr_game::test_romfs::path();
         if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
@@ -316,13 +315,13 @@ mod tests {
         let (new, old): (Vec<Nd>, Vec<Nd>) = (bools(&list), bools(&vanilla));
         let boss: Vec<String> = crate::boss_souls::flags(crate::boss_souls::Mode::All);
         let enemy: Vec<String> = crate::enemy_souls::souls::flags(true);
-        assert_eq!((boss.len(), enemy.len()), (9, 36));
+        assert_eq!((boss.len(), enemy.len()), (9, 38));
         for f in boss.iter().chain(enemy.iter()) {
             assert_eq!(new.iter().filter(|n| **n == crate::ap::saved::row(f)).count(), 1, "{f}");
             assert!(!old.contains(&crate::ap::saved::row(f)), "{f}");
         }
         let rows: usize = new.iter().filter(|n| boss.iter().chain(enemy.iter()).any(|f| **n == crate::ap::saved::row(f))).count();
-        assert_eq!(rows, 45);
+        assert_eq!(rows, 47);
         let mut flows: HM<String, Fw> = HM::new();
         for stem in ["Dm_SY_Treasurebox", "Dm_SY_TreasureboxSmall"] {
             let raw: Vec<u8> = read(&mut rf, &format!("Event/EventFlow/{stem}.bfevfl.zs"));
@@ -361,10 +360,10 @@ mod tests {
                 bad.push(format!("{} {}: {e}", b.tag, b.dict));
             }
         }
-        assert!(bad.is_empty(), "{} of 36 figures fail:\n{}", bad.len(), bad.join("\n"));
+        assert!(bad.is_empty(), "{} of 38 figures fail:\n{}", bad.len(), bad.join("\n"));
         let tags: std::collections::BTreeSet<&'static str> = crate::enemy_souls::souls::SOULS.iter().map(|b| b.tag).collect();
         let made: Vec<String> = crate::boss_souls::tbox::stage(&mut rf, &base, &tags).unwrap();
-        assert_eq!(made.len(), 36);
+        assert_eq!(made.len(), 38);
         crate::boss_souls::tbox::check(&mut rf, &base, &made).unwrap();
         let req: Vec<String> = crate::required::list(&Dt::load().unwrap());
         for b in &crate::enemy_souls::souls::SOULS {

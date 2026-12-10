@@ -156,14 +156,14 @@ def self_fit(kinds, places):
     return out
 
 
-SOULS = frozenset("""Armos Baby_Dodongo Beamos Biri_and_Bari Bubble Deku_Baba Deku_Scrub Dodongo Flare_Dancer Floormaster Freezard
-Gohma_Larvae Guay Iron_Knuckle Keese Like_Like Lizalfos_and_Dinalfos Octorok Peahat Redead_and_Gibdo Skulltula Stalfos Stinger
-Tailpasaran Tektite Torch_Slug Wallmaster Wolfos Moblin Shell_Blade Spike Shabom Anubis Dead_Hand Big_Octo Dark_Link""".split())
+SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo Flare_Dancer Floormaster Freezard
+Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
+Skull_Kid Skulltula Spike Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
 
 
 def soul_errors(kinds, places=None):
-    """Enemy Souls: a soul is one of the 36; one can_kill family has one soul; a custom kind has its base's soul;
-    soul_exempt (on a kind or a placement) says why."""
+    """Enemy Souls: a soul is one of the 38; one can_kill family has one soul; a custom kind has its base's soul;
+    a placeable kind is not soul_exempt; soul_exempt (on a kind or a placement) says why."""
     out = []
     family = {}
     for k, v in kinds.items():
@@ -172,8 +172,10 @@ def soul_errors(kinds, places=None):
         s = v.get("soul")
         if s is not None and s not in SOULS:
             out.append("enemy_kinds.json %s: soul %s is not one of the %d souls" % (k, s, len(SOULS)))
-        if v.get("can_kill") and s is not None:
-            family.setdefault(v["can_kill"], {}).setdefault(s, []).append(k)
+        if v.get("can_kill") and v.get("soul_exempt") is not True:
+            family.setdefault(v["can_kill"], {}).setdefault(s if s is not None else "null", []).append(k)
+        if v.get("can_be_placed") is True and v.get("soul_exempt") is True:
+            out.append("enemy_kinds.json %s: can_be_placed is true while soul_exempt is true" % k)
         b = kinds.get(v.get("base")) if v.get("source") == "custom" else None
         if isinstance(b, dict) and b.get("soul") != s:
             out.append("enemy_kinds.json %s: soul %s is not its base %s's soul %s" % (k, s, v["base"], b.get("soul")))
