@@ -110,6 +110,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if let Some(n) = crate::skull_repeat::tokens_of(over) {
         crate::skull_repeat::apply(&mut files, n)?;
     }
+    if crate::grotto_shuffle::wanted(over) {
+        crate::grotto_shuffle::prepare(&mut files)?;
+    }
     crate::wallet_prices::strip(&mut files, own)?;
     let mut helpers: String = HELPERS.to_string();
     if child {
@@ -666,8 +669,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        5113845658345359640, 10639191763320131968, 2778050960198310936, 2778050960198310936,
-        10147237661913896903, 16118403277348003730, 2778050960198310936, 2778050960198310936,
+        13854757785152007591, 14080686659357555269, 14095163962679150277, 14095163962679150277,
+        10490631157550170423, 6579820302334967723, 14095163962679150277, 14095163962679150277,
     ];
 
     #[test]
@@ -758,9 +761,9 @@ mod tests {
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 439),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 574),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 439),
+        (&[], 447),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 583),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 447),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {

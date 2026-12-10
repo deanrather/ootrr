@@ -104,6 +104,8 @@ pub fn parse_all(lines: &[String]) -> Res<Vec<Entry>> {
 pub fn kinds(d: &Ed) -> Vec<String> {
     let mut v: BS<String> = d.placeable().iter().map(|k| k.id.clone()).collect();
     v.extend(d.placements.iter().filter(|p| p.scope == Sc::Enemy && p.source == Src::Vanilla).map(|p| p.kind.clone()));
+    v.extend(d.kinds.values().filter(|k| k.source == Src::Custom).map(|k| k.id.clone()));
+    v.extend(crate::enemy_rando::write::BARE.iter().map(|s| s.to_string()));
     v.into_iter().collect()
 }
 

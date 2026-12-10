@@ -12,6 +12,7 @@ pub mod moblin_club;
 pub mod moblin_spear;
 pub mod pack;
 pub mod poe;
+pub mod stalchild;
 pub mod tektites;
 pub mod volvagia;
 pub mod wallmaster;
@@ -33,12 +34,33 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| moblin_club::base_of(g))
         .or_else(|| moblin_spear::base_of(g))
         .or_else(|| poe::base_of(g))
+        .or_else(|| stalchild::base_of(g))
         .or_else(|| wallmaster::base_of(g))
         .or_else(|| (g == beamos::CLASS).then_some(beamos::BASE))
 }
 
 pub fn origin(g: &str) -> &str {
     base_of(g).unwrap_or(g)
+}
+
+pub fn sources() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    out.extend(gerudo::sources());
+    out.extend(darklink::sources());
+    for (base, _) in knuckles::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    for (base, _) in tektites::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    for (base, _) in stalchild::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    out.push(pack::pack_of(moblin_spear::BASE_KIND));
+    out.push(pack::pack_of(anubis::BASE));
+    out.push(pack::pack_of(leevers::BASE));
+    out.push(leevers::GLOBAL.to_string());
+    out
 }
 
 pub fn names() -> Vec<&'static str> {
@@ -69,6 +91,7 @@ pub struct Placed {
     pub moblin_clubs: Vec<&'static str>,
     pub moblin_spears: Vec<&'static str>,
     pub poes: Vec<&'static str>,
+    pub stalchilds: Vec<&'static str>,
     pub wallmasters: Vec<&'static str>,
 }
 
@@ -84,6 +107,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         moblin_clubs: moblin_club::placed(rf, late)?,
         moblin_spears: moblin_spear::placed(rf, late)?,
         poes: poe::placed(rf, late)?,
+        stalchilds: stalchild::placed(rf, late)?,
         wallmasters: wallmaster::placed(rf, late)?,
     })
 }
@@ -100,6 +124,7 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     extra += moblin_club::write(rf, pk, rst, &p.moblin_clubs)?;
     extra += moblin_spear::write(rf, pk, rst, &p.moblin_spears)?;
     extra += poe::write(rf, pk, rst, &p.poes)?;
+    extra += stalchild::write(rf, pk, rst, &p.stalchilds)?;
     extra += wallmaster::write(rf, pk, rst, &p.wallmasters)?;
     if encounters {
         extra += beamos::write(rf, pk, rst)?;

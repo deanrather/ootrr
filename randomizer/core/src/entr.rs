@@ -28,8 +28,12 @@ pub fn choose(s: &Settings, w: &mut World, seed: &str, pool: &Placement, free: &
     }
 }
 
+pub fn gate_key(k: &str) -> bool {
+    !k.starts_with(crate::boss_shuffle::KEY) && !crate::grotto_shuffle::is_key(k)
+}
+
 pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
-    if !m.keys().any(|k| !k.starts_with(crate::boss_shuffle::KEY)) {
+    if !m.keys().any(|k| gate_key(k)) {
         return Ok(());
     }
     let l: Layout = Layout::from_map(m)?;

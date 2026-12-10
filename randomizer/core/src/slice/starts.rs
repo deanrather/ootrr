@@ -44,6 +44,7 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
     add(d, &p, &mut w, &seed.seed)?;
     crate::entr::restore(&mut w, &seed.entrances)?;
     crate::boss_shuffle::restore(&mut w, &seed.entrances)?;
+    crate::grotto_shuffle::restore(&mut w, &seed.entrances)?;
     crate::spawn::restore(&mut w, &seed.spawns)?;
     let mut place: Placement = vanilla_place(&w, d)?;
     if crate::start_items::pool::active(&p) {
