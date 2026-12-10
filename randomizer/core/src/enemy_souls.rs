@@ -4,6 +4,8 @@ pub mod carriers;
 pub mod flags;
 pub mod pool;
 pub mod souls;
+#[cfg(test)]
+mod sweep;
 
 pub use souls::{is_item, of_item, KIND};
 
