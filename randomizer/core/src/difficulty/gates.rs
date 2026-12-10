@@ -151,6 +151,10 @@ pub fn makes(g: &Gate) -> bool {
     !g.new_kind.is_empty()
 }
 
+pub fn bare(id: &str) -> bool {
+    id.strip_prefix("extra/gate/").and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| GATES.iter().any(|g| g.id == n && !makes(g)))
+}
+
 pub fn turn(g: &Gate) -> f32 {
     turn_from(g, g.spot)
 }

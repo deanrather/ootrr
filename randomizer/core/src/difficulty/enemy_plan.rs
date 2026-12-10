@@ -478,7 +478,7 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base:
         let Some(g) = d.gates.get(&gid) else {
             continue;
         };
-        for watch in &g.watches {
+        for watch in g.watches.iter().filter(|w| !crate::difficulty::gates::bare(&w.placement)) {
             if let Some(p) = d.placement(&watch.placement) {
                 guards.push((p, g.guards_can_be_swapped));
             }
@@ -1133,8 +1133,10 @@ mod tests {
         let van: Vec<Pick> = extra_gate_picks("g1", Mix::Vanilla, &ids, d, &[]).unwrap();
         assert!(!van.is_empty());
         assert!(van.iter().all(|p| p.from == p.to));
-        let rnd: Vec<Pick> = extra_gate_picks("g1", Mix::PureRandom, &ids, d, &[]).unwrap();
+        let base: Vec<Pick> = plan("g1", Mix::PureRandom, d, &[]).unwrap();
+        let rnd: Vec<Pick> = extra_gate_picks("g1", Mix::PureRandom, &ids, d, &base).unwrap();
         assert_eq!(rnd.len(), van.len());
+        assert!(rnd.iter().all(|p| !p.id.starts_with("extra/gate/06/")));
         assert!(rnd.iter().any(|p| p.from != p.to));
         for p in &rnd {
             if p.from != p.to {
@@ -1142,13 +1144,15 @@ mod tests {
                 assert!(d.kind(&p.to).unwrap().can_kill.is_some());
             }
         }
-        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
+        let all: Vec<Pick> = base.iter().chain(rnd.iter()).cloned().collect();
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&all, d).unwrap();
         let traced: usize = ids
             .iter()
             .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
             .count();
         assert!(traced >= 5, "gates 6, 12, 13, 19 and 20 are traced");
-        assert_eq!(terms.len(), traced);
+        let mine: usize = terms.iter().filter(|t| ids.iter().any(|id| t.gate == format!("extra/gate_{id:02}"))).count();
+        assert_eq!(mine, traced);
     }
 
     #[test]
