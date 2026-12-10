@@ -443,13 +443,13 @@ async function needBoxes() {
 function rebuild() {
   if (S.look.boxes) needBoxes();
   const n = Object.fromEntries(allKeys().map(k => [k, 0])), tot = { ...n }, q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR), wpos = [], wcol = [];
-  S.shown = []; let found = 0, unnamed = 0, above = 0, noBox = 0;
+  S.shown = []; let found = 0, unnamed = 0, above = 0, noBox = 0, byOrigin = 0;
   S.rows.forEach((r, i) => {
     const tags = rowTags(r); for (const t of tags) tot[t]++;
     if (q && !searchText(r).includes(q)) { if (tags.some(t => S.on[t])) unnamed++; return; }
     for (const t of tags) n[t]++;
     if (!tags.some(t => S.on[t])) return;
-    if (emBuiltHidden(r, tags)) return;
+    if (emBuiltHidden(r, tags)) { byOrigin++; return; }
     if (!visibleY(r)) { above++; return; }
     found++; r.col = COLOUR_ORDER.find(t => tags.includes(t)) || "base"; S.shown.push(i);
     pos.push(...r.p); const c = hex(TAGS[r.col][1]); if (tags.includes("got")) { c[0] *= 0.45; c[1] *= 0.45; c[2] *= 0.45; }
@@ -471,7 +471,7 @@ function rebuild() {
     const dead = S.map && !tot[k] && !absentOf(k) && !S.mods.length && !(k === "got" && S.foundChecks), box = e.parentElement; if (box) box.style.display = dead ? "none" : "";
   }
   for (const g of document.querySelectorAll("#filters .kgroup")) { const ks = [...g.querySelectorAll("label")]; g.style.display = ks.length && ks.every(l => l.style.display === "none") ? "none" : ""; }
-  $("qn").textContent = S.map ? (q ? `${found} of ${S.rows.length} actors shown` : `${found} actors shown`) + (unnamed ? `, ${unnamed} hidden by the search` : "") + (above ? `, ${above} hidden outside the height slice` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
+  $("qn").textContent = S.map ? (q ? `${found} of ${S.rows.length} actors shown` : `${found} actors shown`) + (unnamed ? `, ${unnamed} hidden by the search` : "") + (byOrigin ? `, ${byOrigin} hidden by the origin boxes` : "") + (S.map && EM.off.size && EM.name === S.map.name && EM.why && !EM.why.startsWith("loading") ? `, the origin boxes hide nothing: ${EM.why}` : "") + (above ? `, ${above} hidden outside the height slice` : "") + (noBox ? `, ${noBox} enemies with no box: no size found for them` : "") : "";
   touch();
 }
 function check(id, text, on, set, extra) {
@@ -507,7 +507,7 @@ function showFilters() {
     (() => { const b = el("button", { textContent: "Only what the data names" }); b.title = "Everything above off, every data filter on";
       b.addEventListener("click", () => setAll(k => isData(k))); return el("div", { className: "row" }, b); })()] : [el("div", { className: "soft", textContent: S.dataReady ? "The filters of the data files are NOT available: see Notes." : "connecting..." })]));
   $("look").replaceChildren(...Object.keys(LOOK).filter(k => k !== "mesh").map(k => check("l_" + k, LOOK[k][0], S.look[k], v => { S.look[k] = v; rebuild(); })));
-  $("collision").replaceChildren(el("h4", { textContent: "Collision", style: "margin:8px 0 2px;font-size:12px" }), check("l_mesh", LOOK.mesh[0], S.look.mesh, v => { S.look.mesh = v; legendState(); rebuild(); }));
+  $("collision").replaceChildren(check("l_mesh", LOOK.mesh[0], S.look.mesh, v => { S.look.mesh = v; legendState(); rebuild(); }));
   $("legend").replaceChildren(...Object.keys(WALLS).map(k => {
     const l = check("w_" + k, WALLS[k][0], S.walls[k], v => { S.walls[k] = v; touch(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = WALLS[k][1]; return l;

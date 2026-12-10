@@ -225,9 +225,14 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     let count: usize = random_count(target, goal.len(), hand, special);
     let mut notes: Vec<String> = Vec::new();
     let mut moving_checked: bool = false;
+    let mut skips: bool = false;
     let p: Option<Plan> = if count == 0 {
         if goal.is_empty() {
             notes.push("no vanilla enemy of this map and age is in the goal, so it gets no generated enemies".to_string());
+        } else {
+            let probe: HAsk = HAsk { count: 1, goal: goal.clone(), others: Vec::new(), rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
+            let none = |_: &str| -> Option<Vec<u8>> { None };
+            skips = horde::reshuffle(rf, &none, v, &job.seed, &probe, None)?.is_none();
         }
         None
     } else {
@@ -246,7 +251,8 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
         horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref())?
     };
     let skip_kept: usize = gone.len();
-    let gone: Vec<(String, Json)> = if p.is_none() && count > 0 { Vec::new() } else { gone };
+    let skips: bool = skips || (p.is_none() && count > 0);
+    let gone: Vec<(String, Json)> = if skips { Vec::new() } else { gone };
     let g: Option<Ground> = if p.is_some() { ground::load(rf, v)? } else { None };
     let d: &ed::Data = ed::data()?;
     let gone_ids: BS<&str> = gone.iter().map(|x| x.0.as_str()).collect();
@@ -300,7 +306,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     if refused_n > 0 {
         line += &format!(". The spot rule of Place would refuse {refused_n} of the {} floor points placed", dry.len());
     }
-    if p.is_none() && count > 0 {
+    if skips {
         line += &format!(". {}", skipped(skip_kept));
     }
     let mix: Json = Json::obj().with("vanilla", Json::Arr(van.iter().map(|n| Json::Int(*n as i64)).collect())).with("placed", Json::Arr(placed.iter().map(|n| Json::Int(*n as i64)).collect())).with("closed", Json::Arr(p.as_ref().map(|p| p.mix.closed).unwrap_or([false; 3]).iter().map(|b| Json::Bool(*b)).collect()));
@@ -643,9 +649,13 @@ mod tests {
     }
 
     fn planned(g: &mut Game, rs: &[Json], tag: &str, variant: &str) -> Out {
+        planned_to(g, rs, tag, variant, None)
+    }
+
+    fn planned_to(g: &mut Game, rs: &[Json], tag: &str, variant: &str, target: Option<usize>) -> Out {
         let d: PB = dir(tag, &file(rs));
         let listed: Json = placements::list(&placements::path(&d), None).unwrap();
-        let job: Job = Job { variant: variant.to_string(), target: None, seed: format!("test/{variant}"), stamp: "generated-2026-12-10".to_string() };
+        let job: Job = Job { variant: variant.to_string(), target, seed: format!("test/{variant}"), stamp: "generated-2026-12-10".to_string() };
         let out: Out = plan(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &listed, &job).unwrap();
         fs::remove_dir_all(&d).unwrap();
         out
@@ -688,6 +698,13 @@ mod tests {
             assert!(ops(&out.batch, "delete").is_empty() && ops(&out.batch, "add").is_empty(), "{v}: {line}");
             assert_eq!(num(&out.summary, "deleted"), 0, "{v}");
             assert!(line.contains("the generator skips this map") && line.contains("nothing is deleted") && line.contains("its 2 generated rows stay"), "{v}: {line}");
+            let full: Out = planned_to(&mut g, &rs, "skip0", v, Some(1));
+            let line0: &str = text(&full.summary, "line");
+            println!("{line0}");
+            assert_eq!(num(&full.summary, "random"), 0, "{v}: the test needs a map with nothing left to ask for");
+            assert!(ops(&full.batch, "delete").is_empty() && ops(&full.batch, "add").is_empty(), "{v}: {line0}");
+            assert_eq!(num(&full.summary, "deleted"), 0, "{v}");
+            assert!(line0.contains("the generator skips this map") && line0.contains("its 2 generated rows stay"), "{v}: {line0}");
         }
     }
 

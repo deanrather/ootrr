@@ -3,8 +3,8 @@ use std::collections::HashMap as Map;
 
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler};
+use crate::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use crate::difficulty::extras::{fresh, gyaml, pos, raw, room, tally, ANY_EXT, EXT, ROOM, SKIP_DIR};
-use crate::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM;
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::moving_ground::{self as mg, Movers as Mv};
 use crate::difficulty::wake;
@@ -330,7 +330,7 @@ pub struct Ask {
 }
 
 pub fn room_full(used: &BTreeMap<i32, usize>, r: Option<i32>) -> bool {
-    r.is_some_and(|r| used.get(&r).copied().unwrap_or(0) >= MAX_EXTRAS_PER_ROOM)
+    r.is_some_and(|r| used.get(&r).copied().unwrap_or(0) >= ROOM_CAP)
 }
 
 pub fn kept_away(fixed: &[[f32; 3]], p: [f32; 3]) -> bool {
@@ -1659,13 +1659,13 @@ mod tests {
         assert!(!open.allows(kind("Enemy_Amos").unwrap()) && open.allows(kind("Enemy_Stalfos").unwrap()));
     }
 
-    const MIX_SLACK: i64 = 10;
+    const MIX_SLACK: i64 = 5;
 
     #[test]
     fn reshuffle_a_room_holds_12_and_nothing_comes_within_6_u_of_hand_or_special() {
         let mut used: BTreeMap<i32, usize> = BTreeMap::new();
-        used.insert(1, MAX_EXTRAS_PER_ROOM);
-        used.insert(2, MAX_EXTRAS_PER_ROOM - 1);
+        used.insert(1, ROOM_CAP);
+        used.insert(2, ROOM_CAP - 1);
         assert!(room_full(&used, Some(1)) && !room_full(&used, Some(2)) && !room_full(&used, Some(3)) && !room_full(&used, None));
         let fixed: Vec<[f32; 3]> = vec![[0.0, 0.0, 0.0]];
         assert!(!kept_away(&fixed, [5.99, 0.0, 0.0]) && kept_away(&fixed, [6.0, 0.0, 0.0]) && !kept_away(&fixed, [3.0, 3.0, 3.0]) && kept_away(&[], [0.0; 3]));
@@ -1696,14 +1696,17 @@ mod tests {
             let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
             let ask: Ask = Ask { count: goal.len() * 4, goal: goal.clone(), others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
             let p: Plan = reshuffle(&mut rf, &none, map, "mix", &ask, None).unwrap().unwrap();
-            let n: usize = p.spots.len().max(1);
-            let v: usize = p.mix.vanilla.iter().sum::<usize>().max(1);
-            let gap: Vec<i64> = (0..3).map(|s| (p.mix.placed[s] * 100 / n) as i64 - (p.mix.vanilla[s] * 100 / v) as i64).collect();
+            let n: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.placed[s]).sum::<usize>().max(1);
+            let v: usize = (0..3).filter(|s| !p.mix.closed[*s]).map(|s| p.mix.vanilla[s]).sum::<usize>().max(1);
+            let gap: Vec<i64> = (0..3).map(|s| if p.mix.closed[s] { 0 } else { (p.mix.placed[s] * 100 / n) as i64 - (p.mix.vanilla[s] * 100 / v) as i64 }).collect();
             println!("{map}: vanilla {:?}, placed {:?} of {}, closed {:?}, points off vanilla {gap:?}", p.mix.vanilla, p.mix.placed, ask.count, p.mix.closed);
             if p.areas.iter().any(|a| a.key != WATER_KEY && a.key < OUTDOOR) {
                 continue;
             }
             for s in 0..3 {
+                if p.mix.closed[s] {
+                    continue;
+                }
                 assert!(gap[s].abs() <= MIX_SLACK, "{map}: share {} is {} points off its vanilla share", SHARES[s], gap[s]);
             }
         }
@@ -1739,7 +1742,7 @@ mod tests {
                     *rooms.entry(r).or_insert(0) += 1;
                 }
             }
-            assert!(rooms.values().all(|n| *n <= MAX_EXTRAS_PER_ROOM), "{map}: a room over 12: {rooms:?}");
+            assert!(rooms.values().all(|n| *n <= ROOM_CAP), "{map}: a room over 12: {rooms:?}");
             if rooms.is_empty() {
                 assert_eq!(p.spots.len(), ask.count.min(MAP_CAP - p.before), "{map} misses its count");
             } else {
