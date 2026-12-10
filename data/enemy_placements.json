@@ -13657,7 +13657,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -71.936,
+        149.981,
+        2.423
+      ]
+    }
   },
   {
     "id": "20305567b2bd83df",
@@ -15671,7 +15678,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        6.899,
+        114.5,
+        -59.126
+      ]
+    }
   },
   {
     "id": "137683de37a18db6",
@@ -22585,13 +22599,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Lake Hylia",
-    "item_spot": {
-      "pos": [
-        -211.415,
-        125.478,
-        436.184
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "0b17aec71ec18a9b",
@@ -22814,7 +22822,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        153.677,
+        159.39,
+        165.388
+      ]
+    }
   },
   {
     "id": "174b22c003be953b",
@@ -22901,13 +22916,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -139.656,
-        113.926,
-        509.914
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "17c57e6baec854bc",
@@ -23050,7 +23059,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -237.236,
+        141.767,
+        161.115
+      ]
+    }
   },
   {
     "id": "1a338ca8b7b910d2",
@@ -23433,13 +23449,7 @@
     },
     "can_be_swapped": true,
     "region": "Lake Hylia",
-    "item_spot": {
-      "pos": [
-        -210.572,
-        114.854,
-        481.807
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "307388f8da67a318",
@@ -23629,7 +23639,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        136.886,
+        155.436,
+        249.101
+      ]
+    }
   },
   {
     "id": "4015045b1f670d29",
@@ -24262,7 +24279,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -246.029,
+        133.437,
+        197.395
+      ]
+    }
   },
   {
     "id": "5bfabe34908a01e9",
@@ -24354,13 +24378,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -274.699,
-        119.446,
-        572.625
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "5dccb6fe0824925a",
@@ -25553,7 +25571,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -162.314,
+        132.714,
+        171.929
+      ]
+    }
   },
   {
     "id": "7f71ef3b1c7cc2a9",
@@ -26112,7 +26137,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -252.347,
+        133.176,
+        265.254
+      ]
+    }
   },
   {
     "id": "9dc0b9d55db2e147",
@@ -26528,7 +26560,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        155.087,
+        152.542,
+        110.506
+      ]
+    }
   },
   {
     "id": "b30ad19da5920d20",
@@ -26962,13 +27001,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -301.716,
-        124.974,
-        483.734
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "c377414e21712d70",
@@ -27521,13 +27554,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -272.765,
-        120.726,
-        586.871
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "d368a7eed4c44275",
@@ -27934,13 +27961,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -271.899,
-        119.569,
-        574.984
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "e060410fefa9b619",
@@ -28527,7 +28548,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -248.272,
+        142.083,
+        151.416
+      ]
+    }
   },
   {
     "id": "f165995191386aa4",
@@ -28724,7 +28752,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -246.029,
+        133.437,
+        197.395
+      ]
+    }
   },
   {
     "id": "f4f5be47384440cb",
@@ -28989,13 +29024,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "region": "Hyrule Field",
-    "item_spot": {
-      "pos": [
-        -128.848,
-        117.559,
-        520.981
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "fc8b7b0b8935a754",
@@ -34008,7 +34037,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        4.8,
+        90.902,
+        -82.7
+      ]
+    }
   },
   {
     "id": "5b108f8511224f12",
@@ -35250,7 +35286,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -1.0,
+        91.9,
+        -144.4
+      ]
+    }
   },
   {
     "id": "74fb6638cd388b2e",
@@ -35417,7 +35460,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        1.6,
+        91.9,
+        -141.5
+      ]
+    }
   },
   {
     "id": "f870a1844704f953",
@@ -37353,7 +37403,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -12.286,
+        122.289,
+        -0.024
+      ]
+    }
   },
   {
     "id": "3772b833758e44e3",
@@ -46565,7 +46622,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        94.518,
+        61.425,
+        97.45
+      ]
+    }
   },
   {
     "id": "d7f00dd8bc0320d6",
@@ -49357,7 +49421,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -38.085,
+        104.819,
+        -78.017
+      ]
+    }
   },
   {
     "id": "33020beacaafeab5",
@@ -50051,7 +50122,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -29.7,
+        119.15,
+        -46.0
+      ]
+    }
   },
   {
     "id": "d2fe436ae8776181",
@@ -50111,7 +50189,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -34.6,
+        119.15,
+        -49.4
+      ]
+    }
   },
   {
     "id": "3caa23fa371d99b2",
@@ -51259,7 +51344,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        40.15,
+        129.983,
+        -29.0
+      ]
+    }
   },
   {
     "id": "4ba55f82dad67729",
@@ -51601,7 +51693,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        17.757,
+        139.003,
+        -30.819
+      ]
+    }
   },
   {
     "id": "3041f2e03325ead3",
@@ -51708,7 +51807,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        22.757,
+        139.003,
+        -28.319
+      ]
+    }
   },
   {
     "id": "0b2adc8eeecf639a",
@@ -52813,7 +52919,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        0.963,
+        157.0,
+        -22.694
+      ]
+    }
   },
   {
     "id": "5083984192614d1a",
@@ -53004,7 +53117,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        -2.396,
+        157.0,
+        -30.627
+      ]
+    }
   },
   {
     "id": "ff15c7f11c79d3ef",
@@ -53198,13 +53318,7 @@
     },
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
-    "item_spot": {
-      "pos": [
-        -11.972,
-        119.34,
-        -11.819
-      ]
-    }
+    "item_spot": null
   },
   {
     "id": "8864ac67106405dc",
@@ -53269,7 +53383,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        4.5,
+        100.2,
+        -15.8
+      ]
+    }
   },
   {
     "id": "a6b0e03850e9ab23",
@@ -53344,7 +53465,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "cannot_be_swapped_reason": "untested",
+    "item_spot": {
+      "pos": [
+        6.0,
+        100.4,
+        2.8
+      ]
+    }
   },
   {
     "id": "c8f442b6e2c760ba",
@@ -53461,7 +53589,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        9.6,
+        85.7,
+        -0.717
+      ]
+    }
   },
   {
     "id": "5eee4fec87940cc0",
@@ -53541,7 +53676,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        8.9,
+        85.8,
+        -8.3
+      ]
+    }
   },
   {
     "id": "ae096987198c2824",
@@ -53606,7 +53748,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        6.7,
+        85.8,
+        -2.62
+      ]
+    }
   },
   {
     "id": "c49f1804fd042fa4",
@@ -55323,7 +55472,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        18.0,
+        102.5,
+        -80.85
+      ]
+    }
   },
   {
     "id": "e793836a093ced12",
@@ -55368,7 +55524,14 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "item_spot": {
+      "pos": [
+        13.5,
+        93.753,
+        -92.25
+      ]
+    }
   },
   {
     "id": "2ee9779f4f50fbb0",
