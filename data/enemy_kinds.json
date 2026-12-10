@@ -44,7 +44,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Amos_AlwaysRespawn": {
     "name": "Amos (Respawns)",
@@ -307,7 +308,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -418,7 +420,8 @@
     "can_be_placed": true,
     "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
     "ground_lift": 4.5,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -527,7 +530,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Beamos_Dictionary": {
     "name": "Beamos",
@@ -682,7 +686,8 @@
     ],
     "can_be_placed": true,
     "ground_lift": 2.0,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Biri_Dictionary": {
     "name": "Biri",
@@ -795,7 +800,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Bubble_Blue_Dictionary": {
     "name": "Bubble (Blue)",
@@ -907,7 +913,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Bubble_Green_Big": {
     "name": "Bubble (Green, Big)",
@@ -956,7 +963,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleGreenBig",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Bubble_Green_Big_Dictionary": {
     "name": "Bubble (Green, Big)",
@@ -1173,7 +1181,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Bubble_Red_Dictionary": {
     "name": "Bubble (Red)",
@@ -1486,7 +1495,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\"",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1587,7 +1597,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Fighter",
@@ -1632,7 +1643,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
@@ -1679,7 +1691,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
@@ -1726,7 +1739,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
@@ -1773,7 +1787,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_Leever": {
     "name": "Custom Leever",
@@ -1956,7 +1971,8 @@
     "can_be_placed": false,
     "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_MoblinSpear": {
     "name": "Custom Moblin (Spear)",
@@ -2002,7 +2018,8 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_PoeBlue": {
     "name": "Custom Poe (Blue)",
@@ -2319,7 +2336,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_TektiteRed": {
     "name": "Custom Tektite (Red)",
@@ -2365,7 +2383,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_C_Volvagia": {
     "name": "Custom Volvagia",
@@ -2454,7 +2473,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "needs fixing: spawns and does not act outside its own rooms (seen in the remake)",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_CrazyFloorTile": {
     "name": "Mimic Tile",
@@ -2608,7 +2628,8 @@
     "can_be_placed": true,
     "enters_water": true,
     "enters_water_note": "floats weirdly near water (the user)",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -2796,7 +2817,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Dekubaba_DekuStickDrop": {
     "name": "Deku Baba (Stick Drop)",
@@ -2947,7 +2969,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": false
   },
   "Enemy_Dekubaba_Withered_DekuStickDrop": {
     "name": "Deku Baba (Withered, Stick Drop)",
@@ -3064,7 +3087,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Dinolfos_Dictionary": {
     "name": "Dinolfos",
@@ -3182,7 +3206,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Dodongo_Dictionary": {
     "name": "Dodongo",
@@ -5088,7 +5113,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Freezard_Dictionary": {
     "name": "Freezard",
@@ -5197,7 +5223,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_GhostPicturePerformer_PhantomGanon": {
     "name": "Phantom Ganon's Painting",
@@ -5577,7 +5604,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Gibdo_Dictionary": {
     "name": "Gibdo",
@@ -6060,7 +6088,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "out of scope: replaced by Enemy_Guay variants",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
@@ -6372,7 +6401,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Keese_Dictionary": {
     "name": "Keese",
@@ -6483,7 +6513,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Keese_Fire_Dictionary": {
     "name": "Keeze (Fire)",
@@ -6594,7 +6625,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Keese_Ice_Dictionary": {
     "name": "Keeze (Ice)",
@@ -6705,7 +6737,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_KotakeKoumeBattleManager": {
     "name": "Kotake Koume (Battle Manager)",
@@ -7046,7 +7079,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_LikeLike_Dictionary": {
     "name": "Like-Like",
@@ -7155,7 +7189,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_MiddleBoss_BigOcto": {
     "name": "Big Octo",
@@ -8082,7 +8117,8 @@
     "can_be_placed": false,
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinSpear",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_MoblinClub_ShockWave": {
     "name": "Moblin (Club)'s Shock Wave",
@@ -8169,7 +8205,8 @@
     "can_be_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinClub",
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Moblin_Club_Dictionary": {
     "name": "Moblin (Club)",
@@ -8342,7 +8379,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Octorok_Dictionary": {
     "name": "Octorok",
@@ -8451,7 +8489,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -8496,7 +8535,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -8711,7 +8751,8 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_PhantomGanonHorse": {
     "name": "Phantom Ganon' Horse",
@@ -8828,7 +8869,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Poe_Amy": {
     "name": "Poe Amy",
@@ -9776,7 +9818,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_ReDead_AlwaysRespawn": {
     "name": "Re Dead (Respawns)",
@@ -9872,7 +9915,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_ReDead_Dictionary": {
     "name": "ReDead",
@@ -10578,7 +10622,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": false
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
@@ -10759,7 +10804,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Shabom_AlwaysRespawn": {
     "name": "Shabom (Respawns)",
@@ -10956,7 +11002,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_ShellBlade_Dictionary": {
     "name": "Shell Blade",
@@ -11172,7 +11219,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -11385,7 +11433,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
@@ -11432,7 +11481,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Skullwalltula_Dictionary": {
     "name": "Skullwalltula",
@@ -11541,7 +11591,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",
@@ -11864,7 +11915,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -11991,7 +12043,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -12080,7 +12133,8 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
@@ -12157,7 +12211,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
@@ -12269,7 +12324,8 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Tailpasaran": {
     "name": "Tailpasaran",
@@ -12315,7 +12371,8 @@
     ],
     "can_be_placed": true,
     "ground_lift": 0.5,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": false
   },
   "Enemy_Tailpasaran_Dictionary": {
     "name": "Tailpasaran",
@@ -12426,7 +12483,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteBlue",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Tektite_Blue_Dictionary": {
     "name": "Blue Tektite",
@@ -12537,7 +12595,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteRed",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Tektite_Red_Dictionary": {
     "name": "Red Tektite",
@@ -12772,7 +12831,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",
@@ -13093,7 +13153,8 @@
     ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Wallmaster",
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": false
   },
   "Enemy_Wallmaster_Dictionary": {
     "name": "Wallmaster",
@@ -13202,7 +13263,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Wolfos_Dictionary": {
     "name": "Wolfos",
@@ -13279,7 +13341,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "holds_item": true
   },
   "Enemy_Wolfos_White_Dictionary": {
     "name": "Wolfos (White)",
