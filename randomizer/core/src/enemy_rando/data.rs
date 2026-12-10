@@ -795,7 +795,7 @@ mod tests {
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
         assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (347, 4608, 123));
-        assert_eq!(ranked, 136);
+        assert_eq!(ranked, 137);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -846,7 +846,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (4608, 10, 10));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (4608, 7, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -972,7 +972,7 @@ mod tests {
             assert!(d.can_be_placed(m), "{m}");
         }
         assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
-        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_C_Anubis", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }
@@ -1193,7 +1193,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 345);
+        assert_eq!(all.len(), 347);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

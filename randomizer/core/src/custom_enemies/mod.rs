@@ -57,6 +57,7 @@ pub fn sources() -> Vec<String> {
         out.push(pack::pack_of(base));
     }
     out.push(pack::pack_of(moblin_spear::BASE_KIND));
+    out.push(pack::pack_of(anubis::BASE));
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
     out

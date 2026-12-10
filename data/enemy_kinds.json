@@ -1349,14 +1349,14 @@
     "base": "Enemy_Anubis",
     "family": "Anubis",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_anubis",
     "dies_by_sword": null,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
-    "dies_by_stick": null,
+    "dies_by_stick": false,
     "dies_by_slingshot": null,
     "dies_by_hammer": false,
-    "dies_by_dins_fire": null,
+    "dies_by_dins_fire": true,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
@@ -1377,14 +1377,13 @@
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
-    "max_per_room": 100,
+    "max_per_room": 4,
     "drops": null,
     "outputs": [
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: Center and WayPoint anchors plus PointSymmetryMoving AINB gate staged in enemy_fix_anubis, awaiting emulator visibility and fire kill verification (stays manually placeable via --plando-enemy)",
+    "can_be_placed": true,
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
   },
   "Enemy_C_Beamos": {
@@ -2206,7 +2205,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: awaiting playtest verification of daytime/no-disappear AINB fix",
+    "cannot_be_placed_reason": "needs fixing: crawls out of the ground and right back in",
     "rank": 2
   },
   "Enemy_C_StalchildBig": {
@@ -2247,7 +2246,7 @@
     "drops": "Enemy_Stalchild_Big",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: awaiting playtest verification of daytime/no-disappear AINB fix",
+    "cannot_be_placed_reason": "needs fixing: crawls out of the ground and right back in",
     "rank": 4
   },
   "Enemy_C_TektiteBlue": {
@@ -2541,11 +2540,11 @@
     "base": null,
     "family": "DeadHand",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_dead_hand",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
-    "dies_by_stick": null,
+    "dies_by_stick": false,
     "dies_by_slingshot": null,
     "dies_by_hammer": true,
     "dies_by_dins_fire": null,
@@ -2573,9 +2572,13 @@
     ],
     "max_per_room": 2,
     "drops": "Drop_Enemy_MagicJar_01",
-    "outputs": null,
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: its 4 to 6 hands are separate Enemy_DeadHand_Hand actors linked from it, and a copy without them has no hands; it needs its hands placed and linked with it"
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "enters_water": true,
+    "enters_water_note": "floats weirdly near water (the user)"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -5794,15 +5797,15 @@
     "type": "ordinary",
     "base": null,
     "family": "Guay",
-    "soul": null,
-    "can_kill": null,
-    "dies_by_sword": null,
+    "soul": "Guay",
+    "can_kill": "can_kill_guay",
+    "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": true,
-    "dies_by_stick": null,
-    "dies_by_slingshot": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
     "dies_by_hammer": true,
-    "dies_by_dins_fire": null,
+    "dies_by_dins_fire": true,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
@@ -5822,11 +5825,17 @@
     "enters_voids": null,
     "spawns_alone": true,
     "companions": [],
-    "max_per_room": 100,
+    "max_per_room": 20,
     "drops": "Drop_LowLevelEnemy_00",
-    "outputs": null,
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "taken out by the user: Enemy_Guay_Fixed is the Guay we use"
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDelete",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "rank": 1
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -5866,7 +5875,7 @@
     "drops": "Drop_Enemy_Rupee_01",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+    "cannot_be_placed_reason": "needs fixing: does not attack"
   },
   "Enemy_Guay_Boss_Dictionary": {
     "name": "Guay (Boss)",
@@ -6050,7 +6059,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+    "cannot_be_placed_reason": "needs fixing: flies in circles and does not attack"
   },
   "Enemy_IronKnuckle_Black": {
     "name": "Iron Knuckle (Black)",
@@ -7151,7 +7160,7 @@
       "Rotate"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: its only placement waits for an event to appear (IsIntendedForEventAppear) and turns Jabu-Jabu's room through Rotate and ReverseRotate; a copy needs its own way to appear"
+    "cannot_be_placed_reason": "needs fixing: needs a rail path; stuck in a very small circle"
   },
   "Enemy_MiddleBoss_BigOcto_Dictionary": {
     "name": "Big Octo",
@@ -7358,7 +7367,9 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room"
+    "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room",
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)"
   },
   "Enemy_MiddleBoss_FlareDancer_Dictionary": {
     "name": "Flare Dancer",
@@ -7433,7 +7444,9 @@
     "drops": null,
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "the fire body of the Flare Dancer; only appears with him"
+    "cannot_be_placed_reason": "needs fixing: does not attack",
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
     "name": "Flare Dancer (Fire Body)",
@@ -10984,7 +10997,7 @@
     "drops": "Enemy_SkullKid",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: he vanishes by himself before he can be killed (the user); his kills took 15 s and 35 s"
+    "cannot_be_placed_reason": "needs fixing: failed playtest (vanishes / does not work cleanly)"
   },
   "Enemy_SkullKid_Dictionary": {
     "name": "Skull Kid",
@@ -11594,7 +11607,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 3 of 3 sweep runs"
+    "cannot_be_placed_reason": "needs fixing: does not appear alone, day or night"
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
