@@ -3,6 +3,7 @@ mod air;
 mod age;
 mod api;
 mod args;
+mod attach;
 mod ask;
 mod audit;
 mod audit_facts;
@@ -11,6 +12,7 @@ mod audit_probe;
 mod bin;
 mod body;
 mod boxes;
+mod check_actor;
 mod cli;
 mod cross;
 mod cut;
@@ -18,6 +20,8 @@ mod deps;
 mod diff;
 mod drops;
 mod editor;
+mod enemies;
+mod export;
 mod eventflow;
 mod files;
 mod flags;
@@ -34,11 +38,18 @@ mod moving;
 mod names;
 mod need;
 mod opts;
+mod origin;
 #[cfg(test)]
 mod oracle;
 mod page;
 mod pit;
+mod copy_age;
+mod place;
+mod gates;
+mod placements;
 mod ray;
+mod records;
+mod respot;
 mod rules;
 mod search;
 mod seeds;
@@ -58,6 +69,7 @@ mod version_flag;
 mod versions;
 mod warp;
 mod words;
+mod zone;
 
 use std::net::TcpListener;
 use std::process::ExitCode;
@@ -70,7 +82,7 @@ use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
     let tools: Option<std::path::PathBuf> = a.playtest.clone().or_else(|| std::env::var_os(warp::ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from));
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_tools(tools).with_modkit(a.modkit.clone()).with_data_dir(a.data.clone());
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_tools(tools).with_modkit(a.modkit.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {

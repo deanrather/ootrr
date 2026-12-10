@@ -62,6 +62,33 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #notes { max-height: 220px; overflow-y: auto; } #notes:empty { display: none; }
 #notes div { color: var(--warn); margin: 3px 0; overflow-wrap: anywhere; }
 
+/* Enemies panel, docked right of the viewport so the map's own controls stay clear */
+#map-main { display: flex; flex: 1; min-height: 0; }
+#em-pal { margin-top: 10px; }
+#em-pal h3 { margin: 6px 0 3px; }
+#em-limit { margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.em-pal { width: 100%; border-collapse: collapse; font-size: 12px; }
+.em-pal th { position: sticky; top: 0; background: var(--panel); color: var(--soft); text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+.em-pal th:hover { color: var(--text); }
+.em-pal td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.em-pal tbody tr { cursor: pointer; }
+.em-pal tbody tr:hover { background: #ffffff0d; }
+.em-pal tr.sel { background: #6aa0ff33; outline: 1px solid var(--hot); }
+.em-pal .kid { font-size: 10px; overflow-wrap: anywhere; }
+.em-pal .pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; }
+.em-pal .pill.miniboss { border-color: #ff6b6b; color: #ff8787; }
+.em-pal .pill.mimic { border-color: #d17bff; color: #d17bff; }
+.em-pal .bar { display: inline-block; width: 44px; height: 7px; background: var(--bg); border: 1px solid var(--line); vertical-align: middle; }
+.em-pal .bar span { display: block; height: 100%; background: var(--warn); }
+#em-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#em-panel.open { display: block; }
+#em-panel label { padding: 3px 0; }
+#em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
+#em-info { margin-top: 10px; min-height: 3em; overflow-wrap: anywhere; }
+#em-place { margin-top: 6px; overflow-wrap: anywhere; }
+#em-export { margin-top: 10px; } #em-export-out { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; margin: 4px 0 0; } #em-export-out:empty { display: none; }
+#em-btn.on { background: var(--hot); color: #06121f; }
+
 /* 3D Map viewport */
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -264,6 +291,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button data-pop="pop-collision">Collision ▾</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
+      <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
       <span id="msel-bar">
         <span id="msel-cnt" class="dt-pill mod">0 selected</span>
@@ -314,6 +342,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="notes"></div>
     </div>
 
+    <div id="map-main">
     <div id="view">
       <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
       <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
@@ -326,6 +355,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <span id="cutlo" class="soft"></span>
         <label title="Toggle height cutoff"><input type="checkbox" id="cuton"></label>
       </div>
+    </div>
+    <div id="em-panel">
+      <h3>Enemies on this map</h3>
+      <div id="em-origins"></div>
+      <h3 style="margin-top:10px">Marks</h3>
+      <div id="em-marks"></div>
+      <div id="em-info" class="soft"></div>
+      <div id="em-place"></div>
+      <div id="em-pal"></div>
+      <div id="em-export"><button id="em-export-btn" title="Write the edited enemy data to the randomizer's copy and run its data checker. Nothing is committed.">Export</button> <span id="em-export-state" class="soft"></span><pre id="em-export-out"></pre></div>
+    </div>
     </div>
   </div>
 
@@ -471,6 +511,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="data.js"></script>
 <script src="flags.js"></script>
 <script src="editor.js"></script>
+<script src="enemies.js"></script>
+<script src="gate-edit.js"></script>
+<script src="undo.js"></script>
+<script src="move.js"></script>
+<script src="copy.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

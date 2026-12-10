@@ -1,4 +1,5 @@
 use std::path::{Path as P, PathBuf as PB};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use ootrr_core::error::Res;
@@ -8,12 +9,14 @@ use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 use ootrr_web::req::Req;
 
+use crate::attach;
 use crate::files::Files;
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::mods;
 use crate::names::Names;
 use crate::page;
+use crate::place;
 use crate::mat::V3;
 use crate::seeds;
 use crate::spots;
@@ -58,6 +61,9 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    placing: Mutex<()>,
+    export_to: Option<PB>,
+    exporting: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -104,7 +110,90 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false) }
+    }
+
+    pub fn with_export_to(mut self, to: Option<PB>) -> Api {
+        self.export_to = to;
+        self
+    }
+
+    fn export(&self, j: &Json) -> Hr<Json> {
+        let check_only: bool = j.get("check").and_then(Json::as_bool).unwrap_or(false);
+        let mk: Option<PB> = self.current_modkit();
+        let p: crate::export::Plan = crate::export::plan(mk.as_deref(), self.export_to.as_deref(), check_only)?;
+        if self.exporting.swap(true, Ordering::SeqCst) {
+            return Err(Fail::new(409, "an export is already running; wait for it to end"));
+        }
+        let out: Json = crate::export::run(&p);
+        self.exporting.store(false, Ordering::SeqCst);
+        Ok(out)
+    }
+
+    fn placements_file(&self) -> Hr<PB> {
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no placements file"))?;
+        Ok(crate::placements::path(&mk))
+    }
+
+    fn place(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let c: place::Click = place::parse(j)?;
+        place::placeable(&mk, &c.kind)?;
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&c.kind)?;
+        let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
+        let _g: MutexGuard<()> = lock(&self.placing);
+        let doc: Json = crate::placements::list(&f, Some(base))?;
+        let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        place::crowd(rows, base, age, &c.kind)?;
+        let rule: attach::Rule = attach::rule(kind, c.normal)?;
+        let (put, spot, room): (Result<attach::Put, String>, Option<Json>, Option<i32>) = self.with(|s| {
+            s.lib.def(&c.variant)?;
+            place::settle(&mut s.lib, kind, &c, rule)
+        })?;
+        let put: attach::Put = place::aim(rule, put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?, c.turn);
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
+        let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
+        Ok(crate::placements::edit(&f, &add)?)
+    }
+
+    fn copy_age(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let _g: MutexGuard<()> = lock(&self.placing);
+        let base: &str = place::base_of(body::text(j, "map")?);
+        let doc: Json = crate::placements::list(&f, Some(base))?;
+        let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
+        place::placeable(&mk, &p.kind)?;
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&p.kind)?;
+        place::crowd(rows, &p.base, p.age, &p.kind)?;
+        if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
+            return Err(crate::copy_age::no_variant(&p));
+        }
+        let put: Result<attach::Put, String> = self.with(|s| crate::copy_age::settle(&mut s.lib, &p, kind))?;
+        let put: attach::Put = put.map_err(|m| crate::copy_age::refused(&p, &m))?;
+        let (spot, room): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &p.to, kind, put.at))?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        Ok(crate::copy_age::finish(&p, &put, spot, room))
+    }
+
+    fn respot(&self, cur: Option<&Json>, j: Json) -> Hr<Json> {
+        let Some(a) = crate::respot::ask(cur, &j)? else {
+            return Ok(j);
+        };
+        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&a.kind)?;
+        let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
+        let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
+        let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        Ok(crate::respot::with_spot(&j, spot))
+    }
+
+    fn gates_file(&self) -> Hr<PB> {
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
+        Ok(crate::gates::path(&mk))
     }
 
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
@@ -377,6 +466,15 @@ impl Api {
                 let kind: &str = p("kind")?;
                 Answer::json(&self.with(|s| crate::graph::pack_one(&mut s.lib, kind))?)
             }
+            "/api/graph/check-actor" => {
+                let kind: &str = p("kind")?;
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?,
+                };
+                Answer::json(&self.with(|s| crate::check_actor::check(&mut s.lib, kind, mi))?)
+            }
             "/api/graph/ainb" => {
                 let rel: &str = p("path")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -414,6 +512,18 @@ impl Api {
             "/api/tables/summary" => {
                 let mk: Option<PB> = self.current_modkit();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
+            }
+            "/api/enemies/placements" => {
+                let mk: Option<PB> = self.current_modkit();
+                Answer::json(&crate::enemies::placements(mk.as_deref(), p("map")?)?)
+            }
+            "/api/enemies/gates" => {
+                let mk: Option<PB> = self.current_modkit();
+                Answer::json(&crate::enemies::gates(mk.as_deref(), p("map")?)?)
+            }
+            "/api/enemies/kinds" => {
+                let mk: Option<PB> = self.current_modkit();
+                Answer::json(&crate::enemies::kinds(mk.as_deref())?)
             }
             "/api/editor/catalog" => {
                 let ov: Option<PB> = self.current_data_dir();
@@ -464,6 +574,29 @@ impl Api {
                     let names: Arc<Names> = self.names()?;
                     crate::drops::audit(&mut s.lib, &names, dd.as_deref())
                 })?)
+            }
+            "/api/placements" => {
+                let f: PB = self.placements_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::placements::list(&f, r.param("map"))?)
+            }
+            "/api/gates" => {
+                let f: PB = self.gates_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::gates::list(&f, r.param("map"))?)
+            }
+            "/api/gates/zone-check" => {
+                let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
+                let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
+                let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
+                let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
+                Answer::json(&crate::zone::check(&mk, p("id")?, c, h, y[0])?)
+            }
+            "/api/gates/zone-new" => {
+                let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;
+                let b: [f32; 3] = crate::zone::nums(p("b")?, "b")?;
+                let s: [f32; 3] = crate::zone::nums(p("spot")?, "spot")?;
+                Answer::json(&crate::zone::fresh(a, b, s)?)
             }
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
@@ -623,6 +756,46 @@ impl Api {
                 let res: Json = crate::editor::update_vanilla(ov.as_deref(), &j)?;
                 self.invalidate_names();
                 Answer::json(&res)
+            }
+            "/api/placements/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("placement edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.placements_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                let cur: Option<Json> = crate::origin::current(&f, &j)?;
+                let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
+                let checked: Json = self.respot(cur.as_ref(), checked)?;
+                Answer::json(&crate::placements::edit(&f, &checked)?)
+            }
+            "/api/enemies/place" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("placing is accepted from this program's own page only"));
+                }
+                Answer::json(&self.place(&j)?)
+            }
+            "/api/enemies/copy-age" => Answer::json(&self.copy_age(&j)?),
+            "/api/enemies/room" => {
+                let (variant, at): (String, Vec<[f64; 3]>) = place::parse_room(&j)?;
+                let rooms: Vec<Option<i32>> = self.with(|s| {
+                    s.lib.def(&variant)?;
+                    place::rooms_at(&mut s.lib, &variant, &at)
+                })?;
+                Answer::json(&Json::obj().with("rooms", Json::Arr(rooms.into_iter().map(|r| r.map_or(Json::Null, |v| Json::Int(v as i64))).collect())))
+            }
+            "/api/enemies/export" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("an export is accepted from this program's own page only"));
+                }
+                Answer::json(&self.export(&j)?)
+            }
+            "/api/gates/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("gate edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.gates_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::gates::edit(&f, &j)?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
@@ -982,6 +1155,106 @@ mod tests {
         let id: u64 = a.warps.begin("A", [1.0, 2.0, 3.0]).unwrap();
         let (st, t): (u16, String) = get(&id.to_string());
         assert!(st == 200 && t.contains("\"state\":\"running\""), "{st} {t}");
+    }
+
+    #[test]
+    fn placement_edits_are_taken_only_from_this_program_s_own_page() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-placements-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        let f: PB = crate::placements::path(&d);
+        let t: &str = "[\n {\n  \"id\": \"a1\",\n  \"map\": \"M\"\n }\n]\n";
+        std::fs::write(&f, t).unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/placements/edit", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let bare: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&bare, &[own], "{}");
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let g: Answer = a.answer(&rq("GET", "/api/placements", &[], ""));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
+        let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
+        let b: String = format!("{{\"op\":\"update\",\"id\":\"a1\",\"version\":\"{ver}\",\"record\":{{\"room\":2}}}}");
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h, &b).0, 403, "{h:?}");
+        }
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), t);
+        let (st, t2): (u16, String) = post(&a, &[own], &b);
+        assert!(st == 200 && t2.contains("\"room\":2"), "{st} {t2}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn gate_edits_are_taken_only_from_this_program_s_own_page() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-gates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        let f: PB = crate::gates::path(&d);
+        let t: &str = "{\n \"extra/gate_01\": {\n  \"map\": \"M\"\n }\n}\n";
+        std::fs::write(&f, t).unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/gates/edit", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let bare: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&bare, &[own], "{}");
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        assert_eq!(bare.answer(&rq("GET", "/api/gates", &[], "")).status, 409);
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let g: Answer = a.answer(&rq("GET", "/api/gates", &[], ""));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
+        let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
+        assert!(v.get("gates").and_then(|g| g.get("extra/gate_01")).is_some());
+        let b: String = format!("{{\"op\":\"update\",\"id\":\"extra/gate_01\",\"version\":\"{ver}\",\"record\":{{\"room\":2}}}}");
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h, &b).0, 403, "{h:?}");
+        }
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), t);
+        let (st, t2): (u16, String) = post(&a, &[own], &b);
+        assert!(st == 200 && t2.contains("\"room\":2"), "{st} {t2}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_export_is_taken_from_this_program_s_own_page_and_not_while_another_runs() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (mk, t): (PB, PB) = (d.join("modkit"), d.join("target"));
+        std::fs::create_dir_all(mk.join("tools/data")).unwrap();
+        std::fs::create_dir_all(t.join("data")).unwrap();
+        std::fs::create_dir_all(t.join("tools")).unwrap();
+        std::fs::write(mk.join("tools/data/enemy_data.py"), "").unwrap();
+        std::fs::write(t.join("tools/check_enemy_data.py"), "").unwrap();
+        let post = |a: &Api, heads: &[(&str, &str)]| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/enemies/export", &h, "{}"));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let (st, t2): (u16, String) = post(&Api::new(false, false), &[own]);
+        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_modkit(Some(mk)).with_export_to(Some(t));
+        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
+            assert_eq!(post(&a, &h).0, 403, "{h:?}");
+        }
+        a.exporting.store(true, Ordering::SeqCst);
+        let (st, t2): (u16, String) = post(&a, &[own]);
+        assert!(st == 409 && t2.contains("already running"), "{st} {t2}");
+        assert!(a.exporting.load(Ordering::SeqCst));
+        a.exporting.store(false, Ordering::SeqCst);
+        let (st, t2): (u16, String) = post(&a, &[own]);
+        assert!(st == 200 && t2.contains("\"export\"") && t2.contains("\"check\""), "{st} {t2}");
+        assert!(!a.exporting.load(Ordering::SeqCst));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

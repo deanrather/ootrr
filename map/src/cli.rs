@@ -132,6 +132,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "show" => show::run(&mut s, o),
         "cut" => show::round(&mut s, o),
         "ray" => ray::ray(&mut s, o),
+        "check-actor" => crate::check_actor::cli(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

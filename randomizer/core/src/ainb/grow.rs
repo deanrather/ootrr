@@ -3,6 +3,7 @@ use super::Ainb;
 use crate::error::{Error, Res};
 
 pub const BOOL: usize = 1;
+pub const F32: usize = 2;
 pub const STR: usize = 3;
 pub const CONST: u32 = 0x180_0000;
 
@@ -49,11 +50,9 @@ impl Ainb {
         Ok(true)
     }
 
-    /// Turns a bool input of element `i` into the constant `v`. A link that fed the input is cut,
-    /// both in the input record and in the element's plug list. Returns whether a link was cut.
-    pub fn force_bool(&mut self, i: usize, name: &str, v: bool) -> Res<bool> {
-        let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such bool input"))?;
-        let x = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
+    fn force_val(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4]) -> Res<bool> {
+        let g: usize = self.find_in(i, kind, name).ok_or(Error::Format("ainb: the element has no such input"))?;
+        let x = self.input(kind, g).ok_or(Error::Format("ainb: input out of range"))?;
         let mut cut: bool = false;
         if x.src != -1 {
             let mut hit: Option<(usize, usize)> = None;
@@ -71,13 +70,21 @@ impl Ainb {
             self.params[i].remove_plug(k, j)?;
             cut = true;
         }
-        let o: usize = g * INSZ[BOOL];
-        let rec: &mut [u8] = self.ins[BOOL].get_mut(o..o + INSZ[BOOL]).ok_or(Error::Format("ainb: input out of range"))?;
+        let o: usize = g * INSZ[kind];
+        let rec: &mut [u8] = self.ins[kind].get_mut(o..o + INSZ[kind]).ok_or(Error::Format("ainb: input out of range"))?;
         rec[4..6].copy_from_slice(&(-1i16).to_le_bytes());
         rec[6..8].copy_from_slice(&0i16.to_le_bytes());
         rec[8..12].copy_from_slice(&CONST.to_le_bytes());
-        rec[12..16].copy_from_slice(&u32::from(v).to_le_bytes());
+        rec[12..16].copy_from_slice(&val);
         Ok(cut)
+    }
+
+    pub fn force_bool(&mut self, i: usize, name: &str, v: bool) -> Res<bool> {
+        self.force_val(i, BOOL, name, u32::from(v).to_le_bytes())
+    }
+
+    pub fn force_f32(&mut self, i: usize, name: &str, v: f32) -> Res<bool> {
+        self.force_val(i, F32, name, v.to_le_bytes())
     }
 }
 

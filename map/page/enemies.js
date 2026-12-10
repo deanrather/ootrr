@@ -1,0 +1,422 @@
+"use strict";
+const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff" };
+const EM_SPARE = ["#d17bff", "#ff7b72", "#ffffff"];
+const EM_GUARD = "#ff9f1a";
+const EM = { open: false, name: "", rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false };
+const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
+const EM_COLS = [
+  ["name", "Kind"], ["type", "Type"], ["size", "Size r x h"], ["hp", "HP"], ["rank", "Rank"], ["count", "On map"],
+];
+const emLoads = k => EM.loads[k] || [k];
+const emSortVal = (k, c, key) => {
+  if (key === "name") return (k.name || k.kind).toLowerCase();
+  if (key === "type") return k.type || "";
+  if (key === "size") return k.radius == null ? null : k.radius * 1000 + (k.height || 0);
+  if (key === "count") return c;
+  return k[key] == null ? null : k[key];
+};
+function emSorted(list, counts) {
+  const key = EM.sort, dir = EM.dir;
+  return [...list].sort((a, b) => {
+    const x = emSortVal(a, counts.get(a.kind) || 0, key), y = emSortVal(b, counts.get(b.kind) || 0, key);
+    if (x === y) return a.kind < b.kind ? -1 : 1;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return (x < y ? -1 : 1) * dir;
+  });
+}
+const emFix = v => v == null ? "?" : String(+v.toFixed(2));
+
+async function emLoadKinds() {
+  try {
+    const j = await get("/api/enemies/kinds");
+    EM.kinds = j.kinds; EM.loads = j.loads; EM.max = j.max_kinds; EM.kwhy = "";
+  } catch (e) {
+    EM.kinds = []; EM.kwhy = `Enemy kinds can't be read: ${e.message}`;
+  }
+  emShow();
+}
+
+function emPick1(k, ev) {
+  if (ev.ctrlKey || ev.metaKey) { if (EM.sel.has(k)) EM.sel.delete(k); else EM.sel.add(k); }
+  else EM.sel = new Set([k]);
+  emShow();
+}
+
+function emRow(k, counts) {
+  const tr = el("tr", { className: EM.sel.has(k.kind) ? "sel" : "" });
+  const n = counts.get(k.kind) || 0;
+  const bar = k.rank == null ? el("span", { className: "soft", textContent: "-" })
+    : el("span", { className: "bar", title: `rank ${k.rank} of 10` }, el("span", { style: `width:${Math.min(10, k.rank) * 10}%` }));
+  tr.append(
+    el("td", { title: k.kind }, el("div", { textContent: k.name || k.kind }), el("div", { className: "soft kid", textContent: k.kind })),
+    el("td", {}, el("span", { className: "pill " + (k.type || ""), textContent: k.type || "?" })),
+    el("td", { textContent: `${emFix(k.radius)} x ${emFix(k.height)}` }),
+    el("td", { textContent: k.hp == null ? "?" : String(k.hp) }),
+    el("td", {}, bar),
+    el("td", { textContent: String(n) }),
+  );
+  tr.addEventListener("click", ev => emPick1(k.kind, ev));
+  return tr;
+}
+
+function emTable(list, counts) {
+  const t = el("table", { className: "em-pal" });
+  const head = el("tr", {});
+  for (const [key, label] of EM_COLS) {
+    const th = el("th", { textContent: label + (EM.sort === key ? (EM.dir > 0 ? " ▲" : " ▼") : ""), title: "sort by " + label });
+    th.dataset.sort = key;
+    th.addEventListener("click", () => { if (EM.sort === key) EM.dir = -EM.dir; else { EM.sort = key; EM.dir = key === "hp" || key === "rank" || key === "count" ? -1 : 1; } emShow(); });
+    head.append(th);
+  }
+  t.append(el("thead", {}, head));
+  const body = el("tbody", {});
+  for (const k of emSorted(list, counts)) body.append(emRow(k, counts));
+  t.append(body);
+  return t;
+}
+
+function emPalette() {
+  const box = $("em-pal");
+  box.replaceChildren();
+  if (EM.kwhy) { box.append(el("div", { className: "warn", textContent: EM.kwhy })); return; }
+  if (!EM.kinds.length) { box.append(el("div", { className: "soft", textContent: "loading kinds..." })); return; }
+  const counts = new Map(), seen = new Set();
+  const here = S.map && S.map.name === EM.name && !EM.why;
+  if (here) for (const r of EM.rows) { counts.set(r.kind, (counts.get(r.kind) || 0) + 1); for (const c of emLoads(r.kind)) seen.add(c); }
+  const on = EM.kinds.filter(k => counts.has(k.kind));
+  if (here) {
+    const over = seen.size > EM.max;
+    box.append(el("h3", { textContent: "On this map" }));
+    box.append(el("div", { id: "em-limit", className: over ? "warn" : "", title: "Distinct kinds on this map and age, the enemies they make counted too (the randomizer's kind limit)", textContent: `${seen.size} / ${EM.max} kinds` }));
+    const hidden = [...seen].filter(c => !on.some(k => k.kind === c)).length;
+    if (hidden) box.append(el("div", { className: "soft", textContent: `${hidden} of them are not placeable kinds (vanilla kinds and the enemies others make)` }));
+    if (on.length) box.append(emTable(on, counts));
+  }
+  box.append(el("h3", { textContent: "All placeable", style: "margin-top:10px" }));
+  box.append(emTable(EM.kinds, counts));
+}
+
+const emOrigin = r => r.origin || "unknown";
+const emGuard = r => !!r.gate;
+function emOrigins() {
+  const seen = new Set([...Object.keys(EM_COLOUR), ...EM.rows.map(emOrigin)]);
+  return [...seen];
+}
+function emColour(o) {
+  if (EM_COLOUR[o]) return EM_COLOUR[o];
+  const extra = emOrigins().filter(x => !EM_COLOUR[x]).indexOf(o);
+  return EM_SPARE[Math.max(0, extra) % EM_SPARE.length];
+}
+const emShown = r => !EM.off.has(emOrigin(r)) && (EM.guards || !emGuard(r)) && (!S.cutOn || r.pos[1] <= S.cut + 2);
+
+async function emLoad() {
+  const name = S.map ? S.map.name : "";
+  if (!EM.open || !name || name === EM.name) return;
+  const seq = ++EM.seq;
+  EM.name = name; EM.rows = []; EM.gates = []; EM.gsel = ""; EM.gwhy = ""; EM.why = "loading..."; emShow();
+  const base = name.replace(/_(Adult|Child).*$/, ""), me = S.maps.find(m => m.name === name), age = me ? me.age : "";
+  try {
+    const j = await get("/api/enemies/placements?map=" + encodeURIComponent(base));
+    if (seq !== EM.seq) return;
+    EM.rows = j.rows.filter(r => !age || r.age === "both" || r.age === age); EM.why = "";
+    try {
+      const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(name));
+      if (seq !== EM.seq) return;
+      EM.gates = gj.rows; EM.gwhy = "";
+      await gedLoad(base);
+    } catch (e) {
+      if (seq !== EM.seq) return;
+      EM.gates = []; EM.gwhy = `Gates can't be read: ${e.message}`;
+    }
+  } catch (e) {
+    if (seq !== EM.seq) return;
+    EM.rows = []; EM.why = `Enemy placements can't be read: ${e.message}`;
+  }
+  emShow(); touch();
+}
+
+function emCheck(box, colour, text, count, on, flip, guard) {
+  const cb = el("input", { type: "checkbox", checked: on });
+  cb.addEventListener("change", () => { flip(cb.checked); emShow(); touch(); });
+  const d = el("span", { className: "dot" + (guard ? " guard" : "") });
+  if (!guard) d.style.background = colour;
+  box.append(el("label", {}, cb, d, el("span", { textContent: text }), el("span", { className: "n", textContent: String(count) })));
+}
+
+function emPlaceLine() {
+  const box = $("em-place");
+  box.replaceChildren();
+  if (EM.sel.size) {
+    const names = [...EM.sel].map(k => { const r = EM.kinds.find(x => x.kind === k); return r && r.name ? r.name : k; });
+    box.append(el("div", { textContent: `Placing: ${names.join(", ")}. Click the floor to put one there, or press and drag to aim it; Ctrl+click adds kinds (one is picked at random each time); Esc stops.` }));
+  }
+  const hint = mvHint();
+  if (hint) box.append(el("div", { textContent: hint }));
+  mvPlaceOpt(box);
+  cpButtons(box);
+  if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
+}
+
+function emShow() {
+  gedNewShow();
+  $("em-btn").className = EM.open ? "on" : "";
+  $("em-panel").className = EM.open ? "open" : "";
+  emPlaceLine();
+  emPalette();
+  const org = $("em-origins"), marks = $("em-marks");
+  org.replaceChildren(); marks.replaceChildren();
+  if (EM.why) { org.append(el("div", { className: EM.why.startsWith("loading") ? "soft" : "warn", textContent: EM.why })); return; }
+  if (!S.map) { org.append(el("div", { className: "soft", textContent: "pick a map" })); return; }
+  const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
+  for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); });
+  emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; }, true);
+  if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
+  else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
+  org.append(el("div", { className: "soft", textContent: `${EM.rows.length} placements, ${EM.rows.filter(emShown).length} drawn` }));
+}
+
+function emZone(z) {
+  const c = z.yaw ? Math.cos(z.yaw) : 1, s = z.yaw ? Math.sin(z.yaw) : 0, [cx, cy, cz] = z.center, [hw, hd] = z.half;
+  return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, d]) => [cx + x * c + d * s, cy, cz - x * s + d * c]);
+}
+const emUp = (p, h) => [p[0], p[1] + h, p[2]];
+function emAnchor(gt) {
+  if (gt.zone) return [gt.zone.center[0], gt.zone.center[1] + gt.zone.height / 2, gt.zone.center[2]];
+  const w = gt.walls && gt.walls[0];
+  return w ? [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 2, (w[0][2] + w[1][2]) / 2] : null;
+}
+function emLine(F, g, a, b) {
+  const p = project(F, a), q = project(F, b);
+  if (!p || !q) return;
+  g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+}
+function emGateOn(gt) { return !S.cutOn || (emAnchor(gt) || [0, 0, 0])[1] <= S.cut + 2; }
+function emSegDist(x, y, p, q) {
+  const dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / l)) : 0;
+  return Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy);
+}
+function emGateEdges(gt) {
+  const out = [];
+  for (const w of gt.walls || []) out.push([w[0], w[1]], [emUp(w[0], 3), emUp(w[1], 3)]);
+  if (gt.zone) { const z = emZone(gt.zone), h = gt.zone.height; for (let i = 0; i < 4; i++) out.push([z[i], z[(i + 1) % 4]], [emUp(z[i], h), emUp(z[(i + 1) % 4], h)]); }
+  return out;
+}
+function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id); }
+
+function drawGates(F, g) {
+  const k = devicePixelRatio;
+  for (const gt of EM.gates) {
+    if (!emGateOn(gt)) continue;
+    const held = !!gt.held, colour = held ? EM_HELD : EM_GATE, sel = EM.gsel === gt.id;
+    g.setLineDash(held ? [8 * k, 6 * k] : []);
+    g.strokeStyle = colour; g.lineWidth = (sel ? 4 : 2.5) * k;
+    for (const w of gt.walls || []) {
+      emLine(F, g, w[0], w[1]);
+      g.lineWidth = 1 * k; emLine(F, g, emUp(w[0], 3), emUp(w[1], 3)); emLine(F, g, w[0], emUp(w[0], 3)); emLine(F, g, w[1], emUp(w[1], 3));
+      g.lineWidth = (sel ? 4 : 2.5) * k;
+    }
+    if (gt.zone) {
+      const z = emZone(gt.zone), h = gt.zone.height, pb = z.map(v => project(F, v)), pt = z.map(v => project(F, emUp(v, h)));
+      g.lineWidth = (sel ? 3 : 1.5) * k;
+      if (pt.every(Boolean)) {
+        g.fillStyle = held ? "#8a8f9922" : "#c58bff22";
+        g.beginPath(); pt.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); g.stroke();
+      }
+      if (pb.every(Boolean)) { g.lineWidth = 1 * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
+      g.lineWidth = 1 * k;
+      for (let i = 0; i < 4; i++) emLine(F, g, z[i], emUp(z[i], h));
+    }
+    g.setLineDash([6 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = EM_GUARD;
+    const a = emAnchor(gt);
+    if (a) for (const r of emGuards(gt)) if (emShown(r)) emLine(F, g, a, r.pos);
+    g.setLineDash([]);
+    const ap = a && project(F, a);
+    if (ap) {
+      g.fillStyle = colour; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+      g.beginPath(); g.moveTo(ap[0], ap[1] - 8 * k); g.lineTo(ap[0] + 7 * k, ap[1]); g.lineTo(ap[0], ap[1] + 8 * k); g.lineTo(ap[0] - 7 * k, ap[1]); g.closePath(); g.fill(); g.stroke();
+      g.font = `${11 * k}px system-ui, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3 * k;
+      const t = (held ? "held " : "") + gt.id.replace("extra/", "");
+      g.strokeText(t, ap[0] + 11 * k, ap[1]); g.fillText(t, ap[0] + 11 * k, ap[1]);
+    }
+  }
+  g.setLineDash([]);
+}
+
+function emPickGate(x, y) {
+  if (!EM.open || !EM.gshow || !S.map || S.map.name !== EM.name) return null;
+  const F = frame();
+  let best = null, bd = 10 * devicePixelRatio;
+  for (const gt of EM.gates) {
+    if (!emGateOn(gt)) continue;
+    const a = emAnchor(gt), ap = a && project(F, a);
+    if (ap) { const d = Math.hypot(ap[0] - x, ap[1] - y); if (d < bd) { bd = d; best = gt; } }
+    for (const [u, v] of emGateEdges(gt)) {
+      const p = project(F, u), q = project(F, v); if (!p || !q) continue;
+      const d = emSegDist(x, y, p, q);
+      if (d < bd) { bd = d; best = gt; }
+    }
+  }
+  return best;
+}
+
+function emOpens(o) {
+  if (!o) return "nothing the logic names";
+  const parts = [];
+  if (o.locations && o.locations.length) parts.push("checks: " + o.locations.join(", "));
+  if (o.exits && o.exits.length) parts.push("exits: " + o.exits.join(", "));
+  if (o.entries && o.entries.length) parts.push("entries: " + o.entries.join(", "));
+  return parts.length ? parts.join("; ") : "nothing the logic names";
+}
+
+function emGateInfo(gt) {
+  const box = $("em-info");
+  box.replaceChildren();
+  box.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600" }));
+  box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
+  box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
+  box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
+  gedControls(gt, box);
+}
+
+function drawEnemyDots(F, g) {
+  if (!EM.open || !S.map) return;
+  if (S.map.name !== EM.name) { emLoad(); return; }
+  if (EM.gshow) { drawGates(F, g); gedDraw(F, g); }
+  const k = devicePixelRatio;
+  for (const r of EM.rows) {
+    if (!emShown(r)) continue;
+    const p = project(F, r.pos);
+    if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) continue;
+    g.fillStyle = emColour(emOrigin(r)); g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+    g.beginPath(); g.arc(p[0], p[1], 4.5 * k, 0, 7); g.fill(); g.stroke();
+    if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
+  }
+  mvDraw(F, g);
+  emDrawAim(F, g);
+  if (EM.hover) {
+    const p = project(F, EM.hover.pos);
+    if (p) { g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 11 * k, 0, 7); g.stroke(); }
+  }
+}
+
+function emPick(x, y) {
+  if (!EM.open || !S.map || S.map.name !== EM.name) return null;
+  const F = frame();
+  let best = null, bd = (10 * devicePixelRatio) ** 2;
+  for (const r of EM.rows) {
+    if (!emShown(r)) continue;
+    const p = project(F, r.pos); if (!p) continue;
+    const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+
+function emInfo() {
+  const r = EM.hover || mvOne();
+  if ((!r || GED.mg) && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
+  $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
+  mvControls($("em-info"));
+}
+
+const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
+const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
+function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
+
+const emPickKind = () => { const ks = [...EM.sel]; return ks[Math.floor(Math.random() * ks.length)]; };
+
+async function emPlace(x, y, aim) {
+  if (EM.busy) return;
+  const h = aim ? aim.h : pickHit(x, y);
+  if (!h) { emSay("No floor under that click (the Collision layer must be on).", true); return; }
+  const kind = aim ? aim.kind : emPickKind(), name = S.map.name, body = { map: name, kind, pos: h.at, normal: h.normal };
+  const turned = aim && aim.yaw !== null;
+  if (turned) body.rot_y = Math.round(aim.yaw * 1000) / 1000;
+  EM.busy = true; emSay(`Placing ${kind}...`);
+  try {
+    const j = await post("/api/enemies/place", body);
+    if (EM.name === name) EM.rows.push(emRec(j.record));
+    undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
+    const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
+    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : ""));
+    emShow(); touch();
+  } catch (e) { emSay(e.message, true); }
+  EM.busy = false;
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !EM.open || !EM.sel.size || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
+  EM.sel = new Set(); EM.said = null; emShow();
+});
+
+let emDown = null, emAim = null;
+const emXY = e => { const b = $("gl").getBoundingClientRect(); return [(e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height]; };
+function emYaw(a, e) {
+  const g = pickHit(...emXY(e));
+  if (g && Math.hypot(g.at[0] - a.h.at[0], g.at[2] - a.h.at[2]) > 0.05) return Math.atan2(g.at[0] - a.h.at[0], g.at[2] - a.h.at[2]);
+  const dx = e.clientX - a.x0, dy = e.clientY - a.y0, r = rightv(), f = fwd(), fl = Math.hypot(f[0], f[2]) || 1;
+  return Math.atan2(r[0] * dx - f[0] / fl * dy, r[2] * dx - f[2] / fl * dy);
+}
+function emDrawAim(F, g) {
+  if (!emAim || emAim.yaw === null) return;
+  const k = devicePixelRatio, a = emAim.h.at, s = Math.sin(emAim.yaw), c = Math.cos(emAim.yaw);
+  const at = d => [a[0] + s * d, a[1] + 0.3, a[2] + c * d], p = project(F, [a[0], a[1] + 0.3, a[2]]), q = project(F, at(3));
+  if (!p || !q) return;
+  g.strokeStyle = "#fff"; g.lineWidth = 3 * k; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+  const l = project(F, [at(2.3)[0] - c * 0.5, a[1] + 0.3, at(2.3)[2] + s * 0.5]), r = project(F, [at(2.3)[0] + c * 0.5, a[1] + 0.3, at(2.3)[2] - s * 0.5]);
+  if (l && r) { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.stroke(); }
+}
+$("gl").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.shiftKey || !EM.open || EM.busy || !emPlacing()) return;
+  const h = pickHit(...emXY(e));
+  if (!h) return;
+  e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
+  try { $("gl").setPointerCapture(e.pointerId); } catch {}
+  emAim = { h, kind: emPickKind(), x0: e.clientX, y0: e.clientY, yaw: null };
+}, true);
+$("gl").addEventListener("pointermove", e => {
+  if (!emAim) return;
+  e.stopImmediatePropagation();
+  if (emAim.yaw === null && Math.abs(e.clientX - emAim.x0) + Math.abs(e.clientY - emAim.y0) < 4) return;
+  emAim.yaw = emYaw(emAim, e); touch();
+}, true);
+$("gl").addEventListener("pointerup", e => {
+  const a = emAim; if (!a) return;
+  emAim = null; e.stopImmediatePropagation();
+  if (a.yaw !== null) a.yaw = emYaw(a, e);
+  emPlace(0, 0, a); touch();
+}, true);
+$("gl").addEventListener("pointercancel", () => { if (emAim) { emAim = null; touch(); } }, true);
+$("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
+$("gl").addEventListener("pointerup", e => {
+  if (!EM.open || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;
+  const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
+  if (emPlacing()) { emPlace(x, y); return; }
+  if (emPick(x, y)) return;
+  if (!e.shiftKey) mvClear();
+  const gt = emPickGate(x, y);
+  EM.gsel = gt ? gt.id : ""; emInfo(); touch();
+});
+$("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) emLoadKinds(); touch(); });
+async function emExport() {
+  const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");
+  btn.disabled = true; st.textContent = "running..."; out.textContent = "";
+  try {
+    const j = await post("/api/enemies/export", {});
+    const part = (n, s) => `${n} (exit ${s.code === null ? "none" : s.code})\n${s.lines.join("\n")}\n`;
+    out.textContent = `target ${j.target}\n\n${part("Export", j.export)}\n${part("Checker", j.check)}`;
+    st.textContent = j.export.code === 0 && j.check.code === 0 ? "done" : "finished with errors, see below";
+  } catch (e) {
+    out.textContent = e.message; st.textContent = "not run";
+  }
+  btn.disabled = false;
+}
+$("em-export-btn").addEventListener("click", emExport);
+$("gl").addEventListener("pointermove", e => {
+  if (!EM.open) return;
+  const b = $("gl").getBoundingClientRect(), r = emPick((e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height);
+  if (r !== EM.hover) { EM.hover = r; emInfo(); touch(); }
+});

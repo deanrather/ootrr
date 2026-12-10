@@ -1,6 +1,9 @@
+use std::collections::HashMap as Map;
+
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use crate::difficulty::enemy_data as ed;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -63,7 +66,7 @@ pub const GIANT: f32 = 2.5;
 pub const LEEVER_GUARD: &str = "Enemy_Leever_Gate";
 pub const LEEVER_GIANT: &str = "Enemy_Leever_Gate_Giant";
 pub const KEESE_GUARD: &str = "Enemy_Keese";
-pub const DARKLINK_GUARD: &str = "Enemy_MiddleBoss_DarkLink";
+pub const DARKLINK_GUARD: &str = crate::difficulty::darklink::CLASS;
 pub const BARRIER_HALF: f32 = 1.0;
 pub const INSET: f32 = 2.5 + BARRIER_HALF;
 pub const LEAST: f32 = 2.0;
@@ -230,11 +233,20 @@ pub fn wall_side(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> ([f32; 2], f32) {
     (n, d)
 }
 
+pub fn zone_room(a: [f32; 3], b: [f32; 3], spot: [f32; 3], c: [f32; 2], h: [f32; 2], yaw: f32) -> f32 {
+    let (n, _): ([f32; 2], f32) = wall_side(a, b, spot);
+    let (s, k): (f32, f32) = yaw.sin_cos();
+    let u: f32 = (n[0] * k - n[1] * s).abs();
+    let v: f32 = (n[0] * s + n[1] * k).abs();
+    n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - u * h[0] - v * h[1]
+}
+
+pub fn is_clear(room: f32) -> bool {
+    room >= INSET - 1e-3
+}
+
 pub fn clear(g: &Gate, c: [f32; 2], h: [f32; 2]) -> bool {
-    walls(g).iter().all(|(a, b)| {
-        let (n, _): ([f32; 2], f32) = wall_side(*a, *b, g.spot);
-        n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - n[0].abs() * h[0] - n[1].abs() * h[1] >= INSET - 1e-3
-    })
+    walls(g).iter().all(|(a, b)| is_clear(zone_room(*a, *b, g.spot, c, h, 0.0)))
 }
 
 pub fn area_box(g: &Gate) -> ([f32; 2], [f32; 2]) {
@@ -353,6 +365,10 @@ pub fn claimed(y: &Byml, h: u64) -> bool {
 }
 
 pub fn resolve(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate) -> Res<Option<Found>> {
+    resolve_with(ys, yd, raws, g, &Map::new())
+}
+
+pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, overrides: &Map<String, String>) -> Res<Option<Found>> {
     let mut guards: Vec<Node> = Vec::new();
     let mut modes: Vec<Mode> = Vec::new();
     let mut add: Vec<Node> = Vec::new();
@@ -375,8 +391,9 @@ pub fn resolve(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate) -> Res<Option
         return Ok(Some(Found { guards, modes, add, ring }));
     }
     let seed: String = format!("{SEED} gate {} guard", g.id);
-    match g.new_kind {
-        HAND => {
+    let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(g.new_kind);
+    match first {
+        HAND if g.more.is_empty() => {
             let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
             add.push(body.clone());
             add.extend(hands.iter().cloned());
@@ -384,20 +401,31 @@ pub fn resolve(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate) -> Res<Option
             guards.push(body);
             modes.push(Mode::Trigger);
         }
-        KNIGHT => {
+        KNIGHT if g.more.is_empty() => {
             let n: Node = knight_node(g.spot, turn(g), raws, &seed);
             add.push(n.clone());
             guards.push(n);
             modes.push(Mode::Trigger);
         }
-        kind => {
+        _ => {
             let spots: Vec<[f32; 3]> = std::iter::once(g.spot).chain(g.more.iter().copied()).collect();
             for (j, at) in spots.iter().enumerate() {
                 let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
-                let h: u64 = fresh(raws, &s);
-                let k: &str = if j == 0 || g.more_kind.is_empty() { kind } else { g.more_kind };
-                let mut n: Node = actor(k, h, *at, euler(0.0, turn_from(g, *at)));
-                if j == 0 && g.scale != 1.0 {
+                let base_k: &str = if j == 0 || g.more_kind.is_empty() { g.new_kind } else { g.more_kind };
+                let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
+                let mut n: Node = if k == HAND {
+                    let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
+                    add.extend(hands.iter().cloned());
+                    ring.extend(hands);
+                    body
+                } else if k == KNIGHT {
+                    knight_node(*at, turn_from(g, *at), raws, &s)
+                } else {
+                    let h: u64 = fresh(raws, &s);
+                    let up: f32 = ed::data().map(|d| d.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1]))).unwrap_or(f64::from(at[1])) as f32;
+                    actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
+                };
+                if j == 0 && g.scale != 1.0 && k == g.new_kind {
                     n.set("Scale", floats([g.scale; 3]));
                 }
                 add.push(n.clone());
@@ -685,6 +713,10 @@ fn load(rf: &mut Romfs, have: Have, g: &Gate) -> Res<Loaded> {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
+    stage_with_kinds(rf, have, gates, &Map::new())
+}
+
+pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<Vec<Out>> {
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
     for g in gates {
@@ -698,7 +730,7 @@ pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
         let m: &mut Loaded = &mut maps[at];
         let mut yd: Byml = m.yd.clone();
         let raws: [&[u8]; 2] = [&m.raw_s, &m.raw_d];
-        let Some(found) = resolve(&m.ys, &mut yd, &raws, g)? else {
+        let Some(found) = resolve_with(&m.ys, &mut yd, &raws, g, overrides)? else {
             continue;
         };
         if found.add.iter().any(|n| actors(&m.yd).iter().any(|a| hash_of(a) == hash_of(n))) {
@@ -726,7 +758,7 @@ pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
         let g: Vec<u8> = a.write()?;
         outs.push(Out { path: p.graph.clone(), old: 0, new: g.len(), z: g });
     }
-    if gates.iter().any(|x| x.new_kind == KNIGHT) && have(wake::PACK).is_none() {
+    if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.push(wake::stage(rf, have)?);
     }
     Ok(outs)
@@ -817,6 +849,37 @@ mod tests {
         let far: Gate = Gate { a: [0.0, 5.0, 0.0], b: [6.0, 5.0, 0.0], spot: [3.0, 5.0, 4.0], ..G };
         assert!(area_half(&far)[1] <= 3.0 + 1e-3);
         assert_eq!(area_half(&G), [RADIUS, 6.5]);
+    }
+
+    #[test]
+    fn a_zone_s_room_is_its_nearest_corner_turned_as_the_game_turns_the_barrier_pieces() {
+        for g in GATES.iter() {
+            let (c, h): ([f32; 2], [f32; 2]) = area_box(g);
+            for (a, b) in walls(g) {
+                let (n, _): ([f32; 2], f32) = wall_side(a, b, g.spot);
+                let old: f32 = n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]) - n[0].abs() * h[0] - n[1].abs() * h[1];
+                assert_eq!(zone_room(a, b, g.spot, c, h, 0.0).to_bits(), old.to_bits(), "gate {}", g.id);
+            }
+        }
+        let (a, b, spot): ([f32; 3], [f32; 3], [f32; 3]) = ([0.0, 5.0, 0.0], [6.0, 5.0, 3.0], [-1.0, 5.0, 9.0]);
+        let (n, _): ([f32; 2], f32) = wall_side(a, b, spot);
+        for yaw in [0.0f32, 0.3, -0.7, 1.2, 2.9, -2.2] {
+            let (s, k): (f32, f32) = yaw.sin_cos();
+            let (c, h): ([f32; 2], [f32; 2]) = ([1.0, 8.0], [3.0, 1.5]);
+            let mut least: f32 = f32::MAX;
+            for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let p: [f32; 2] = [c[0] + x * h[0] * k + z * h[1] * s, c[1] - x * h[0] * s + z * h[1] * k];
+                least = least.min(n[0] * (p[0] - a[0]) + n[1] * (p[1] - a[2]));
+            }
+            assert!((zone_room(a, b, spot, c, h, yaw) - least).abs() < 1e-4, "yaw {yaw}");
+        }
+        let t: f32 = wall_yaw(a, b, spot);
+        let m: [f32; 2] = [(a[0] + b[0]) / 2.0, (a[2] + b[2]) / 2.0];
+        let half: [f32; 2] = [(b[0] - a[0]).hypot(b[2] - a[2]) / 2.0, 0.0];
+        assert!(zone_room(a, b, spot, m, half, t).abs() < 1e-4);
+        assert!(zone_room(a, b, spot, m, half, -t) < -1.0);
+        assert!(zone_room(a, b, spot, [m[0] - n[0] * 5.0, m[1] - n[1] * 5.0], [1.0, 1.0], 0.0) < 0.0);
+        assert!(is_clear(INSET) && !is_clear(INSET - 0.01));
     }
 
     #[test]
@@ -1212,7 +1275,8 @@ mod tests {
         assert!(rf.read("Pack/Actor/Obj_EnemyCounter_A_08.pack.zs").is_ok());
         assert!(rf.read(&format!("Pack/Actor/{ZORA_GUARD}.pack.zs")).is_ok());
         for k in GATES.iter().flat_map(|g| [g.new_kind, g.more_kind]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
-            assert!(rf.read(&format!("Pack/Actor/{k}.pack.zs")).is_ok(), "{k}");
+            let o: &str = crate::difficulty::copies::origin(k);
+            assert!(rf.read(&format!("Pack/Actor/{o}.pack.zs")).is_ok(), "{k}");
         }
         let meadow: Byml = rf.read_byml(&file(&GATES[0], "Static")).unwrap();
         assert_eq!(actors(&meadow).iter().filter(|a| text(a, "Gyaml") == BARRIER).count(), 1);
@@ -1298,7 +1362,7 @@ mod tests {
         let mut yd: Byml = map(Vec::new(), false);
         let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
         assert_eq!(f.guards.len(), 1);
-        assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_MiddleBoss_DarkLink");
+        assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_DarkLink_Roam");
         let ranch: &Gate = GATES.iter().find(|g| g.id == 20).unwrap();
         assert_eq!((ranch.new_kind, ranch.more.len()), (SKELETON_GUARD, 2));
         for id in [21u8, 22] {
@@ -1306,6 +1370,16 @@ mod tests {
             assert_eq!((lake.new_kind, lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
         }
         assert_eq!(GATES.iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
+    }
+
+    #[test]
+    fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
+        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let g: &Gate = GATES.iter().find(|g| g.id == 23).unwrap();
+        let p = d.placement("extra/gate/23/0").unwrap();
+        assert_eq!(p.kind, g.new_kind);
+        assert!(d.can_be_placed(g.new_kind));
+        assert_eq!(g.new_kind, crate::difficulty::darklink::CLASS);
     }
 
     #[test]
