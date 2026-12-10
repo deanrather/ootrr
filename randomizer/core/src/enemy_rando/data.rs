@@ -813,7 +813,7 @@ mod tests {
         use crate::enemy_rando::plan as pl;
         use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
-        let stopped: [&str; 5] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_LeeverGiant"];
+        let stopped: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"];
         let mut stopped_rows: usize = 0;
         for i in 0..10 {
             for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {

@@ -1890,8 +1890,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "not ready: giant ranch guard Leever does not chase"
+    "can_be_placed": true
   },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like-Like (Storage)",

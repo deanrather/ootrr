@@ -1,4 +1,5 @@
-use super::tab::{INSZ, PSZ};
+use super::build::LINKED;
+use super::tab::{INSZ, OUTSZ, PSZ};
 use super::Ainb;
 use crate::error::{Error, Res};
 
@@ -141,6 +142,17 @@ impl Ainb {
         if x.src != -1 {
             return Err(Error::Format("ainb: input is already linked"));
         }
+        if src >= 0 {
+            let out_u: u32 = u32::try_from(out).map_err(|_| Error::Format("ainb: output index out of range"))?;
+            let p: &super::Param = self.params.get(src as usize).ok_or(Error::Format("ainb: output element out of range"))?;
+            if out_u >= p.ioe[BOOL][3] {
+                return Err(Error::Format("ainb: output index out of range"));
+            }
+            let out_off: usize = (p.ioe[BOOL][2] + out_u) as usize * OUTSZ[BOOL];
+            let out_rec: &mut [u8] = self.outs[BOOL].get_mut(out_off..out_off + OUTSZ[BOOL]).ok_or(Error::Format("ainb: output out of range"))?;
+            let word: u32 = u32::from_le_bytes([out_rec[0], out_rec[1], out_rec[2], out_rec[3]]) | LINKED;
+            out_rec.copy_from_slice(&word.to_le_bytes());
+        }
         let b: u32 = self.pool.add(name);
         self.params[i].add_plug(0, 0, super::Plug { a: src as u32, b, extra: vec![0; 8] })?;
         let o: usize = g * INSZ[BOOL];
@@ -148,6 +160,42 @@ impl Ainb {
         rec[4..6].copy_from_slice(&src.to_le_bytes());
         rec[6..8].copy_from_slice(&out.to_le_bytes());
         rec[8..12].copy_from_slice(&0u32.to_le_bytes());
+        if src >= 0 && self.query_pos(src as usize).is_some() {
+            let mut want: Vec<u16> = Vec::new();
+            for k in 0..6 {
+                for gid in self.input_ids(i, k) {
+                    if let Some(inp) = self.input(k, gid)
+                        && inp.src >= 0
+                        && let Some(pos) = self.query_pos(inp.src as usize)
+                        && !want.contains(&(pos as u16))
+                    {
+                        want.push(pos as u16);
+                    }
+                }
+            }
+            let qs: usize = u16::from_le_bytes([self.els[i][0x24], self.els[i][0x25]]) as usize;
+            let qn: usize = u16::from_le_bytes([self.els[i][0x26], self.els[i][0x27]]) as usize;
+            if want.len() <= qn {
+                for (idx, &qp) in want.iter().enumerate() {
+                    let qoff: usize = (qs + idx) * 4;
+                    let slot: &mut [u8] = self.qids.get_mut(qoff..qoff + 4).ok_or(Error::Format("ainb: qids out of range"))?;
+                    slot[0..2].copy_from_slice(&qp.to_le_bytes());
+                    slot[2..4].copy_from_slice(&0u16.to_le_bytes());
+                }
+                self.els[i][0x26..0x28].copy_from_slice(&(want.len() as u16).to_le_bytes());
+            } else {
+                let base: usize = self.qids.len() / 4;
+                if base > 0xffff {
+                    return Err(Error::Format("ainb: query list too long"));
+                }
+                for &qp in &want {
+                    self.qids.extend_from_slice(&qp.to_le_bytes());
+                    self.qids.extend_from_slice(&0u16.to_le_bytes());
+                }
+                self.els[i][0x24..0x26].copy_from_slice(&(base as u16).to_le_bytes());
+                self.els[i][0x26..0x28].copy_from_slice(&(want.len() as u16).to_le_bytes());
+            }
+        }
         Ok(())
     }
 }
@@ -296,6 +344,31 @@ mod tests {
         assert_eq!(c.params, a.params);
         assert_eq!(c.ins, a.ins);
         assert!(audit(&c).is_empty());
+    }
+
+    #[test]
+    fn link_bool_marks_source_output_and_rewires_query_list() {
+        let mut a: Ainb = synth();
+        let q1: usize = a.add_node(&super::super::build::Spec::query("QueryA", "q1").out(1, "Flag")).unwrap();
+        let mut q2_spec = super::super::build::Spec::query("QueryB", "q2");
+        q2_spec = q2_spec.spare(1, "Out");
+        let q2: usize = a.add_node(&q2_spec).unwrap();
+        let sel: usize = a
+            .add_node(
+                &super::super::build::Spec::composite(7, "sel")
+                    .linked(1, "Input", q1, 0),
+            )
+            .unwrap();
+        a.force_bool(sel, "Input", false).unwrap();
+        a.link_bool(sel, "Input", q2 as i16, 0).unwrap();
+        let out_off: usize = a.params[q2].ioe[BOOL][2] as usize * OUTSZ[BOOL];
+        let w: u32 = u32::from_le_bytes(a.outs[BOOL][out_off..out_off + 4].try_into().unwrap());
+        assert_ne!(w & LINKED, 0);
+        let qs: usize = u16::from_le_bytes([a.els[sel][0x24], a.els[sel][0x25]]) as usize;
+        let qn: usize = u16::from_le_bytes([a.els[sel][0x26], a.els[sel][0x27]]) as usize;
+        assert_eq!(qn, 1);
+        let qv: u16 = u16::from_le_bytes([a.qids[qs * 4], a.qids[qs * 4 + 1]]);
+        assert_eq!(qv as usize, a.query_pos(q2).unwrap());
     }
 
     #[test]
