@@ -24,6 +24,12 @@ pub const ANCHOR: &str = "DestinationAnchor";
 pub const SCAFFOLD: &str = "Scaffold";
 pub const RING_RADIUS: f32 = 2.0;
 
+const BSA_SRC: &str = "Component/BSAParam/Enemy_MiddleBoss_Lizalfos.game__component__BSAParam.bgyml";
+const BSA_DST: &str = "Component/BSAParam/Enemy_C_MiddleBossLizalfos.game__component__BSAParam.bgyml";
+const BSA_REF: &str = "BSARef";
+const BRAIN_KEY: &str = "BrainAinPath";
+const OLD_BRAIN: &str = "Work/AI/Root/Enemy_MiddleBoss_Lizalfos.brain.root.ain";
+const NEW_BRAIN: &str = "Work/AI/Root/Enemy_Lizalfos.brain.root.ain";
 const EXT: &str = ".bcett.byml.zs";
 const BANC: &str = "Banc/";
 const OFFSETS: [[f32; 2]; 5] = [
@@ -38,12 +44,23 @@ pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
+fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if y.root.get(BRAIN_KEY).and_then(Nd::as_str) != Some(OLD_BRAIN) {
+        return Err(E::Format("enemy fix middle boss lizalfos: BSAParam BrainAinPath does not match vanilla"));
+    }
+    y.root.set(BRAIN_KEY, Nd::Str(NEW_BRAIN.to_string()));
+    y.write()
+}
+
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("enemy fix middle boss lizalfos: the {from} pack already holds files named {class}")));
     }
+    let bsa: &Entry = crate::sarc::get(base, BSA_SRC).ok_or(E::Format("enemy fix middle boss lizalfos: pack missing BSAParam"))?;
     let mut es: Vec<Entry> = base.to_vec();
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    es.push(Entry { name: BSA_DST.to_string(), data: patch_bsa(&bsa.data)? });
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(BSA_REF, format!("?{BSA_DST}"))])? });
     Ok(es)
 }
 

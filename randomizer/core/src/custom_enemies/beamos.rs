@@ -21,10 +21,11 @@ use crate::zs;
 
 pub const BASE: &str = "Enemy_Beamos";
 pub const CLASS: &str = "Enemy_C_BeamosLongRange";
+pub const FMDB: &str = "Enemy_CBeamo";
 pub const RANGE: f32 = 24.0;
 pub const ANGLE: f32 = 90.0;
 pub const MODEL_SRC: &str = "Model/Enemy_Beamos.Enemy_Beamos.bfres.zs";
-pub const MODEL_DST: &str = "Model/Enemy_Beamos.Enemy_C_BeamosLongRange.bfres.zs";
+pub const MODEL_DST: &str = "Model/Enemy_Beamos.Enemy_CBeamo.bfres.zs";
 pub const SHADER_NAMES: &str = "Shader/ExternalBinaryString.bfres.zs";
 const STONE_MATS: [&str; 4] = ["Mt_Body", "Mt_Body_Visibility", "Mt_Mecha", "Mt_Mecha_Visibility"];
 const STONE_PETRIFY_RATIO: f32 = 0.65;
@@ -90,8 +91,25 @@ pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
     if y.root.get("FmdbName").and_then(|v| v.as_str()) != Some(BASE) || y.root.get("ModelProjectName").and_then(|v| v.as_str()) != Some(BASE) {
         return Err(E::Msg(format!("temple beamos: model info does not name {BASE}.{BASE}")));
     }
-    y.root.set("FmdbName", Node::Str(CLASS.to_string()));
+    y.root.set("FmdbName", Node::Str(FMDB.to_string()));
     y.write()
+}
+
+fn rename_bfres_str(d: &mut [u8], old: &str, new: &str) -> Res<()> {
+    if old.len() != new.len() {
+        return Err(E::Msg(format!("temple beamos: {new} must match {old} length")));
+    }
+    let mut want: Vec<u8> = (old.len() as u16).to_le_bytes().to_vec();
+    want.extend_from_slice(old.as_bytes());
+    want.push(0);
+    let hits: Vec<usize> = d.windows(want.len()).enumerate().filter(|(_, w)| *w == want.as_slice()).map(|(i, _)| i).collect();
+    if hits.is_empty() {
+        return Err(E::Msg(format!("temple beamos: model lacks name {old}")));
+    }
+    for at in hits {
+        d[at + 2..at + 2 + new.len()].copy_from_slice(new.as_bytes());
+    }
+    Ok(())
 }
 
 pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
@@ -111,6 +129,10 @@ pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
         bfres::write1(&mut out, p_dirt.at, STONE_DIRT_RATIO)?;
         bfres::write4(&mut out, p_alb.at, STONE_ALBEDO_TINT)?;
     }
+    rename_bfres_str(&mut out, BASE, FMDB)?;
+    let pair_old: String = format!("{BASE}.{BASE}");
+    let pair_new: String = format!("{BASE}.{FMDB}");
+    let _ = rename_bfres_str(&mut out, &pair_old, &pair_new);
     Ok(out)
 }
 
@@ -145,7 +167,7 @@ pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Re
     };
     a.set(HEAP, v);
     a.set(ROW_ID, Node::Str(CLASS.to_string()));
-    a.set("FmdbName", Node::Str(CLASS.to_string()));
+    a.set("FmdbName", Node::Str(FMDB.to_string()));
     let mut g: Node = rows::need(game, BASE, GAME_ACTOR_INFO)?.clone();
     g.set(ROW_ID, Node::Str(CLASS.to_string()));
     if rows::find(info, CLASS).is_some() || rows::find(game, CLASS).is_some() {
@@ -277,7 +299,7 @@ mod tests {
         assert_eq!(a.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()), Some(format!("?{}", sight_file(CLASS)).as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str()), Some(format!("?{}", model_info_file(CLASS)).as_str()));
         let mi: Byml = Byml::parse(&get(&es, &model_info_file(CLASS)).unwrap().data).unwrap();
-        assert_eq!(mi.root.get("FmdbName").and_then(|v| v.as_str()), Some(CLASS));
+        assert_eq!(mi.root.get("FmdbName").and_then(|v| v.as_str()), Some(FMDB));
         assert_eq!(mi.root.get("ModelProjectName").and_then(|v| v.as_str()), Some(BASE));
     }
 
