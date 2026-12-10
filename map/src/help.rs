@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 18] = [
+pub const CMDS: [Cmd; 19] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -57,13 +57,21 @@ pub const CMDS: [Cmd; 18] = [
     Cmd { name: "ray", words: (4, 4), shape: "<map> <x> <y> <z>", what: "the first collision that stops Link on a line from a place, to a second place or along a direction", opts: &["--to", "--dir", "--length"] },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
     Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
+    Cmd {
+        name: "movers",
+        words: (0, 1),
+        shape: "[map]",
+        what: "the floors and boxes of collision that moves or is switched, per map, for gen-extra-enemies; with --placements, how many generated placements stand on or in them, per map",
+        opts: &["--placements"],
+    },
     Cmd { name: "check-actor", words: (1, 1), shape: "<kind>", what: "validate an actor pack's components, BFRES skeleton/materials/shapes, anims, bone refs, and RSDB rows", opts: &[] },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 32] = [
+const OPTS: [(&str, &str); 33] = [
+    ("--placements", "<enemy_placements.json>: count the generated rows that stand on or in collision that moves, per map, by the generator's moving-surface rule"),
     ("--to", "<x,y,z>: the line ends here (no spaces). The other end is the place given"),
     ("--dir", "<x,y,z>: the line runs this way from the place; the length is --length"),
     ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),

@@ -122,6 +122,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "floor" => ask::floor(&mut s, o),
         "count" => ask::count(&mut s, o),
         "datacount" => ask::datacount(&mut s, o),
+        "movers" => crate::movers::cli(&mut s, o),
         "near" => spots::near(&mut s, o),
         "place" => spots::place(&mut s, o),
         "wall" => spots::wall(&mut s, o),

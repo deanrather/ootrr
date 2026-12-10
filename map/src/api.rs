@@ -144,9 +144,14 @@ impl Api {
         })?;
         let put: attach::Put = place::aim(rule, put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?, c.turn);
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        let warning: Option<String> = self.with(|s| crate::movers::warn(&mut s.lib, &c.variant, put.at, &spot))?;
         let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
         let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
-        Ok(crate::placements::edit(&f, &add)?)
+        let done: Json = crate::placements::edit(&f, &add)?;
+        Ok(match warning {
+            Some(w) => done.with("warning", w.as_str().into()),
+            None => done,
+        })
     }
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {

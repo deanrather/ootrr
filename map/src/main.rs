@@ -32,6 +32,7 @@ mod live;
 mod maps;
 mod mat;
 mod mods;
+mod movers;
 mod moving;
 mod names;
 mod need;

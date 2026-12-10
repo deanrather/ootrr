@@ -377,7 +377,7 @@ async function emPlace(x, y, aim) {
     if (EM.name === name) EM.rows.push(emRec(j.record));
     undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
     const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
-    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : ""));
+    emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : "") + (j.warning ? " " + j.warning : ""), !!j.warning);
     emShow(); touch();
   } catch (e) { emSay(e.message, true); }
   EM.busy = false;
