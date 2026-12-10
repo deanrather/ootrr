@@ -1428,6 +1428,53 @@
     "can_be_placed": false,
     "cannot_be_placed_reason": "still in development: never placed in a game"
   },
+  "Enemy_C_BubbleBlue": {
+    "name": "Custom Bubble (Blue)",
+    "rank": 1,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Bubble_Blue",
+    "family": "Bubble",
+    "soul": "Bubble",
+    "can_kill": "can_kill_blue_bubble",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": true,
+    "dies_by_shield": true,
+    "dies_by_bow": true,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.75,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.4,
+      "headroom": 0.75
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "drops": "Drop_LowLevelEnemy_01",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDeadPerforming",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true
+  },
   "Enemy_C_BubbleGreenBig": {
     "name": "Custom Bubble (Green, Big)",
     "rank": 4,
@@ -1484,7 +1531,7 @@
     "base": "Enemy_Bubble_White",
     "family": "Bubble",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_white_bubble",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
@@ -1521,8 +1568,7 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: seen in a game in the Graveyard: \"the white bubble does not aggro from far enough. it just spins in place til you get very close. placement worked tho\""
+    "can_be_placed": true
   },
   "Enemy_C_DarkLink": {
     "name": "Custom Dark Link",
@@ -1800,8 +1846,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "not ready: ranch guard Leever does not chase"
+    "can_be_placed": true
   },
   "Enemy_C_LeeverGiant": {
     "name": "Custom Leever (Big)",
@@ -1933,8 +1978,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "awaiting emulator verification of Turn (verb 22) and HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+    "can_be_placed": true,
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
   },
   "Enemy_C_MoblinSpear": {
@@ -1990,7 +2034,7 @@
     "base": "Enemy_Poe_Beth",
     "family": "PoeSisters",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
@@ -2024,8 +2068,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+    "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
   },
   "Enemy_C_PoeFire": {
@@ -2036,7 +2079,7 @@
     "base": "Enemy_Poe_Hyrule",
     "family": "Poe",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_poe_fire",
     "dies_by_sword": null,
     "dies_by_bomb": null,
     "dies_by_boomerang": true,
@@ -2072,8 +2115,7 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: SubLayerSensor and GuardCalculator patched in enemy_fix_poe, awaiting emulator sword/hammer and 8m clear_radius verification (stays manually placeable via --plando-enemy)"
+    "can_be_placed": true
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -2083,7 +2125,7 @@
     "base": "Enemy_Poe_Amy",
     "family": "PoeSisters",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
@@ -2117,8 +2159,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+    "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
   },
   "Enemy_C_PoeRed": {
@@ -2129,7 +2170,7 @@
     "base": "Enemy_Poe_Joelle",
     "family": "PoeSisters",
     "soul": null,
-    "can_kill": null,
+    "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": null,
@@ -2163,8 +2204,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+    "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
   },
   "Enemy_C_Stalchild": {
@@ -2205,7 +2245,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: crawls out of the ground and right back in",
+    "cannot_be_placed_reason": "needs playtest: fixed ActionVerb 96 (Disappear -> Wait) and enabled 360-deg UseSight/UseIntuition in stalchild.rs (stays manually placeable via plando)",
     "rank": 2
   },
   "Enemy_C_StalchildBig": {
@@ -2246,7 +2286,7 @@
     "drops": "Enemy_Stalchild_Big",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: crawls out of the ground and right back in",
+    "cannot_be_placed_reason": "needs playtest: fixed ActionVerb 96 (Disappear -> Wait), Big_LandBattle graph, and 360-deg UseSight/UseIntuition in stalchild.rs (stays manually placeable via plando)",
     "rank": 4
   },
   "Enemy_C_TektiteBlue": {
@@ -2424,8 +2464,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: spawns and does not act outside its own rooms (seen in the remake)"
+    "can_be_placed": true
   },
   "Enemy_CrazyFloorTile": {
     "name": "Mimic Tile",
@@ -5875,7 +5914,7 @@
     "drops": "Drop_Enemy_Rupee_01",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: does not attack"
+    "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayBoss instead"
   },
   "Enemy_Guay_Boss_Dictionary": {
     "name": "Guay (Boss)",
@@ -6059,7 +6098,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: flies in circles and does not attack"
+    "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayFlock instead"
   },
   "Enemy_IronKnuckle_Black": {
     "name": "Iron Knuckle (Black)",
@@ -7160,7 +7199,7 @@
       "Rotate"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: needs a rail path; stuck in a very small circle"
+    "cannot_be_placed_reason": "needs fixing: needs a ReferenceStartPos link ~10 m away so QueryBigOctoCalcCircle orbits an arena center instead of spinning in place; use Enemy_C_BigOcto instead"
   },
   "Enemy_MiddleBoss_BigOcto_Dictionary": {
     "name": "Big Octo",
@@ -7444,7 +7483,7 @@
     "drops": null,
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: does not attack",
+    "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot",
     "enters_water": true,
     "enters_water_note": "not to be spawned near water (the user)"
   },
@@ -7485,7 +7524,7 @@
   },
   "Enemy_MiddleBoss_GerudoThief": {
     "name": "Gerudo Thief (Encounter 1)",
-    "rank": 6,
+    "rank": 7,
     "source": "vanilla",
     "type": "miniboss",
     "base": null,
@@ -10997,7 +11036,7 @@
     "drops": "Enemy_SkullKid",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: failed playtest (vanishes / does not work cleanly)"
+    "cannot_be_placed_reason": "needs fixing: triggers BrainVerb 39 (BreakingUp / Disappear) on timers and <= 3.8 m approach; use Enemy_C_SkullKid instead"
   },
   "Enemy_SkullKid_Dictionary": {
     "name": "Skull Kid",
@@ -11607,7 +11646,7 @@
     "drops": "Drop_LowLevelEnemy_00",
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: does not appear alone, day or night"
+    "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead"
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
@@ -13230,5 +13269,203 @@
     "outputs": null,
     "can_be_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  },
+  "Enemy_C_GuayFlock": {
+    "name": "Custom Guay (Flock)",
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Guay_Flock",
+    "family": "Guay",
+    "soul": "Guay",
+    "can_kill": "can_kill_guay",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.2,
+      "height": 0.234
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.4,
+      "headroom": 1.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_LowLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDelete",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "rank": 1,
+    "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None"
+  },
+  "Enemy_C_GuayBoss": {
+    "name": "Custom Guay (Boss)",
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_Guay_Boss",
+    "family": "Guay",
+    "soul": "Guay",
+    "can_kill": "can_kill_guay",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.2,
+      "height": 0.234
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.4,
+      "headroom": 1.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_Enemy_Rupee_01",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDelete",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "rank": 2,
+    "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
+  },
+  "Enemy_C_SkullKid": {
+    "name": "Custom Skull Kid",
+    "rank": 5,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_SkullKid",
+    "family": "SkullKid",
+    "soul": null,
+    "can_kill": "can_kill_skull_kid",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.0,
+      "rise": 0.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 1.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "drops": "Enemy_SkullKid",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails"
+  },
+  "Enemy_C_BigOcto": {
+    "name": "Custom Big Octo",
+    "rank": 7,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_BigOcto",
+    "family": "BigOcto",
+    "soul": null,
+    "can_kill": "can_kill_big_octo",
+    "dies_by_sword": false,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": false,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": false,
+    "dies_by_shield": null,
+    "dies_by_bow": false,
+    "dies_by_combo": [
+      [
+        "boomerang",
+        "sword"
+      ]
+    ],
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.8,
+      "height": 4.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 5.3,
+      "headroom": 4.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "drops": "Drop_HighLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDeathEventPlay",
+      "IsNotBattle",
+      "Logic_Alive",
+      "ReverseRotate",
+      "Rotate"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs playtest: offsets HomePosition by 3.5 m via OneShotSetActorHomePosAndRot, skips intro wait/jump, and enables 360-deg sight/intuition in big_octo.rs (stays manually placeable via plando)",
+    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
   }
 }

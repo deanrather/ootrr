@@ -21,17 +21,41 @@ impl Ainb {
         })
     }
 
+    fn prop_4(&self, k: usize, i: usize, name: &str) -> Option<[u8; 4]> {
+        let g: usize = self.find_prop(k, i, name)?;
+        let e: &[u8] = self.props[k].get(g * PSZ[k]..(g + 1) * PSZ[k])?;
+        Some([e[8], e[9], e[10], e[11]])
+    }
+
+    fn set_prop_4(&mut self, k: usize, i: usize, name: &str, v: [u8; 4], err: &'static str) -> Res<()> {
+        let g: usize = self.find_prop(k, i, name).ok_or(Error::Format(err))?;
+        let e: &mut [u8] = self.props[k].get_mut(g * PSZ[k]..(g + 1) * PSZ[k]).ok_or(Error::Format("ainb: property out of range"))?;
+        e[8..12].copy_from_slice(&v);
+        Ok(())
+    }
+
     pub fn prop_s32(&self, i: usize, name: &str) -> Option<i32> {
-        let g: usize = self.find_prop(S32, i, name)?;
-        let e: &[u8] = self.props[S32].get(g * PSZ[S32]..(g + 1) * PSZ[S32])?;
-        Some(i32::from_le_bytes([e[8], e[9], e[10], e[11]]))
+        Some(i32::from_le_bytes(self.prop_4(S32, i, name)?))
     }
 
     pub fn set_prop_s32(&mut self, i: usize, name: &str, v: i32) -> Res<()> {
-        let g: usize = self.find_prop(S32, i, name).ok_or(Error::Format("ainb: the element has no such s32 property"))?;
-        let e: &mut [u8] = self.props[S32].get_mut(g * PSZ[S32]..(g + 1) * PSZ[S32]).ok_or(Error::Format("ainb: property out of range"))?;
-        e[8..12].copy_from_slice(&v.to_le_bytes());
-        Ok(())
+        self.set_prop_4(S32, i, name, v.to_le_bytes(), "ainb: the element has no such s32 property")
+    }
+
+    pub fn prop_bool(&self, i: usize, name: &str) -> Option<bool> {
+        Some(u32::from_le_bytes(self.prop_4(BOOL, i, name)?) != 0)
+    }
+
+    pub fn set_prop_bool(&mut self, i: usize, name: &str, v: bool) -> Res<()> {
+        self.set_prop_4(BOOL, i, name, u32::from(v).to_le_bytes(), "ainb: the element has no such bool property")
+    }
+
+    pub fn prop_f32(&self, i: usize, name: &str) -> Option<f32> {
+        Some(f32::from_le_bytes(self.prop_4(F32, i, name)?))
+    }
+
+    pub fn set_prop_f32(&mut self, i: usize, name: &str, v: f32) -> Res<()> {
+        self.set_prop_4(F32, i, name, v.to_le_bytes(), "ainb: the element has no such f32 property")
     }
 
     fn find_prop(&self, k: usize, i: usize, name: &str) -> Option<usize> {
@@ -109,6 +133,22 @@ impl Ainb {
 
     pub fn force_s32(&mut self, i: usize, name: &str, v: i32) -> Res<bool> {
         self.force_val(i, S32, name, v.to_le_bytes())
+    }
+
+    pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
+        let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such input"))?;
+        let x: super::Input = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
+        if x.src != -1 {
+            return Err(Error::Format("ainb: input is already linked"));
+        }
+        let b: u32 = self.pool.add(name);
+        self.params[i].add_plug(0, 0, super::Plug { a: src as u32, b, extra: vec![0; 8] })?;
+        let o: usize = g * INSZ[BOOL];
+        let rec: &mut [u8] = self.ins[BOOL].get_mut(o..o + INSZ[BOOL]).ok_or(Error::Format("ainb: input out of range"))?;
+        rec[4..6].copy_from_slice(&src.to_le_bytes());
+        rec[6..8].copy_from_slice(&out.to_le_bytes());
+        rec[8..12].copy_from_slice(&0u32.to_le_bytes());
+        Ok(())
     }
 }
 

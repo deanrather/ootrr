@@ -4,6 +4,7 @@ pub mod bubble;
 pub mod darklink;
 pub mod floormaster_mini;
 pub mod gerudo;
+pub mod guay;
 pub mod knuckles;
 pub mod leevers;
 pub mod likelike_storage;
@@ -12,6 +13,7 @@ pub mod moblin_club;
 pub mod moblin_spear;
 pub mod pack;
 pub mod poe;
+pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
 pub mod volvagia;
@@ -29,14 +31,18 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| gerudo::base_of(g))
         .or_else(|| darklink::base_of(g))
         .or_else(|| tektites::base_of(g))
+        .or_else(|| leevers::base_of(g))
         .or_else(|| anubis::base_of(g))
         .or_else(|| bubble::base_of(g))
         .or_else(|| moblin_club::base_of(g))
         .or_else(|| moblin_spear::base_of(g))
         .or_else(|| poe::base_of(g))
         .or_else(|| stalchild::base_of(g))
+        .or_else(|| guay::base_of(g))
+        .or_else(|| skull_kid::base_of(g))
         .or_else(|| wallmaster::base_of(g))
         .or_else(|| (g == beamos::CLASS).then_some(beamos::BASE))
+        .or_else(|| (g == floormaster_mini::CLASS).then_some(floormaster_mini::BASE))
 }
 
 pub fn origin(g: &str) -> &str {
@@ -56,8 +62,21 @@ pub fn sources() -> Vec<String> {
     for (base, _) in stalchild::PAIRS {
         out.push(pack::pack_of(base));
     }
+    for (base, _) in bubble::PAIRS {
+        out.push(pack::pack_of(base));
+    }
+    for (base, _) in poe::PAIRS {
+        out.push(pack::pack_of(base));
+    }
     out.push(pack::pack_of(moblin_spear::BASE_KIND));
+    out.push(pack::pack_of(moblin_club::BASE));
     out.push(pack::pack_of(anubis::BASE));
+    out.push(pack::pack_of(wallmaster::BASE));
+    out.push(pack::pack_of(beamos::BASE));
+    out.push(pack::pack_of(floormaster_mini::BASE));
+    out.push(pack::pack_of(guay::FLOCK_BASE));
+    out.push(pack::pack_of(guay::BOSS_BASE));
+    out.push(pack::pack_of(skull_kid::BASE));
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
     out
@@ -93,6 +112,8 @@ pub struct Placed {
     pub poes: Vec<&'static str>,
     pub stalchilds: Vec<&'static str>,
     pub wallmasters: Vec<&'static str>,
+    pub guays: Vec<&'static str>,
+    pub skull_kids: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -109,6 +130,8 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         poes: poe::placed(rf, late)?,
         stalchilds: stalchild::placed(rf, late)?,
         wallmasters: wallmaster::placed(rf, late)?,
+        guays: guay::placed(rf, late)?,
+        skull_kids: skull_kid::placed(rf, late)?,
     })
 }
 
@@ -126,6 +149,8 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     extra += poe::write(rf, pk, rst, &p.poes)?;
     extra += stalchild::write(rf, pk, rst, &p.stalchilds)?;
     extra += wallmaster::write(rf, pk, rst, &p.wallmasters)?;
+    extra += guay::write(rf, pk, rst, &p.guays)?;
+    extra += skull_kid::write(rf, pk, rst, &p.skull_kids)?;
     if encounters {
         extra += beamos::write(rf, pk, rst)?;
         extra += floormaster_mini::write(rf, pk, rst)?;

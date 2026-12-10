@@ -14,11 +14,12 @@ pub const SMALL_CLONE: &str = "Enemy_C_Stalchild";
 pub const BIG_CLONE: &str = "Enemy_C_StalchildBig";
 pub const PAIRS: [(&str, &str); 2] = [(SMALL, SMALL_CLONE), (BIG, BIG_CLONE)];
 pub const GRAPH: &str = "AI/Enemy_Stalchild_LandBattle.actionseq.root.ainb";
+pub const BIG_GRAPH: &str = "AI/Enemy_Stalchild_Big_LandBattle.actionseq.root.ainb";
 pub const TIME_QUERY: &str = "QueryIsCurrentTimeInSpecifiedTimeRange";
 pub const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 pub const VERB: &str = "ActionVerb";
-pub const DISAPPEAR_VERB: i32 = 40;
-pub const WALK_VERB: i32 = 1;
+pub const DISAPPEAR_VERB: i32 = 96;
+pub const WAIT_VERB: i32 = 40;
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -52,7 +53,7 @@ pub fn anytime(raw: &[u8]) -> Res<Vec<u8>> {
     let mut rewrote: usize = 0;
     for i in a.find_els(INVOKE) {
         if a.in_s32(i, VERB) == Some(DISAPPEAR_VERB) {
-            a.force_s32(i, VERB, WALK_VERB)?;
+            a.force_s32(i, VERB, WAIT_VERB)?;
             rewrote += 1;
         }
     }
@@ -75,9 +76,16 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(Error::Msg(format!("stalchild: the {from} pack already holds files named {class}")));
     }
+    let need: &str = if from == BIG { BIG_GRAPH } else { GRAPH };
+    if !base.iter().any(|e| e.name == need) {
+        return Err(Error::Msg(format!("stalchild: the {from} pack has no {need}, the game files differ")));
+    }
     let mut out: Vec<Entry> = base.to_vec();
-    let at: usize = out.iter().position(|e| e.name == GRAPH).ok_or_else(|| Error::Msg(format!("stalchild: the {from} pack has no {GRAPH}, the game files differ")))?;
-    out[at].data = anytime(&out[at].data)?;
+    for g in [GRAPH, BIG_GRAPH] {
+        if let Some(e) = out.iter_mut().find(|e| e.name == g) {
+            e.data = anytime(&e.data)?;
+        }
+    }
     out.push(Entry { name: actor_file(class), data: actor_param(from)? });
     Ok(out)
 }
@@ -98,13 +106,19 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
         for (base, clone) in PAIRS {
+            let need: &str = if base == BIG { BIG_GRAPH } else { GRAPH };
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(base)).unwrap()).unwrap();
             let made: Vec<Entry> = build(&es, base, clone).unwrap();
-            let g: &Entry = made.iter().find(|e| e.name == GRAPH).unwrap();
-            let a: Ainb = Ainb::parse(&g.data).unwrap();
-            assert!(audit(&a).is_empty(), "{clone}");
-            for i in a.find_els(INVOKE) {
-                assert_ne!(a.in_s32(i, VERB), Some(DISAPPEAR_VERB), "{clone} node {i}");
+            for p in [GRAPH, BIG_GRAPH] {
+                let Some(g) = made.iter().find(|e| e.name == p) else {
+                    assert_ne!(p, need, "{clone}");
+                    continue;
+                };
+                let a: Ainb = Ainb::parse(&g.data).unwrap();
+                assert!(audit(&a).is_empty(), "{clone} {p}");
+                for i in a.find_els(INVOKE) {
+                    assert_ne!(a.in_s32(i, VERB), Some(DISAPPEAR_VERB), "{clone} {p} node {i}");
+                }
             }
         }
     }
