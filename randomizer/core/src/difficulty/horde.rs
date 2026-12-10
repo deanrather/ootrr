@@ -1062,7 +1062,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     }
     let local = |k: &Kind| -> bool { homes.contains_key(k.gyaml) };
     let sand: bool = SAND_MAPS.contains(&sc.map.as_str());
-    let rising: bool = under.is_none() && RISING_WATER.contains(&sc.map.as_str());
+    let rising: bool = RISING_WATER.contains(&sc.map.as_str());
     let mut pool: Vec<(&'static Kind, u32)> = Vec::new();
     for k in KINDS {
         let home: bool = local(k);
@@ -1786,6 +1786,32 @@ mod tests {
         assert!(p.underwater > 0, "ground tries should be refused when everything is underwater");
         assert!(p.spots.iter().all(|s| share_of(s.class) != 0), "no ground/floor enemy may be placed underwater");
         assert!(p.spots.iter().any(|s| share_of(s.class) != 0), "air or water enemies still place");
+    }
+
+    #[test]
+    fn reshuffle_keeps_rising_water_rule_on_water_temple() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let sc: Scene = scene_of(&mut rf, &none, "WaterTemple").unwrap().unwrap();
+        let goal: Vec<[f32; 3]> = sc.acts.iter().filter(|(_, a)| fighting(gyaml(a))).filter_map(|(_, a)| pos(a)).collect();
+        let ask: Ask = Ask { count: 40, goal, others: Vec::new(), rooms: Vec::new(), sides: vec![Vec::new()] };
+        let dry = |_: [f32; 3]| -> bool { false };
+        let p: Plan = reshuffle(&mut rf, &none, "WaterTemple", "wt", &ask, None, Some(&dry)).unwrap().unwrap();
+        let mut homes: Map<&str, u32> = Map::new();
+        for (_, a) in &sc.acts {
+            if let Some(k) = kind(gyaml(a)) {
+                *homes.entry(k.gyaml).or_insert(0) += 1;
+            }
+        }
+        for s in &p.spots {
+            let k: &Kind = kind(&s.gyaml).unwrap();
+            if share_of(k.class) == 0 {
+                assert!(homes.contains_key(k.gyaml), "non-home ground enemy {} placed in WaterTemple", k.gyaml);
+            }
+        }
     }
 
     #[test]

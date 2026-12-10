@@ -11,7 +11,6 @@ const MODEL: usize = 0x78;
 const SHAPE: usize = 0x60;
 const BONE: usize = 0x58;
 const TRIANGLES: u32 = 3;
-const FLOAT: u16 = 5;
 const MOST: usize = 1 << 22;
 const STILL: f64 = 1e-4;
 
@@ -87,8 +86,12 @@ fn points(b: &[u8], pool: usize, vtx: usize, name: &str) -> Res<Vec<V3>> {
         0x1505 => (4, 2),
         _ => return Err(bad(format!("{name}: positions in format {fmt:#06x}, which is not read"))),
     };
-    if fmt & 0xff != FLOAT || off + n * size > stride {
+    if off + n * size > stride {
         return Err(bad(format!("{name}: positions do not fit a vertex of {stride} bytes")));
+    }
+    let need: usize = count.checked_mul(stride).and_then(|n| at.checked_add(n)).ok_or_else(|| bad(format!("{name}: vertex buffer size overflows")))?;
+    if need > b.len() {
+        return Err(bad(format!("{name}: vertex buffer runs past the end")));
     }
     let mut out: Vec<V3> = Vec::with_capacity(count);
     for i in 0..count {
@@ -148,7 +151,11 @@ pub fn sheet(b: &[u8]) -> Res<Sheet> {
     if b.len() < HEAD || &b[..4] != b"FRES" {
         return Err(bad("not a BFRES".into()));
     }
-    let pool: usize = u32_at(b, q(b, POOL)? + 8)? as usize;
+    let pool_info: usize = q(b, POOL)?;
+    if pool_info == 0 {
+        return Err(bad("missing memory pool".into()));
+    }
+    let pool: usize = u32_at(b, pool_info + 8)? as usize;
     let models: usize = u16_at(b, MODEL_COUNT)? as usize;
     let arr: usize = q(b, MODELS)?;
     let mut tris: Vec<Tri> = Vec::new();

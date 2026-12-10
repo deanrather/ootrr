@@ -195,7 +195,12 @@ impl Pool {
             .rows
             .iter()
             .map(|w| {
-                let ys: (f64, f64) = w.tris.iter().flatten().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
+                let (lo, hi): (Json, Json) = if w.tris.is_empty() {
+                    (Json::Null, Json::Null)
+                } else {
+                    let ys: (f64, f64) = w.tris.iter().flatten().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
+                    (vec([w.lo[0], ys.0, w.lo[1]]), vec([w.hi[0], ys.1, w.hi[1]]))
+                };
                 Json::obj()
                     .with("hash", w.hash.to_string().into())
                     .with("actor", w.place.actor.as_str().into())
@@ -206,8 +211,8 @@ impl Pool {
                     .with("scale", vec(w.place.scale))
                     .with("flat", flat(&w.sheet).into())
                     .with("triangles", Json::Int(w.tris.len() as i64))
-                    .with("lo", vec([w.lo[0], ys.0, w.lo[1]]))
-                    .with("hi", vec([w.hi[0], ys.1, w.hi[1]]))
+                    .with("lo", lo)
+                    .with("hi", hi)
             })
             .collect();
         let unread: Vec<Json> = self.unread.iter().map(|(a, why)| Json::obj().with("actor", a.as_str().into()).with("why", why.as_str().into())).collect();

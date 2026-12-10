@@ -400,7 +400,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
                 mix[i][j] += n.as_i64().unwrap_or(0).max(0) as usize;
             }
         }
-        if num(sm, "placed") > 0 && sm.get("moving_checked") != Some(&Json::Bool(true)) {
+        if num(sm, "placed") > 0 && (sm.get("moving_checked") != Some(&Json::Bool(true)) || sm.get("water_checked") != Some(&Json::Bool(true))) {
             unchecked.push(v.clone());
         }
         each.push(out.summary);
