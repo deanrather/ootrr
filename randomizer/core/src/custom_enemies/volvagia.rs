@@ -20,7 +20,7 @@ use crate::staging::{grow_out, Out, BANC_DICT};
 use crate::zs;
 
 pub const BASE: &str = "Enemy_DungeonBoss_Volvagia";
-pub const CLASS: &str = "Enemy_Volvagia_Roam";
+pub const CLASS: &str = "Enemy_C_Volvagia";
 pub const STAGE: &str = "Banc/DreamWorld/VolvagiaStage_Static.bcett.byml.zs";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const CENTRE: &str = "RoomCenter";
@@ -43,7 +43,7 @@ pub const BOSS_SHOW: &str = "?Component/BattlePresentationParam/EnemyCommon.game
 pub const DEATH_KEY: &str = "DeathRef";
 pub const DEATH_OWN: &str = "Component/DeathParam/Enemy_DungeonBoss_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_PLAIN: &str = "Component/DeathParam/DungeonBossCommon.game__component__DeathParam.bgyml";
-pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_Volvagia_Roam.game__component__DeathParam.bgyml";
+pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_TABLE_BASE: &str = "DungeonBossVolvagia";
 pub const DESTROY: &str = "IsRequestDestruction";
 pub const PROCEDURES: &str = "DeathProcedures";

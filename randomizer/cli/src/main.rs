@@ -98,6 +98,8 @@ const USAGE: &str = "usage:
   ootrr tp-merge <romfs_root> <seed_load_dir> <seed_mod_name> <dests_tsv> <out_load_dir> <out_mod_name> [--mode start|coords] [the options of tp-build]
   ootrr flow-locations-report [--tests] [--all]
   ootrr flow-locations-check <romfs_root> [flags_json]
+  ootrr gen-extra-enemies <romfs_root> <out_json> <generated-YYYY-MM-DD> [--base <placements.json>] [--rows N]
+  ootrr gen-extra-enemies --water <placements.json> <out_json>
   ootrr flow-apply <romfs_root> <load_dir> <mod_name> [--untested] <location=Item_Actor>...
   ootrr flow-verify <romfs_root> <mod_folder> [--untested] [location=Item_Actor]...
   ootrr flow-loads <romfs_root> <mod_romfs_folder>

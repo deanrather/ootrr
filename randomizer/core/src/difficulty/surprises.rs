@@ -30,7 +30,7 @@ pub const BUG: &str = "Animal_Insect";
 pub const DREAM: &str = "_Dream";
 pub const POE: &str = "Enemy_Poe";
 pub const SKULLTULA: &str = "Enemy_Skullwalltula";
-pub const LITTLE_HANDS: &str = super::hand::CLASS;
+pub const LITTLE_HANDS: &str = crate::custom_enemies::floormaster_mini::CLASS;
 pub const CHANCE_VAR: &str = "OOTRR_SURPRISE_CHANCE";
 pub const POT_SURPRISES: [&str; 2] = [POE, LITTLE_HANDS];
 pub const GRASS_SURPRISES: [&str; 2] = [SKULLTULA, LITTLE_HANDS];
@@ -933,7 +933,7 @@ mod tests {
             assert!(wired >= least, "{m}: only {wired} pots or tufts can give a surprise");
         }
         for e in POT_SURPRISES.iter().chain(GRASS_SURPRISES.iter()) {
-            let pack: &str = if *e == super::super::hand::CLASS { super::super::hand::BASE } else { e };
+            let pack: &str = if *e == crate::custom_enemies::floormaster_mini::CLASS { crate::custom_enemies::floormaster_mini::BASE } else { e };
             assert!(rf.has(&format!("Pack/Actor/{pack}.pack.zs")).unwrap(), "{e} has a pack");
         }
     }
@@ -941,8 +941,8 @@ mod tests {
     #[test]
     fn every_hand_surprise_is_the_clone_that_cannot_merge() {
         for list in [POT_SURPRISES, GRASS_SURPRISES] {
-            assert!(list.contains(&super::super::hand::CLASS));
-            assert!(!list.contains(&super::super::hand::BASE));
+            assert!(list.contains(&crate::custom_enemies::floormaster_mini::CLASS));
+            assert!(!list.contains(&crate::custom_enemies::floormaster_mini::BASE));
         }
     }
 

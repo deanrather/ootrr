@@ -5,6 +5,7 @@ use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler};
 use crate::difficulty::extras::{fresh, gyaml, pos, raw, room, tally, ANY_EXT, EXT, ROOM, SKIP_DIR};
 use crate::difficulty::ground::{self, Ground};
+use crate::difficulty::moving_ground::{self as mg, Movers as Mv};
 use crate::difficulty::wake;
 use crate::error::Res;
 use crate::qol::Have;
@@ -248,7 +249,7 @@ pub fn percher(g: &str) -> bool {
 }
 
 pub fn kind(g: &str) -> Option<&'static Kind> {
-    let g: &str = crate::difficulty::tektites::plain(g);
+    let g: &str = crate::custom_enemies::tektites::plain(g);
     KINDS.iter().find(|k| k.gyaml == g)
 }
 
@@ -309,6 +310,7 @@ pub struct Plan {
     pub spots: Vec<Spot>,
     pub areas: Vec<Area>,
     pub arrivals: Vec<[f32; 3]>,
+    pub moving: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -666,7 +668,7 @@ pub fn node(s: &Spot, temps: &Map<String, Node>, srt: u32) -> Node {
     } else {
         n.set("Dynamic", Node::Map(d));
     }
-    n.set("Gyaml", Node::Str(crate::difficulty::tektites::worn(&s.gyaml).to_string()));
+    n.set("Gyaml", Node::Str(crate::custom_enemies::tektites::worn(&s.gyaml).to_string()));
     n
 }
 
@@ -689,7 +691,15 @@ fn pick_kind<'a>(pool: &'a [(&'static Kind, u32)], rng: &mut Rng) -> Option<&'a 
     None
 }
 
-fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>) -> Plan {
+pub fn floor_of(k: &Kind, at: [f32; 3], dungeon: bool) -> f32 {
+    if k.class == Class::Water { at[1] } else { at[1] - lift_of(k, dungeon) }
+}
+
+fn moves(mv: Option<&Mv>, k: &Kind, at: [f32; 3], dungeon: bool) -> bool {
+    mv.is_some_and(|m| mg::moving_surface(m, at, floor_of(k, at, dungeon)).is_some())
+}
+
+fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, u32>, mv: Option<&Mv>) -> Plan {
     let m: i64 = (extra + 100) / 100;
     let mut rng: Rng = Rng::from_text(&format!("{seed}|{SALT}|{}|{extra}", sc.map));
     let mut foes: Vec<[f32; 3]> = Vec::new();
@@ -791,7 +801,7 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     let ctx: Ctx = Ctx { g, lived, avoid, foes, rooms, banned, dungeon, water, cum, props, reach };
     let before: usize = ctx.foes.len();
     let goal: usize = target(sc.vanilla, extra, open);
-    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone() };
+    let mut plan: Plan = Plan { map: sc.map.clone(), vanilla: sc.vanilla, before, target: goal, open, spots: Vec::new(), areas: Vec::new(), arrivals: arrivals.clone(), moving: 0 };
     let mut areas: BTreeMap<i64, Area> = BTreeMap::new();
     let mut usable: BTreeMap<i64, (f32, f32)> = BTreeMap::new();
     for (_, f) in &ctx.cum {
@@ -911,6 +921,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
         let Some((at, r, key)) = anchor else {
             continue;
         };
+        if moves(mv, k, at, dungeon) {
+            plan.moving += 1;
+            continue;
+        }
         if !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free(&crowd, k, at, crowd.pts.len(), SPACING) {
             continue;
         }
@@ -948,6 +962,10 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
             let Some((p, pr, pk)) = got else {
                 continue;
             };
+            if moves(mv, k, p, dungeon) {
+                plan.moving += 1;
+                continue;
+            }
             if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free(&crowd, k, p, g0, GROUP_SPACING) {
                 continue;
             }
@@ -1003,7 +1021,13 @@ fn scenes(rf: &mut Romfs, have: Have, seen: &mut Map<u64, u32>, all: &mut Vec<No
     Ok(by.into_values().collect())
 }
 
+pub type MoversOf<'a> = dyn FnMut(&str) -> Res<Option<Mv>> + 'a;
+
 pub fn plan(rf: &mut Romfs, have: Have, seed: &str, extra: i64) -> Res<(Vec<Plan>, Map<String, Node>)> {
+    plan_with(rf, have, seed, extra, &mut |_| Ok(None))
+}
+
+pub fn plan_with(rf: &mut Romfs, have: Have, seed: &str, extra: i64, movers: &mut MoversOf) -> Res<(Vec<Plan>, Map<String, Node>)> {
     let mut seen: Map<u64, u32> = Map::new();
     let mut all: Vec<Node> = Vec::new();
     let scs: Vec<Scene> = scenes(rf, have, &mut seen, &mut all)?;
@@ -1021,7 +1045,8 @@ pub fn plan(rf: &mut Romfs, have: Have, seed: &str, extra: i64) -> Res<(Vec<Plan
         let Some(g) = ground::load(rf, &sc.map)? else {
             continue;
         };
-        let mut p: Plan = plan_map(sc, &g, extra, seed, &mut seen);
+        let mv: Option<Mv> = movers(&sc.map)?;
+        let mut p: Plan = plan_map(sc, &g, extra, seed, &mut seen, mv.as_ref());
         let mut counts: Vec<usize> = vec![0; sc.files.len()];
         for (i, a) in &sc.acts {
             if fighting(gyaml(a)) {
@@ -1062,7 +1087,12 @@ pub fn double_night(y: &mut Byml) -> usize {
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, extra: i64, woken: bool) -> Res<Vec<Out>> {
-    let (plans, temps): (Vec<Plan>, Map<String, Node>) = plan(rf, have, seed, extra)?;
+    stage_with(rf, have, seed, extra, woken, &mut |_| Ok(None)).map(|o| o.0)
+}
+
+pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, extra: i64, woken: bool, movers: &mut MoversOf) -> Res<(Vec<Out>, usize)> {
+    let (plans, temps): (Vec<Plan>, Map<String, Node>) = plan_with(rf, have, seed, extra, movers)?;
+    let refused: usize = plans.iter().map(|p| p.moving).sum();
     let mut by: BTreeMap<String, Vec<&Spot>> = BTreeMap::new();
     for s in plans.iter().flat_map(|p| p.spots.iter()) {
         by.entry(s.file.clone()).or_default().push(s);
@@ -1087,7 +1117,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, extra: i64, woken: bool) ->
     if !woken && by.values().flatten().any(|s| s.gyaml == wake_kind()) && !wake::done(rf, have)? {
         outs.extend(wake::stage(rf, have)?);
     }
-    Ok(outs)
+    Ok((outs, refused))
 }
 
 #[cfg(test)]
@@ -1163,6 +1193,25 @@ mod tests {
 
     fn count(ps: &[Plan], map: &str) -> (usize, usize, usize) {
         ps.iter().find(|p| p.map == map).map(|p| (p.vanilla, p.before, p.before + p.spots.len())).unwrap_or((0, 0, 0))
+    }
+
+    #[test]
+    fn moving_surface_the_generator_places_nothing_in_a_moving_box_and_leaves_other_maps_alone() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (was, _): (Vec<Plan>, Map<String, Node>) = plan(&mut rf, &none, "game", 900).unwrap();
+        let all: Mv = Mv { floors: Vec::new(), boxes: vec![mg::Bx { lo: [-1.0e5; 3], hi: [1.0e5; 3] }] };
+        let (got, _): (Vec<Plan>, Map<String, Node>) = plan_with(&mut rf, &none, "game", 900, &mut |m: &str| Ok((m == "DodongoCavern").then(|| all.clone()))).unwrap();
+        let of = |ps: &[Plan], m: &str| -> Plan { ps.iter().find(|p| p.map == m).cloned().unwrap() };
+        let (d0, d1): (Plan, Plan) = (of(&was, "DodongoCavern"), of(&got, "DodongoCavern"));
+        println!("DodongoCavern: {} spots without the rule, {} with it, {} tries refused", d0.spots.len(), d1.spots.len(), d1.moving);
+        assert!(!d0.spots.is_empty() && d1.spots.is_empty() && d1.moving > 0 && d0.moving == 0);
+        let spots = |ps: &[Plan]| -> Vec<(String, String, [f32; 3])> { ps.iter().filter(|p| p.map != "DodongoCavern").flat_map(|p| p.spots.iter().map(|s| (s.map.clone(), s.gyaml.clone(), s.at))).collect() };
+        assert_eq!(spots(&got), spots(&was));
+        assert_eq!(got.len(), was.len());
     }
 
     #[test]

@@ -72,7 +72,7 @@ impl Ainb {
 
     fn force_val(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4]) -> Res<bool> {
         let g: usize = self.find_in(i, kind, name).ok_or(Error::Format("ainb: the element has no such input"))?;
-        let x = self.input(kind, g).ok_or(Error::Format("ainb: input out of range"))?;
+        let x: super::Input = self.input(kind, g).ok_or(Error::Format("ainb: input out of range"))?;
         let mut cut: bool = false;
         if x.src != -1 {
             let mut hit: Option<(usize, usize)> = None;

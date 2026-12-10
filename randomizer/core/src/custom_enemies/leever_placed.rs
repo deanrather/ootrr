@@ -1,6 +1,6 @@
 use crate::byml::{Byml, Node};
 use crate::difficulty::extras::EXT;
-use crate::difficulty::leevers as lv;
+use crate::custom_enemies::leevers as lv;
 use crate::error::Res;
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -66,7 +66,7 @@ mod tests {
     use crate::difficulty::enemy_data::{self as ed, Age, Placement, Scope, Source as Src};
     use crate::difficulty::enemy_plan::{Add, Pick};
     use crate::difficulty::enemy_write::{self as ew, Written};
-    use crate::difficulty::leevers::Made;
+    use crate::custom_enemies::leevers::Made;
     use crate::rsizetable::{self, Rst};
     use crate::sarc::{self, Entry};
     use crate::staging::BANC_DICT;
@@ -95,9 +95,9 @@ mod tests {
         assert!(is_custom(lv::SMALL_CLASS));
         assert!(is_custom(lv::GIANT_CLASS));
         assert!(!is_custom(lv::BASE));
-        assert!(matches_class("Enemy_Leever_Gate_Size150", lv::SMALL_CLASS));
+        assert!(matches_class("Enemy_C_Leever_Size150", lv::SMALL_CLASS));
         assert!(!matches_class(lv::GIANT_CLASS, lv::SMALL_CLASS));
-        assert!(matches_class("Enemy_Leever_Gate_Giant_Size075", lv::GIANT_CLASS));
+        assert!(matches_class("Enemy_C_LeeverGiant_Size075", lv::GIANT_CLASS));
     }
 
     #[test]
@@ -109,7 +109,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let g_only: Vec<Out> = vec![banc_out("Banc/Field/HyruleField_Adult_Static.bcett.byml.zs", &[lv::GIANT_CLASS])];
         assert_eq!(classes(&mut rf, &g_only, false, false).unwrap(), vec![lv::GIANT_CLASS]);
-        let s_sized: Vec<Out> = vec![banc_out("Banc/Dungeon/InsideDekuTree_Static.bcett.byml.zs", &["Enemy_Leever_Gate_Size125"])];
+        let s_sized: Vec<Out> = vec![banc_out("Banc/Dungeon/InsideDekuTree_Static.bcett.byml.zs", &["Enemy_C_Leever_Size125"])];
         assert_eq!(classes(&mut rf, &s_sized, false, false).unwrap(), vec![lv::SMALL_CLASS]);
         assert_eq!(classes(&mut rf, &g_only, true, false).unwrap(), vec![lv::SMALL_CLASS, lv::GIANT_CLASS]);
         assert_eq!(classes(&mut rf, &[], false, true).unwrap(), vec![lv::SMALL_CLASS]);

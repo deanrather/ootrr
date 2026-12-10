@@ -2,21 +2,27 @@ use std::collections::HashMap as Map;
 
 use crate::ainb::{audit, Ainb};
 use crate::byml::Node as Nd;
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
 use crate::difficulty::enemy_data::{offered, Anchor, Kind, Spot};
 use crate::difficulty::extras::{fresh, pos};
 use crate::difficulty::ground::Ground as Gr;
 use crate::error::{Error as E, Res};
-use crate::qol::Have;
+use crate::modpack::Pack;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
+use crate::rsizetable::Rst;
+use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
-pub const KIND: &str = "Enemy_Moblin";
-pub const PACK: &str = "Pack/Actor/Enemy_Moblin.pack.zs";
+pub const BASE_KIND: &str = "Enemy_Moblin";
+pub const CLASS: &str = "Enemy_C_MoblinSpear";
+pub const KIND: &str = CLASS;
 pub const RUSH: &str = "AI/Moblin.action.RushAttack.module.ainb";
+
+pub fn base_of(g: &str) -> Option<&'static str> {
+    (g == CLASS).then_some(BASE_KIND)
+}
 pub const CMP: &str = "QueryMathLessOrEqualF32";
 pub const MUL: &str = "QueryMathMulF32";
 pub const BASE: &str = "F32Base";
@@ -42,7 +48,7 @@ pub struct Lane {
 }
 
 pub fn walks(k: &Kind) -> bool {
-    k.id == KIND || k.base.as_deref() == Some(KIND)
+    k.id == KIND || k.id == BASE_KIND || k.base.as_deref() == Some(BASE_KIND)
 }
 
 pub fn room_for(s: &Spot) -> bool {
@@ -191,17 +197,27 @@ pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
-    let raw: Vec<u8> = match have(PACK) {
-        Some(b) => b,
-        None => rf.read(PACK)?,
-    };
-    let old: Vec<u8> = rf.zs.decompress(&raw)?;
-    let mut es: Vec<Entry> = sarc::parse(&old)?;
+pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(class)) {
+        return Err(E::Msg(format!("moblin rail: the {from} pack already holds files named {class}")));
+    }
+    let mut es: Vec<Entry> = base.to_vec();
     let e: &mut Entry = es.iter_mut().find(|e| e.name == RUSH).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no RushAttack module"))?;
     e.data = patch_rush(&e.data)?;
-    let new: Vec<u8> = sarc::write(&es)?;
-    Ok(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, None)? })
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    Ok(es)
+}
+
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pk::placed_of(rf, outs, &[CLASS])
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    pk::stage_with(rf, have, rst, &[CLASS], base_of, build_pack)
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    pk::write_with(rf, pack, rst, classes, base_of, build_pack)
 }
 
 #[cfg(test)]
@@ -522,11 +538,12 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let none = |_: &str| -> Option<Vec<u8>> { None };
-        let staged: Out = stage_pack(&mut rf, &none).unwrap();
-        assert_eq!(staged.path, PACK);
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let staged: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&staged.z).unwrap();
-        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let es: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
+        assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
         let rush: &Entry = es.iter().find(|e| e.name == RUSH).unwrap();
         let a: Ainb = Ainb::parse(&rush.data).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
