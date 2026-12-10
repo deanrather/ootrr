@@ -450,10 +450,11 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
+    let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
     if !picks.is_empty() {
-        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, crate::enemy_rando::data::data()?)?));
+        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, ed)?));
     }
-    p.notes.extend(crate::enemy_insanity::spoiler::notes(crate::enemy_rando::data::data()?, &w, p.difficulty.insanity));
+    p.notes.extend(crate::enemy_insanity::spoiler::notes(ed, &w, p.difficulty.insanity));
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;

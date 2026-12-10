@@ -25,10 +25,14 @@ use crate::staging::Out;
 pub const BASE: &str = "Gimmick_EnemyItem";
 pub const SEED: &str = "ootrr enemy item";
 pub const LIFT: f32 = 0.5;
-pub const TELL: &str = "EftLoc_HrlField_Firefly_01";
+pub const TELL_DAY: &str = "Animal_Butterfly";
+pub const TELL_NIGHT: &str = "EftLoc_HrlField_Firefly_01";
+pub const TELL_DUNGEON: &str = "EftLoc_KokiriForest_KokiriInsect_00";
 pub const TELL_LIFT: f32 = 1.0;
 pub const SALT: u64 = 0x454e_4d00_0000_0000;
 pub const CHUNK: usize = 16;
+pub const REDEAD_DEATH: &str = "System/CombinationDataTableData/Redead_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+pub const REDEAD_DELAY: f32 = 60.0;
 const STATIC: &str = "_Static";
 const DYNAMIC: &str = "_Dynamic";
 
@@ -43,6 +47,10 @@ pub fn pick_hash(h: u64) -> u64 {
 
 pub fn tell_hash(h: u64) -> u64 {
     crate::pot_slice::twin::pick_hash(h ^ SALT ^ 1)
+}
+
+pub fn tell_night_hash(h: u64) -> u64 {
+    crate::pot_slice::twin::pick_hash(h ^ SALT ^ 2)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,7 +112,7 @@ impl Plan {
         let moved: usize = self.spots.iter().filter(|s| s.moved).count();
         let tells: usize = self.spots.iter().filter(|s| s.tell).count();
         Some(format!(
-            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a firefly tell while their item is not taken. Not tested in the game: the item appearing when the enemy dies, the saved flag and the tell.",
+            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
             self.spots.len(),
             self.maps().len(),
             owned,
@@ -135,10 +143,6 @@ pub fn static_of(f: &str) -> Option<String> {
         return Some(f.to_string());
     }
     stem.strip_suffix(DYNAMIC).map(|s| format!("{s}{STATIC}{EXT}"))
-}
-
-fn dynamic_of(f: &str) -> Option<String> {
-    f.strip_suffix(EXT)?.strip_suffix(STATIC).map(|s| format!("{s}{DYNAMIC}{EXT}"))
 }
 
 struct Files<'a> {
@@ -208,18 +212,15 @@ fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
     tag
 }
 
-fn has_tell(rf: &mut Romfs, stat: &str, seen: &mut BM<String, bool>) -> Res<bool> {
-    if let Some(v) = seen.get(stat) {
-        return Ok(*v);
+fn tell_actor(kind: &str, h: u64, at: [f32; 3], room: Option<Node>, flag: &str) -> Node {
+    let mut t: Node = actor(kind, h, at, [0.0; 3]);
+    if let Some(r) = room {
+        let mut dy: Node = Node::Map(Vec::new());
+        dy.set(ROOM, r);
+        t.set("Dynamic", dy);
     }
-    let mut v: bool = false;
-    for f in [Some(stat.to_string()), dynamic_of(stat)].into_iter().flatten() {
-        if rf.has(&f)? && actors(&rf.read_byml(&f)?).iter().any(|a| a.get("Gyaml").and_then(|g| g.as_str()) == Some(TELL)) {
-            v = true;
-        }
-    }
-    seen.insert(stat.to_string(), v);
-    Ok(v)
+    t.set(PRESENCE, before(flag));
+    t
 }
 
 fn pickup(item: &str, h: u64, at: [f32; 3], room: Option<Node>, flag: &str) -> Node {
@@ -273,7 +274,6 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
     }
     let mut fs: Files = Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() };
-    let mut tells: BM<String, bool> = BM::new();
     let mut steered: BM<(String, u64), (String, Vec<(String, Spot)>)> = BM::new();
     let mut here: BM<String, Vec<(String, Spot)>> = BM::new();
     for j in &jobs {
@@ -309,20 +309,22 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
         let lift: f32 = if extra.has(&j.item.actor) { crate::pickup_pack::lift::for_pack(&info, &j.item.actor).unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
-        let tell: bool = has_tell(rf, &stat, &mut tells)?;
+        let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
+        let tell: bool = true;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
-            for n in [ph, tell_hash(j.h)] {
+            for n in [ph, tell_hash(j.h), tell_night_hash(j.h)] {
                 if raw.windows(8).any(|w| w == n.to_le_bytes()) || actors(y).iter().any(|a| hash_of(a) == Some(n)) {
                     return Err(E::Msg(format!("enemy items: the hash {n:016x} made for {} is already used in {stat}", j.p.id)));
                 }
             }
             let l: &mut Vec<Node> = list(y)?;
-            l.push(pickup(&j.item.actor, ph, at, room, &fl));
-            if tell {
-                let mut t: Node = actor(TELL, tell_hash(j.h), [at[0], spot[1] as f32 + TELL_LIFT, at[2]], [0.0; 3]);
-                t.set(PRESENCE, before(&fl));
-                l.push(t);
+            l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
+            if in_room {
+                l.push(tell_actor(TELL_DUNGEON, tell_hash(j.h), tell_at, room, &fl));
+            } else {
+                l.push(tell_actor(TELL_DAY, tell_hash(j.h), tell_at, None, &fl));
+                l.push(tell_actor(TELL_NIGHT, tell_night_hash(j.h), tell_at, None, &fl));
             }
         }
         fs.dirty.insert(stat.clone());
@@ -493,6 +495,15 @@ fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
     rf.read(path)
 }
 
+pub fn quick_redead(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let cell: &mut Node = y.root.get_mut("CellList").and_then(|c| c.get_mut("LifeDepleted___Data")).ok_or(E::Format("enemy items: the redead death table has no LifeDepleted cell"))?;
+    if !cell.set("DelayFinalDeathProceduresFrames", Node::F32(REDEAD_DELAY)) {
+        return Err(E::Format("enemy items: the redead LifeDepleted cell is not a map"));
+    }
+    y.write()
+}
+
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<()> {
     for (path, bytes) in &plan.graphs {
         outs.push(Out { path: path.clone(), old: 0, new: bytes.len(), z: bytes.clone() });
@@ -502,11 +513,16 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
         let z: Vec<u8> = adopt(&raw, &c.adds)?;
         outs.push(Out { path: c.path.clone(), old: 0, new: z.len(), z });
     }
+    if !plan.spots.is_empty() {
+        let raw: Vec<u8> = source(rf, work, outs, REDEAD_DEATH)?;
+        let z: Vec<u8> = quick_redead(&raw)?;
+        outs.push(Out { path: REDEAD_DEATH.to_string(), old: raw.len(), new: z.len(), z });
+    }
     Ok(())
 }
 
 pub fn sources() -> Vec<String> {
-    vec![logic::GRAPH.to_string(), crate::pickup_pack::rows::ACTOR_INFO.to_string()]
+    vec![logic::GRAPH.to_string(), crate::pickup_pack::rows::ACTOR_INFO.to_string(), REDEAD_DEATH.to_string()]
 }
 
 #[cfg(test)]

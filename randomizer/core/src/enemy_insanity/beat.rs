@@ -1,30 +1,13 @@
 use std::collections::BTreeMap as BM;
-use std::sync::OnceLock as Once;
 use std::time::{Duration as Dur, Instant as Now};
 
-use crate::enemy_rando::data::{data, over, Data as Ed, Over, Scope as Sc, Source as Sr};
+use crate::enemy_rando::data::data;
 use crate::enemy_insanity::check::is_check;
-use crate::enemy_insanity::pick::passes;
 use crate::settings::{Settings, Value};
 use crate::slice::data::Data;
 use crate::slice::generate::{generate_data, seed_data, world_for, GenOpts, Generated};
 use crate::slice::support::{plan, Plan};
 use crate::world::{Placement, World};
-
-fn fixture() -> &'static Ed {
-    static F: Once<Ed> = Once::new();
-    F.get_or_init(|| {
-        let mut d: Ed = data().unwrap().clone();
-        for k in d.kinds.values_mut().filter(|k| k.can_kill.is_some()) {
-            k.holds_item = Some(true);
-        }
-        let loose: Vec<usize> = d.placements.iter().enumerate().filter(|(_, p)| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.drop.is_none() && passes(&d, p)).map(|(i, _)| i).collect();
-        for i in loose {
-            d.placements[i].item_spot = None;
-        }
-        d
-    })
-}
 
 fn settings(mix: &str, extras: bool, insanity: bool) -> Settings {
     let mut s: Settings = Settings::default();
@@ -59,7 +42,6 @@ fn won(d: &Data, s: &Settings, seed: &str, g: &Generated) -> (bool, usize) {
 const SEEDS: usize = 20;
 
 fn beatable(mix: &str, extras: bool) {
-    let _o: Over = over(fixture());
     let d: Data = Data::load().unwrap();
     let s: Settings = settings(mix, extras, true);
     let (mut placed, mut least, mut prog): (usize, usize, usize) = (0, usize::MAX, 0);
@@ -91,19 +73,16 @@ fn beatable_run(k: usize) {
 }
 
 #[test]
-fn the_fixture_gives_the_data_enemy_checks() {
+fn the_shipped_data_gives_enemy_checks() {
     let shipped: usize = data().unwrap().kinds.values().filter(|k| k.holds_item == Some(true)).count();
-    let _o: Over = over(fixture());
-    let held: usize = data().unwrap().kinds.values().filter(|k| k.holds_item == Some(true)).count();
     let d: Data = Data::load().unwrap();
-    let g: Generated = generate_data(&d, &settings("off", false, true), "fixture", &GenOpts::default()).unwrap();
-    eprintln!("enemy insanity fixture: {shipped} shipped kinds hold an item, {held} in the fixture,{} enemy checks in one seed", checks(&g));
-    assert!(held > 50 && checks(&g) > 0);
+    let g: Generated = generate_data(&d, &settings("off", false, true), "shipped", &GenOpts::default()).unwrap();
+    eprintln!("enemy insanity: {shipped} shipped kinds hold an item, {} enemy checks in one seed", checks(&g));
+    assert!(shipped > 50 && checks(&g) > 0);
 }
 
 #[test]
 fn seeds_with_enemy_checks_are_pinned() {
-    let _o: Over = over(fixture());
     let d: Data = Data::load().unwrap();
     let cases: [(&str, bool); 4] = [("off", false), ("random", false), ("off", true), ("random", true)];
     let mut got: BM<String, String> = BM::new();
@@ -127,7 +106,6 @@ fn spent(s: &Settings, d: &Data, n: usize) -> Dur {
 
 #[test]
 fn generation_at_all_is_timed_against_pots_crates_and_grass_alone() {
-    let _o: Over = over(fixture());
     let d: Data = Data::load().unwrap();
     let on: Settings = settings("off", true, true);
     let off: Settings = settings("off", true, false);

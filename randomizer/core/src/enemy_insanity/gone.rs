@@ -2,9 +2,8 @@ use crate::enemy_rando::data::Placement as Pl;
 
 pub const STEERED: &str = "not steered by its own logic group alone";
 pub const DUNGEON_STEERED: &str = "in a dungeon room and steered by a vanilla logic group";
-pub const NO_REVEAL: &str = "did not reveal its item on death in the game walk";
 
-pub const GONE: [(&str, u64, &str); 17] = [
+pub const GONE: [(&str, u64, &str); 15] = [
     ("Fire Temple Narrow Path Room Enemy 1", 0x460cfbb46eea7096, STEERED),
     ("Fire Temple Narrow Path Room Enemy 2", 0x9f0e0fef7795076f, STEERED),
     ("Fire Temple Narrow Path Room Enemy 3", 0x6c99489c06ac01b2, STEERED),
@@ -20,8 +19,6 @@ pub const GONE: [(&str, u64, &str); 17] = [
     ("Sacred Forest Meadow Enemy 5", 0xa1c69c80db0ff055, STEERED),
     ("Sacred Forest Meadow Enemy 6", 0x4cd1a6a866b41ca8, STEERED),
     ("Hideout 1 Torch Jail Enemy 1", 0xc3a2509caa6a291a, STEERED),
-    ("Graveyard Royal Familys Tomb Enemy 9", 0x077d4ee3179afa48, NO_REVEAL),
-    ("Market Enemy 4", 0x119c1a713ae5a484, NO_REVEAL),
 ];
 
 pub const DUNGEON_GONE: [(Option<&str>, u64, &str); 203] = [
