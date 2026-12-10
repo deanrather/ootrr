@@ -4,6 +4,7 @@ pub mod carriers;
 pub mod flags;
 pub mod pool;
 pub mod souls;
+mod shown;
 
 pub use souls::{is_item, of_item, KIND};
 

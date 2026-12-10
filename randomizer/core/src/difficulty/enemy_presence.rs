@@ -3,7 +3,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as BS, HashMap as Map};
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
-use crate::difficulty::enemy_bound::{report, Counts as Ct, Row, Verdict as Vd};
+use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
 use crate::difficulty::enemy_data::{Data, Scope as Sc, Source as Src};
 use crate::difficulty::enemy_plan::{Add as Ad, Pick as Pk};
 use crate::difficulty::enemy_write::{Put, BANC};
@@ -231,7 +231,7 @@ pub fn note(c: &Ct, t: &Tally) -> String {
         t.exp,
         t.formulas,
         t.unwritten,
-        report(c)
+        full(c)
     )
 }
 

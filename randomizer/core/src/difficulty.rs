@@ -694,7 +694,9 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             t = n;
             Ok(x)
         })?;
-        notes.push(enemy_presence::note(&enemy_bound::counts(&rows), &t));
+        let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
+        c.multi = enemy_bound::multi(ed, &rows);
+        notes.push(enemy_presence::note(&c, &t));
     }
     Ok(outs)
 }

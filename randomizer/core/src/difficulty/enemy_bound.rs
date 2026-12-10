@@ -2,6 +2,7 @@ use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 
 use crate::difficulty::enemy_data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
 use crate::difficulty::enemy_plan::{present as pr, Add as Ad, Pick as Pk};
+use crate::enemy_souls::souls::{FLAG_PREFIX, SOULS as SL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
@@ -41,6 +42,8 @@ pub struct Row {
 pub struct Counts {
     pub bound: usize,
     pub unbound: Tree<Why, usize>,
+    pub per: Tree<String, usize>,
+    pub multi: usize,
 }
 
 fn untraced(o: &Option<Op>) -> bool {
@@ -91,11 +94,29 @@ pub fn counts(rows: &[Row]) -> Counts {
     let mut c: Counts = Counts::default();
     for r in rows {
         match &r.verdict {
-            Verdict::Bound(_) => c.bound += 1,
+            Verdict::Bound(s) => {
+                c.bound += 1;
+                *c.per.entry(s.clone()).or_insert(0) += 1;
+            }
             Verdict::Unbound(w) => *c.unbound.entry(*w).or_insert(0) += 1,
         }
     }
     c
+}
+
+pub fn multi(d: &Dt, rows: &[Row]) -> usize {
+    let by: Map<&str, &str> = rows
+        .iter()
+        .filter_map(|r| match &r.verdict {
+            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
+            Verdict::Unbound(_) => None,
+        })
+        .collect();
+    d.gates
+        .values()
+        .filter(|g: &&Gt| g.is_gate && !untraced(&g.opens))
+        .filter(|g| g.watches.iter().filter_map(|w| by.get(w.placement.as_str())).collect::<Set<&&str>>().len() >= 2)
+        .count()
 }
 
 pub fn report(c: &Counts) -> String {
@@ -104,6 +125,17 @@ pub fn report(c: &Counts) -> String {
         s.push_str(&format!(", unbound ({}): {n}", w.name()));
     }
     s
+}
+
+pub fn full(c: &Counts) -> String {
+    let held: Vec<String> = SL
+        .iter()
+        .map(|b| {
+            let key: &str = b.flag.strip_prefix(FLAG_PREFIX).unwrap_or(b.flag);
+            format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))
+        })
+        .collect();
+    format!("{} souls, enemies held back per soul: {}; gates that need two or more souls: {}; {}", SL.len(), held.join(", "), c.multi, report(c))
 }
 
 #[cfg(test)]
@@ -302,6 +334,50 @@ mod tests {
         }
         let n: usize = d.placements.iter().filter(|p| p.kind == "Enemy_BabyDodongo" && p.map == "DodongoCavern" && p.source == So::Vanilla).count();
         assert_eq!(n, 12);
+    }
+
+    #[test]
+    fn a_traced_gate_over_two_souls_is_counted_and_one_over_a_single_soul_or_untraced_is_not_on_planted_data() {
+        let a: String = KIND.replace("SOUL", "\"A_Soul\"").replace("EX", "");
+        let d2: String = KIND.replace("SOUL", "\"D_Soul\"").replace("EX", "");
+        let ks: String = format!("{{\"A\": {a}, \"D\": {d2}}}");
+        let ps: Vec<String> = vec![place("p1", "A", false), place("p2", "D", false), place("p3", "A", false), place("p4", "A", false), place("p5", "D", false), place("p6", "D", false), place("p7", "A", false), place("p8", "D", false)];
+        let gs: String = format!(
+            "{{{}, {}, {}, {}}}",
+            gate("one", TRACED, &["p1", "p2"]),
+            gate("same", TRACED, &["p3", "p4"]),
+            gate("loose", EMPTY, &["p7", "p8"]),
+            gate("both", TRACED, &["p3", "p5", "p6"])
+        );
+        let d: Dt = Dt::parse(&ks, &format!("[{}]", ps.join(", ")), &gs).unwrap();
+        let r: Vec<Row> = bound(&d, true, &[], &[]);
+        assert_eq!(multi(&d, &r), 2);
+        assert_eq!(multi(&d, &bound(&d, false, &[], &[])), 0);
+        let c: Counts = counts(&r);
+        assert_eq!(c.per.get("A_Soul"), Some(&3));
+        assert_eq!(c.per.get("D_Soul"), Some(&3));
+        assert_eq!(c.unbound.get(&Why::UntracedGate), Some(&2));
+        assert_eq!(c.per.values().sum::<usize>(), c.bound);
+    }
+
+    #[test]
+    fn the_full_report_names_all_36_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
+        let d: &Dt = dd().unwrap();
+        let r: Vec<Row> = bound(d, true, &[], &[]);
+        let mut c: Counts = counts(&r);
+        c.multi = multi(d, &r);
+        let t: String = full(&c);
+        assert!(t.starts_with("36 souls, enemies held back per soul: "), "{t}");
+        for b in SL.iter() {
+            let key: &str = b.flag.strip_prefix(FLAG_PREFIX).unwrap();
+            assert!(t.contains(&format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))), "{key}");
+        }
+        assert!(c.per.len() <= 36);
+        assert_eq!(c.per.values().sum::<usize>(), c.bound);
+        assert!(c.multi >= 1, "{}", c.multi);
+        assert!(t.contains(&format!("gates that need two or more souls: {}", c.multi)));
+        assert!(t.ends_with(&report(&c)));
+        println!("FULL REPORT {t}");
     }
 
     #[test]

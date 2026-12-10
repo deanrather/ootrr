@@ -60,6 +60,9 @@ pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
+    if let Some(b) = crate::enemy_souls::of_item(name) {
+        return format!("the {}", b.shown());
+    }
     let ring: Option<String> = crate::key_rings::shown(name);
     let name: &str = ring.as_deref().unwrap_or(name);
     // Variants of a junk item that only matter to the logic read as the item itself.
