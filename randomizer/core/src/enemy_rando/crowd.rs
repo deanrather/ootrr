@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::enemy_rando::data::{Age, Placement, Source};
 
-pub const MAX_KINDS: usize = 24;
+pub const MAX_KINDS: usize = 999;
 
 pub const SPAWNS: &[(&str, &[&str])] = &[
     ("Enemy_Anubis", &["Enemy_Anubis_MagicField"]),

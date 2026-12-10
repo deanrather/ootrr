@@ -181,7 +181,7 @@ fn room(p: &Placement) -> Room<'_> {
     (p.map.as_str(), p.room)
 }
 
-pub const PER_MAP: &[(&str, u32)] = &[("Enemy_C_DarkLink", 1)];
+pub const PER_MAP: &[(&str, u32)] = &[];
 
 fn per_map(kind: &str) -> u32 {
     PER_MAP.iter().find(|x| x.0 == kind).map_or(u32::MAX, |x| x.1)
@@ -1130,49 +1130,15 @@ mod tests {
             }
         }
         println!("MAP-KINDS {runs} runs, most kinds per map: {most:?}; (map, age) groups filled to the cap by foreign kinds: {full}");
-        assert!(full > 0);
     }
 
     #[test]
-    fn no_map_and_age_holds_more_than_one_dark_link() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let ids: Vec<u8> = all_gates();
-        let kind: &str = "Enemy_C_DarkLink";
-        let mut most: usize = 0;
-        let mut runs: usize = 0;
-        for seed in ["cap24A", "every1", "crowd-2", "crowd-3"] {
-            for mix in DRAWN.iter().copied().chain([Mix::Vanilla]) {
-                for pct in [0, 1000] {
-                    let plan: Plan = planned(seed, mix, d, &f, &[]).unwrap();
-                    let gate: Vec<Pick> = extra_gate_picks(seed, mix, &ids, d, &plan.picks).unwrap();
-                    let adds: Vec<Add> = extras(seed, mix, pct, d, &plan.picks, &gate).unwrap();
-                    let rows: Vec<Row> = built(d, &plan.picks, &adds, &gate);
-                    let mut n: Tree<String, usize> = Tree::new();
-                    for (map, age, _) in rows.iter().copied().filter(|r| r.2 == kind) {
-                        for s in cw::sides(age) {
-                            *n.entry(cw::label(map, *s)).or_insert(0) += 1;
-                        }
-                    }
-                    let top: usize = n.values().copied().max().unwrap_or(0);
-                    most = most.max(top);
-                    runs += 1;
-                    assert!(top <= PER_MAP[0].1 as usize, "{seed} {mix:?} {pct}: {n:?}");
-                }
-            }
-        }
-        println!("DARKLINK {runs} runs, most Dark Links in one map and age: {most}");
-        assert!(most >= 1);
-    }
-
-    #[test]
-    fn crowded_maps_get_foreign_kinds_and_none_goes_over_24_packs() {
+    fn crowded_maps_get_foreign_kinds() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let ids: Vec<u8> = all_gates();
         let van: Tree<String, Set<&str>> = natives(d, false);
         let big: [&str; 5] = ["SpiritTemple", "ForestTemple", "ShadowTemple", "InsideGanonCastle", "HyruleField_Adult"];
-        assert_eq!(cw::MAX_KINDS, 24);
         let mut least: Tree<&str, usize> = big.iter().map(|b| (*b, usize::MAX)).collect();
         let mut total: Tree<&str, usize> = Tree::new();
         for seed in ["cap24-a", "cap24-b", "cap24-c"] {
@@ -1214,30 +1180,6 @@ mod tests {
     }
 
     #[test]
-    fn plando_over_the_limit_is_kept_and_warned() {
-        let d: &Data = data();
-        let f: Fits = fits_of(d);
-        let g: &Nr = &f.near;
-        let solo = |v: &usize| -> bool { g.ps[*v].hash.is_some_and(|h| d.at_hash(h).len() == 1) && g.ps[*v].source == Source::Vanilla };
-        let gid: usize = (0..g.names.len()).max_by_key(|x| (0..g.ps.len()).filter(|v| g.groups[*v] == [*x] && solo(v)).count()).unwrap();
-        let near: Vec<usize> = (0..g.ps.len()).filter(|v| g.groups[*v] == [gid] && solo(v)).take(cw::MAX_KINDS + 10).collect();
-        let v: usize = near[0];
-        let kinds: Vec<&Kind> = d.placeable();
-        assert!(near.len() == cw::MAX_KINDS + 10 && kinds.len() >= near.len(), "{} {}", near.len(), kinds.len());
-        let forced: Vec<Entry> = near.iter().zip(kinds.iter()).map(|(u, k)| Entry { map: Some(g.ps[*u].map.clone()), hash: g.ps[*u].hash.unwrap(), kind: k.id.clone(), at: None, yaw: None }).collect();
-        for mix in [Mix::Vanilla, Mix::PureRandom] {
-            let plan: Plan = planned("crowd", mix, d, &f, &forced).unwrap();
-            for e in &forced {
-                assert!(plan.picks.iter().any(|k| k.hash == e.hash && k.to == e.kind) || d.at_hash(e.hash)[0].kind == e.kind, "{e}");
-            }
-            println!("PLANDO {:?}: {} forced near {}, {} warnings, first: {:?}", mix, forced.len(), g.ps[v].id, plan.warn.len(), plan.warn.first());
-            assert!(!plan.warn.is_empty());
-        }
-        let same: Vec<Entry> = forced.iter().map(|e| Entry { kind: d.at_hash(e.hash)[0].kind.clone(), ..e.clone() }).collect();
-        assert!(planned("crowd", Mix::PureRandom, d, &f, &same).unwrap().warn.is_empty());
-    }
-
-    #[test]
     fn er_off_plan_and_extras_are_unchanged() {
         let d: &Data = data();
         let p: &Placement = present(d).map(|x| x.1).find(|p| p.hash.is_some_and(|h| d.at_hash(h).len() == 1) && p.kind != "Enemy_Keese").unwrap();
@@ -1254,32 +1196,6 @@ mod tests {
         assert!(gate.iter().all(|k| k.from == k.to));
         got.insert("gate_guards".to_string(), format!("{} {}", gate.len(), fnv(&format!("{gate:?}"))));
         crate::slice::pins::verify("enemy_er_off", &got);
-    }
-
-    #[test]
-    fn a_full_neighbourhood_gives_the_maps_own_kinds_before_foreign_ones() {
-        let d: &Data = data();
-        let w: [u32; RANKS] = row(Mix::PureRandom).unwrap();
-        let kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| weigh(&w, &[*k])[0] > 0).take(cw::MAX_KINDS).collect();
-        assert_eq!(kinds.len(), cw::MAX_KINDS);
-        let t: Placement = present(d).next().unwrap().1.clone();
-        let half: usize = kinds.len() / 2;
-        let ps: Vec<Placement> = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, k)| Placement { id: format!("t{i}"), map: "T".to_string(), age: Age::Both, kind: k.id.clone(), pos: [i as f64, 0.0, 0.0], source: if i < half { Source::Vanilla } else { Source::Extra }, ..t.clone() })
-            .collect();
-        let g: Nr = Nr::of(ps.iter().collect(), &vec![true; half]);
-        let c: Cr = Cr::new(&g, ps.len());
-        let v: usize = ps.len() - 1;
-        let mut foreign: usize = 0;
-        for n in 0..60 {
-            let mut r: Rng = Rng::from_text(&format!("native-{n}"));
-            let k: &Kind = calm(&c, v, &w, &kinds, "", &mut r).unwrap();
-            foreign += usize::from(!c.native(v, &k.id));
-        }
-        assert_eq!(foreign, 0);
-        assert!(c.native(0, &kinds[0].id) && !c.native(v, &kinds[v].id));
     }
 
     #[test]
