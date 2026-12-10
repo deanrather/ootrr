@@ -15,6 +15,12 @@ fn read_json_file(p: &P) -> Option<Json> {
     ootrr_core::json::parse(&text).ok()
 }
 
+fn is_excluded_goal_reason(reason: &str) -> bool {
+    reason.starts_with("replaced by custom copy")
+        || reason.starts_with("out of scope:")
+        || reason.starts_with("always-respawning")
+}
+
 fn kind_status(rec: Option<&Json>, custom: bool, in_goal: bool) -> &'static str {
     if !in_goal {
         return "out of scope";
@@ -292,7 +298,7 @@ pub fn summary(lib: &mut Library, modkit: Option<&P>) -> Res<Json> {
         let movement: &str = mk_rec.and_then(|r| r.get("movement")).and_then(Json::as_str).unwrap_or("");
         let reason: &str = mk_rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
         let ktype: &str = mk_rec.and_then(|r| r.get("type")).and_then(Json::as_str).unwrap_or("");
-        let in_goal: bool = if k.contains("_Dictionary") || not_goal.contains(&k) {
+        let in_goal: bool = if k.contains("_Dictionary") || not_goal.contains(&k) || is_excluded_goal_reason(reason) {
             false
         } else if has_modkit {
             standing_kinds.contains(&k) || is_custom
@@ -371,5 +377,14 @@ mod tests {
         assert_eq!(kind_status(Some(&fixed), false, true), "needs fixing");
         let ok: Json = Json::obj().with("can_be_swapped", true.into());
         assert_eq!(placement_status(Some(&ok), true), "swapped");
+    }
+
+    #[test]
+    fn excluded_goal_reasons_are_filtered() {
+        assert!(is_excluded_goal_reason("replaced by custom copy Enemy_C_Keese"));
+        assert!(is_excluded_goal_reason("out of scope: boss"));
+        assert!(is_excluded_goal_reason("always-respawning hazard"));
+        assert!(!is_excluded_goal_reason("needs fixing: despawns"));
+        assert!(!is_excluded_goal_reason(""));
     }
 }
