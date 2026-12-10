@@ -3,6 +3,7 @@ pub mod beamos;
 pub mod big_octo;
 pub mod bubble;
 pub mod darklink;
+pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod guay;
@@ -10,6 +11,7 @@ pub mod knuckles;
 pub mod leevers;
 pub mod likelike_storage;
 pub mod mad_scrub;
+pub mod middle_boss_lizalfos;
 pub mod moblin_club;
 pub mod moblin_spear;
 pub mod pack;
@@ -35,6 +37,8 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| leevers::base_of(g))
         .or_else(|| anubis::base_of(g))
         .or_else(|| big_octo::base_of(g))
+        .or_else(|| flare_dancer::base_of(g))
+        .or_else(|| middle_boss_lizalfos::base_of(g))
         .or_else(|| bubble::base_of(g))
         .or_else(|| moblin_club::base_of(g))
         .or_else(|| moblin_spear::base_of(g))
@@ -74,8 +78,12 @@ pub fn sources() -> Vec<String> {
     out.push(pack::pack_of(moblin_club::BASE));
     out.push(pack::pack_of(anubis::BASE));
     out.push(pack::pack_of(big_octo::BASE));
+    out.push(pack::pack_of(flare_dancer::BASE));
+    out.push(pack::pack_of(middle_boss_lizalfos::BASE));
     out.push(pack::pack_of(wallmaster::BASE));
     out.push(pack::pack_of(beamos::BASE));
+    out.push(beamos::MODEL_SRC.to_string());
+    out.push(beamos::SHADER_NAMES.to_string());
     out.push(pack::pack_of(floormaster_mini::BASE));
     out.push(pack::pack_of(guay::FLOCK_BASE));
     out.push(pack::pack_of(guay::BOSS_BASE));
@@ -118,6 +126,9 @@ pub struct Placed {
     pub guays: Vec<&'static str>,
     pub skull_kids: Vec<&'static str>,
     pub big_octos: Vec<&'static str>,
+    pub flare_dancers: Vec<&'static str>,
+    pub middle_boss_lizalfos: Vec<&'static str>,
+    pub beamos: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -137,6 +148,9 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         guays: guay::placed(rf, late)?,
         skull_kids: skull_kid::placed(rf, late)?,
         big_octos: big_octo::placed(rf, late)?,
+        flare_dancers: flare_dancer::placed(rf, late)?,
+        middle_boss_lizalfos: middle_boss_lizalfos::placed(rf, late)?,
+        beamos: beamos::placed(rf, late)?,
     })
 }
 
@@ -157,8 +171,12 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     extra += guay::write(rf, pk, rst, &p.guays)?;
     extra += skull_kid::write(rf, pk, rst, &p.skull_kids)?;
     extra += big_octo::write(rf, pk, rst, &p.big_octos)?;
-    if encounters {
+    extra += flare_dancer::write(rf, pk, rst, &p.flare_dancers)?;
+    extra += middle_boss_lizalfos::write(rf, pk, rst, &p.middle_boss_lizalfos)?;
+    if encounters || !p.beamos.is_empty() {
         extra += beamos::write(rf, pk, rst)?;
+    }
+    if encounters {
         extra += floormaster_mini::write(rf, pk, rst)?;
     }
     Ok(extra)

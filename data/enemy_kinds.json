@@ -1386,47 +1386,53 @@
     "can_be_placed": true,
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
   },
-  "Enemy_C_Beamos": {
-    "name": "Custom Beamos",
-    "rank": 1,
+  "Enemy_C_BeamosLongRange": {
+    "name": "Beamos (Long-Range)",
+    "rank": 4,
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Beamos",
     "family": "Beamos",
     "soul": "Beamos",
-    "can_kill": null,
-    "dies_by_sword": null,
+    "can_kill": "can_kill_beamos",
+    "dies_by_sword": false,
     "dies_by_bomb": true,
     "dies_by_boomerang": null,
     "dies_by_stick": null,
     "dies_by_slingshot": null,
-    "dies_by_hammer": null,
-    "dies_by_dins_fire": null,
-    "dies_by_hookshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": false,
     "dies_by_shield": null,
-    "dies_by_bow": null,
+    "dies_by_bow": false,
     "movement": "fixed",
     "anchors": [
       "floor"
     ],
     "body": {
-      "radius": 0.325,
-      "height": 0.966,
+      "radius": 0.406,
+      "height": 1.208,
       "rise": 0.0
     },
-    "scale": null,
+    "scale": {
+      "min": 1.25,
+      "max": 1.25
+    },
     "needs": {
-      "clear_radius": 0.325,
-      "headroom": 0.966
+      "clear_radius": 0.406,
+      "headroom": 1.208
     },
     "enters_voids": null,
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 100,
     "drops": "Drop_Enemy_Bomb_00",
-    "outputs": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "still in development: never placed in a game"
+    "cannot_be_placed_reason": "needs playtest: renamed to Enemy_C_BeamosLongRange, scaled 1.25x, stone-recolored model, awaiting live check"
   },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
@@ -2284,7 +2290,10 @@
     "companions": [],
     "max_per_room": 100,
     "drops": "Enemy_Stalchild_Big",
-    "outputs": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
     "can_be_placed": false,
     "cannot_be_placed_reason": "needs playtest: fixed ActionVerb 96 (Disappear -> Wait), Big_LandBattle graph, and 360-deg UseSight/UseIntuition in stalchild.rs (stays manually placeable via plando)",
     "rank": 4
@@ -13466,5 +13475,156 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
+  },
+  "Enemy_C_FlareDancer": {
+    "name": "Custom Flare Dancer",
+    "rank": 9,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_FlareDancer",
+    "family": "FlareDancer",
+    "soul": "Flare_Dancer",
+    "can_kill": "can_kill_flare_dancer",
+    "dies_by_sword": false,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": false,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.0,
+      "rise": 2.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 5.5,
+      "headroom": 3.5
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": "Drop_HighLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs playtest: synthesizes local AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors in flare_dancer.rs",
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)",
+    "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE"
+  },
+  "Enemy_C_MiddleBossLizalfos": {
+    "name": "Custom Miniboss Lizalfos",
+    "rank": 5,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_Lizalfos",
+    "family": "Lizalfos",
+    "soul": "Lizalfos_and_Dinalfos",
+    "can_kill": "can_kill_lizalfos",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.611,
+      "rise": 2.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 4.0,
+      "headroom": 4.111
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs playtest: synthesizes 5-point local Scaffold DestinationAnchor ring in middle_boss_lizalfos.rs and drops IsIntendedForEventAppear via BARE",
+    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE"
+  },
+  "Enemy_C_PoeMeg": {
+    "name": "Custom Poe Sister (Meg)",
+    "rank": 7,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_Poe_Meg",
+    "family": "PoeSisters",
+    "soul": null,
+    "can_kill": "can_kill_meg",
+    "dies_by_sword": false,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": false,
+    "dies_by_hammer": false,
+    "dies_by_dins_fire": false,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_combo": [
+      [
+        "slingshot",
+        "sword"
+      ],
+      [
+        "boomerang",
+        "sword"
+      ]
+    ],
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 8.0,
+      "headroom": 1.5
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 1,
+    "drops": "Drop_Enemy_RangedWeapon_01",
+    "outputs": [
+      "Dead",
+      "IsReceiveAimTerror",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs playtest: bypasses IsBoot and PoeMeg_IsBattleDisabledUntilAppear in poe.rs while keeping dummy-clone phase",
+    "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear"
   }
 }
