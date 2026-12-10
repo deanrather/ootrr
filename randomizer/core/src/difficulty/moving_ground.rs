@@ -22,6 +22,7 @@ pub struct Bx {
 pub struct Movers {
     pub floors: Vec<Tri>,
     pub boxes: Vec<Bx>,
+    pub owners: Vec<(u64, String)>,
 }
 
 impl Bx {
@@ -67,7 +68,8 @@ impl Movers {
     pub fn to_json(&self) -> J {
         let floors: Vec<J> = self.floors.iter().map(|t| J::Arr(t.iter().flatten().map(|v| r3(*v)).collect())).collect();
         let boxes: Vec<J> = self.boxes.iter().map(|b| J::Arr(b.lo.iter().chain(b.hi.iter()).map(|v| r3(*v)).collect())).collect();
-        J::obj().with("floors", J::Arr(floors)).with("boxes", J::Arr(boxes))
+        let owners: Vec<J> = self.owners.iter().map(|(h, a)| J::obj().with("hash", J::Str(h.to_string())).with("actor", J::Str(a.clone()))).collect();
+        J::obj().with("floors", J::Arr(floors)).with("boxes", J::Arr(boxes)).with("owners", J::Arr(owners))
     }
 
     pub fn from_json(j: &J) -> Res<Movers> {
@@ -80,6 +82,13 @@ impl Movers {
         for b in list("boxes")? {
             let v: Vec<f32> = nums(b, 6, "box")?;
             m.boxes.push(Bx { lo: [v[0], v[1], v[2]], hi: [v[3], v[4], v[5]] });
+        }
+        for o in j.get("owners").and_then(J::as_arr).unwrap_or(&[]) {
+            let h: u64 = o.get("hash").and_then(J::as_str).and_then(|s| s.parse::<u64>().ok()).ok_or_else(|| E::Msg("moving surfaces: an owner has no hash".to_string()))?;
+            m.owners.push((h, o.get("actor").and_then(J::as_str).unwrap_or("").to_string()));
+        }
+        if !m.owners.is_empty() && m.owners.len() != m.boxes.len() {
+            return Err(E::Msg(format!("moving surfaces: {} owners for {} boxes", m.owners.len(), m.boxes.len())));
         }
         Ok(m)
     }
@@ -96,11 +105,11 @@ mod tests {
 
     fn lift() -> Movers {
         let floor: Vec<Tri> = vec![[[0.0, 5.0, 0.0], [10.0, 5.0, 0.0], [0.0, 5.0, 10.0]], [[10.0, 5.0, 0.0], [10.0, 5.0, 10.0], [0.0, 5.0, 10.0]]];
-        Movers { floors: floor, boxes: Vec::new() }
+        Movers { floors: floor, ..Movers::default() }
     }
 
     fn jabu() -> Movers {
-        Movers { floors: Vec::new(), boxes: vec![Bx { lo: [100.0, -5.0, 100.0], hi: [140.0, 20.0, 160.0] }] }
+        Movers { boxes: vec![Bx { lo: [100.0, -5.0, 100.0], hi: [140.0, 20.0, 160.0] }], owners: vec![(u64::MAX - 7, "Obj_Jabu".to_string())], ..Movers::default() }
     }
 
     #[test]
@@ -118,6 +127,7 @@ mod tests {
         assert_eq!(moving_surface(&m, [120.0, 0.0, 130.0], 0.0), Some(IN_BOX));
         assert_eq!(moving_surface(&m, [99.2, 0.0, 130.0], 0.0), Some(IN_BOX), "0.8 m outside the box, inside the grown one");
         assert_eq!(moving_surface(&m, [120.0, 20.9, 130.0], 20.9), Some(IN_BOX), "on top of it");
+        assert!(IN_BOX.contains(&format!("within {GROW} m")), "the text names the grown margin");
     }
 
     #[test]
@@ -130,12 +140,17 @@ mod tests {
 
     #[test]
     fn moving_surface_data_reads_back_what_it_wrote_and_refuses_a_bad_row() {
-        let m: Movers = Movers { floors: lift().floors, boxes: jabu().boxes };
+        let m: Movers = Movers { floors: lift().floors, ..jabu() };
         let all: J = J::obj().with("maps", J::obj().with("ZoraFountain_Adult", m.to_json()));
         let back: Tree<String, Movers> = read_all(&crate::json::parse(&all.to_string()).unwrap()).unwrap();
         assert_eq!(back.get("ZoraFountain_Adult"), Some(&m));
         let bad: J = J::obj().with("floors", J::Arr(vec![J::Arr(vec![J::Num(1.0)])])).with("boxes", J::Arr(Vec::new()));
         assert!(Movers::from_json(&bad).is_err());
+        let mut odd: J = m.to_json();
+        odd.put("owners", J::Arr(Vec::new()));
+        assert_eq!(Movers::from_json(&odd).unwrap().owners, Vec::new(), "a file from before owners were written still reads");
+        odd.put("owners", J::Arr(vec![J::obj().with("hash", J::Str("1".into())), J::obj().with("hash", J::Str("2".into()))]));
+        assert!(Movers::from_json(&odd).is_err());
         assert!(read_all(&J::obj()).is_err());
     }
 }

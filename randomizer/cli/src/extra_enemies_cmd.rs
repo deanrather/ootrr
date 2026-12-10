@@ -13,11 +13,11 @@ use ootrr_core::difficulty::one_spot::{r3, spot_for};
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json as J;
 use ootrr_core::json::{self as jp, Limits as Lim};
-
-const MOVERS_LIMIT: Lim = Lim { depth: 64, bytes: 1 << 30 };
 use ootrr_core::placement::hash_of;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::staging::Out;
+
+const MOVERS_LIMIT: Lim = Lim { depth: 64, bytes: 1 << 30 };
 
 fn age_of(stem: &str) -> &'static str {
     if stem.ends_with("_Child") {
@@ -88,10 +88,12 @@ pub fn run(args: &[String]) -> Res<()> {
     let d: &ed::Data = ed::data()?;
     let none = |_: &str| -> Option<Vec<u8>> { None };
     let mut unknown: Vec<String> = Vec::new();
+    let mut asked: usize = 0;
     let mut of = |m: &str| -> Res<Option<Mv>> {
         let Some(all) = &movers else {
             return Ok(None);
         };
+        asked += 1;
         let got: Option<Mv> = all.get(m).cloned();
         if got.is_none() {
             unknown.push(m.to_string());
@@ -100,9 +102,9 @@ pub fn run(args: &[String]) -> Res<()> {
     };
     let (outs, refused): (Vec<Out>, usize) = horde::stage_with(&mut rf, &none, "extra-pool-v1", 900, true, &mut of)?;
     match &movers {
-        Some(_) if unknown.is_empty() => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule"),
-        Some(_) => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule; not checked, no entry in the moving-surfaces file: {}", unknown.join(", ")),
-        None => println!("gen-extra-enemies: moving surfaces not checked: no moving-surfaces file given (the map tool's `movers` command writes one)"),
+        Some(_) if unknown.is_empty() => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule on the {} maps checked", asked),
+        Some(_) => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule on the {} maps checked. Not checked, no entry in the moving-surfaces file (its collision can't be read): {}", asked - unknown.len(), unknown.join(", ")),
+        None => println!("gen-extra-enemies: moving surfaces not checked, no moving-surfaces file given (the map tool's `movers` command writes one)"),
     }
     let mut rows: Vec<J> = Vec::new();
     let mut per_map: Tree<String, usize> = Tree::new();

@@ -1207,7 +1207,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let (was, _): (Vec<Plan>, Map<String, Node>) = plan(&mut rf, &none, "game", 900).unwrap();
-        let all: Mv = Mv { floors: Vec::new(), boxes: vec![mg::Bx { lo: [-1.0e5; 3], hi: [1.0e5; 3] }] };
+        let all: Mv = Mv { boxes: vec![mg::Bx { lo: [-1.0e5; 3], hi: [1.0e5; 3] }], ..Mv::default() };
         let (got, _): (Vec<Plan>, Map<String, Node>) = plan_with(&mut rf, &none, "game", 900, &mut |m: &str| Ok((m == "DodongoCavern").then(|| all.clone()))).unwrap();
         let of = |ps: &[Plan], m: &str| -> Plan { ps.iter().find(|p| p.map == m).cloned().unwrap() };
         let (d0, d1): (Plan, Plan) = (of(&was, "DodongoCavern"), of(&got, "DodongoCavern"));

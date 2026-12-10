@@ -61,7 +61,7 @@ pub const CMDS: [Cmd; 19] = [
         name: "movers",
         words: (0, 1),
         shape: "[map]",
-        what: "the floors and boxes of collision that moves or is switched, per map, for gen-extra-enemies; with --placements, how many generated placements stand on or in them, per map",
+        what: "the floors and boxes of collision that moves or is switched, per map, for gen-extra-enemies. With --placements, how many generated placements stand on or in them, per map",
         opts: &["--placements"],
     },
     Cmd { name: "check-actor", words: (1, 1), shape: "<kind>", what: "validate an actor pack's components, BFRES skeleton/materials/shapes, anims, bone refs, and RSDB rows", opts: &[] },

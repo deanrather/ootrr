@@ -5,7 +5,7 @@ use ootrr_core::difficulty::moving_ground::{self as mg, Bx, Movers};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::{self as jp, Json, Limits as Lim};
 
-use crate::body::{CLIMB, HIDDEN, MOVES, UNKNOWN, YES};
+use crate::body::{CLIMB, HIDDEN, MOVES, Places, UNKNOWN, YES};
 use crate::cli::{Ask, No, Said, Shelf, said};
 use crate::land::Land;
 use crate::library::Library;
@@ -22,7 +22,7 @@ pub fn moves(flags: u16) -> bool {
     s != 0 && s != UNKNOWN && flags & (HIDDEN | CLIMB) == 0 && flags & MOVES != 0
 }
 
-pub fn of_solid(s: &Solid) -> Movers {
+pub fn of_solid(s: &Solid, places: &Places) -> Movers {
     let mut m: Movers = Movers::default();
     let mut boxes: BM<u64, Bx> = BM::new();
     for i in 0..s.len() {
@@ -43,6 +43,7 @@ pub fn of_solid(s: &Solid) -> Movers {
             b.take(v);
         }
     }
+    m.owners = boxes.keys().map(|h| (*h, places.get(h).map(|p| p.actor.clone()).unwrap_or_default())).collect();
     m.boxes = boxes.into_values().collect();
     m
 }
@@ -51,25 +52,33 @@ pub fn of_map(lib: &mut Library, variant: &str) -> Res<(Movers, Vec<String>)> {
     let mut land: Land = Land::of(lib, variant)?;
     land.all(lib);
     if let Some(g) = land.solid.any_gap() {
-        return Err(Error::Msg(format!("{g} ({})", land.notes.join("; "))));
+        return Err(Error::Msg(format!("{g} ({})", land.notes.join(". "))));
     }
-    Ok((of_solid(&land.solid), land.notes.clone()))
+    Ok((of_solid(&land.solid, &land.open.places), land.notes.clone()))
 }
 
-pub fn near(lib: &mut Library, variant: &str, x: f64, z: f64) -> Res<Movers> {
+pub fn near(lib: &mut Library, variant: &str, x: f64, z: f64) -> Res<Result<Movers, &'static str>> {
     let mut land: Land = Land::of(lib, variant)?;
     land.near(lib, x, z);
-    Ok(of_solid(&land.solid))
+    if let Some(g) = land.solid.gap(x, z, 0.0) {
+        return Ok(Err(g));
+    }
+    Ok(Ok(of_solid(&land.solid, &land.open.places)))
 }
+
+pub const NOT_CHECKED: &str = "Moving surfaces are not checked on this map, because its collision can't be read";
 
 pub fn floor_y(at: [f32; 3], spot: Option<&Json>) -> f32 {
     at[1] - spot.and_then(|s| s.get("floor_drop")).and_then(Json::as_f64).unwrap_or(0.0) as f32
 }
 
 pub fn warn(lib: &mut Library, variant: &str, at: [f64; 3], spot: &Json) -> Res<Option<String>> {
-    let m: Movers = near(lib, variant, at[0], at[2])?;
+    let m: Movers = match near(lib, variant, at[0], at[2])? {
+        Ok(m) => m,
+        Err(g) => return Ok(Some(format!("{NOT_CHECKED} ({g}).")))
+    };
     let p: [f32; 3] = at.map(|v| v as f32);
-    Ok(mg::moving_surface(&m, p, floor_y(p, Some(spot))).map(|w| format!("Warning: {w}, so the generator would not put an enemy here; a hand-placed one stays.")))
+    Ok(mg::moving_surface(&m, p, floor_y(p, Some(spot))).map(|w| format!("Warning: {w}, so the generator would not put an enemy here. A hand-placed one stays.")))
 }
 
 fn pos(r: &Json) -> Option<[f32; 3]> {
@@ -89,24 +98,29 @@ pub fn count(lib: &mut Library, rows: &[Json]) -> Json {
     let mut out: Vec<Json> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let (mut all, mut bad): (usize, usize) = (0, 0);
+    let mut checked: Vec<&str> = Vec::new();
+    let mut unchecked: Vec<String> = Vec::new();
     for (v, rs) in &by {
         all += rs.len();
         if v.is_empty() {
-            notes.push(format!("{} generated rows have no {HORDE}<map>/ id, so their map variant is not known; not checked", rs.len()));
+            notes.push(format!("{} generated rows have no {HORDE}<map>/ id, so their map variant is not known and they were not checked", rs.len()));
+            unchecked.push("(no map in the id)".to_string());
             continue;
         }
         let (m, lost): (Movers, Vec<String>) = match of_map(lib, v) {
             Ok(x) => x,
             Err(e) => {
                 notes.push(format!("{v}: not checked, its collision can't be read: {e}"));
+                unchecked.push(format!("{v} ({} rows)", rs.len()));
                 continue;
             }
         };
+        checked.push(v);
         notes.extend(lost.into_iter().map(|n| format!("{v}: {n}")));
         let (mut floor, mut inside): (usize, usize) = (0, 0);
         for r in rs {
             let Some(p) = pos(r) else {
-                notes.push(format!("{v}: a row has no pos; not checked"));
+                notes.push(format!("{v}: a row has no pos, so it was not checked"));
                 continue;
             };
             match mg::moving_surface(&m, p, floor_y(p, r.get("spot"))) {
@@ -124,7 +138,24 @@ pub fn count(lib: &mut Library, rows: &[Json]) -> Json {
             out.push(Json::obj().with("map", (*v).into()).with("age", age.into()).with("generated", Json::Int(rs.len() as i64)).with("breaking", Json::Int((floor + inside) as i64)).with("on_moving_floor", Json::Int(floor as i64)).with("inside_moving_box", Json::Int(inside as i64)));
         }
     }
-    Json::obj().with("generated", Json::Int(all as i64)).with("breaking", Json::Int(bad as i64)).with("maps", Json::Arr(out)).with("notes", Json::strs(notes.iter().map(String::as_str)))
+    let line: String = checked_line(&format!("{bad} of {all} generated rows break the moving-surface rule"), checked.len(), &unchecked);
+    Json::obj()
+        .with("generated", Json::Int(all as i64))
+        .with("breaking", Json::Int(bad as i64))
+        .with("maps_checked", Json::Int(checked.len() as i64))
+        .with("maps_not_checked", Json::strs(unchecked.iter().map(String::as_str)))
+        .with("line", line.as_str().into())
+        .with("maps", Json::Arr(out))
+        .with("notes", Json::strs(notes.iter().map(String::as_str)))
+}
+
+pub fn checked_line(what: &str, n: usize, unchecked: &[String]) -> String {
+    let maps: &str = if n == 1 { "map" } else { "maps" };
+    if unchecked.is_empty() {
+        format!("{what} on the {n} {maps} checked")
+    } else {
+        format!("{what} on the {n} {maps} checked. Not checked, the collision can't be read: {}", unchecked.join(", "))
+    }
 }
 
 pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -140,16 +171,21 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     };
     let mut all: Json = Json::obj();
     let mut notes: Vec<String> = Vec::new();
+    let mut unchecked: Vec<String> = Vec::new();
     for m in &maps {
         match of_map(&mut s.lib, m) {
             Ok((mv, lost)) => {
                 all.put(m, mv.to_json());
                 notes.extend(lost.into_iter().map(|n| format!("{m}: {n}")));
             }
-            Err(e) => notes.push(format!("{m}: left out, its collision can't be read: {e}")),
+            Err(e) => {
+                notes.push(format!("{m}: left out, its collision can't be read: {e}"));
+                unchecked.push(m.clone());
+            }
         }
     }
-    said(Json::obj().with("grow", Json::Num(mg::GROW as f64)).with("maps", all).with("notes", Json::strs(notes.iter().map(String::as_str))), true)
+    let line: String = checked_line("moving floors and boxes written", maps.len() - unchecked.len(), &unchecked);
+    said(Json::obj().with("grow", Json::Num(mg::GROW as f64)).with("line", line.as_str().into()).with("maps", all).with("notes", Json::strs(notes.iter().map(String::as_str))), true)
 }
 
 #[cfg(test)]
@@ -175,9 +211,14 @@ mod tests {
         s.put([[0.0, 5.0, 0.0], [0.0, 9.0, 0.0], [0.0, 5.0, 4.0]], YES | MOVES, 7);
         s.put(tri(0.0, 20.0), YES, 8);
         s.put(tri(3.0, 40.0), YES | MOVES | HIDDEN, 9);
-        let m: Movers = of_solid(&s);
+        let mut places: Places = Places::new();
+        places.insert(7, crate::body::Place { actor: "Obj_Lift".to_string(), at: [0.0; 3], rotate: [0.0; 3], scale: [1.0; 3] });
+        let m: Movers = of_solid(&s, &places);
         assert_eq!(m.floors.len(), 1);
         assert_eq!(m.boxes, vec![Bx { lo: [0.0, 5.0, 0.0], hi: [4.0, 9.0, 4.0] }]);
+        assert_eq!(m.owners, vec![(7, "Obj_Lift".to_string())], "each box names the actor whose collision it is");
+        assert_eq!(checked_line("2 of 9 rows break the rule", 33, &["FireTemple (146 rows)".to_string()]), "2 of 9 rows break the rule on the 33 maps checked. Not checked, the collision can't be read: FireTemple (146 rows)");
+        assert_eq!(checked_line("x", 1, &[]), "x on the 1 map checked");
         assert_eq!(mg::moving_surface(&m, [1.0, 5.0, 1.0], 5.0), Some(mg::ON_FLOOR));
         assert_eq!(mg::moving_surface(&m, [21.0, 0.0, 1.0], 0.0), None);
         assert_eq!(mg::moving_surface(&m, [41.0, 3.0, 1.0], 3.0), None);
