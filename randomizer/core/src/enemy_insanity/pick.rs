@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::difficulty::enemy_data::{Data, Death, Kind, Placement, Scope, Source};
+use crate::enemy_rando::data::{Data, Death, Kind, Placement, Scope, Source};
 use crate::enemy_insanity::gone::{reason as gone_reason, STEERED};
 use crate::pot_slice::pick::cut;
 use crate::slice::support::Mode;
@@ -121,7 +121,7 @@ pub fn add<'a>(d: &'a Data, w: &World, m: Mode, left: &mut BM<String, usize>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::data;
+    use crate::enemy_rando::data::data;
     use crate::slice::data::Data as SliceData;
     use crate::slice::logic::world;
 

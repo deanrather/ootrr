@@ -637,7 +637,7 @@ mod tests {
     fn an_enemy_check_is_its_own_kind_and_is_watched_only_through_its_own_flag() {
         let d: Data = Data::load().unwrap();
         let det: Detect = Detect::load().unwrap();
-        let names: BS<&str> = crate::difficulty::enemy_data::data().unwrap().placements.iter().filter_map(|p| p.drop.as_deref()).collect();
+        let names: BS<&str> = crate::enemy_rando::data::data().unwrap().placements.iter().filter_map(|p| p.drop.as_deref()).collect();
         assert!(names.contains("Hyrule Field Enemy 12"));
         for n in names {
             let (f, k): (BS<String>, BS<String>) = det.of(&d, n).unwrap();

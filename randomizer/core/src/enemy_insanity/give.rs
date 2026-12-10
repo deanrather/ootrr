@@ -5,7 +5,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, fresh};
-use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
+use crate::enemy_rando::data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::difficulty::extras::{files, EXT};
 use crate::difficulty::gates::id_for;
 use crate::enemy_insanity::apply::kept;
@@ -248,7 +248,7 @@ pub fn apply(rf: &mut Romfs, items: &[Item], edits: &mut Vec<Edited>, extra: &Ex
     if items.is_empty() {
         return Ok(Plan::default());
     }
-    apply_with(rf, crate::difficulty::enemy_data::data()?, items, edits, extra)
+    apply_with(rf, crate::enemy_rando::data::data()?, items, edits, extra)
 }
 
 pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edited>, extra: &Extra) -> Res<Plan> {

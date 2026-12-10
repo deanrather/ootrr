@@ -1,22 +1,11 @@
-use std::fs;
-use std::path::PathBuf as PB;
-
 use crate::ainb::{audit, Ainb};
-use crate::byml::{Byml, Node};
-use crate::cow_clone::rows::heap;
-use crate::difficulty::extras::EXT;
-use crate::custom_enemies::leevers::{current, sized, Made};
+pub use crate::custom_enemies::pack::{actor_file, actor_param, pack_of, placed_of, rows, stage_with, tags, write_with, Base, Build, Made};
 use crate::error::{Error, Res};
 use crate::modpack::Pack;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
-use crate::pickup_pack::sizes::{file_size, pack_size};
-use crate::pickup_pack::tag::{Table, TAG};
-use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
-use crate::rsizetable::{self, Rst};
-use crate::sarc::{self, Entry};
+use crate::rsizetable::Rst;
+use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
 pub const BOOL: usize = 1;
 pub const RED: &str = "Enemy_Tektite_Red";
@@ -47,44 +36,8 @@ pub fn classes(placed: &[&str]) -> Vec<&'static str> {
     PAIRS.iter().filter(|p| placed.contains(&p.1)).map(|p| p.1).collect()
 }
 
-pub type Base = fn(&str) -> Option<&'static str>;
-pub type Build = fn(&[Entry], &str, &str) -> Res<Vec<Entry>>;
-
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     placed_of(rf, outs, &PAIRS.map(|p| p.1))
-}
-
-pub fn placed_of(rf: &mut Romfs, outs: &[Out], names: &[&'static str]) -> Res<Vec<&'static str>> {
-    let mut found: Vec<&'static str> = Vec::new();
-    for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(EXT)) {
-        let raw: Vec<u8> = rf.zs.decompress(&o.z)?;
-        for c in names {
-            let n: &[u8] = c.as_bytes();
-            if !found.contains(c) && raw.windows(n.len()).any(|w| w == n) {
-                found.push(c);
-            }
-        }
-    }
-    Ok(found)
-}
-
-pub fn pack_of(name: &str) -> String {
-    format!("Pack/Actor/{name}.pack.zs")
-}
-
-pub fn actor_file(name: &str) -> String {
-    format!("Actor/{name}.engine__actor__ActorParam.bgyml")
-}
-
-fn work(p: &str) -> String {
-    match p.strip_suffix(".bgyml") {
-        Some(s) => format!("Work/{s}.gyml"),
-        None => format!("Work/{p}"),
-    }
-}
-
-fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
-    es.iter().find(|e| e.name == p).ok_or_else(|| Error::Msg(format!("tektites: the pack has no {p}, the game files differ")))
 }
 
 pub fn readers(a: &Ainb) -> usize {
@@ -128,11 +81,6 @@ pub fn outdoors(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn actor_param(base: &str) -> Res<Vec<u8>> {
-    let y: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(base)))), ("Components".to_string(), Node::Map(Vec::new()))]), version: 7, big: false };
-    y.write()
-}
-
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(Error::Msg(format!("tektites: the {from} pack already holds files named {class}")));
@@ -146,114 +94,28 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     Ok(out)
 }
 
-pub fn rows(info: &mut Byml, game: &mut Byml, from: &str, class: &str, base_len: usize, len: usize) -> Res<usize> {
-    let mut a: Node = rows::need(info, from, ACTOR_INFO)?.clone();
-    let h: i32 = heap(rows::own_heap(info, from)?, base_len, len)?;
-    let v: Node = match a.get(HEAP) {
-        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
-        _ => Node::I32(h),
-    };
-    a.set(HEAP, v);
-    a.set(ROW_ID, Node::Str(class.to_string()));
-    let mut g: Node = rows::need(game, from, GAME_ACTOR_INFO)?.clone();
-    g.set(ROW_ID, Node::Str(class.to_string()));
-    if rows::find(info, class).is_some() || rows::find(game, class).is_some() {
-        return Err(Error::Msg(format!("tektites: the actor tables already hold {class}")));
-    }
-    let i: usize = rows::insert(info, a)?;
-    let j: usize = rows::insert(game, g)?;
-    if i != j {
-        return Err(Error::Msg(format!("tektites: {class} sits at {i} in the actor table and at {j} in the game actor table")));
-    }
-    Ok(i)
-}
-
-pub fn tags(t: &mut Table, from: &str, class: &str) -> Res<()> {
-    let own: Vec<String> = t.tags_of(from);
-    if own.is_empty() {
-        return Err(Error::Msg(format!("tektites: {from} has no tag row, the game files differ")));
-    }
-    if t.find(class).is_some() {
-        return Err(Error::Msg(format!("tektites: the tag table already holds {class}")));
-    }
-    t.insert(class, &own)?;
-    Ok(())
-}
-
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
     stage_with(rf, have, rst, classes, base_of, build)
-}
-
-pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], base_of: Base, build: Build) -> Res<Made> {
-    let mut m: Made = Made::default();
-    let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
-    let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut info: Byml = Byml::parse(&iraw)?;
-    let mut game: Byml = Byml::parse(&graw)?;
-    let mut tag: Table = Table::parse(&traw)?;
-    for class in classes {
-        let from: &str = base_of(class).ok_or_else(|| Error::Msg(format!("tektites: {class} is not one of the clones")))?;
-        if rf.has(&pack_of(class))? {
-            return Err(Error::Msg(format!("tektites: the game already ships {class}")));
-        }
-        let bz: Vec<u8> = match have(&pack_of(from)) {
-            Some(z) => z,
-            None => rf.read(&pack_of(from))?,
-        };
-        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
-        let base: Vec<Entry> = sarc::parse(&braw)?;
-        let pid: u32 = crate::flow_locations::dict_id(&bz).unwrap_or(PACK_DICT);
-        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-        let es: Vec<Entry> = build(&base, from, class)?;
-        let raw: Vec<u8> = sarc::write(&es)?;
-        let own: String = actor_file(class);
-        m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
-        for e in es.iter().filter(|e| rst.get(&e.name).is_some()) {
-            let was: usize = base.iter().find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
-            if e.data.len() > was {
-                m.grown.push((e.name.clone(), was, e.data.len()));
-            }
-        }
-        m.sizes.push((pack_of(class), pack_size(raw.len())?));
-        m.outs.push(Out { path: pack_of(class), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
-        rows(&mut info, &mut game, from, class, braw.len(), raw.len())?;
-        tags(&mut tag, from, class)?;
-    }
-    for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
-        let out: Vec<u8> = y.write()?;
-        m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
-    }
-    let tout: Vec<u8> = tag.write()?;
-    m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
-    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
     write_with(rf, pk, rst, classes, base_of, build)
 }
 
-pub fn write_with(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], base_of: Base, build: Build) -> Res<usize> {
-    if classes.is_empty() {
-        return Ok(0);
-    }
-    let root: PB = pk.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(Error::Format("tektites: no size table"))?;
-    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = stage_with(rf, &have, t, classes, base_of, build)?;
-    for o in &m.outs {
-        pk.write_romfs(&o.path, &o.z)?;
-    }
-    sized(rf, t, &m)?;
-    Ok(m.outs.len())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::byml::{Byml, Node};
+    use crate::difficulty::extras::EXT;
+    use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
+    use crate::pickup_pack::tag::{Table, TAG};
+    use crate::rsizetable;
+    use crate::sarc;
+    use crate::zs;
+
+    fn get<'a>(es: &'a [Entry], name: &str) -> Option<&'a Entry> {
+        es.iter().find(|e| e.name == name)
+    }
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -396,7 +258,7 @@ mod tests {
         let one: Made = made(&mut rf, &[RED_CLONE]);
         let ones: Vec<&str> = one.outs.iter().map(|o| o.path.as_str()).collect();
         assert!(ones.contains(&pack_of(RED_CLONE).as_str()) && !ones.contains(&pack_of(BLUE_CLONE).as_str()));
-        let o: crate::difficulty::Opts = crate::difficulty::Opts { mix: crate::difficulty::swap_mix::Mix::PureRandom, ..crate::difficulty::Opts::default() };
+        let o: crate::difficulty::Opts = crate::difficulty::Opts { mix: crate::enemy_rando::swap_mix::Mix::PureRandom, ..crate::difficulty::Opts::default() };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         assert!(!outs.is_empty());
         assert!(outs.iter().all(|x| !vanilla.contains(&x.path) && !x.path.contains("_Indoor")));

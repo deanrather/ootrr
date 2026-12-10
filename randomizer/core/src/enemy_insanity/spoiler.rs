@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as Map};
 use std::fmt::Write as Wr;
 
-use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl};
-use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::enemy_rando::data::{Data as Ed, Placement as Pl};
+use crate::enemy_rando::plan::Pick as Pk;
 use crate::enemy_insanity::apply::members;
 use crate::enemy_insanity::pick::add;
 use crate::slice::support::Mode;
@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(text(&d, &w, Mode::Off, &picks, &free, &got), "");
         let plain: World = world(&SliceData::load().unwrap()).unwrap();
         let none: Placement = Placement::new(plain.locs.len());
-        assert_eq!(text(crate::difficulty::enemy_data::data().unwrap(), &plain, Mode::All, &[], &[], &none), "");
+        assert_eq!(text(crate::enemy_rando::data::data().unwrap(), &plain, Mode::All, &[], &[], &none), "");
     }
 
     #[test]
@@ -169,7 +169,7 @@ mod tests {
         let dun: Vec<String> = notes(&d, &w, Mode::Dungeons);
         let ove: Vec<String> = notes(&d, &w, Mode::Overworld);
         assert!(dun[1].contains("its shuffle setting is dungeons only") && ove[1].contains(crate::enemy_insanity::pick::DUNGEON_ROOM), "{} {}", dun[1], ove[1]);
-        let real: Vec<String> = notes(crate::difficulty::enemy_data::data().unwrap(), &w, Mode::All);
+        let real: Vec<String> = notes(crate::enemy_rando::data::data().unwrap(), &w, Mode::All);
         assert!(real[1].starts_with("Enemy items: 0 of ") && real[1].contains("Left out:"), "{}", real[1]);
         println!("{}\n{}\n{}\n{}", n[1], dun[1], ove[1], real[1]);
     }

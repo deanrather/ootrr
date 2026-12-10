@@ -36,7 +36,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 }
 
 pub fn beside_original(map: &str) -> Res<bool> {
-    Ok(crate::difficulty::enemy_data::data()?.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
+    Ok(crate::enemy_rando::data::data()?.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
 }
 
 pub fn perception_file(name: &str) -> String {
@@ -154,7 +154,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::{data, Data, Kind};
+    use crate::enemy_rando::data::{data, Data, Kind};
     use crate::sarc;
 
     fn dump() -> Option<PB> {

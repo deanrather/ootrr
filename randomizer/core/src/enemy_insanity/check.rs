@@ -1,6 +1,6 @@
 use std::collections::BTreeSet as BS;
 
-use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
+use crate::enemy_rando::data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::enemy_insanity::apply::kept;
 use crate::error::Res;
 
@@ -21,13 +21,13 @@ pub fn flags_in(d: &Ed, name: &str) -> BS<String> {
 }
 
 pub fn flags(name: &str) -> Res<BS<String>> {
-    Ok(flags_in(crate::difficulty::enemy_data::data()?, name))
+    Ok(flags_in(crate::enemy_rando::data::data()?, name))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::{data, Placement as Pl};
+    use crate::enemy_rando::data::{data, Placement as Pl};
 
     #[test]
     fn a_check_name_ends_in_enemy_and_a_number_and_no_other_location_does() {

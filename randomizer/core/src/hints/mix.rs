@@ -638,8 +638,8 @@ mod tests {
     #[test]
     fn enemy_checks_count_toward_barren_and_way_of_the_hero_areas() {
         use crate::enemy_insanity::apply::tests::{built, proven};
-        let e: crate::difficulty::enemy_data::Data = proven();
-        let (w, _, names): (World, Vec<crate::difficulty::enemy_plan::Pick>, Vec<String>) = built(&e, "hint-areas");
+        let e: crate::enemy_rando::data::Data = proven();
+        let (w, _, names): (World, Vec<crate::enemy_rando::plan::Pick>, Vec<String>) = built(&e, "hint-areas");
         let d: Data = Data::load().unwrap();
         let own: BM<String, &'static str> = super::super::area::atlas(&w);
         let mut by: BM<&str, Vec<&str>> = BM::new();

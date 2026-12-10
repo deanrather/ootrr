@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet as BS, HashMap as Map};
 
-use crate::difficulty::enemy_data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
-use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::enemy_rando::data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
+use crate::enemy_rando::plan::Pick as Pk;
 use crate::enemy_insanity::pick::passes;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json as Lj;
@@ -76,16 +76,16 @@ pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeMap as BM;
 
-    use crate::difficulty::enemy_data::{data, Age, Death};
-    use crate::difficulty::enemy_plan::{fits_for, planned, Fits, Plan};
-    use crate::difficulty::swap_mix::Mix;
+    use crate::enemy_rando::data::{data, Age, Death};
+    use crate::enemy_rando::plan::{fits_for, planned, Fits, Plan};
+    use crate::enemy_rando::swap_mix::Mix;
     use crate::enemy_insanity::pick::add;
     use crate::slice::data::Data as SliceData;
     use crate::slice::logic::{spec, world, world_from};
     use crate::slice::support::Mode;
     use crate::world::World;
 
-    const KILLS: [(&str, &str); 1] = [(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
+    const KILLS: [(&str, &str); 1] = [(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)];
 
     pub(crate) fn proven() -> Ed {
         let mut d: Ed = data().unwrap().clone();
@@ -225,11 +225,11 @@ pub(crate) mod tests {
     #[test]
     fn a_kill_helper_holds_the_soul_of_its_family_unless_the_kind_has_none() {
         let d: &Ed = data().unwrap();
-        let fams: BM<String, Vec<&crate::difficulty::enemy_data::Kind>> = crate::difficulty::kill_gen::families(d).unwrap();
+        let fams: BM<String, Vec<&crate::enemy_rando::data::Kind>> = crate::enemy_rando::kill_gen::families(d).unwrap();
         let (mut with, mut without): (usize, usize) = (0, 0);
         for k in d.kinds.values().filter(|k| k.can_kill.is_some()) {
             let f: &String = k.can_kill.as_ref().unwrap();
-            let text: String = crate::difficulty::kill_gen::rule(f, &fams[f]).unwrap();
+            let text: String = crate::enemy_rando::kill_gen::rule(f, &fams[f]).unwrap();
             let p: Pl = Pl { drop: Some("n".to_string()), requires: None, age: Age::Both, kind: k.id.clone(), ..d.placements.iter().find(|p| p.source == Sr::Vanilla).unwrap().clone() };
             let t: String = per_placement_term(d, &p, &Map::new()).unwrap();
             assert_eq!(t, *f);
@@ -309,7 +309,7 @@ pub(crate) mod tests {
         let mut left: BM<String, usize> = BM::new();
         assert!(add(data().unwrap(), &w, Mode::Off, &mut left).1.is_empty());
         let off: Fits = fits_for(data().unwrap(), false);
-        let plain: Fits = crate::difficulty::enemy_plan::fits_of(data().unwrap());
+        let plain: Fits = crate::enemy_rando::plan::fits_of(data().unwrap());
         assert!(off.must.is_empty());
         assert_eq!(off.at.iter().map(|a| a.iter().map(|k| k.id.as_str()).collect::<Vec<&str>>()).collect::<Vec<Vec<&str>>>(), plain.at.iter().map(|a| a.iter().map(|k| k.id.as_str()).collect::<Vec<&str>>()).collect::<Vec<Vec<&str>>>());
         for s in 0..3 {

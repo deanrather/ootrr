@@ -3,7 +3,7 @@ use std::path::PathBuf as PB;
 
 use super::*;
 use crate::ainb::Input;
-use crate::difficulty::enemy_data::{data, Death};
+use crate::enemy_rando::data::{data, Death};
 use crate::slice::silver_rooms::is_read;
 
 fn real() -> Option<Romfs> {

@@ -1,9 +1,9 @@
 use std::collections::BTreeSet as BS;
 use std::fmt;
 
-use crate::difficulty::enemy_data::{self as ed, Data as Ed, Gate as Eg, Placement as Pl, Scope as Sc, Source as Src};
-use crate::difficulty::enemy_plan as plan;
-use crate::difficulty::swap_why::Why as W;
+use crate::enemy_rando::data::{self as ed, Data as Ed, Gate as Eg, Placement as Pl, Scope as Sc, Source as Src};
+use crate::enemy_rando::plan as plan;
+use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::settings::seed;
 

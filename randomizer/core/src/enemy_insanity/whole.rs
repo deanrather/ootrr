@@ -4,7 +4,7 @@ use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
-use crate::difficulty::enemy_data::data;
+use crate::enemy_rando::data::data;
 use crate::enemy_insanity::check::{is_check, FLAG_HEAD};
 use crate::enemy_insanity::give::{members, pick_hash, wired, BASE, LIFT};
 use crate::modpack::Host;
@@ -75,7 +75,7 @@ fn files(b: &Built) -> BM<String, Vec<u8>> {
 }
 
 fn named() -> usize {
-    let d: &crate::difficulty::enemy_data::Data = data().unwrap();
+    let d: &crate::enemy_rando::data::Data = data().unwrap();
     if !d.kinds.values().any(|k| k.holds_item == Some(true)) {
         return 0;
     }

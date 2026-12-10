@@ -5,10 +5,10 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
-use crate::difficulty::enemy_plan::{Add, Pick};
+use crate::enemy_rando::plan::{Add, Pick};
 use crate::difficulty::extras::{fresh, gyaml as gy, pos, tally};
 use crate::difficulty::hook;
-use crate::difficulty::swap_plando::Entry as En;
+use crate::enemy_rando::swap_plando::Entry as En;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -293,9 +293,9 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::difficulty::enemy_data::{self as ed, Age, Placement, Scope, Source as Src};
-    use crate::difficulty::enemy_write as ew;
-    use crate::difficulty::swap_plando::parse as pe;
+    use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
+    use crate::enemy_rando::write as ew;
+    use crate::enemy_rando::swap_plando::parse as pe;
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None

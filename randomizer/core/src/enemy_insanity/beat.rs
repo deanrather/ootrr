@@ -2,7 +2,7 @@ use std::collections::BTreeMap as BM;
 use std::sync::OnceLock as Once;
 use std::time::{Duration as Dur, Instant as Now};
 
-use crate::difficulty::enemy_data::{data, over, Data as Ed, Over, Scope as Sc, Source as Sr};
+use crate::enemy_rando::data::{data, over, Data as Ed, Over, Scope as Sc, Source as Sr};
 use crate::enemy_insanity::check::is_check;
 use crate::enemy_insanity::pick::passes;
 use crate::settings::{Settings, Value};
@@ -46,7 +46,7 @@ fn won(d: &Data, s: &Settings, seed: &str, g: &Generated) -> (bool, usize) {
     let p: Plan = plan(s).unwrap();
     let own: Option<Data> = seed_data(d, &p, None).unwrap();
     let dd: &Data = own.as_ref().unwrap_or(d);
-    let (mut w, _): (World, Vec<crate::difficulty::enemy_plan::Pick>) = world_for(dd, &p, None, seed, &[]).unwrap();
+    let (mut w, _): (World, Vec<crate::enemy_rando::plan::Pick>) = world_for(dd, &p, None, seed, &[]).unwrap();
     crate::slice::starts::add(dd, &p, &mut w, seed).unwrap();
     let mut pl: Placement = crate::slice::fill::vanilla_place(&w, dd).unwrap();
     for (loc, item) in &g.seed_file.placements {

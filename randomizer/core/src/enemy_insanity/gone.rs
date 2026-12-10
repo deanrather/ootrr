@@ -25,7 +25,7 @@ pub fn reason(name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::{data, Data, Placement};
+    use crate::enemy_rando::data::{data, Data, Placement};
 
     #[test]
     fn the_listed_hashes_belong_to_the_listed_placements() {

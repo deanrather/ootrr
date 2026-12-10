@@ -7,7 +7,7 @@ use crate::difficulty::ambush::{actor, floats, fresh, link, vec3};
 use crate::difficulty::gates::{id_for, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, POINTER, RESPAWN, STR};
 use crate::difficulty::ground::{self, Ground};
 use crate::difficulty::horde;
-use crate::difficulty::enemy_plan::Pick;
+use crate::enemy_rando::plan::Pick;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
@@ -297,9 +297,9 @@ mod tests {
     use crate::difficulty::extras::{files, gyaml, EXT};
     use crate::difficulty::horde as hz;
     use crate::difficulty::extras::pos as pos_of;
-    use crate::difficulty::swap_mix::Mix;
-    use crate::difficulty::swap_plando::{parse, Entry};
-    use crate::difficulty::{enemy_data as ed, enemy_plan as plan, enemy_write as ew};
+    use crate::enemy_rando::swap_mix::Mix;
+    use crate::enemy_rando::swap_plando::{parse, Entry};
+    use crate::enemy_rando::{data as ed, plan, write as ew};
     use std::collections::{BTreeMap as Tree, HashMap as Map};
 
     const VANILLA: &str = "Logic/BottomOfTheWell_Level_Room_01_Prefab_5bbb.logic.module.ainb";

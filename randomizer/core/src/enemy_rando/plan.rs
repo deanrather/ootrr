@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::enemy_crowd::{self as cw, Crowd as Cr, Near as Nr};
-use crate::difficulty::enemy_data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
+use crate::enemy_rando::crowd::{self as cw, Crowd as Cr, Near as Nr};
+use crate::enemy_rando::data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
 use crate::custom_enemies::moblin_spear as rl;
-use crate::difficulty::enemy_write::clings as cl;
-use crate::difficulty::swap_mix::{self as mx, Mix, RANKS};
-use crate::difficulty::swap_plando::Entry;
 use crate::enemy_insanity::pick::counts;
+use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
+use crate::enemy_rando::swap_plando::Entry;
+use crate::enemy_rando::write::clings as cl;
 use crate::error::{Error as E, Res};
 use crate::rng::Rng;
 
@@ -613,7 +613,7 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::Gate;
+    use crate::enemy_rando::data::Gate;
 
     const DRAWN: &[Mix] = &[Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
 
