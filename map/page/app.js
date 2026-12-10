@@ -422,6 +422,14 @@ function enemyBox(r) {
   const b = S.boxes; if (!b || !isEnemy(r.n)) return null;
   const own = r.m !== undefined && b.mods[r.m]; return (own && own[r.n]) || b.game[r.n] || null;
 }
+function emKindBox(kind) {
+  const b = S.boxes;
+  if (b && b.game && b.game[kind]) return b.game[kind];
+  const k = EM.kinds && EM.kinds.find(x => x.kind === kind);
+  if (k && k.base && b && b.game && b.game[k.base]) return b.game[k.base];
+  if (k && k.radius > 0 && k.height > 0) return [[-k.radius, 0, -k.radius], [k.radius, k.height, k.radius]];
+  return null;
+}
 function turned(v, r) {
   const [cx, cy, cz] = r.map(cos), [sx, sy, sz] = r.map(sin);
   const y1 = cx * v[1] - sx * v[2], z1 = sx * v[1] + cx * v[2], x2 = cy * v[0] + sy * z1, z2 = cy * z1 - sy * v[0];
@@ -464,6 +472,16 @@ function rebuild() {
     }
     if (tags.some(t => isData(t) && S.on[t])) { rpos.push(...r.p); rcol.push(rc[0] * 255, rc[1] * 255, rc[2] * 255, 255); }
   });
+  if (S.look.boxes && S.boxes && !S.boxesWhy && EM.open && S.map && S.map.name === EM.name && !EM.why) {
+    for (const r of EM.rows) {
+      if (emOrigin(r) === "vanilla" || !emShown(r)) continue;
+      const b = emKindBox(r.kind);
+      if (!b) noBox++; else {
+        const l = boxLines({ p: r.pos, r: [0, r.rot_y || 0, 0] }, b), c = hex(emColour(emOrigin(r)));
+        wpos.push(...l); for (let k = 0; k < l.length; k += 3) wcol.push(c[0] * 255, c[1] * 255, c[2] * 255, 255);
+      }
+    }
+  }
   fillSet(pts, pos, col); fillSet(ring, rpos, rcol); fillSet(wire, wpos, wcol);
   for (const k of allKeys()) {
     const e = $("n_" + k); if (!e) continue;

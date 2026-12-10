@@ -21,6 +21,12 @@ pub const MAP_CAP: usize = 900;
 pub const ACTIVE_CAP: usize = 350;
 pub const ACTIVE_RADIUS: f32 = 60.0;
 pub const CLUSTER_CAP: usize = 45;
+pub const SPREAD_STAGES: [(f32, f32, usize); 3] = [(4.0, 2.5, 6), (2.2, 1.6, 12), (1.2, 1.0, 20)];
+pub const SPREAD_GROUP_REACH: (f32, f32) = (2.5, 5.5);
+pub const SPREAD_GROUP_MAX: u32 = 3;
+pub const SPREAD_STAGE_RUN: usize = 60;
+pub const SPREAD_PERCH_SHARE: u64 = 25;
+pub const SPREAD_GUARD_SHARE: u64 = 20;
 pub const GROUND_AREA: f32 = 4.0;
 pub const AIR_AREA: f32 = 7.5;
 pub const WATER_PER_ANCHOR: usize = 20;
@@ -448,7 +454,20 @@ impl Shares {
         self.last = Some((share_of(k.class), n));
     }
 
+    pub fn reset_runs(&mut self) {
+        self.runs = [0; 3];
+        self.last = None;
+    }
+
+    pub fn stalled(&self, limit: usize) -> bool {
+        (0..3).all(|i| self.mix.closed[i] || self.need(i) == 0 || self.runs[i] >= limit)
+    }
+
     pub fn tick(&mut self, n: usize) {
+        self.tick_with(n, true);
+    }
+
+    pub fn tick_with(&mut self, n: usize, may_close: bool) {
         let Some((s, was)) = self.last.take() else {
             return;
         };
@@ -457,7 +476,7 @@ impl Shares {
             self.runs[s] = 0;
         } else {
             self.runs[s] += 1;
-            if self.runs[s] >= CLOSE_RUN {
+            if may_close && self.runs[s] >= CLOSE_RUN {
                 self.close(s);
             }
         }
@@ -624,15 +643,19 @@ impl Crowd {
     }
 
     pub fn fits(&self, p: [f32; 3], g0: usize, gap: f32) -> bool {
+        self.fits_with(p, g0, gap, SPACING, CLUSTER_CAP)
+    }
+
+    pub fn fits_with(&self, p: [f32; 3], g0: usize, gap: f32, space: f32, cap: usize) -> bool {
         let mut close: usize = 0;
         let mut wide: usize = 0;
         for (i, q) in self.pts.iter().enumerate() {
             let d: f32 = near(*q, p);
-            if d < if i >= g0 { gap } else { SPACING } {
+            if d < if i >= g0 { gap } else { space } {
                 return false;
             }
             if d < CLUSTER_RADIUS {
-                if self.n[i] >= CLUSTER_CAP {
+                if self.n[i] >= cap {
                     return false;
                 }
                 close += 1;
@@ -644,7 +667,7 @@ impl Crowd {
                 wide += 1;
             }
         }
-        close < CLUSTER_CAP && wide < ACTIVE_CAP
+        close < cap && wide < ACTIVE_CAP
     }
 
     pub fn add(&mut self, p: [f32; 3]) {
@@ -693,14 +716,14 @@ impl Ctx<'_> {
         room_near(&self.rooms, p)
     }
 
-    fn free(&self, crowd: &Crowd, k: &Kind, p: [f32; 3], g0: usize, gap: f32) -> bool {
+    fn free_with(&self, crowd: &Crowd, k: &Kind, p: [f32; 3], g0: usize, gap: f32, space: f32, cap: usize) -> bool {
         if !crowd.safe(k, p) {
             return false;
         }
         if self.avoid.iter().any(|(a, r)| near(*a, p) < *r) {
             return false;
         }
-        crowd.fits(p, g0, gap)
+        crowd.fits_with(p, g0, gap, space, cap)
     }
 
     fn ground(&self, p: [f32; 3], face: u32, c: Class) -> bool {
@@ -1103,158 +1126,176 @@ fn plan_map(sc: &Scene, g: &Ground, extra: i64, seed: &str, seen: &mut Map<u64, 
     for rm in ask.map_or(&[][..], |a| a.rooms.as_slice()) {
         *used.entry(*rm).or_insert(0) += 1;
     }
-    while plan.spots.len() < want && tries < want * TRIES {
-        tries += 1;
+    let stages: &[(f32, f32, usize)] = if ask.is_some() { &SPREAD_STAGES } else { &[(SPACING, GROUP_SPACING, CLUSTER_CAP)] };
+    let max_tries: usize = want * TRIES;
+    for (si, &(space, ggap, cap)) in stages.iter().enumerate() {
+        let last_stage: bool = si + 1 == stages.len();
+        let stage_limit: usize = if last_stage { max_tries } else { tries + (max_tries / stages.len()).max(1) };
         if let Some(s) = sh.as_mut() {
-            s.tick(plan.spots.len());
+            s.reset_runs();
         }
-        let knight_cap: usize = if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE };
-        let open: [bool; 3] = sh.as_ref().map_or([false; 3], |s| [0, 1, 2].map(|i| !s.mix.closed[i] && s.need(i) > 0));
-        let covered: [bool; 3] = [0, 1, 2].map(|i| pool.iter().any(|(k, _)| share_of(k.class) == i && (local(k) || news.contains(&k.gyaml))));
-        let usable = |k: &Kind| -> bool { (k.class != Class::Mini || minis < mini) && (!k.gyaml.starts_with(KNIGHT_PREFIX) || knights < knight_cap) && (local(k) || news.contains(&k.gyaml) || spare_new(NEW_KINDS_CAP, news.len(), share_of(k.class), open, covered)) };
-        if let Some(s) = sh.as_mut() {
-            for i in 0..3 {
-                if !s.mix.closed[i] && s.need(i) > 0 && !pool.iter().any(|(k, _)| share_of(k.class) == i && usable(k) && s.allows(k)) {
-                    s.close(i);
+        while plan.spots.len() < want && tries < stage_limit {
+            tries += 1;
+            if let Some(s) = sh.as_mut() {
+                s.tick_with(plan.spots.len(), last_stage);
+                if !last_stage && s.stalled(SPREAD_STAGE_RUN) {
+                    break;
                 }
             }
-        }
-        let live: Vec<(&'static Kind, u32)> = pool.iter().filter(|(k, _)| usable(k) && sh.as_ref().is_none_or(|s| s.allows(k))).copied().collect();
-        let Some(&(k, _)) = pick_kind(&live, &mut rng) else {
-            break;
-        };
-        if let Some(s) = sh.as_mut() {
-            s.picked(k, plan.spots.len());
-        }
-        let room_left: usize = sh.as_ref().map_or(usize::MAX, |s| s.need(share_of(k.class)));
-        let home: bool = local(k);
-        let tough: bool = big(k.gyaml) || k.class == Class::Mini;
-        let open_why: &'static str = if home { "open ground (own kind)" } else { "open ground (new kind)" };
-        let (anchor, why): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if percher(k.gyaml) {
-            let (b, _): ([f32; 3], f32) = perches[rng.below(perches.len() as u64) as usize];
-            let lift: f32 = lift_of(k, dungeon);
-            let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-            (ctx.perch([b[0] + PERCH_NUDGE * t.cos(), b[1], b[2] + PERCH_NUDGE * t.sin()], lift), if dungeon { "perched by a wall" } else { "perched in a tree" })
-        } else if tough && !sights.is_empty() && rng.below(100) < GUARD_SHARE {
-            let h: [f32; 3] = sights[rng.below(sights.len() as u64) as usize];
-            let d: f32 = GUARD_REACH.0 + unit(&mut rng) * (GUARD_REACH.1 - GUARD_REACH.0);
-            let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-            let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), h[1], h[2] + d * t.sin(), 4.0, 4.0);
-            (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "guarding a landmark")
-        } else if k.class == Class::Water {
-            (ctx.wet(&mut rng).filter(|p| ctx.free(&crowd, k, *p, crowd.pts.len(), SPACING)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
-        } else if home && rng.below(100) < NEAR_SHARE {
-            let hs: &Vec<[f32; 3]> = &homes[k.gyaml];
-            let h: [f32; 3] = hs[rng.below(hs.len() as u64) as usize];
-            let d: f32 = NEAR_HOME.0 + unit(&mut rng) * (NEAR_HOME.1 - NEAR_HOME.0);
-            let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-            let base: f32 = h[1] - k.lift;
-            let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), base, h[2] + d * t.sin(), 2.0, 4.0);
-            (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "near one of its own kind")
-        } else {
-            (ctx.pick(&mut rng, walks(k, ask.is_some())).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
-        };
-        let (anchor, why): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if anchor.is_none() && ask.is_some() && !percher(k.gyaml) && k.class != Class::Water && why != open_why {
-            (ctx.pick(&mut rng, walks(k, true)).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
-        } else {
-            (anchor, why)
-        };
-        let Some((at, r, key)) = anchor else {
-            continue;
-        };
-        if moves(mv, k, at, dungeon) {
-            plan.moving += 1;
-            continue;
-        }
-        if submerged(under, k, at) {
-            plan.underwater += 1;
-            continue;
-        }
-        if (ask.is_some() && room_full(&used, r)) || !kept_away(fixed, at) {
-            continue;
-        }
-        if !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free(&crowd, k, at, crowd.pts.len(), SPACING) {
-            continue;
-        }
-        if big(k.gyaml) && bigs.iter().any(|b| near(*b, at) < BIG_GAP) {
-            continue;
-        }
-        if big(k.gyaml) {
-            bigs.push(at);
-        }
-        if k.gyaml.starts_with(KNIGHT_PREFIX) {
-            knights += 1;
-        }
-        if let Some(a) = areas.get_mut(&key) {
-            a.take(k.class);
-        }
-        if let Some(rm) = r.filter(|_| ask.is_some()) {
-            *used.entry(rm).or_insert(0) += 1;
-        }
-        let g0: usize = crowd.pts.len();
-        crowd.add(at);
-        let size: u32 = if big(k.gyaml) || percher(k.gyaml) {
-            1
-        } else if gmax > 1 { 1 + rng.below(k.group.min(gmax) as u64) as u32 } else { 1 };
-        let mut mine: Vec<[f32; 3]> = vec![at];
-        let mut rs: Vec<Option<i32>> = vec![r];
-        for _ in 0..size.saturating_sub(1) * 4 {
-            if mine.len() as u32 >= size || plan.spots.len() + mine.len() >= want || mine.len() >= room_left {
-                break;
+            let knight_cap: usize = if sc.map.starts_with("HyruleField") { KNIGHTS_FIELD } else { KNIGHTS_ELSEWHERE };
+            let open: [bool; 3] = sh.as_ref().map_or([false; 3], |s| [0, 1, 2].map(|i| !s.mix.closed[i] && s.need(i) > 0));
+            let covered: [bool; 3] = [0, 1, 2].map(|i| pool.iter().any(|(k, _)| share_of(k.class) == i && (local(k) || news.contains(&k.gyaml))));
+            let usable = |k: &Kind| -> bool { (k.class != Class::Mini || minis < mini) && (!k.gyaml.starts_with(KNIGHT_PREFIX) || knights < knight_cap) && (local(k) || news.contains(&k.gyaml) || spare_new(NEW_KINDS_CAP, news.len(), share_of(k.class), open, covered)) };
+            if let Some(s) = sh.as_mut() {
+                for i in 0..3 {
+                    if !s.mix.closed[i] && s.need(i) > 0 && !pool.iter().any(|(k, _)| share_of(k.class) == i && usable(k) && s.allows(k)) {
+                        s.close(i);
+                    }
+                }
             }
-            let d: f32 = GROUP_REACH.0 + unit(&mut rng) * (GROUP_REACH.1 - GROUP_REACH.0);
-            let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
-            let q: [f32; 3] = [at[0] + d * t.cos(), at[1] - k.lift, at[2] + d * t.sin()];
-            let got: Option<([f32; 3], Option<i32>, i64)> = if k.class == Class::Water {
-                if g.floor_near(q[0], at[1], q[2], WATER_DRY, WATER_DRY).is_none() && ctx.open_water([q[0], at[1], q[2]]) { Some(([q[0], at[1], q[2]], r, WATER_KEY)) } else { None }
-            } else {
-                g.floor_near(q[0], q[1], q[2], 1.5, 1.5).and_then(|(y, f)| ctx.settle(k, [q[0], y, q[2]], f))
+            let live: Vec<(&'static Kind, u32)> = pool.iter().filter(|(k, _)| usable(k) && sh.as_ref().is_none_or(|s| s.allows(k))).copied().collect();
+            let Some(&(k, _)) = pick_kind(&live, &mut rng) else {
+                break;
             };
-            let Some((p, pr, pk)) = got else {
+            if let Some(s) = sh.as_mut() {
+                s.picked(k, plan.spots.len());
+            }
+            let room_left: usize = sh.as_ref().map_or(usize::MAX, |s| s.need(share_of(k.class)));
+            let home: bool = local(k);
+            let tough: bool = big(k.gyaml) || k.class == Class::Mini;
+            let open_why: &'static str = if home { "open ground (own kind)" } else { "open ground (new kind)" };
+            let perch_now: bool = percher(k.gyaml) && (ask.is_none() || dungeon || rng.below(100) < SPREAD_PERCH_SHARE);
+            let guard_share: u64 = if ask.is_some() { SPREAD_GUARD_SHARE } else { GUARD_SHARE };
+            let (anchor, why): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if perch_now {
+                let (b, _): ([f32; 3], f32) = perches[rng.below(perches.len() as u64) as usize];
+                let lift: f32 = lift_of(k, dungeon);
+                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
+                (ctx.perch([b[0] + PERCH_NUDGE * t.cos(), b[1], b[2] + PERCH_NUDGE * t.sin()], lift), if dungeon { "perched by a wall" } else { "perched in a tree" })
+            } else if tough && !sights.is_empty() && rng.below(100) < guard_share {
+                let h: [f32; 3] = sights[rng.below(sights.len() as u64) as usize];
+                let d: f32 = GUARD_REACH.0 + unit(&mut rng) * (GUARD_REACH.1 - GUARD_REACH.0);
+                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
+                let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), h[1], h[2] + d * t.sin(), 4.0, 4.0);
+                (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "guarding a landmark")
+            } else if k.class == Class::Water {
+                (ctx.wet(&mut rng).filter(|p| ctx.free_with(&crowd, k, *p, crowd.pts.len(), space, space, cap)).map(|p| (p, ctx.room_at(p), WATER_KEY)), "water near a vanilla Octorok")
+            } else if ask.is_none() && home && rng.below(100) < NEAR_SHARE {
+                let hs: &Vec<[f32; 3]> = &homes[k.gyaml];
+                let h: [f32; 3] = hs[rng.below(hs.len() as u64) as usize];
+                let d: f32 = NEAR_HOME.0 + unit(&mut rng) * (NEAR_HOME.1 - NEAR_HOME.0);
+                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
+                let base: f32 = h[1] - k.lift;
+                let hit: Option<(f32, u32)> = g.floor_near(h[0] + d * t.cos(), base, h[2] + d * t.sin(), 2.0, 4.0);
+                (hit.and_then(|(y, f)| ctx.settle(k, [h[0] + d * t.cos(), y, h[2] + d * t.sin()], f)), "near one of its own kind")
+            } else {
+                (ctx.pick(&mut rng, walks(k, ask.is_some())).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
+            };
+            let (anchor, why): (Option<([f32; 3], Option<i32>, i64)>, &'static str) = if anchor.is_none() && ask.is_some() && !perch_now && k.class != Class::Water && why != open_why {
+                (ctx.pick(&mut rng, walks(k, true)).and_then(|(p, f)| ctx.settle(k, p, f)), open_why)
+            } else {
+                (anchor, why)
+            };
+            let Some((at, r, key)) = anchor else {
                 continue;
             };
-            if moves(mv, k, p, dungeon) {
+            if moves(mv, k, at, dungeon) {
                 plan.moving += 1;
                 continue;
             }
-            if submerged(under, k, p) {
+            if submerged(under, k, at) {
                 plan.underwater += 1;
                 continue;
             }
-            if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free(&crowd, k, p, g0, GROUP_SPACING) {
+            if (ask.is_some() && room_full(&used, r)) || !kept_away(fixed, at) {
                 continue;
             }
-            if (ask.is_some() && room_full(&used, pr)) || !kept_away(fixed, p) {
+            if !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, at, crowd.pts.len(), space, space, cap) {
                 continue;
+            }
+            if big(k.gyaml) && bigs.iter().any(|b| near(*b, at) < BIG_GAP) {
+                continue;
+            }
+            if big(k.gyaml) {
+                bigs.push(at);
+            }
+            if k.gyaml.starts_with(KNIGHT_PREFIX) {
+                knights += 1;
             }
             if let Some(a) = areas.get_mut(&key) {
                 a.take(k.class);
             }
-            if let Some(rm) = pr.filter(|_| ask.is_some()) {
+            if let Some(rm) = r.filter(|_| ask.is_some()) {
                 *used.entry(rm).or_insert(0) += 1;
             }
-            crowd.add(p);
-            mine.push(p);
-            rs.push(pr);
-        }
-        if !home && !news.contains(&k.gyaml) {
-            news.push(k.gyaml);
-        }
-        if k.class == Class::Mini {
-            minis += 1;
+            let g0: usize = crowd.pts.len();
+            crowd.add(at);
+            let group_cap: u32 = if ask.is_some() { k.group.min(SPREAD_GROUP_MAX).min(gmax) } else { k.group.min(gmax) };
+            let size: u32 = if big(k.gyaml) || percher(k.gyaml) {
+                1
+            } else if group_cap > 1 { 1 + rng.below(group_cap as u64) as u32 } else { 1 };
+            let greach: (f32, f32) = if ask.is_some() { SPREAD_GROUP_REACH } else { GROUP_REACH };
+            let mut mine: Vec<[f32; 3]> = vec![at];
+            let mut rs: Vec<Option<i32>> = vec![r];
+            for _ in 0..size.saturating_sub(1) * 4 {
+                if mine.len() as u32 >= size || plan.spots.len() + mine.len() >= want || mine.len() >= room_left {
+                    break;
+                }
+                let d: f32 = greach.0 + unit(&mut rng) * (greach.1 - greach.0);
+                let t: f32 = unit(&mut rng) * std::f32::consts::TAU;
+                let q: [f32; 3] = [at[0] + d * t.cos(), at[1] - k.lift, at[2] + d * t.sin()];
+                let got: Option<([f32; 3], Option<i32>, i64)> = if k.class == Class::Water {
+                    if g.floor_near(q[0], at[1], q[2], WATER_DRY, WATER_DRY).is_none() && ctx.open_water([q[0], at[1], q[2]]) { Some(([q[0], at[1], q[2]], r, WATER_KEY)) } else { None }
+                } else {
+                    g.floor_near(q[0], q[1], q[2], 1.5, 1.5).and_then(|(y, f)| ctx.settle(k, [q[0], y, q[2]], f))
+                };
+                let Some((p, pr, pk)) = got else {
+                    continue;
+                };
+                if moves(mv, k, p, dungeon) {
+                    plan.moving += 1;
+                    continue;
+                }
+                if submerged(under, k, p) {
+                    plan.underwater += 1;
+                    continue;
+                }
+                if pr != r || pk != key || !areas.get(&key).is_some_and(|a| a.room_for(k.class)) || !ctx.free_with(&crowd, k, p, g0, ggap, space, cap) {
+                    continue;
+                }
+                if (ask.is_some() && room_full(&used, pr)) || !kept_away(fixed, p) {
+                    continue;
+                }
+                if let Some(a) = areas.get_mut(&key) {
+                    a.take(k.class);
+                }
+                if let Some(rm) = pr.filter(|_| ask.is_some()) {
+                    *used.entry(rm).or_insert(0) += 1;
+                }
+                crowd.add(p);
+                mine.push(p);
+                rs.push(pr);
+            }
+            if !home && !news.contains(&k.gyaml) {
+                news.push(k.gyaml);
+            }
+            if k.class == Class::Mini {
+                minis += 1;
+            }
+            if let Some(s) = sh.as_mut() {
+                s.took(k);
+            }
+            let grouped: bool = mine.len() > 1;
+            for (p, pr) in mine.into_iter().zip(rs) {
+                let hash: u64 = fresh(seen, &mut rng);
+                let yaw: f32 = unit(&mut rng) * std::f32::consts::TAU;
+                plan.spots.push(Spot { map: sc.map.clone(), file: String::new(), gyaml: k.gyaml.to_string(), class: k.class, at: p, yaw, room: pr, floor: if k.class == Class::Water { p[1] } else { p[1] - lift_of(k, dungeon) }, safe: nearest_arrival(&crowd.arrivals, p), area: key, why: if grouped { "group" } else { why }, hash });
+            }
         }
         if let Some(s) = sh.as_mut() {
-            s.took(k);
-        }
-        let grouped: bool = mine.len() > 1;
-        for (p, pr) in mine.into_iter().zip(rs) {
-            let hash: u64 = fresh(seen, &mut rng);
-            let yaw: f32 = unit(&mut rng) * std::f32::consts::TAU;
-            plan.spots.push(Spot { map: sc.map.clone(), file: String::new(), gyaml: k.gyaml.to_string(), class: k.class, at: p, yaw, room: pr, floor: if k.class == Class::Water { p[1] } else { p[1] - lift_of(k, dungeon) }, safe: nearest_arrival(&crowd.arrivals, p), area: key, why: if grouped { "group" } else { why }, hash });
+            s.tick_with(plan.spots.len(), last_stage);
         }
     }
-    if let Some(mut s) = sh {
-        s.tick(plan.spots.len());
+    if let Some(s) = sh {
         plan.mix = s.mix;
     }
     plan.areas = areas.into_values().filter(|a| a.total > 0 || a.limit > 0).collect();

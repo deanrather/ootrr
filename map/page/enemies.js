@@ -34,7 +34,7 @@ async function emLoadKinds() {
   } catch (e) {
     EM.kinds = []; EM.kwhy = `Enemy kinds can't be read: ${e.message}`;
   }
-  emShow();
+  emShow(); if (S.look.boxes) rebuild();
 }
 
 function emPick1(k, ev) {
@@ -202,7 +202,7 @@ function emShow() {
   if (!S.map) { org.append(el("div", { className: "soft", textContent: "pick a map" })); return; }
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
   for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
-  emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; }, true);
+  emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; if (S.look.boxes) rebuild(); }, true);
   if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
   else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
   org.append(el("div", { className: "soft", textContent: `${EM.rows.length} placements, ${EM.rows.filter(emShown).length} drawn` }));
@@ -472,7 +472,7 @@ $("gl").addEventListener("pointerup", e => {
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
-$("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) emLoadKinds(); touch(); });
+$("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) emLoadKinds(); if (S.look.boxes) rebuild(); touch(); });
 async function emExport() {
   const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");
   btn.disabled = true; st.textContent = "running..."; out.textContent = "";

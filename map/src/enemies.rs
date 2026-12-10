@@ -80,6 +80,7 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
         let o: Json = Json::obj()
             .with("kind", k.as_str().into())
             .with("name", r.get("name").cloned().unwrap_or(Json::Null))
+            .with("base", r.get("base").cloned().unwrap_or(Json::Null))
             .with("type", r.get("type").cloned().unwrap_or(Json::Null))
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))
