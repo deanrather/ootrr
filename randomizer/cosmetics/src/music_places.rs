@@ -88,6 +88,28 @@ pub fn spot(key: &str) -> Option<&'static Spot> {
     SPOTS.iter().find(|s| s.key == key)
 }
 
+/// Song titles for game tracks whose place name reads badly as a title.
+const TITLES: [(&str, &str); 9] = [
+    ("BGM_Dungeon_Pad", "Dungeon"),
+    ("BGM_House", "House"),
+    ("BGM_Shop_Desert", "Shop"),
+    ("BGM_Shop_ScrubBusiness", "Business Scrub"),
+    ("BGM_MiniGame", "Minigame"),
+    ("BGM_GreatFairyFountain_NoIntro", "Fairy Fountain"),
+    ("BGM_EnemyBattle", "Battle"),
+    ("BGM_FishingBattle", "Fishing Battle"),
+    ("BGM_DungeonBoss", "Boss Battle"),
+];
+
+/// The title of the game track `key`, as the song card shows it: its place name, or a better
+/// title where the place name is a list of places.
+pub fn title(key: &str) -> String {
+    if let Some((_, t)) = TITLES.iter().find(|(k, _)| *k == key) {
+        return t.to_string();
+    }
+    spot(key).map_or_else(|| key.trim_start_matches("BGM_").replace('_', " "), |s| s.label.to_string())
+}
+
 /// Whether `track` may play at `place`: its own track, a game track whose own place gives it
 /// and is of the same sort (fanfare or not), or a pack song at a place that is not a fanfare.
 pub fn fits(place: &str, track: &str, songs: &std::collections::BTreeSet<String>) -> bool {
@@ -123,6 +145,14 @@ mod tests {
         assert!(!fits("BGM_GameOver", "BGM_OOTRR_Song", &songs));
         assert!(fits("BGM_GameOver", "BGM_HeartGet", &songs));
         assert!(!fits("BGM_Nowhere", "BGM_GoronCity", &songs));
+    }
+
+    #[test]
+    fn titles_come_from_the_place_names_or_the_better_titles() {
+        assert_eq!(title("BGM_GoronCity"), "Goron City");
+        assert_eq!(title("BGM_Dungeon_Pad"), "Dungeon");
+        assert_eq!(title("BGM_Something_Else"), "Something Else");
+        assert!(TITLES.iter().all(|(k, _)| spot(k).is_some()), "every better title is for a listed place");
     }
 
     #[test]
