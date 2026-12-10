@@ -95,6 +95,8 @@ pub mod start_items;
 pub mod start_reward;
 pub mod start_state;
 pub mod starter_bags;
+#[cfg(test)]
+mod shared_audit;
 pub mod no_tutorials;
 pub mod ocarina_hold;
 pub mod story_skip;

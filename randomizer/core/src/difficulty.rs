@@ -614,7 +614,7 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, l
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
     use crate::error::Error;
@@ -1465,5 +1465,194 @@ mod tests {
         for k in &ambush::NOOKS {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
+    }
+
+    pub(crate) struct Split {
+        pub path: String,
+        pub packs: Vec<String>,
+        pub changed: Vec<String>,
+        pub copies: Vec<Vec<String>>,
+    }
+
+    fn digest(b: &[u8]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h: std::collections::hash_map::DefaultHasher = std::collections::hash_map::DefaultHasher::new();
+        b.hash(&mut h);
+        h.finish()
+    }
+
+    fn sums(rf: &mut Romfs, z: &[u8]) -> std::collections::BTreeMap<String, u64> {
+        sarc::parse(&rf.zs.decompress(z).unwrap()).unwrap().iter().map(|e| (e.name.clone(), digest(&e.data))).collect()
+    }
+
+    pub(crate) fn split_paths(rf: &mut Romfs, have: Have, new: &[String]) -> Vec<Split> {
+        let mut packs: Vec<String> = rf.list("Pack").unwrap().into_iter().filter(|p| p.ends_with(".pack.zs")).collect();
+        packs.extend(new.iter().filter(|p| rf.read(p).is_err()).cloned());
+        let mut rows: std::collections::BTreeMap<String, Vec<(usize, Option<u64>, u64)>> = std::collections::BTreeMap::new();
+        for (i, p) in packs.iter().enumerate() {
+            let old: Option<std::collections::BTreeMap<String, u64>> = match rf.read(p) {
+                Ok(z) => Some(sums(rf, &z)),
+                Err(_) => None,
+            };
+            let now: std::collections::BTreeMap<String, u64> = match (have(p), &old) {
+                (Some(z), _) => sums(rf, &z),
+                (None, Some(o)) => o.clone(),
+                (None, None) => continue,
+            };
+            for (n, h) in now {
+                let was: Option<u64> = old.as_ref().and_then(|o| o.get(&n).copied());
+                rows.entry(n).or_default().push((i, was, h));
+            }
+        }
+        let mut out: Vec<Split> = Vec::new();
+        for (path, r) in rows {
+            if r.len() < 2 || r.iter().all(|x| x.1 == Some(x.2)) {
+                continue;
+            }
+            let split: bool = r.iter().any(|a| r.iter().any(|b| a.2 != b.2 && (a.1.is_none() || b.1.is_none() || a.1 == b.1)));
+            if split {
+                let all: Vec<String> = r.iter().map(|x| packs[x.0].clone()).collect();
+                let changed: Vec<String> = r.iter().filter(|x| x.1 != Some(x.2)).map(|x| packs[x.0].clone()).collect();
+                let mut copies: Vec<(u64, Vec<String>)> = Vec::new();
+                for x in &r {
+                    match copies.iter_mut().find(|c| c.0 == x.2) {
+                        Some(c) => c.1.push(packs[x.0].clone()),
+                        None => copies.push((x.2, vec![packs[x.0].clone()])),
+                    }
+                }
+                out.push(Split { path, packs: all, changed, copies: copies.into_iter().map(|c| c.1).collect() });
+            }
+        }
+        out
+    }
+
+    pub(crate) fn built(root: &std::path::Path) -> (Box<dyn Fn(&str) -> Option<Vec<u8>>>, Vec<String>) {
+        let top: std::path::PathBuf = root.join("romfs");
+        let mut new: Vec<String> = Vec::new();
+        let mut stack: Vec<std::path::PathBuf> = vec![top.join("Pack")];
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            for e in rd.flatten() {
+                let p: std::path::PathBuf = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if let Ok(r) = p.strip_prefix(&top) {
+                    let s: String = r.to_string_lossy().replace('\\', "/");
+                    if s.ends_with(".pack.zs") {
+                        new.push(s);
+                    }
+                }
+            }
+        }
+        let have: Box<dyn Fn(&str) -> Option<Vec<u8>>> = Box::new(move |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(top.clone(), |a, s| a.join(s))).ok() });
+        (have, new)
+    }
+
+    pub(crate) fn every_setting() -> Settings {
+        let mut s: Settings = Settings::default();
+        for (id, v) in [(HEALTH, 200), (DAMAGE, 150), (SPEED, 150), (MORE, 300)] {
+            s.set(id, Value::Int(v)).unwrap();
+        }
+        for (id, v) in [(HURT, "double"), (SIZES, "mild"), (timers::SETTING, "half")] {
+            s.set(id, Value::s(v)).unwrap();
+        }
+        for id in [NO_HEARTS, NO_FAIRIES, NO_AMMO, LOSE_HEART, NO_BOTTLES, NO_TARGET, NO_DUPES, RESPAWN, MINIBOSSES, REGEN, MINIONS, FAIRY_HELPS, BACKUP, GATES, CUCCO, SPAWN_COMBO, FIREBALLS, BOWLING, TALON, MEGA_LIKE, FUSES, RANDOMIZER, VOLVAGIA, SIZES_HEALTH, crate::qol::blocks::SETTING] {
+            s.set(id, Value::Bool(true)).unwrap();
+        }
+        s
+    }
+
+    const KNOWN: [&str; 19] = [
+        "AI/Animal_Cucco_FallLiftedCuccoWhenInArea.interruptseq.root.ainb",
+        "AI/Enemy_Dodongo.utility.root.ainb",
+        "AI/Enemy_IronKnuckle.action.Sit.module.ainb",
+        "AI/Enemy_LikeLike.action.BasicAttack.module.ainb",
+        "AI/Enemy_LikeLike.action.die.module.ainb",
+        "AI/Enemy_LikeLike.utility.root.ainb",
+        "AI/Enemy_Skulltula.utility.root.ainb",
+        "AI/Item_Bomb.root.ainb",
+        "AI/Kokko.interruptseq.root.ainb",
+        "AI/Player.scheduler.bootschange.module.ainb",
+        "AI/Player.scheduler.root.ainb",
+        "Component/BattlePresentationParam/EnemyNoBattleBgm.game__component__BattlePresentationParam.bgyml",
+        "Component/Blackboard/BlackboardParamTable/Enemy_IronKnuckle.engine__component__BlackboardParamTable.bgyml",
+        "Component/ChemicalParam/Obj_ContactOnly.game__component__ChemicalParam.bgyml",
+        "Component/PouchContentParam/Obj_ArrowBundle_Small.game__component__PouchContentParam.bgyml",
+        "Component/PouchContentParam/Obj_Bomb.game__component__PouchContentParam.bgyml",
+        "Drop/DropSubTable/DropTable_ResourceSupply_00.game__drop__DropSubTable.bgyml",
+        "GameParameter/GrabMoveActorParam/Obj_MovableBox_A_01.game__object__GrabMoveActorParam.bgyml",
+        "GameParameter/GrabMoveActorParam/Obj_MovableBox_A_05.game__object__GrabMoveActorParam.bgyml",
+    ];
+
+    #[test]
+    fn a_build_with_every_difficulty_setting_on_edits_each_shared_pack_path_the_same_everywhere() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &every_setting(), "shared paths", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/shared_paths_mods");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &root, &load, "ootrr-shared", crate::modpack::Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (have, new): (Box<dyn Fn(&str) -> Option<Vec<u8>>>, Vec<String>) = built(&b.root);
+        let found: Vec<Split> = split_paths(&mut rf, &*have, &new);
+        let mut fresh: Vec<String> = Vec::new();
+        for x in &found {
+            let line: String = format!("{} held by {} packs, changed in {}: {}", x.path, x.packs.len(), x.changed.len(), x.changed.iter().take(6).cloned().collect::<Vec<String>>().join(", "));
+            eprintln!("split {line}");
+            for c in &x.copies {
+                eprintln!("    copy held by {}: {}", c.len(), c.iter().take(8).cloned().collect::<Vec<String>>().join(", "));
+            }
+            if !KNOWN.contains(&x.path.as_str()) {
+                fresh.push(line);
+            }
+        }
+        for k in KNOWN.iter().filter(|k| !found.iter().any(|x| x.path == **k)) {
+            eprintln!("no longer split: {k}");
+        }
+        let _ = std::fs::remove_dir_all(&load);
+        assert!(fresh.is_empty(), "{} packed paths hold different copies in different packs:\n{}", fresh.len(), fresh.join("\n"));
+    }
+
+    #[test]
+    fn a_path_edited_in_one_pack_of_two_is_split_and_one_edited_in_every_pack_is_not() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        assert!(split_paths(&mut rf, &none, &[]).is_empty(), "the game itself has no split path");
+        let a: &str = wake::PACK;
+        let name: &str = wake::TABLE;
+        let edit = |rf: &mut Romfs, p: &str| -> Vec<u8> {
+            let z: Vec<u8> = rf.read(p).unwrap();
+            let mut es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let e: &mut Entry = es.iter_mut().find(|e| e.name == name).unwrap();
+            e.data.push(0);
+            zs::compress_raw(&sarc::write(&es).unwrap(), zs::dict_of(&z)).unwrap()
+        };
+        let one: Vec<u8> = edit(&mut rf, a);
+        let only = |p: &str| -> Option<Vec<u8>> { if p == a { Some(one.clone()) } else { None } };
+        let half: Vec<Split> = split_paths(&mut rf, &only, &[]);
+        assert_eq!(half.iter().map(|x| x.path.as_str()).collect::<Vec<&str>>(), vec![name]);
+        assert_eq!(half[0].changed, vec![a.to_string()]);
+        assert!(half[0].packs.len() >= 4, "{:?}", half[0].packs);
+        let holders: Vec<String> = half[0].packs.clone();
+        let mut each: Vec<(String, Vec<u8>)> = Vec::new();
+        for p in &holders {
+            let z: Vec<u8> = rf.read(p).unwrap();
+            let mut es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let e: &mut Entry = es.iter_mut().find(|e| e.name == name).unwrap();
+            e.data = sarc::get(&sarc::parse(&rf.zs.decompress(&one).unwrap()).unwrap(), name).unwrap().data.clone();
+            each.push((p.clone(), zs::compress_raw(&sarc::write(&es).unwrap(), zs::dict_of(&z)).unwrap()));
+        }
+        let all = |p: &str| -> Option<Vec<u8>> { each.iter().find(|x| x.0 == p).map(|x| x.1.clone()) };
+        assert!(split_paths(&mut rf, &all, &[]).is_empty(), "the same edit in every pack is not a split");
+        let clone: String = "Pack/Actor/Enemy_IronKnuckle_Clone.pack.zs".to_string();
+        let with = |p: &str| -> Option<Vec<u8>> { if p == clone { Some(one.clone()) } else { None } };
+        let added: Vec<Split> = split_paths(&mut rf, &with, &[clone.clone()]);
+        assert!(added.iter().any(|x| x.path == name && x.changed == vec![clone.clone()]), "a new pack that carries an edited copy of a shared path is a split");
     }
 }
