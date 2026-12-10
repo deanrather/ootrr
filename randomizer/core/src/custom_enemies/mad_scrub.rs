@@ -3,11 +3,12 @@ use std::collections::{HashMap as Map, HashSet as Set};
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
-use crate::difficulty::enemy_plan::Pick;
-use crate::difficulty::extras::{fresh, gyaml};
-use crate::difficulty::swap_ceiling::Wrote;
-use crate::error::Res;
+use crate::enemy_rando::plan::Pick;
+use crate::difficulty::extras::{files, fresh, gyaml, raw, EXT, SKIP_DIR};
+use crate::enemy_rando::swap_ceiling::Wrote;
+use crate::error::{Error, Res};
 use crate::placement::hash_of;
+use crate::qol::Have;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
@@ -15,6 +16,10 @@ use crate::zs;
 
 pub const KIND: &str = "Enemy_Scrub_Mad";
 pub const LEAF: &str = enc::LEAF;
+const SCRUBS: &[&str] = &["Enemy_Scrub_Mad", "Enemy_Scrub_Deku"];
+const PRE: &str = "Enemy_Scrub_";
+const END: &str = "_Leaf";
+const GROUPS: &[&str] = &["FarDeleteGroups", "SimultaneousGroups"];
 
 fn num(n: Option<&Node>) -> Option<u64> {
     match n {
@@ -97,16 +102,93 @@ pub fn attach(rf: &mut Romfs, picks: &[Pick], all: &mut [(Out, Vec<Wrote>)]) -> 
     Ok(())
 }
 
+fn acts(y: &Byml) -> &[Node] {
+    y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[])
+}
+
+fn owner(leaf: &str) -> Option<&'static str> {
+    match leaf {
+        "Enemy_Scrub_Mad_Leaf" => Some("Enemy_Scrub_Mad"),
+        "Enemy_Scrub_Deku_Leaf" => Some("Enemy_Scrub_Deku"),
+        _ => None,
+    }
+}
+
+fn held(a: &Node) -> bool {
+    gyaml(a).starts_with(PRE) && gyaml(a).ends_with(END)
+}
+
+fn leads(a: &Node, to: impl Fn(u64) -> bool) -> bool {
+    a.get("Links").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter_map(|l| num(l.get("Dst"))).any(to)
+}
+
+fn scrubs(y: &Byml) -> Set<(u64, &str)> {
+    acts(y).iter().map(|a| (hash_of(a), gyaml(a))).filter(|x| SCRUBS.contains(&x.1)).filter_map(|x| x.0.map(|h| (h, x.1))).collect()
+}
+
+fn strip(y: &mut Byml, changed: &Set<u64>) -> Res<Vec<u64>> {
+    let live: Set<(u64, String)> = scrubs(y).into_iter().map(|(h, s)| (h, s.to_string())).collect();
+    let gone: Vec<u64> = acts(y).iter().filter(|a| held(a) && leads(a, |d| changed.contains(&d)) && !owner(gyaml(a)).is_some_and(|s| leads(a, |d| live.contains(&(d, s.to_string()))))).filter_map(hash_of).collect();
+    if gone.is_empty() {
+        return Ok(gone);
+    }
+    let mine = |h: Option<u64>| -> bool { h.is_some_and(|h| gone.contains(&h)) };
+    if let Some(l) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) {
+        l.retain(|a| !mine(hash_of(a)));
+    }
+    if let Some(a) = acts(y).iter().find(|a| leads(a, |d| gone.contains(&d))) {
+        return Err(Error::Msg(format!("enemy randomizer: {} still links to the leaf of a changed scrub", gyaml(a))));
+    }
+    for g in y.root.get_mut("AiGroups").and_then(|l| l.as_arr_mut()).into_iter().flatten() {
+        if let Some(l) = g.get_mut("References").and_then(|l| l.as_arr_mut()) {
+            l.retain(|r| !mine(num(r.get("Reference"))));
+        }
+    }
+    for k in GROUPS {
+        if let Some(l) = y.root.get_mut(k).and_then(|l| l.as_arr_mut()) {
+            l.retain_mut(|g| {
+                let Some(m) = g.as_arr_mut() else { return true };
+                let n: usize = m.len();
+                m.retain(|x| !mine(num(Some(x))));
+                m.len() == n || m.len() > 1
+            });
+        }
+    }
+    Ok(gone)
+}
+
+pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    let none = |_: &str| -> Option<Vec<u8>> { None };
+    let mut out: Vec<Out> = Vec::new();
+    for f in files(rf)?.iter().filter(|f| f.ends_with(EXT) && !f.starts_with(SKIP_DIR)) {
+        let van: Byml = Byml::parse(&raw(rf, &none, f)?.0)?;
+        let was: Set<(u64, &str)> = scrubs(&van);
+        if was.is_empty() {
+            continue;
+        }
+        let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
+        let mut y: Byml = Byml::parse(&b)?;
+        let changed: Set<u64> = was.difference(&scrubs(&y)).map(|x| x.0).collect();
+        if strip(&mut y, &changed)?.is_empty() {
+            continue;
+        }
+        let new: Vec<u8> = y.write()?;
+        out.push(Out { path: f.clone(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::difficulty::enemy_data::{self as ed, Age, Placement, Scope, Source as Src};
-    use crate::difficulty::enemy_plan::Add;
-    use crate::difficulty::enemy_write::{self as ew, Written};
+    use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
+    use crate::enemy_rando::plan::Add;
+    use crate::enemy_rando::write::{self as ew, Written};
     use crate::difficulty::extras::EXT;
-    use crate::difficulty::{self as d, swap_plando as sp, Opts};
+    use crate::difficulty::{self as d, Opts};
+    use crate::enemy_rando::swap_plando as sp;
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None

@@ -11,12 +11,8 @@ pub mod cucco;
 pub mod drops;
 pub mod dupes;
 pub mod encounters;
-pub mod enemy_crowd;
-pub mod enemy_data;
 pub mod enemy_bound;
-pub mod enemy_plan;
 pub mod enemy_presence;
-pub mod enemy_write;
 pub mod extras;
 pub mod ground;
 pub mod moving_ground;
@@ -35,16 +31,12 @@ pub mod spawn;
 pub mod stats;
 pub mod surprises;
 pub mod sizes;
-pub mod swap_ceiling;
-pub mod swap_mix;
-pub mod swap_plando;
-pub mod swap_why;
-pub mod kill_gen;
 pub mod target;
 pub mod timers;
 pub mod wake;
 
 use std::fs;
+use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -645,7 +637,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         merge(&mut outs, w.outs);
     }
     if o.mix.on() || !plando.is_empty() {
-        step(rf, &mut outs, have, crate::custom_enemies::scrub_leaf::stage)?;
+        step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();

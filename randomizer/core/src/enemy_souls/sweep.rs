@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
-use crate::difficulty::enemy_data as ed;
-use crate::difficulty::enemy_plan::Pick as Pk;
+use crate::enemy_rando::data as ed;
+use crate::enemy_rando::plan::Pick as Pk;
 use crate::enemy_souls::souls::SOULS as SL;
 use crate::logic_items::ItemId as II;
 use crate::rules::{eval, Age, Ctx, Reach as Rc};

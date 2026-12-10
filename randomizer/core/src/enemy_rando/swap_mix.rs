@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
-use crate::difficulty::enemy_data::{self as ed, Data, RANK_MAX, RANK_MIN};
+use crate::enemy_rando::data::{self as ed, Data, RANK_MAX, RANK_MIN};
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 use crate::rng::Rng;

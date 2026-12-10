@@ -82,7 +82,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::key_rings::wanted(over) {
         s.counts_as = crate::key_rings::counts();
     }
-    let kills: bool = crate::difficulty::kill_gen::wanted(over);
+    let kills: bool = crate::enemy_rando::kill_gen::wanted(over);
     let child: bool = crate::child_wallet::wanted(over);
     let skull: Option<u8> = crate::skull_repeat::wallets_of(over).map(|m| m + u8::from(child));
     if let Some(g) = crate::triforce::goal_rule(over) {
@@ -93,7 +93,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
         files.push(parse(t)?);
     }
     if kills {
-        let rules: Vec<crate::slice::skull_names::Rule> = crate::difficulty::kill_gen::GROTTOS.iter().map(|(n, r)| crate::slice::skull_names::Rule { name: n.to_string(), rule: r.to_string() }).collect();
+        let rules: Vec<crate::slice::skull_names::Rule> = crate::enemy_rando::kill_gen::GROTTOS.iter().map(|(n, r)| crate::slice::skull_names::Rule { name: n.to_string(), rule: r.to_string() }).collect();
         crate::slice::skull_rules::apply_with(&mut files, &rules)?;
     }
     if crate::slice::skull_rules::wanted(over) {
@@ -124,10 +124,10 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if kills {
         let mut base: Json = parse(&crate::slice::soul_rules::text(&helpers, souls)?)?;
         if let Json::Obj(fields) = &mut base {
-            fields.retain(|(k, _)| !k.starts_with(crate::difficulty::kill_gen::PREFIX));
+            fields.retain(|(k, _)| !k.starts_with(crate::enemy_rando::kill_gen::PREFIX));
         }
         s.helpers.push(base);
-        s.add_helpers(&crate::slice::soul_rules::text(&crate::difficulty::kill_gen::helpers()?, souls)?)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&crate::enemy_rando::kill_gen::helpers()?, souls)?)?;
     } else {
         s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }

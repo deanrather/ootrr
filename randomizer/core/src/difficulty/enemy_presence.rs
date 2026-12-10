@@ -4,8 +4,8 @@ use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
 use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
-use crate::difficulty::enemy_data::{Data, Source as Src};
-use crate::difficulty::enemy_write::{Put, BANC};
+use crate::enemy_rando::data::{Data, Source as Src};
+use crate::enemy_rando::write::{Put, BANC};
 use crate::difficulty::extras::{files, raw, EXT};
 use crate::enemy_souls::souls::FLAG_PREFIX;
 use crate::error::{Error as E, Res};
@@ -230,8 +230,8 @@ pub fn note(c: &Ct, t: &Tally) -> String {
 mod tests {
     use super::*;
     use crate::difficulty::enemy_bound::{bound, counts, Why};
-    use crate::difficulty::enemy_data::{data, Placement};
-    use crate::difficulty::enemy_plan::{self as plan, Add, Pick};
+    use crate::enemy_rando::data::{data, Placement};
+    use crate::enemy_rando::plan::{self as plan, Add, Pick};
     use crate::difficulty::{self as dm, encounters as enc, swap_mix::Mix, Opts};
     use crate::flow_sim::db::Db;
     use crate::flow_sim::expr::truth;

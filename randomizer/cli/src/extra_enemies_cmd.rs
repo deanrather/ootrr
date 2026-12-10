@@ -4,8 +4,8 @@ use std::path::Path as P;
 
 use ootrr_core::byml::{Byml, Node as Nd};
 use ootrr_core::difficulty::ambush::vec3 as v3;
-use ootrr_core::difficulty::enemy_data::{self as ed, Anchor, Kind, Origin};
-use ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
+use ootrr_core::enemy_rando::data::{self as ed, Anchor, Kind, Origin};
+use ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM as ROOM_CAP;
 use ootrr_core::difficulty::extras::{gyaml, pos, room};
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde;

@@ -99,7 +99,7 @@ mod tests {
 
     const HELPERS: &str = include_str!("../../../../data/logic/LogicHelpers.json");
     const ON: [(&str, &str); 1] = [(crate::enemy_souls::LOGIC, "true")];
-    const KILLS: [(&str, &str); 2] = [(crate::enemy_souls::LOGIC, "true"), (crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)];
+    const KILLS: [(&str, &str); 2] = [(crate::enemy_souls::LOGIC, "true"), (crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)];
 
     fn files() -> Vec<JS> {
         crate::slice::world_files::all().iter().map(|t| crate::logic_json::parse(t).unwrap()).collect()
@@ -114,8 +114,8 @@ mod tests {
     }
 
     fn soul_helpers(over: &[(&str, &str)]) -> Vec<(String, String)> {
-        let raw: String = if crate::difficulty::kill_gen::wanted(over) {
-            crate::difficulty::kill_gen::helpers().unwrap()
+        let raw: String = if crate::enemy_rando::kill_gen::wanted(over) {
+            crate::enemy_rando::kill_gen::helpers().unwrap()
         } else {
             HELPERS.to_string()
         };

@@ -4,8 +4,8 @@ use std::sync::OnceLock as Once;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::enemy_data as ed;
-use crate::difficulty::enemy_write::Put as Pt;
+use crate::enemy_rando::data as ed;
+use crate::enemy_rando::write::Put as Pt;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -1463,9 +1463,9 @@ mod tests {
 
     #[test]
     fn the_ganon_castle_gate_guard_is_the_dark_link_copy_the_enemy_data_places() {
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
-        let p: &crate::difficulty::enemy_data::Placement = d.placement("extra/gate/23/0").unwrap();
+        let p: &crate::enemy_rando::data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
         assert!(d.can_be_placed(g.new_kind));
         assert_eq!(g.new_kind, crate::custom_enemies::darklink::CLASS);

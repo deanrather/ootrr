@@ -4,8 +4,8 @@ use std::fmt::Write as W;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::difficulty::enemy_plan::Pick as EP;
-use crate::difficulty::swap_plando as ep;
+use crate::enemy_rando::plan::Pick as EP;
+use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::progression_places::need::Ctx as KC;
@@ -359,11 +359,11 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
     picks.extend(gate);
     let mut over: Vec<(&str, &str)> = p.logic();
-    if !over.contains(&(crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON)) {
-        over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
+    if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
+        over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
-    crate::slice::enemy_rules::patch_with(&mut s, &picks, crate::difficulty::enemy_data::data()?, p.enemy_souls)?;
+    crate::slice::enemy_rules::patch_with(&mut s, &picks, crate::enemy_rando::data::data()?, p.enemy_souls)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
 }
 
@@ -434,7 +434,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
     if !picks.is_empty() || p.enemy_souls {
-        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms_with(&picks, crate::difficulty::enemy_data::data()?, p.enemy_souls)?));
+        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms_with(&picks, crate::enemy_rando::data::data()?, p.enemy_souls)?));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
@@ -1421,9 +1421,9 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&Settings::default()).unwrap();
         assert!(!p.difficulty.mix.on());
-        let ed: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
-        let g: &crate::difficulty::enemy_data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
-        let w: &crate::difficulty::enemy_data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let g: &crate::enemy_rando::data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let w: &crate::enemy_rando::data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();
         let e: ep::Entry = ep::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
         let (_, none): (World, Vec<EP>) = world_for(&d, &p, None, "s", &[]).unwrap();
         assert!(none.is_empty());
@@ -1432,7 +1432,7 @@ pub(crate) mod tests {
         let helper: String = "can_kill_wolfos".to_string();
         let rules_with = |forced: &[ep::Entry]| -> usize {
             let mut over: Vec<(&str, &str)> = p.logic();
-            over.push((crate::difficulty::kill_gen::KEY, crate::difficulty::kill_gen::ON));
+            over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
             let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &over).unwrap();
             let c: Vec<EP> = crate::difficulty::picks(&p.difficulty, "s", forced).unwrap();
             crate::slice::enemy_rules::patch_plan(&mut s, &c, ed).unwrap();

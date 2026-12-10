@@ -64,7 +64,7 @@ mod tests {
     use std::collections::BTreeSet as BS;
 
     use super::*;
-    use crate::difficulty::enemy_data::{self as ed_mod, Data as Ed};
+    use crate::enemy_rando::data::{self as ed_mod, Data as Ed};
     use crate::slice::data::Data as Da;
 
     #[test]

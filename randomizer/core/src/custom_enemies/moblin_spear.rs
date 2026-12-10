@@ -4,7 +4,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::Node as Nd;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
-use crate::difficulty::enemy_data::{offered, Anchor, Kind, Spot};
+use crate::enemy_rando::data::{offered, Anchor, Kind, Spot};
 use crate::difficulty::extras::{fresh, pos};
 use crate::difficulty::ground::Ground as Gr;
 use crate::error::{Error as E, Res};
@@ -224,15 +224,15 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 mod tests {
     use super::*;
     use crate::byml::Byml as By;
-    use crate::difficulty::enemy_data::{self as ed, Anchor, Placement as Pl, Scope, Source};
-    use crate::difficulty::enemy_plan::{self as plan, Pick as Pk};
-    use crate::difficulty::enemy_write as ew;
+    use crate::enemy_rando::data::{self as ed, Anchor, Placement as Pl, Scope, Source};
+    use crate::enemy_rando::plan::{self as plan, Pick as Pk};
+    use crate::enemy_rando::write as ew;
     use crate::difficulty::extras::{files, gyaml as gy, EXT};
     use crate::difficulty::ground;
     use crate::difficulty::horde as hd;
-    use crate::difficulty::swap_mix::Mix;
-    use crate::difficulty::swap_plando::{checks, Entry as En};
-    use crate::difficulty::swap_why::Why as W;
+    use crate::enemy_rando::swap_mix::Mix;
+    use crate::enemy_rando::swap_plando::{checks, Entry as En};
+    use crate::enemy_rando::swap_why::Why as W;
     use crate::placement::hash_of as hof;
     use crate::romfs::Romfs as Rf;
     use std::collections::{BTreeMap as Tree, HashSet as Set};
@@ -478,7 +478,7 @@ mod tests {
     fn a_forced_moblin_where_no_rail_fits_is_warned_with_fit_rail_and_the_build_still_allows_it() {
         let d: &ed::Data = ed::data().unwrap();
         let k: &ed::Kind = d.kind(KIND).unwrap();
-        let open = |p: &&Pl| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.kind != KIND && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && crate::difficulty::swap_plando::gates_of(d, p).is_empty();
+        let open = |p: &&Pl| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.kind != KIND && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && crate::enemy_rando::swap_plando::gates_of(d, p).is_empty();
         let no: &Pl = d.placements.iter().filter(open).find(|p| !plan::rails(k, p)).unwrap();
         let yes: &Pl = d.placements.iter().filter(open).find(|p| plan::rails(k, p)).unwrap();
         let mk = |p: &Pl| En { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: KIND.to_string(), at: None, yaw: None };

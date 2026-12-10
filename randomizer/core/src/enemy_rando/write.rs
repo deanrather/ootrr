@@ -4,13 +4,13 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
-use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, anubis as anf, leever_placed as lvf, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
-use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
-use crate::difficulty::swap_why::Why as W;
+use crate::enemy_rando::data::{self as ed, Age, Source as Src};
+use crate::custom_enemies::{self as cp, anubis as anf, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
+use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
+use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
-use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
-use crate::difficulty::swap_plando::Entry as En;
+use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
+use crate::enemy_rando::swap_plando::Entry as En;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
@@ -582,7 +582,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
         outs.extend(wk::stage(rf, have)?);
     }
     anf::attach_banc_forced(rf, picks, forced, &mut outs)?;
-    Ok(Written { outs, leevers: picks.iter().any(|p| lvf::is_custom(&p.to)), linked, fates, points })
+    Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
 }
 
 fn age_ok(age: Age, file: &str) -> bool {
@@ -745,9 +745,9 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_plan as plan;
-    use crate::difficulty::swap_mix::Mix;
-    use crate::difficulty::swap_plando::parse as pe;
+    use crate::enemy_rando::plan as plan;
+    use crate::enemy_rando::swap_mix::Mix;
+    use crate::enemy_rando::swap_plando::parse as pe;
 
     fn game() -> Option<Rf> {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
@@ -874,7 +874,7 @@ mod tests {
                 }
             }
             assert!(bad.is_empty(), "{} of {}: {:#?}", bad.len(), picks.len(), &bad[..bad.len().min(10)]);
-            assert_eq!(w.leevers, picks.iter().any(|p| lvf::is_custom(&p.to)));
+            assert_eq!(w.leevers, picks.iter().any(|p| lv::is_custom(&p.to)));
             let mut stray: Vec<String> = Vec::new();
             for o in w.outs.iter().filter(|o| o.path.ends_with(EXT)) {
                 let new: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();

@@ -66,13 +66,13 @@ pub fn generate(a: &[String]) -> Res<()> {
             "--plando-file" => {
                 i += 1;
                 let t: String = fs::read_to_string(arg(a, i, "--plando-file needs a file")?)?;
-                let (items, foes): (Vec<plando::Entry>, Vec<ootrr_core::difficulty::swap_plando::Entry>) = plando::read_file(&t)?;
+                let (items, foes): (Vec<plando::Entry>, Vec<ootrr_core::enemy_rando::swap_plando::Entry>) = plando::read_file(&t)?;
                 o.plando.extend(items);
                 o.enemies.extend(foes);
             }
-            x if x == ootrr_core::difficulty::swap_plando::FLAG => {
+            x if x == ootrr_core::enemy_rando::swap_plando::FLAG => {
                 i += 1;
-                o.enemies.push(ootrr_core::difficulty::swap_plando::parse(arg(a, i, "--plando-enemy needs Map:hash=Kind")?)?);
+                o.enemies.push(ootrr_core::enemy_rando::swap_plando::parse(arg(a, i, "--plando-enemy needs Map:hash=Kind")?)?);
             }
             x if x == ootrr_core::giver_test::FLAG => return Err(ootrr_core::giver_test::bare_flag()),
             x if x.starts_with(&format!("{}=", ootrr_core::giver_test::FLAG)) => o.giver = Some(x[ootrr_core::giver_test::FLAG.len() + 1..].to_string()),

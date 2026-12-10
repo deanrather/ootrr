@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 
-use crate::difficulty::enemy_data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
-use crate::difficulty::enemy_plan::{present as pr, Add as Ad, Pick as Pk};
+use crate::enemy_rando::data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
+use crate::enemy_rando::plan::{present as pr, Add as Ad, Pick as Pk};
 use crate::enemy_souls::souls::{FLAG_PREFIX as FP, SOULS as SL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -141,7 +141,7 @@ pub fn full(c: &Counts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_data::{data as dd, Source as So, Scope as Sc};
+    use crate::enemy_rando::data::{data as dd, Source as So, Scope as Sc};
 
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": SOUL, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": true EX}"#;
     const PLACE: &str = r#"{"id": "ID", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "KIND", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}, "can_be_swapped": true EX}"#;
@@ -275,7 +275,7 @@ mod tests {
     }
 
     fn add(id: &str, kind: &str) -> Ad {
-        Ad { id: id.to_string(), map: "M".to_string(), age: crate::difficulty::enemy_data::Age::Both, room: None, kind: kind.to_string(), pos: [0.0; 3], rot_y: 0.0, scale: None, behavior: None }
+        Ad { id: id.to_string(), map: "M".to_string(), age: crate::enemy_rando::data::Age::Both, room: None, kind: kind.to_string(), pos: [0.0; 3], rot_y: 0.0, scale: None, behavior: None }
     }
 
     #[test]
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn extra_placements_follow_the_same_rule_on_the_real_data() {
         let d: &Dt = dd().unwrap();
-        let ex: Vec<&crate::difficulty::enemy_data::Placement> = d.placements.iter().filter(|p| p.source == So::Extra && p.scope == Sc::Enemy).collect();
+        let ex: Vec<&crate::enemy_rando::data::Placement> = d.placements.iter().filter(|p| p.source == So::Extra && p.scope == Sc::Enemy).collect();
         assert!(!ex.is_empty());
         let e: Vec<Ad> = ex.iter().map(|p| add(&p.id, &p.kind)).collect();
         let n: usize = pr(d).count();
@@ -326,7 +326,7 @@ mod tests {
         let ids: [&str; 12] = ["4026b4a43972904d", "7a38748fd4ede9d8", "7e320e65f893f206", "985fce60c2b8bfeb", "d3b3120cc09dd8f0", "fb04412dd4d4f860", "79a3d47df0c12d6d", "c5e562732d66a59f", "ea38eee5665401e4", "4d70b2027583f2be", "a27d8900273c5c66", "d9f4017f14b6faa1"];
         let r: Vec<Row> = bound(d, true, &[], &[]);
         for id in ids {
-            let p: &crate::difficulty::enemy_data::Placement = d.placement(id).unwrap();
+            let p: &crate::enemy_rando::data::Placement = d.placement(id).unwrap();
             assert_eq!(p.kind, "Enemy_BabyDodongo", "{id}");
             assert_eq!(p.map, "DodongoCavern", "{id}");
             assert!(!p.soul_exempt, "{id}");
