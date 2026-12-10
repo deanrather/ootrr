@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_data::{Age, Placement, Source};
 
-pub const MAX_KINDS: usize = 16;
+pub const MAX_KINDS: usize = 24;
 
 pub const SPAWNS: &[(&str, &[&str])] = &[
     ("Enemy_Anubis", &["Enemy_Anubis_MagicField"]),
@@ -91,7 +91,7 @@ pub struct Near<'a> {
 }
 
 impl<'a> Near<'a> {
-    pub fn of(ps: Vec<&'a Placement>, reserved: usize) -> Near<'a> {
+    pub fn of(ps: Vec<&'a Placement>, reserved: &[bool]) -> Near<'a> {
         let mut ids: Tree<String, usize> = Tree::new();
         let mut groups: Vec<Vec<usize>> = Vec::with_capacity(ps.len());
         for p in &ps {
@@ -113,7 +113,7 @@ impl<'a> Near<'a> {
                 if p.source == Source::Vanilla {
                     own[g].insert(p.kind.as_str());
                 }
-                if i < reserved {
+                if reserved.get(i).copied().unwrap_or(false) {
                     keep[g].extend(loads(p.kind.as_str()));
                 }
             }
@@ -241,7 +241,7 @@ mod tests {
         let mut ps: Vec<Placement> = (0..MAX_KINDS).map(|i| at(&format!("p{i}"), &format!("K{i}"), i as f64 * 10_000.0, Age::Adult, Source::Extra)).collect();
         ps.push(at("far", "K0", 1.0e7, Age::Adult, Source::Extra));
         ps.push(at("kid", "K0", 0.0, Age::Child, Source::Extra));
-        let g: Near = Near::of(ps.iter().collect(), 0);
+        let g: Near = Near::of(ps.iter().collect(), &[]);
         let mut c: Crowd = Crowd::new(&g, ps.len());
         assert_eq!(c.kinds(0), MAX_KINDS);
         assert!(!c.fits(MAX_KINDS, "New"));
@@ -253,7 +253,7 @@ mod tests {
         let both: Placement = at("both", "K0", 0.0, Age::Both, Source::Extra);
         let mut qs: Vec<Placement> = ps.clone();
         qs.push(both);
-        let h: Near = Near::of(qs.iter().collect(), 0);
+        let h: Near = Near::of(qs.iter().collect(), &[]);
         let d: Crowd = Crowd::new(&h, qs.len());
         assert!(!d.fits(qs.len() - 1, "New"));
         assert_eq!(h.groups[qs.len() - 1].len(), 2);
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(loads("Enemy_MiddleBoss_FlareDancer").len(), 4);
         let mut ps: Vec<Placement> = (0..MAX_KINDS - 1).map(|i| at(&format!("p{i}"), &format!("K{i}"), 0.0, Age::Adult, Source::Extra)).collect();
         ps.push(at("x", "K0", 0.0, Age::Adult, Source::Extra));
-        let g: Near = Near::of(ps.iter().collect(), 0);
+        let g: Near = Near::of(ps.iter().collect(), &[]);
         let c: Crowd = Crowd::new(&g, ps.len());
         let v: usize = ps.len() - 1;
         assert!(c.fits(v, "Enemy_Wolfos"));
@@ -281,7 +281,7 @@ mod tests {
         ps.push(at("x0", "N0", 0.0, Age::Adult, Source::Extra));
         ps.push(at("x1", "N0", 0.0, Age::Adult, Source::Extra));
         ps.push(at("x2", "N0", 0.0, Age::Adult, Source::Extra));
-        let g: Near = Near::of(ps.iter().collect(), n);
+        let g: Near = Near::of(ps.iter().collect(), &vec![true; n]);
         let mut c: Crowd = Crowd::new(&g, ps.len());
         c.set(1, Some("N0"));
         assert_eq!(c.kinds(0), n);
@@ -292,7 +292,7 @@ mod tests {
         assert!(c.fits(n + 2, "N1") && c.native(n + 2, "N1") && !c.native(n + 2, "F1"));
         let k: usize = MAX_KINDS + 3;
         let over: Vec<Placement> = (0..k).map(|i| at(&format!("o{i}"), &format!("K{i}"), 0.0, Age::Child, Source::Vanilla)).collect();
-        let h: Near = Near::of(over.iter().collect(), k);
+        let h: Near = Near::of(over.iter().collect(), &vec![true; k]);
         let mut d: Crowd = Crowd::new(&h, over.len());
         assert!((0..k).all(|v| !d.fits(v, "New") && d.fits(v, "K1")));
         d.set(0, Some("K1"));
