@@ -145,6 +145,14 @@ pub fn static_of(f: &str) -> Option<String> {
     stem.strip_suffix(DYNAMIC).map(|s| format!("{s}{STATIC}{EXT}"))
 }
 
+pub fn dynamic_of(f: &str) -> Option<String> {
+    let stem: &str = f.strip_suffix(EXT)?;
+    if stem.ends_with(DYNAMIC) {
+        return Some(f.to_string());
+    }
+    stem.strip_suffix(STATIC).map(|s| format!("{s}{DYNAMIC}{EXT}"))
+}
+
 struct Files<'a> {
     all: Vec<String>,
     edits: &'a mut Vec<Edited>,
@@ -311,6 +319,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: bool = true;
+        let dyn_file: String = dynamic_of(&stat).ok_or_else(|| E::Msg(format!("enemy items: {stat} has no dynamic file")))?;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             for n in [ph, tell_hash(j.h), tell_night_hash(j.h)] {
@@ -320,14 +329,25 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
-            if in_room {
-                l.push(tell_actor(TELL_DUNGEON, tell_hash(j.h), tell_at, room, &fl));
-            } else {
+            if !in_room {
                 l.push(tell_actor(TELL_DAY, tell_hash(j.h), tell_at, None, &fl));
-                l.push(tell_actor(TELL_NIGHT, tell_night_hash(j.h), tell_at, None, &fl));
+            }
+        }
+        {
+            let (dy, draw): &mut (Byml, Vec<u8>) = fs.get(rf, &dyn_file)?;
+            let th: u64 = if in_room { tell_hash(j.h) } else { tell_night_hash(j.h) };
+            if draw.windows(8).any(|w| w == th.to_le_bytes()) || actors(dy).iter().any(|a| hash_of(a) == Some(th)) {
+                return Err(E::Msg(format!("enemy items: the hash {th:016x} made for {} is already used in {dyn_file}", j.p.id)));
+            }
+            let dl: &mut Vec<Node> = list(dy)?;
+            if in_room {
+                dl.push(tell_actor(TELL_DUNGEON, tell_hash(j.h), tell_at, room, &fl));
+            } else {
+                dl.push(tell_actor(TELL_NIGHT, tell_night_hash(j.h), tell_at, None, &fl));
             }
         }
         fs.dirty.insert(stat.clone());
+        fs.dirty.insert(dyn_file);
         let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell };
         if owned {
             if in_room {
@@ -498,7 +518,7 @@ fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
 pub fn quick_redead(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let cell: &mut Node = y.root.get_mut("CellList").and_then(|c| c.get_mut("LifeDepleted___Data")).ok_or(E::Format("enemy items: the redead death table has no LifeDepleted cell"))?;
-    if !cell.set("DelayFinalDeathProceduresFrames", Node::F32(REDEAD_DELAY)) {
+    if !cell.set("DelayFinalDeathProceduresFrames", Node::F32(REDEAD_DELAY)) || !cell.set("IsWaitForSignal", Node::Bool(false)) {
         return Err(E::Format("enemy items: the redead LifeDepleted cell is not a map"));
     }
     y.write()
