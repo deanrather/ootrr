@@ -26,6 +26,9 @@ pub const BARE: &[&str] = &[
     "Enemy_Guay",
     "Enemy_Guay_Flock",
     "Enemy_Guay_Boss",
+    "Enemy_C_GuayFlock",
+    "Enemy_C_GuayBoss",
+    "Enemy_C_BigOcto",
     "Enemy_MiddleBoss_FlareDancer_FireBody",
     "Enemy_Stalchild",
     "Enemy_Stalchild_Big",
@@ -909,7 +912,7 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF {
+                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }

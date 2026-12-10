@@ -1,14 +1,24 @@
+use std::fs;
+use std::path::PathBuf as PB;
+
+use super::floormaster_mini::{file, rename, repoint, retitle, stem};
+use super::leevers::GLOBAL;
 use crate::ainb::build::Spec;
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;
 use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pickup_pack::sizes::{file_size, pack_size};
+use crate::pickup_pack::tag::{Table, TAG};
+use crate::pickup_pack::{rows::{ACTOR_INFO, GAME_ACTOR_INFO}, PACK_DICT};
 use crate::romfs::Romfs;
-use crate::rsizetable::Rst;
-use crate::sarc::Entry;
+use crate::rsizetable::{self, Rst};
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::zs;
 
 pub const HYRULE_BASE: &str = "Enemy_Poe_Hyrule";
 pub const AMY_BASE: &str = "Enemy_Poe_Amy";
@@ -27,8 +37,40 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 
 const HYRULE_TGT: &str = "Phive/RigidBodySensorParam/Enemy_Poe_Hyrule_Tgt.phive__RigidBodySensorParam.bgyml";
 const HYRULE_DMG: &str = "Life/DamageParameters/Enemy_Poe_Hyrule.game__life__DamageParameters.bgyml";
+const HYRULE_BRAIN: &str = "AI/Enemy_Poe_Hyrule.brain.root.ainb";
+const HYRULE_BRAIN_NEW: &str = "AI/Enemy_C_PoeFire.brain.root.ainb";
+const HYRULE_ACTION: &str = "AI/Enemy_Poe_Hyrule.action.root.ainb";
+const HYRULE_ACTION_NEW: &str = "AI/Enemy_C_PoeFire.action.root.ainb";
+const HYRULE_LAND: &str = "AI/PoeHyrule.brain.landbattle.module.ainb";
+const HYRULE_LAND_NEW: &str = "AI/PoeFire.brain.landbattle.module.ainb";
+const HYRULE_UTIL: &str = "AI/Enemy_Poe_Hyrule.utility.root.ainb";
+const HYRULE_UTIL_NEW: &str = "AI/Enemy_C_PoeFire.utility.root.ainb";
+const HYRULE_BSA: &str = "Component/BSAParam/Enemy_Poe_Hyrule.game__component__BSAParam.bgyml";
+const HYRULE_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeFire.game__component__BSAParam.bgyml";
 const SISTERS_BRAIN: &str = "AI/Enemy_Poe_Sisters.brain.root.ainb";
+const SISTERS_LAND: &str = "AI/PoeSisters.brain.landbattle.module.ainb";
+const SISTERS_UTIL: &str = "AI/Enemy_Poe_Sisters.utility.root.ainb";
+const PERC_DIR: &str = "Component/PerceptionReceiverParam/";
+const PERC_REF: &str = "PerceptionReceiverRef";
+const BSA_REF: &str = "BSARef";
+const TARGET_SEARCH: &str = "EnemyCommmon.PerceptionTargetSearchAndSet.module";
+const ALPHA_PROC: &str = "ExecutePoeBaseModelAlphaFadeInOutProc";
+const DELETE_ACTOR: &str = "OneShotGenericDeleteThisActor";
+const REMOVE_EQUIP: &str = "OneShotEquipmentUserRemoveDynamicEquipment";
+const SLEEP_AS: &str = "Common.ExecuteStopAndPlayAS.module";
+const POE_WAIT: &str = "Poe.action.wait.module";
+const ROOM_CHK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
+const NOOP: &str = "ExecuteGenericSetResultNone";
+const STACK: &str = "SelectorStackNode";
+const ANCHOR_HOME: &str = "ExecuteSetHomePosFromRoomAnchor";
 const GUARD_CALC: u32 = 2299885945;
+const VERT_MIN: f32 = -30.0;
+const HYRULE_ANGLE: f32 = 180.0;
+const HYRULE_SIGHT: f32 = 45.0;
+const HYRULE_INTUITION: f32 = 8.0;
+const LAND_VERB: i32 = 12;
+const RETURN_HOME_VERB: i32 = 16;
+const BREAK_UP_VERB: i32 = 39;
 const GUARD_KEY: &str = "GuardCalculatorExtensionType";
 const SUBLAYER_KEY: &str = "SubLayerSensor";
 const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
@@ -215,6 +257,208 @@ pub fn patch_sisters_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     Ok((out, true))
 }
 
+fn finish_ainb(a: Ainb, ctx: &str) -> Res<(Vec<u8>, bool)> {
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy fix poe: {ctx}: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Msg(format!("enemy fix poe: patched {ctx} does not read back")));
+    }
+    Ok((out, true))
+}
+
+fn patch_land_room(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let rooms: Vec<usize> = a.find_els(ROOM_CHK);
+    let [room_el] = rooms.as_slice() else {
+        return Err(E::Msg(format!("enemy fix poe: {file} does not have one SelectorCheckDungeonRoom")));
+    };
+    let room_el: usize = *room_el;
+    let noop_el: usize = a
+        .params
+        .get(room_el)
+        .and_then(|p| p.group(2).iter().find(|pl| a.s(pl.b) == "IsInRoom"))
+        .map(|pl| pl.a as usize)
+        .ok_or_else(|| E::Msg(format!("enemy fix poe: {file} SelectorCheckDungeonRoom has no IsInRoom plug")))?;
+    if a.el_name(noop_el) != NOOP {
+        return Err(E::Msg(format!("enemy fix poe: {file} IsInRoom target is not {NOOP}")));
+    }
+    let stacks: Vec<usize> = a.find_els(STACK);
+    let (stack_el, pos): (usize, usize) = stacks
+        .into_iter()
+        .find_map(|st| a.params.get(st).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == room_el)).map(|pos| (st, pos)))
+        .ok_or_else(|| E::Msg(format!("enemy fix poe: {file} SelectorStackNode does not reference SelectorCheckDungeonRoom")))?;
+    let old: Plug = a.params[stack_el].remove_plug(2, pos)?;
+    a.params[stack_el].add_plug(2, pos, Plug { a: noop_el as u32, b: old.b, extra: old.extra })?;
+    finish_ainb(a, file)
+}
+
+fn patch_utility_anchor(raw: &[u8], file: &str) -> Res<(Vec<u8>, bool)> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let anchors: Vec<usize> = a.find_els(ANCHOR_HOME);
+    let [anchor_el] = anchors.as_slice() else {
+        return Err(E::Msg(format!("enemy fix poe: {file} does not have one {ANCHOR_HOME}")));
+    };
+    let anchor_el: usize = *anchor_el;
+    let (sim_el, pos): (usize, usize) = (0..a.els.len())
+        .filter(|&i| a.el_type(i) == 3)
+        .find_map(|i| a.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == anchor_el)).map(|pos| (i, pos)))
+        .ok_or_else(|| E::Msg(format!("enemy fix poe: {file} Simultaneous does not call {ANCHOR_HOME}")))?;
+    a.params[sim_el].remove_plug(2, pos)?;
+    finish_ainb(a, file)
+}
+
+fn patch_hyrule_brain(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let land_els: Vec<usize> = a.find_els(stem(HYRULE_LAND));
+    let [land_el] = land_els.as_slice() else {
+        return Err(E::Format("enemy fix poe: hyrule brain does not name PoeHyrule landbattle once"));
+    };
+    rename(&mut a, *land_el, stem(HYRULE_LAND_NEW));
+    repoint(&mut a, file(HYRULE_LAND), file(HYRULE_LAND_NEW))?;
+    let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
+    let [search] = searches.as_slice() else {
+        return Err(E::Format("enemy fix poe: hyrule brain does not have one PerceptionTargetSearchAndSet"));
+    };
+    let search: usize = *search;
+    a.force_s32(search, "SenseType", 0)?;
+    let nf_el: usize = a.params[search]
+        .group(2)
+        .iter()
+        .find(|p| a.s(p.b) == "TargetNotFound")
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("enemy fix poe: hyrule brain search lacks TargetNotFound"))?;
+    if a.el_name(nf_el) != SET_BRAIN {
+        return Err(E::Format("enemy fix poe: hyrule brain TargetNotFound is not OneShotBSABrainVerbSetter"));
+    }
+    a.set_prop_s32(nf_el, "BrainVerb", LAND_VERB)?;
+    a.force_bool(nf_el, "ForceActionSequenceChange", false)?;
+    retitle(&mut a, stem(HYRULE_BRAIN_NEW));
+    Ok(finish_ainb(a, HYRULE_BRAIN_NEW)?.0)
+}
+
+fn patch_hyrule_land(raw: &[u8]) -> Res<Vec<u8>> {
+    let room_cut: Vec<u8> = patch_land_room(raw, HYRULE_LAND)?.0;
+    let mut a: Ainb = Ainb::parse(&room_cut)?;
+    let noop_el: u32 = *a.find_els(NOOP).first().ok_or(E::Format("enemy fix poe: hyrule land lacks ExecuteGenericSetResultNone"))? as u32;
+    let bad: Vec<u32> = (0..a.els.len())
+        .filter(|&i| a.el_name(i) == SET_BRAIN && matches!(a.prop_s32(i, "BrainVerb"), Some(RETURN_HOME_VERB) | Some(BREAK_UP_VERB)))
+        .map(|i| i as u32)
+        .collect();
+    if bad.is_empty() {
+        return Err(E::Format("enemy fix poe: hyrule land lacks ReturnToHomePosition setters"));
+    }
+    for p in &mut a.params {
+        for pl in &mut p.plugs {
+            if bad.contains(&pl.a) {
+                pl.a = noop_el;
+            }
+        }
+    }
+    retitle(&mut a, stem(HYRULE_LAND_NEW));
+    Ok(finish_ainb(a, HYRULE_LAND_NEW)?.0)
+}
+
+fn patch_hyrule_action(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let alphas: Vec<usize> = a.find_els(ALPHA_PROC);
+    let [alpha_el] = alphas.as_slice() else {
+        return Err(E::Format("enemy fix poe: hyrule action lacks ExecutePoeBaseModelAlphaFadeInOutProc"));
+    };
+    let alpha_el: usize = *alpha_el;
+    a.force_bool(alpha_el, "IsSleep", false)?;
+    a.force_bool(alpha_el, "IsAppear", true)?;
+    let wait_els: Vec<usize> = a.find_els(POE_WAIT);
+    let [wait_el] = wait_els.as_slice() else {
+        return Err(E::Format("enemy fix poe: hyrule action lacks Poe.action.wait.module"));
+    };
+    let wait_el: u32 = *wait_el as u32;
+    let sleep_els: Vec<u32> = a
+        .find_els(SLEEP_AS)
+        .into_iter()
+        .filter(|&i| a.prop_str(i, "ASCommand") == Some("Sleep"))
+        .map(|i| i as u32)
+        .collect();
+    if sleep_els.is_empty() {
+        return Err(E::Format("enemy fix poe: hyrule action lacks Sleep AS node"));
+    }
+    let dummy_el: u32 = *a.find_els(DUMMY).first().ok_or(E::Format("enemy fix poe: hyrule action lacks ExecuteGenericDummyAction"))? as u32;
+    let mut del_els: Vec<u32> = a.find_els(DELETE_ACTOR).into_iter().map(|i| i as u32).collect();
+    del_els.extend(a.find_els(REMOVE_EQUIP).into_iter().map(|i| i as u32));
+    if del_els.is_empty() {
+        return Err(E::Format("enemy fix poe: hyrule action lacks DeleteThisActor"));
+    }
+    for p in &mut a.params {
+        for pl in &mut p.plugs {
+            if sleep_els.contains(&pl.a) {
+                pl.a = wait_el;
+            } else if del_els.contains(&pl.a) {
+                pl.a = dummy_el;
+            }
+        }
+    }
+    retitle(&mut a, stem(HYRULE_ACTION_NEW));
+    Ok(finish_ainb(a, HYRULE_ACTION_NEW)?.0)
+}
+
+fn patch_hyrule_util(raw: &[u8]) -> Res<Vec<u8>> {
+    let cleaned: Vec<u8> = patch_utility_anchor(raw, HYRULE_UTIL)?.0;
+    let mut a: Ainb = Ainb::parse(&cleaned)?;
+    retitle(&mut a, stem(HYRULE_UTIL_NEW));
+    Ok(finish_ainb(a, HYRULE_UTIL_NEW)?.0)
+}
+
+fn patch_hyrule_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let updates: [(&str, &str, &str); 3] = [
+        ("ActionSlotMainAin", HYRULE_ACTION, HYRULE_ACTION_NEW),
+        ("BrainAinPath", HYRULE_BRAIN, HYRULE_BRAIN_NEW),
+        ("UtilityAinPath", HYRULE_UTIL, HYRULE_UTIL_NEW),
+    ];
+    for (key, old_path, new_path) in updates {
+        let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(old_path));
+        if y.root.get(key).and_then(Node::as_str) != Some(want.as_str()) {
+            return Err(E::Msg(format!("enemy fix poe: BSAParam {key} does not match {want}")));
+        }
+        y.root.set(key, Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(new_path))));
+    }
+    y.write()
+}
+
+fn patch_hyrule_perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let base_perc: Vec<u8> = patch_perc(raw)?;
+    let mut y: Byml = Byml::parse(&base_perc)?;
+    y.root.set("UseIntuition", Node::Bool(true));
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: perception file has no SightParam"))?;
+    sight.set("DiscoverAngle", Node::F32(HYRULE_ANGLE));
+    sight.set("DiscoverHorizontalRange", Node::F32(HYRULE_SIGHT));
+    let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(E::Format("enemy fix poe: perception file has no IntuitionParam"))?;
+    intui.set("Range", Node::F32(HYRULE_INTUITION));
+    intui.set("TrackRange", Node::F32(HYRULE_INTUITION));
+    y.write()
+}
+
+pub fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    for k in ["DisableIfInsideEnemyForbidArea", "NoReceiveEmitInEnemyForbidArea"] {
+        if y.root.get(k).is_none() {
+            return Err(E::Msg(format!("enemy fix poe: perception file has no {k}")));
+        }
+        y.root.set(k, Node::Bool(false));
+    }
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: perception file has no SightParam"))?;
+    for k in ["DiscoverVerticalCloseRangeMin", "DiscoverVerticalRangeMin"] {
+        if sight.get(k).is_none() {
+            return Err(E::Msg(format!("enemy fix poe: SightParam has no {k}")));
+        }
+        sight.set(k, Node::F32(VERT_MIN));
+    }
+    y.write()
+}
+
 fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, bool)>) -> Res<bool> {
     let pos: usize = es.iter().position(|e: &Entry| e.name == name).ok_or_else(|| E::Msg(format!("enemy fix poe: pack missing {name}")))?;
     let (next, changed): (Vec<u8>, bool) = f(&es[pos].data)?;
@@ -224,18 +468,38 @@ fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, boo
     Ok(changed)
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+fn entry<'a>(es: &'a [Entry], name: &str) -> Res<&'a Entry> {
+    sarc::get(es, name).ok_or_else(|| E::Msg(format!("enemy fix poe: pack missing {name}")))
+}
+
+pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("enemy fix poe: the {from} pack already holds files named {class}")));
     }
     let mut es: Vec<Entry> = base.to_vec();
+    let dst_perc: String = pk::perception_file(class);
+    let p_entry: &Entry = base
+        .iter()
+        .find(|e| e.name.starts_with(PERC_DIR))
+        .ok_or_else(|| E::Msg(format!("enemy fix poe: the {from} pack has no PerceptionReceiverParam")))?;
     if is_hyrule(class) {
         replace_entry(&mut es, HYRULE_TGT, patch_hyrule_tgt)?;
         replace_entry(&mut es, HYRULE_DMG, patch_hyrule_dmg)?;
+        let brain_src: &Entry = entry(modules, HYRULE_BRAIN)?;
+        es.push(Entry { name: HYRULE_BRAIN_NEW.to_string(), data: patch_hyrule_brain(&brain_src.data)? });
+        es.push(Entry { name: HYRULE_ACTION_NEW.to_string(), data: patch_hyrule_action(&entry(base, HYRULE_ACTION)?.data)? });
+        es.push(Entry { name: HYRULE_LAND_NEW.to_string(), data: patch_hyrule_land(&entry(base, HYRULE_LAND)?.data)? });
+        es.push(Entry { name: HYRULE_UTIL_NEW.to_string(), data: patch_hyrule_util(&entry(base, HYRULE_UTIL)?.data)? });
+        es.push(Entry { name: HYRULE_BSA_NEW.to_string(), data: patch_hyrule_bsa(&entry(base, HYRULE_BSA)?.data)? });
+        es.push(Entry { name: dst_perc.clone(), data: patch_hyrule_perc(&p_entry.data)? });
+        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{HYRULE_BSA_NEW}"))])? });
     } else {
         replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
+        replace_entry(&mut es, SISTERS_LAND, |b| patch_land_room(b, SISTERS_LAND))?;
+        replace_entry(&mut es, SISTERS_UTIL, |b| patch_utility_anchor(b, SISTERS_UTIL))?;
+        es.push(Entry { name: dst_perc.clone(), data: patch_perc(&p_entry.data)? });
+        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
     }
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
     Ok(es)
 }
 
@@ -244,11 +508,76 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    pk::stage_with(rf, have, rst, classes, base_of, build)
+    let mut m: Made = Made::default();
+    if classes.is_empty() {
+        return Ok(m);
+    }
+    let modules: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let (iraw, iid): (Vec<u8>, u32) = pk::current(rf, have, ACTOR_INFO)?;
+    let (graw, gid): (Vec<u8>, u32) = pk::current(rf, have, GAME_ACTOR_INFO)?;
+    let (traw, tid): (Vec<u8>, u32) = pk::current(rf, have, TAG)?;
+    let mut info: Byml = Byml::parse(&iraw)?;
+    let mut game: Byml = Byml::parse(&graw)?;
+    let mut tag: Table = Table::parse(&traw)?;
+    for class in classes {
+        let from: &str = base_of(class).ok_or_else(|| E::Msg(format!("enemy fix poe: {class} is not one of the clones")))?;
+        if rf.has(&pk::pack_of(class))? {
+            return Err(E::Msg(format!("enemy fix poe: the game already ships {class}")));
+        }
+        let bz: Vec<u8> = match have(&pk::pack_of(from)) {
+            Some(z) => z,
+            None => rf.read(&pk::pack_of(from))?,
+        };
+        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+        let base: Vec<Entry> = sarc::parse(&braw)?;
+        let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+        let near: Vec<(String, usize)> = base.iter().chain(modules.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
+        let es: Vec<Entry> = build_with_global(&base, &modules, from, class)?;
+        let raw: Vec<u8> = sarc::write(&es)?;
+        let mut own: Vec<String> = vec![pk::actor_file(class), pk::perception_file(class)];
+        if is_hyrule(class) {
+            own.extend([HYRULE_BRAIN_NEW, HYRULE_ACTION_NEW, HYRULE_LAND_NEW, HYRULE_UTIL_NEW, HYRULE_BSA_NEW].into_iter().map(str::to_string));
+        }
+        for p in own {
+            let len: usize = entry(&es, &p)?.data.len();
+            m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
+        }
+        for e in es.iter().filter(|e| rst.get(&e.name).is_some()) {
+            let was: usize = base.iter().chain(modules.iter()).find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
+            if e.data.len() > was {
+                m.grown.push((e.name.clone(), was, e.data.len()));
+            }
+        }
+        m.sizes.push((pk::pack_of(class), pack_size(raw.len())?));
+        m.outs.push(Out { path: pk::pack_of(class), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+        pk::rows(&mut info, &mut game, from, class, braw.len(), raw.len())?;
+        pk::tags(&mut tag, from, class)?;
+    }
+    for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
+        let out: Vec<u8> = y.write()?;
+        m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
+    }
+    let tout: Vec<u8> = tag.write()?;
+    m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build)
+    if classes.is_empty() {
+        return Ok(0);
+    }
+    let root: PB = pack.work.join("romfs");
+    if rst.is_none() {
+        *rst = Some(rsizetable::load(rf)?);
+    }
+    let t: &mut Rst = rst.as_mut().ok_or(E::Format("enemy fix poe: no size table"))?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
+    let m: Made = stage(rf, &have, t, classes)?;
+    for o in &m.outs {
+        pack.write_romfs(&o.path, &o.z)?;
+    }
+    pk::sized(rf, t, &m)?;
+    Ok(m.outs.len())
 }
 
 #[cfg(test)]
@@ -291,6 +620,51 @@ mod tests {
         let ho: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(HYRULE)).unwrap();
         let hes: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&ho.z).unwrap()).unwrap();
         assert!(hes.iter().any(|e| e.name == pk::actor_file(HYRULE)));
+        let h_act: Byml = Byml::parse(&crate::sarc::get(&hes, &pk::actor_file(HYRULE)).unwrap().data).unwrap();
+        assert_eq!(h_act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Node::as_str), Some(format!("?{}", pk::perception_file(HYRULE)).as_str()));
+        assert_eq!(h_act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{HYRULE_BSA_NEW}").as_str()));
+        let h_bsa: Byml = Byml::parse(&crate::sarc::get(&hes, HYRULE_BSA_NEW).unwrap().data).unwrap();
+        assert_eq!(h_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(HYRULE_BRAIN_NEW)).as_str()));
+        assert_eq!(h_bsa.root.get("ActionSlotMainAin").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(HYRULE_ACTION_NEW)).as_str()));
+        let h_perc: Byml = Byml::parse(&crate::sarc::get(&hes, &pk::perception_file(HYRULE)).unwrap().data).unwrap();
+        assert_eq!(h_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
+        assert_eq!(h_perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
+        assert_eq!(h_perc.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(HYRULE_ANGLE)));
+        assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(HYRULE_SIGHT)));
+        assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Node::F32(VERT_MIN)));
+        assert_eq!(h_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Node::F32(VERT_MIN)));
+        let h_brain: Ainb = Ainb::parse(&crate::sarc::get(&hes, HYRULE_BRAIN_NEW).unwrap().data).unwrap();
+        let h_ts: usize = h_brain.find_els(TARGET_SEARCH)[0];
+        assert_eq!(h_brain.in_s32(h_ts, "SenseType"), Some(0));
+        let h_nf: usize = h_brain.params[h_ts].group(2).iter().find(|p| h_brain.s(p.b) == "TargetNotFound").unwrap().a as usize;
+        assert_eq!(h_brain.prop_s32(h_nf, "BrainVerb"), Some(LAND_VERB));
+        assert!(super::super::floormaster_mini::files(&h_brain).contains(&file(HYRULE_LAND_NEW)));
+        let h_action: Ainb = Ainb::parse(&crate::sarc::get(&hes, HYRULE_ACTION_NEW).unwrap().data).unwrap();
+        let h_alpha: usize = h_action.find_els(ALPHA_PROC)[0];
+        let h_sleep_g: usize = h_action.find_in(h_alpha, 1, "IsSleep").unwrap();
+        assert_eq!(h_action.input(1, h_sleep_g).map(|x| x.val[0]), Some(0));
+        for p in &h_action.params {
+            for pl in &p.plugs {
+                assert!(h_action.el_name(pl.a as usize) != DELETE_ACTOR);
+            }
+        }
+        let h_land: Ainb = Ainb::parse(&crate::sarc::get(&hes, HYRULE_LAND_NEW).unwrap().data).unwrap();
+        let h_room: usize = h_land.find_els(ROOM_CHK)[0];
+        let h_stack: usize = h_land.find_els(STACK)[0];
+        assert!(!h_land.params[h_stack].group(2).iter().any(|pl| pl.a as usize == h_room));
+        for p in &h_land.params {
+            for pl in &p.plugs {
+                assert!(h_land.el_name(pl.a as usize) != SET_BRAIN || !matches!(h_land.prop_s32(pl.a as usize, "BrainVerb"), Some(RETURN_HOME_VERB) | Some(BREAK_UP_VERB)));
+            }
+        }
+        let h_util: Ainb = Ainb::parse(&crate::sarc::get(&hes, HYRULE_UTIL_NEW).unwrap().data).unwrap();
+        let h_anch: usize = h_util.find_els(ANCHOR_HOME)[0];
+        assert!(!(0..h_util.els.len()).filter(|&i| h_util.el_type(i) == 3).any(|i| h_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == h_anch))));
+        for p in [HYRULE_BRAIN_NEW, HYRULE_ACTION_NEW, HYRULE_LAND_NEW, HYRULE_UTIL_NEW, HYRULE_BSA_NEW] {
+            assert!(m.sizes.iter().any(|(s, _)| s == p), "missing size {p}");
+        }
+        assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(HYRULE)));
         let tgt: Byml = Byml::parse(&crate::sarc::get(&hes, HYRULE_TGT).unwrap().data).unwrap();
         assert!(tgt.root.get(SUBLAYER_KEY).is_none());
         let dmg_raw: &[u8] = &crate::sarc::get(&hes, HYRULE_DMG).unwrap().data;
@@ -305,6 +679,21 @@ mod tests {
             let so: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
             let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&so.z).unwrap()).unwrap();
             assert!(es.iter().any(|e| e.name == pk::actor_file(k)));
+            let s_act: Byml = Byml::parse(&crate::sarc::get(&es, &pk::actor_file(k)).unwrap().data).unwrap();
+            assert_eq!(s_act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Node::as_str), Some(format!("?{}", pk::perception_file(k)).as_str()));
+            let s_perc: Byml = Byml::parse(&crate::sarc::get(&es, &pk::perception_file(k)).unwrap().data).unwrap();
+            assert_eq!(s_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
+            assert_eq!(s_perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
+            assert_eq!(s_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Node::F32(VERT_MIN)));
+            assert_eq!(s_perc.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Node::F32(VERT_MIN)));
+            let s_land: Ainb = Ainb::parse(&crate::sarc::get(&es, SISTERS_LAND).unwrap().data).unwrap();
+            let s_room: usize = s_land.find_els(ROOM_CHK)[0];
+            let s_stack: usize = s_land.find_els(STACK)[0];
+            assert!(!s_land.params[s_stack].group(2).iter().any(|pl| pl.a as usize == s_room));
+            let s_util: Ainb = Ainb::parse(&crate::sarc::get(&es, SISTERS_UTIL).unwrap().data).unwrap();
+            let s_anch: usize = s_util.find_els(ANCHOR_HOME)[0];
+            assert!(!(0..s_util.els.len()).filter(|&i| s_util.el_type(i) == 3).any(|i| s_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == s_anch))));
+            assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(k)));
             let mut ainbs: usize = 0;
             for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
