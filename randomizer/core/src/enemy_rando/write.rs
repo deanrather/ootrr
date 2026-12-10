@@ -21,7 +21,17 @@ use crate::staging::{Out as Ot, BANC_DICT};
 use crate::zs as zp;
 
 pub const BANC: &str = "Banc/";
-pub const BARE: &[&str] = &["Enemy_Gohma_Larva"];
+pub const BARE: &[&str] = &[
+    "Enemy_Gohma_Larva",
+    "Enemy_Guay",
+    "Enemy_Guay_Flock",
+    "Enemy_Guay_Boss",
+    "Enemy_MiddleBoss_FlareDancer_FireBody",
+    "Enemy_Stalchild",
+    "Enemy_Stalchild_Big",
+    "Enemy_C_Stalchild",
+    "Enemy_C_StalchildBig",
+];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;

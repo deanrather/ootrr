@@ -179,6 +179,7 @@ mod tests {
         ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)"),
         ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
     ];
 
     fn new(f: &str) -> bool {
@@ -255,7 +256,7 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 45);
+        assert_eq!(fams.len(), 46);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         for (f, why, text) in NEW {
