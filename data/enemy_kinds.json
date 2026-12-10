@@ -2243,9 +2243,11 @@
     "companions": [],
     "max_per_room": 100,
     "drops": "Drop_LowLevelEnemy_00",
-    "outputs": null,
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs playtest: fixed ActionVerb 96 (Disappear -> Wait) and enabled 360-deg UseSight/UseIntuition in stalchild.rs (stays manually placeable via plando)",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
     "rank": 2
   },
   "Enemy_C_StalchildBig": {
@@ -13453,7 +13455,7 @@
     "enters_voids": null,
     "spawns_alone": true,
     "companions": [],
-    "max_per_room": 100,
+    "max_per_room": 2,
     "drops": "Drop_HighLevelEnemy_00",
     "outputs": [
       "Dead",
@@ -13464,8 +13466,7 @@
       "ReverseRotate",
       "Rotate"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs playtest: offsets HomePosition by 3.5 m via OneShotSetActorHomePosAndRot, skips intro wait/jump, and enables 360-deg sight/intuition in big_octo.rs (stays manually placeable via plando)",
+    "can_be_placed": true,
     "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
   }
 }

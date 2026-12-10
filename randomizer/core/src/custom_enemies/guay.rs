@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
@@ -19,14 +20,26 @@ pub const PAIRS: [(&str, &str); 2] = [(FLOCK_BASE, FLOCK_CLASS), (BOSS_BASE, BOS
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_Guay_Flock.game__component__PerceptionReceiverParam.bgyml";
 pub const LAND_BATTLE: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_LandBattle.game__bsa__ActionSeqContainer.bgyml";
 pub const WANDER: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_Wander.game__bsa__ActionSeqContainer.bgyml";
+pub const BRAIN_BATTLE: &str = "AI/Guay_Flock.brain.landbattle.module.ainb";
+pub const BRAIN_WANDER: &str = "AI/Guay_Flock.brain.wander.module.ainb";
+pub const BRAIN_HOME: &str = "AI/Guay.brain.returntohomeposition.module.ainb";
 pub const ATTACK_AIN: &str = "Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain";
 pub const WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain";
 pub const NONE_COND: &str = "Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml";
 const PERC_REF: &str = "PerceptionReceiverRef";
 const USE_SIGHT: &str = "UseSight";
+const USE_INTUITION: &str = "UseIntuition";
+const INTUITION_PARAM: &str = "IntuitionParam";
+const RANGE_KEY: &str = "Range";
+const INTUITION_RANGE: f32 = 4.0;
 const SEQS_KEY: &str = "ActionSeqs";
 const AIN_KEY: &str = "AinPath";
 const COND_KEY: &str = "ConditionsRef";
+const SET_BRAIN_PLUG: &str = "OneShotBSASetBrainVerbByPlug";
+const BRAIN_VERB: &str = "BrainVerb";
+const DISAPPEAR_BRAIN: i32 = 39;
+const BATTLE_BRAIN: i32 = 12;
+const WANDER_BRAIN: i32 = 18;
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -42,6 +55,12 @@ fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("guay fix: perception UseSight is not false, the game files differ"));
     }
     y.root.set(USE_SIGHT, Nd::Bool(true));
+    y.root.set(USE_INTUITION, Nd::Bool(true));
+    let Nd::Map(root) = &mut y.root else {
+        return Err(E::Format("guay fix: perception root is not a map"));
+    };
+    let intui: &mut Nd = root.iter_mut().find(|e| e.0 == INTUITION_PARAM).map(|e| &mut e.1).ok_or(E::Format("guay fix: perception lacks IntuitionParam"))?;
+    intui.set(RANGE_KEY, Nd::F32(INTUITION_RANGE));
     let out: Vec<u8> = y.write()?;
     if By::parse(&out)?.root != y.root {
         return Err(E::Format("guay fix: perception file does not read back"));
@@ -71,6 +90,30 @@ fn patch_container(raw: &[u8], ain: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_brain_no_disappear(raw: &[u8], replacement: i32) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut count: usize = 0;
+    for i in a.find_els(SET_BRAIN_PLUG) {
+        if a.in_s32(i, BRAIN_VERB) == Some(DISAPPEAR_BRAIN) {
+            a.force_s32(i, BRAIN_VERB, replacement)?;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err(E::Format("guay fix: brain module has no disappear BrainVerb setter"));
+    }
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("guay fix: brain module failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("guay fix: brain module does not read back"));
+    }
+    Ok(out)
+}
+
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("guay copy: the {from} pack already holds files named {class}")));
@@ -80,6 +123,10 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     lb.data = patch_container(&lb.data, ATTACK_AIN)?;
     let wd: &mut Entry = out.iter_mut().find(|e| e.name == WANDER).ok_or(E::Format("guay fix: pack lacks Flock Wander container"))?;
     wd.data = patch_container(&wd.data, WANDER_AIN)?;
+    for (path, verb) in [(BRAIN_BATTLE, BATTLE_BRAIN), (BRAIN_WANDER, WANDER_BRAIN), (BRAIN_HOME, WANDER_BRAIN)] {
+        let bm: &mut Entry = out.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("guay fix: pack lacks {path}")))?;
+        bm.data = patch_brain_no_disappear(&bm.data, verb)?;
+    }
     let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("guay fix: pack lacks Flock perception file"))?;
     let dst_perc: String = pk::perception_file(class);
     out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
@@ -139,6 +186,7 @@ mod tests {
             let p: &Entry = es.iter().find(|e| e.name == pk::perception_file(class)).unwrap();
             let py: By = By::parse(&p.data).unwrap();
             assert_eq!(py.root.get(USE_SIGHT), Some(&Nd::Bool(true)));
+            assert_eq!(py.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
             for (path, ain) in [(LAND_BATTLE, ATTACK_AIN), (WANDER, WANDER_AIN)] {
                 let c: &Entry = es.iter().find(|e| e.name == path).unwrap();
                 let cy: By = By::parse(&c.data).unwrap();
@@ -148,6 +196,14 @@ mod tests {
                 assert_eq!(arr.len(), 1);
                 assert_eq!(arr[0].get(AIN_KEY), Some(&Nd::Str(ain.to_string())));
                 assert_eq!(arr[0].get(COND_KEY), Some(&Nd::Str(NONE_COND.to_string())));
+            }
+            for bm in [BRAIN_BATTLE, BRAIN_WANDER, BRAIN_HOME] {
+                let e: &Entry = es.iter().find(|x| x.name == bm).unwrap();
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{class} {bm}");
+                for i in a.find_els(SET_BRAIN_PLUG) {
+                    assert_ne!(a.in_s32(i, BRAIN_VERB), Some(DISAPPEAR_BRAIN), "{class} {bm} node {i}");
+                }
             }
             assert!(m.sizes.iter().any(|(k, _)| k == &pk::perception_file(class)));
         }
