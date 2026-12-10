@@ -144,7 +144,7 @@ mod tests {
         ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name. The Bombs way of a child is gone (dies_by_bomb is false)"),
         ("can_kill_freezard", Dir::Both, "the sword counts for a child, and sticks are excluded"),
         ("can_kill_gohma_larva", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_green_bubble", Dir::Both, "under shuffle_master_sword an adult's Bow alone is gone, and Din's Fire and Hookshot are in because unplaceable Enemy_Bubble_Green_Big no longer narrows the family"),
+        ("can_kill_green_bubble", Dir::Narrower, "Deku Stick dropped and Enemy_C_BubbleGreenBig joins the family, narrowing to sword/bomb/hammer/slingshot"),
         ("can_kill_guay", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_iron_knuckle", Dir::Narrower, "the Sticks-with-Slingshot way of a child is gone"),
         ("can_kill_keese", Dir::Narrower, "the Nuts-with-Bombs way is gone. Under shuffle_master_sword an adult's Bow alone is gone too"),
@@ -182,6 +182,10 @@ mod tests {
         ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
         ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "can_use(Dins_Fire)"),
         ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_white_bubble", "no upstream helper: custom White Bubble copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
+        ("can_kill_poe_sister", "no upstream helper: custom Poe Sister copies are placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
+        ("can_kill_poe_fire", "no upstream helper: custom Hyrule Poe copy is placed only by the enemy randomizer", "can_use(Boomerang) or can_use(Slingshot)"),
     ];
 
     fn new(f: &str) -> bool {
@@ -258,7 +262,7 @@ mod tests {
         let old: crate::logic_json::Json = crate::logic_json::parse(&old_text()).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let fams: Tree<String, Vec<&Kind>> = families(d).unwrap();
-        assert_eq!(fams.len(), 48);
+        assert_eq!(fams.len(), 52);
         assert!(ALLOWED.iter().all(|a| fams.contains_key(a.0) && !a.2.is_empty() && !new(a.0)));
         assert!(ALLOWED.iter().all(|a| a.0.starts_with(PREFIX)) && ALLOWED.len() < fams.len());
         for (f, why, text) in NEW {

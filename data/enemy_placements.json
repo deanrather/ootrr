@@ -3017,7 +3017,7 @@
       "floor_drop": 0.201,
       "water_depth": null,
       "nearest_open": null,
-      "has_voids": true,
+      "has_voids": false,
       "offers_from": "region",
       "water_near": false
     },
@@ -3333,7 +3333,7 @@
       "floor_drop": 0.089,
       "water_depth": null,
       "nearest_open": null,
-      "has_voids": true,
+      "has_voids": false,
       "offers_from": "region",
       "water_near": false
     },
@@ -9865,8 +9865,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "864a91340ef57963",
@@ -13656,8 +13656,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -71.936,
@@ -15677,8 +15677,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         6.899,
@@ -16077,8 +16077,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "4445c556718883ae",
@@ -22638,8 +22638,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "0d54a1b89a76dad3",
@@ -22821,8 +22821,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         153.677,
@@ -23058,8 +23058,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -237.236,
@@ -23362,8 +23362,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "2d52cf2ba8a4e715",
@@ -23638,8 +23638,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         136.886,
@@ -23690,8 +23690,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "4509b62ff1f2b071",
@@ -23977,8 +23977,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "4b81bcf450cf3146",
@@ -24022,8 +24022,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "4d2b7c0aa845e231",
@@ -24278,8 +24278,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -246.029,
@@ -24773,8 +24773,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "6d02554f1b351f88",
@@ -25570,8 +25570,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -162.314,
@@ -26091,8 +26091,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "9d3e0d43a23e400f",
@@ -26136,8 +26136,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -252.347,
@@ -26559,8 +26559,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         155.087,
@@ -28311,8 +28311,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "e96f03a8a713f4e6",
@@ -28547,8 +28547,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -248.272,
@@ -28751,8 +28751,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -246.029,
@@ -29218,8 +29218,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "fe02cb2bec62f963",
@@ -29263,8 +29263,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "0d91c16e19a8d11e",
@@ -34036,8 +34036,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         4.8,
@@ -35286,7 +35286,7 @@
       "location": null
     },
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "cannot_be_swapped_reason": "needs fixing: replacement Enemy_Stalfos fell through floor (dy=79.09)",
     "item_spot": {
       "pos": [
         -1.0,
@@ -35459,8 +35459,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         1.6,
@@ -36847,8 +36847,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "5b4d7f534d24e364",
@@ -36892,8 +36892,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "91c06a6b04b00c21",
@@ -36937,8 +36937,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "c2120a59840b1611",
@@ -37022,8 +37022,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "f789f582ff1f8360",
@@ -37402,8 +37402,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -12.286,
@@ -46621,8 +46621,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         94.518,
@@ -49420,8 +49420,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -38.085,
@@ -50121,8 +50121,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -29.7,
@@ -50188,8 +50188,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -34.6,
@@ -50586,8 +50586,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "1af2f8a659f9b0b8",
@@ -51218,8 +51218,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "afea6c78fd74fbdb",
@@ -51263,8 +51263,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "d182cfa4dd559382",
@@ -51343,8 +51343,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         40.15,
@@ -51585,8 +51585,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "135f2e6f18f389bd",
@@ -51692,8 +51692,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         17.757,
@@ -51806,8 +51806,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         22.757,
@@ -52918,8 +52918,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         0.963,
@@ -53116,8 +53116,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         -2.396,
@@ -53382,8 +53382,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         4.5,
@@ -53464,8 +53464,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         6.0,
@@ -53588,8 +53588,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         9.6,
@@ -53675,8 +53675,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         8.9,
@@ -53747,8 +53747,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         6.7,
@@ -53799,8 +53799,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "22eb47e3e8213c42",
@@ -54022,8 +54022,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "4950a4775c5e131d",
@@ -54062,8 +54062,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "b75cae697b188ace",
@@ -54102,8 +54102,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "bdb6dc8aaf7bc395",
@@ -54142,8 +54142,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "1eb352c29f05c0d9",
@@ -54387,8 +54387,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "87376287b68eff0b",
@@ -54524,8 +54524,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "f7e48e7ca54be316",
@@ -54569,8 +54569,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "ca0b6ad1db9fa38f",
@@ -54792,8 +54792,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "bb20b521e933092a",
@@ -54842,8 +54842,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "5f377adab5e5bcd5",
@@ -55471,8 +55471,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         18.0,
@@ -55523,8 +55523,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: an event flow or logic module names it",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "item_spot": {
       "pos": [
         13.5,
@@ -55814,8 +55814,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "untested"
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "1db921a98e8bb23b",
@@ -60483,8 +60483,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60525,8 +60525,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60572,8 +60572,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60619,8 +60619,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60666,8 +60666,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60713,8 +60713,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60756,7 +60756,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/07/0",
@@ -60838,8 +60839,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60880,8 +60881,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -60923,7 +60924,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/12/1",
@@ -60964,7 +60966,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/13/0",
@@ -61005,7 +61008,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/14/0",
@@ -61045,8 +61049,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61087,8 +61091,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61129,8 +61133,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61171,8 +61175,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61213,8 +61217,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61255,8 +61259,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61297,8 +61301,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61339,8 +61343,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61381,8 +61385,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61423,8 +61427,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61465,8 +61469,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61507,8 +61511,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61555,7 +61559,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/19/1",
@@ -61601,7 +61606,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/19/2",
@@ -61647,7 +61653,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/20/0",
@@ -61688,7 +61695,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/20/1",
@@ -61729,7 +61737,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/20/2",
@@ -61770,7 +61779,8 @@
       "location": null
     },
     "can_be_swapped": true,
-    "always": true
+    "always": true,
+    "cannot_be_swapped_reason": null
   },
   {
     "id": "extra/gate/21/0",
@@ -61810,8 +61820,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61852,8 +61862,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
@@ -61894,8 +61904,8 @@
     "drop": {
       "location": null
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs tracing: custom gate opens not traced yet",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "always": true
   },
   {
