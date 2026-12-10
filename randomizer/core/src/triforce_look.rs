@@ -13,6 +13,7 @@ use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::fres::fill::{self, Geo, Room, Vert};
+use crate::fres::bin::{ptr_at, put32, u16_at, u32_at};
 use crate::fres::{half, model};
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO, ROW_ID};
@@ -160,6 +161,70 @@ fn rename_name(d: &mut [u8], old: &str, new: &str) -> Res<()> {
     Ok(())
 }
 
+/// Where the file's model name tree sits (pointer at 0x30 of the BFRES header).
+const MODEL_DICT: usize = 0x30;
+
+/// Bit `n` of `key` as the game's name trees count it: from the last character, lowest bit first.
+fn key_bit(key: &[u8], n: u32) -> u8 {
+    let i: usize = (n >> 3) as usize;
+    if i >= key.len() { 0 } else { (key[key.len() - 1 - i] >> (n & 7)) & 1 }
+}
+
+/// Node `k` of the name tree at `at`: the bit it tests, its two children and its key.
+fn tree_node(d: &[u8], at: usize, k: usize) -> Res<(i32, usize, usize, Vec<u8>)> {
+    let o: usize = at + 8 + 16 * k;
+    let kp: usize = ptr_at(d, o + 8)?;
+    let len: usize = usize::from(u16_at(d, kp)?);
+    let key: Vec<u8> = d.get(kp + 2..kp + 2 + len).ok_or(E::Format("triforce piece: a model name leaves the file"))?.to_vec();
+    Ok((u32_at(d, o)? as i32, usize::from(u16_at(d, o + 4)?), usize::from(u16_at(d, o + 6)?), key))
+}
+
+/// Whether the name tree at `at` leads to every one of its keys, walked the way the game looks a
+/// name up.
+fn tree_resolves(d: &[u8], at: usize) -> Res<bool> {
+    let n: usize = u32_at(d, at + 4)? as usize;
+    for i in 1..=n {
+        let key: Vec<u8> = tree_node(d, at, i)?.3;
+        let mut prev = tree_node(d, at, 0)?;
+        let mut ci: usize = prev.1;
+        let mut child = tree_node(d, at, ci)?;
+        let mut steps: usize = 0;
+        while prev.0 < child.0 && steps <= n {
+            ci = if key_bit(&key, child.0 as u32) == 1 { child.2 } else { child.1 };
+            prev = child;
+            child = tree_node(d, at, ci)?;
+            steps += 1;
+        }
+        if ci != i || child.3 != key {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The game finds a model in its file by name, through a tree that tests bits of the name. The
+/// token file holds one model, so its tree has one entry, which tests the lowest set bit of the
+/// name counted from its last character: the token's name ends in `d` (bit 2), the piece's in
+/// `P` (bit 4). Left as it was, the tree no longer leads to the renamed model, the game cannot
+/// load it, the piece is never made, and a chest holding one never opens.
+fn retree(d: &mut [u8]) -> Res<()> {
+    let at: usize = ptr_at(d, MODEL_DICT)?;
+    if u32_at(d, at + 4)? != 1 {
+        return Err(E::Format("triforce piece: the token file no longer holds one model, the game files differ"));
+    }
+    let (root_bit, root_left, root_right, _) = tree_node(d, at, 0)?;
+    let (_, left, right, key) = tree_node(d, at, 1)?;
+    if (root_bit, root_left, root_right, left, right) != (-1, 1, 0, 0, 1) || key != FMDB.as_bytes() {
+        return Err(E::Format("triforce piece: the token's model name tree is not the one-entry tree it was, the game files differ"));
+    }
+    let bit: u32 = (0..8 * key.len() as u32).find(|n| key_bit(&key, *n) == 1).ok_or(E::Format("triforce piece: the model name has no set bit"))?;
+    put32(d, at + 8 + 16, bit)?;
+    if !tree_resolves(d, at)? {
+        return Err(E::Format("triforce piece: the model name tree does not lead to the piece's model"));
+    }
+    Ok(())
+}
+
 /// The token model `src` (decompressed) turned into the piece's.
 pub fn build_model(src: &[u8]) -> Res<(Vec<u8>, Info)> {
     let mut d: Vec<u8> = src.to_vec();
@@ -168,6 +233,7 @@ pub fn build_model(src: &[u8]) -> Res<(Vec<u8>, Info)> {
     }
     rename_name(&mut d, SRC_FMDB, FMDB)?;
     rename_name(&mut d, &format!("{PROJECT}.{SRC_FMDB}"), &format!("{PROJECT}.{FMDB}"))?;
+    retree(&mut d)?;
     for (sfx, _) in art::MAPS {
         rename_name(&mut d, &art::old_name(sfx), &art::new_name(sfx))?;
     }
@@ -452,6 +518,14 @@ mod tests {
             assert!(!d.windows(art::old_name(sfx).len()).any(|w| w == art::old_name(sfx).as_bytes()));
         }
         assert!(d.windows(FMDB.len()).any(|w| w == FMDB.as_bytes()));
+        // The game finds the model by name: the token's tree leads to the token, the piece's to
+        // the piece, and a rename alone would leave the piece unfindable.
+        assert!(tree_resolves(&src, ptr_at(&src, MODEL_DICT).unwrap()).unwrap());
+        assert!(tree_resolves(&d, ptr_at(&d, MODEL_DICT).unwrap()).unwrap());
+        assert_eq!(tree_node(&d, ptr_at(&d, MODEL_DICT).unwrap(), 1).unwrap().3, FMDB.as_bytes());
+        let mut stale: Vec<u8> = src.clone();
+        rename_name(&mut stale, SRC_FMDB, FMDB).unwrap();
+        assert!(!tree_resolves(&stale, ptr_at(&stale, MODEL_DICT).unwrap()).unwrap(), "renaming alone already leads to the piece");
         let sheen: &[u8] = b"CmnTex_Chara_Fake_Specular_Obj_Rupee_Metal_Emc";
         assert!(d.windows(sheen.len()).any(|w| w == sheen), "the shared metal sheen stays");
         let size: V3 = sub(info.max, info.min);

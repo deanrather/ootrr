@@ -11,7 +11,7 @@ export const state = {
   plando: [],
   paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },
   include_update: false,
-  cosmetic: { music: "off", sfx: "off", custom_music: "", n64_rom: "", music_picks: {}, music_locks: {}, seed: "", title: true, icon: true, parts: {}, locks: {}, reroll: false, style: "random" },
+  cosmetic: { music: "off", sfx: "off", custom_music: "", n64_rom: "", music_picks: {}, music_locks: {}, music_blocked: {}, battle: true, now_playing: false, seed: "", title: true, icon: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
   mod_check: null,
   result: null,
@@ -56,10 +56,10 @@ export function touch() {
 }
 
 // A stored place map of the music editor: place keys to values `ok` accepts, at most 100.
-function music_map(o, ok) {
+function music_map(o, ok, most = 100) {
   const out = {};
   if (!o || typeof o !== "object" || Array.isArray(o)) return out;
-  for (const [k, v] of Object.entries(o).slice(0, 100)) if (/^BGM_\w{1,60}$/.test(k) && ok(v)) out[k] = v;
+  for (const [k, v] of Object.entries(o).slice(0, most)) if (/^BGM_\w{1,60}$/.test(k) && ok(v)) out[k] = v;
   return out;
 }
 
@@ -95,6 +95,9 @@ export function restore(schema) {
     if (typeof s.cosmetic.n64_rom === "string") state.cosmetic.n64_rom = s.cosmetic.n64_rom.slice(0, 1024);
     state.cosmetic.music_picks = music_map(s.cosmetic.music_picks, (v) => typeof v === "string" && /^BGM_\w{1,60}$/.test(v));
     state.cosmetic.music_locks = music_map(s.cosmetic.music_locks, (v) => v === true);
+    state.cosmetic.music_blocked = music_map(s.cosmetic.music_blocked, (v) => v === true, 20000);
+    if (typeof s.cosmetic.battle === "boolean") state.cosmetic.battle = s.cosmetic.battle;
+    if (typeof s.cosmetic.now_playing === "boolean") state.cosmetic.now_playing = s.cosmetic.now_playing;
     if (typeof s.cosmetic.seed === "string") state.cosmetic.seed = s.cosmetic.seed.slice(0, 64);
     if (typeof s.cosmetic.title === "boolean") state.cosmetic.title = s.cosmetic.title;
     if (typeof s.cosmetic.icon === "boolean") state.cosmetic.icon = s.cosmetic.icon;

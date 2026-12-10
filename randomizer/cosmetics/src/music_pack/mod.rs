@@ -1,4 +1,4 @@
-//! Custom music from a folder of WAV songs.
+//! Custom music from a folder of WAV and Ogg Vorbis songs, and Ship of Harkinian music packs.
 //!
 //! The songs are encoded once into a cache (the app's data folder, or a folder inside the song
 //! folder from the command line), named `BGM_OOTRR_*.bwav`. A seed adds the song names (a record
@@ -11,6 +11,7 @@
 pub mod bank;
 pub mod bwav;
 mod dsp;
+pub mod ogg;
 pub mod otr;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
@@ -50,13 +51,18 @@ pub fn is_fanfare(name: &str) -> bool {
 /// Where a song comes from.
 pub enum From {
     Wav(PB),
+    Ogg(PB),
     Tune(otr::Tune),
+    /// A streamed song of a pack (the pack file), an Ogg Vorbis or WAV file inside it.
+    Clip(PB, otr::archive::Clip),
 }
 
 pub struct Song {
     pub name: String,
     /// The file it was made from, by file name; for a pack tune, the pack and the tune.
     pub source: String,
+    /// The song's own title: the tune's name, or the file name without its extension.
+    pub title: String,
     pub fanfare: bool,
     from: From,
     stamp: String,
@@ -86,6 +92,11 @@ impl Pack {
 
     pub fn source<'a>(&'a self, name: &'a str) -> &'a str {
         self.songs.iter().find(|s| s.name == name).map_or(name, |s| s.source.as_str())
+    }
+
+    /// The title of the song `name`, or the name itself when the pack has no such song.
+    pub fn title<'a>(&'a self, name: &'a str) -> &'a str {
+        self.songs.iter().find(|s| s.name == name).map_or(name, |s| s.title.as_str())
     }
 }
 
@@ -147,16 +158,21 @@ fn found(music: &P) -> Res<(Vec<Found>, Vec<String>)> {
     let mut notes: Vec<String> = Vec::new();
     for (file, path, m) in files {
         let st: String = stamp(&m);
-        if file.to_ascii_lowercase().ends_with(".wav") {
+        let lower: String = file.to_ascii_lowercase();
+        if lower.ends_with(".wav") || lower.ends_with(".ogg") {
             let stem: String = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Song").to_string();
             let fanfare: bool = otr::archive::is_fanfare(&stem);
             let stem: String = if fanfare { otr::archive::label(&stem) } else { stem };
-            out.push(Found { source: file, from: From::Wav(path), stamp: st, fanfare, stem });
+            let from: From = if lower.ends_with(".ogg") { From::Ogg(path) } else { From::Wav(path) };
+            out.push(Found { source: file, from, stamp: st, fanfare, stem });
         } else if otr::is_pack(&file) {
             match otr::archive::read(&path) {
-                Ok(tunes) => {
-                    for t in tunes {
+                Ok(c) => {
+                    for t in c.tunes {
                         out.push(Found { source: format!("{file}: {}", t.name), stem: t.name.clone(), fanfare: t.fanfare, stamp: st.clone(), from: From::Tune(t) });
+                    }
+                    for k in c.clips {
+                        out.push(Found { source: format!("{file}: {}", k.name), stem: k.name.clone(), fanfare: k.fanfare, stamp: st.clone(), from: From::Clip(path.clone(), k) });
                     }
                 }
                 Err(e) => notes.push(format!("Custom music: the pack {file} was left out: {e}.")),
@@ -224,6 +240,30 @@ fn make_one(song: &Song, band: Option<&otr::Band>, target: f32) -> Res<Vec<u8>> 
             let w: bwav::Wav = bwav::read_wav(&fs::read(path)?)?;
             encode(w.ch, w.rate, w.lp.map(|(s, e)| (s as u32, e as u32)), song.fanfare, target)
         }
+        From::Ogg(path) => {
+            let w: bwav::Wav = ogg::read(&fs::read(path)?)?;
+            encode(w.ch, w.rate, w.lp.map(|(s, e)| (s as u32, e as u32)), song.fanfare, target)
+        }
+        From::Clip(pack, clip) => {
+            let mut parts: Vec<bwav::Wav> = Vec::new();
+            for loc in &clip.locs {
+                let raw: Vec<u8> = otr::archive::take(pack, loc)?;
+                parts.push(if ogg::is_ogg(&raw) {
+                    ogg::read(&raw)?
+                } else if otr::archive::is_wav(&raw) {
+                    bwav::read_wav(&raw)?
+                } else {
+                    return Err(E::Format("its audio is in a format that cannot be read (only Ogg Vorbis, Ogg Opus and WAV)"));
+                });
+            }
+            let first: &bwav::Wav = parts.first().ok_or(E::Format("it has no audio"))?;
+            let (decoded, tags): (u32, Option<(u64, u64)>) = (first.rate, first.lp);
+            let mut ch: Vec<Vec<f32>> = if parts.len() == 1 { parts.remove(0).ch } else { parts.into_iter().filter_map(|w| w.ch.into_iter().next()).collect() };
+            let len: usize = ch.iter().map(Vec::len).min().unwrap_or(0);
+            ch.iter_mut().for_each(|c| c.truncate(len));
+            let lp: Option<(u64, u64)> = clip.lp.or(tags);
+            encode(ch, clip.rate.unwrap_or(decoded), lp.map(|(s, e)| (s as u32, e as u32)), song.fanfare, target)
+        }
         From::Tune(t) => {
             let band: &otr::Band = band.ok_or(E::Format("music pack songs need the N64 ROM"))?;
             let (ch, repeat): (Vec<Vec<f32>>, Option<usize>) = band.play(t)?;
@@ -265,6 +305,51 @@ pub fn song_names(music: &P) -> Res<Vec<(String, String, bool)>> {
     Ok(names.into_iter().zip(found).map(|(n, f)| (n, f.source, f.fanfare)).collect())
 }
 
+/// A song of a music folder as the music editor shows it.
+pub struct Listed {
+    /// The name the seed gives it.
+    pub name: String,
+    /// The file it comes from; for a pack tune, the pack and the tune.
+    pub source: String,
+    pub fanfare: bool,
+    /// Why the song cannot play, as a build would find it; none when it can.
+    pub why: Option<String>,
+}
+
+/// The songs of a music folder, named as the seed will name them, with what keeps any of them
+/// from playing: a pack tune needs the N64 ROM (`rom`, or one in the folder) and every
+/// instrument set it uses. Nothing is encoded. Notes say which packs could not be read.
+pub fn song_list(music: &P, rom: Option<&P>) -> Res<(Vec<Listed>, Vec<String>)> {
+    if !music.is_dir() {
+        return Err(E::Msg(format!("custom music: the folder {} does not exist", music.display())));
+    }
+    let (found, notes): (Vec<Found>, Vec<String>) = found(music)?;
+    let names: Vec<String> = name_all(&found, &mut |_| false);
+    let in_folder: Option<PB> = rom_in(music);
+    let rom: Option<&P> = rom.or(in_folder.as_deref());
+    let mut band: Result<otr::Band, String> = if !found.iter().any(|f| matches!(f.from, From::Tune(_))) {
+        Err(String::new())
+    } else {
+        match rom {
+            None => Err("pack songs need your Ocarina of Time N64 ROM".to_string()),
+            Some(r) => otr::Band::open(r).map_err(|e| format!("the N64 ROM cannot be used: {e}")),
+        }
+    };
+    let out: Vec<Listed> = names
+        .into_iter()
+        .zip(found)
+        .map(|(name, f)| {
+            let why: Option<String> = match (&f.from, &mut band) {
+                (From::Wav(_) | From::Ogg(_) | From::Clip(..), _) => None,
+                (From::Tune(t), Ok(b)) => (!b.load(t)).then(|| "it uses instruments your N64 ROM lacks".to_string()),
+                (From::Tune(_), Err(e)) => Some(e.clone()),
+            };
+            Listed { name, source: f.source, fanfare: f.fanfare, why }
+        })
+        .collect();
+    Ok((out, notes))
+}
+
 /// An N64 ROM file in the song folder (.z64, .n64 or .v64), for music packs when none is given.
 pub fn rom_in(music: &P) -> Option<PB> {
     let mut roms: Vec<PB> = fs::read_dir(music).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().and_then(|x| x.to_str()).is_some_and(|x| ["z64", "n64", "v64"].iter().any(|k| x.eq_ignore_ascii_case(k)))).collect();
@@ -272,13 +357,15 @@ pub fn rom_in(music: &P) -> Option<PB> {
     roms.into_iter().next()
 }
 
-/// Whether a file name is a song a folder can hold: a WAV file or a music pack.
+/// Whether a file name is a song a folder can hold: a WAV or Ogg file, or a music pack.
 pub fn is_song_file(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".wav") || otr::is_pack(name)
+    let n: String = name.to_ascii_lowercase();
+    n.ends_with(".wav") || n.ends_with(".ogg") || otr::is_pack(name)
 }
 
-/// Finds the songs in `music` (WAV files, and the tunes of .otr/.o2r music packs, which need
-/// the N64 ROM `rom`, or one in the folder) and names them; nothing is encoded yet (see
+/// Finds the songs in `music` (WAV and Ogg Vorbis files, and the songs of .otr/.o2r music
+/// packs: their sequences need the N64 ROM `rom`, or one in the folder; their streamed audio
+/// does not) and names them; nothing is encoded yet (see
 /// `make`). Notes say what was left out.
 pub fn scan(music: &P, cache: &P, rom: Option<&P>, rf: &mut Romfs) -> Res<(Pack, Vec<String>)> {
     let in_folder: Option<PB> = rom_in(music);
@@ -301,7 +388,7 @@ pub fn scan(music: &P, cache: &P, rom: Option<&P>, rf: &mut Romfs) -> Res<(Pack,
                 let before: usize = found.len();
                 found.retain(|f| match &f.from {
                     From::Tune(t) => b.load(t),
-                    From::Wav(_) => true,
+                    _ => true,
                 });
                 if found.len() < before {
                     notes.push(format!("Custom music: {} pack songs were left out, as they use instruments the N64 ROM lacks.", before - found.len()));
@@ -309,11 +396,11 @@ pub fn scan(music: &P, cache: &P, rom: Option<&P>, rf: &mut Romfs) -> Res<(Pack,
                 band = Some(b);
             }
             Some(Err(e)) => {
-                found.retain(|f| matches!(f.from, From::Wav(_)));
+                found.retain(|f| !matches!(f.from, From::Tune(_)));
                 notes.push(format!("Custom music: the {tunes} music pack songs were left out: {e}."));
             }
             None => {
-                found.retain(|f| matches!(f.from, From::Wav(_)));
+                found.retain(|f| !matches!(f.from, From::Tune(_)));
                 notes.push(format!("Custom music: the {tunes} music pack songs were left out, as they need your Ocarina of Time N64 ROM (set the N64 ROM for music packs)."));
             }
         }
@@ -333,7 +420,7 @@ pub fn scan(music: &P, cache: &P, rom: Option<&P>, rf: &mut Romfs) -> Res<(Pack,
         .zip(names)
         .map(|(f, name)| {
             let made: bool = known.get(&f.source).is_some_and(|(n, s)| *n == name && *s == f.stamp) && cache.join(format!("{name}.bwav")).is_file();
-            Song { name, source: f.source, fanfare: f.fanfare, from: f.from, stamp: f.stamp, made }
+            Song { name, source: f.source, title: f.stem, fanfare: f.fanfare, from: f.from, stamp: f.stamp, made }
         })
         .collect();
     Ok((Pack { dir: cache.to_path_buf(), songs, band }, notes))
@@ -520,7 +607,63 @@ mod tests {
         assert!(bwav::loops(&encode(vec![tone.clone()], 48000, None, false, 0.1).unwrap()));
         assert!(encode(vec![tone[..100].to_vec()], 48000, None, false, 0.1).is_err(), "too short");
         assert!(otr::is_pack("Darunia's Joy.OTR") && otr::is_pack("x.o2r") && !otr::is_pack("x.wav"));
+        assert!(is_song_file("Town.OGG") && is_song_file("x.o2r") && !is_song_file("x.mp3"));
         assert!(is_song_file("a.WAV") && is_song_file("b.otr") && !is_song_file("c.z64"));
+    }
+
+    #[test]
+    fn ogg_files_and_streamed_pack_songs_are_found_and_encoded() {
+        let sine: &[u8] = include_bytes!("testdata/sine-stereo.ogg");
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_ogg_songs_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Lake.ogg"), sine).unwrap();
+        fs::write(dir.join("Win_fanfare.OGG"), sine).unwrap();
+        fs::write(dir.join("Streamed.o2r"), otr::archive::tests::zip(&[("custom/sound/Town_bgm.ogg", sine), ("custom/samples/Town", b"<Sample CustomFormat=\"ogg\" Path=\"custom/sound/Town_bgm.ogg\"><ADPCMLoop Start=\"4410\" End=\"8820\" Count=\"-1\"/></Sample>")])).unwrap();
+        let (found, notes): (Vec<Found>, Vec<String>) = found(&dir).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let got: Vec<(&str, &str, bool)> = found.iter().map(|f| (f.source.as_str(), f.stem.as_str(), f.fanfare)).collect();
+        assert_eq!(got, [("Lake.ogg", "Lake", false), ("Streamed.o2r: Town", "Town", false), ("Win_fanfare.OGG", "Win", true)]);
+        let listed: Vec<Listed> = song_list(&dir, None).unwrap().0;
+        assert!(listed.iter().all(|l| l.why.is_none()), "no N64 ROM is needed");
+        for f in found {
+            let song: Song = Song { name: "BGM_OOTRR_x".to_string(), source: f.source, title: f.stem, fanfare: f.fanfare, from: f.from, stamp: String::new(), made: false };
+            let b: Vec<u8> = make_one(&song, None, 0.1).unwrap();
+            assert!(b.len() > 1000, "{}", song.source);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_streamed_pack_song_joins_its_left_and_right_files_at_the_rate_its_font_gives() {
+        let (l, r): (Vec<u8>, Vec<u8>) = (ogg::tests::opus_tone(440.0, 2.0, &[]), ogg::tests::opus_tone(660.0, 2.0, &[]));
+        let sample = |side: &str, lp: &str| format!("<Sample Version=\"0\" Codec=\"S16\" CustomFormat=\"ogg\" Size=\"192000\" Path=\"custom/sampleData/Game - Tifa&apos;s Theme.mp3_{side}\">\n    <ADPCMLoop {lp}/>\n</Sample>");
+        let font: String = ["L", "R"].map(|s| format!("<Instrument IsValid=\"true\"><NormalNotesSound SampleRef=\"custom/samples/Game - Tifa&apos;s Theme.mp3_{s}_SAMPLE.xml\" Tuning=\"1.378125\"/></Instrument>")).concat();
+        let font: String = format!("<SoundFont Version=\"0\"><Drums/><Instruments>{font}</Instruments></SoundFont>");
+        let seq: &[u8] = b"<Sequence Index=\"0\" Streamed=\"true\" Length=\"3\" Looped=\"true\" Stereo=\"true\"><FontIndicies><FontIndex FontIdx=\"1\"/></FontIndicies></Sequence>";
+        let (sl, sr): (String, String) = (sample("L", "Start=\"4800\" End=\"48000\" Count=\"-1\""), sample("R", "Start=\"4800\" End=\"48000\" Count=\"-1\""));
+        let pack: Vec<u8> = otr::archive::tests::zip(&[
+            ("custom/samples/Game - Tifa's Theme.mp3_L_SAMPLE.xml", sl.as_bytes()),
+            ("custom/sampleData/Game - Tifa's Theme.mp3_L", &l),
+            ("custom/samples/Game - Tifa's Theme.mp3_R_SAMPLE.xml", sr.as_bytes()),
+            ("custom/sampleData/Game - Tifa's Theme.mp3_R", &r),
+            ("custom/fonts/Game - Tifa's Theme.mp3_FONT.xml", font.as_bytes()),
+            ("custom/music/Game - Tifa's Theme.mp3_SEQ.xml", seq),
+        ]);
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_streamed_songs_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Game.o2r"), &pack).unwrap();
+        let (mut found, notes): (Vec<Found>, Vec<String>) = found(&dir).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(found.len(), 1, "one song, not one per channel");
+        let f: Found = found.remove(0);
+        assert_eq!((f.source.as_str(), f.stem.as_str(), f.fanfare), ("Game.o2r: Game - Tifa's Theme", "Game - Tifa's Theme", false));
+        let From::Clip(_, clip) = &f.from else { panic!("a streamed song") };
+        assert_eq!((clip.locs.len(), clip.lp, clip.rate), (2, Some((4800, 47_999)), Some(44_100)));
+        let song: Song = Song { name: "BGM_OOTRR_x".to_string(), source: f.source, title: f.stem, fanfare: f.fanfare, from: f.from, stamp: String::new(), made: false };
+        assert!(make_one(&song, None, 0.1).unwrap().len() > 10_000);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::path::Path as P;
 use std::sync::Arc;
 
 use ootrr_core::colors::{self, Colors};
-use ootrr_core::cosmetic::{self, Cosmetics, Music};
+use ootrr_core::cosmetic::{Cosmetics, Music};
 use ootrr_core::sfx::Sfx;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::modpack::Host;
@@ -141,6 +141,22 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 2;
             continue;
         }
+        if a[i] == "--no-battle-music" {
+            cos.battle_music = false;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--song-card" {
+            cos.now_playing = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--block-music" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing track after --block-music"))?;
+            cos.music_blocked.insert(v.to_string());
+            i += 2;
+            continue;
+        }
         if a[i] == "--custom-music" {
             cos.custom_music = Some(a.get(i + 1).map(std::path::PathBuf::from).ok_or(Error::Format("missing folder after --custom-music"))?);
             i += 2;
@@ -254,7 +270,7 @@ pub fn build(a: &[String]) -> Res<()> {
             println!("{n}");
         }
     }
-    for n in cosmetic::apply(&b.root, P::new(romfs), &cos)? {
+    for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
     let merged: ootrr_core::mod_merge::Merged = ootrr_core::mod_merge::apply(&b.root, romfs, P::new(load), name)?;
