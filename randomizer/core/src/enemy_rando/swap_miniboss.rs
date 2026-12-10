@@ -234,10 +234,10 @@ pub fn fix(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Vec<Ot>> {
 mod tests {
     use super::*;
     use crate::romfs::Romfs;
-    use std::path::PathBuf;
+    use std::path::PathBuf as PB;
 
     fn romfs() -> Option<Romfs> {
-        let p: PathBuf = PathBuf::from(std::env::var("OOTRR_ROMFS").ok()?);
+        let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
         Romfs::open(&p).ok()
     }
 

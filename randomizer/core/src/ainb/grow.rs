@@ -355,7 +355,7 @@ mod tests {
     fn link_bool_marks_source_output_and_rewires_query_list() {
         let mut a: Ainb = synth();
         let q1: usize = a.add_node(&super::super::build::Spec::query("QueryA", "q1").out(1, "Flag")).unwrap();
-        let mut q2_spec = super::super::build::Spec::query("QueryB", "q2");
+        let mut q2_spec: super::super::build::Spec = super::super::build::Spec::query("QueryB", "q2");
         q2_spec = q2_spec.spare(1, "Out");
         let q2: usize = a.add_node(&q2_spec).unwrap();
         let sel: usize = a

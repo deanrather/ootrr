@@ -554,6 +554,10 @@ fn pair(a: u64, b: u64) -> Node {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan> {
+    place_with_souls(y, raws, g, found, &[])
+}
+
+pub fn place_with_souls(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_flags: &[Option<String>]) -> Res<Plan> {
     let kinds: Vec<String> = found.guards.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let hand_kinds: Vec<String> = found.ring.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
@@ -609,8 +613,9 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         used.push(h);
         let (at, turned): ([f32; 3], f32) = spots[n % spots.len()];
         let mut c: Node = actor(BARRIER, h, at, euler(0.0, turned));
+        let ref_dst: u64 = if soul_flags.get(*j).and_then(|x| x.as_deref()).is_some() { area_hash } else { ghs[*j] };
         let mut l: Node = Node::Map(Vec::new());
-        l.set("Dst", Node::U64(ghs[*j]));
+        l.set("Dst", Node::U64(ref_dst));
         l.set("Gyaml", Node::Str("Reference".to_string()));
         l.set("Name", Node::Str("Reference".to_string()));
         l.set("Src", Node::U64(h));
@@ -619,7 +624,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         refs.push(link(id, h));
         for name in SHARED {
             if y.root.get(name).is_some() {
-                list(y, name)?.push(pair(ghs[*j], h));
+                list(y, name)?.push(pair(ref_dst, h));
             }
         }
     }
@@ -844,10 +849,9 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
                 puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
             }
         }
-        let mut plan: Plan = place(&mut m.ys, &raws, g, &found)?;
-        if let Some(d) = ed_data {
-            plan.soul_flags = guard_souls(d, g, &found);
-        }
+        let soul_flags: Vec<Option<String>> = ed_data.map(|d| guard_souls(d, g, &found)).unwrap_or_default();
+        let mut plan: Plan = place_with_souls(&mut m.ys, &raws, g, &found, &soul_flags)?;
+        plan.soul_flags = soul_flags;
         plans.push(plan);
     }
     let mut outs: Vec<Out> = Vec::new();
