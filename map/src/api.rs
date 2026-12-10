@@ -506,7 +506,7 @@ impl Api {
             "/api/enemies/placements" => Answer::json(&crate::enemies::placements(self.modkit.as_deref(), p("map")?)?),
             "/api/enemies/gates" => Answer::json(&crate::enemies::gates(self.modkit.as_deref(), p("map")?)?),
             "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
-            "/api/enemies/kinds" =>Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
+            "/api/enemies/kinds" => Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             "/api/placements" => {
                 let f: PB = self.placements_file()?;

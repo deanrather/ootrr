@@ -77,6 +77,18 @@ pub fn sides(rows: &[Json], base: &str, age: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+pub fn rooms(rows: &[Json], base: &str, age: &str) -> Vec<i32> {
+    rows.iter().filter(|r| other(r, base, age)).filter_map(|r| r.get("room").and_then(Json::as_i64)).map(|n| n as i32).collect()
+}
+
+pub fn skipped(kept: usize) -> String {
+    let mut s: String = "the generator skips this map (a town, a peaceful map, a variant of a map, or no walk mesh), so nothing is deleted and nothing placed".to_string();
+    if kept > 0 {
+        s += &format!(": its {kept} generated rows stay as they are");
+    }
+    s
+}
+
 pub fn ids(kept: &BS<&str>, variant: &str, n: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut i: usize = 0;
@@ -189,7 +201,7 @@ pub fn short_why(count: usize, room: usize, short: usize) -> Option<&'static str
     } else if room < count {
         Some("the generator's caps are full (its area caps and 900 a map)")
     } else {
-        Some("no free spot was found in the generator's tries")
+        Some("no free spot was found in the generator's tries (its spot rules, 12 a room and 6 u from hand and special rows)")
     }
 }
 
@@ -229,14 +241,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let ask: HAsk = HAsk { count, goal: goal.clone(), others, sides: sides(rows, base, age) };
+        let ask: HAsk = HAsk { count, goal: goal.clone(), others, rooms: rooms(rows, base, age), sides: sides(rows, base, age) };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let got: Option<Plan> = horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref())?;
-        if got.is_none() {
-            notes.push("the generator skips this map (a town, a peaceful map, or no walk mesh), so it gets no generated enemies".to_string());
-        }
-        got
+        horde::reshuffle(rf, &none, v, &job.seed, &ask, mv.as_ref())?
     };
+    let skip_kept: usize = gone.len();
+    let gone: Vec<(String, Json)> = if p.is_none() && count > 0 { Vec::new() } else { gone };
     let g: Option<Ground> = if p.is_some() { ground::load(rf, v)? } else { None };
     let d: &ed::Data = ed::data()?;
     let gone_ids: BS<&str> = gone.iter().map(|x| x.0.as_str()).collect();
@@ -286,6 +296,12 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
     }
     if no_spot > 0 {
         line += &format!(". {no_spot} left out, no spot could be measured");
+    }
+    if refused_n > 0 {
+        line += &format!(". The spot rule of Place would refuse {refused_n} of the {} floor points placed", dry.len());
+    }
+    if p.is_none() && count > 0 {
+        line += &format!(". {}", skipped(skip_kept));
     }
     let mix: Json = Json::obj().with("vanilla", Json::Arr(van.iter().map(|n| Json::Int(*n as i64)).collect())).with("placed", Json::Arr(placed.iter().map(|n| Json::Int(*n as i64)).collect())).with("closed", Json::Arr(p.as_ref().map(|p| p.mix.closed).unwrap_or([false; 3]).iter().map(|b| Json::Bool(*b)).collect()));
     let summary: Json = Json::obj()
@@ -465,7 +481,7 @@ mod tests {
         assert_eq!(random_count(500, 0, 0, 0), 0);
         assert_eq!(random_count(0, 0, 4, 2), 0);
         assert_eq!(short_why(333, 270, 63), Some("the generator's caps are full (its area caps and 900 a map)"));
-        assert_eq!(short_why(333, 333, 2), Some("no free spot was found in the generator's tries"));
+        assert_eq!(short_why(333, 333, 2), Some("no free spot was found in the generator's tries (its spot rules, 12 a room and 6 u from hand and special rows)"));
         assert_eq!(short_why(333, 270, 0), None);
         let rs: Vec<Json> = rows();
         assert_eq!(rs.iter().filter(|x| other(x, "LostWood", "adult")).count(), 2);
@@ -515,12 +531,14 @@ mod tests {
             def("DodongoCavern", "DodongoCavern", false),
             def("HyruleField_Adult", "HyruleField_Adult", false),
             def("HyruleField_Adult_WithLakeHyliaDrained", "HyruleField_Adult", true),
+            def("GerudoValley_Adult_FixedBridge", "GerudoValley_Adult", true),
+            def("GerudoValley_Adult", "GerudoValley_Adult", false),
             def("LostWood", "LostWood", false),
             def("LostWood_Adult", "LostWood", true),
             def("LostWood_Child", "LostWood", true),
         ];
         let maps: Vec<String> = variants(&defs);
-        assert_eq!(maps, ["DodongoCavern", "HyruleField_Adult", "LostWood_Adult", "LostWood_Child"], "one map per map and age, the plain name, the way the generator names its rows");
+        assert_eq!(maps, ["DodongoCavern", "GerudoValley_Adult", "HyruleField_Adult", "LostWood_Adult", "LostWood_Child"], "one map per map and age, the plain name, the way the generator names its rows");
         let rs: Vec<Json> = rows();
         assert_eq!(left(&rs, &maps), 1, "Graveyard's generated row is no map of the list");
         let mut more: Vec<Json> = rows();
@@ -602,5 +620,151 @@ mod tests {
         fs::write(&p, t.replace(",\r\n {", ",\r\n\r\n {")).unwrap();
         assert_eq!(placements::edit(&p, &batch(&v, &[], Vec::new())).unwrap_err().status, 422);
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    struct Game {
+        lib: Library,
+        names: Names,
+        rf: Romfs,
+    }
+
+    fn game() -> Option<Game> {
+        let root: String = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty())?;
+        let home: &P = P::new(&root);
+        let lib: Library = Library::open(crate::files::Files::folder(home).unwrap(), Vec::new()).unwrap();
+        Some(Game { lib, names: Names::load().unwrap(), rf: Romfs::open(home).unwrap() })
+    }
+
+    fn at(id: &str, origin: &str, map: &str, age: &str, room: Option<i64>, p: &Json) -> Json {
+        let mut x: Json = r(id, origin, map, age, "Enemy_Stalfos");
+        x.put("pos", p.clone());
+        x.put("room", room.map_or(Json::Null, Json::Int));
+        x
+    }
+
+    fn planned(g: &mut Game, rs: &[Json], tag: &str, variant: &str) -> Out {
+        let d: PB = dir(tag, &file(rs));
+        let listed: Json = placements::list(&placements::path(&d), None).unwrap();
+        let job: Job = Job { variant: variant.to_string(), target: None, seed: format!("test/{variant}"), stamp: "generated-2026-12-10".to_string() };
+        let out: Out = plan(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &listed, &job).unwrap();
+        fs::remove_dir_all(&d).unwrap();
+        out
+    }
+
+    fn ops<'a>(b: &'a Json, op: &str) -> Vec<&'a Json> {
+        b.get("ops").and_then(Json::as_arr).unwrap().iter().filter(|o| text(o, "op") == op).collect()
+    }
+
+    fn xyz(r: &Json) -> [f32; 3] {
+        pos(r).unwrap()
+    }
+
+    fn far(a: [f32; 3], b: [f32; 3]) -> f32 {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    }
+
+    fn per_room(rows: &[&Json]) -> BM<(String, i64), usize> {
+        let mut by: BM<(String, i64), usize> = BM::new();
+        for x in rows {
+            if let Some(n) = x.get("room").and_then(Json::as_i64) {
+                *by.entry((text(x, "map").to_string(), n)).or_insert(0) += 1;
+            }
+        }
+        by
+    }
+
+    #[test]
+    fn reshuffle_deletes_nothing_on_a_map_the_generator_skips_and_says_why() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        for (v, base, age) in [("HyruleField_Adult_WithLakeHyliaDrained", "HyruleField", "adult"), ("GerudoValley_Adult_FixedBridge", "GerudoValley", "adult"), ("GerudoTrainingGround", "GerudoTrainingGround", "both")] {
+            let rs: Vec<Json> = vec![r("g1", "generated", base, age, "Enemy_Keese"), r("g2", "generated", base, age, "Enemy_Wolfos"), r("h1", "hand", base, age, "Enemy_Stalfos")];
+            let out: Out = planned(&mut g, &rs, "skip", v);
+            let line: &str = text(&out.summary, "line");
+            println!("{line}");
+            assert!(num(&out.summary, "random") > 0, "{v}: the test needs a map that asks for enemies");
+            assert!(ops(&out.batch, "delete").is_empty() && ops(&out.batch, "add").is_empty(), "{v}: {line}");
+            assert_eq!(num(&out.summary, "deleted"), 0, "{v}");
+            assert!(line.contains("the generator skips this map") && line.contains("nothing is deleted") && line.contains("its 2 generated rows stay"), "{v}: {line}");
+        }
+    }
+
+    #[test]
+    fn reshuffle_plan_deletes_only_its_own_generated_rows_and_keeps_12_a_room_and_6_u_from_hand_and_special() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let map: &str = "FireTemple";
+        let mut rs: Vec<Json> = vec![r("extra/horde/FireTemple/0001", "generated", map, "both", "Enemy_Keese"), r("extra/horde/FireTemple/0002", "generated", map, "both", "Enemy_Keese"), r("v1", "vanilla", map, "both", "Enemy_Keese"), r("extra/horde/LostWood_Adult/0001", "generated", "LostWood", "adult", "Enemy_Keese")];
+        let first: Out = planned(&mut g, &rs, "plan1", map);
+        let added: Vec<Json> = ops(&first.batch, "add").iter().map(|o| o.get("record").unwrap().clone()).collect();
+        let busy: BM<(String, i64), usize> = per_room(&added.iter().collect::<Vec<&Json>>());
+        let (room, n): (i64, usize) = busy.iter().map(|(k, n)| (k.1, *n)).max_by_key(|x| x.1).unwrap();
+        println!("{map}: first plan placed {}, busiest room {room} holds {n}", added.len());
+        let fixed: Vec<&Json> = added.iter().filter(|x| x.get("room").and_then(Json::as_i64) == Some(room)).take(8).collect();
+        for (i, x) in fixed.iter().enumerate() {
+            let origin: &str = if i % 2 == 0 { "hand" } else { "special" };
+            rs.push(at(&format!("{origin}{i}"), origin, map, "both", Some(room), x.get("pos").unwrap()));
+        }
+        let out: Out = planned(&mut g, &rs, "plan2", map);
+        let gone: BS<&str> = ops(&out.batch, "delete").iter().map(|o| text(o, "id")).collect();
+        let mine: BS<&str> = rs.iter().filter(|x| text(x, "origin") == "generated" && text(x, "map") == map).map(|x| text(x, "id")).collect();
+        assert_eq!(gone, mine, "deletes are exactly the generated rows of {map} and its age");
+        let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
+        assert!(!adds.is_empty());
+        let kept: BS<&str> = rs.iter().map(|x| text(x, "id")).filter(|i| !gone.contains(i)).collect();
+        for a in &adds {
+            assert_eq!((text(a, "map"), age(a), text(a, "origin")), (map, "both", "generated"), "{}", text(a, "id"));
+            assert!(!kept.contains(text(a, "id")), "{} takes a kept id", text(a, "id"));
+        }
+        let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
+        let near: usize = adds.iter().filter(|a| others.iter().any(|o| far(xyz(a), xyz(o)) < horde::KEEP_AWAY)).count();
+        let all: Vec<&Json> = adds.iter().copied().chain(others.iter().copied()).collect();
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM).collect();
+        println!("{map}: placed {}, {} hand and special in room {room}, rooms over 12: {full:?}, new rows within 6 u of a hand or special row: {near}", adds.len(), others.len());
+        assert!(full.is_empty(), "{map}: rooms over 12 counting hand and special: {full:?}");
+        assert_eq!(near, 0, "{map}: new rows within 6 u of a hand or special row");
+        assert!(text(&out.summary, "line").contains(&format!("{} hand, {} special", 4, 4)));
+    }
+
+    #[test]
+    fn reshuffle_every_map_touches_only_generated_rows_of_the_maps_it_runs() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let maps: Vec<String> = variants(&g.lib.defs);
+        let pt: Json = json::parse("[0.0, 0.0, 0.0]").unwrap();
+        let mut rs: Vec<Json> = Vec::new();
+        for (i, v) in maps.iter().enumerate() {
+            let (b, a): (&str, &str) = (base_of(v), age_of(v));
+            rs.push(r(&format!("extra/horde/{v}/0001"), "generated", b, a, "Enemy_Keese"));
+            rs.push(r(&format!("v{i}"), "vanilla", b, a, "Enemy_Keese"));
+            rs.push(at(&format!("h{i}"), "hand", b, a, Some(0), &pt));
+        }
+        rs.push(r("odd", "generated", "NoSuchMap", "adult", "Enemy_Keese"));
+        let d: PB = dir("every", &file(&rs));
+        let listed: Json = placements::list(&placements::path(&d), None).unwrap();
+        let out: Out = every(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &listed, &maps, "test-every", "generated-2026-12-10").unwrap();
+        fs::remove_dir_all(&d).unwrap();
+        let run: BS<(&str, &str)> = maps.iter().map(|v| (base_of(v), age_of(v))).collect();
+        let skipped: BS<&str> = out.summary.get("maps").and_then(Json::as_arr).unwrap().iter().filter(|m| text(m, "line").contains("the generator skips this map")).map(|m| text(m, "map")).collect();
+        let gone: BS<&str> = ops(&out.batch, "delete").iter().map(|o| text(o, "id")).collect();
+        let want: BS<&str> = rs.iter().filter(|x| text(x, "origin") == "generated" && run.contains(&(text(x, "map"), age(x)))).filter(|x| !skipped.iter().any(|v| (base_of(v), age_of(v)) == (text(x, "map"), age(x)))).map(|x| text(x, "id")).collect();
+        println!("{} maps, {} skipped, {} deleted, {} added", maps.len(), skipped.len(), gone.len(), ops(&out.batch, "add").len());
+        assert_eq!(gone, want, "deletes are the generated rows of the maps run, less the maps the generator skips");
+        let adds: Vec<&Json> = ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()).collect();
+        let mut ids: BS<&str> = rs.iter().map(|x| text(x, "id")).filter(|i| !gone.contains(i)).collect();
+        for a in &adds {
+            assert_eq!(text(a, "origin"), "generated");
+            assert!(run.contains(&(text(a, "map"), age(a))), "{} is on no map of the run", text(a, "id"));
+            assert!(ids.insert(text(a, "id")), "{} repeats an id", text(a, "id"));
+        }
+        let all: Vec<&Json> = adds.iter().copied().chain(rs.iter().filter(|x| OTHERS.contains(&text(x, "origin")))).collect();
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM).collect();
+        assert!(full.is_empty(), "rooms over 12: {full:?}");
     }
 }
