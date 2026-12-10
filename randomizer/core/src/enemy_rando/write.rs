@@ -10,6 +10,7 @@ use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
+use crate::enemy_rando::swap_miniboss as smb;
 use crate::enemy_rando::swap_plando::Entry as En;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
@@ -607,6 +608,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
+    outs.extend(smb::fix(rf, have, picks)?);
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
