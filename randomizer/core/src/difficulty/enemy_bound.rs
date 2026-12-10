@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 
 use crate::difficulty::enemy_data::{Data as Dt, Gate as Gt, Kind as Kd, Opens as Op};
 use crate::difficulty::enemy_plan::{present as pr, Add as Ad, Pick as Pk};
-use crate::enemy_souls::souls::{FLAG_PREFIX, SOULS as SL};
+use crate::enemy_souls::souls::{FLAG_PREFIX as FP, SOULS as SL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
@@ -115,7 +115,7 @@ pub fn multi(d: &Dt, rows: &[Row]) -> usize {
     d.gates
         .values()
         .filter(|g: &&Gt| g.is_gate && !untraced(&g.opens))
-        .filter(|g| g.watches.iter().filter_map(|w| by.get(w.placement.as_str())).collect::<Set<&&str>>().len() >= 2)
+        .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).collect::<Set<&&str>>().len() >= 2)
         .count()
 }
 
@@ -131,7 +131,7 @@ pub fn full(c: &Counts) -> String {
     let held: Vec<String> = SL
         .iter()
         .map(|b| {
-            let key: &str = b.flag.strip_prefix(FLAG_PREFIX).unwrap_or(b.flag);
+            let key: &str = b.flag.strip_prefix(FP).unwrap_or(b.flag);
             format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))
         })
         .collect();
@@ -369,7 +369,7 @@ mod tests {
         let t: String = full(&c);
         assert!(t.starts_with("36 souls, enemies held back per soul: "), "{t}");
         for b in SL.iter() {
-            let key: &str = b.flag.strip_prefix(FLAG_PREFIX).unwrap();
+            let key: &str = b.flag.strip_prefix(FP).unwrap();
             assert!(t.contains(&format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))), "{key}");
         }
         assert!(c.per.len() <= 36);

@@ -518,6 +518,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_built_seed_carries_the_full_souls_note_with_souls_on_and_none_with_souls_off() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let o: Opts = Opts::default();
+        let mut off: Vec<String> = Vec::new();
+        dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut off, &mut false, false).unwrap();
+        assert!(off.iter().all(|n| !n.contains("souls, enemies held back per soul") && !n.starts_with("Enemy souls: ")), "{off:?}");
+        let mut on: Vec<String> = Vec::new();
+        dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut on, &mut false, true).unwrap();
+        let hits: Vec<&String> = on.iter().filter(|n| n.contains("36 souls, enemies held back per soul: ")).collect();
+        assert_eq!(hits.len(), 1, "{on:?}");
+        let rows: Vec<Row> = bound(d, true, &[], &[]);
+        let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));
+        assert!(hits[0].starts_with("Enemy souls: ") && hits[0].contains(&want), "{} {want}", hits[0]);
+        for b in &crate::enemy_souls::souls::SOULS {
+            assert!(hits[0].contains(&b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX).unwrap().replace('_', " ")), "{}", b.flag);
+        }
+    }
+
     fn same(a: &Nd, ad: &Add) -> bool {
         let at: [f32; 3] = [ad.pos[0] as f32, ad.pos[1] as f32, ad.pos[2] as f32];
         let Some(p) = crate::difficulty::extras::pos(a) else {

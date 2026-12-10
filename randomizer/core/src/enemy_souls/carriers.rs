@@ -28,7 +28,7 @@ mod tests {
         ("Market GS Guard House", "Octorok Soul", Cr::Skull),
         ("Ice Cavern Iron Boots Chest", "Freezard Soul", Cr::StoryChest),
     ];
-    pub const NPC_SOUL: &str = "Deku Baba Soul";
+    pub const NPC_SOUL: &str = "Wallmaster Soul";
 
     pub fn settings() -> St {
         let mut s: St = St::default();

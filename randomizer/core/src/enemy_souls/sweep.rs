@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
-use crate::difficulty::enemy_data::{self as ed, Scope as Sc, Source as Sr};
-use crate::difficulty::enemy_plan::{Add as Ad, Pick as Pk};
+use crate::difficulty::enemy_data as ed;
+use crate::difficulty::enemy_plan::Pick as Pk;
 use crate::enemy_souls::souls::SOULS as SL;
 use crate::logic_items::ItemId as II;
 use crate::rules::{eval, Age, Ctx, Reach as Rc};
 use crate::search::{explore, Search};
 use crate::settings::{Settings as S, Value as V};
 use crate::slice::data::Data as D;
-use crate::slice::enemy_rules::{souled, terms_with, Term};
+use crate::slice::enemy_rules::{added, souled, terms_with, watched, Term};
 use crate::slice::generate::{generate_data as gd, seed_data as sd, world_for as wf, GenOpts as GO, Generated as Gn};
 use crate::slice::support::{plan as pl, Plan as PL};
 use crate::world::{LocId as LI, Placement as PM, World as WO};
@@ -53,23 +53,15 @@ fn souls_on(base: &S, mode: &str, bosses: bool) -> S {
     s
 }
 
-fn added(d: &ed::Data, picks: &[Pk]) -> Vec<Ad> {
-    picks
-        .iter()
-        .filter_map(|k| d.placement(&k.id).filter(|p| p.source != Sr::Vanilla || p.scope != Sc::Enemy).map(|p| (k, p)))
-        .map(|(k, p)| Ad { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: k.to.clone(), pos: p.pos, rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() })
-        .collect()
-}
-
 fn soul_item(soul: &str) -> String {
     format!("{} Soul", soul.replace('_', " "))
 }
 
 fn gate_souls(d: &ed::Data, rows: &[eb::Row], gate: &str) -> Set<String> {
     let g: &ed::Gate = d.gate(gate).unwrap();
-    g.watches
+    watched(d, g)
         .iter()
-        .filter_map(|w| rows.iter().find(|r| r.id == w.placement))
+        .filter_map(|id| rows.iter().find(|r| r.id == *id))
         .filter_map(|r| match &r.verdict {
             Vd::Bound(s) => Some(soul_item(s)),
             Vd::Unbound(_) => None,
@@ -189,7 +181,7 @@ fn trace(d: &D, ps: &PL, seed: &str, g: &Gn, k: usize, t: &mut Tally) {
     let ts: Vec<Term> = terms_with(&picks, e, true).unwrap();
     let held: std::collections::HashMap<String, String> = souled(e, &picks);
     for gt in e.gates.values() {
-        let hit: Vec<&String> = gt.watches.iter().filter_map(|x| held.get(&x.placement)).collect();
+        let hit: Vec<&String> = watched(e, gt).iter().filter_map(|x| held.get(x)).collect();
         if hit.is_empty() || !gt.is_gate {
             continue;
         }
@@ -286,7 +278,7 @@ fn mode_run(k: usize) {
         println!("{} BAD {b}", MODES[k]);
     }
     assert!(t.bad.is_empty(), "{} {:#?}", MODES[k], t.bad);
-    assert!(t.failed * 20 < t.tried, "{}: {} of {} seeds failed to generate: {:#?}", MODES[k], t.failed, t.tried, t.errors);
+    assert_eq!(t.failed, 0, "{}: {} of {} seeds failed to generate: {:#?}", MODES[k], t.failed, t.tried, t.errors);
     assert_eq!(t.refused, 0, "{}: the default settings must not refuse a short pool", MODES[k]);
     assert!(t.replayed * 2 >= t.tried && t.souls >= t.replayed * SL.len() && t.listed > 0, "{}: too few seeds traced", MODES[k]);
     assert!(t.sampled > 0 && t.open_with > 0 && t.shut_without > 0, "{}: no gate sample ran", MODES[k]);

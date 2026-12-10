@@ -319,9 +319,12 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
+pub fn guarding(kind: &str) -> bool {
+    kind.starts_with("Enemy_") && !IGNORE.contains(&kind)
+}
+
 fn is_guard(a: &Node, spot: [f32; 3]) -> bool {
-    let k: &str = text(a, "Gyaml");
-    k.starts_with("Enemy_") && !IGNORE.contains(&k) && vec3(a, "Translate").is_some_and(|t| dist(t, spot) < REACH)
+    guarding(text(a, "Gyaml")) && vec3(a, "Translate").is_some_and(|t| dist(t, spot) < REACH)
 }
 
 fn actors(y: &Byml) -> &[Node] {

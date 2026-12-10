@@ -1,9 +1,9 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
-use crate::difficulty::gates as gt;
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
 use crate::difficulty::enemy_data::{Data as Ed, Gate as Eg, Opens as Op, Scope as Sc, Source as Sr};
 use crate::difficulty::enemy_plan::{Add as Ad, Pick as Pk};
+use crate::difficulty::gates as gt;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
 use crate::world::Spec;
@@ -85,14 +85,14 @@ fn way(s: &str, id: &str) -> Res<(String, String)> {
     s.split_once(ARROW).map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| E::Msg(format!("enemy rules: {id}: the way {s} is not written as region -> region")))
 }
 
-fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for w in &g.watches {
         let near: Vec<String> = match d.placement(&w.placement).filter(|_| gt::bare(&w.placement)) {
             Some(a) => d
                 .placements
                 .iter()
-                .filter(|q| q.source == Sr::Vanilla && q.scope == Sc::Enemy && q.map == a.map)
+                .filter(|q| q.source == Sr::Vanilla && q.scope == Sc::Enemy && q.map == a.map && gt::guarding(&q.kind))
                 .filter(|q| q.pos.iter().zip(a.pos.iter()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt() < f64::from(gt::REACH))
                 .map(|q| q.id.clone())
                 .collect(),

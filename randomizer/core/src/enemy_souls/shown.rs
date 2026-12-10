@@ -34,8 +34,8 @@ mod tests {
                 assert_eq!(lines, 1, "{n}: {} in the placement list", b.item);
             }
             assert!(g.report.contains("36 enemy souls"), "{}", g.report);
-            let (w, place) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
-            let sp = crate::spoiler::playthrough(&w, &place).unwrap();
+            let (w, place): (crate::world::World, crate::world::Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+            let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).unwrap();
             let req: BS<usize> = sp.required.iter().copied().collect();
             let mut shown: BS<&str> = BS::new();
             for (l, i) in sp.spheres.iter().flatten() {
