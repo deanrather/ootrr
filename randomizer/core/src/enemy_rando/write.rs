@@ -4,17 +4,14 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
-use crate::difficulty::enemy_data::{self as ed, Age, Source as Src};
-use crate::difficulty::enemy_fix_bubble as bb;
-use crate::difficulty::enemy_fix_club_moblin as cm;
-use crate::difficulty::enemy_fix_wallmaster as wm;
-use crate::difficulty::enemy_plan::{self as plan, Add as Ad, Pick as Pk};
-use crate::difficulty::enemy_rail as rl;
-use crate::difficulty::swap_why::Why as W;
-use crate::difficulty::extras::{files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
-use crate::difficulty::swap_ceiling::{self as sc, Wrote as Wr};
-use crate::difficulty::swap_plando::Entry as En;
-use crate::difficulty::{copies as cp, enemy_fix_anubis as anf, enemy_fix_leever as lvf, enemy_fix_mad_scrub as msf, enemy_fix_poe as pfx, horde as hd, leevers as lv, tektites as tk, wake as wk};
+use crate::enemy_rando::data::{self as ed, Age, Source as Src};
+use crate::custom_enemies::{self as cp, anubis as anf, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
+use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
+use crate::enemy_rando::swap_why::Why as W;
+use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
+use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
+use crate::enemy_rando::swap_plando::Entry as En;
+use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
@@ -29,8 +26,8 @@ pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
-pub const LINKED: &str = "copied from a linked placement without its links (unproven)";
-pub const NOTE: &str = "Enemy randomizer: one plan per seed, made from the enemy data alone, changes the kind of the enemies the data lets change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental, not yet played in the game.";
+pub const LINKED: &str = "copied from an enemy that has links to other actors, without those links";
+pub const NOTE: &str = "Enemy randomizer: one plan per seed changes the kind of the enemies that can change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental.";
 
 pub const MOUNT_FLAT: f32 = 0.5;
 pub const CEILING_DROP: f32 = 1.5;
@@ -526,7 +523,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         return Err(E::Msg(format!("enemy write: {}: the game files have no {into} to hold the rail", p.id)));
                     }
                     if into != *f {
-                        notes.push(format!("Enemy randomizer: {map} {:016x}: {}: its rail is in the map's _Static file and the enemy in the _Dynamic file (unproven in the game)", p.hash, p.to));
+                        notes.push(format!("Enemy randomizer: {map} {:016x}: {}: its rail and the enemy are kept in separate map files", p.hash, p.to));
                     }
                     rails.entry(into).or_default().push(rail);
                 }
@@ -582,17 +579,10 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
-        outs.push(wk::stage(rf, have)?);
+        outs.extend(wk::stage(rf, have)?);
     }
-    if picks.iter().any(|p| p.to == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
-        outs.push(rl::stage_pack(rf, have)?);
-    }
-    cm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == cm::KIND) || forced.iter().any(|e| e.kind == cm::KIND))?;
-    pfx::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
-    anf::maybe_stage_forced(rf, have, picks, forced, &mut outs)?;
-    bb::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == bb::WHITE) || forced.iter().any(|e| e.kind == bb::WHITE), picks.iter().any(|p| p.to == bb::GREEN_BIG) || forced.iter().any(|e| e.kind == bb::GREEN_BIG))?;
-    wm::maybe_stage(rf, have, &mut outs, picks.iter().any(|p| p.to == wm::KIND) || forced.iter().any(|e| e.kind == wm::KIND))?;
-    Ok(Written { outs, leevers: picks.iter().any(|p| lvf::is_custom(&p.to)), linked, fates, points })
+    anf::attach_banc_forced(rf, picks, forced, &mut outs)?;
+    Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
 }
 
 fn age_ok(age: Age, file: &str) -> bool {
@@ -648,14 +638,18 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
         let dir: String = format!("{BANC}{map}/");
         let statics: Vec<&String> = all_files.iter().filter(|f| f.starts_with(&dir) && f.ends_with(&format!("_Static{EXT}"))).collect();
         for f in statics {
-            let here: Vec<&Ad> = xs.iter().copied().filter(|a| age_ok(a.age, f)).collect();
-            if here.is_empty() {
+            let stem: String = hd::map_of(f).unwrap_or_else(|| map.to_string());
+            if !hd::wanted(&stem) || !xs.iter().any(|a| age_ok(a.age, f)) {
                 continue;
             }
             let cur_have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, &cur_have, f)?;
             let mut y: By = By::parse(&b)?;
-            let stem: String = hd::map_of(f).unwrap_or_else(|| map.to_string());
+            let banned: Vec<Option<i32>> = boss_rooms(&y);
+            let here: Vec<&Ad> = xs.iter().copied().filter(|a| age_ok(a.age, f) && !banned.contains(&a.room.map(|r| r as i32))).collect();
+            if here.is_empty() {
+                continue;
+            }
             let mut added_rails: Vec<Nd> = Vec::new();
             for a in here {
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
@@ -728,25 +722,18 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     }
     let woke: bool = live.iter().any(|a| a.kind == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
-        outs.push(wk::stage(rf, have)?);
+        outs.extend(wk::stage(rf, have)?);
     }
-    if live.iter().any(|a| a.kind == rl::KIND) && !outs.iter().any(|o| o.path == rl::PACK) {
-        outs.push(rl::stage_pack(rf, have)?);
-    }
-    cm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == cm::KIND))?;
-    pfx::maybe_stage_extras(rf, have, &live, &mut outs)?;
-    anf::maybe_stage_extras(rf, have, &live, &mut outs)?;
-    bb::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == bb::WHITE), live.iter().any(|a| a.kind == bb::GREEN_BIG))?;
-    wm::maybe_stage(rf, have, &mut outs, live.iter().any(|a| a.kind == wm::KIND))?;
+    anf::attach_banc_extras(rf, &live, &mut outs)?;
     Ok(outs)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::enemy_plan as plan;
-    use crate::difficulty::swap_mix::Mix;
-    use crate::difficulty::swap_plando::parse as pe;
+    use crate::enemy_rando::plan as plan;
+    use crate::enemy_rando::swap_mix::Mix;
+    use crate::enemy_rando::swap_plando::parse as pe;
 
     fn game() -> Option<Rf> {
         let Ok(root) = std::env::var("OOTRR_ROMFS") else {
@@ -873,7 +860,7 @@ mod tests {
                 }
             }
             assert!(bad.is_empty(), "{} of {}: {:#?}", bad.len(), picks.len(), &bad[..bad.len().min(10)]);
-            assert_eq!(w.leevers, picks.iter().any(|p| lvf::is_custom(&p.to)));
+            assert_eq!(w.leevers, picks.iter().any(|p| lv::is_custom(&p.to)));
             let mut stray: Vec<String> = Vec::new();
             for o in w.outs.iter().filter(|o| o.path.ends_with(EXT)) {
                 let new: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
@@ -1321,5 +1308,66 @@ mod tests {
         let (_, _, _, points): Done = staged_with(&mut rf, &none, std::slice::from_ref(&pick), std::slice::from_ref(&far)).unwrap();
         println!("{points:#?}");
         assert_eq!(keys(points), [true, true, false]);
+    }
+
+    fn foe(g: &str, h: u64, rm: Option<i32>) -> Nd {
+        let mut a: Nd = am::actor(g, h, [0.0; 3], [0.0; 3]);
+        if let Some(r) = rm {
+            a.set("Dynamic", Nd::Map(vec![(ROOM.to_string(), Nd::I32(r))]));
+        }
+        a
+    }
+
+    #[test]
+    fn a_boss_room_is_the_room_of_each_boss_or_miniboss() {
+        let y: By = By { root: Nd::Map(vec![("Actors".to_string(), Nd::Arr(vec![foe("Enemy_MiddleBoss_Test", 9, Some(4)), foe("Enemy_DungeonBoss_Test", 8, None), foe("Enemy_Keese", 1, Some(5))]))]), version: 7, big: false };
+        assert_eq!(boss_rooms(&y), vec![Some(4), None]);
+    }
+
+    #[test]
+    fn more_enemies_extras_skip_towns_and_boss_rooms() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let all: Vec<String> = files(&rf).unwrap();
+        let mut bosses: Tree<String, Vec<Option<i32>>> = Tree::new();
+        for f in all.iter().filter(|f| f.starts_with(BANC) && f.ends_with(EXT)) {
+            if let Some(m) = hd::map_of(f) {
+                bosses.entry(m).or_default().extend(boss_rooms(&rf.read_byml(f).unwrap()));
+            }
+        }
+        let mut town: Tree<String, usize> = Tree::new();
+        let mut boss: usize = 0;
+        for p in d.placements.iter().filter(|p| p.source == Src::Extra && p.scope == ed::Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && p.behavior.as_deref() != Some("zora_ambush")) {
+            let dir: String = format!("{BANC}{}/", p.map);
+            for f in all.iter().filter(|f| f.starts_with(&dir) && f.ends_with(&format!("_Static{EXT}")) && age_ok(p.age, f)) {
+                let stem: String = hd::map_of(f).unwrap();
+                if !hd::wanted(&stem) {
+                    *town.entry(stem).or_insert(0) += 1;
+                } else if bosses.get(&stem).is_some_and(|b| b.contains(&p.room.map(|r| r as i32))) {
+                    boss += 1;
+                }
+            }
+        }
+        println!("extra placements a town or boss map would get without the guard: {town:?}; in a boss room: {boss}");
+        assert!(town.values().sum::<usize>() > 0, "the guard has something to skip");
+        let mut adds: Vec<Ad> = plan::extras("seed", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        adds.retain(|a| a.behavior.as_deref() != Some("zora_ambush"));
+        let outs: Vec<Ot> = write_extras(&mut rf, &none, &adds).unwrap();
+        let mut checked: usize = 0;
+        for o in outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let stem: String = hd::map_of(&o.path).unwrap();
+            assert!(hd::wanted(&stem), "{stem} is a town or boss map and got extras");
+            let was: Vec<u64> = rf.read_byml(&o.path).unwrap().root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter_map(hof).collect();
+            let now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let banned: &[Option<i32>] = bosses.get(&stem).map(|v| v.as_slice()).unwrap_or(&[]);
+            for a in now.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| hof(a).is_some_and(|h| !was.contains(&h)) && gy(a).starts_with("Enemy_")) {
+                assert!(!banned.contains(&room(a)), "{stem} boss room {:?} got a {}", room(a), gy(a));
+                checked += 1;
+            }
+        }
+        println!("{checked} added enemies checked outside towns and boss rooms");
+        assert!(checked > 0);
     }
 }

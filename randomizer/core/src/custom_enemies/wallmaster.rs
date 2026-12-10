@@ -1,15 +1,21 @@
 use crate::ainb::{audit, Ainb};
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
-use crate::qol::Have;
+use crate::modpack::Pack;
 use crate::romfs::Romfs as Rf;
-use crate::sarc::{self, Entry};
+use crate::rsizetable::Rst;
+use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
-pub const KIND: &str = "Enemy_Wallmaster";
-pub const PACK: &str = "Pack/Actor/Enemy_Wallmaster.pack.zs";
+pub const BASE: &str = "Enemy_Wallmaster";
+pub const CLASS: &str = "Enemy_C_Wallmaster";
+pub const KIND: &str = CLASS;
 pub const WAIT: &str = "AI/Wallmaster.brain.wait.module.ainb";
 const ACTIVE_KEY: &str = "IsActive";
+
+pub fn base_of(g: &str) -> Option<&'static str> {
+    (g == CLASS).then_some(BASE)
+}
 
 pub fn patch_wait(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
@@ -23,25 +29,34 @@ pub fn patch_wait(raw: &[u8]) -> Res<Vec<u8>> {
     a.write()
 }
 
-pub fn maybe_stage(rf: &mut Rf, have: Have, outs: &mut Vec<Out>, needed: bool) -> Res<()> {
-    if !needed || outs.iter().any(|o| o.path == PACK) {
-        return Ok(());
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(class)) {
+        return Err(E::Msg(format!("wallmaster copy: the {from} pack already holds files named {class}")));
     }
-    let old: Vec<u8> = match have(PACK) {
-        Some(b) => b,
-        None => rf.read_zs(PACK)?,
-    };
-    let mut es: Vec<Entry> = sarc::parse(&old)?;
-    let e: &mut Entry = es.iter_mut().find(|e| e.name == WAIT).ok_or(E::Format("wallmaster fix: pack has no Wait module"))?;
+    let mut out: Vec<Entry> = base.to_vec();
+    let e: &mut Entry = out.iter_mut().find(|e| e.name == WAIT).ok_or(E::Format("wallmaster fix: pack has no Wait module"))?;
     e.data = patch_wait(&e.data)?;
-    let new: Vec<u8> = sarc::write(&es)?;
-    outs.push(Out { path: PACK.to_string(), old: old.len(), new: new.len(), z: zs::compress_raw(&new, None)? });
-    Ok(())
+    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    Ok(out)
+}
+
+pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pk::placed_of(rf, outs, &[CLASS])
+}
+
+pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+}
+
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    pk::write_with(rf, pack, rst, classes, base_of, build)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rsizetable;
+    use crate::sarc;
     use std::path::PathBuf as PB;
 
     fn game() -> Option<Rf> {
@@ -54,16 +69,12 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let none: Have = &|_: &str| None;
-        let mut outs: Vec<Out> = Vec::new();
-        maybe_stage(&mut rf, none, &mut outs, true).unwrap();
-        assert_eq!(outs.len(), 1);
-        maybe_stage(&mut rf, none, &mut outs, true).unwrap();
-        assert_eq!(outs.len(), 1);
-
-        let mut z: zs::Zs = zs::Zs::new();
-        let raw: Vec<u8> = z.decompress(&outs[0].z).unwrap();
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let pack_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&pack_out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        assert!(es.iter().any(|x| x.name == pk::actor_file(CLASS)));
         let e: &Entry = es.iter().find(|x| x.name == WAIT).unwrap();
         let a: Ainb = Ainb::parse(&e.data).unwrap();
         assert!(audit(&a).is_empty());

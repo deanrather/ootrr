@@ -4,7 +4,7 @@ use std::path::Path as P;
 
 use super::digest::sha256_hex;
 use super::{Loaded, Settings};
-use crate::difficulty::swap_plando as sp;
+use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 

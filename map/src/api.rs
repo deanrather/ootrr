@@ -132,7 +132,7 @@ impl Api {
         let mk: &P = self.modkit.as_deref().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
         let c: place::Click = place::parse(j)?;
         place::placeable(mk, &c.kind)?;
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&c.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
         let doc: Json = crate::placements::list(&f, Some(base))?;
@@ -194,7 +194,7 @@ impl Api {
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
         place::placeable(mk, &p.kind)?;
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&p.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
         place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
             return Err(crate::copy_age::no_variant(&p));
@@ -210,7 +210,7 @@ impl Api {
         let Some(a) = crate::respot::ask(cur, &j)? else {
             return Ok(j);
         };
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&a.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&a.kind)?;
         let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
         let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
         let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;

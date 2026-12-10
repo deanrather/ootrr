@@ -1,4 +1,4 @@
-use crate::difficulty::enemy_data::{self as ed, Anchor, Kind};
+use crate::enemy_rando::data::{self as ed, Anchor, Kind};
 use crate::difficulty::ground::Ground;
 use crate::json::Json as J;
 

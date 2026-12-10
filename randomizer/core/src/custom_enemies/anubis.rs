@@ -3,27 +3,34 @@ use std::collections::HashMap as Map;
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node as Nd};
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
-use crate::difficulty::enemy_plan::{Add, Pick};
-use crate::difficulty::extras::{fresh, gyaml as gy, pos, raw, tally};
+use crate::enemy_rando::plan::{Add, Pick};
+use crate::difficulty::extras::{fresh, gyaml as gy, pos, tally};
 use crate::difficulty::hook;
-use crate::difficulty::swap_plando::Entry as En;
+use crate::enemy_rando::swap_plando::Entry as En;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
+use crate::modpack::Pack;
 use crate::placement::hash_of as hof;
-use crate::qol::Have;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
+use crate::rsizetable::Rst;
+use crate::sarc::Entry;
 use crate::staging::Out;
 use crate::zs;
 
-pub const KIND: &str = "Enemy_Anubis";
-pub const PACK: &str = "Pack/Actor/Enemy_Anubis.pack.zs";
+pub const BASE: &str = "Enemy_Anubis";
+pub const CLASS: &str = "Enemy_C_Anubis";
+pub const KIND: &str = CLASS;
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const CENTER: &str = "Center";
 pub const WAYPOINT: &str = "WayPoint";
 pub const HOME_LINK: &str = "HomePos";
+
+pub fn base_of(g: &str) -> Option<&'static str> {
+    (g == CLASS).then_some(BASE)
+}
 
 const BRAIN: &str = "AI/Enemy_Anubis.root.ainb";
 const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
@@ -186,17 +193,28 @@ pub fn patch_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     Ok((out, true))
 }
 
-pub fn stage_pack(rf: &mut Romfs, have: Have) -> Res<Option<Out>> {
-    let (bytes, id): (Vec<u8>, Option<u32>) = raw(rf, have, PACK)?;
-    let mut es: Vec<Entry> = sarc::parse(&bytes)?;
-    let pos_idx: usize = es.iter().position(|e: &Entry| e.name == BRAIN).ok_or(E::Format("enemy fix anubis: pack missing brain"))?;
-    let (next, changed): (Vec<u8>, bool) = patch_brain(&es[pos_idx].data)?;
-    if !changed {
-        return Ok(None);
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(class)) {
+        return Err(E::Msg(format!("enemy fix anubis: the {from} pack already holds files named {class}")));
     }
+    let mut es: Vec<Entry> = base.to_vec();
+    let pos_idx: usize = es.iter().position(|e: &Entry| e.name == BRAIN).ok_or(E::Format("enemy fix anubis: pack missing brain"))?;
+    let (next, _): (Vec<u8>, bool) = patch_brain(&es[pos_idx].data)?;
     es[pos_idx].data = next;
-    let packed: Vec<u8> = sarc::write(&es)?;
-    Ok(Some(Out { path: PACK.to_string(), old: bytes.len(), new: packed.len(), z: zs::compress_raw(&packed, id)? }))
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    Ok(es)
+}
+
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pk::placed_of(rf, outs, &[CLASS])
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    pk::write_with(rf, pack, rst, classes, base_of, build)
 }
 
 fn ref_link(src: u64, dst: u64, name: &str) -> Nd {
@@ -248,7 +266,7 @@ fn patch_banc(rf: &mut Romfs, o: &mut Out) -> Res<bool> {
     Ok(true)
 }
 
-fn maybe_stage(rf: &mut Romfs, have: Have, active: bool, outs: &mut Vec<Out>) -> Res<()> {
+fn attach_banc(rf: &mut Romfs, active: bool, outs: &mut Vec<Out>) -> Res<()> {
     if !active {
         return Ok(());
     }
@@ -257,22 +275,17 @@ fn maybe_stage(rf: &mut Romfs, have: Have, active: bool, outs: &mut Vec<Out>) ->
             patch_banc(rf, o)?;
         }
     }
-    if !outs.iter().any(|o: &Out| o.path == PACK) {
-        if let Some(o) = stage_pack(rf, have)? {
-            outs.push(o);
-        }
-    }
     Ok(())
 }
 
-pub fn maybe_stage_forced(rf: &mut Romfs, have: Have, picks: &[Pick], forced: &[En], outs: &mut Vec<Out>) -> Res<()> {
+pub fn attach_banc_forced(rf: &mut Romfs, picks: &[Pick], forced: &[En], outs: &mut Vec<Out>) -> Res<()> {
     let active: bool = picks.iter().any(|p: &Pick| p.to == KIND) || forced.iter().any(|e: &En| e.kind == KIND);
-    maybe_stage(rf, have, active, outs)
+    attach_banc(rf, active, outs)
 }
 
-pub fn maybe_stage_extras(rf: &mut Romfs, have: Have, adds: &[&Add], outs: &mut Vec<Out>) -> Res<()> {
+pub fn attach_banc_extras(rf: &mut Romfs, adds: &[&Add], outs: &mut Vec<Out>) -> Res<()> {
     let active: bool = adds.iter().any(|a: &&Add| a.kind == KIND);
-    maybe_stage(rf, have, active, outs)
+    attach_banc(rf, active, outs)
 }
 
 #[cfg(test)]
@@ -280,9 +293,9 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::difficulty::enemy_data::{self as ed, Age, Placement, Scope, Source as Src};
-    use crate::difficulty::enemy_write as ew;
-    use crate::difficulty::swap_plando::parse as pe;
+    use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
+    use crate::enemy_rando::write as ew;
+    use crate::enemy_rando::swap_plando::parse as pe;
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
@@ -301,8 +314,10 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let po: Out = stage_pack(&mut rf, &none).unwrap().unwrap();
-        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &rst).unwrap();
+        let po: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
         let mut ainbs: usize = 0;
         for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -311,34 +326,34 @@ mod tests {
             ainbs += 1;
         }
         assert!(ainbs >= 2);
-        let brain: Ainb = Ainb::parse(&sarc::get(&es, BRAIN).unwrap().data).unwrap();
+        let brain: Ainb = Ainb::parse(&crate::sarc::get(&es, BRAIN).unwrap().data).unwrap();
         assert_eq!(find_ref_by_links(&brain, HOME_LINK, CENTER).len(), 1);
-        let p_have = |p: &str| -> Option<Vec<u8>> { (p == po.path).then(|| po.z.clone()) };
-        assert!(stage_pack(&mut rf, &p_have).unwrap().is_none());
+        assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
 
         let d: &ed::Data = ed::data().unwrap();
         let from: &Placement = d.placements.iter().find(|p: &&Placement| p.scope == Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();
-        let pk: Pick = Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: KIND.to_string() };
-        let w: ew::Written = ew::write(&mut rf, &none, &[pk]).unwrap();
-        assert!(w.outs.iter().any(|o: &Out| o.path == PACK));
+        let pki: Pick = Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: KIND.to_string() };
+        let w: ew::Written = ew::write(&mut rf, &none, &[pki]).unwrap();
         let banc: &Out = w.outs.iter().find(|o: &&Out| o.path.ends_with(EXT)).unwrap();
         let by: Byml = Byml::parse(&rf.zs.decompress(&banc.z).unwrap()).unwrap();
         let actors: &[Nd] = by.root.get("Actors").unwrap().as_arr().unwrap();
-        let placed: &Nd = actors.iter().find(|a: &&Nd| hof(a) == from.hash && gy(a) == KIND).unwrap();
-        assert_eq!(placed.get("Name").and_then(|v: &Nd| v.as_str()), Some(WAYPOINT));
-        let links: &[Nd] = placed.get("Links").unwrap().as_arr().unwrap();
+        let placed_actor: &Nd = actors.iter().find(|a: &&Nd| hof(a) == from.hash && gy(a) == KIND).unwrap();
+        assert_eq!(placed_actor.get("Name").and_then(|v: &Nd| v.as_str()), Some(WAYPOINT));
+        let links: &[Nd] = placed_actor.get("Links").unwrap().as_arr().unwrap();
         assert_eq!(links.len(), 3);
         let dsts: Vec<u64> = links.iter().map(|l: &Nd| l.get("Dst").and_then(|v: &Nd| match v { Nd::U64(x) => Some(*x), _ => None }).unwrap()).collect();
         assert!(actors.iter().any(|a: &Nd| hof(a) == Some(dsts[0]) && gy(a) == ANCHOR && a.get("Name").and_then(|v: &Nd| v.as_str()) == Some(CENTER)));
         assert!(actors.iter().any(|a: &Nd| hof(a) == Some(dsts[1]) && gy(a) == ANCHOR && a.get("Name").and_then(|v: &Nd| v.as_str()) == Some(WAYPOINT)));
+        assert_eq!(placed(&mut rf, &w.outs).unwrap(), vec![CLASS]);
 
         let fe: En = pe(&format!("{}:{:016x}={KIND}", from.map, from.hash.unwrap())).unwrap();
-        let fw: ew::Written = ew::write_forced(&mut rf, &none, &[], &[fe]).unwrap();
-        assert!(fw.outs.iter().any(|o: &Out| o.path == PACK));
+        let fpk: Pick = Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: KIND.to_string() };
+        let fw: ew::Written = ew::write_forced(&mut rf, &none, &[fpk], &[fe]).unwrap();
+        assert_eq!(placed(&mut rf, &fw.outs).unwrap(), vec![CLASS]);
 
         let add: Add = Add { id: "extra-anubis".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: KIND.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
         let xs: Vec<Out> = ew::write_extras(&mut rf, &none, &[add]).unwrap();
-        assert!(xs.iter().any(|o: &Out| o.path == PACK));
+        assert_eq!(placed(&mut rf, &xs).unwrap(), vec![CLASS]);
         let xbanc: &Out = xs.iter().find(|o: &&Out| o.path.ends_with(EXT)).unwrap();
         let xby: Byml = Byml::parse(&rf.zs.decompress(&xbanc.z).unwrap()).unwrap();
         let xactors: &[Nd] = xby.root.get("Actors").unwrap().as_arr().unwrap();

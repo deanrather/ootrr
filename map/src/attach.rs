@@ -1,5 +1,5 @@
-use ootrr_core::difficulty::enemy_data::{Anchor, Kind, Movement};
-use ootrr_core::difficulty::enemy_write::MOUNT_FLAT;
+use ootrr_core::enemy_rando::data::{Anchor, Kind, Movement};
+use ootrr_core::enemy_rando::write::MOUNT_FLAT;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::mat::V3;
@@ -172,7 +172,7 @@ pub fn again(k: &Kind, s: &Solid, at: V3, rot_y: f64, reach: f64, floor: &dyn Fn
 mod tests {
     use super::*;
     use crate::body::YES;
-    use ootrr_core::difficulty::enemy_data as ed;
+    use ootrr_core::enemy_rando::data as ed;
 
     fn base() -> Kind {
         ed::data().unwrap().kind("Enemy_Stalfos").unwrap().clone()

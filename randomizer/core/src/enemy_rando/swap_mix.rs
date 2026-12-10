@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
-use crate::difficulty::enemy_data::{self as ed, Data, RANK_MAX, RANK_MIN};
+use crate::enemy_rando::data::{self as ed, Data, RANK_MAX, RANK_MIN};
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 use crate::rng::Rng;
@@ -93,7 +93,7 @@ pub fn note(m: Mix) -> String {
         Mix::Shuffle => "the game's changeable enemies are dealt back onto spots across the whole game, each only where it fits, the same number of each kind as before, and one with no spot to trade stays where it was",
         Mix::Easier | Mix::Harder | Mix::Nightmare => "each new kind is drawn with a weight by its difficulty rank",
     };
-    format!("Enemy mix ({}): {how}. Kinds come only from those marked can_be_placed in {}, with their ranks; weights from {WEIGHTS_FILE}.", m.name(), ed::KINDS_FILE)
+    format!("Enemy mix ({}): {how}. Kinds come only from those the randomizer can place, by their difficulty rank.", m.name())
 }
 
 pub type Weights = Tree<Mix, [u32; RANKS]>;

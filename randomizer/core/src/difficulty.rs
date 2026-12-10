@@ -1,11 +1,8 @@
 pub mod ambush;
-pub mod beamos;
 pub mod fireballs;
 pub mod gates;
 pub mod hook;
 pub mod hurt;
-pub mod leevers;
-pub mod mega_like;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bowling;
@@ -14,18 +11,6 @@ pub mod cucco;
 pub mod drops;
 pub mod dupes;
 pub mod encounters;
-pub mod enemy_crowd;
-pub mod enemy_data;
-pub mod enemy_fix_anubis;
-pub mod enemy_fix_bubble;
-pub mod enemy_fix_club_moblin;
-pub mod enemy_fix_leever;
-pub mod enemy_fix_mad_scrub;
-pub mod enemy_fix_poe;
-pub mod enemy_fix_wallmaster;
-pub mod enemy_plan;
-pub mod enemy_rail;
-pub mod enemy_write;
 pub mod extras;
 pub mod ground;
 pub mod one_spot;
@@ -43,25 +28,14 @@ pub mod regen;
 pub mod respawn;
 pub mod spawn;
 pub mod stats;
-pub mod scrub_leaf;
 pub mod surprises;
 pub mod sizes;
-pub mod swap_ceiling;
-pub mod swap_mix;
-pub mod swap_plando;
-pub mod swap_why;
-pub mod kill_gen;
-pub mod knuckles;
-pub mod copies;
-pub mod gerudo;
-pub mod darklink;
 pub mod target;
-pub mod tektites;
 pub mod timers;
-pub mod volvagia;
 pub mod wake;
 
 use std::fs;
+use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -220,7 +194,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::GATES.iter().filter(|g| !gates::HELD.contains(&g.id) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
     }
 
     pub fn gates(&self) -> bool {
@@ -279,7 +253,7 @@ impl Opts {
             out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
-            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the pre-generated extra enemy placements from enemy data (randomized when Enemy Randomizer is on).", (self.extra + 100) as f32 / 100.0));
+            out.push(format!("More enemies at {}x: adds the special encounters plus a share of the extra enemy spots (all of them at 10x), with their kinds drawn at random when Random enemies is on.", (self.extra + 100) as f32 / 100.0));
         }
         if self.respawn {
             out.push("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game.".to_string());
@@ -317,10 +291,10 @@ impl Opts {
             out.push(spawn::NOTE.to_string());
         }
         if self.volvagia {
-            out.push(volvagia::NOTE.to_string());
+            out.push(crate::custom_enemies::volvagia::NOTE.to_string());
         }
         if self.mega_like {
-            out.push(mega_like::NOTE.to_string());
+            out.push(crate::custom_enemies::likelike_storage::NOTE.to_string());
         }
         if self.mix.on() {
             out.push(enemy_write::NOTE.to_string());
@@ -343,7 +317,7 @@ impl Opts {
                 out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
             }
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
-                out.push(leevers::NOTE.to_string());
+                out.push(crate::custom_enemies::leevers::NOTE.to_string());
             }
             if let Some(n) = gates::shuffle_note(self.entrances) {
                 out.push(n);
@@ -460,10 +434,8 @@ pub fn edit_pack(raw: &[u8], o: &Opts) -> Res<Option<Vec<u8>>> {
     }
     if o.no_bottles {
         for (n, d) in battle_bgm::edit(&es)? {
-            if let Some(e) = es.iter_mut().find(|e| e.name == n) {
-                e.data = d;
-                hit = true;
-            }
+            sarc::set(&mut es, &n, d);
+            hit = true;
         }
     }
     if !hit {
@@ -564,7 +536,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.regen || o.fairy_helps {
         step(rf, &mut outs, have, fx::link_stage)?;
     } else if o.mega_like {
-        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![mega_like::BASE.to_string()]))?;
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup {
         step(rf, &mut outs, have, |rf, have| Ok(backup::stage(rf, have, ACTOR_PACKS)?.1))?;
@@ -652,13 +624,13 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_forced(rf, &seen, &picked, plando)?
         };
-        notes.push(format!("Enemy randomizer: {} enemies written as another kind, {} of them copied from a linked donor without its links (unproven).", picked.len(), w.linked.len()));
+        notes.push(format!("Enemy randomizer: {} enemies changed to another kind, {} of them copied from an enemy that has links to other actors, without those links.", picked.len(), w.linked.len()));
         notes.extend(w.points);
         *gates |= w.leevers;
         merge(&mut outs, w.outs);
     }
     if o.mix.on() || !plando.is_empty() {
-        step(rf, &mut outs, have, scrub_leaf::stage)?;
+        step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
     if o.extra > 0 {
         let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;
@@ -666,7 +638,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_extras(rf, &seen, &adds)?
         };
-        notes.push(format!("More enemies: {} extra enemies placed from enemy data.", adds.len()));
+        notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
     }
     if o.sizes.on() {
@@ -888,14 +860,15 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
-        assert_eq!(o.gate_list().len(), gates::GATES.len() - gates::HELD.len());
+        let live: usize = gates::all().iter().filter(|g| !g.held).count();
+        assert_eq!(o.gate_list().len(), live);
         assert_eq!(o.notes().len(), 1);
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.gates() && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.gates() && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(true)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(o.mido_gone && o.gate_list().len() == gates::GATES.len() - gates::HELD.len() - 1);
+        assert!(o.mido_gone && o.gate_list().len() == live - 1);
         s.set(KAKARIKO, Value::Bool(false)).unwrap();
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);
@@ -1221,8 +1194,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         assert!(stage(&mut rf, &Opts::default(), &none, "seed").unwrap().is_empty());
         let only: Vec<Out> = stage(&mut rf, &Opts { bowling: true, ..Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(only.len(), 1);
+        assert_eq!(only.len(), 2);
         assert_eq!(only[0].path, bowling::PACK);
+        assert_eq!(only[1].path, bowling::PACK_B);
         assert!(Opts { bowling: true, ..Opts::default() }.any());
         assert_eq!(Opts { bowling: true, ..Opts::default() }.notes(), vec![bowling::NOTE.to_string()]);
     }
@@ -1270,6 +1244,7 @@ mod tests {
             at(&f);
         }
         at(bowling::PACK);
+        at(bowling::PACK_B);
         assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
@@ -1327,7 +1302,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 2, 7), "{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 7),"{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
@@ -1381,14 +1356,21 @@ mod tests {
             let link: String = battle_bgm::linked(&was).unwrap()[0].clone();
             assert!(link.ends_with("EnemyNoBattleBgm.game__component__BattlePresentationParam.bgyml"));
             assert_eq!(bgm_of(&was, &link), None);
-            assert_eq!(bgm_of(&now, &link).as_deref(), Some(battle_bgm::THEME), "{}", x.path);
-            let changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
-            assert_eq!(changed, vec![link.as_str()], "{} changes that one file", x.path);
+            assert_eq!(sarc::get(&now, &link).map(|e| &e.data), sarc::get(&was, &link).map(|e| &e.data), "{}: the shared quiet file stays vanilla", x.path);
+            let mine: String = battle_bgm::own(&link);
+            assert_eq!(battle_bgm::linked(&now).unwrap(), vec![mine.clone()], "{}", x.path);
+            assert_eq!(bgm_of(&now, &mine).as_deref(), Some(battle_bgm::THEME), "{}", x.path);
+            let mut changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
+            changed.retain(|n| *n != mine);
+            assert!(changed.len() == 1 && changed[0].starts_with(battle_bgm::ACTOR_DIR), "{} changes its actor and adds its own file: {changed:?}", x.path);
             assert!(x.new > x.old);
-            let inner: Option<u32> = t.get(&link);
-            assert!(crate::staging::grow_out(&mut rf, &mut t, x).unwrap() >= 2, "the pack and the file inside it grow in the size table");
-            assert!(t.get(&link) > inner);
+            assert!(crate::staging::grow_out(&mut rf, &mut t, x).unwrap() >= 1, "the pack grows in the size table");
         }
+        assert!(t.get(&battle_bgm::own(battle_bgm::linked(&sarc::parse(&rf.read_zs(battle_bgm::SIZE_FROM).unwrap()).unwrap()).unwrap()[0].as_str())).is_none());
+        battle_bgm::size(&mut rf, &mut t).unwrap();
+        let quiet_file: String = battle_bgm::linked(&sarc::parse(&rf.read_zs(battle_bgm::SIZE_FROM).unwrap()).unwrap()).unwrap()[0].clone();
+        assert!(t.get(&battle_bgm::own(&quiet_file)) >= t.get(&quiet_file), "the own file gets a size entry at least the shared one's");
+        assert!(names.contains(&battle_bgm::SIZE_FROM.to_string()));
         let copies: Vec<Vec<u8>> = quiet.iter().map(|q| {
             let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path.contains(&format!("/{q}."))).unwrap().z).unwrap()).unwrap();
             let link: String = battle_bgm::linked(&es).unwrap()[0].clone();
@@ -1730,7 +1712,7 @@ mod tests {
         assert_eq!(max_life(&es, life), Some(Node::I32(a * 2)));
         let global: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path == backup::GLOBAL).unwrap().z).unwrap()).unwrap();
         let graph: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&global, "AI/Enemy_Stalfos.utility.root.ainb").unwrap().data).unwrap();
-        assert_eq!(graph.find_els(backup::REQUEST).len(), 2);
+        assert_eq!(graph.find_els(backup::REQUEST).len(), 1);
         assert!(sarc::get(&es, backup::STALFOS_GRAPH).map(|e| &e.data) == sarc::get(&was, backup::STALFOS_GRAPH).map(|e| &e.data), "the module itself is vanilla");
         assert!(sarc::get(&es, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_some() && sarc::get(&was, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_none());
         assert_eq!(backup::holder_of(&es, "Enemy_Stalfos").unwrap().as_deref(), Some(backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1));

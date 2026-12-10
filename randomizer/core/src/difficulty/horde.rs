@@ -250,7 +250,7 @@ pub fn percher(g: &str) -> bool {
 }
 
 pub fn kind(g: &str) -> Option<&'static Kind> {
-    let g: &str = crate::difficulty::tektites::plain(g);
+    let g: &str = crate::custom_enemies::tektites::plain(g);
     KINDS.iter().find(|k| k.gyaml == g)
 }
 
@@ -435,7 +435,7 @@ impl Shares {
     }
 
     pub fn admits(&self, g: &str) -> bool {
-        self.sides.iter().all(|s| crate::difficulty::enemy_crowd::admits(&s.iter().map(String::as_str).collect(), g))
+        self.sides.iter().all(|s| crate::enemy_rando::crowd::admits(&s.iter().map(String::as_str).collect(), g))
     }
 
     pub fn allows(&self, k: &Kind) -> bool {
@@ -464,7 +464,7 @@ impl Shares {
 
     pub fn took(&mut self, k: &Kind) {
         for s in self.sides.iter_mut() {
-            s.extend(crate::difficulty::enemy_crowd::loads(k.gyaml).into_iter().map(str::to_string));
+            s.extend(crate::enemy_rando::crowd::loads(k.gyaml).into_iter().map(str::to_string));
         }
     }
 }
@@ -830,7 +830,7 @@ pub fn node(s: &Spot, temps: &Map<String, Node>, srt: u32) -> Node {
     } else {
         n.set("Dynamic", Node::Map(d));
     }
-    n.set("Gyaml", Node::Str(crate::difficulty::tektites::worn(&s.gyaml).to_string()));
+    n.set("Gyaml", Node::Str(crate::custom_enemies::tektites::worn(&s.gyaml).to_string()));
     n
 }
 
@@ -1401,7 +1401,7 @@ pub fn stage_with(rf: &mut Romfs, have: Have, seed: &str, extra: i64, woken: boo
         outs.push(Out { path: f.clone(), old: b.len(), new: new.len(), z: zs::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
     }
     if !woken && by.values().flatten().any(|s| s.gyaml == wake_kind()) && !wake::done(rf, have)? {
-        outs.push(wake::stage(rf, have)?);
+        outs.extend(wake::stage(rf, have)?);
     }
     Ok((outs, refused))
 }

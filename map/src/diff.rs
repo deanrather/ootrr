@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 
 use ootrr_core::byml::Node;
 use ootrr_core::difficulty::ambush::fresh;
-use ootrr_core::difficulty::gates::{GATES, PREFIX, SEED};
+use ootrr_core::difficulty::gates::{PREFIX, SEED, all as all_gates};
 use ootrr_core::json::Json;
 
 use crate::boxes::ENEMY;
@@ -177,7 +177,7 @@ fn gates(docs: &[&Node]) -> BM<u64, u32> {
 }
 
 fn gate_name(id: u32) -> String {
-    match GATES.iter().find(|g| g.id as u32 == id) {
+    match all_gates().iter().find(|g| g.id as u32 == id) {
         Some(g) => format!("gate {id}: {}", g.name),
         None => format!("gate {id}"),
     }
@@ -313,7 +313,7 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
             gated.entry(*h).or_default().insert(i, *id);
         }
         let have: BS<u32> = g.values().copied().collect();
-        let missing: Vec<String> = GATES.iter().filter(|x| x.map == map && !have.contains(&(x.id as u32))).map(|x| format!("gate {} ({})", x.id, x.name)).collect();
+        let missing: Vec<String> = all_gates().iter().filter(|x| x.map == map && !have.contains(&(x.id as u32))).map(|x| format!("gate {} ({})", x.id, x.name)).collect();
         if !missing.is_empty() {
             notes.push(format!("{who} has no {}: the mod source lists it for this map", missing.join(", ")));
         }

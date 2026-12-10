@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path as P;
 
-use ootrr_core::difficulty::enemy_crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
+use ootrr_core::enemy_rando::crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 

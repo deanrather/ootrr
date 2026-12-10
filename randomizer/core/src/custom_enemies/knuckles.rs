@@ -1,5 +1,6 @@
 use crate::byml::Node;
-use crate::difficulty::{tektites, wake};
+use crate::custom_enemies::tektites;
+use crate::difficulty::wake;
 use crate::error::{Error, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -8,9 +9,9 @@ use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const PAIRS: [(&str, &str); 3] = [
-    ("Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_Silver_Awake"),
-    ("Enemy_IronKnuckle_Black", "Enemy_IronKnuckle_Black_Awake"),
-    ("Enemy_IronKnuckle_White", "Enemy_IronKnuckle_White_Awake"),
+    ("Enemy_IronKnuckle_Silver", "Enemy_C_KnuckleSilver"),
+    ("Enemy_IronKnuckle_Black", "Enemy_C_KnuckleBlack"),
+    ("Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"),
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -59,7 +60,7 @@ mod tests {
     use super::*;
     use crate::ainb::Ainb;
     use crate::byml::Byml;
-    use crate::difficulty::leevers::Made;
+    use crate::custom_enemies::leevers::Made;
     use crate::rsizetable;
     use crate::sarc;
 
@@ -78,7 +79,7 @@ mod tests {
             assert_eq!(base_of(c), Some(b));
             assert_eq!(origin(c), b);
             assert_eq!(origin(b), b);
-            assert!(c.starts_with(crate::difficulty::horde::KNIGHT_PREFIX) && crate::difficulty::enemy_data::data().unwrap().kind(c).is_some_and(|k| k.can_be_placed));
+            assert!(c.starts_with("Enemy_C_Knuckle") && crate::enemy_rando::data::data().unwrap().kind(c).is_some_and(|k| k.can_be_placed));
         }
         assert_eq!(base_of("Enemy_IronKnuckle_Silver"), None);
         assert_eq!(shape(), vec![(wake::KEY.to_string(), Node::Bool(true))]);
@@ -86,7 +87,7 @@ mod tests {
 
     #[test]
     fn each_copy_kind_takes_its_kill_booleans_rank_body_needs_and_room_cap_from_its_base() {
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         for (b, c) in PAIRS {
             let (k, v) = (d.kind(c).unwrap(), d.kind(b).unwrap());
             assert!(k.can_be_placed && !v.can_be_placed, "{c}");
@@ -133,7 +134,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let other: Vec<sarc::Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Stalfos.pack.zs").unwrap()).unwrap();
-        assert!(build(&other, "Enemy_Stalfos", "Enemy_IronKnuckle_Silver_Awake").is_err());
+        assert!(build(&other, "Enemy_Stalfos", "Enemy_C_KnuckleSilver").is_err());
     }
 
     #[test]

@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
-use crate::difficulty::swap_why::Why as W;
+use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
 
 pub const KINDS: &str = include_str!("../../../../data/enemy_kinds.json");
-pub const PLACEMENTS: &str = include_str!("../../../../data/enemy_placements.json");
+pub const PLACEMENTS: &str = include_str!(concat!(env!("OUT_DIR"), "/enemy_placements.min.json"));
 pub const GATES: &str = include_str!("../../../../data/gates.json");
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
@@ -34,6 +34,14 @@ pub enum Movement {
     Hangs,
     Burrows,
     Fixed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Vanilla,
+    Special,
+    Hand,
+    Generated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +86,8 @@ pub const MOVES: &[(&str, Movement)] = &[
     ("fixed", Movement::Fixed),
 ];
 pub const KIND_SOURCES: &[(&str, Source)] = &[("vanilla", Source::Vanilla), ("custom", Source::Custom)];
-pub const PLACE_SOURCES: &[(&str, Source)] = &[("vanilla", Source::Vanilla), ("extra", Source::Extra)];
+pub const PLACE_ORIGINS: &[(&str, Origin)] = &[("vanilla", Origin::Vanilla), ("special", Origin::Special), ("hand", Origin::Hand), ("generated", Origin::Generated)];
+pub const PLACE_SOURCES: &[(&str, Source)] =&[("vanilla", Source::Vanilla), ("extra", Source::Extra)];
 pub const AGES: &[(&str, Age)] = &[("child", Age::Child), ("adult", Age::Adult), ("both", Age::Both)];
 pub const SCOPES: &[(&str, Scope)] = &[
     ("enemy", Scope::Enemy),
@@ -189,6 +198,8 @@ pub struct Placement {
     pub id: String,
     pub hash: Option<u64>,
     pub source: Source,
+    pub origin: Origin,
+    pub gate: Option<String>,
     pub setting: Option<String>,
     pub shuffle: bool,
     pub map: String,
@@ -223,8 +234,34 @@ pub struct Watch {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Zone {
+    pub center: [f64; 3],
+    pub half: [f64; 2],
+    pub height: f64,
+    pub yaw: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Barrier {
+    pub name: String,
+    pub map: String,
+    pub walls: Vec<([f64; 3], [f64; 3])>,
+    pub sink: f64,
+    pub radius: f64,
+    pub guard_kind: Option<String>,
+    pub more_kind: Option<String>,
+    pub loose: Vec<[f64; 3]>,
+    pub scale: f64,
+    pub closed_forest_only: bool,
+    pub held: bool,
+    pub zone: Option<Zone>,
+    pub spot: Option<[f32; 3]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: String,
+    pub barrier: Option<Barrier>,
     pub source: Source,
     pub setting: Option<String>,
     pub map: String,
@@ -360,7 +397,7 @@ fn dies(j: &J, w: &str) -> Res<Dies> {
 
 fn weapon(v: &J) -> Option<&'static str> {
     let s: &str = v.as_str()?;
-    crate::difficulty::kill_gen::WEAPONS.iter().find(|w| w.0 == s).map(|w| w.0)
+    crate::enemy_rando::kill_gen::WEAPONS.iter().find(|w| w.0 == s).map(|w| w.0)
 }
 
 fn combos(v: &J) -> Option<Vec<[&'static str; 2]>> {
@@ -445,6 +482,8 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     Ok(Placement {
         hash: maybe(j, w, "hash", |v: &J| u64::from_str_radix(v.as_str()?, 16).ok(), "a hex hash")?,
         source: must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")?,
+        origin: must(j, w, "origin", word(PLACE_ORIGINS), "vanilla, special, hand or generated")?,
+        gate: if j.get("gate").is_some() { maybe(j, w, "gate", text, "text")? } else { None },
         setting: maybe(j, w, "setting", text, "text")?,
         shuffle: must(j, w, "shuffle", J::as_bool, "true or false")?,
         map: must(j, w, "map", text, "text")?,
@@ -466,6 +505,39 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     })
 }
 
+fn wall(v: &J) -> Option<([f64; 3], [f64; 3])> {
+    match v.as_arr()? {
+        [a, b] => Some((vec3(a)?, vec3(b)?)),
+        _ => None,
+    }
+}
+
+fn zone(v: &J) -> Option<Zone> {
+    let half: [f64; 2] = match v.get("half")?.as_arr()? {
+        [x, z] => [x.as_f64()?, z.as_f64()?],
+        _ => return None,
+    };
+    Some(Zone { center: vec3(v.get("center")?)?, half, height: num(v.get("height")?)?, yaw: num(v.get("yaw")?)? })
+}
+
+fn barrier(j: &J, w: &str) -> Res<Barrier> {
+    Ok(Barrier {
+        name: must(j, w, "name", text, "text")?,
+        map: must(j, w, "map", text, "text")?,
+        walls: must(j, w, "walls", |v: &J| v.as_arr()?.iter().map(wall).collect(), "a list of [a, b] wall ends")?,
+        sink: must(j, w, "sink", num, "a number")?,
+        radius: must(j, w, "radius", num, "a number")?,
+        guard_kind: maybe(j, w, "guard_kind", text, "text")?,
+        more_kind: maybe(j, w, "more_kind", text, "text")?,
+        loose: must(j, w, "loose", |v: &J| v.as_arr()?.iter().map(vec3).collect(), "a list of points")?,
+        scale: must(j, w, "scale", num, "a number")?,
+        closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
+        held: must(j, w, "held", J::as_bool, "true or false")?,
+        zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
+        spot: if j.get("spot").is_some() { maybe(j, w, "spot", |v: &J| vec3(v).map(|p: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32]), "three numbers")? } else { None },
+    })
+}
+
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
@@ -473,9 +545,18 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
     let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
     let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
+    let barrier: Option<Barrier> = match j.get("barrier") {
+        Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
+        None => None,
+    };
+    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
+    if source == Source::Extra && barrier.is_none() {
+        return Err(bad(w, "barrier", &format!("is missing: the added gate {id} needs its barrier (name, map, walls, sink, radius, loose, scale, closed_forest_only, held)")));
+    }
     Ok(Gate {
         id: id.to_string(),
-        source: if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla },
+        barrier,
+        source,
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
@@ -690,6 +771,16 @@ mod tests {
     use super::*;
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
+    #[test]
+    fn an_added_gate_without_a_barrier_is_refused_by_name() {
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "requires": null, "timed": false, "watches": [], "guards_can_be_swapped": true, "is_gate": true}"#;
+        let j: J = parsed(t, "t").unwrap();
+        let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
+        assert!(e.contains("extra/gate_99") && e.contains("barrier"), "{e}");
+        let v: J = parsed(&t.replace("extra", "vanilla"), "t").unwrap();
+        assert!(gate("X/y", &v).unwrap().barrier.is_none());
+    }
+
     fn one_kind(can: &str) -> String {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
     }
@@ -703,8 +794,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (335, 7549, 123));
-        assert_eq!(ranked, 125);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (345, 8046, 123));
+        assert_eq!(ranked, 135);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -715,6 +806,42 @@ mod tests {
         assert_eq!(d.kind("Enemy_Keese").map(|k| k.name.as_str()), Some(d.kinds["Enemy_Keese"].name.as_str()));
         assert!(d.kind("Enemy_Nobody").is_none() && d.placement("nobody").is_none());
         assert!(d.gates.values().all(|g| g.watches.iter().all(|w| d.placement(&w.placement).is_some())));
+    }
+
+    #[test]
+    fn ten_seeds_place_no_stopped_kind_and_no_ground_kind_on_a_generated_water_row() {
+        use crate::enemy_rando::plan as pl;
+        use crate::enemy_rando::swap_mix::Mix;
+        let d: &Data = data().unwrap();
+        let stopped: [&str; 6] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed", "Enemy_C_Leever", "Enemy_C_LeeverGiant"];
+        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
+        let mut stopped_rows: usize = 0;
+        let mut ground_on_water: usize = 0;
+        let mut changed_on_water: usize = 0;
+        for i in 0..10 {
+            for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {
+                let seed: String = format!("erA{i}");
+                let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
+                stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
+                let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d, &picks, &[]).unwrap();
+                for a in &adds {
+                    let Some(p) = d.placement(&a.id) else { continue };
+                    if stopped.contains(&a.kind.as_str()) {
+                        stopped_rows += 1;
+                    }
+                    if p.origin == Origin::Generated && water.contains(&a.map.as_str()) && a.kind != p.kind {
+                        changed_on_water += 1;
+                        let k: &Kind = d.kind(&a.kind).unwrap();
+                        if !k.anchors.iter().any(|x| matches!(x, Anchor::Air | Anchor::Ceiling)) {
+                            ground_on_water += 1;
+                        }
+                    }
+                }
+            }
+        }
+        println!("stopped kinds placed {stopped_rows}, changed generated water rows {changed_on_water}, of them ground kinds {ground_on_water}");
+        assert_eq!((ground_on_water, changed_on_water > 0), (0, true));
+        assert_eq!(stopped_rows, 0);
     }
 
     #[test]
@@ -729,7 +856,9 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (7549, 10));
+        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
+        let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (8046, 1015, 12));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -767,7 +896,7 @@ mod tests {
         let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
         println!("{} kinds with a measured body and needs, none below the body", measured.len());
         assert!(measured.len() > 100);
-        let k: &Kind = d.kind("Enemy_IronKnuckle_Silver_Awake").unwrap();
+        let k: &Kind = d.kind("Enemy_C_KnuckleSilver").unwrap();
         assert_eq!(k.needs, Some(Space { clear_radius: Some(1.0), headroom: Some(2.763) }));
         let s: &Kind = d.kind("Enemy_Stalfos").unwrap();
         assert_eq!((s.body.map(|b| b.rise), s.needs.and_then(|n| n.headroom)), (Some(2.0), Some(4.13)));
@@ -789,7 +918,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_DarkLink_Roam", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true)), ("Enemy_Tektite_Red_Indoor", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -845,17 +974,17 @@ mod tests {
         assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
             assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
-            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::difficulty::knuckles::base_of(&k.id).is_none() && k.id != crate::difficulty::enemy_fix_mad_scrub::KIND;
+            let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::custom_enemies::knuckles::base_of(&k.id).is_none() && k.id != crate::custom_enemies::mad_scrub::KIND;
             assert!(!(held && k.can_be_placed), "{}", k.id);
             if k.can_be_placed {
                 assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);
             }
         }
-        for m in ["Enemy_DarkLink_Roam", "Enemy_Octorok", "Enemy_ReDead", "Enemy_Tektite_Red_Indoor"] {
+        for m in ["Enemy_C_DarkLink", "Enemy_Octorok", "Enemy_ReDead", "Enemy_C_TektiteRed"] {
             assert!(d.can_be_placed(m), "{m}");
         }
         assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
-        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_Anubis", "Enemy_Poe_Hyrule", "Enemy_Wallmaster", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Bubble_White"] {
+        for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_DeadHand_Hand", "Enemy_C_Anubis", "Enemy_C_PoeFire", "Enemy_C_Wallmaster", "Enemy_Bubble_Blue", "Enemy_C_BubbleGreenBig", "Enemy_C_BubbleWhite"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
             assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }
@@ -864,8 +993,8 @@ mod tests {
     #[test]
     fn the_wallmaster_is_held_out_until_its_spawn_is_understood() {
         let d: &Data = data().unwrap();
-        let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
-        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
+        let w: &Kind = d.kind("Enemy_C_Wallmaster").unwrap();
+        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_C_Wallmaster"));
         assert!(w.cannot_be_placed_reason.as_deref().is_some_and(|r| r.starts_with("needs fixing: ")), "{:?}", w.cannot_be_placed_reason);
     }
 
@@ -992,9 +1121,37 @@ mod tests {
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
-    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
+    const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
+    #[test]
+    fn the_origin_and_the_gate_of_every_placement_agree_with_its_source_and_setting() {
+        let d: &Data = data().unwrap();
+        for p in &d.placements {
+            assert_eq!(p.origin == Origin::Vanilla, p.source == Source::Vanilla, "{}", p.id);
+            assert_eq!(p.gate.is_some(), p.setting.as_deref() == Some(crate::difficulty::GATES), "{}", p.id);
+            if let Some(g) = &p.gate {
+                assert!(d.gates.contains_key(g), "{} names the unknown gate {g}", p.id);
+                assert_eq!(p.origin, Origin::Hand, "{}", p.id);
+                assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
+            }
+        }
+        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 34);
+        assert_eq!(crate::enemy_rando::plan::standing(d).filter(|p| p.gate.is_some()).count(), 34);
+    }
+
     fn kept_by(keep: &str) -> Res<Data> {
         Data::parse(&one_kind("true"), &PLACE.replace("KEEP", keep), "{}")
+    }
+
+    #[test]
+    fn the_embedded_placements_are_the_repo_file_with_the_whitespace_taken_out() {
+        let file: &str = include_str!("../../../../data/enemy_placements.json");
+        let a: J = parsed(file, PLACEMENTS_FILE).unwrap();
+        let b: J = parsed(PLACEMENTS, PLACEMENTS_FILE).unwrap();
+        assert!(a == b);
+        println!("EMBED placements: file {} bytes, embedded {} bytes", file.len(), PLACEMENTS.len());
+        let bare: usize = file.bytes().filter(|b| *b != b'\r').count();
+        assert!(PLACEMENTS.len() <= bare);
+        assert!(!PLACEMENTS.contains('\n'));
     }
 
     #[test]
@@ -1049,7 +1206,7 @@ mod tests {
         const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 335);
+        assert_eq!(all.len(), 345);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

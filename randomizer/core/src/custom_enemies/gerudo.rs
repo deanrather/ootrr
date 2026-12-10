@@ -5,8 +5,9 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::hook::SWITCH;
-use crate::difficulty::leevers::{current, sized, Made};
-use crate::difficulty::{respawn, tektites};
+use crate::custom_enemies::leevers::{current, sized, Made};
+use crate::custom_enemies::tektites;
+use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -21,7 +22,7 @@ use crate::staging::Out;
 use crate::zs;
 
 pub const BASE: &str = "Enemy_MiddleBoss_GerudoThief";
-pub const CLASS: &str = "Enemy_Gerudo_Fighter";
+pub const CLASS: &str = "Enemy_C_Gerudo";
 pub const FAMILY: &str = "GerudoThief";
 pub const EVENTS: &str = "EventStartParameters";
 pub const EVENT_NAME: &str = "EventName";
@@ -32,10 +33,10 @@ pub const DEATH_KEY: &str = "DeathRef";
 pub const DROP_KEY: &str = "DropRef";
 pub const PERC_KEY: &str = "PerceptionReceiverRef";
 pub const PERC_BASE: &str = "Component/PerceptionReceiverParam/EnemyBaseOnlySystemOnlyPlayer.game__component__PerceptionReceiverParam.bgyml";
-pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_Gerudo_Fighter.game__component__PerceptionReceiverParam.bgyml";
+pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_C_Gerudo.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_RANGE: f32 = 30.0;
 pub const DEATH_BASE: &str = "Component/DeathParam/Enemy_MiddleBoss_GerudoThief.game__component__DeathParam.bgyml";
-pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_Gerudo_Fighter.game__component__DeathParam.bgyml";
+pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Gerudo.game__component__DeathParam.bgyml";
 pub const PROCEDURES: &str = "DeathProcedures";
 pub const DESTROY: &str = "IsRequestDestruction";
 pub const WAIT: &str = "IsWaitForSignal";
@@ -44,11 +45,11 @@ pub const CELL_COST: u64 = 256;
 pub const ENABLED: [&str; 11] = ["AncientWeapon", "ChemicalCriticalHitFire", "Crushed", "Drowned", "FallIntoAbyss", "Frozen", "LifeCondition", "LifeDepleted", "PhysicsKinematicCollision", "SideCrushed", "UpperCrushed"];
 pub const FROM: &str = "Enemy_Floormaster";
 pub const DROP_PARAM_BASE: &str = "Component/DropParam/Enemy_MiddleBoss_GerudoThief.game__component__DropParam.bgyml";
-pub const DROP_PARAM_CLONE: &str = "Component/DropParam/Enemy_Gerudo_Fighter.game__component__DropParam.bgyml";
+pub const DROP_PARAM_CLONE: &str = "Component/DropParam/Enemy_C_Gerudo.game__component__DropParam.bgyml";
 pub const DROP_TABLE_NONE: &str = "Drop/DropTable/DropTable_None.game__drop__DropTable.bgyml";
 pub const DROP_SUB_NONE: &str = "Drop/DropSubTable/DropTable_None.game__drop__DropSubTable.bgyml";
-pub const DROP_TABLE_CLONE: &str = "Drop/DropTable/Enemy_Gerudo_Fighter.game__drop__DropTable.bgyml";
-pub const DROP_SUB_CLONE: &str = "Drop/DropSubTable/Enemy_Gerudo_Fighter.game__drop__DropSubTable.bgyml";
+pub const DROP_TABLE_CLONE: &str = "Drop/DropTable/Enemy_C_Gerudo.game__drop__DropTable.bgyml";
+pub const DROP_SUB_CLONE: &str = "Drop/DropSubTable/Enemy_C_Gerudo.game__drop__DropSubTable.bgyml";
 pub const RUPEE: &str = "Obj_Rupee_Red";
 pub const RUPEE_COUNT: u32 = 1;
 pub const RUPEE_TYPE: u32 = 995_674_644;
@@ -71,7 +72,7 @@ pub fn thief(g: &str) -> bool {
 }
 
 pub fn among_thieves(map: &str) -> bool {
-    crate::difficulty::enemy_data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
+    crate::enemy_rando::data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
 }
 
 pub fn pack_of(name: &str) -> String {
@@ -461,7 +462,7 @@ mod tests {
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         assert!(d.kind(CLASS).is_some_and(|k| k.can_be_placed));
         assert!(d.kinds.iter().filter(|(g, _)| g.starts_with(BASE)).all(|(_, k)| !k.can_be_placed));
         assert_eq!(parent_of(&actor_file(CLASS)), actor_file(BASE));
@@ -475,11 +476,11 @@ mod tests {
 
     #[test]
     fn gerudo_fighter_is_the_only_placeable_thief_and_takes_the_thief_kill_booleans_and_body() {
-        let d: &crate::difficulty::enemy_data::Data = crate::difficulty::enemy_data::data().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let (k, v) = (d.kind(CLASS).unwrap(), d.kind(BASE).unwrap());
         assert!(k.can_be_placed && k.cannot_be_placed_reason.is_none());
         assert_eq!(k.base.as_deref(), Some(BASE));
-        let mut kd: crate::difficulty::enemy_data::Dies = k.dies_by.clone();
+        let mut kd: crate::enemy_rando::data::Dies = k.dies_by.clone();
         assert_eq!((kd.hookshot, v.dies_by.hookshot), (Some(false), None));
         kd.hookshot = None;
         assert_eq!((kd, k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));

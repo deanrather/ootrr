@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::byml::Node;
-use ootrr_core::difficulty::enemy_crowd::{self as ec, MAX_KINDS as MK};
-use ootrr_core::difficulty::enemy_data::{self as ed, Kind};
+use ootrr_core::enemy_rando::crowd::{self as ec, MAX_KINDS as MK};
+use ootrr_core::enemy_rando::data::{self as ed, Kind};
 use ootrr_core::difficulty::extras;
 use ootrr_core::difficulty::horde::room_near;
 use ootrr_core::difficulty::one_spot::{r3, spot_for};

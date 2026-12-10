@@ -4,13 +4,13 @@ use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::difficulty::ambush::euler;
-use ootrr_core::difficulty::enemy_crowd as ec;
-use ootrr_core::difficulty::enemy_data as ed;
+use ootrr_core::enemy_rando::crowd as ec;
+use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::difficulty::ground::{self, Ground};
 use ootrr_core::difficulty::horde::{self, Ask as HAsk, Plan, SHARES, Spot};
 use ootrr_core::difficulty::moving_ground::Movers;
 use ootrr_core::difficulty::one_spot::{r3, spot_for};
-use ootrr_core::difficulty::tektites::worn;
+use ootrr_core::custom_enemies::tektites::worn;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::romfs::Romfs;
@@ -740,7 +740,7 @@ mod tests {
         let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
         let near: usize = adds.iter().filter(|a| others.iter().any(|o| far(xyz(a), xyz(o)) < horde::KEEP_AWAY)).count();
         let all: Vec<&Json> = adds.iter().copied().chain(others.iter().copied()).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM).collect();
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM).collect();
         println!("{map}: placed {}, {} hand and special in room {room}, rooms over 12: {full:?}, new rows within 6 u of a hand or special row: {near}", adds.len(), others.len());
         assert!(full.is_empty(), "{map}: rooms over 12 counting hand and special: {full:?}");
         assert_eq!(near, 0, "{map}: new rows within 6 u of a hand or special row");
@@ -781,7 +781,7 @@ mod tests {
             assert!(ids.insert(text(a, "id")), "{} repeats an id", text(a, "id"));
         }
         let all: Vec<&Json> = adds.iter().copied().chain(rs.iter().filter(|x| OTHERS.contains(&text(x, "origin")))).collect();
-        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::difficulty::enemy_plan::MAX_EXTRAS_PER_ROOM).collect();
+        let full: Vec<((String, i64), usize)> = per_room(&all).into_iter().filter(|x| x.1 > ootrr_core::enemy_rando::plan::MAX_EXTRAS_PER_ROOM).collect();
         assert!(full.is_empty(), "rooms over 12: {full:?}");
     }
 }
