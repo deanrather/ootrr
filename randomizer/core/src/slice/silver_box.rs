@@ -17,7 +17,7 @@ use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::slice::edit::Built;
-use crate::slice::silver::{room, Room, CONTENT};
+use crate::slice::silver::{Credit, CONTENT};
 use crate::zs;
 
 pub const PREFIX: &str = "TBox_Silver_";
@@ -142,9 +142,8 @@ pub fn put_text(m: &mut Msbt, n: &str, title: &str, msg: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
-    let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
-    put_text(m, &name(tag), ITEM_NAME, r.text)
+pub fn put_texts(m: &mut Msbt, c: &Credit) -> Res<()> {
+    put_text(m, &name(&c.tag), ITEM_NAME, &c.text)
 }
 
 pub fn open_state(rf: &mut Romfs, base: &P) -> Res<(Rst, [Vec<u8>; 3], [Option<u32>; 3])> {
@@ -237,7 +236,7 @@ pub fn write(base: &P, path: &str, raw: &[u8], dict: Option<u32>) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<String>> {
+pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<String>) -> Res<Vec<String>> {
     if tags.is_empty() {
         return Ok(Vec::new());
     }
@@ -290,13 +289,13 @@ pub fn quiet_check(es: &[sarc::Entry], pouches: &Byml, n: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn wanted(d: &Data, seed: &SeedFile) -> Res<BS<&'static str>> {
-    Ok(crate::slice::silver::grants(d, seed)?.into_values().collect())
+pub fn wanted(d: &Data, seed: &SeedFile) -> Res<BS<String>> {
+    Ok(crate::slice::silver::grants(d, seed)?.into_values().map(|c| c.tag).collect())
 }
 
 pub fn after(seed: &SeedFile, romfs: &P, mut b: Built) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
-    let tags: BS<&'static str> = wanted(&d, seed)?;
+    let tags: BS<String> = wanted(&d, seed)?;
     if tags.is_empty() {
         return Ok(b);
     }
@@ -356,7 +355,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&game).unwrap();
         let base: PB = std::env::temp_dir().join(format!("ootrr-silver-box-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let tags: BS<&'static str> = ROOMS.iter().map(|r| r.tag).collect();
+        let tags: BS<String> = ROOMS.iter().map(|r| r.tag.to_string()).collect();
         let made: Vec<String> = stage(&mut rf, &base, &tags).unwrap();
         assert_eq!(made.len(), ROOMS.len());
         check(&mut rf, &base, &made).unwrap();

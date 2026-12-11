@@ -16,7 +16,7 @@ pub struct Ctx<'a> {
     pub keys: &'a [&'static str],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
-    pub silver: &'a BS<&'static str>,
+    pub silver: &'a crate::slice::silver::Used,
     pub quiet: &'a [&'a str],
     pub work: &'a PB,
     pub pots: &'a [u64],

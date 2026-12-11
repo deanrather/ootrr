@@ -3,7 +3,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashSet as HS};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, add_int, flag, idx, push, set_bool, sound, DROP, HOLDER, SET};
+use crate::dungeon_credit::{action_slot, add_int, flag, idx, push, set_bool, sound, unlisted_subs, DROP, HOLDER, SET};
 use crate::dungeon_grant::{merge, OURS, ROOT_ENTRY};
 use crate::dungeon_text::NAMES;
 use crate::error::{Error as E, Res};
@@ -38,6 +38,55 @@ pub const VANILLA_COPIES: usize = ROOMS.len() * COPIES;
 pub const NO_GATE_LOGIC: &str = "a shuffled silver rupee room that opens a door has no logic rule yet, set shuffle to false for it in data/silver_rupee_rooms.json";
 pub const TOO_FEW_CHESTS: &str = "shuffle_silver_rupees: too few shuffled chests for the Silver Rupee items";
 pub const TOO_FEW_JUNK: &str = "shuffle_silver_rupees: too few junk items in the pool for the extra Silver Rupee items";
+pub const CUSTOM: &str = "Custom_";
+pub const ITEM_HEAD: &str = "Silver Rupee (";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Credit {
+    pub tag: String,
+    pub item: String,
+    pub text: String,
+    pub got: Vec<String>,
+    pub won: Vec<String>,
+    pub count: Option<String>,
+}
+
+pub type Used = BM<String, Credit>;
+
+impl Credit {
+    pub fn of_room(r: &Room) -> Res<Credit> {
+        Ok(Credit {
+            tag: r.tag.to_string(),
+            item: r.item.to_string(),
+            text: r.text.to_string(),
+            got: r.spare.iter().map(|s| s.to_string()).collect(),
+            won: r.solved.iter().map(|s| s.to_string()).collect(),
+            count: Some(count_flag(r.tag)?),
+        })
+    }
+
+    pub fn of_custom(r: &SilverRoom) -> Credit {
+        let item: String = custom_item(&r.label);
+        Credit { tag: custom_tag(r), text: format!("You found a {item}."), item, got: sr::got_flags(r).to_vec(), won: vec![sr::won_flag(r)], count: None }
+    }
+}
+
+pub fn custom_tag(r: &SilverRoom) -> String {
+    format!("{CUSTOM}{}", r.id)
+}
+
+pub fn is_any(item: &str) -> bool {
+    is_item(item) || (item.starts_with(ITEM_HEAD) && item.ends_with(')'))
+}
+
+pub fn credits(seed: &SeedFile) -> Res<Vec<Credit>> {
+    let mut out: Vec<Credit> = ROOMS.iter().map(Credit::of_room).collect::<Res<Vec<Credit>>>()?;
+    if seed.placements.values().any(|i| is_any(i) && !is_item(i)) {
+        let s: Settings = seed.settings()?.settings;
+        out.extend(customs(&s, &sr::load_rooms()?)?.iter().map(Credit::of_custom));
+    }
+    Ok(out)
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Room {
@@ -375,17 +424,22 @@ pub fn targets(loc: &str, item: &str) -> Res<Option<Vec<Target>>> {
     ))
 }
 
-pub fn grants(d: &Data, seed: &SeedFile) -> Res<BM<u64, &'static str>> {
-    let mut out: BM<u64, &'static str> = BM::new();
+pub fn grants(d: &Data, seed: &SeedFile) -> Res<BM<u64, Credit>> {
+    let mut out: BM<u64, Credit> = BM::new();
+    if !seed.placements.values().any(|i| is_any(i)) {
+        return Ok(out);
+    }
+    let cs: Vec<Credit> = credits(seed)?;
     for (loc, item) in &seed.placements {
-        let Some(r) = room_of_item(item) else {
+        if !is_any(item) {
             continue;
-        };
+        }
+        let c: &Credit = cs.iter().find(|c| &c.item == item).ok_or_else(|| E::Msg(format!("{item} at {loc} is not the item of a silver rupee room these settings shuffle")))?;
         if !chest_ok(d, loc) {
             return Err(E::Msg(format!("{item} at {loc} is not in a chest this build can route, a Silver Rupee can only be found in a chest")));
         }
         for x in &d.cat.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not in the catalog")))?.refs {
-            out.insert(x.hash, r.tag);
+            out.insert(x.hash, c.clone());
         }
     }
     Ok(out)
@@ -407,21 +461,17 @@ fn text<'a>(n: &'a Node, k: &str) -> &'a str {
     n.get(k).and_then(|v| v.as_str()).unwrap_or("")
 }
 
-/// The trap chests (crate::slice::trap_chests) that hold a Silver Rupee. A Silver Rupee skips the
-/// chest targets, so [`mark`] opens these chests itself and the build gives them a saved flag.
 pub fn trap_hashes(d: &Data, seed: &SeedFile) -> Vec<u64> {
     seed.placements
         .iter()
-        .filter(|(_, i)| is_item(i))
+        .filter(|(_, i)| is_any(i))
         .filter_map(|(l, _)| d.cat.by_name(l))
         .filter(|c| c.item == crate::slice::trap_chests::ACTOR)
         .flat_map(|c| c.refs.iter().map(|r| r.hash))
         .collect()
 }
 
-pub fn mark(y: &mut Byml, g: &BM<u64, &'static str>, used: &mut BS<&'static str>, hit: &mut BS<u64>) -> Res<usize> {
-    // A trap chest has no drop field and its trap logic would still fire: it becomes a plain
-    // chest first, as for any other item placed there (slice::banc_edit).
+pub fn mark(y: &mut Byml, g: &BM<u64, Credit>, used: &mut Used, hit: &mut BS<u64>) -> Res<usize> {
     let traps: Vec<u64> = y
         .root
         .get("Actors")
@@ -436,31 +486,28 @@ pub fn mark(y: &mut Byml, g: &BM<u64, &'static str>, used: &mut BS<&'static str>
     };
     let mut n: usize = 0;
     for a in list.iter_mut() {
-        let Some((h, tag)) = hash_of(a).and_then(|h| g.get(&h).map(|t| (h, *t))) else {
+        let Some((h, c)) = hash_of(a).and_then(|h| g.get(&h).map(|c| (h, c))) else {
             continue;
         };
         let size: Size = Size::of_gyaml(text(a, "Gyaml"));
-        // A chest without the drop field gives its actor's default (banc::DEFAULT_DROPS).
         let default: bool = crate::slice::banc::default_drop(h).is_some();
         let Some(dy) = a.get_mut("Dynamic").filter(|d| d.get(DROP).is_some() || default) else {
             continue;
         };
-        let own: String = crate::slice::silver_box::name(tag);
+        let own: String = crate::slice::silver_box::name(&c.tag);
         dy.set(DROP, Node::Str(own.clone()));
-        // A chest that swaps its content for a substitute (the Bow check of the GTG Hammer Room)
-        // must give the Silver Rupee either way, as banc::set_drop_ev does for other items.
         if dy.get("Drop__DropActor_Substitute").is_some() {
             dy.set("Drop__DropActor_Substitute", Node::Str(own));
         }
-        dy.set("GetEventName", Node::Str(event_name(tag, size)));
-        used.insert(tag);
+        dy.set("GetEventName", Node::Str(event_name(&c.tag, size)));
+        used.insert(c.tag.clone(), c.clone());
         hit.insert(h);
         n += 1;
     }
     Ok(n)
 }
 
-pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &BM<u64, &'static str>, used: &mut BS<&'static str>, hit: &mut BS<u64>) -> Res<Option<Edited>> {
+pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &BM<u64, Credit>, used: &mut Used, hit: &mut BS<u64>) -> Res<Option<Edited>> {
     if g.is_empty() {
         return Ok(prev);
     }
@@ -481,7 +528,7 @@ pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &BM<u64, &'static 
     }))
 }
 
-pub fn all_found(g: &BM<u64, &'static str>, hit: &BS<u64>) -> Res<()> {
+pub fn all_found(g: &BM<u64, Credit>, hit: &BS<u64>) -> Res<()> {
     match g.keys().find(|h| !hit.contains(h)) {
         Some(h) => Err(E::Msg(format!("chest {h} that holds a Silver Rupee was not found in the scenes, the game files differ"))),
         None => Ok(()),
@@ -513,8 +560,8 @@ pub fn count_flag(tag: &str) -> Res<String> {
     Ok(flag(d, COUNT_MEMBER))
 }
 
-pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
-    let name: String = entry_name(r.tag);
+pub fn credit(f: &mut Flow, r: &Credit) -> Res<()> {
+    let name: String = entry_name(&r.tag);
     if f.entries.iter().any(|e| e.name == name) {
         return Ok(());
     }
@@ -524,39 +571,47 @@ pub fn credit(f: &mut Flow, r: &Room) -> Res<()> {
     let base: u16 = idx(f.events.len())?;
     let give: u16 = base;
     let first: u16 = base + 1;
-    let solved: u16 = first + 2 * r.spare.len() as u16;
-    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(crate::slice::silver_box::name(r.tag))), ("IsMiniGame".to_string(), Val::Bool(0))] };
+    let solved: u16 = first + 2 * r.got.len() as u16;
+    let c: Cont = Cont { items: vec![("ContentName".to_string(), Val::Str(crate::slice::silver_box::name(&r.tag))), ("IsMiniGame".to_string(), Val::Bool(0))] };
     push(f, Ev::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })?;
-    for (i, s) in r.spare.iter().enumerate() {
+    for (i, s) in r.got.iter().enumerate() {
         let here: u16 = first + 2 * i as u16;
-        let next: u16 = if i + 1 < r.spare.len() { here + 2 } else { solved };
+        let next: u16 = if i + 1 < r.got.len() { here + 2 } else { solved };
         push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: here + 1 }], params: Some(ask(s)) })?;
         push(f, Ev::Action { next: give, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
     }
-    for (j, s) in r.solved.iter().enumerate() {
-        let next: u16 = if j + 1 < r.solved.len() { solved + j as u16 + 1 } else { give };
+    for (j, s) in r.won.iter().enumerate() {
+        let next: u16 = if j + 1 < r.won.len() { solved + j as u16 + 1 } else { give };
         push(f, Ev::Action { next, actor: a, act: set, params: Some(set_bool(s.to_string())) })?;
     }
-    let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
-    let one: u16 = push(f, Ev::Action { next: first, actor: a, act: add, params: Some(add_int(count_flag(r.tag)?)) })?;
-    let done: &str = r.solved.first().ok_or(E::Format("silver: a room has no solved flag"))?;
-    let count: u16 = push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: first }, Case { val: 1, ev: one }], params: Some(ask(done)) })?;
-    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main: count, pad });
+    let main: u16 = match &r.count {
+        Some(cf) => {
+            let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
+            let one: u16 = push(f, Ev::Action { next: first, actor: a, act: add, params: Some(add_int(cf.clone())) })?;
+            let done: &str = r.won.first().ok_or(E::Format("silver: a room has no solved flag"))?;
+            push(f, Ev::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: first }, Case { val: 1, ev: one }], params: Some(ask(done)) })?
+        }
+        None => first,
+    };
+    f.entries.push(Entry { name, subs: vec![give], vars: Vec::new(), main, pad });
     Ok(())
 }
 
-pub fn edit_flow(f: &mut Flow, used: &BS<&'static str>) -> Res<()> {
-    for tag in used {
-        let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
-        credit(f, r)?;
+pub fn edit_flow(f: &mut Flow, used: &Used) -> Res<()> {
+    let loose: Vec<String> = unlisted_subs(f);
+    for c in used.values() {
+        credit(f, c)?;
     }
     if let Some(m) = sound(f).first() {
         return Err(E::Msg(format!("silver: the chest flow is broken after the new entries, {m}")));
     }
+    if let Some(m) = unlisted_subs(f).iter().find(|m| !loose.contains(m)) {
+        return Err(E::Msg(format!("silver: a new entry calls a sub-flow it does not list, {m}")));
+    }
     Ok(())
 }
 
-fn flow_file(raw: &[u8], used: &BS<&'static str>) -> Res<Vec<u8>> {
+fn flow_file(raw: &[u8], used: &Used) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("silver: the flow file has no flow"))?;
     edit_flow(f, used)?;
@@ -567,7 +622,7 @@ fn flow_file(raw: &[u8], used: &BS<&'static str>) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>) -> Res<()> {
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &Used) -> Res<()> {
     if used.is_empty() {
         return Ok(());
     }
@@ -579,7 +634,7 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>) -> Re
         merge(rf, outs, table, |raw: &[u8]| {
             let mut y: Byml = Byml::parse(raw)?;
             for size in [Size::Small, Size::Big] {
-                let rows: Vec<(String, Option<String>)> = used.iter().map(|t| (event_name(t, size), if analyzed { None } else { Some(entry_name(t)) })).collect();
+                let rows: Vec<(String, Option<String>)> = used.keys().map(|t| (event_name(t, size), if analyzed { None } else { Some(entry_name(t)) })).collect();
                 add_rows(&mut y, size.template(), &rows)?;
             }
             y.write()
@@ -588,18 +643,31 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>) -> Re
     Ok(())
 }
 
-pub fn text_file(raw: &[u8], used: &BS<&'static str>) -> Res<Vec<u8>> {
+pub fn text_file(raw: &[u8], used: &Used) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, NAMES).ok_or_else(|| E::Msg(format!("the language archive has no {NAMES}")))?;
     let mut m: Msbt = msbt::parse(&e.data)?;
-    for tag in used {
-        crate::slice::silver_box::put_texts(&mut m, tag)?;
+    for c in used.values() {
+        crate::slice::silver_box::put_texts(&mut m, c)?;
     }
     sarc::set(&mut es, NAMES, m.write()?);
     sarc::write(&es)
 }
 
-pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, used: &BS<&'static str>) -> Res<()> {
+pub fn stage_rooms(rf: &mut Romfs, pk: &crate::modpack::Pack, rooms: &[SilverRoom], late: &mut Vec<Out>) -> Res<()> {
+    if rooms.is_empty() {
+        return Ok(());
+    }
+    let root: std::path::PathBuf = pk.work.join("romfs");
+    let outs: Vec<Out> = {
+        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| std::fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
+        crate::difficulty::gems::stage_shuffled(rf, &have, rooms)?
+    };
+    crate::difficulty::merge(late, outs);
+    Ok(())
+}
+
+pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, used: &Used) -> Res<()> {
     if used.is_empty() {
         return Ok(());
     }
@@ -750,7 +818,7 @@ mod tests {
     fn each_grant_sets_the_next_spare_flag_and_only_the_fifth_sets_the_solved_flags() {
         for r in &ROOMS {
             let mut f: Flow = base();
-            edit_flow(&mut f, &BS::from([r.tag])).unwrap();
+            edit_flow(&mut f, &BM::from([(r.tag.to_string(), Credit::of_room(r).unwrap())])).unwrap();
             assert!(sound(&f).is_empty(), "{}", r.tag);
             let e: &Entry = f.entries.iter().find(|e| e.name == entry_name(r.tag)).unwrap();
             assert_eq!(e.pad, 3);
@@ -773,15 +841,118 @@ mod tests {
             assert_eq!(added.len(), 5, "{} a sixth grant does not count", r.tag);
             assert_eq!(st, before, "{} a sixth grant changes nothing", r.tag);
             let again: Flow = f.clone();
-            edit_flow(&mut f, &BS::from([r.tag])).unwrap();
+            edit_flow(&mut f, &used_of(&[r])).unwrap();
             assert_eq!(f, again);
         }
         let mut f: Flow = base();
-        edit_flow(&mut f, &ROOMS.iter().map(|r| r.tag).collect()).unwrap();
+        edit_flow(&mut f, &used_of(&ROOMS.iter().collect::<Vec<&Room>>())).unwrap();
         assert!(sound(&f).is_empty());
         assert_eq!(f.entries.len(), 1 + ROOMS.len());
         assert_eq!(f.actors.iter().filter(|a| a.name == HOLDER).count(), 1);
-        assert!(edit_flow(&mut base(), &BS::from(["Nowhere"])).is_err());
+    }
+
+    fn used_of(rs: &[&Room]) -> Used {
+        rs.iter().map(|r| (r.tag.to_string(), Credit::of_room(r).unwrap())).collect()
+    }
+
+    fn kokiri(id: u64) -> SilverRoom {
+        let r: SilverRoom = sr::load_rooms().unwrap().into_iter().find(|r| matches!(r.target, sr::Target::Chest { .. })).unwrap();
+        SilverRoom { id, shuffle: true, label: "Kokiri Sword Chest".to_string(), ..r }
+    }
+
+    #[test]
+    fn a_custom_room_entry_sets_got1_to_got4_then_won_and_counts_nothing() {
+        let room: SilverRoom = kokiri(1);
+        let c: Credit = Credit::of_custom(&room);
+        assert_eq!(c.tag, "Custom_1");
+        assert_eq!(entry_name(&c.tag), "Success_Silver_Custom_1");
+        assert!(crate::slice::silver_box::name(&c.tag).len() <= crate::slice::silver_box::MAX_NAME);
+        assert_eq!(c.item, "Silver Rupee (Kokiri Sword Chest)");
+        assert!(is_any(&c.item) && !is_item(&c.item));
+        let got: [String; 4] = sr::got_flags(&room);
+        let won: String = sr::won_flag(&room);
+        let mut f: Flow = base();
+        let used: Used = BM::from([(c.tag.clone(), c.clone())]);
+        edit_flow(&mut f, &used).unwrap();
+        assert!(sound(&f).is_empty());
+        assert!(unlisted_subs(&f).is_empty());
+        let mut st: BS<String> = BS::new();
+        let mut added: Vec<String> = Vec::new();
+        for k in 1..=5 {
+            assert_eq!(walk(&f, &entry_name(&c.tag), &mut st, &mut added), 1, "grant {k}");
+            let mut want: BS<String> = got[..k.min(4)].iter().cloned().collect();
+            if k == 5 {
+                want.insert(won.clone());
+            }
+            assert_eq!(st, want, "grant {k}");
+        }
+        assert!(added.is_empty(), "a custom room uses no SmallKeyTotalNum count");
+        let before: BS<String> = st.clone();
+        assert_eq!(walk(&f, &entry_name(&c.tag), &mut st, &mut added), 1);
+        assert_eq!(st, before, "a sixth grant changes nothing");
+        assert_eq!(COUNTS.len(), ROOMS.len());
+    }
+
+    #[test]
+    fn a_custom_room_entry_has_no_unlisted_sub_flow_in_the_real_chest_flows() {
+        let Some(game) = root() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&game).unwrap();
+        let c: Credit = Credit::of_custom(&kokiri(1));
+        let mut used: Used = used_of(&ROOMS.iter().collect::<Vec<&Room>>());
+        used.insert(c.tag.clone(), c);
+        for path in [BIG_FLOW, SMALL_FLOW] {
+            let raw: Vec<u8> = rf.read_zs(path).unwrap();
+            let before: Vec<String> = unlisted_subs(&Bf::parse(&raw).unwrap().flows[0]);
+            let out: Vec<u8> = flow_file(&raw, &used).unwrap();
+            let b: Bf = Bf::parse(&out).unwrap();
+            let f: &Flow = &b.flows[0];
+            assert!(f.entries.iter().any(|e| e.name == "Success_Silver_Custom_1"), "{path}");
+            assert!(unlisted_subs(f).iter().all(|m| before.contains(m)), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_shuffled_chest_room_hides_its_chest_until_won_with_no_switch_counter_or_token() {
+        let Some(game) = root() else {
+            return;
+        };
+        use crate::difficulty::gems;
+        let mut rf: Romfs = Romfs::open(&game).unwrap();
+        let room: SilverRoom = kokiri(1);
+        let sr::Target::Chest { chest_hash } = room.target else {
+            panic!("not a chest room");
+        };
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let outs: Vec<Out> = gems::stage_shuffled(&mut rf, &none, &[room.clone()]).unwrap();
+        let list: &Out = outs.iter().find(|o| o.path == crate::chest_slot::LIST).unwrap();
+        let gl: Byml = Byml::parse(&rf.zs.decompress(&list.z).unwrap()).unwrap();
+        let vanilla: Byml = Byml::parse(&rf.read_zs(crate::chest_slot::LIST).unwrap()).unwrap();
+        let mut five: Vec<String> = sr::got_flags(&room).to_vec();
+        five.push(sr::won_flag(&room));
+        for n in &five {
+            assert!(crate::difficulty::saved_flags::has(&gl, n), "{n} is not in the game data list");
+            assert!(!crate::difficulty::saved_flags::has(&vanilla, n), "{n} is a game flag");
+        }
+        let stat: &Out = outs.iter().find(|o| o.path == gems::file_of(&room.map, "Static")).unwrap();
+        let y: Byml = Byml::parse(&rf.zs.decompress(&stat.z).unwrap()).unwrap();
+        let acts: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+        let chest: &Node = acts.iter().find(|a| hash_of(a) == Some(chest_hash)).unwrap();
+        assert!(text(chest, "Gyaml").ends_with("_NoBake"));
+        for k in [gems::SWITCH, gems::TOKEN, gems::TOKEN_BASE, gems::COUNTER, gems::COUNTER_BASE, TOKEN] {
+            assert!(acts.iter().all(|a| text(a, "Gyaml") != k), "{k} placed in a shuffled room");
+        }
+        let events: Vec<&str> = acts.iter().filter(|a| text(a, "Gyaml") == gems::REQUEST).filter_map(|a| a.get("Dynamic").and_then(|d| d.get(gems::REQUEST_KEY)).and_then(|v| v.as_str())).collect();
+        assert_eq!(events.iter().filter(|e| **e == gems::APPEAR_EVENT).count(), 1);
+        let graphs: Vec<&Out> = outs.iter().filter(|o| o.path.ends_with(".logic.module.ainb")).collect();
+        assert_eq!(graphs.len(), 1);
+        let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&graphs[0].z).unwrap();
+        assert!(crate::ainb::audit(&a).is_empty());
+        let pool: Vec<u8> = graphs[0].z.clone();
+        let has = |s: &str| pool.windows(s.len()).any(|w| w == s.as_bytes());
+        assert!(has(&sr::won_flag(&room)) && has(&format!("IsTreasureBoxOpen.{chest_hash}")));
+        assert!(gems::stage_shuffled(&mut rf, &none, &[]).unwrap().is_empty());
     }
 
     #[test]
@@ -1171,10 +1342,10 @@ mod tests {
             let c = d.cat.by_name(name).unwrap();
             assert_eq!(c.item, crate::slice::trap_chests::ACTOR, "{name}");
             for x in &c.refs {
-                let g: BM<u64, &'static str> = BM::from([(x.hash, "Light")]);
+                let g: BM<u64, Credit> = BM::from([(x.hash, Credit::of_room(room("Light").unwrap()).unwrap())]);
                 for f in &x.files {
                     let mut y: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
-                    let (mut used, mut hit): (BS<&'static str>, BS<u64>) = (BS::new(), BS::new());
+                    let (mut used, mut hit): (Used, BS<u64>) = (BM::new(), BS::new());
                     assert_eq!(mark(&mut y, &g, &mut used, &mut hit).unwrap(), 1, "{name} in {f}");
                     all_found(&g, &hit).unwrap();
                     let y: Byml = Byml::parse(&y.write().unwrap()).unwrap();
@@ -1204,8 +1375,8 @@ mod tests {
         let romfs: PB = b.root.join("romfs");
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let ours: BS<u64> = ROOMS.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
-        let chests: BM<u64, &'static str> = grants(&d, &g.seed_file).unwrap();
-        assert_eq!(chests.values().collect::<BS<_>>().len(), ROOMS.len());
+        let chests: BM<u64, Credit> = grants(&d, &g.seed_file).unwrap();
+        assert_eq!(chests.values().map(|c| c.tag.as_str()).collect::<BS<&str>>().len(), ROOMS.len());
         let mut swapped: BS<u64> = BS::new();
         let mut routed: BS<u64> = BS::new();
         for f in crate::placement::banc_files(&rf).unwrap() {
@@ -1234,8 +1405,8 @@ mod tests {
                 }
                 if let Some(tag) = chests.get(&h) {
                     let dy: &Node = b.get("Dynamic").unwrap();
-                    assert_eq!(text(dy, DROP), crate::slice::silver_box::name(tag), "{h}");
-                    assert_eq!(text(dy, "GetEventName"), event_name(tag, Size::of_gyaml(text(b, "Gyaml"))), "{h}");
+                    assert_eq!(text(dy, DROP), crate::slice::silver_box::name(&tag.tag), "{h}");
+                    assert_eq!(text(dy, "GetEventName"), event_name(&tag.tag, Size::of_gyaml(text(b, "Gyaml"))), "{h}");
                     routed.insert(h);
                 }
             }

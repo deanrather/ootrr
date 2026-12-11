@@ -105,7 +105,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             _ => vanilla_actor(d, loc)?,
         };
         pool.entry(vanilla.to_string()).or_default().push(actor);
-        if !crate::slice::silver::is_item(item) && !crate::boss_souls::is_item(item) {
+        if !crate::slice::silver::is_any(item) && !crate::boss_souls::is_item(item) {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
@@ -189,7 +189,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
-        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_item(item) {
+        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_any(item) {
             continue;
         }
         if let Some(t) = crate::slice::silver::targets(loc, item)? {

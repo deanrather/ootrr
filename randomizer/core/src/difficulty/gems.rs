@@ -658,6 +658,51 @@ pub fn place(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], r: &Room, linked: boo
     Ok((plan, moved))
 }
 
+pub fn place_shuffled(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], r: &Room) -> Res<(Plan, bool)> {
+    let h: u64 = r.chest.ok_or_else(|| E::Msg(format!("silver rupees: shuffled room {} opens no chest", r.id)))?;
+    let moved: bool = take_chest(ys, yd, h)?;
+    let c: Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).cloned().ok_or(E::Format("silver rupees: the chest vanished"))?;
+    let kind: String = text(&c, "Gyaml").to_string();
+    let plan: Plan = names(r, Some(&kind), 0);
+    let (chest_id, appear_id, spot_id, view_id): (String, String, String, String) = plan.chest.clone().ok_or(E::Format("silver rupees: the plan has no chest"))?;
+    let mut used: Vec<u64> = list(ys, "Actors")?.iter().filter_map(hash_of).collect();
+    used.extend(list(yd, "Actors")?.iter().filter_map(hash_of));
+    let mut next = |what: &str| -> u64 {
+        let mut x: u64 = fresh(raws, &format!("{SEED} room {} {what} hash", r.id));
+        while used.contains(&x) {
+            x = x.wrapping_add(1);
+        }
+        used.push(x);
+        x
+    };
+    let at: [f32; 3] = vec3(&c, "Translate").ok_or(E::Format("silver rupees: the chest has no position"))?;
+    let rot: [f32; 3] = vec3(&c, "Rotate").unwrap_or([0.0; 3]);
+    let appear_h: u64 = next("appear");
+    let spot_h: u64 = next("appear spot");
+    let view_h: u64 = next("appear view");
+    let mut req: Node = request(appear_h, at, APPEAR_EVENT, r);
+    req.set("Links", Node::Arr(vec![reference(appear_h, view_h), reference(appear_h, h), reference(appear_h, spot_h)]));
+    let acts: Vec<Node> = vec![req, anchor(spot_h, at, rot, APPEAR_SPOT), anchor(view_h, view_of(at, rot[1]), [VIEW_PITCH, rot[1], 0.0], APPEAR_VIEW)];
+    list(ys, "Actors")?.extend(acts);
+    let refs: Vec<Node> = vec![link(&chest_id, h), link(&appear_id, appear_h), link(&spot_id, spot_h), link(&view_id, view_h)];
+    let mut all: Vec<u64> = vec![h, appear_h, spot_h, view_h];
+    all.sort();
+    for name in crate::difficulty::gates::SHARED {
+        if ys.root.get(name).is_some() {
+            list(ys, name)?.push(Node::Arr(all.iter().map(|x| Node::U64(*x)).collect()));
+        }
+    }
+    let group: u64 = fresh(raws, &format!("{SEED} room {} group", r.id));
+    let mut n: Node = Node::Map(Vec::new());
+    n.set("Hash", Node::U64(group));
+    n.set("Logic", Node::Str(plan.module.clone()));
+    n.set("References", Node::Arr(refs));
+    let gs: &mut Vec<Node> = list(ys, "AiGroups")?;
+    let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
+    gs.insert(i, n);
+    Ok((plan, moved))
+}
+
 fn bytes(v: u32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
@@ -875,6 +920,80 @@ pub fn wire_untimed(a: &mut Ainb, p: &Plan) -> Res<usize> {
         return Err(E::Msg(format!("the untimed silver rupee graph no longer checks out: {}", bad.join(", "))));
     }
     Ok(a.els.len() - before)
+}
+
+pub fn wire_shuffled(a: &mut Ainb, p: &Plan) -> Res<usize> {
+    taken_ids(a, p)?;
+    let before: usize = a.els.len();
+    let opened: &str = p.opened.as_deref().ok_or(E::Format("silver rupees: a shuffled room has no chest to open"))?;
+    let won: usize = saved_flags::logic_get(a, &p.saved, &format!("{SEED} {} saved", p.counter))?;
+    let held: usize = one_input(a, OR, &format!("{SEED} {} held", p.counter), won, 0)?;
+    let alive: usize = multi_node(a, OR, &format!("{SEED} {} alive", p.counter), &[(held, 0), (held, 1)])?;
+    let settled: usize = delay(a, &format!("{SEED} {} settled", p.counter), alive, 1, SETTLE)?;
+    let calm: usize = one_input(a, OR, &format!("{SEED} {} calm", p.counter), settled, 0)?;
+    let early: usize = multi_node(a, AND, &format!("{SEED} {} early", p.counter), &[(won, 0), (calm, 0)])?;
+    let at_load: usize = one_input(a, LATCH, &format!("{SEED} {} at load", p.counter), early, 1)?;
+    let fire: usize = multi_node(a, AND, &format!("{SEED} {} fire", p.counter), &[(won, 0), (settled, 0), (at_load, 0)])?;
+    let o: usize = flag(a, opened)?;
+    let prior: usize = multi_node(a, OR, &format!("{SEED} {} prior", p.counter), &[(o, 0), (at_load, 1)])?;
+    reveal_chest(a, p, fire, (prior, 1))?;
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("the shuffled silver rupee graph no longer checks out: {}", bad.join(", "))));
+    }
+    Ok(a.els.len() - before)
+}
+
+pub fn stage_shuffled(rf: &mut Romfs, have: Have, rooms: &[SilverRoom]) -> Res<Vec<Out>> {
+    if rooms.is_empty() {
+        return Ok(Vec::new());
+    }
+    let picked: Vec<&SilverRoom> = rooms.iter().collect();
+    let all: Vec<Room> = resolve(rf, have, &picked)?;
+    let mut outs: Vec<Out> = Vec::new();
+    let mut plans: Vec<Plan> = Vec::new();
+    for map in maps_of(&all) {
+        let mine: Vec<&Room> = all.iter().filter(|r| r.map == map).collect();
+        let mut s: Loaded = load(rf, have, &file(mine[0], "Static"))?;
+        let mut d: Loaded = load(rf, have, &file(mine[0], "Dynamic"))?;
+        let raw_s: Vec<u8> = s.raw.clone();
+        let raw_d: Vec<u8> = d.raw.clone();
+        let raws: [&[u8]; 2] = [&raw_s, &raw_d];
+        let mut moved: bool = false;
+        for r in mine {
+            if r.reward != Reward::Chest {
+                return Err(E::Msg(format!("silver rupees: shuffled room {} opens no chest, only chest rooms are shuffled", r.id)));
+            }
+            let (p, m): (Plan, bool) = place_shuffled(&mut s.y, &mut d.y, &raws, r)?;
+            if let Some((c, ..)) = &p.chest {
+                let kind: &str = c.rsplit_once('_').map(|x| x.0).unwrap_or(c);
+                if !rf.has(&format!("Pack/Actor/{kind}.pack.zs"))? {
+                    return Err(E::Msg(format!("silver rupees: the game has no {kind} to hide the chest of room {}", r.id)));
+                }
+            }
+            moved |= m;
+            plans.push(p);
+        }
+        outs.push(out_of(&s)?);
+        if moved {
+            outs.push(out_of(&d)?);
+        }
+    }
+    let mut flags: Vec<String> = Vec::new();
+    for r in rooms {
+        flags.extend(silver_rooms::got_flags(r));
+        flags.push(silver_rooms::won_flag(r));
+    }
+    let names: Vec<&str> = flags.iter().map(|f| f.as_str()).collect();
+    outs.push(crate::qol::edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &names))?);
+    let was: Vec<u8> = source(rf, have, GRAPH)?;
+    for p in &plans {
+        let mut a: Ainb = Ainb::parse(&was)?;
+        wire_shuffled(&mut a, p)?;
+        let g: Vec<u8> = a.write()?;
+        outs.push(Out { path: p.graph.clone(), old: 0, new: g.len(), z: g });
+    }
+    Ok(outs)
 }
 
 fn reveal_chest(a: &mut Ainb, p: &Plan, won: usize, prior: (usize, u16)) -> Res<(usize, i16)> {
