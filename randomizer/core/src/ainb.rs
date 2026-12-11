@@ -1,3 +1,4 @@
+pub mod attach;
 mod audit;
 pub mod build;
 pub mod graft;
