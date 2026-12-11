@@ -25,13 +25,25 @@ pub const AMY_BASE: &str = "Enemy_Poe_Amy";
 pub const BETH_BASE: &str = "Enemy_Poe_Beth";
 pub const JOELLE_BASE: &str = "Enemy_Poe_Joelle";
 pub const MEG_BASE: &str = "Enemy_MiddleBoss_Poe_Meg";
+pub const FLAT_BASE: &str = "Enemy_Poe_Flat";
+pub const SHARP_BASE: &str = "Enemy_Poe_Sharp";
 pub const HYRULE: &str = "Enemy_C_PoeFire";
 pub const AMY: &str = "Enemy_C_PoeGreen";
 pub const BETH: &str = "Enemy_C_PoeBlue";
 pub const JOELLE: &str = "Enemy_C_PoeRed";
 pub const MEG: &str = "Enemy_C_PoeMeg";
-pub const KINDS: [&str; 5] = [HYRULE, AMY, BETH, JOELLE, MEG];
-pub const PAIRS: [(&str, &str); 5] = [(HYRULE_BASE, HYRULE), (AMY_BASE, AMY), (BETH_BASE, BETH), (JOELLE_BASE, JOELLE), (MEG_BASE, MEG)];
+pub const FLAT: &str = "Enemy_C_PoeFlat";
+pub const SHARP: &str = "Enemy_C_PoeSharp";
+pub const KINDS: [&str; 7] = [HYRULE, AMY, BETH, JOELLE, MEG, FLAT, SHARP];
+pub const PAIRS: [(&str, &str); 7] = [
+    (HYRULE_BASE, HYRULE),
+    (AMY_BASE, AMY),
+    (BETH_BASE, BETH),
+    (JOELLE_BASE, JOELLE),
+    (MEG_BASE, MEG),
+    (FLAT_BASE, FLAT),
+    (SHARP_BASE, SHARP),
+];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -56,6 +68,23 @@ const MEG_BRAIN: &str = "AI/Enemy_MiddleBoss_Poe_Meg.brain.root.ainb";
 const MEG_UTIL: &str = "AI/Enemy_MiddleBoss_Poe_Meg.utility.root.ainb";
 const MEG_BB: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_Poe_Meg.engine__component__BlackboardParamTable.bgyml";
 const MEG_BATTLE_DISABLED: &str = "PoeMeg_IsBattleDisabledUntilAppear";
+const POE_BRAIN: &str = "AI/Enemy_Poe.brain.root.ainb";
+const POE_LAND: &str = "AI/Poe.brain.landbattle.module.ainb";
+const POE_UTIL: &str = "AI/Enemy_Poe.utility.root.ainb";
+const POE_BSA: &str = "Component/BSAParam/Enemy_Poe.game__component__BSAParam.bgyml";
+const FLAT_BRAIN_NEW: &str = "AI/Enemy_C_PoeFlat.brain.root.ainb";
+const FLAT_LAND_NEW: &str = "AI/PoeFlat.brain.landbattle.module.ainb";
+const FLAT_UTIL_NEW: &str = "AI/Enemy_C_PoeFlat.utility.root.ainb";
+const FLAT_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeFlat.game__component__BSAParam.bgyml";
+const SHARP_BRAIN_NEW: &str = "AI/Enemy_C_PoeSharp.brain.root.ainb";
+const SHARP_LAND_NEW: &str = "AI/PoeSharp.brain.landbattle.module.ainb";
+const SHARP_UTIL_NEW: &str = "AI/Enemy_C_PoeSharp.utility.root.ainb";
+const SHARP_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeSharp.game__component__BSAParam.bgyml";
+const EVENT_REF: &str = "EventPerformerRef";
+const EVENT_COMMON: &str = "Component/EventPerformerParam/EnemyCommon.engine__component__EventPerformerParam.bgyml";
+const COMPOSER_ANGLE: f32 = 180.0;
+const COMPOSER_SIGHT: f32 = 20.0;
+const COMPOSER_INTUITION: f32 = 8.0;
 const BOKOBLIN_WAIT: &str = "Bokoblin.brain.wait.module";
 const MEG_SIGHT: f32 = 20.0;
 const MEG_INTUITION: f32 = 8.0;
@@ -102,8 +131,20 @@ pub fn is_meg(kind: &str) -> bool {
     kind == MEG
 }
 
+pub fn is_composer(kind: &str) -> bool {
+    kind == FLAT || kind == SHARP
+}
+
 pub fn is_fixed(kind: &str) -> bool {
-    is_hyrule(kind) || is_sister(kind) || is_meg(kind)
+    is_hyrule(kind) || is_sister(kind) || is_meg(kind) || is_composer(kind)
+}
+
+fn composer_paths(class: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+    match class {
+        FLAT => Some((FLAT_BRAIN_NEW, FLAT_LAND_NEW, FLAT_UTIL_NEW, FLAT_BSA_NEW)),
+        SHARP => Some((SHARP_BRAIN_NEW, SHARP_LAND_NEW, SHARP_UTIL_NEW, SHARP_BSA_NEW)),
+        _ => None,
+    }
 }
 
 pub fn pack_of(kind: &str) -> String {
@@ -517,6 +558,98 @@ pub fn patch_meg_bb(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     Ok((y.write()?, true))
 }
 
+fn patch_composer_brain(raw: &[u8], brain_new: &str, land_new: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let boot: usize = find_unique(&a, LOGIC_BOOL, "PlugName", BOOT_PLUG)?;
+    let (boot_sel, plug_idx): (usize, usize) = find_boot_selector(&a, boot)?;
+    let wake_el: u32 = a.params[boot_sel]
+        .group(2)
+        .iter()
+        .find(|pl| a.s(pl.b) == "True")
+        .map(|pl| pl.a)
+        .ok_or(E::Format("enemy fix poe: composer brain IsBoot selector lacks True branch"))?;
+    if a.el_name(wake_el as usize) != SET_BRAIN || a.prop_s32(wake_el as usize, "BrainVerb") != Some(GETUP_VERB) {
+        return Err(E::Format("enemy fix poe: composer brain IsBoot True branch is not GetUp setter"));
+    }
+    a.params[boot_sel].plugs[plug_idx].a = wake_el;
+    let land_els: Vec<usize> = a.find_els(stem(POE_LAND));
+    let [land_el] = land_els.as_slice() else {
+        return Err(E::Format("enemy fix poe: composer brain does not name Poe landbattle once"));
+    };
+    rename(&mut a, *land_el, stem(land_new));
+    repoint(&mut a, file(POE_LAND), file(land_new))?;
+    let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
+    let [search] = searches.as_slice() else {
+        return Err(E::Format("enemy fix poe: composer brain does not have one PerceptionTargetSearchAndSet"));
+    };
+    a.force_s32(*search, "SenseType", 0)?;
+    for i in a.find_els(BOKOBLIN_WAIT) {
+        if a.prop_s32(i, "BrainVerb") == Some(LAND_VERB) {
+            a.set_prop_bool(i, "IsCheckTargetBySystem", true)?;
+        }
+    }
+    retitle(&mut a, stem(brain_new));
+    Ok(finish_ainb(a, brain_new)?.0)
+}
+
+fn patch_composer_land(raw: &[u8], land_new: &str) -> Res<Vec<u8>> {
+    let room_cut: Vec<u8> = patch_land_room(raw, POE_LAND)?.0;
+    let mut a: Ainb = Ainb::parse(&room_cut)?;
+    let noop_el: u32 = *a.find_els(NOOP).first().ok_or(E::Format("enemy fix poe: composer land lacks ExecuteGenericSetResultNone"))? as u32;
+    let bad: Vec<u32> = (0..a.els.len())
+        .filter(|&i| a.el_name(i) == SET_BRAIN && matches!(a.prop_s32(i, "BrainVerb"), Some(RETURN_HOME_VERB) | Some(BREAK_UP_VERB)))
+        .map(|i| i as u32)
+        .collect();
+    if bad.is_empty() {
+        return Err(E::Format("enemy fix poe: composer land lacks ReturnToHomePosition setters"));
+    }
+    for p in &mut a.params {
+        for pl in &mut p.plugs {
+            if bad.contains(&pl.a) {
+                pl.a = noop_el;
+            }
+        }
+    }
+    retitle(&mut a, stem(land_new));
+    Ok(finish_ainb(a, land_new)?.0)
+}
+
+fn patch_composer_util(raw: &[u8], util_new: &str) -> Res<Vec<u8>> {
+    let cleaned: Vec<u8> = patch_utility_anchor(raw, POE_UTIL)?.0;
+    let mut a: Ainb = Ainb::parse(&cleaned)?;
+    retitle(&mut a, stem(util_new));
+    Ok(finish_ainb(a, util_new)?.0)
+}
+
+fn patch_composer_bsa(raw: &[u8], brain_new: &str, util_new: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let updates: [(&str, &str, &str); 2] = [
+        ("BrainAinPath", POE_BRAIN, brain_new),
+        ("UtilityAinPath", POE_UTIL, util_new),
+    ];
+    for (key, old_path, new_path) in updates {
+        let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(old_path));
+        if y.root.get(key).and_then(Node::as_str) != Some(want.as_str()) {
+            return Err(E::Msg(format!("enemy fix poe: composer BSAParam {key} does not match {want}")));
+        }
+        y.root.set(key, Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(new_path))));
+    }
+    y.write()
+}
+
+fn patch_composer_perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let base_perc: Vec<u8> = patch_perc(raw)?;
+    let mut y: Byml = Byml::parse(&base_perc)?;
+    y.root.set("UseIntuition", Node::Bool(true));
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: composer perception has no SightParam"))?;
+    sight.set("DiscoverAngle", Node::F32(COMPOSER_ANGLE));
+    sight.set("DiscoverHorizontalRange", Node::F32(COMPOSER_SIGHT));
+    let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(E::Format("enemy fix poe: composer perception has no IntuitionParam"))?;
+    intui.set("Range", Node::F32(COMPOSER_INTUITION));
+    intui.set("TrackRange", Node::F32(COMPOSER_INTUITION));
+    y.write()
+}
+
 fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, bool)>) -> Res<bool> {
     let pos: usize = es.iter().position(|e: &Entry| e.name == name).ok_or_else(|| E::Msg(format!("enemy fix poe: pack missing {name}")))?;
     let (next, changed): (Vec<u8>, bool) = f(&es[pos].data)?;
@@ -557,6 +690,16 @@ pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &
         replace_entry(&mut es, MEG_BB, patch_meg_bb)?;
         es.push(Entry { name: dst_perc.clone(), data: patch_meg_perc(&p_entry.data)? });
         es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
+    } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
+        es.push(Entry { name: brain_new.to_string(), data: patch_composer_brain(&entry(base, POE_BRAIN)?.data, brain_new, land_new)? });
+        es.push(Entry { name: land_new.to_string(), data: patch_composer_land(&entry(modules, POE_LAND)?.data, land_new)? });
+        es.push(Entry { name: util_new.to_string(), data: patch_composer_util(&entry(modules, POE_UTIL)?.data, util_new)? });
+        es.push(Entry { name: bsa_new.to_string(), data: patch_composer_bsa(&entry(base, POE_BSA)?.data, brain_new, util_new)? });
+        es.push(Entry { name: dst_perc.clone(), data: patch_composer_perc(&p_entry.data)? });
+        es.push(Entry {
+            name: pk::actor_file(class),
+            data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{bsa_new}")), (EVENT_REF, format!("?{EVENT_COMMON}"))])?,
+        });
     } else {
         replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
         replace_entry(&mut es, SISTERS_LAND, |b| patch_land_room(b, SISTERS_LAND))?;
@@ -601,6 +744,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         let mut own: Vec<String> = vec![pk::actor_file(class), pk::perception_file(class)];
         if is_hyrule(class) {
             own.extend([HYRULE_BRAIN_NEW, HYRULE_ACTION_NEW, HYRULE_LAND_NEW, HYRULE_UTIL_NEW, HYRULE_BSA_NEW].into_iter().map(str::to_string));
+        } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
+            own.extend([brain_new, land_new, util_new, bsa_new].into_iter().map(str::to_string));
         }
         for p in own {
             let len: usize = entry(&es, &p)?.data.len();
@@ -668,6 +813,9 @@ mod tests {
         assert!(is_hyrule(HYRULE) && !is_sister(HYRULE));
         for k in [AMY, BETH, JOELLE] {
             assert!(is_sister(k) && is_fixed(k));
+        }
+        for k in [FLAT, SHARP] {
+            assert!(is_composer(k) && is_fixed(k));
         }
         assert!(!is_fixed("Enemy_Poe") && !is_fixed("Enemy_Poe_Big"));
     }
@@ -784,6 +932,63 @@ mod tests {
             assert!(audit(&a).is_empty(), "{MEG} {}: {:?}", e.name, audit(&a));
         }
 
+        for (k, base_k) in [(FLAT, FLAT_BASE), (SHARP, SHARP_BASE)] {
+            let (brain_new, land_new, util_new, bsa_new): (&str, &str, &str, &str) = composer_paths(k).unwrap();
+            assert_eq!(base_of(k), Some(base_k));
+            let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
+            let ces: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
+            assert!(ces.iter().any(|e| e.name == pk::actor_file(k)));
+            let c_act: Byml = Byml::parse(&crate::sarc::get(&ces, &pk::actor_file(k)).unwrap().data).unwrap();
+            assert_eq!(c_act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Node::as_str), Some(format!("?{}", pk::perception_file(k)).as_str()));
+            assert_eq!(c_act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{bsa_new}").as_str()));
+            assert_eq!(c_act.root.get("Components").and_then(|c| c.get(EVENT_REF)).and_then(Node::as_str), Some(format!("?{EVENT_COMMON}").as_str()));
+            let c_bsa: Byml = Byml::parse(&crate::sarc::get(&ces, bsa_new).unwrap().data).unwrap();
+            assert_eq!(c_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(brain_new)).as_str()));
+            assert_eq!(c_bsa.root.get("UtilityAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(util_new)).as_str()));
+            let c_perc: Byml = Byml::parse(&crate::sarc::get(&ces, &pk::perception_file(k)).unwrap().data).unwrap();
+            assert_eq!(c_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
+            assert_eq!(c_perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
+            assert_eq!(c_perc.root.get("UseIntuition"), Some(&Node::Bool(true)));
+            assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(COMPOSER_ANGLE)));
+            assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(COMPOSER_SIGHT)));
+            assert_eq!(c_perc.root.get("IntuitionParam").and_then(|s| s.get("Range")), Some(&Node::F32(COMPOSER_INTUITION)));
+            let c_brain: Ainb = Ainb::parse(&crate::sarc::get(&ces, brain_new).unwrap().data).unwrap();
+            let c_boot: usize = find_unique(&c_brain, LOGIC_BOOL, "PlugName", BOOT_PLUG).unwrap();
+            for i in 0..c_brain.els.len() {
+                if c_brain.el_type(i) == hook::SWITCH && c_brain.input_ids(i, 1).into_iter().any(|g: usize| c_brain.input(1, g).is_some_and(|x| x.src == c_boot as i16)) {
+                    for pl in c_brain.params[i].group(2) {
+                        assert_eq!(c_brain.el_name(pl.a as usize), SET_BRAIN);
+                        assert_eq!(c_brain.prop_s32(pl.a as usize, "BrainVerb"), Some(GETUP_VERB));
+                    }
+                }
+            }
+            let c_ts: usize = c_brain.find_els(TARGET_SEARCH)[0];
+            assert_eq!(c_brain.in_s32(c_ts, "SenseType"), Some(0));
+            assert!(super::super::floormaster_mini::files(&c_brain).contains(&file(land_new)));
+            let c_land: Ainb = Ainb::parse(&crate::sarc::get(&ces, land_new).unwrap().data).unwrap();
+            let c_room: usize = c_land.find_els(ROOM_CHK)[0];
+            let c_stack: usize = c_land.find_els(STACK)[0];
+            assert!(!c_land.params[c_stack].group(2).iter().any(|pl| pl.a as usize == c_room));
+            for p in &c_land.params {
+                for pl in &p.plugs {
+                    assert!(c_land.el_name(pl.a as usize) != SET_BRAIN || !matches!(c_land.prop_s32(pl.a as usize, "BrainVerb"), Some(RETURN_HOME_VERB) | Some(BREAK_UP_VERB)));
+                }
+            }
+            let c_util: Ainb = Ainb::parse(&crate::sarc::get(&ces, util_new).unwrap().data).unwrap();
+            let c_anch: usize = c_util.find_els(ANCHOR_HOME)[0];
+            assert!(!(0..c_util.els.len()).filter(|&i| c_util.el_type(i) == 3).any(|i| c_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == c_anch))));
+            for p in [brain_new, land_new, util_new, bsa_new] {
+                assert!(m.sizes.iter().any(|(s, _)| s == p), "{k} missing size {p}");
+            }
+            assert!(m.sizes.iter().any(|(p, _)| p == &pk::actor_file(k)));
+            assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(k)));
+            assert!(m.sizes.iter().any(|(p, _)| p == &pk::pack_of(k)));
+            for e in ces.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{k} {}: {:?}", e.name, audit(&a));
+            }
+        }
+
         let d: &ed::Data = ed::data().unwrap();
         let from: &Placement = d.placements.iter().find(|p: &&Placement| p.scope == Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();
         let pki: crate::enemy_rando::plan::Pick = crate::enemy_rando::plan::Pick { id: from.id.clone(), map: from.map.clone(), hash: from.hash.unwrap(), from: from.kind.clone(), to: HYRULE.to_string() };
@@ -798,5 +1003,10 @@ mod tests {
         let add: crate::enemy_rando::plan::Add = crate::enemy_rando::plan::Add { id: "extra-pj".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: JOELLE.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
         let xs: Vec<Out> = ew::write_extras(&mut rf, &none, &[add]).unwrap();
         assert_eq!(placed(&mut rf, &xs).unwrap(), vec![JOELLE]);
+
+        let add_f: crate::enemy_rando::plan::Add = crate::enemy_rando::plan::Add { id: "extra-pf".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: FLAT.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
+        let add_s: crate::enemy_rando::plan::Add = crate::enemy_rando::plan::Add { id: "extra-ps".to_string(), map: from.map.clone(), age: Age::Both, room: from.room, kind: SHARP.to_string(), pos: [from.pos[0], from.pos[1], from.pos[2]], rot_y: 0.0, scale: None, behavior: None };
+        let xcs: Vec<Out> = ew::write_extras(&mut rf, &none, &[add_f, add_s]).unwrap();
+        assert_eq!(placed(&mut rf, &xcs).unwrap(), vec![FLAT, SHARP]);
     }
 }

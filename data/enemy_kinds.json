@@ -2466,6 +2466,52 @@
     ],
     "can_be_placed": true
   },
+  "Enemy_C_PoeFlat": {
+    "name": "Custom Poe (Flat)",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Flat",
+    "family": "Poe",
+    "soul": null,
+    "can_kill": "can_kill_poe",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.46,
+      "headroom": 2.25
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "untested: pending live verification"
+  },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
     "rank": 7,
@@ -2615,6 +2661,52 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+  },
+  "Enemy_C_PoeSharp": {
+    "name": "Custom Poe (Sharp)",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Sharp",
+    "family": "Poe",
+    "soul": null,
+    "can_kill": "can_kill_poe",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.46,
+      "headroom": 2.25
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "untested: pending live verification"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
