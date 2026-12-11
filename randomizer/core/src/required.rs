@@ -48,6 +48,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
     out.insert(gates::BARRIER_PACK.to_string());
+    out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(enemy_seals::TEMPLATE_FLOW));
     out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));

@@ -912,7 +912,7 @@ pub fn pack_peer(path: &str) -> Option<String> {
     (path == SOUL_PACK).then(|| BARRIER_PACK.to_string())
 }
 
-fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
+pub(crate) fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
     let z: Vec<u8> = source(rf, have, p)?;
     let dict: Option<u32> = zs::dict_of(&z);
     Ok((rf.zs.decompress(&z)?, dict))
@@ -969,23 +969,31 @@ fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     es.push(Entry { name: SOUL_AI_INFO.to_string(), data: soul_ai_info()? });
     es.push(Entry { name: SOUL_PARAM.to_string(), data: soul_actor_param()? });
     let new_raw: Vec<u8> = sarc::write(&es)?;
+    let mut outs: Vec<Out> = vec![Out { path: SOUL_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
+    outs.extend(clone_actor_rsdb(rf, have, BARRIER, SOUL_BARRIER, raw.len(), new_raw.len())?);
+    Ok(outs)
+}
+
+pub(crate) fn clone_actor_rsdb(rf: &mut Romfs, have: Have, base: &str, name: &str, old_pack: usize, new_pack: usize) -> Res<Vec<Out>> {
     let (iraw, idict): (Vec<u8>, Option<u32>) = read_zs(rf, have, ACTOR_INFO)?;
     let (graw, gdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, GAME_ACTOR_INFO)?;
     let (traw, tdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, TAG)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
     let mut tag: Table = Table::parse(&traw)?;
-    rows(&mut info, &mut game, BARRIER, SOUL_BARRIER, raw.len(), new_raw.len())?;
-    tags(&mut tag, BARRIER, SOUL_BARRIER)?;
+    rows(&mut info, &mut game, base, name, old_pack, new_pack)?;
     let iout: Vec<u8> = info.write()?;
     let gout: Vec<u8> = game.write()?;
-    let tout: Vec<u8> = tag.write()?;
-    Ok(vec![
-        Out { path: SOUL_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? },
+    let mut outs: Vec<Out> = vec![
         Out { path: ACTOR_INFO.to_string(), old: iraw.len(), new: iout.len(), z: zs::compress_raw(&iout, idict)? },
         Out { path: GAME_ACTOR_INFO.to_string(), old: graw.len(), new: gout.len(), z: zs::compress_raw(&gout, gdict)? },
-        Out { path: TAG.to_string(), old: traw.len(), new: tout.len(), z: zs::compress_raw(&tout, tdict)? },
-    ])
+    ];
+    if !tag.tags_of(base).is_empty() {
+        tags(&mut tag, base, name)?;
+        let tout: Vec<u8> = tag.write()?;
+        outs.push(Out { path: TAG.to_string(), old: traw.len(), new: tout.len(), z: zs::compress_raw(&tout, tdict)? });
+    }
+    Ok(outs)
 }
 
 #[cfg(test)]

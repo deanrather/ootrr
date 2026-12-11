@@ -25,18 +25,33 @@ use crate::sarc::{self, Entry as SarcEntry};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const TEMPLATE_LOGIC: &str = "Logic/Tunnel_AdultAttention_Prefab_152f.logic.module.ainb";
+pub const TEMPLATE_LOGIC: &str = "Logic/SpiritTemple_Prefab_5299.logic.module.ainb";
 pub const SEAL_LOGIC: &str = "Logic/Ootrr_SoulSeal_Check.logic.module.ainb";
 pub const SEAL_MODULE: &str = "Logic/Module/Ootrr_SoulSeal_Check/Ootrr_SoulSeal_Check.logic.module.ain";
-pub const CHECK_ID: &str = "CheckAttentionActor_fc75";
-pub const REQ_ID: &str = "EventRequestActor_73fa";
+pub const CHECK_ID: &str = "CheckAttentionActor_8348";
+pub const REQ_ID: &str = "EventRequestActor_7a32";
 pub const TEMPLATE_FLOW: &str = "Field_TunnelTooSmall";
 pub const EVENT_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 pub const MSG_FILE: &str = "EventFlowMsg/AllSage.msbt";
 pub const PREFIX: &str = "Ootrr_SoulSeal_";
+pub const CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor.pack.zs";
+pub const SOUL_CHECK_PACK: &str = "Pack/Actor/CheckAttentionActor_Soul.pack.zs";
 const SEED: &str = "ootrr enemy soul seals";
-const CHECK_ACTOR: &str = "CheckAttentionActor";
+const BASE_CHECK_ACTOR: &str = "CheckAttentionActor";
+const CHECK_ACTOR: &str = "CheckAttentionActor_Soul";
 const REQ_ACTOR: &str = "EventRequestActor";
+const CHECK_PARAM: &str = "Actor/CheckAttentionActor.engine__actor__ActorParam.bgyml";
+const SOUL_CHECK_PARAM: &str = "Actor/CheckAttentionActor_Soul.engine__actor__ActorParam.bgyml";
+const CHECK_SENDER: &str = "Component/AttentionSenderParam/CheckAttentionActor.game__component__AttentionSenderParam.bgyml";
+const SOUL_CHECK_SENDER: &str = "Component/AttentionSenderParam/CheckAttentionActor_Soul.game__component__AttentionSenderParam.bgyml";
+const CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Check.game__attention__ClientParam.bgyml";
+const SOUL_CHECK_CLIENT: &str = "Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.bgyml";
+const SOUL_CHECK_SENDER_REF: &str = "?Component/AttentionSenderParam/CheckAttentionActor_Soul.game__component__AttentionSenderParam.bgyml";
+const SOUL_CHECK_CLIENT_REF: &str = "Work/Attention/ClientParam/CheckAttentionActor_Soul_Check.game__attention__ClientParam.gyml";
+
+pub fn pack_peer(path: &str) -> Option<String> {
+    (path == SOUL_CHECK_PACK).then(|| CHECK_PACK.to_string())
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct ExitDoor {
@@ -126,19 +141,80 @@ fn all_souls_formula(souls: &[String]) -> Vec<Node> {
     v
 }
 
+fn clone_byml_entry(es: &[SarcEntry], src: &str, f: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<u8>> {
+    let e: &SarcEntry = es.iter().find(|e| e.name == src).ok_or_else(|| E::Msg(format!("enemy seals: {CHECK_ACTOR} source lacks {src}")))?;
+    let mut y: Byml = Byml::parse(&e.data)?;
+    f(&mut y.root)?;
+    y.write()
+}
+
+fn patch_check_client(root: &mut Node) -> Res<()> {
+    let list: &mut Vec<Node> = root.get_mut("CheckList").and_then(Node::as_arr_mut).ok_or(E::Format("enemy seals: ClientParam lacks CheckList"))?;
+    for entry in list {
+        if let Some(ang) = entry.get_mut("CheckTypeAngle").and_then(|n| n.get_mut("Angle"))
+            && matches!(ang, Node::F32(v) if *v > 0.0)
+        {
+            *ang = Node::F32(120.0);
+        }
+        if let Some(fan) = entry.get_mut("CheckTypeAreaFan")
+            && matches!(fan.get("AttentionFanRadius"), Some(Node::F32(v)) if *v > 0.0)
+        {
+            fan.set("AttentionFanAngle", Node::F32(180.0));
+            fan.set("AttentionFanBottom", Node::F32(2.0));
+            fan.set("AttentionFanTop", Node::F32(2.5));
+            fan.set("AttentionFanRadius", Node::F32(3.0));
+            fan.set("IsAreaExpandFromPlayer", Node::Bool(true));
+        }
+        if let Some(rad) = entry.get_mut("CheckTypeAreaSphere").and_then(|n| n.get_mut("AttentionRadius"))
+            && matches!(rad, Node::F32(v) if *v > 0.0)
+        {
+            *rad = Node::F32(4.0);
+        }
+    }
+    Ok(())
+}
+
+fn stage_check_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    if rf.has(SOUL_CHECK_PACK)? {
+        return Err(E::Msg(format!("enemy seals: the game already ships {CHECK_ACTOR}")));
+    }
+    let (raw, dict): (Vec<u8>, Option<u32>) = gates::read_zs(rf, have, CHECK_PACK)?;
+    let mut es: Vec<SarcEntry> = sarc::parse(&raw)?;
+    if es.iter().any(|e| matches!(e.name.as_str(), SOUL_CHECK_PARAM | SOUL_CHECK_SENDER | SOUL_CHECK_CLIENT)) {
+        return Err(E::Msg(format!("enemy seals: {BASE_CHECK_ACTOR} pack already holds {CHECK_ACTOR} files")));
+    }
+    let param_data: Vec<u8> = clone_byml_entry(&es, CHECK_PARAM, |root| {
+        let comps: &mut Node = root.get_mut("Components").ok_or(E::Format("enemy seals: ActorParam lacks Components"))?;
+        comps.set("AttentionSenderRef", Node::Str(SOUL_CHECK_SENDER_REF.to_string()));
+        Ok(())
+    })?;
+    let sender_data: Vec<u8> = clone_byml_entry(&es, CHECK_SENDER, |root| {
+        root.set("ClientList", Node::Arr(vec![Node::Str(SOUL_CHECK_CLIENT_REF.to_string())]));
+        Ok(())
+    })?;
+    let client_data: Vec<u8> = clone_byml_entry(&es, CHECK_CLIENT, patch_check_client)?;
+    es.retain(|e| !matches!(e.name.as_str(), CHECK_PARAM | CHECK_SENDER | CHECK_CLIENT));
+    es.push(SarcEntry { name: SOUL_CHECK_PARAM.to_string(), data: param_data });
+    es.push(SarcEntry { name: SOUL_CHECK_SENDER.to_string(), data: sender_data });
+    es.push(SarcEntry { name: SOUL_CHECK_CLIENT.to_string(), data: client_data });
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    let mut outs: Vec<Out> = vec![Out { path: SOUL_CHECK_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
+    outs.extend(gates::clone_actor_rsdb(rf, have, BASE_CHECK_ACTOR, CHECK_ACTOR, raw.len(), new_raw.len())?);
+    Ok(outs)
+}
+
 fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
     let raw: Vec<u8> = match have(TEMPLATE_LOGIC) {
         Some(b) => b,
         None => rf.read(TEMPLATE_LOGIC)?,
     };
-    let mut a: Ainb = Ainb::parse(&raw)?;
-    let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, "InstanceName") == Some(CHECK_ID)).collect();
-    if hits.len() != 1 {
-        return Err(E::Msg(format!("enemy seals: {TEMPLATE_LOGIC} has {} {CHECK_ID} elements", hits.len())));
+    let a: Ainb = Ainb::parse(&raw)?;
+    for id in [CHECK_ID, REQ_ID] {
+        let count: usize = (0..a.els.len()).filter(|&i| a.prop_str(i, "InstanceName") == Some(id)).count();
+        if count != 1 {
+            return Err(E::Msg(format!("enemy seals: {TEMPLATE_LOGIC} has {count} {id} elements")));
+        }
     }
-    let chk: usize = hits[0];
-    a.force_bool(chk, "Logic_Create", true)?;
-    a.force_bool(chk, "Logic_Delete", false)?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("enemy seals: {SEAL_LOGIC} failed audit: {}", bad.join(", "))));
@@ -161,6 +237,10 @@ fn build_flow(base: &Bf, event_name: &str, dict: Option<u32>) -> Res<(Vec<u8>, u
         .iter()
         .position(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == "Npc_Navi" && a.actions.get(usize::from(*act)).is_some_and(|x| x == "EventTriggerBecomeSpeaker"))))
         .ok_or(E::Format("enemy seals: template flow lacks Npc_Navi.EventTriggerBecomeSpeaker"))?;
+    let cam_idx: Option<usize> = f
+        .events
+        .iter()
+        .position(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == "EventCamera" && a.actions.get(usize::from(*act)).is_some_and(|x| x == "EventSendEventTalkMessageToPlayerCamera"))));
     let talk_idx: usize = f
         .events
         .iter()
@@ -168,8 +248,17 @@ fn build_flow(base: &Bf, event_name: &str, dict: Option<u32>) -> Res<(Vec<u8>, u
         .ok_or(E::Format("enemy seals: template flow lacks Npc_Navi.EventTalk"))?;
     let speak_u16: u16 = u16::try_from(speak_idx).map_err(|_| E::Format("enemy seals: speak event index overflow"))?;
     let talk_u16: u16 = u16::try_from(talk_idx).map_err(|_| E::Format("enemy seals: talk event index overflow"))?;
+    let after_speak: u16 = match cam_idx {
+        Some(ci) => {
+            if let Kind::Action { next, .. } = &mut f.events[ci].kind {
+                *next = talk_u16;
+            }
+            u16::try_from(ci).map_err(|_| E::Format("enemy seals: camera event index overflow"))?
+        }
+        None => talk_u16,
+    };
     if let Kind::Action { next, .. } = &mut f.events[speak_idx].kind {
-        *next = talk_u16;
+        *next = after_speak;
     }
     if let Kind::Action { next, params, .. } = &mut f.events[talk_idx].kind {
         *next = NONE;
@@ -281,14 +370,14 @@ fn find_banc(rf: &mut Romfs, have: Have, short_path: &str) -> Option<String> {
     None
 }
 
-fn door_prompt_pos(door_pos: [f32; 3], target: [f32; 3], offset: f32) -> [f32; 3] {
+fn door_prompt_pos(door_pos: [f32; 3], target: [f32; 3], offset: f32) -> ([f32; 3], f32) {
     let dx: f32 = target[0] - door_pos[0];
     let dz: f32 = target[2] - door_pos[2];
     let len: f32 = dx.hypot(dz);
     if len < 1e-3 {
-        return [door_pos[0], door_pos[1] + 1.0, door_pos[2]];
+        return ([door_pos[0], door_pos[1], door_pos[2]], 0.0);
     }
-    [door_pos[0] + dx / len * offset, door_pos[1] + 1.0, door_pos[2] + dz / len * offset]
+    ([door_pos[0] + dx / len * offset, door_pos[1], door_pos[2] + dz / len * offset], dx.atan2(dz))
 }
 
 fn enemy_centroid(d: &ed::Data, gate: &str) -> Option<[f32; 3]> {
@@ -309,6 +398,7 @@ fn enemy_centroid(d: &ed::Data, gate: &str) -> Option<[f32; 3]> {
 struct Prompt {
     seed_id: String,
     pos: [f32; 3],
+    yaw: f32,
     souls: Vec<String>,
 }
 
@@ -353,8 +443,8 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
         }
         let path: String = gates::file(g, "Static");
         let m: [f32; 3] = gates::mid(g);
-        let pos: [f32; 3] = door_prompt_pos(m, g.spot, 1.6);
-        by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, souls });
+        let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(m, g.spot, 0.8);
+        by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, yaw, souls });
     }
     let mut door_prompts: Tree<String, Vec<(&ExitDoor, Vec<String>)>> = Tree::new();
     for edoor in EXIT_DOORS {
@@ -388,8 +478,8 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
                 };
                 let dpos: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
                 let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
-                let pos: [f32; 3] = door_prompt_pos(dpos, target, 1.5);
-                prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, souls });
+                let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(dpos, target, 1.5);
+                prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, yaw, souls });
             }
         }
         if prompts.is_empty() {
@@ -419,9 +509,9 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
                 h_req = h_req.wrapping_add(1);
             }
             used.push(h_req);
-            let mut chk: Node = actor(CHECK_ACTOR, h_chk, p.pos, euler(0.0, 0.0));
+            let mut chk: Node = actor(CHECK_ACTOR, h_chk, p.pos, euler(0.0, p.yaw));
             chk.set("Presence", neg_presence(&pres_flag));
-            let mut req: Node = actor(REQ_ACTOR, h_req, p.pos, euler(0.0, 0.0));
+            let mut req: Node = actor(REQ_ACTOR, h_req, p.pos, euler(0.0, p.yaw));
             req.set("Dynamic", Node::Map(vec![("RequestEventName".to_string(), Node::Str(ev_name))]));
             list(&mut y, "Actors")?.push(chk);
             list(&mut y, "Actors")?.push(req);
@@ -446,6 +536,7 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
     if placed == 0 {
         return Ok((Vec::new(), 0));
     }
+    outs.extend(stage_check_pack(rf, have)?);
     outs.push(build_logic(rf, have)?);
     let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
     let tpl_zs: Vec<u8> = source(rf, have, &tpl_path)?;
@@ -502,6 +593,17 @@ mod tests {
     }
 
     #[test]
+    fn door_prompt_pos_keeps_ground_y_and_faces_target() {
+        let (pos, yaw): ([f32; 3], f32) = door_prompt_pos([10.0, 150.0, 184.0], [10.0, 150.0, 168.0], 0.8);
+        assert!((pos[0] - 10.0).abs() < 1e-4);
+        assert!((pos[1] - 150.0).abs() < 1e-4);
+        assert!((pos[2] - 183.2).abs() < 1e-4);
+        assert!((yaw - std::f32::consts::PI).abs() < 1e-4);
+        let (_, yaw_east): ([f32; 3], f32) = door_prompt_pos([0.0, 100.0, 0.0], [5.0, 100.0, 0.0], 1.0);
+        assert!((yaw_east - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    }
+
+    #[test]
     fn sealed_path_prompts_stage_cleanly_against_romfs() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
@@ -515,7 +617,28 @@ mod tests {
         let (outs, placed): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows, &[g20]).unwrap();
         assert!(placed >= 15, "placed={placed}");
         assert!(outs.iter().any(|o| o.path == SEAL_LOGIC));
+        assert!(outs.iter().any(|o| o.path == SOUL_CHECK_PACK));
         assert!(outs.iter().any(|o| o.path == EVENT_TABLE));
-        assert!(outs.iter().any(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_")));
+        let flow_out: &Out = outs.iter().find(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_")).unwrap();
+        let raw_flow: Vec<u8> = rf.zs.decompress(&flow_out.z).unwrap();
+        let bf: Bf = Bf::parse(&raw_flow).unwrap();
+        let f: &Flow = bf.flows.first().unwrap();
+        let main: usize = usize::from(f.entries.first().unwrap().main);
+        let Kind::Action { actor: a0, act: c0, next: n0, .. } = &f.events[main].kind else { panic!() };
+        assert_eq!(f.actors[usize::from(*a0)].actions[usize::from(*c0)], "EventTriggerParticipateEvent");
+        let Kind::Action { actor: a1, act: c1, next: n1, .. } = &f.events[usize::from(*n0)].kind else { panic!() };
+        assert_eq!(f.actors[usize::from(*a1)].actions[usize::from(*c1)], "EventTriggerBecomeSpeaker");
+        let Kind::Action { actor: a2, act: c2, next: n2, .. } = &f.events[usize::from(*n1)].kind else { panic!() };
+        assert_eq!(f.actors[usize::from(*a2)].actions[usize::from(*c2)], "EventSendEventTalkMessageToPlayerCamera");
+        let Kind::Action { actor: a3, act: c3, next: n3, .. } = &f.events[usize::from(*n2)].kind else { panic!() };
+        assert_eq!(f.actors[usize::from(*a3)].actions[usize::from(*c3)], "EventTalk");
+        assert_eq!(*n3, NONE);
+        let check_pack: &Out = outs.iter().find(|o| o.path == SOUL_CHECK_PACK).unwrap();
+        let mut table: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        assert!(crate::staging::grow_out(&mut rf, &mut table, check_pack).unwrap() >= 3);
+        assert!(table.get(SOUL_CHECK_PACK).is_some());
+        assert!(table.get(SOUL_CHECK_PARAM).is_some());
+        assert!(table.get(SOUL_CHECK_SENDER).is_some());
+        assert!(table.get(SOUL_CHECK_CLIENT).is_some());
     }
 }
