@@ -2,6 +2,7 @@ use crate::error::Res;
 use crate::settings::Settings;
 
 pub mod calc;
+pub mod qr;
 pub mod score;
 pub mod state;
 
