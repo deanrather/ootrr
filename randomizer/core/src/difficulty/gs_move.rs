@@ -24,8 +24,8 @@ pub const SEED: &str = "ootrr moved gold skulltulas";
 pub const WALL_PITCH: f32 = FRAC_PI_2;
 pub const ACTORS: &str = "Actors";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
-pub const LABEL: &str = "Alternative Skulltula locations";
-pub const NOTE: &str = "Each Gold Skulltula with a new spot sits there instead of at its usual place, and a plain wall Skulltula waits at the old spot, except in peaceful places such as Kokiri Forest. Only a few have a new spot so far. Tokens and item drops are unchanged.";
+pub const LABEL: &str = "Randomize Gold Skulltula Locations";
+pub const NOTE: &str = "Move Gold Skulltulas to another spot in the same scene, or into a crate or tree. Each moved Skulltula picks from its vanilla spot and its alternative spots for the seed.";
 pub const UNMET_NOTE: &str = "Alternative Skulltula locations: these new spots need a tool only by their height above the walkable floor, which is not yet seen in the game:";
 pub const CLASSES: [&str; 17] = ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"];
 pub const BOMBABLE: &str = "bombable";
@@ -41,6 +41,19 @@ pub const LOCK_REACH: f32 = 1.4;
 pub const WEB: &str = "Land_SkulltulaGold_SpiderWeb_A_01";
 pub const WEB_REACH: f32 = 2.0;
 pub const BAKEABLE: &str = "Bakeable";
+pub const BOX_LOGIC: &str = "Logic/Module/Gimmick_BoxBroken_Skulltula/Gimmick_BoxBroken_Skulltula_ed23.logic.module.ain";
+pub const BOX_PREFIX: &str = "Logic/Module/Gimmick_BoxBroken_Skulltula/";
+pub const BOX_BIG: &str = "Obj_BrokenBox_A_01";
+pub const BOX_SMALL: &str = "Obj_BrokenBox_A_06";
+pub const TREE_LOGIC: &str = "Logic/Module/Gimmick_SwayingTree_Skulltula_Gold_00/Gimmick_SwayingTree_Skulltula_Gold_00_8dca.logic.module.ain";
+pub const TREE_PREFIX: &str = "Logic/Module/Gimmick_SwayingTree_Skulltula_Gold_";
+pub const TREE_ACTOR: &str = "Obj_Tree_A_01";
+pub const TREE_DROP_Y: f32 = 7.683744;
+pub const GS_POP: &str = "Enemy_Skulltula_Gold_AppearPopOut";
+pub const GS_CHECK: &str = "Enemy_Skulltula_Gold_AppearPlayerCheck";
+pub const GS_HIGHT: &str = "Enemy_Skulltula_Gold_AppearJumpHight";
+pub const GS_SPEED: &str = "Enemy_Skulltula_Gold_AppearJumpSpeed";
+pub const GS_WARP_ROT: &str = "Enemy_Skulltula_Gold_AppearWarpRotOffset";
 
 pub const OBSTACLES: [(&str, &str); 4] = [("boulder", "Obj_BrokenRock_A_01"), ("hammer_rock", "Obj_BrokenRock_A_02"), ("rock", "Obj_LiftRock_A_01"), ("silver", "Obj_LiftRock_B_01")];
 pub const LITERAL: [&str; 2] = ["Obj_", "Land_"];
@@ -61,14 +74,22 @@ pub struct Obstacle {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub at: [f32; 3],
+    pub facing: Option<f32>,
+    pub rot: Option<[f32; 3]>,
+    pub surface: Option<String>,
+    pub container: Option<String>,
+    pub attach_hash: Option<u64>,
+    pub obstacles: Vec<Obstacle>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub hash: u64,
     pub name: String,
     pub file: String,
-    pub at: [f32; 3],
-    pub facing: Option<f32>,
-    pub rot: Option<[f32; 3]>,
-    pub obstacles: Vec<Obstacle>,
+    pub spots: Vec<Spot>,
     pub needs: Vec<String>,
 }
 
@@ -131,13 +152,7 @@ fn finite(v: [f32; 3]) -> bool {
     v.iter().all(|x| x.is_finite())
 }
 
-fn entry(v: &Json) -> Res<Entry> {
-    let hash: u64 = v.get("hash").and_then(|x| x.as_str()).and_then(|s| s.parse::<u64>().ok()).ok_or(E::Format("gold skulltula positions: an entry has no numeric hash text"))?;
-    let name: String = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let file: String = v.get("file").and_then(|x| x.as_str()).ok_or(E::Format("gold skulltula positions: an entry has no map file"))?.to_string();
-    if !file.starts_with("Banc/") || !file.ends_with(".bcett.byml.zs") {
-        return Err(E::Msg(format!("gold skulltula positions: {file} is not a map file")));
-    }
+fn parse_spot(v: &Json, name: &str) -> Res<Spot> {
     let at: [f32; 3] = triple(v.get("to"), "gold skulltula positions: an entry has no new position")?;
     let facing: Option<f32> = match v.get("facing") {
         Some(f) => Some(num(f)?.to_radians()),
@@ -147,6 +162,27 @@ fn entry(v: &Json) -> Res<Entry> {
         Some(r) => Some(triple(Some(r), "gold skulltula positions: rotate needs three numbers")?),
         None => None,
     };
+    let surface: Option<String> = match v.get("surface") {
+        Some(s) => Some(s.as_str().ok_or(E::Format("gold skulltula positions: surface must be text"))?.to_string()),
+        None => None,
+    };
+    let container: Option<String> = match v.get("container") {
+        Some(c) => {
+            let k: &str = c.as_str().ok_or(E::Format("gold skulltula positions: container must be text"))?;
+            if k != "crate" && k != "tree" {
+                return Err(E::Msg(format!("gold skulltula positions: {name} has unknown container {k}")));
+            }
+            Some(k.to_string())
+        }
+        None => None,
+    };
+    let attach_hash: Option<u64> = match v.get("attach_hash") {
+        Some(h) => Some(h.as_str().and_then(|s| s.parse::<u64>().ok()).ok_or(E::Format("gold skulltula positions: attach_hash must be numeric text"))?),
+        None => None,
+    };
+    if attach_hash.is_some() && container.is_none() {
+        return Err(E::Msg(format!("gold skulltula positions: {name} sets attach_hash without container")));
+    }
     let mut obstacles: Vec<Obstacle> = Vec::new();
     for o in v.get("obstacles").and_then(|x| x.as_arr()).unwrap_or(&[]) {
         let kind: String = o.get("kind").and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -162,11 +198,54 @@ fn entry(v: &Json) -> Res<Entry> {
     if !finite(at) || obstacles.iter().any(|o| !finite(o.at)) || rot.is_some_and(|r| !finite(r)) {
         return Err(E::Msg(format!("gold skulltula positions: {name} has a position that is not a number")));
     }
+    Ok(Spot { at, facing, rot, surface, container, attach_hash, obstacles })
+}
+
+fn entry(v: &Json) -> Res<Entry> {
+    let hash: u64 = v.get("hash").and_then(|x| x.as_str()).and_then(|s| s.parse::<u64>().ok()).ok_or(E::Format("gold skulltula positions: an entry has no numeric hash text"))?;
+    let name: String = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let file: String = v.get("file").and_then(|x| x.as_str()).ok_or(E::Format("gold skulltula positions: an entry has no map file"))?.to_string();
+    if !file.starts_with("Banc/") || !file.ends_with(".bcett.byml.zs") {
+        return Err(E::Msg(format!("gold skulltula positions: {file} is not a map file")));
+    }
+    let spots: Vec<Spot> = match v.get("spots") {
+        Some(arr) => {
+            let list: &[Json] = arr.as_arr().ok_or(E::Format("gold skulltula positions: spots must be a list"))?;
+            if list.is_empty() {
+                return Err(E::Msg(format!("gold skulltula positions: {name} has an empty spots list")));
+            }
+            let mut out: Vec<Spot> = Vec::with_capacity(list.len());
+            for item in list {
+                out.push(parse_spot(item, &name)?);
+            }
+            out
+        }
+        None => vec![parse_spot(v, &name)?],
+    };
     let needs: Vec<String> = v.get("needs").and_then(|x| x.as_arr()).ok_or_else(|| E::Msg(format!("gold skulltula positions: {name} does not say what the old spot needs (needs: one or more of {})", CLASSES.join(", "))))?.iter().filter_map(|x| x.as_str()).map(|x| x.to_string()).collect();
     if needs.is_empty() || needs.iter().any(|n| !CLASSES.contains(&n.as_str())) || (needs.len() > 1 && needs.iter().any(|n| n == CLASSES[0])) {
         return Err(E::Msg(format!("gold skulltula positions: {name} has needs {needs:?}: give one or more of {}, and none only alone", CLASSES.join(", "))));
     }
-    Ok(Entry { hash, name, file, at, facing, rot, obstacles, needs })
+    Ok(Entry { hash, name, file, spots, needs })
+}
+
+pub fn pick<'a>(e: &'a Entry, seed: &str) -> Option<&'a Spot> {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in seed.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    for b in e.hash.to_le_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h ^= h >> 30;
+    h = h.wrapping_mul(0xbf58476d1ce4e5b9);
+    h ^= h >> 27;
+    h = h.wrapping_mul(0x94d049bb133111eb);
+    h ^= h >> 31;
+    let idx: usize = (h as usize) % (e.spots.len() + 1);
+    if idx == 0 { None } else { Some(&e.spots[idx - 1]) }
 }
 
 pub fn parse(t: &str) -> Res<Table> {
@@ -208,8 +287,8 @@ pub fn decoy_here(file: &str) -> bool {
     map_of(file).is_some_and(|m| crate::difficulty::horde::wanted(&m))
 }
 
-pub fn rocks<'a>(e: &'a Entry, actor: &str) -> Vec<&'a Obstacle> {
-    e.obstacles.iter().filter(|o| actor_for(&o.kind) == Some(actor)).collect()
+pub fn rocks<'a>(s: &'a Spot, actor: &str) -> Vec<&'a Obstacle> {
+    s.obstacles.iter().filter(|o| actor_for(&o.kind) == Some(actor)).collect()
 }
 
 pub fn locks(o: &Obstacle) -> bool {
@@ -291,17 +370,71 @@ fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[2] - b[2])
 }
 
-pub fn check_entry(g: &Ground, s: &Site, e: &Entry, gs: &Node) -> Res<()> {
-    if !inside(s, e.at) {
-        return Err(E::Msg(format!("gold skulltula positions: the new spot of {} is outside its map", e.name)));
+fn is_container_logic(logic: &str) -> bool {
+    logic.starts_with(BOX_PREFIX) || logic.starts_with(TREE_PREFIX)
+}
+
+fn group_has(g: &Node, h: u64) -> bool {
+    g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter().any(|r| r.get("Reference") == Some(&Node::U64(h)))
+}
+
+fn claimed_elsewhere(groups: &[Node], target: u64, gs_hash: u64) -> bool {
+    groups.iter().any(|g| group_has(g, target) && !group_has(g, gs_hash))
+}
+
+fn valid_attach_gyaml(container: &str, gyaml: &str) -> bool {
+    match container {
+        "crate" => gyaml.starts_with("Obj_BrokenBox_A_"),
+        "tree" => gyaml.starts_with("Obj_Tree_"),
+        _ => false,
     }
-    if surface(g, e.at).is_none() {
-        return Err(E::Msg(format!("gold skulltula positions: the new spot of {} is not near a floor or a wall", e.name)));
-    }
-    if let Some(want) = room(gs) {
-        let got: Option<i32> = room_at(&s.rooms, e.at);
-        if got != Some(want) {
-            return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its new spot is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
+}
+
+pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], groups: &[Node], gs: &Node) -> Res<()> {
+    if let Some(ah) = spot.attach_hash {
+        let c: &str = spot.container.as_deref().ok_or_else(|| E::Msg(format!("gold skulltula positions: {} sets attach_hash without container", e.name)))?;
+        let Some(target) = acts.iter().find(|a| hash_of(a) == Some(ah)) else {
+            return Err(E::Msg(format!("gold skulltula positions: {} attaches to missing {c} actor {ah}", e.name)));
+        };
+        let gy: &str = target.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("");
+        if !valid_attach_gyaml(c, gy) {
+            return Err(E::Msg(format!("gold skulltula positions: {} attach_hash {ah} is {gy}, not a {c}", e.name)));
+        }
+        if claimed_elsewhere(groups, ah, e.hash) {
+            return Err(E::Msg(format!("gold skulltula positions: {} attach_hash {ah} is already bound to another AiGroup", e.name)));
+        }
+        if let Some(want) = room(gs) {
+            let at: [f32; 3] = vec3(target, "Translate").unwrap_or(spot.at);
+            let got: Option<i32> = room_at(&s.rooms, at);
+            if got != Some(want) {
+                return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its attached {c} is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
+            }
+        }
+    } else if spot.container.is_some() {
+        if !inside(s, spot.at) {
+            return Err(E::Msg(format!("gold skulltula positions: the new container spot of {} is outside its map", e.name)));
+        }
+        if g.floor_near(spot.at[0], spot.at[1], spot.at[2], FLOOR_UP, FLOOR_DOWN).is_none() {
+            return Err(E::Msg(format!("gold skulltula positions: the new container spot of {} is not on a floor", e.name)));
+        }
+        if let Some(want) = room(gs) {
+            let got: Option<i32> = room_at(&s.rooms, spot.at);
+            if got != Some(want) {
+                return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its new spot is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
+            }
+        }
+    } else {
+        if !inside(s, spot.at) {
+            return Err(E::Msg(format!("gold skulltula positions: the new spot of {} is outside its map", e.name)));
+        }
+        if surface(g, spot.at).is_none() {
+            return Err(E::Msg(format!("gold skulltula positions: the new spot of {} is not near a floor or a wall", e.name)));
+        }
+        if let Some(want) = room(gs) {
+            let got: Option<i32> = room_at(&s.rooms, spot.at);
+            if got != Some(want) {
+                return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its new spot is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
+            }
         }
     }
     if nocturnal(gs) != e.needs.iter().any(|n| n == NIGHT) {
@@ -309,37 +442,41 @@ pub fn check_entry(g: &Ground, s: &Site, e: &Entry, gs: &Node) -> Res<()> {
     }
     for (class, actor, what) in [(BOMBABLE, BOMB_ROCK, "bombable block"), (HAMMER, HAMMER_ROCK, "hammer rock")] {
         let locked: bool = e.needs.iter().any(|n| n == class);
-        let here: Vec<&Obstacle> = rocks(e, actor);
+        let here: Vec<&Obstacle> = rocks(spot, actor);
         if locked && here.is_empty() {
             return Err(E::Msg(format!("gold skulltula positions: {} needs a {what} at its new spot (the old spot was behind one) and has none", e.name)));
         }
         if !locked && !here.is_empty() {
             return Err(E::Msg(format!("gold skulltula positions: {} has a {what}, but its needs do not list {class}: a new spot may not ask for more than the old one", e.name)));
         }
-        if locked && !here.iter().any(|o| flat(o.at, e.at) <= LOCK_REACH) {
+        if locked && !here.iter().any(|o| flat(o.at, spot.at) <= LOCK_REACH) {
             return Err(E::Msg(format!("gold skulltula positions: {} must sit inside its {what}, within {LOCK_REACH} m of the rock's centre: a rock standing in front of it in the open locks nothing", e.name)));
         }
     }
-    if let Some(n) = e.needs.iter().find(|n| WITH_GIMMICK.contains(&n.as_str())) {
-        return Err(E::Msg(format!("gold skulltula positions: {} comes out of a {n}, and moving one with its {n} is not built: leave it where it is", e.name)));
-    }
     if let Some(n) = e.needs.iter().find(|n| STAY.contains(&n.as_str())) {
-        let from: [f32; 3] = vec3(gs, "Translate").unwrap_or(e.at);
-        let d: f32 = ((from[0] - e.at[0]).powi(2) + (from[1] - e.at[1]).powi(2) + (from[2] - e.at[2]).powi(2)).sqrt();
+        let from: [f32; 3] = vec3(gs, "Translate").unwrap_or(spot.at);
+        let d: f32 = ((from[0] - spot.at[0]).powi(2) + (from[1] - spot.at[1]).powi(2) + (from[2] - spot.at[2]).powi(2)).sqrt();
         if d > STAY_REACH {
             return Err(E::Msg(format!("gold skulltula positions: {} needs {n}, which nothing placed can rebuild elsewhere, so it must stay within {STAY_REACH} m of its old spot (it is {d:.1} m away)", e.name)));
         }
     }
-    for o in &e.obstacles {
+    for o in &spot.obstacles {
         if !inside(s, o.at) || g.floor_near(o.at[0], o.at[1], o.at[2], FLOOR_UP, FLOOR_DOWN).is_none() {
             return Err(E::Msg(format!("gold skulltula positions: an obstacle of {} is not on a floor inside its map", e.name)));
         }
-        if !locks(o) && flat(o.at, e.at) < APPROACH_GAP {
+        if !locks(o) && flat(o.at, spot.at) < APPROACH_GAP {
             return Err(E::Msg(format!("gold skulltula positions: an obstacle of {} stands within {APPROACH_GAP} m of the Skulltula's new spot", e.name)));
         }
         if s.ways.iter().any(|w| flat(*w, o.at) < WAY_GAP) {
             return Err(E::Msg(format!("gold skulltula positions: an obstacle of {} stands within {WAY_GAP} m of a door, a loading zone or an arrival point", e.name)));
         }
+    }
+    Ok(())
+}
+
+pub fn check_entry(g: &Ground, s: &Site, e: &Entry, acts: &[Node], groups: &[Node], gs: &Node) -> Res<()> {
+    for spot in &e.spots {
+        check_spot(g, s, e, spot, acts, groups, gs)?;
     }
     Ok(())
 }
@@ -380,43 +517,213 @@ fn with_room(mut a: Node, r: Option<i32>) -> Node {
     a
 }
 
-pub fn apply(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
-    let Some(i) = locate(y, e.hash) else {
+fn set_dyn(a: &mut Node, k: &str, v: Node) {
+    let mut m: Vec<(String, Node)> = match a.get("Dynamic") {
+        Some(Node::Map(xs)) => xs.clone(),
+        _ => Vec::new(),
+    };
+    if let Some((_, val)) = m.iter_mut().find(|(key, _)| key == k) {
+        *val = v;
+    } else {
+        m.push((k.to_string(), v));
+    }
+    a.set("Dynamic", Node::Map(m));
+}
+
+fn rm_dyn(a: &mut Node, keys: &[&str]) {
+    let Some(Node::Map(m)) = a.get_mut("Dynamic") else {
+        return;
+    };
+    m.retain(|(k, _)| !keys.contains(&k.as_str()));
+    if m.is_empty() {
+        a.remove("Dynamic");
+    }
+}
+
+fn link_ref(id: &str, h: u64) -> Node {
+    let mut r: Node = Node::Map(Vec::new());
+    r.set("Id", Node::Str(id.to_string()));
+    r.set("Path", Node::Str(id.to_string()));
+    r.set("Reference", Node::U64(h));
+    r
+}
+
+fn fresh_hash(acts: &[Node], groups: &[Node], raw: &[u8], tag: &str) -> u64 {
+    let held: [&[u8]; 1] = [raw];
+    let mut h: u64 = fresh(&held, tag);
+    while acts.iter().any(|a| hash_of(a) == Some(h)) || groups.iter().any(|g| hash_of(g) == Some(h)) {
+        h = h.wrapping_add(1);
+    }
+    h
+}
+
+fn insert_group(y: &mut Byml, g: Node) -> Res<()> {
+    let h: u64 = hash_of(&g).unwrap_or(0);
+    if y.root.get("AiGroups").is_none() {
+        y.root.set("AiGroups", Node::Arr(Vec::new()));
+    }
+    let gs: &mut Vec<Node> = y.root.get_mut("AiGroups").and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold skulltula positions: AiGroups is not a list"))?;
+    let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > h)).unwrap_or(gs.len());
+    gs.insert(pos, g);
+    Ok(())
+}
+
+fn detach_container(y: &mut Byml, gs_hash: u64) -> bool {
+    let mut drop_actors: Vec<u64> = Vec::new();
+    let mut detached: bool = false;
+    if let Some(groups) = y.root.get_mut("AiGroups").and_then(|a| a.as_arr_mut()) {
+        groups.retain(|g| {
+            let logic: &str = g.get("Logic").and_then(|v| v.as_str()).unwrap_or("");
+            if is_container_logic(logic) && group_has(g, gs_hash) {
+                detached = true;
+                for r in g.get("References").and_then(|x| x.as_arr()).unwrap_or(&[]) {
+                    if let (Some(id), Some(Node::U64(h))) = (r.get("Id").and_then(|v| v.as_str()), r.get("Reference")) {
+                        if id.starts_with(BOX_SMALL) {
+                            drop_actors.push(*h);
+                        }
+                    }
+                }
+                false
+            } else {
+                true
+            }
+        });
+    }
+    if !drop_actors.is_empty() {
+        if let Some(acts) = y.root.get_mut(ACTORS).and_then(|a| a.as_arr_mut()) {
+            acts.retain(|a| hash_of(a).is_none_or(|h| !drop_actors.contains(&h)));
+        }
+    }
+    detached
+}
+
+pub fn apply(y: &mut Byml, e: &Entry, spot: &Spot, raw: &[u8]) -> Res<usize> {
+    let Some(i0) = locate(y, e.hash) else {
         return Ok(0);
     };
-    let acts: &mut Vec<Node> = y.root.get_mut(ACTORS).and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold skulltula positions: the map has no actor list"))?;
-    let was: [f32; 3] = vec3(&acts[i], "Translate").ok_or(E::Format("gold skulltula positions: the skulltula has no position"))?;
-    let was_rot: [f32; 3] = vec3(&acts[i], "Rotate").unwrap_or([0.0; 3]);
-    let new_rot: [f32; 3] = match (e.rot, e.facing) {
-        (Some(r), _) => r,
-        (None, Some(f)) => wall_rot(f),
-        (None, None) => was_rot,
+    let (was, was_rot, own, rooms): ([f32; 3], [f32; 3], Option<i32>, Vec<([f32; 3], i32)>) = {
+        let acts: &[Node] = y.root.get(ACTORS).and_then(|a| a.as_arr()).ok_or(E::Format("gold skulltula positions: the map has no actor list"))?;
+        let was: [f32; 3] = vec3(&acts[i0], "Translate").ok_or(E::Format("gold skulltula positions: the skulltula has no position"))?;
+        let was_rot: [f32; 3] = vec3(&acts[i0], "Rotate").unwrap_or([0.0; 3]);
+        let own: Option<i32> = room(&acts[i0]);
+        let rooms: Vec<([f32; 3], i32)> = rooms_of(acts);
+        (was, was_rot, own, rooms)
     };
-    let decoy: bool = decoy_here(&e.file);
-    let own: Option<i32> = room(&acts[i]);
-    let rooms: Vec<([f32; 3], i32)> = rooms_of(acts);
-    acts[i].set("Translate", floats(e.at));
-    acts[i].set("Rotate", floats(new_rot));
-    move_web(acts, was, was_rot, e.at, new_rot);
-    let held: [&[u8]; 1] = [raw];
+    let was_in_container: bool = detach_container(y, e.hash);
+    let i: usize = locate(y, e.hash).ok_or(E::Format("gold skulltula positions: the skulltula vanished while detaching"))?;
     let mut n: usize = 1;
-    let mut added: Vec<(&str, [f32; 3], [f32; 3], Option<i32>)> = if decoy { vec![(DECOY, was, was_rot, own)] } else { Vec::new() };
-    for o in &e.obstacles {
-        let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
-        let r: Option<i32> = own.and_then(|own| room_at(&rooms, o.at).or(Some(own)));
-        added.push((name, o.at, euler(0.0, wrap(o.facing)), r));
+    let mut new_group: Option<Node> = None;
+    {
+        let groups: Vec<Node> = y.root.get("AiGroups").and_then(|a| a.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+        let acts: &mut Vec<Node> = y.root.get_mut(ACTORS).and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold skulltula positions: the map has no actor list"))?;
+        rm_dyn(&mut acts[i], &[GS_POP, GS_CHECK, GS_HIGHT, GS_SPEED, GS_WARP_ROT]);
+        match spot.container.as_deref() {
+            Some("crate") => {
+                let (box01_hash, box_at, box_rot): (u64, [f32; 3], [f32; 3]) = match spot.attach_hash {
+                    Some(ah) => {
+                        let bi: usize = acts.iter().position(|a| hash_of(a) == Some(ah)).ok_or_else(|| E::Msg(format!("gold skulltula positions: missing crate actor {ah}")))?;
+                        let at: [f32; 3] = vec3(&acts[bi], "Translate").ok_or(E::Format("gold skulltula positions: attached crate has no position"))?;
+                        let rot: [f32; 3] = vec3(&acts[bi], "Rotate").unwrap_or([0.0; 3]);
+                        (ah, at, rot)
+                    }
+                    None => {
+                        let bh: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} box01", e.hash, e.file));
+                        let rot: [f32; 3] = euler(0.0, wrap(spot.facing.unwrap_or(0.0)));
+                        acts.push(with_room(actor(BOX_BIG, bh, spot.at, rot), own));
+                        n += 1;
+                        (bh, spot.at, rot)
+                    }
+                };
+                let b6h: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} box06", e.hash, e.file));
+                let mut b6: Node = with_room(actor(BOX_SMALL, b6h, box_at, box_rot), own);
+                set_dyn(&mut b6, "CuccoCrowDistance", Node::F32(8.0));
+                set_dyn(&mut b6, "GameModelController_GeneralInstanceParam0", Node::F32(0.7));
+                set_dyn(&mut b6, "GameModelController_GeneralInstanceParam1", Node::F32(0.7));
+                set_dyn(&mut b6, "GameModelController_GeneralInstanceParam2", Node::F32(0.7));
+                let mut sync: Node = Node::Map(Vec::new());
+                sync.set("Dst", Node::U64(box01_hash));
+                sync.set("Gyaml", Node::Str("RespawnFlagSyncLink".to_string()));
+                sync.set("Name", Node::Str("RespawnFlagSyncLink".to_string()));
+                sync.set("Src", Node::U64(b6h));
+                b6.set("Links", Node::Arr(vec![sync]));
+                acts.push(b6);
+                n += 1;
+                acts[i].set("Translate", floats(box_at));
+                acts[i].set("Rotate", floats(box_rot));
+                set_dyn(&mut acts[i], GS_CHECK, Node::Bool(true));
+                set_dyn(&mut acts[i], GS_POP, Node::Bool(true));
+                let gh: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} boxgrp", e.hash, e.file));
+                let mut g: Node = Node::Map(Vec::new());
+                g.set("Hash", Node::U64(gh));
+                g.set("Logic", Node::Str(BOX_LOGIC.to_string()));
+                g.set("References", Node::Arr(vec![link_ref("Enemy_Skulltula_Gold_1316", e.hash), link_ref("Obj_BrokenBox_A_06_0009", b6h), link_ref("Obj_BrokenBox_A_01_dc28", box01_hash)]));
+                new_group = Some(g);
+            }
+            Some("tree") => {
+                let (tree_hash, tree_at): (u64, [f32; 3]) = match spot.attach_hash {
+                    Some(ah) => {
+                        let ti: usize = acts.iter().position(|a| hash_of(a) == Some(ah)).ok_or_else(|| E::Msg(format!("gold skulltula positions: missing tree actor {ah}")))?;
+                        let at: [f32; 3] = vec3(&acts[ti], "Translate").ok_or(E::Format("gold skulltula positions: attached tree has no position"))?;
+                        (ah, at)
+                    }
+                    None => {
+                        let th: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} tree", e.hash, e.file));
+                        let rot: [f32; 3] = euler(0.0, wrap(spot.facing.unwrap_or(0.0)));
+                        let mut tree: Node = with_room(actor(TREE_ACTOR, th, spot.at, rot), own);
+                        set_dyn(&mut tree, "Drop__DropTable", Node::Str("None".to_string()));
+                        acts.push(tree);
+                        n += 1;
+                        (th, spot.at)
+                    }
+                };
+                let gs_at: [f32; 3] = [tree_at[0], tree_at[1] + TREE_DROP_Y, tree_at[2]];
+                let gs_rot: [f32; 3] = [std::f32::consts::PI, spot.facing.unwrap_or(1.3962647), std::f32::consts::PI];
+                acts[i].set("Translate", floats(gs_at));
+                acts[i].set("Rotate", floats(gs_rot));
+                set_dyn(&mut acts[i], GS_HIGHT, Node::F32(0.1));
+                set_dyn(&mut acts[i], GS_SPEED, Node::F32(2.8));
+                set_dyn(&mut acts[i], GS_CHECK, Node::Bool(true));
+                set_dyn(&mut acts[i], GS_POP, Node::Bool(true));
+                set_dyn(&mut acts[i], GS_WARP_ROT, Node::F32(45.0));
+                let gh: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} treegrp", e.hash, e.file));
+                let mut g: Node = Node::Map(Vec::new());
+                g.set("Hash", Node::U64(gh));
+                g.set("Logic", Node::Str(TREE_LOGIC.to_string()));
+                g.set("References", Node::Arr(vec![link_ref("Enemy_Skulltula_Gold_c079", e.hash), link_ref("Obj_Tree_A_01_b0e7", tree_hash)]));
+                new_group = Some(g);
+            }
+            _ => {
+                let new_rot: [f32; 3] = match (spot.rot, spot.facing) {
+                    (Some(r), _) => r,
+                    (None, Some(f)) => wall_rot(f),
+                    (None, None) => was_rot,
+                };
+                acts[i].set("Translate", floats(spot.at));
+                acts[i].set("Rotate", floats(new_rot));
+                if !was_in_container {
+                    move_web(acts, was, was_rot, spot.at, new_rot);
+                }
+            }
+        }
+        let decoy: bool = !was_in_container && decoy_here(&e.file);
+        let mut added: Vec<(&str, [f32; 3], [f32; 3], Option<i32>)> = if decoy { vec![(DECOY, was, was_rot, own)] } else { Vec::new() };
+        for o in &spot.obstacles {
+            let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
+            let r: Option<i32> = own.and_then(|own| room_at(&rooms, o.at).or(Some(own)));
+            added.push((name, o.at, euler(0.0, wrap(o.facing)), r));
+        }
+        for (k, (name, at, rot, r)) in added.into_iter().enumerate() {
+            let h: u64 = fresh_hash(acts, &groups, raw, &format!("{SEED} {} {} {k}", e.hash, e.file));
+            let mut a: Node = with_room(actor(name, h, at, rot), r);
+            if name != DECOY {
+                a.set(BAKEABLE, Node::Bool(true));
+            }
+            acts.push(a);
+            n += 1;
+        }
     }
-    for (k, (name, at, rot, r)) in added.into_iter().enumerate() {
-        let mut h: u64 = fresh(&held, &format!("{SEED} {} {} {k}", e.hash, e.file));
-        while acts.iter().any(|a| hash_of(a) == Some(h)) {
-            h = h.wrapping_add(1);
-        }
-        let mut a: Node = with_room(actor(name, h, at, rot), r);
-        if name != DECOY {
-            a.set(BAKEABLE, Node::Bool(true));
-        }
-        acts.push(a);
-        n += 1;
+    if let Some(g) = new_group {
+        insert_group(y, g)?;
     }
     Ok(n)
 }
@@ -438,29 +745,46 @@ pub fn check_identities(t: &Table) -> Res<()> {
     Ok(())
 }
 
-pub fn stage_for(rf: &mut Romfs, have: Have, strict: bool) -> Res<Vec<Out>> {
+pub fn stage_for(rf: &mut Romfs, have: Have, strict: bool, seed: &str) -> Res<Vec<Out>> {
     let t: Table = table()?;
     check_identities(&t)?;
     for e in &t.entries {
         crate::difficulty::gs_logic::check_mode(&e.name, &e.needs, strict)?;
     }
-    stage_with(rf, have, &t)
+    stage_with(rf, have, &t, seed)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    stage_for(rf, have, false)
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
+    stage_for(rf, have, false, seed)
 }
 
-pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
+pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table, seed: &str) -> Res<Vec<Out>> {
     let mut files: Vec<&str> = t.entries.iter().map(|e| e.file.as_str()).collect();
     files.sort();
     files.dedup();
     let mut outs: Vec<Out> = Vec::new();
     for e in &t.entries {
-        for o in &e.obstacles {
-            let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
-            if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
-                return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the obstacle of {}", e.name)));
+        for s in &e.spots {
+            match s.container.as_deref() {
+                Some("crate") => {
+                    for name in [BOX_BIG, BOX_SMALL] {
+                        if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
+                            return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the crate of {}", e.name)));
+                        }
+                    }
+                }
+                Some("tree") => {
+                    if have(&pack_of(TREE_ACTOR)).is_none() && !rf.has(&pack_of(TREE_ACTOR))? {
+                        return Err(E::Msg(format!("gold skulltula positions: the game has no actor {TREE_ACTOR} for the tree of {}", e.name)));
+                    }
+                }
+                _ => {}
+            }
+            for o in &s.obstacles {
+                let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
+                if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
+                    return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the obstacle of {}", e.name)));
+                }
             }
         }
     }
@@ -474,19 +798,32 @@ pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
         let mut y: Byml = Byml::parse(&raw)?;
         let map: String = map_of(f).ok_or_else(|| E::Msg(format!("gold skulltula positions: {f} names no map")))?;
         let g: Ground = ground::load(rf, &map)?.ok_or_else(|| E::Msg(format!("gold skulltula positions: {map} has no navmesh in the game files, so its new spots can't be checked")))?;
-        let s: Site = site(&g, y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[]));
+        let acts: Vec<Node> = y.root.get(ACTORS).and_then(|a| a.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+        let groups: Vec<Node> = y.root.get("AiGroups").and_then(|a| a.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+        let s: Site = site(&g, &acts);
+        let mut changed: usize = 0;
         for e in t.entries.iter().filter(|e| e.file == f) {
-            if let Some(i) = locate(&y, e.hash) {
-                let gs: &Node = &y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[])[i];
-                check_entry(&g, &s, e, gs)?;
-                crate::difficulty::gs_reach::check(&g, &e.name, &e.needs, vec3(gs, "Translate").unwrap_or(e.at), e.at)?;
-            }
-            if apply(&mut y, e, &raw)? == 0 {
+            let Some(i) = locate(&y, e.hash) else {
                 return Err(E::Msg(format!("gold skulltula positions: {} is not a Gold Skulltula in {f}, the game files differ", e.name)));
+            };
+            let gs: &Node = &acts[i];
+            for spot in &e.spots {
+                check_spot(&g, &s, e, spot, &acts, &groups, gs)?;
+                if spot.container.is_none() && !e.needs.iter().any(|n| WITH_GIMMICK.contains(&n.as_str())) {
+                    crate::difficulty::gs_reach::check(&g, &e.name, &e.needs, vec3(gs, "Translate").unwrap_or(spot.at), spot.at)?;
+                }
+            }
+            if let Some(spot) = pick(e, seed) {
+                if apply(&mut y, e, spot, &raw)? == 0 {
+                    return Err(E::Msg(format!("gold skulltula positions: {} is not a Gold Skulltula in {f}, the game files differ", e.name)));
+                }
+                changed += 1;
             }
         }
-        let bytes: Vec<u8> = y.write()?;
-        outs.push(Out { path: f.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? });
+        if changed > 0 {
+            let bytes: Vec<u8> = y.write()?;
+            outs.push(Out { path: f.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? });
+        }
     }
     Ok(outs)
 }
@@ -593,7 +930,25 @@ mod tests {
     }
 
     fn sample(hash: u64, at: [f32; 3]) -> Entry {
-        Entry { hash, name: "Test GS".to_string(), file: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), at, facing: Some(0.0), rot: None, obstacles: Vec::new(), needs: vec!["none".to_string()] }
+        Entry { hash, name: "Test GS".to_string(), file: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), spots: vec![Spot { at, facing: Some(0.0), rot: None, surface: None, container: None, attach_hash: None, obstacles: Vec::new() }], needs: vec!["none".to_string()] }
+    }
+
+    fn apply1(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
+        apply(y, e, &e.spots[0], raw)
+    }
+
+    fn check1(g: &Ground, s: &Site, e: &Entry, gs: &Node) -> Res<()> {
+        check_entry(g, s, e, &[], &[], gs)
+    }
+
+    fn move_seed(e: &Entry) -> String {
+        for k in 0..1000u32 {
+            let s: String = format!("seed-{k}");
+            if pick(e, &s).is_some() {
+                return s;
+            }
+        }
+        "seed-0".to_string()
     }
 
     fn map() -> Byml {
@@ -629,7 +984,7 @@ mod tests {
         assert!(parse(r#"{"format":1}"#).is_err());
         let t: Table = parse(ONE).unwrap();
         assert_eq!(t.entries.len(), 1);
-        assert_eq!(t.entries[0].at, [1.0, 2.0, 3.0]);
+        assert_eq!(t.entries[0].spots[0].at, [1.0, 2.0, 3.0]);
         assert!(parse(&ONE.replace(r#""5""#, r#""five""#)).is_err());
         assert!(parse(&ONE.replace("Banc/A/A_Static.bcett.byml.zs", "Pack/x")).is_err());
         assert!(parse(&ONE.replace("[1,2,3]", "[1,2]")).is_err());
@@ -650,14 +1005,14 @@ mod tests {
         let t: Table = parse(r#"{"format":1,"entries":[{"hash":"17067594426901953848","name":"KF GS Know It All House","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","to":[-77.99,116.854,-17.619],"needs":["night","bombable"],"facing":90.0,"obstacles":[{"kind":"boulder","at":[-84.79,115.854,-16.119],"facing":0.0}],"step":1}],"skipped":[{"name":"KF GS Bean Patch","hash":"9623998892552467148","step":2}]}"#).unwrap();
         assert_eq!(t.entries.len(), 1);
         assert_eq!(t.entries[0].hash, 17067594426901953848);
-        assert_eq!(t.entries[0].obstacles.len(), 1);
+        assert_eq!(t.entries[0].spots[0].obstacles.len(), 1);
         assert_eq!(t.skipped, vec!["KF GS Bean Patch".to_string()]);
     }
 
     #[test]
     fn an_entry_moves_the_actor_and_leaves_a_wall_skulltula_behind() {
         let mut y: Byml = map();
-        let n: usize = apply(&mut y, &Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 20.0, 30.0]) }, b"raw").unwrap();
+        let n: usize = apply1(&mut y, &Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 20.0, 30.0]) }, b"raw").unwrap();
         assert_eq!(n, 2);
         let a: &[Node] = acts(&y);
         assert_eq!(a.len(), 3);
@@ -678,7 +1033,7 @@ mod tests {
         let gs: &mut Node = &mut y.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap()[0];
         gs.set("Dynamic", Node::Map(vec![(NOCTURNAL.to_string(), Node::Bool(true))]));
         let e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 20.0, 30.0]) };
-        assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 2, "a night-only Gold Skulltula outside a peaceful place leaves a wall Skulltula too");
+        assert_eq!(apply1(&mut y, &e, b"raw").unwrap(), 2, "a night-only Gold Skulltula outside a peaceful place leaves a wall Skulltula too");
         assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY).count(), 1);
         assert!(!decoy_here("Banc/Test/Test_Static.bcett.byml.zs") || crate::difficulty::horde::wanted("Test"));
         assert!(decoy_here("Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs") && decoy_here("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs"));
@@ -686,12 +1041,12 @@ mod tests {
         for f in ["Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "Banc/KakarikoVillage/KakarikoVillage_Child_Static.bcett.byml.zs"] {
             let mut y: Byml = map();
             let e: Entry = Entry { file: f.to_string(), ..sample(77, [10.0, 20.0, 30.0]) };
-            assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 1, "{f}");
+            assert_eq!(apply1(&mut y, &e, b"raw").unwrap(), 1, "{f}");
             assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY).count(), 0, "{f}");
         }
         let mut y: Byml = map();
         let e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 20.0, 30.0]) };
-        assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 2);
+        assert_eq!(apply1(&mut y, &e, b"raw").unwrap(), 2);
     }
 
     #[test]
@@ -699,18 +1054,18 @@ mod tests {
         let r: [f32; 3] = wall_rot(0.0);
         assert!(r.iter().all(|x| x.is_finite()));
         let mut e: Entry = sample(77, [0.0; 3]);
-        e.facing = None;
+        e.spots[0].facing = None;
         let mut y: Byml = map();
-        apply(&mut y, &e, b"raw").unwrap();
+        apply1(&mut y, &e, b"raw").unwrap();
         assert_eq!(vec3(&acts(&y)[0], "Rotate"), Some([FRAC_PI_2, 0.0, 0.0]));
-        e.rot = Some([0.0, 1.0, 0.0]);
+        e.spots[0].rot = Some([0.0, 1.0, 0.0]);
         let mut y: Byml = map();
-        apply(&mut y, &e, b"raw").unwrap();
+        apply1(&mut y, &e, b"raw").unwrap();
         assert_eq!(vec3(&acts(&y)[0], "Rotate"), Some([0.0, 1.0, 0.0]));
-        e.rot = None;
-        e.facing = Some(0.0);
+        e.spots[0].rot = None;
+        e.spots[0].facing = Some(0.0);
         let mut y: Byml = map();
-        apply(&mut y, &e, b"raw").unwrap();
+        apply1(&mut y, &e, b"raw").unwrap();
         assert_eq!(vec3(&acts(&y)[0], "Rotate"), Some(r));
     }
 
@@ -719,8 +1074,8 @@ mod tests {
         let mut y: Byml = map();
         let mut e: Entry = sample(77, [10.0, 20.0, 30.0]);
         e.file = "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string();
-        e.obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [1.0, 2.0, 4.0], facing: 0.5 }, Obstacle { kind: "silver".to_string(), at: [1.0, 2.0, 5.0], facing: 0.0 }];
-        assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 4);
+        e.spots[0].obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [1.0, 2.0, 4.0], facing: 0.5 }, Obstacle { kind: "silver".to_string(), at: [1.0, 2.0, 5.0], facing: 0.0 }];
+        assert_eq!(apply1(&mut y, &e, b"raw").unwrap(), 4);
         let a: &[Node] = acts(&y);
         assert_eq!(text(&a[3], "Gyaml"), "Obj_BrokenRock_A_01");
         assert_eq!(text(&a[4], "Gyaml"), "Obj_LiftRock_B_01");
@@ -728,7 +1083,7 @@ mod tests {
         hs.sort();
         hs.dedup();
         assert_eq!(hs.len(), 5);
-        assert_eq!((rocks(&e, BOMB_ROCK).len(), rocks(&e, HAMMER_ROCK).len()), (1, 0), "the liftable rock is not a bombable block");
+        assert_eq!((rocks(&e.spots[0], BOMB_ROCK).len(), rocks(&e.spots[0], HAMMER_ROCK).len()), (1, 0), "the liftable rock is not a bombable block");
         for r in [&a[3], &a[4]] {
             assert_eq!(r.get(BAKEABLE), Some(&Node::Bool(true)), "a placed rock carries the game's own keys");
             assert_eq!(r.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), r.get("Hash"));
@@ -757,7 +1112,7 @@ mod tests {
         let acts: &mut Vec<Node> = y.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap();
         acts.push(actor(WEB, 90, [1.0, 2.1, 3.1], [FRAC_PI_2, 0.0, 0.0]));
         acts.push(actor(WEB, 91, [30.0, 2.0, 3.0], [0.0, 0.3, 0.0]));
-        apply(&mut y, &sample(77, [10.0, 20.0, 30.0]), b"raw").unwrap();
+        apply1(&mut y, &sample(77, [10.0, 20.0, 30.0]), b"raw").unwrap();
         let a: &[Node] = acts_of(&y);
         let near: &Node = a.iter().find(|n| hash_of(n) == Some(90)).unwrap();
         let got: [f32; 3] = vec3(near, "Translate").unwrap();
@@ -778,21 +1133,22 @@ mod tests {
         let dc: &Entry = t.entries.iter().find(|e| e.name == "Dodongos Cavern GS Back Room").unwrap();
         assert_eq!(dc.needs, vec![BOMBABLE.to_string()]);
         assert!(unmet(dc).is_empty());
-        assert_eq!(rocks(dc, BOMB_ROCK).len(), 1);
-        assert!(flat(rocks(dc, BOMB_ROCK)[0].at, dc.at) <= LOCK_REACH);
+        assert_eq!(rocks(&dc.spots[0], BOMB_ROCK).len(), 1);
+        assert!(flat(rocks(&dc.spots[0], BOMB_ROCK)[0].at, dc.spots[0].at) <= LOCK_REACH);
         let kf: &Entry = t.entries.iter().find(|e| e.name == "KF GS Know It All House").unwrap();
         assert_eq!(kf.needs, vec![NIGHT.to_string()]);
         assert!(unmet(kf).is_empty());
         assert!(unmet_note(&t).is_none());
         assert_eq!(notes(), vec![NOTE.to_string()]);
-        let reach: Table = Table { entries: vec![Entry { needs: vec!["hookshot".to_string(), "boomerang".to_string()], obstacles: Vec::new(), ..dc.clone() }], skipped: Vec::new() };
+        let reach_spot: Spot = Spot { obstacles: Vec::new(), ..dc.spots[0].clone() };
+        let reach: Table = Table { entries: vec![Entry { needs: vec!["hookshot".to_string(), "boomerang".to_string()], spots: vec![reach_spot], ..dc.clone() }], skipped: Vec::new() };
         let n: String = unmet_note(&reach).unwrap();
         assert!(n.starts_with(UNMET_NOTE) && n.contains("Dodongos Cavern GS Back Room (hookshot, boomerang)"), "{n}");
         assert!(unmet_note(&Table::default()).is_none());
         assert!(UNMET.iter().all(|u| CLASSES.contains(u)) && CLASSES.contains(&BOMBABLE) && CLASSES.contains(&NIGHT));
         let o: crate::difficulty::Opts = crate::difficulty::Opts { gs_move: true, ..crate::difficulty::Opts::default() };
         assert_eq!(o.notes(), notes());
-        assert_eq!(LABEL, "Alternative Skulltula locations");
+        assert_eq!(LABEL, "Randomize Gold Skulltula Locations");
     }
 
     fn roomed(g: &str, h: u64, at: [f32; 3], r: i32) -> Node {
@@ -815,45 +1171,49 @@ mod tests {
         assert_eq!(surface(&g, [-1.0, 18.0, 8.0]), Some("wall"), "just past the floor's edge, on the wall");
         assert_eq!(surface(&g, [20.0, 10.0 + WALL_DROP + 5.0, 20.0]), None, "far above any floor");
         assert_eq!(surface(&g, [80.0, 10.0, 8.0]), None);
+        let with_obs = |mut base: Entry, obs: Vec<Obstacle>| -> Entry {
+            base.spots[0].obstacles = obs;
+            base
+        };
         let e: Entry = sample(77, [8.0, 10.5, 8.0]);
-        assert!(check_entry(&g, &s, &e, &gs).is_ok());
-        let out: String = check_entry(&g, &s, &sample(77, [80.0, 10.5, 8.0]), &gs).unwrap_err().to_string();
+        assert!(check1(&g, &s, &e, &gs).is_ok());
+        let out: String = check1(&g, &s, &sample(77, [80.0, 10.5, 8.0]), &gs).unwrap_err().to_string();
         assert!(out.contains("outside its map"), "{out}");
-        let air: String = check_entry(&g, &s, &sample(77, [45.0, 10.5, 20.0]), &gs).unwrap_err().to_string();
+        let air: String = check1(&g, &s, &sample(77, [45.0, 10.5, 20.0]), &gs).unwrap_err().to_string();
         assert!(air.contains("not near a floor or a wall") || air.contains("outside its map"), "{air}");
         let night: Node = with_night(gs.clone());
-        assert!(check_entry(&g, &s, &e, &night).unwrap_err().to_string().contains("only at night"));
-        assert!(check_entry(&g, &s, &Entry { needs: vec![NIGHT.to_string()], ..e.clone() }, &night).is_ok());
-        assert!(check_entry(&g, &s, &Entry { needs: vec![NIGHT.to_string()], ..e.clone() }, &gs).unwrap_err().to_string().contains("does not come out"));
+        assert!(check1(&g, &s, &e, &night).unwrap_err().to_string().contains("only at night"));
+        assert!(check1(&g, &s, &Entry { needs: vec![NIGHT.to_string()], ..e.clone() }, &night).is_ok());
+        assert!(check1(&g, &s, &Entry { needs: vec![NIGHT.to_string()], ..e.clone() }, &gs).unwrap_err().to_string().contains("does not come out"));
         let locked: Entry = Entry { needs: vec![BOMBABLE.to_string()], ..e.clone() };
-        assert!(check_entry(&g, &s, &locked, &gs).unwrap_err().to_string().contains("needs a bombable block"));
+        assert!(check1(&g, &s, &locked, &gs).unwrap_err().to_string().contains("needs a bombable block"));
         let rock = |k: &str, at: [f32; 3]| -> Vec<Obstacle> { vec![Obstacle { kind: k.to_string(), at, facing: 0.0 }] };
         let inside_it: [f32; 3] = [8.0 + LOCK_REACH - 0.2, 10.0, 8.0];
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("boulder", inside_it), ..locked.clone() }, &gs).is_ok(), "a locking rock may stand on the new spot");
-        let open: String = check_entry(&g, &s, &Entry { obstacles: rock("boulder", [15.0, 10.0, 15.0]), ..locked.clone() }, &gs).unwrap_err().to_string();
+        assert!(check1(&g, &s, &with_obs(locked.clone(), rock("boulder", inside_it)), &gs).is_ok(), "a locking rock may stand on the new spot");
+        let open: String = check1(&g, &s, &with_obs(locked.clone(), rock("boulder", [15.0, 10.0, 15.0])), &gs).unwrap_err().to_string();
         assert!(open.contains("must sit inside its bombable block"), "{open}");
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("boulder", inside_it), ..e.clone() }, &gs).unwrap_err().to_string().contains("do not list bombable"));
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("rock", inside_it), ..locked.clone() }, &gs).is_err(), "a liftable rock does not stand in for a bombable block");
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("hammer_rock", inside_it), ..locked }, &gs).is_err(), "the hammer rock is not a bombable block");
+        assert!(check1(&g, &s, &with_obs(e.clone(), rock("boulder", inside_it)), &gs).unwrap_err().to_string().contains("do not list bombable"));
+        assert!(check1(&g, &s, &with_obs(locked.clone(), rock("rock", inside_it)), &gs).is_err(), "a liftable rock does not stand in for a bombable block");
+        assert!(check1(&g, &s, &with_obs(locked, rock("hammer_rock", inside_it)), &gs).is_err(), "the hammer rock is not a bombable block");
         let hammer: Entry = Entry { needs: vec![HAMMER.to_string()], ..e.clone() };
-        assert!(check_entry(&g, &s, &hammer, &gs).unwrap_err().to_string().contains("needs a hammer rock"));
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("hammer_rock", inside_it), ..hammer.clone() }, &gs).is_ok());
-        assert!(check_entry(&g, &s, &Entry { obstacles: rock("boulder", inside_it), ..hammer }, &gs).is_err());
+        assert!(check1(&g, &s, &hammer, &gs).unwrap_err().to_string().contains("needs a hammer rock"));
+        assert!(check1(&g, &s, &with_obs(hammer.clone(), rock("hammer_rock", inside_it)), &gs).is_ok());
+        assert!(check1(&g, &s, &with_obs(hammer, rock("boulder", inside_it)), &gs).is_err());
         assert_eq!((actor_for("boulder"), actor_for("hammer_rock"), actor_for("boulder_small")), (Some(BOMB_ROCK), Some(HAMMER_ROCK), None));
         for n in WITH_GIMMICK {
-            assert!(check_entry(&g, &s, &Entry { needs: vec![n.to_string()], ..e.clone() }, &gs).unwrap_err().to_string().contains("is not built"), "{n}");
+            assert!(check1(&g, &s, &Entry { needs: vec![n.to_string()], ..e.clone() }, &gs).is_ok(), "{n}");
         }
         for n in STAY {
-            assert!(check_entry(&g, &s, &Entry { needs: vec![n.to_string()], ..sample(77, [5.0 + STAY_REACH - 1.0, 10.5, 5.0]) }, &gs).is_ok(), "{n}");
-            assert!(check_entry(&g, &s, &Entry { needs: vec![n.to_string()], ..sample(77, [5.0 + STAY_REACH + 3.0, 10.5, 5.0]) }, &gs).unwrap_err().to_string().contains("must stay within"), "{n}");
+            assert!(check1(&g, &s, &Entry { needs: vec![n.to_string()], ..sample(77, [5.0 + STAY_REACH - 1.0, 10.5, 5.0]) }, &gs).is_ok(), "{n}");
+            assert!(check1(&g, &s, &Entry { needs: vec![n.to_string()], ..sample(77, [5.0 + STAY_REACH + 3.0, 10.5, 5.0]) }, &gs).unwrap_err().to_string().contains("must stay within"), "{n}");
         }
         for n in CLASSES {
             assert_eq!(usize::from(UNMET.contains(&n)) + usize::from(STAY.contains(&n)) + usize::from(WITH_GIMMICK.contains(&n)) + usize::from([CLASSES[0], NIGHT, BOMBABLE, HAMMER].contains(&n)), 1, "{n} is handled exactly one way");
         }
-        let other: String = check_entry(&g, &s, &sample(77, [30.0, 10.5, 30.0]), &gs).unwrap_err().to_string();
+        let other: String = check1(&g, &s, &sample(77, [30.0, 10.5, 30.0]), &gs).unwrap_err().to_string();
         assert!(other.contains("belongs to dungeon room 3") && other.contains("room 4"), "{other}");
         let plain: Node = actor(SKULL, 77, [5.0, 12.0, 5.0], [0.0; 3]);
-        assert!(check_entry(&g, &s, &sample(77, [30.0, 10.5, 30.0]), &plain).is_ok(), "outside a dungeon no room is asked for");
+        assert!(check1(&g, &s, &sample(77, [30.0, 10.5, 30.0]), &plain).is_ok(), "outside a dungeon no room is asked for");
     }
 
     #[test]
@@ -862,13 +1222,17 @@ mod tests {
         let gs: Node = actor(SKULL, 77, [5.0, 12.0, 5.0], [0.0; 3]);
         let acts: Vec<Node> = vec![gs.clone(), actor("Obj_Door_A_01", 3, [20.0, 10.0, 39.0], [0.0; 3]), actor("StartPos", 4, [30.0, 10.0, 5.0], [0.0; 3]), actor("AbilityChangeAreaForSceneChange", 5, [2.0, 10.0, 30.0], [0.0; 3])];
         let s: Site = site(&g, &acts);
-        let with = |at: [f32; 3]| -> Entry { Entry { obstacles: vec![Obstacle { kind: "rock".to_string(), at, facing: 0.0 }], ..sample(77, [8.0, 10.5, 8.0]) } };
-        assert!(check_entry(&g, &s, &with([15.0, 10.0, 15.0]), &gs).is_ok());
+        let with = |at: [f32; 3]| -> Entry {
+            let mut e: Entry = sample(77, [8.0, 10.5, 8.0]);
+            e.spots[0].obstacles = vec![Obstacle { kind: "rock".to_string(), at, facing: 0.0 }];
+            e
+        };
+        assert!(check1(&g, &s, &with([15.0, 10.0, 15.0]), &gs).is_ok());
         for (at, why) in [([20.0, 10.0, 39.0 - WAY_GAP + 0.5], "door"), ([30.0 - WAY_GAP + 0.5, 10.0, 5.0], "arrival"), ([2.0, 10.0, 30.0 - WAY_GAP + 0.5], "loading zone"), ([8.0 + APPROACH_GAP - 0.5, 10.0, 8.0], "new spot"), ([15.0, 16.0, 15.0], "floor"), ([60.0, 10.0, 15.0], "floor")] {
-            let err: String = check_entry(&g, &s, &with(at), &gs).unwrap_err().to_string();
+            let err: String = check1(&g, &s, &with(at), &gs).unwrap_err().to_string();
             assert!(err.contains(why), "{at:?}: {err}");
         }
-        assert!(check_entry(&g, &s, &with([20.0, 10.0, 39.0 - WAY_GAP - 0.5]), &gs).is_ok());
+        assert!(check1(&g, &s, &with([20.0, 10.0, 39.0 - WAY_GAP - 0.5]), &gs).is_ok());
     }
 
     #[test]
@@ -878,8 +1242,8 @@ mod tests {
         acts[0].set("Dynamic", Node::Map(vec![(ROOM.to_string(), Node::I32(20))]));
         acts.push(roomed("Obj_Torch", 5, [40.0, 2.0, 40.0], 21));
         let mut e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 2.0, 30.0]) };
-        e.obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [39.0, 2.0, 39.0], facing: 0.0 }, Obstacle { kind: "rock".to_string(), at: [300.0, 2.0, 300.0], facing: 0.0 }];
-        assert_eq!(apply(&mut y, &e, b"raw").unwrap(), 4);
+        e.spots[0].obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [39.0, 2.0, 39.0], facing: 0.0 }, Obstacle { kind: "rock".to_string(), at: [300.0, 2.0, 300.0], facing: 0.0 }];
+        assert_eq!(apply1(&mut y, &e, b"raw").unwrap(), 4);
         let a: &[Node] = acts_of(&y);
         let by = |g: &str| -> &Node { a.iter().find(|n| text(n, "Gyaml") == g).unwrap() };
         assert_eq!(room(by(SKULL)), Some(20), "the Skulltula keeps its own room");
@@ -888,8 +1252,8 @@ mod tests {
         assert_eq!(room(by("Obj_LiftRock_A_01")), Some(20), "an obstacle far from any room actor falls back to the Skulltula's room");
         let mut y: Byml = map();
         let mut e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [10.0, 2.0, 30.0]) };
-        e.obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [39.0, 2.0, 39.0], facing: 0.0 }];
-        apply(&mut y, &e, b"raw").unwrap();
+        e.spots[0].obstacles = vec![Obstacle { kind: "boulder".to_string(), at: [39.0, 2.0, 39.0], facing: 0.0 }];
+        apply1(&mut y, &e, b"raw").unwrap();
         assert!(acts_of(&y).iter().filter(|n| text(n, "Gyaml") != SKULL).all(|n| room(n).is_none()), "no room outside a dungeon");
     }
 
@@ -912,17 +1276,20 @@ mod tests {
             let s: Site = site(&g, acts_of(&y));
             let gs: &Node = acts_of(&y).iter().find(|a| hash_of(a) == Some(e.hash)).unwrap();
             let from: [f32; 3] = vec3(gs, "Translate").unwrap();
-            eprintln!("{}: {from:?} -> {:?}, surface {:?}, own room {:?}, room at the new spot {:?}, {} obstacles", e.name, e.at, surface(&g, e.at), room(gs), room_at(&s.rooms, e.at), e.obstacles.len());
-            check_entry(&g, &s, e, gs).unwrap();
+            let sp: &Spot = &e.spots[0];
+            eprintln!("{}: {from:?} -> {:?}, surface {:?}, own room {:?}, room at the new spot {:?}, {} obstacles", e.name, sp.at, surface(&g, sp.at), room(gs), room_at(&s.rooms, sp.at), sp.obstacles.len());
+            check1(&g, &s, e, gs).unwrap();
             for k in 0..8 {
                 let t: f32 = k as f32 * std::f32::consts::FRAC_PI_4;
-                let (x, z): (f32, f32) = (e.at[0] + 2.5 * t.sin(), e.at[2] + 2.5 * t.cos());
-                eprintln!("  2.5 m toward {} degrees: {x:.2}, {z:.2}: floor {:?}, wall edge {:.1} m away", k * 45, g.floor_near(x, e.at[1], z, 1.0, 1.5).map(|f| f.0), g.clear([x, e.at[1], z]));
+                let (x, z): (f32, f32) = (sp.at[0] + 2.5 * t.sin(), sp.at[2] + 2.5 * t.cos());
+                eprintln!("  2.5 m toward {} degrees: {x:.2}, {z:.2}: floor {:?}, wall edge {:.1} m away", k * 45, g.floor_near(x, sp.at[1], z, 1.0, 1.5).map(|f| f.0), g.clear([x, sp.at[1], z]));
             }
-            let far: Entry = Entry { at: [e.at[0] + 5000.0, e.at[1], e.at[2]], ..e.clone() };
-            assert!(check_entry(&g, &s, &far, gs).is_err());
-            let air: Entry = Entry { at: [e.at[0], s.hi[1] + WALL_DROP + 50.0, e.at[2]], ..e.clone() };
-            assert!(check_entry(&g, &s, &air, gs).is_err());
+            let mut far: Entry = e.clone();
+            far.spots[0].at = [sp.at[0] + 5000.0, sp.at[1], sp.at[2]];
+            assert!(check1(&g, &s, &far, gs).is_err());
+            let mut air: Entry = e.clone();
+            air.spots[0].at = [sp.at[0], s.hi[1] + WALL_DROP + 50.0, sp.at[2]];
+            assert!(check1(&g, &s, &air, gs).is_err());
         }
         let mut grounds: std::collections::BTreeMap<String, Option<Ground>> = std::collections::BTreeMap::new();
         let mut near: usize = 0;
@@ -953,10 +1320,13 @@ mod tests {
         let dc: &Entry = t.entries.iter().find(|e| e.file.contains("DodongoCavern")).unwrap();
         let y: Byml = rf.read_byml(&dc.file).unwrap();
         let other: ([f32; 3], i32) = rooms_of(acts_of(&y)).into_iter().find(|r| Some(r.1) != room(acts_of(&y).iter().find(|a| hash_of(a) == Some(dc.hash)).unwrap())).unwrap();
-        let wrong: Table = Table { entries: vec![Entry { at: other.0, ..dc.clone() }], skipped: Vec::new() };
-        let err: String = stage_with(&mut rf, &none, &wrong).unwrap_err().to_string();
+        let mut wrong_e: Entry = dc.clone();
+        wrong_e.spots[0].at = other.0;
+        let wrong: Table = Table { entries: vec![wrong_e], skipped: Vec::new() };
+        let err: String = stage_with(&mut rf, &none, &wrong, "seed").unwrap_err().to_string();
         assert!(err.contains("belongs to dungeon room") || err.contains("not near"), "{err}");
-        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let seed: String = move_seed(dc);
+        let outs: Vec<Out> = stage(&mut rf, &none, &seed).unwrap();
         let o: &Out = outs.iter().find(|o| o.path == dc.file).unwrap();
         let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
         let decoy: &Node = acts_of(&now).iter().find(|a| text(a, "Gyaml") == DECOY && hash_of(a).is_some_and(|h| !acts_of(&y).iter().any(|b| hash_of(b) == Some(h)))).unwrap();
@@ -967,8 +1337,8 @@ mod tests {
     #[test]
     fn an_actor_that_is_not_a_gold_skulltula_is_not_touched() {
         let mut y: Byml = map();
-        assert_eq!(apply(&mut y, &sample(88, [0.0; 3]), b"raw").unwrap(), 0);
-        assert_eq!(apply(&mut y, &sample(1234, [0.0; 3]), b"raw").unwrap(), 0);
+        assert_eq!(apply1(&mut y, &sample(88, [0.0; 3]), b"raw").unwrap(), 0);
+        assert_eq!(apply1(&mut y, &sample(1234, [0.0; 3]), b"raw").unwrap(), 0);
         assert_eq!(y, map());
     }
 
@@ -978,7 +1348,7 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        assert!(stage_with(&mut rf, &none, &Table::default()).unwrap().is_empty());
+        assert!(stage_with(&mut rf, &none, &Table::default(), "seed").unwrap().is_empty());
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "seed").unwrap();
         assert!(outs.is_empty());
         let on: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { gs_move: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
@@ -994,15 +1364,19 @@ mod tests {
         let found: Vec<Found> = scan(&mut rf).unwrap();
         assert_eq!(found.iter().map(|f| f.hash).collect::<std::collections::BTreeSet<u64>>().len(), 100);
         let kf: &Found = found.iter().find(|f| f.file.contains("KokiriForest_Child_Static")).unwrap();
-        let t: Table = Table { entries: vec![Entry { hash: kf.hash, name: "KF test".to_string(), file: kf.file.clone(), at: [kf.at[0] + 2.0, kf.at[1], kf.at[2]], facing: Some(1.0), rot: None, obstacles: Vec::new(), needs: vec![if kf.dynamic.iter().any(|d| d.0 == NOCTURNAL) { NIGHT } else { "none" }.to_string()] }], skipped: Vec::new() };
-        let outs: Vec<Out> = stage_with(&mut rf, &none, &t).unwrap();
+        let kf_e: Entry = Entry { hash: kf.hash, name: "KF test".to_string(), file: kf.file.clone(), spots: vec![Spot { at: [kf.at[0] + 2.0, kf.at[1], kf.at[2]], facing: Some(1.0), rot: None, surface: None, container: None, attach_hash: None, obstacles: Vec::new() }], needs: vec![if kf.dynamic.iter().any(|d| d.0 == NOCTURNAL) { NIGHT } else { "none" }.to_string()] };
+        let kf_seed: String = move_seed(&kf_e);
+        let t: Table = Table { entries: vec![kf_e], skipped: Vec::new() };
+        let outs: Vec<Out> = stage_with(&mut rf, &none, &t, &kf_seed).unwrap();
         let y: Byml = Byml::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();
         let was: Byml = rf.read_byml(&kf.file).unwrap();
         assert_eq!(acts(&y).len(), acts(&was).len(), "Kokiri Forest is peaceful: nothing is added, no wall Skulltula");
         let f: &Found = found.iter().find(|f| f.file.contains("DodongoCavern_Static")).unwrap();
         let to: [f32; 3] = [f.at[0] + 2.0, f.at[1], f.at[2]];
-        let t: Table = Table { entries: vec![Entry { hash: f.hash, name: "DC test".to_string(), file: f.file.clone(), at: to, facing: Some(1.0), rot: None, obstacles: Vec::new(), needs: vec!["none".to_string()] }], skipped: Vec::new() };
-        let outs: Vec<Out> = stage_with(&mut rf, &none, &t).unwrap();
+        let dc_e: Entry = Entry { hash: f.hash, name: "DC test".to_string(), file: f.file.clone(), spots: vec![Spot { at: to, facing: Some(1.0), rot: None, surface: None, container: None, attach_hash: None, obstacles: Vec::new() }], needs: vec!["none".to_string()] };
+        let dc_seed: String = move_seed(&dc_e);
+        let t: Table = Table { entries: vec![dc_e], skipped: Vec::new() };
+        let outs: Vec<Out> = stage_with(&mut rf, &none, &t, &dc_seed).unwrap();
         assert_eq!(outs.len(), 1);
         let y: Byml = Byml::parse(&rf.zs.decompress(&outs[0].z).unwrap()).unwrap();
         let was: Byml = rf.read_byml(&f.file).unwrap();
@@ -1032,26 +1406,31 @@ mod tests {
                 tokens.insert(s.hash);
             }
         }
-        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let seed: &str = "shipped-check";
+        let outs: Vec<Out> = stage(&mut rf, &none, seed).unwrap();
         let mut files: Vec<&str> = t.entries.iter().map(|e| e.file.as_str()).collect();
         files.sort();
         files.dedup();
-        assert_eq!(outs.len(), files.len());
         for f in files {
+            let here: Vec<&Entry> = t.entries.iter().filter(|e| e.file == f).collect();
+            let picked: Vec<(&Entry, &Spot)> = here.iter().filter_map(|e| pick(e, seed).map(|s| (*e, s))).collect();
+            if picked.is_empty() {
+                assert!(outs.iter().all(|o| o.path != f), "{f}: untouched map is not staged");
+                continue;
+            }
             let o: &Out = outs.iter().find(|o| o.path == f).unwrap_or_else(|| panic!("{f} is not staged"));
             let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let was: Byml = rf.read_byml(f).unwrap();
-            let here: Vec<&Entry> = t.entries.iter().filter(|e| e.file == f).collect();
-            let added: usize = here.iter().map(|e| usize::from(decoy_here(&e.file)) + e.obstacles.len()).sum();
+            let added: usize = picked.iter().map(|(e, s)| usize::from(decoy_here(&e.file)) + s.obstacles.len()).sum();
             assert_eq!(acts(&y).len(), acts(&was).len() + added, "{f}: only the wall Skulltulas and obstacles are added");
-            for e in here {
+            for (e, s) in picked {
                 assert!(tokens.contains(&e.hash), "{}: the randomizer counts this Gold Skulltula's token", e.name);
                 assert!(crate::slice::skull_names::hashes(&d, &e.name).contains(&e.hash), "{}: hash {} does not match name", e.name, e.hash);
                 let old: &Node = acts(&was).iter().find(|a| hash_of(a) == Some(e.hash)).unwrap();
                 let now: Vec<&Node> = acts(&y).iter().filter(|a| hash_of(a) == Some(e.hash)).collect();
                 assert_eq!(now.len(), 1, "{}: the Gold Skulltula is still there, once", e.name);
                 assert_eq!(text(now[0], "Gyaml"), SKULL);
-                assert_eq!(vec3(now[0], "Translate"), Some(e.at), "{}: at its new spot", e.name);
+                assert_eq!(vec3(now[0], "Translate"), Some(s.at), "{}: at its new spot", e.name);
                 assert_eq!(now[0].get("Dynamic"), old.get("Dynamic"), "{}: its drop and flags are unchanged", e.name);
                 let from: [f32; 3] = vec3(old, "Translate").unwrap();
                 assert_eq!(acts(&y).iter().filter(|a| text(a, "Gyaml") == SKULL && vec3(a, "Translate") == Some(from)).count(), 0, "{}: nothing golden is left at the old spot", e.name);
@@ -1080,10 +1459,12 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
+        let dc: Entry = table().unwrap().entries.into_iter().find(|e| e.hash == 13690401647626643497).unwrap();
+        let seed: String = move_seed(&dc);
         let o: crate::difficulty::Opts = crate::difficulty::Opts { gs_move: true, mix: crate::enemy_rando::swap_mix::Mix::PureRandom, ..crate::difficulty::Opts::default() };
         let mut notes: Vec<String> = Vec::new();
         let mut gates: bool = false;
-        let outs: Vec<Out> = crate::difficulty::stage_planned(&mut rf, &o, &none, "gs-er-test", &[], &mut notes, &mut gates).unwrap();
+        let outs: Vec<Out> = crate::difficulty::stage_planned(&mut rf, &o, &none, &seed, &[], &mut notes, &mut gates).unwrap();
         let dc_file: &str = "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs";
         let dc_out: &Out = outs.iter().find(|x| x.path == dc_file).unwrap();
         let y: Byml = Byml::parse(&rf.zs.decompress(&dc_out.z).unwrap()).unwrap();
@@ -1104,7 +1485,85 @@ mod tests {
         };
         let found: Vec<Found> = scan(&mut rf).unwrap();
         let f: &Found = &found[0];
-        let t: Table = Table { entries: vec![Entry { hash: f.hash, name: "x".to_string(), file: f.file.clone(), at: f.at, facing: None, rot: None, obstacles: vec![Obstacle { kind: "Obj_NoSuchRock_Z_99".to_string(), at: f.at, facing: 0.0 }], needs: vec!["none".to_string()] }], skipped: Vec::new() };
-        assert!(stage_with(&mut rf, &none, &t).is_err());
+        let e: Entry = Entry { hash: f.hash, name: "x".to_string(), file: f.file.clone(), spots: vec![Spot { at: f.at, facing: None, rot: None, surface: None, container: None, attach_hash: None, obstacles: vec![Obstacle { kind: "Obj_NoSuchRock_Z_99".to_string(), at: f.at, facing: 0.0 }] }], needs: vec!["none".to_string()] };
+        let seed: String = move_seed(&e);
+        let t: Table = Table { entries: vec![e], skipped: Vec::new() };
+        assert!(stage_with(&mut rf, &none, &t, &seed).is_err());
+    }
+
+    #[test]
+    fn multi_spot_parse_and_seeded_pick_includes_vanilla() {
+        let raw: &str = r#"{"format":1,"entries":[{"hash":"77","name":"Multi GS","file":"Banc/Test/Test_Static.bcett.byml.zs","needs":["none"],"spots":[{"to":[1,2,3],"surface":"wall","facing":90},{"to":[4,5,6],"container":"crate"},{"to":[7,8,9],"container":"tree","attach_hash":"9001"}]}]}"#;
+        let t: Table = parse(raw).unwrap();
+        assert_eq!(t.entries[0].spots.len(), 3);
+        assert_eq!(t.entries[0].spots[1].container.as_deref(), Some("crate"));
+        assert_eq!(t.entries[0].spots[2].attach_hash, Some(9001));
+        let mut saw_none: bool = false;
+        let mut saw_idx: [bool; 3] = [false; 3];
+        for k in 0..200u32 {
+            match pick(&t.entries[0], &format!("s-{k}")) {
+                None => saw_none = true,
+                Some(s) if s.at == [1.0, 2.0, 3.0] => saw_idx[0] = true,
+                Some(s) if s.at == [4.0, 5.0, 6.0] => saw_idx[1] = true,
+                Some(s) if s.at == [7.0, 8.0, 9.0] => saw_idx[2] = true,
+                Some(other) => panic!("unexpected spot {other:?}"),
+            }
+        }
+        assert!(saw_none && saw_idx.iter().all(|b| *b), "vanilla and every candidate spot should be reachable across seeds");
+    }
+
+    #[test]
+    fn crate_and_tree_spawn_attach_and_detach_work_cleanly() {
+        let mut y: Byml = map();
+        let mut crate_e: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [15.0, 10.0, 15.0]) };
+        crate_e.spots[0].container = Some("crate".to_string());
+        let added: usize = apply1(&mut y, &crate_e, b"raw").unwrap();
+        assert_eq!(added, 4);
+        assert!(acts_of(&y).iter().any(|a| text(a, "Gyaml") == BOX_BIG));
+        assert!(acts_of(&y).iter().any(|a| text(a, "Gyaml") == BOX_SMALL));
+        assert!(acts_of(&y).iter().any(|a| text(a, "Gyaml") == DECOY));
+        let gs: &Node = acts_of(&y).iter().find(|a| hash_of(a) == Some(77)).unwrap();
+        assert_eq!(gs.get("Dynamic").and_then(|d| d.get(GS_POP)), Some(&Node::Bool(true)));
+        let groups: &[Node] = y.root.get("AiGroups").unwrap().as_arr().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(text(&groups[0], "Logic"), BOX_LOGIC);
+
+        let mut move_out: Entry = Entry { file: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs".to_string(), ..sample(77, [20.0, 12.0, 20.0]) };
+        move_out.spots[0].container = None;
+        apply1(&mut y, &move_out, b"raw").unwrap();
+        assert!(y.root.get("AiGroups").unwrap().as_arr().unwrap().is_empty(), "detaching removes the container AiGroup");
+        assert_eq!(acts_of(&y).iter().filter(|a| text(a, "Gyaml") == BOX_SMALL).count(), 0, "detaching removes Obj_BrokenBox_A_06");
+        assert_eq!(acts_of(&y).iter().filter(|a| text(a, "Gyaml") == BOX_BIG).count(), 1, "old Obj_BrokenBox_A_01 stays empty");
+        assert_eq!(acts_of(&y).iter().filter(|a| text(a, "Gyaml") == DECOY).count(), 1, "no second decoy added when detaching from container");
+
+        let mut y2: Byml = map();
+        y2.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap().push(actor(TREE_ACTOR, 555, [30.0, 10.0, 30.0], [0.0; 3]));
+        let mut tree_attach: Entry = sample(77, [0.0; 3]);
+        tree_attach.spots[0].container = Some("tree".to_string());
+        tree_attach.spots[0].attach_hash = Some(555);
+        apply1(&mut y2, &tree_attach, b"raw").unwrap();
+        let gs2: &Node = acts_of(&y2).iter().find(|a| hash_of(a) == Some(77)).unwrap();
+        assert_eq!(vec3(gs2, "Translate"), Some([30.0, 10.0 + TREE_DROP_Y, 30.0]));
+        assert_eq!(gs2.get("Dynamic").and_then(|d| d.get(GS_WARP_ROT)), Some(&Node::F32(45.0)));
+        assert_eq!(text(&y2.root.get("AiGroups").unwrap().as_arr().unwrap()[0], "Logic"), TREE_LOGIC);
+    }
+
+    #[test]
+    fn invalid_attach_hash_is_refused() {
+        let g: Ground = floor([0.0, 10.0, 0.0], 40.0);
+        let gs: Node = actor(SKULL, 77, [5.0, 12.0, 5.0], [0.0; 3]);
+        let acts: Vec<Node> = vec![gs.clone(), actor(BOX_BIG, 101, [10.0, 10.0, 10.0], [0.0; 3]), actor(TREE_ACTOR, 202, [15.0, 10.0, 15.0], [0.0; 3])];
+        let s: Site = site(&g, &acts);
+        let mut e: Entry = sample(77, [10.0, 10.0, 10.0]);
+        e.spots[0].container = Some("crate".to_string());
+        e.spots[0].attach_hash = Some(101);
+        assert!(check_entry(&g, &s, &e, &acts, &[], &gs).is_ok());
+        e.spots[0].attach_hash = Some(202);
+        assert!(check_entry(&g, &s, &e, &acts, &[], &gs).is_err(), "tree hash is refused for crate");
+        e.spots[0].attach_hash = Some(999);
+        assert!(check_entry(&g, &s, &e, &acts, &[], &gs).is_err(), "missing hash is refused");
+        e.spots[0].attach_hash = Some(101);
+        let claimed: Node = Node::Map(vec![("References".to_string(), Node::Arr(vec![link_ref("Obj_BrokenBox_A_01_dc28", 101)]))]);
+        assert!(check_entry(&g, &s, &e, &acts, &[claimed], &gs).is_err(), "already claimed crate is refused");
     }
 }
