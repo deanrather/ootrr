@@ -22,6 +22,7 @@ mod enemies;
 mod export;
 mod eventflow;
 mod files;
+mod fills;
 mod flags;
 mod graph;
 mod help;

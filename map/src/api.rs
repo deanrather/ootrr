@@ -11,6 +11,7 @@ use ootrr_web::req::Req;
 
 use crate::attach;
 use crate::files::Files;
+use crate::fills::Fills;
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::mods;
@@ -57,6 +58,7 @@ pub struct Api {
     placing: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
+    fills: Fills,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,7 +105,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false) }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, data_dir: None, warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new() }
     }
 
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
@@ -541,6 +543,8 @@ impl Api {
             "/api/enemies/gates" => Answer::json(&crate::enemies::gates(self.modkit.as_deref(), p("map")?)?),
             "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
             "/api/enemies/kinds" => Answer::json(&crate::enemies::kinds(self.modkit.as_deref())?),
+            "/api/enemies/fills" => Answer::json(&self.fills.summary(self.modkit.as_deref())?),
+            "/api/enemies/fill" => Answer::json(&self.fills.map_rows(self.modkit.as_deref(), p("index")?, p("map")?)?),
             "/api/editor/catalog" => Answer::json(&crate::editor::catalog(self.data_dir.as_deref())?),
             "/api/placements" => {
                 let f: PB = self.placements_file()?;
@@ -1055,5 +1059,58 @@ mod tests {
         let r: Answer = a.answer(&rq("POST", "/api/open", &[("content-type", "application/json")], "{\"game\":\"no/such/folder\"}"));
         assert_eq!(r.status, 422);
         assert_eq!(a.answer(&rq("GET", "/api/maps", &[], "")).status, 409);
+    }
+
+    #[test]
+    fn enemy_fills_routes_validate_and_serve_real_data() {
+        let bare: Api = Api::new(false, false);
+        assert_eq!(bare.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 409);
+        let mut r409: Req = rq("GET", "/api/enemies/fill", &[], "");
+        r409.query = vec![("index".into(), "0".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(bare.answer(&r409).status, 409);
+
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-fills-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let ex: PB = d.join("data").join("enemy_extras");
+        std::fs::create_dir_all(&ex).unwrap();
+        let tsv: &str = "extra/horde/KokiriForest/0001\tKokiriForest\t\tchild\tEnemy_Keese\t1.0\t2.0\t3.0\t0.0\t0.0\tair,2.0,6.0\n";
+        std::fs::write(ex.join("0.tsv.zs"), ootrr_core::zs::compress_raw(tsv.as_bytes(), None).unwrap()).unwrap();
+
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let sum: Answer = a.answer(&rq("GET", "/api/enemies/fills", &[], ""));
+        assert_eq!(sum.status, 200);
+        let body: Json = ootrr_core::json::parse(&String::from_utf8(sum.body).unwrap()).unwrap();
+        assert_eq!(body.get("fills").and_then(Json::as_arr).map(<[_]>::len), Some(1));
+
+        let mut r: Req = rq("GET", "/api/enemies/fill", &[], "");
+        r.query = vec![("index".into(), "0".into()), ("map".into(), "KokiriForest_Child".into())];
+        let one: Answer = a.answer(&r);
+        assert_eq!(one.status, 200);
+        let one_j: Json = ootrr_core::json::parse(&String::from_utf8(one.body).unwrap()).unwrap();
+        assert_eq!(one_j.get("map").and_then(Json::as_str), Some("KokiriForest"));
+        let rows_arr: &[Json] = one_j.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows_arr.len(), 1);
+        assert_eq!(rows_arr[0].get("id").and_then(Json::as_str), Some("fill0:extra/horde/KokiriForest/0001"));
+        assert_eq!(rows_arr[0].get("origin").and_then(Json::as_str), Some("fill"));
+
+        let mut bad: Req = rq("GET", "/api/enemies/fill", &[], "");
+        bad.query = vec![("index".into(), "99".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&bad).status, 400);
+
+        let mut missing_param: Req = rq("GET", "/api/enemies/fill", &[], "");
+        missing_param.query = vec![("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&missing_param).status, 400);
+
+        let mut miss_file: Req = rq("GET", "/api/enemies/fill", &[], "");
+        miss_file.query = vec![("index".into(), "9".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&miss_file).status, 404);
+
+        std::fs::write(ex.join("1.tsv.zs"), b"bad-zstd").unwrap();
+        assert_eq!(a.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 422);
+        let mut bad_zs: Req = rq("GET", "/api/enemies/fill", &[], "");
+        bad_zs.query = vec![("index".into(), "1".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&bad_zs).status, 422);
+
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

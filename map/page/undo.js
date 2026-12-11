@@ -29,7 +29,7 @@ async function undoBatchRun(step) {
   if (why) throw new Error(why);
   const ops = b.added.map(a => ({ op: "delete", id: a.id, rev: a.rev })).concat(b.deleted.slice().reverse().map(g => ({ op: "add", index: g.index, raw: g.text })));
   await post("/api/placements/edit", { op: "batch", version: cur.version, ops });
-  try { await mvReload(); } catch (e) { EM.rows = []; }
+  try { await mvReload(); } catch (e) { EM.baseRows = []; emSyncRows(); }
 }
 
 async function undoRead(recs) {
@@ -78,11 +78,12 @@ function undoBody(r, seen) {
 function undoSync(r, j) {
   if (r.kind === "placement") {
     if (EM.name && undoBase(EM.name) === r.map) {
-      if (r.before === null) EM.rows = EM.rows.filter(x => x.id !== r.id);
+      if (r.before === null) EM.baseRows = EM.baseRows.filter(x => x.id !== r.id);
       else {
-        const row = emRec(j.record), at = EM.rows.findIndex(x => x.id === r.id);
-        if (at >= 0) { EM.rows[at] = { ...EM.rows[at], ...row }; for (const k of ["gate", "behavior"]) if (!(k in row)) delete EM.rows[at][k]; } else EM.rows.push(row);
+        const row = emRec(j.record), at = EM.baseRows.findIndex(x => x.id === r.id);
+        if (at >= 0) { EM.baseRows[at] = { ...EM.baseRows[at], ...row }; for (const k of ["gate", "behavior"]) if (!(k in row)) delete EM.baseRows[at][k]; } else EM.baseRows.push(row);
       }
+      emSyncRows();
     }
     return;
   }
