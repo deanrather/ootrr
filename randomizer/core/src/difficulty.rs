@@ -314,7 +314,7 @@ impl Opts {
             if names.is_empty() {
                 out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
             } else {
-                out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
+                out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. Once its guards are beaten a gate stays open for the playthrough: the mod adds a saved flag per gate, and the guards it added do not come back (enemies the game placed there still do, without the barrier).", names.join(", ")));
             }
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
                 out.push(crate::custom_enemies::leevers::NOTE.to_string());
