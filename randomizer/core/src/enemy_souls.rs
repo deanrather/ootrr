@@ -13,7 +13,7 @@ pub use souls::{is_item, of_item, KIND};
 pub const SETTING: &str = "shuffle_enemy_souls";
 pub const NUM: u16 = 607;
 pub const LOGIC: &str = "ootrr_enemy_souls";
-pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on. Untested in game.";
+pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on.";
 pub const NOTE: &str = "Enemy souls: each kind of enemy stays away until its soul is found, and the soul is shuffled into the pool.";
 pub const NEEDS_NAVI: &str = "shuffle_enemy_souls needs navi_return on, because Return with Navi is the way out of a room whose enemies have no soul yet";
 
@@ -81,10 +81,10 @@ mod tests {
     }
 
     #[test]
-    fn enemy_souls_is_greyed_out_without_navi_and_waits_on_the_in_dev_page() {
+    fn enemy_souls_is_greyed_out_without_navi_and_sits_on_the_dungeon_page() {
         let x: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert!(x.deps.iter().any(|d| d.on == crate::qol::NAVI && matches!(&d.cond, crate::settings::Cond::IsNot(_))));
-        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("enemy_souls"));
+        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("dungeon"));
     }
 
     #[test]
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == NUM).count(), 1);
         assert!(crate::settings::list::retired_num(NUM).is_none());
         assert!(!crate::settings::list::retired_id(SETTING));
-        assert!(TIP.ends_with(" Untested in game."));
+        assert!(!TIP.contains("Untested"));
         assert!(TIP.split_whitespace().count() < 50, "{}", TIP.split_whitespace().count());
         assert_eq!(crate::settings::schema().get(SETTING).unwrap().tip, TIP);
     }

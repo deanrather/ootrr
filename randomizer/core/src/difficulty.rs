@@ -13,6 +13,8 @@ pub mod dupes;
 pub mod encounters;
 pub mod enemy_bound;
 pub mod enemy_presence;
+pub mod enemy_seals;
+pub mod enemy_shutters;
 pub mod extras;
 pub mod ground;
 pub mod moving_ground;
@@ -666,6 +668,14 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, |rf, have| {
             let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
             t = n;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_shutters::stage(rf, have, ed, &rows)?;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_seals::stage(rf, have, ed, &rows, &gl)?;
             Ok(x)
         })?;
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);

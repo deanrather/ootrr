@@ -563,7 +563,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&GERUDO_KEYS),
                 ],
             ),
-            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
+            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING), Entry::Plain(crate::enemy_souls::SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
             port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
@@ -898,7 +898,6 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
-    Page { id: "enemy_souls", label: "Enemy Souls", heading: IN_DEV, sections: &[sec("Enemies", &[crate::enemy_souls::SETTING])] },
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
@@ -1127,8 +1126,8 @@ mod tests {
     #[test]
     fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["enemy_souls", "grottos"]);
-        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("enemy_souls"));
+        assert_eq!(in_dev, vec!["grottos"]);
+        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
@@ -1144,6 +1143,7 @@ mod tests {
             (crate::triforce::LACS_COUNT, "win"),
             (crate::boss_souls::GANON_SETTING, "dungeon"),
             (crate::boss_souls::SETTING, "dungeon"),
+            (crate::enemy_souls::SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
             ("prize_text", "hints"),

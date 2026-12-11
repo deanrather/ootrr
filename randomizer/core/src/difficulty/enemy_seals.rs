@@ -1,0 +1,477 @@
+use std::collections::{BTreeMap as Tree, BTreeSet as Set};
+
+use crate::ainb::{audit, Ainb};
+use crate::bfevfl::flow::NONE;
+use crate::bfevfl::{Bf, Flow, Kind, Val};
+use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL};
+use crate::byml::{Byml, Node};
+use crate::chest_slot::LIST;
+use crate::difficulty::ambush::{actor, euler, fresh, link, list, vec3};
+use crate::difficulty::enemy_bound::{Row, Verdict};
+use crate::difficulty::enemy_presence::{flag, KEYS};
+use crate::difficulty::enemy_shutters::souls_of;
+use crate::difficulty::gates::{self, Gate};
+use crate::enemy_rando::data as ed;
+use crate::enemy_souls::souls::SOULS;
+use crate::error::{Error as E, Res};
+use crate::flags::hash_name;
+use crate::flow_locations::dict_id;
+use crate::msbt::{self, Msbt};
+use crate::placement::hash_of;
+use crate::qol::{edit_zs, Have};
+use crate::romfs::Romfs;
+use crate::sarc::{self, Entry as SarcEntry};
+use crate::staging::{Out, BANC_DICT};
+use crate::zs;
+
+pub const TEMPLATE_LOGIC: &str = "Logic/Tunnel_AdultAttention_Prefab_152f.logic.module.ainb";
+pub const SEAL_LOGIC: &str = "Logic/Ootrr_SoulSeal_Check.logic.module.ainb";
+pub const SEAL_MODULE: &str = "Logic/Root/Ootrr_SoulSeal_Check.logic.root.ain";
+pub const CHECK_ID: &str = "CheckAttentionActor_fc75";
+pub const REQ_ID: &str = "EventRequestActor_73fa";
+pub const TEMPLATE_FLOW: &str = "Field_TunnelTooSmall";
+pub const EVENT_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
+pub const MSG_FILE: &str = "EventFlowMsg/AllSage.msbt";
+pub const PREFIX: &str = "Ootrr_SoulSeal_";
+const SEED: &str = "ootrr enemy soul seals";
+const CHECK_ACTOR: &str = "CheckAttentionActor";
+const REQ_ACTOR: &str = "EventRequestActor";
+
+#[derive(Clone, Copy, Debug)]
+pub struct ExitDoor {
+    pub gate: &'static str,
+    pub banc: &'static str,
+    pub door_hash: u64,
+}
+
+pub const EXIT_DOORS: &[ExitDoor] = &[
+    ExitDoor { gate: "DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", banc: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", door_hash: 0x24b4e7f12fdc85b9 },
+    ExitDoor { gate: "DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807", banc: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", door_hash: 0x82ac27fbbee32010 },
+    ExitDoor { gate: "FireTemple/FireTemple_Level_Room_03_Prefab_df07", banc: "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", door_hash: 0xca5e6b1da4e60c25 },
+    ExitDoor { gate: "FireTemple/FireTemple_Level_Room_24_Prefab_44c0", banc: "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", door_hash: 0x7b5387070c1558d9 },
+    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x3d1cb27e222f718f },
+    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x275ae2e367ff11cb },
+    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x81a1d9ffbda3f27c },
+    ExitDoor { gate: "Graveyard_Child/RoyalFamilyTomb_Common_eea8", banc: "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", door_hash: 0x1bdd9050f374513c },
+    ExitDoor { gate: "Graveyard_Adult/RoyalFamilyTomb_Common_eea8", banc: "Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", door_hash: 0x1bdd9050f374513c },
+    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0xf033c5914840b411 },
+    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x5a8782c0c36fbe3f },
+    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x08bb8c87d69a8e72 },
+    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x07c0b9a5cf27e735 },
+    ExitDoor { gate: "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671", banc: "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", door_hash: 0xaa0bbd8292e4a414 },
+    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0xc25dbbf3c9610e75 },
+    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x0ea74ac11d2228b2 },
+    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x3d42a4f286bc8590 },
+    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x0d296c61afbe0299 },
+    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x68d180a86175b46b },
+    ExitDoor { gate: "WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd", banc: "Banc/WaterTemple/WaterTemple_Static.bcett.byml.zs", door_hash: 0x0bc8590b77cbd3bd },
+];
+
+fn shown_of(soul: &str) -> String {
+    let raw: String = SOULS.iter().find(|s| s.name == soul).map(|s| s.shown()).unwrap_or_else(|| soul.replace('_', " "));
+    raw.strip_suffix(" Soul").unwrap_or(&raw).to_string()
+}
+
+fn article(word: &str) -> &'static str {
+    match word.chars().next() {
+        Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+pub fn seal_text(souls: &[String]) -> String {
+    let parts: Vec<String> = souls
+        .iter()
+        .map(|s| {
+            let n: String = shown_of(s);
+            format!("{} {n}", article(&n))
+        })
+        .collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [one] => format!("The path is sealed by the soul of {one}."),
+        [a, b] => format!("The path is sealed by the souls of {a} and {b}."),
+        many => {
+            let last: &str = many.last().map(String::as_str).unwrap_or("");
+            let head: String = many[..many.len() - 1].join(", ");
+            format!("The path is sealed by the souls of {head}, and {last}.")
+        }
+    }
+}
+
+pub fn seal_key(souls: &[String]) -> String {
+    let joined: String = souls.join("_");
+    let h: u32 = hash_name(&joined);
+    format!("{h:08x}")
+}
+
+fn neg_presence(name: &str) -> Node {
+    Node::Map(vec![
+        (KEYS[0].to_string(), Node::Str(name.to_string())),
+        (KEYS[1].to_string(), Node::Bool(true)),
+        (KEYS[2].to_string(), Node::Bool(true)),
+    ])
+}
+
+fn all_souls_formula(souls: &[String]) -> Vec<Node> {
+    let mut v: Vec<Node> = Vec::new();
+    for (i, s) in souls.iter().enumerate() {
+        let f: String = flag(s);
+        v.push(tok(OP_BOOL, Some(u64::from(hash_name(&f)))));
+        if i > 0 {
+            v.push(tok(OP_AND, None));
+        }
+    }
+    v
+}
+
+fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
+    let raw: Vec<u8> = match have(TEMPLATE_LOGIC) {
+        Some(b) => b,
+        None => rf.read(TEMPLATE_LOGIC)?,
+    };
+    let mut a: Ainb = Ainb::parse(&raw)?;
+    let hits: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, "InstanceName") == Some(CHECK_ID)).collect();
+    if hits.len() != 1 {
+        return Err(E::Msg(format!("enemy seals: {TEMPLATE_LOGIC} has {} {CHECK_ID} elements", hits.len())));
+    }
+    let chk: usize = hits[0];
+    a.force_bool(chk, "Logic_Create", true)?;
+    a.force_bool(chk, "Logic_Delete", false)?;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy seals: {SEAL_LOGIC} failed audit: {}", bad.join(", "))));
+    }
+    let z: Vec<u8> = a.write()?;
+    Ok(Out { path: SEAL_LOGIC.to_string(), old: 0, new: z.len(), z })
+}
+
+fn build_flow(base: &Bf, event_name: &str) -> Res<Vec<u8>> {
+    let mut bf: Bf = base.clone();
+    let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("enemy seals: template flow is empty"))?;
+    f.name = event_name.to_string();
+    let speak_idx: usize = f
+        .events
+        .iter()
+        .position(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == "Npc_Navi" && a.actions.get(usize::from(*act)).is_some_and(|x| x == "EventTriggerBecomeSpeaker"))))
+        .ok_or(E::Format("enemy seals: template flow lacks Npc_Navi.EventTriggerBecomeSpeaker"))?;
+    let talk_idx: usize = f
+        .events
+        .iter()
+        .position(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == "Npc_Navi" && a.actions.get(usize::from(*act)).is_some_and(|x| x == "EventTalk"))))
+        .ok_or(E::Format("enemy seals: template flow lacks Npc_Navi.EventTalk"))?;
+    let speak_u16: u16 = u16::try_from(speak_idx).map_err(|_| E::Format("enemy seals: speak event index overflow"))?;
+    let talk_u16: u16 = u16::try_from(talk_idx).map_err(|_| E::Format("enemy seals: talk event index overflow"))?;
+    if let Kind::Action { next, .. } = &mut f.events[speak_idx].kind {
+        *next = talk_u16;
+    }
+    if let Kind::Action { next, params, .. } = &mut f.events[talk_idx].kind {
+        *next = NONE;
+        if let Some(c) = params.as_mut() {
+            let msg_id: String = format!("EventFlowMsg/AllSage:{event_name}");
+            let mut set_done: bool = false;
+            for (k, v) in &mut c.items {
+                if k == "MessageId" {
+                    *v = Val::Str(msg_id.clone());
+                    set_done = true;
+                }
+            }
+            if !set_done {
+                return Err(E::Format("enemy seals: template EventTalk has no MessageId"));
+            }
+        }
+    }
+    let entry: &mut crate::bfevfl::Entry = f.entries.first_mut().ok_or(E::Format("enemy seals: template flow has no entry"))?;
+    entry.main = speak_u16;
+    let bad: Vec<String> = crate::dungeon_credit::sound(f);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy seals: {event_name} flow broken: {}", bad.join(", "))));
+    }
+    let raw: Vec<u8> = bf.write()?;
+    zs::compress_raw(&raw, None)
+}
+
+fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let arr: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("enemy seals: EventSetting root is not an array"))?;
+    let tpl: Node = arr
+        .iter()
+        .find(|r| r.get("__RowId").and_then(Node::as_str) == Some(TEMPLATE_FLOW))
+        .cloned()
+        .ok_or(E::Format("enemy seals: EventSetting lacks Field_TunnelTooSmall"))?;
+    for name in names {
+        if arr.iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(name.as_str())) {
+            continue;
+        }
+        let mut r: Node = tpl.clone();
+        r.set("__RowId", Node::Str(name.clone()));
+        r.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{name}.evfc")));
+        let at: usize = arr.partition_point(|x| x.get("__RowId").and_then(Node::as_str).unwrap_or("") < name.as_str());
+        arr.insert(at, r);
+    }
+    y.write()
+}
+
+fn add_msbt_lines(raw: &[u8], texts: &Tree<String, String>) -> Res<Vec<u8>> {
+    let mut es: Vec<SarcEntry> = sarc::parse(raw)?;
+    let entry: &SarcEntry = sarc::get(&es, MSG_FILE).ok_or(E::Format("enemy seals: language archive lacks AllSage.msbt"))?;
+    let mut m: Msbt = msbt::parse(&entry.data)?;
+    for (label, text) in texts {
+        m.put_markup(label, text)?;
+    }
+    sarc::set(&mut es, MSG_FILE, m.write()?);
+    sarc::write(&es)
+}
+
+fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
+    match have(p) {
+        Some(b) => Ok(b),
+        None => rf.read(p),
+    }
+}
+
+fn find_banc(rf: &mut Romfs, have: Have, short_path: &str) -> Option<String> {
+    if source(rf, have, short_path).is_ok() {
+        return Some(short_path.to_string());
+    }
+    let file: &str = short_path.rsplit('/').next()?;
+    for dir in ["Banc/MainField", "Banc/LargeDungeon", "Banc/SmallDungeon", "Banc/Dungeon"] {
+        let p: String = format!("{dir}/{file}");
+        if source(rf, have, &p).is_ok() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn door_prompt_pos(door_pos: [f32; 3], target: [f32; 3], offset: f32) -> [f32; 3] {
+    let dx: f32 = target[0] - door_pos[0];
+    let dz: f32 = target[2] - door_pos[2];
+    let len: f32 = dx.hypot(dz);
+    if len < 1e-3 {
+        return [door_pos[0], door_pos[1] + 1.0, door_pos[2]];
+    }
+    [door_pos[0] + dx / len * offset, door_pos[1] + 1.0, door_pos[2] + dz / len * offset]
+}
+
+fn enemy_centroid(d: &ed::Data, gate: &str) -> Option<[f32; 3]> {
+    let g: &ed::Gate = d.gates.get(gate)?;
+    let mut sum: [f32; 3] = [0.0; 3];
+    let mut n: f32 = 0.0;
+    for w in &g.watches {
+        if let Some(p) = d.placement(&w.placement) {
+            sum[0] += p.pos[0] as f32;
+            sum[1] += p.pos[1] as f32;
+            sum[2] += p.pos[2] as f32;
+            n += 1.0;
+        }
+    }
+    if n > 0.0 { Some([sum[0] / n, sum[1] / n, sum[2] / n]) } else { None }
+}
+
+struct Prompt {
+    seed_id: String,
+    pos: [f32; 3],
+    souls: Vec<String>,
+}
+
+fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate) -> Vec<String> {
+    let gid: String = format!("extra/gate_{:02}", g.id);
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    if !traced {
+        return Vec::new();
+    }
+    let by_id: std::collections::HashMap<&str, &str> = rows
+        .iter()
+        .filter_map(|r| match &r.verdict {
+            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
+            Verdict::Unbound(_) => None,
+        })
+        .collect();
+    let mut out: Set<String> = Set::new();
+    let mut j: usize = 0;
+    while let Some(s) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
+        out.insert((*s).to_string());
+        j += 1;
+    }
+    if out.is_empty() {
+        for s in souls_of(d, rows, &gid) {
+            out.insert(s);
+        }
+    }
+    if out.is_empty() && !g.new_kind.is_empty() {
+        if let Some(s) = d.kind(g.new_kind).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_ref()) {
+            out.insert(s.clone());
+        }
+    }
+    out.into_iter().collect()
+}
+
+pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gates: &[Gate]) -> Res<(Vec<Out>, usize)> {
+    let mut by_banc: Tree<String, Vec<Prompt>> = Tree::new();
+    for g in active_gates {
+        let souls: Vec<String> = gate_souls(d, rows, g);
+        if souls.is_empty() {
+            continue;
+        }
+        let path: String = gates::file(g, "Static");
+        let m: [f32; 3] = gates::mid(g);
+        let pos: [f32; 3] = door_prompt_pos(m, g.spot, 1.6);
+        by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, souls });
+    }
+    let mut door_prompts: Tree<String, Vec<(&ExitDoor, Vec<String>)>> = Tree::new();
+    for edoor in EXIT_DOORS {
+        let souls: Vec<String> = souls_of(d, rows, edoor.gate);
+        if souls.is_empty() {
+            continue;
+        }
+        let Some(banc) = find_banc(rf, have, edoor.banc) else {
+            continue;
+        };
+        door_prompts.entry(banc).or_default().push((edoor, souls));
+    }
+    let mut outs: Vec<Out> = Vec::new();
+    let mut exps: Tree<String, Vec<Node>> = Tree::new();
+    let mut texts: Tree<String, String> = Tree::new();
+    let mut flow_names: Set<String> = Set::new();
+    let mut placed: usize = 0;
+
+    let all_bancs: Set<String> = by_banc.keys().chain(door_prompts.keys()).cloned().collect();
+    for banc in all_bancs {
+        let zs_b: Vec<u8> = source(rf, have, &banc)?;
+        let dict: u32 = dict_id(&zs_b).unwrap_or(BANC_DICT);
+        let raw_b: Vec<u8> = rf.zs.decompress(&zs_b)?;
+        let mut y: Byml = Byml::parse(&raw_b)?;
+        let mut prompts: Vec<Prompt> = by_banc.remove(&banc).unwrap_or_default();
+        if let Some(dlist) = door_prompts.remove(&banc) {
+            let actors: &[Node] = y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[]);
+            for (edoor, souls) in dlist {
+                let Some(da) = actors.iter().find(|a| hash_of(a) == Some(edoor.door_hash)) else {
+                    continue;
+                };
+                let dpos: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
+                let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
+                let pos: [f32; 3] = door_prompt_pos(dpos, target, 1.5);
+                prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, souls });
+            }
+        }
+        if prompts.is_empty() {
+            continue;
+        }
+        let raws: [&[u8]; 1] = [&raw_b];
+        let mut used: Vec<u64> = y.root.get("Actors").and_then(Node::as_arr).map(|a| a.iter().filter_map(hash_of).collect()).unwrap_or_default();
+        for p in prompts {
+            let key: String = seal_key(&p.souls);
+            let ev_name: String = format!("{PREFIX}{key}");
+            texts.entry(ev_name.clone()).or_insert_with(|| seal_text(&p.souls));
+            flow_names.insert(ev_name.clone());
+            let pres_flag: String = if p.souls.len() == 1 {
+                flag(&p.souls[0])
+            } else {
+                let exp: String = format!("{PREFIX}{key}_All");
+                exps.entry(exp.clone()).or_insert_with(|| all_souls_formula(&p.souls));
+                exp
+            };
+            let mut h_chk: u64 = fresh(&raws, &format!("{SEED} {banc} {} chk", p.seed_id));
+            while used.contains(&h_chk) {
+                h_chk = h_chk.wrapping_add(1);
+            }
+            used.push(h_chk);
+            let mut h_req: u64 = fresh(&raws, &format!("{SEED} {banc} {} req", p.seed_id));
+            while used.contains(&h_req) {
+                h_req = h_req.wrapping_add(1);
+            }
+            used.push(h_req);
+            let mut chk: Node = actor(CHECK_ACTOR, h_chk, p.pos, euler(0.0, 0.0));
+            chk.set("Presence", neg_presence(&pres_flag));
+            let mut req: Node = actor(REQ_ACTOR, h_req, p.pos, euler(0.0, 0.0));
+            req.set("Dynamic", Node::Map(vec![("RequestEventName".to_string(), Node::Str(ev_name))]));
+            list(&mut y, "Actors")?.push(chk);
+            list(&mut y, "Actors")?.push(req);
+            let grp_h: u64 = fresh(&raws, &format!("{SEED} {banc} {} grp", p.seed_id));
+            let mut grp: Node = Node::Map(Vec::new());
+            grp.set("Hash", Node::U64(grp_h));
+            grp.set("Logic", Node::Str(SEAL_MODULE.to_string()));
+            grp.set("References", Node::Arr(vec![link(CHECK_ID, h_chk), link(REQ_ID, h_req)]));
+            let gs: &mut Vec<Node> = list(&mut y, "AiGroups")?;
+            let at: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
+            gs.insert(at, grp);
+            placed += 1;
+        }
+        let bs: Vec<u8> = y.write()?;
+        outs.push(Out { path: banc, old: raw_b.len(), new: bs.len(), z: zs::compress_raw(&bs, Some(dict))? });
+    }
+    if placed == 0 {
+        return Ok((Vec::new(), 0));
+    }
+    outs.push(build_logic(rf, have)?);
+    let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
+    let tpl_zs: Vec<u8> = source(rf, have, &tpl_path)?;
+    let tpl_raw: Vec<u8> = rf.zs.decompress(&tpl_zs)?;
+    let tpl_bf: Bf = Bf::parse(&tpl_raw)?;
+    for name in &flow_names {
+        let z: Vec<u8> = build_flow(&tpl_bf, name)?;
+        outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: z.len(), z });
+    }
+    outs.push(edit_zs(rf, have, EVENT_TABLE, |raw| add_event_rows(raw, &flow_names))?);
+    for l in crate::hints::languages(rf)? {
+        outs.push(edit_zs(rf, have, &l, |raw| add_msbt_lines(raw, &texts))?);
+    }
+    if !exps.is_empty() {
+        let zs_l: Vec<u8> = source(rf, have, LIST)?;
+        let raw_l: Vec<u8> = rf.zs.decompress(&zs_l)?;
+        let mut ly: Byml = Byml::parse(&raw_l)?;
+        let pairs: Vec<(String, Vec<Node>)> = exps.into_iter().collect();
+        bx::add(&mut ly, &pairs, "enemy seals")?;
+        let bs: Vec<u8> = ly.write()?;
+        outs.push(Out { path: LIST.to_string(), old: raw_l.len(), new: bs.len(), z: zs::compress_raw(&bs, dict_id(&zs_l))? });
+    }
+    Ok((outs, placed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::difficulty::enemy_bound;
+
+    #[test]
+    fn seal_text_uses_correct_articles_and_grammar() {
+        assert_eq!(seal_text(&["Stalfos".to_string()]), "The path is sealed by the soul of a Stalfos.");
+        assert_eq!(seal_text(&["Iron_Knuckle".to_string()]), "The path is sealed by the soul of an Iron Knuckle.");
+        assert_eq!(seal_text(&["Anubis".to_string()]), "The path is sealed by the soul of an Anubis.");
+        assert_eq!(
+            seal_text(&["Beamos".to_string(), "Dinolfos".to_string()]),
+            "The path is sealed by the souls of a Beamos and a Dinolfos."
+        );
+        assert_eq!(
+            seal_text(&["Armos".to_string(), "Beamos".to_string(), "Stalfos".to_string()]),
+            "The path is sealed by the souls of an Armos, a Beamos, and a Stalfos."
+        );
+    }
+
+    fn dump() -> Option<std::path::PathBuf> {
+        let w: String = std::env::var("OOTRR_TESTS").ok()?;
+        if !w.split(',').any(|x| matches!(x.trim(), "difficulty" | "all")) {
+            return None;
+        }
+        std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)
+    }
+
+    #[test]
+    fn sealed_path_prompts_stage_cleanly_against_romfs() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
+        let g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (outs, placed): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows, &[g20]).unwrap();
+        assert!(placed >= 15, "placed={placed}");
+        assert!(outs.iter().any(|o| o.path == SEAL_LOGIC));
+        assert!(outs.iter().any(|o| o.path == EVENT_TABLE));
+        assert!(outs.iter().any(|o| o.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_")));
+    }
+}
