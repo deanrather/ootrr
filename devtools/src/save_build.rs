@@ -108,6 +108,7 @@ const MANAGED: [&str; 3] = ["IsGet.", "PouchData.", "PlayerStatus."];
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static FLAGS_CACHE: OnceLock<Result<FlagList, String>> = OnceLock::new();
 
+#[derive(Debug)]
 pub struct Built {
     pub out: String,
     pub map: String,
@@ -977,11 +978,11 @@ pub fn apply(rec: &Json, s: &mut Save, l: &FlagList) -> Res<(String, String, usi
     Ok((map, age, forgot))
 }
 
-fn clean_path(p: &P) -> Res<PB> {
+fn clean_path_in(p: &P, cwd: &P) -> PB {
     let abs: PB = if p.is_absolute() {
         p.to_path_buf()
     } else {
-        std::env::current_dir()?.join(p)
+        cwd.join(p)
     };
     let mut out: PB = PB::new();
     for c in abs.components() {
@@ -993,16 +994,21 @@ fn clean_path(p: &P) -> Res<PB> {
             _ => out.push(c.as_os_str()),
         }
     }
-    Ok(out)
+    out
 }
 
-fn resolved_path(p: &P) -> Res<PB> {
-    if p.exists() {
-        return Ok(fs::canonicalize(p)?);
+fn resolved_path_in(p: &P, cwd: &P) -> Res<PB> {
+    let abs: PB = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        cwd.join(p)
+    };
+    if abs.exists() {
+        return Ok(fs::canonicalize(&abs)?);
     }
-    if let (Some(parent), Some(name)) = (p.parent(), p.file_name()) {
+    if let (Some(parent), Some(name)) = (abs.parent(), abs.file_name()) {
         let dir: PB = if parent.as_os_str().is_empty() {
-            std::env::current_dir()?
+            cwd.to_path_buf()
         } else {
             parent.to_path_buf()
         };
@@ -1010,15 +1016,16 @@ fn resolved_path(p: &P) -> Res<PB> {
             return Ok(fs::canonicalize(dir)?.join(name));
         }
     }
-    clean_path(p)
+    Ok(clean_path_in(&abs, cwd))
 }
 
 fn same_path(a: &P, b: &P) -> Res<bool> {
     if a == b {
         return Ok(true);
     }
-    let ra: PB = resolved_path(a)?;
-    let rb: PB = resolved_path(b)?;
+    let cwd: PB = std::env::current_dir()?;
+    let ra: PB = resolved_path_in(a, &cwd)?;
+    let rb: PB = resolved_path_in(b, &cwd)?;
     let sa: String = ra.to_string_lossy().replace('\\', "/");
     let sb: String = rb.to_string_lossy().replace('\\', "/");
     if cfg!(windows) {
@@ -1028,25 +1035,39 @@ fn same_path(a: &P, b: &P) -> Res<bool> {
     }
 }
 
-fn guard_paths(base: &P, out: &P) -> Res<()> {
+fn guard_paths_in(base: &P, out: &P, cwd: &P) -> Res<()> {
     if !base.is_file() {
         return Err(msg(format!("base save not found: {}", base.display())));
     }
-    if out.is_dir() {
+    let abs_out: PB = if out.is_absolute() {
+        out.to_path_buf()
+    } else {
+        cwd.join(out)
+    };
+    if abs_out.is_dir() {
         return Err(msg(format!("output path is a directory: {}", out.display())));
     }
-    if same_path(base, out)? {
+    if same_path(base, &abs_out)? {
         return Err(Error::Format(
             "save-build: refusing to overwrite --base in place",
         ));
     }
-    let low: String = out.to_string_lossy().replace('\\', "/").to_lowercase();
-    if low.contains("/nand/") || (low.contains("/eden/") && low.contains("/save/")) {
+    let res_out: PB = resolved_path_in(out, cwd)?;
+    let low: String = res_out.to_string_lossy().replace('\\', "/").to_lowercase();
+    if low.contains("/nand/")
+        || (low.contains("/eden/") && low.contains("/save/"))
+        || low.contains("/bis/user/save/")
+    {
         return Err(Error::Format(
             "save-build: refusing to write into an emulator save folder",
         ));
     }
     Ok(())
+}
+
+fn guard_paths(base: &P, out: &P) -> Res<()> {
+    let cwd: PB = std::env::current_dir()?;
+    guard_paths_in(base, out, &cwd)
 }
 
 pub fn build(recipe: &P, base: &P, out: &P) -> Res<Built> {
@@ -1569,5 +1590,19 @@ mod tests {
 
         let missing: Vec<String> = vec!["save-build".into()];
         assert_eq!(format!("{:?}", crate::cli::run(&missing)), format!("{:?}", ExitCode::from(2)));
+
+        let nand_save: PB = td.0.join("nand").join("user").join("save").join("slot0");
+        let ryu_save: PB = td.0.join("bis").join("user").join("save").join("00000001");
+        fs::create_dir_all(&nand_save).unwrap();
+        fs::create_dir_all(&ryu_save).unwrap();
+        for dir in [&nand_save, &ryu_save] {
+            let err_parent: Error = build(&rec_p, &base_p, &dir.join("sub").join("..").join("progress.sav")).unwrap_err();
+            assert!(err_parent.to_string().contains("emulator save folder"), "{err_parent}");
+            let err_cwd: Error = guard_paths_in(&base_p, P::new("progress.sav"), dir).unwrap_err();
+            assert!(err_cwd.to_string().contains("emulator save folder"), "{err_cwd}");
+            assert!(!dir.join("progress.sav").exists());
+        }
+        let err_ryu: Error = guard_paths(&base_p, &ryu_save.join("progress.sav")).unwrap_err();
+        assert!(err_ryu.to_string().contains("emulator save folder"), "{err_ryu}");
     }
 }
