@@ -150,6 +150,10 @@ fn build_flow(base: &Bf, event_name: &str) -> Res<Vec<u8>> {
     let mut bf: Bf = base.clone();
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("enemy seals: template flow is empty"))?;
     f.name = event_name.to_string();
+    let part_idx: Option<usize> = f
+        .events
+        .iter()
+        .position(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == "Player_Event" && a.actions.get(usize::from(*act)).is_some_and(|x| x == "EventTriggerParticipateEvent"))));
     let speak_idx: usize = f
         .events
         .iter()
@@ -181,8 +185,17 @@ fn build_flow(base: &Bf, event_name: &str) -> Res<Vec<u8>> {
             }
         }
     }
+    let first: u16 = match part_idx {
+        Some(pi) => {
+            if let Kind::Action { next, .. } = &mut f.events[pi].kind {
+                *next = speak_u16;
+            }
+            u16::try_from(pi).map_err(|_| E::Format("enemy seals: participate event index overflow"))?
+        }
+        None => speak_u16,
+    };
     let entry: &mut crate::bfevfl::Entry = f.entries.first_mut().ok_or(E::Format("enemy seals: template flow has no entry"))?;
-    entry.main = speak_u16;
+    entry.main = first;
     let bad: Vec<String> = crate::dungeon_credit::sound(f);
     if !bad.is_empty() {
         return Err(E::Msg(format!("enemy seals: {event_name} flow broken: {}", bad.join(", "))));
@@ -388,6 +401,11 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
             req.set("Dynamic", Node::Map(vec![("RequestEventName".to_string(), Node::Str(ev_name))]));
             list(&mut y, "Actors")?.push(chk);
             list(&mut y, "Actors")?.push(req);
+            for gname in ["SimultaneousGroups", "FarDeleteGroups"] {
+                if y.root.get(gname).is_some() {
+                    list(&mut y, gname)?.push(Node::Arr(vec![Node::U64(h_chk), Node::U64(h_req)]));
+                }
+            }
             let grp_h: u64 = fresh(&raws, &format!("{SEED} {banc} {} grp", p.seed_id));
             let mut grp: Node = Node::Map(Vec::new());
             grp.set("Hash", Node::U64(grp_h));
