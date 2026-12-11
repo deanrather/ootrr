@@ -431,14 +431,25 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
             out.insert(s);
         }
     }
-    if out.is_empty() && !g.new_kind.is_empty() {
-        if let Some(k) = d.kind(g.new_kind).filter(|k| !k.soul_exempt) {
-            if mode.regional() {
-                if let Some(s) = crate::enemy_souls::souls::region_for_map(g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
-                    out.insert(s.to_string());
+    if out.is_empty() {
+        if let Some(gate) = d.gates.get(&gid) {
+            for id in crate::slice::enemy_rules::watched(d, gate) {
+                if let Some(s) = by_id.get(id.as_str()) {
+                    out.insert((*s).to_string());
                 }
-            } else if let Some(s) = &k.soul {
-                out.insert(s.clone());
+            }
+        }
+    }
+    if out.is_empty() {
+        for kind in [g.new_kind, g.more_kind].into_iter().filter(|k| !k.is_empty()) {
+            if let Some(k) = d.kind(kind).filter(|k| !k.soul_exempt) {
+                if mode.regional() {
+                    if let Some(s) = crate::enemy_souls::souls::region_for_map(g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
+                        out.insert(s.to_string());
+                    }
+                } else if let Some(s) = &k.soul {
+                    out.insert(s.clone());
+                }
             }
         }
     }

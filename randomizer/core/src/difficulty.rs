@@ -624,7 +624,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if !gl.is_empty() {
         let base: &[enemy_plan::Pick] = planned.as_ref().map_or(&[][..], |p| p.picks.as_slice());
         gate = gate_picks(o, seed, base)?;
-        let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
+        let ov: std::collections::HashMap<String, String> = base.iter().chain(gate.iter()).filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
         step(rf, &mut outs, have, |rf, have| {
             let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_mode(rf, have, &gl, &ov, soul_mode)?;
             gput = ps;
@@ -1826,5 +1826,64 @@ mod tests {
         for k in &ambush::NOOKS {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
+    }
+
+    #[test]
+    fn kokiri_bare_gate_stages_both_soul_barrier_and_soul_seal_in_both_modes_and_with_mix() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let kf_static: &str = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
+        for (mode, want_flag) in [
+            (crate::enemy_souls::Mode::Regional, "Ootrr_EnemySoul_Region_Kokiri"),
+            (crate::enemy_souls::Mode::Enemies, "Ootrr_EnemySoul_Deku_Baba"),
+        ] {
+            let o: Opts = Opts { gates: true, forest_open: false, mido_gone: false, ..Opts::default() };
+            let mut notes: Vec<String> = Vec::new();
+            let mut gates_on: bool = false;
+            let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "kokiri-gate6-seal", &[], &mut notes, &mut gates_on, mode).unwrap();
+            let s_out: &Out = outs.iter().find(|x| x.path == kf_static).unwrap();
+            let byml: Byml = Byml::parse(&rf.zs.decompress(&s_out.z).unwrap()).unwrap();
+            let actors: &[Node] = byml.root.get("Actors").and_then(Node::as_arr).unwrap();
+            assert!(actors.iter().any(|a| a.get("Gyaml").and_then(Node::as_str) == Some(gates::SOUL_BARRIER)), "{mode:?}: missing {}", gates::SOUL_BARRIER);
+            let seals: Vec<&Node> = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some("CheckAttentionActor_Soul")).collect();
+            assert!(!seals.is_empty(), "{mode:?}: bare gate 6 has no CheckAttentionActor_Soul");
+            assert!(
+                seals.iter().any(|a| a.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str) == Some(want_flag)),
+                "{mode:?}: expected {want_flag} in {seals:?}"
+            );
+            let g06: &Out = outs.iter().find(|x| x.path.starts_with("Logic/Gimmick_EnemyGate_06_") && x.path.ends_with(".logic.module.ainb")).unwrap();
+            let raw_ainb: String = String::from_utf8_lossy(&g06.z).into_owned();
+            assert!(raw_ainb.contains(want_flag), "{mode:?}: {} lacks {want_flag}", g06.path);
+        }
+        let mixed: Opts = Opts { gates: true, forest_open: false, mido_gone: false, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let mut notes: Vec<String> = Vec::new();
+        let mut gates_on: bool = false;
+        let outs: Vec<Out> = stage_planned_mode(&mut rf, &mixed, &none, "kokiri-gate6-mix", &[], &mut notes, &mut gates_on, crate::enemy_souls::Mode::Enemies).unwrap();
+        let s_out: &Out = outs.iter().find(|x| x.path == kf_static).unwrap();
+        let byml: Byml = Byml::parse(&rf.zs.decompress(&s_out.z).unwrap()).unwrap();
+        let actors: &[Node] = byml.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let seals: Vec<&Node> = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some("CheckAttentionActor_Soul")).collect();
+        assert!(!seals.is_empty(), "mixed bare gate 6 missing CheckAttentionActor_Soul");
+        let g06: &Out = outs.iter().find(|x| x.path.starts_with("Logic/Gimmick_EnemyGate_06_") && x.path.ends_with(".logic.module.ainb")).unwrap();
+        let raw_ainb: String = String::from_utf8_lossy(&g06.z).into_owned();
+        let mut swapped: bool = false;
+        for h in [0x2aeff97ee0b5388cu64, 0xfc29187ae9e8945eu64] {
+            let act: &Node = actors.iter().find(|a| crate::placement::hash_of(a) == Some(h)).unwrap();
+            if act.get("Gyaml").and_then(Node::as_str) != Some("Enemy_Dekubaba_Withered") {
+                swapped = true;
+            }
+            if let Some(raw_flag) = act.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str) {
+                let soul_flag: &str = raw_flag.split("_And_").next().unwrap_or(raw_flag);
+                assert!(raw_ainb.contains(soul_flag), "mixed gate 06 barrier AINB {} lacks swapped guard flag {soul_flag}", g06.path);
+                assert!(
+                    seals.iter().any(|s| s.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str).is_some_and(|f| f.contains(soul_flag))),
+                    "mixed gate 06 seal lacks swapped guard flag {soul_flag}: {seals:?}"
+                );
+            }
+        }
+        assert!(swapped, "expected at least one Gate 6 Deku Baba guard to swap under PureRandom mix");
     }
 }
