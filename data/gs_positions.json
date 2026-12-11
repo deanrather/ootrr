@@ -1,6 +1,154 @@
-{"format": 2, "note": "Gold Skulltula pool, read by gs_move.rs. Each area keeps its vanilla count of Gold Skulltulas, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area. Positions only: the logic rule of each pool spot is in data/logic/World, under gs_pool of its region.",
- "pool": [
-  {"id": "dc-back-room-boulder", "area": "Dodongos Cavern", "label": "Dodongos Cavern Back Room Bombable Rock", "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "region": "Dodongos Cavern Mouth", "to": [-39.26, 95.53, -103.21], "surface": "ground", "rotate": [0.0, 1.9042, 0.0], "obstacles": [{"kind": "boulder", "at": [-39.26, 95.53, -103.21]}]},
-  {"id": "kf-know-it-all-house-ground", "area": "KF", "label": "KF Ground Beside Know It All House", "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "region": "Kokiri Forest", "to": [-85.66, 116.84, -19.17], "surface": "ground", "rotate": [0.0, 2.878, 0.0], "nocturnal": true}
- ],
- "excluded_vanilla": []}
+{
+  "format": 2,
+  "note": "Gold Skulltula pool, read by gs_move.rs. Each area keeps its vanilla count of Gold Skulltulas, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area. Positions only: the logic rule of each pool spot is in data/logic/World, under gs_pool of its region.",
+  "pool": [
+    {
+      "id": "dc-back-room-boulder",
+      "area": "Dodongos Cavern",
+      "label": "Dodongos Cavern Back Room Bombable Rock",
+      "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs",
+      "region": "Dodongos Cavern Mouth",
+      "to": [
+        -39.26,
+        95.53,
+        -103.21
+      ],
+      "surface": "ground",
+      "rotate": [
+        0,
+        1.904,
+        0
+      ],
+      "obstacles": [
+        {
+          "kind": "boulder",
+          "at": [
+            -39.26,
+            95.53,
+            -103.21
+          ]
+        }
+      ],
+      "room": 20
+    },
+    {
+      "id": "dc-back-room-crate",
+      "area": "Dodongos Cavern",
+      "label": "DC Back Room Crate",
+      "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs",
+      "region": "Dodongos Cavern Mouth",
+      "to": [
+        -39.26,
+        95.53,
+        -101
+      ],
+      "container": "crate",
+      "room": 20
+    },
+    {
+      "id": "dc-back-room-ground",
+      "area": "Dodongos Cavern",
+      "label": "DC Back Room Ground",
+      "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs",
+      "region": "Dodongos Cavern Mouth",
+      "to": [
+        -42.5,
+        95.53,
+        -98.5
+      ],
+      "surface": "ground",
+      "facing": 180,
+      "room": 20
+    },
+    {
+      "id": "dc-back-room-wall",
+      "area": "Dodongos Cavern",
+      "label": "DC Back Room High Wall",
+      "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs",
+      "region": "Dodongos Cavern Mouth",
+      "to": [
+        -48.83,
+        99.6,
+        -104.25
+      ],
+      "surface": "wall",
+      "facing": 90,
+      "room": 20
+    },
+    {
+      "id": "kf-know-it-all-house-ground",
+      "area": "KF",
+      "label": "KF Ground Beside Know It All House",
+      "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs",
+      "region": "Kokiri Forest",
+      "to": [
+        -85.66,
+        116.84,
+        -19.17
+      ],
+      "surface": "ground",
+      "rotate": [
+        0,
+        2.878,
+        0
+      ],
+      "nocturnal": true
+    },
+    {
+      "id": "kf-tree-attach-west",
+      "area": "KF",
+      "label": "KF Tree West Path (Attach)",
+      "file": "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs",
+      "region": "Kokiri Forest",
+      "to": [
+        -74.248,
+        115.061,
+        -41.34
+      ],
+      "container": "tree",
+      "attach_hash": "8081385000376875395"
+    },
+    {
+      "id": "kf-tree-spawn-clearing",
+      "area": "KF",
+      "label": "KF Spawned Tree Clearing",
+      "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs",
+      "region": "Kokiri Forest",
+      "to": [
+        -42,
+        111.5,
+        -18
+      ],
+      "container": "tree"
+    },
+    {
+      "id": "kf-crate-spawn-village",
+      "area": "KF",
+      "label": "KF Spawned Crate Know It All",
+      "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs",
+      "region": "Kokiri Forest",
+      "to": [
+        -85.0,
+        116.84,
+        -22.0
+      ],
+      "container": "crate"
+    },
+    {
+      "id": "kf-wall-high-ranged",
+      "area": "KF",
+      "label": "KF High Wall Boomerang or Hookshot",
+      "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs",
+      "region": "Kokiri Forest",
+      "to": [
+        -83.79,
+        121,
+        -17.62
+      ],
+      "surface": "wall",
+      "facing": 250,
+      "nocturnal": true
+    }
+  ],
+  "excluded_vanilla": []
+}

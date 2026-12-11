@@ -165,7 +165,10 @@
             "Dodongos Cavern GS Back Room": "can_blast_or_smash"
         },
         "gs_pool": {
-            "dc-back-room-boulder": "can_blast_or_smash"
+            "dc-back-room-boulder": "can_blast_or_smash",
+            "dc-back-room-crate": "can_break_crate",
+            "dc-back-room-ground": "True",
+            "dc-back-room-wall": "can_use(Boomerang) or can_use(Hookshot)"
         },
         "exits": {
             "Dodongos Cavern Lobby": "True",

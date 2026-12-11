@@ -39,7 +39,11 @@
             "KF Shop Back Yard Bug Grass": "True"
         },
         "gs_pool": {
-            "kf-know-it-all-house-ground": "is_child and can_get_night_gs"
+            "kf-know-it-all-house-ground": "is_child and can_get_night_gs",
+            "kf-tree-attach-west": "is_child and can_bonk",
+            "kf-tree-spawn-clearing": "is_child and can_bonk",
+            "kf-crate-spawn-village": "is_child and can_break_crate",
+            "kf-wall-high-ranged": "is_child and (can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs"
         },
         "exits": {
             "KF Links House": "True",
