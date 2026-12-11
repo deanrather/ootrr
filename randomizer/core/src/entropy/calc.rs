@@ -346,30 +346,6 @@ fn score_keys(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
         acc.push(Category::Keys, "fairy_prices", "Great Fairy prices", fp);
     }
 
-    if rewards_supported {
-        let repeat_shop: i32 = match text(s, "skull_repeat_shops") {
-            "adult" => 10,
-            "giant" => 20,
-            _ => 0,
-        };
-        acc.push(Category::Keys, "skull_repeat_shops", "Skulltula shop gating", repeat_shop);
-    }
-
-    if acc.totals[Category::Pool.index()] > 0 || acc.totals[Category::Keys.index()] > 0 {
-        if flag(s, "bombchus_in_logic") {
-            acc.push(Category::Keys, "bombchus_in_logic", "Bombchus in logic", 15);
-        }
-        if flag(s, "blue_fire_arrows") {
-            acc.push(Category::Keys, "blue_fire_arrows", "Blue Fire Arrows", 10);
-        }
-        if flag(s, "sunlight_arrows") {
-            acc.push(Category::Keys, "sunlight_arrows", "Sunlight Arrows", 10);
-        }
-        if flag(s, "night_skulls_suns_song") {
-            acc.push(Category::Keys, "night_skulls_suns_song", "Sun's Song for night skulls", 5);
-        }
-    }
-
     if text(s, "shuffle_chests") != "off" && !prog.contains("chests") {
         acc.push(Category::Keys, "prog_excl_chests", "Chests non-progression", -50);
     }
@@ -693,6 +669,28 @@ fn round_tenths(tenths: i32) -> u32 {
     ((tenths + 5) / 10) as u32
 }
 
+fn score_logic_modifiers(s: &Settings, acc: &mut Acc) {
+    let repeat_shop: i32 = match text(s, "skull_repeat_shops") {
+        "adult" => 10,
+        "giant" => 20,
+        _ => 0,
+    };
+    acc.push(Category::Keys, "skull_repeat_shops", "Skulltula shop gating", repeat_shop);
+
+    if flag(s, "bombchus_in_logic") {
+        acc.push(Category::Keys, "bombchus_in_logic", "Bombchus in logic", 15);
+    }
+    if flag(s, "blue_fire_arrows") {
+        acc.push(Category::Keys, "blue_fire_arrows", "Blue Fire Arrows", 10);
+    }
+    if flag(s, "sunlight_arrows") {
+        acc.push(Category::Keys, "sunlight_arrows", "Sunlight Arrows", 10);
+    }
+    if flag(s, "night_skulls_suns_song") {
+        acc.push(Category::Keys, "night_skulls_suns_song", "Sun's Song for night skulls", 5);
+    }
+}
+
 pub(crate) fn compute(raw: &Settings) -> EntropyScore {
     let mut norm: Settings = raw.clone();
     norm.normalize();
@@ -711,6 +709,7 @@ pub(crate) fn compute(raw: &Settings) -> EntropyScore {
     let is_randomized: bool = pool_pts > 0 || keys_pts > 0 || topo_pts > 0;
 
     if is_randomized {
+        score_logic_modifiers(&norm, &mut acc);
         score_gating(&norm, &mut acc);
         score_goals_info(&norm, pool_pts, &mut acc);
     }

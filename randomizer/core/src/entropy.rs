@@ -591,6 +591,19 @@ mod tests {
             s.set(k, v).unwrap();
             assert_eq!(score(&s), dun_base, "{k} changed dungeon-only chest score");
         }
+
+        let mut shop_only: Settings = van.clone();
+        shop_only.set("shuffle_shops", Value::s("random")).unwrap();
+        shop_only.set("shopsanity_prices", Value::s("giant")).unwrap();
+        let mut shop_repeat: Settings = shop_only.clone();
+        shop_repeat.set("skull_repeat_shops", Value::s("giant")).unwrap();
+        assert!(score(&shop_repeat).category(Category::Keys) > score(&shop_only).category(Category::Keys));
+
+        let mut ent_only: Settings = van.clone();
+        ent_only.set("shuffle_entrances", Value::s("dungeons")).unwrap();
+        let mut ent_arrows: Settings = ent_only.clone();
+        ent_arrows.set("blue_fire_arrows", Value::Bool(true)).unwrap();
+        assert!(score(&ent_arrows).category(Category::Keys) > score(&ent_only).category(Category::Keys));
     }
 
     #[test]
