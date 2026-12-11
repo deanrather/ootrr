@@ -4,10 +4,23 @@ use std::sync::OnceLock as Once;
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
+use crate::zs::Zs;
 
 pub const KINDS: &str = include_str!("../../../../data/enemy_kinds.json");
 pub const PLACEMENTS: &str = include_str!(concat!(env!("OUT_DIR"), "/enemy_placements.min.json"));
 pub const GATES: &str = include_str!("../../../../data/gates.json");
+pub const EXTRA_FILLS: [&[u8]; 10] = [
+    include_bytes!("../../../../data/enemy_extras/0.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/1.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/2.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/3.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/4.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/5.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/6.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/7.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/8.tsv.zs"),
+    include_bytes!("../../../../data/enemy_extras/9.tsv.zs"),
+];
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
@@ -130,6 +143,7 @@ pub struct Dies {
     pub hookshot: Option<bool>,
     pub shield: Option<bool>,
     pub bow: Option<bool>,
+    pub fire_arrows: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -409,6 +423,7 @@ fn dies(j: &J, w: &str) -> Res<Dies> {
         hookshot: f("dies_by_hookshot")?,
         shield: f("dies_by_shield")?,
         bow: f("dies_by_bow")?,
+        fire_arrows: f("dies_by_fire_arrows")?,
     })
 }
 
@@ -664,6 +679,87 @@ pub fn fits(k: &Kind, p: &Placement) -> bool {
 
 pub const NEEDS_FIXING: &str = "needs fixing: ";
 
+pub fn extra_fill_count() -> usize {
+    EXTRA_FILLS.len()
+}
+
+fn parse_f64(s: &str, w: &str, f: &str) -> Res<f64> {
+    s.parse::<f64>().map_err(|_| bad(w, f, "is not a number"))
+}
+
+fn parse_offers(s: &str, w: &str) -> Res<Vec<Offer>> {
+    let mut out: Vec<Offer> = Vec::new();
+    for part in s.split(';') {
+        let mut it: std::str::Split<'_, char> = part.split(',');
+        let a: &str = it.next().ok_or_else(|| bad(w, "offers", "is missing anchor"))?;
+        let r: &str = it.next().ok_or_else(|| bad(w, "offers", "is missing clear_radius"))?;
+        let h: &str = it.next().ok_or_else(|| bad(w, "offers", "is missing headroom"))?;
+        if it.next().is_some() {
+            return Err(bad(w, "offers", "has extra fields"));
+        }
+        let anchor: Anchor = ANCHORS.iter().find(|(n, _)| *n == a).map(|(_, x)| *x).ok_or_else(|| bad(w, "offers", "has unknown anchor"))?;
+        let cr: f64 = parse_f64(r, w, "clear_radius")?;
+        let hr: f64 = parse_f64(h, w, "headroom")?;
+        out.push(Offer { anchor, space: Space { clear_radius: Some(cr), headroom: Some(hr) } });
+    }
+    Ok(out)
+}
+
+pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
+    let raw: &[u8] = *EXTRA_FILLS.get(index).ok_or_else(|| E::Msg(format!("enemy data: extra fill {index} out of range (0..{})", EXTRA_FILLS.len())))?;
+    let b: Vec<u8> = Zs::new().decompress(raw)?;
+    let t: String = String::from_utf8(b).map_err(|e| E::Msg(format!("enemy data: extra fill {index}: invalid utf-8: {e}")))?;
+    let mut out: Vec<Placement> = Vec::new();
+    for (i, line) in t.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let w: String = format!("enemy_extras/{index}.tsv line {}", i + 1);
+        let w: &str = &w;
+        let c: Vec<&str> = line.split('\t').collect();
+        if c.len() != 11 {
+            return Err(E::Msg(format!("enemy data: {w}: expected 11 columns, got {}", c.len())));
+        }
+        let room: Option<i64> = if c[2].is_empty() {
+            None
+        } else {
+            Some(c[2].parse::<i64>().map_err(|_| bad(w, "room", "is not a whole number"))?)
+        };
+        let age: Age = AGES.iter().find(|(n, _)| *n == c[3]).map(|(_, x)| *x).ok_or_else(|| bad(w, "age", "is not child, adult or both"))?;
+        let x: f64 = parse_f64(c[5], w, "x")?;
+        let y: f64 = parse_f64(c[6], w, "y")?;
+        let z: f64 = parse_f64(c[7], w, "z")?;
+        let rot_y: f64 = parse_f64(c[8], w, "rot_y")?;
+        let fd: f64 = parse_f64(c[9], w, "floor_drop")?;
+        let offers: Vec<Offer> = parse_offers(c[10], w)?;
+        out.push(Placement {
+            id: c[0].to_string(),
+            hash: None,
+            source: Source::Extra,
+            origin: Origin::Generated,
+            gate: None,
+            setting: Some("more_enemies".to_string()),
+            shuffle: true,
+            map: c[1].to_string(),
+            room,
+            age,
+            kind: c[4].to_string(),
+            scale: None,
+            scope: Scope::Enemy,
+            pos: [x, y, z],
+            rot_y,
+            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(false) }),
+            drop: None,
+            can_be_swapped: true,
+            cannot_be_swapped_reason: None,
+            always: false,
+            behavior: None,
+            generated: None,
+        });
+    }
+    Ok(out)
+}
+
 pub fn data() -> Res<&'static Data> {
     static D: Once<Result<Data, String>> = Once::new();
     match D.get_or_init(|| Data::parse(KINDS, PLACEMENTS, GATES).map_err(|e| e.to_string())) {
@@ -780,6 +876,10 @@ impl Data {
         self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, y)).unwrap_or(y)
     }
 
+    pub fn lifted_on(&self, kind: &str, p: &Placement) -> f64 {
+        p.spot.as_ref().and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, p.pos[1])).unwrap_or(p.pos[1])
+    }
+
     pub fn self_misfits(&self) -> Vec<&Placement> {
         self.placements
             .iter()
@@ -792,7 +892,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     #[test]
     fn an_added_gate_without_a_barrier_is_refused_by_name() {
@@ -817,8 +917,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (355, 4608, 123));
-        assert_eq!(ranked, 145);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1086, 123));
+        assert_eq!(ranked, 148);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -869,7 +969,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (4608, 8, 8));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (1086, 7, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1255,18 +1355,18 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_carries_the_ten_dies_by_fields_as_true_false_or_null() {
-        const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
+    fn every_kind_carries_the_eleven_dies_by_fields_as_true_false_or_null() {
+        const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 355);
+        assert_eq!(all.len(), 359);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
                 assert!(matches!(v, J::Null) || v.as_bool().is_some(), "{id} dies_by_{w} is not true, false or null");
             }
             let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_") && n.as_str() != "dies_by_combo").count();
-            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the ten");
+            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the eleven");
         }
         let d: &Data = data().unwrap();
         let keese: Dies = d.kinds["Enemy_Keese"].dies_by;
@@ -1450,5 +1550,24 @@ mod tests {
             }
         }
         assert!(checked >= 17, "expected at least 17 schema-checked data files, got {checked}");
+    }
+
+    #[test]
+    fn all_ten_extra_fills_decompress_and_parse_valid_placements() {
+        let d: &Data = data().unwrap();
+        assert_eq!(extra_fill_count(), 10);
+        assert!(extra_fill(extra_fill_count()).is_err());
+        for i in 0..extra_fill_count() {
+            let ps: Vec<Placement> = extra_fill(i).unwrap();
+            assert!(ps.len() > 4000, "fill {i}: {}", ps.len());
+            for p in &ps {
+                assert!(d.kinds.contains_key(&p.kind), "fill {i} {}: unknown kind {}", p.id, p.kind);
+                assert_eq!(p.origin, Origin::Generated, "fill {i} {}", p.id);
+                assert_eq!(p.source, Source::Extra, "fill {i} {}", p.id);
+                let s: &Spot = p.spot.as_ref().unwrap();
+                assert!(!s.offers.is_empty(), "fill {i} {}", p.id);
+                assert!(s.offers.iter().all(|o| ANCHORS.iter().any(|(_, a)| *a == o.anchor)), "fill {i} {}", p.id);
+            }
+        }
     }
 }

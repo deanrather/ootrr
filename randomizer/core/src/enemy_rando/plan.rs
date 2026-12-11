@@ -96,8 +96,8 @@ fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
 
 fn adult_ok(k: &Kind) -> bool {
     let w: ed::Dies = k.dies_by;
-    let single: bool = [w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow].contains(&Some(true));
-    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow")));
+    let single: bool = [w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow, w.fire_arrows].contains(&Some(true));
+    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow" | "fire_arrows")));
     single || combo
 }
 
@@ -349,29 +349,28 @@ pub struct Add {
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
 
+pub fn extra_fill_index(seed: &str) -> usize {
+    let mut rng: Rng = Rng::from_text(&format!("enemy-extra-fill|{seed}"));
+    rng.below(ed::extra_fill_count() as u64) as usize
+}
+
 pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _gate: &[Pick]) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
     }
+    let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(seed))?;
     let always: Vec<&Placement> = always(d).collect();
-    let mut pool: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && !p.always).collect();
+    let mut pool: Vec<&Placement> = d
+        .placements
+        .iter()
+        .filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && !p.always)
+        .chain(fill.iter())
+        .collect();
     let mut rng: Rng = Rng::from_text(&format!("enemy-extra|{seed}"));
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
-    let mut room_used: Map<(&str, i64), usize> = Map::new();
-    let mut picked_pool: Vec<&Placement> = Vec::with_capacity(take);
-    for p in pool.into_iter().take(take) {
-        if let Some(rm) = p.room {
-            let n: &mut usize = room_used.entry((p.map.as_str(), rm)).or_insert(0);
-            if *n >= MAX_EXTRAS_PER_ROOM {
-                continue;
-            }
-            *n += 1;
-        }
-        picked_pool.push(p);
-    }
-    let active: Vec<&Placement> = always.into_iter().chain(picked_pool).collect();
+    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
@@ -386,7 +385,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
         }
-        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_at(kind, &p.id, p.pos[1]), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
+        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     Ok(out)
 }
@@ -845,22 +844,32 @@ mod tests {
         }
     }
 
+    fn fill_map(seed: &str) -> Map<String, Placement> {
+        ed::extra_fill(extra_fill_index(seed)).unwrap().into_iter().map(|p| (p.id.clone(), p)).collect()
+    }
+
+    fn find_extra<'a>(d: &'a Data, fill: &'a Map<String, Placement>, id: &str) -> &'a Placement {
+        d.placement(id).or_else(|| fill.get(id)).unwrap()
+    }
+
     #[test]
     fn extras_includes_always_spots_and_scales_pool_with_extra_pct() {
         let d: &Data = data();
         assert!(extras("s1", Mix::Vanilla, 0, d, &[], &[]).unwrap().is_empty());
+        let g1: Map<String, Placement> = fill_map("s1");
         let low: Vec<Add> = extras("s1", Mix::Vanilla, 100, d, &[], &[]).unwrap();
         let high: Vec<Add> = extras("s1", Mix::Vanilla, 900, d, &[], &[]).unwrap();
         let always_n: usize = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some("more_enemies") && p.always).count();
         assert!(low.len() > always_n && high.len() > low.len());
         assert_eq!(low.iter().take(always_n).count(), always_n);
-        assert!(low.iter().all(|a| a.kind == d.placement(&a.id).unwrap().kind));
+        assert!(low.iter().all(|a| a.kind == find_extra(d, &g1, &a.id).kind));
         for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle] {
             for seed in ["s1", "s2", "s3"] {
+                let gs: Map<String, Placement> = fill_map(seed);
                 for pct in [100, 900] {
                     let van: Vec<Add> = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap();
                     let rand: Vec<Add> = extras(seed, mix, pct, d, &[], &[]).unwrap();
-                    let always: Vec<&Add> = rand.iter().filter(|a| d.placement(&a.id).unwrap().always).collect();
+                    let always: Vec<&Add> = rand.iter().filter(|a| find_extra(d, &gs, &a.id).always).collect();
                     assert_eq!(always.len(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
                     assert!(rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
                     assert!(van.iter().take(always_n).zip(rand.iter().take(always_n)).all(|(a, b)| a.id == b.id));
@@ -868,7 +877,34 @@ mod tests {
             }
         }
         let rand: Vec<Add> = extras("s1", Mix::PureRandom, 100, d, &[], &[]).unwrap();
-        assert!(rand.iter().any(|a| a.kind != d.placement(&a.id).unwrap().kind));
+        assert!(rand.iter().any(|a| a.kind != find_extra(d, &g1, &a.id).kind));
+    }
+
+    #[test]
+    fn extra_fill_index_varies_across_seeds_and_is_deterministic() {
+        let d: &Data = data();
+        assert_eq!(extra_fill_index("same-seed"), extra_fill_index("same-seed"));
+        let mut seen: Set<usize> = Set::new();
+        let mut pair: Option<(String, String)> = None;
+        let mut first: Option<(String, usize)> = None;
+        for s in 0..200 {
+            let seed: String = format!("fill-seed-{s}");
+            let idx: usize = extra_fill_index(&seed);
+            assert!(idx < ed::extra_fill_count());
+            seen.insert(idx);
+            match &first {
+                None => first = Some((seed, idx)),
+                Some((a, ai)) if *ai != idx && pair.is_none() => pair = Some((a.clone(), seed)),
+                _ => {}
+            }
+        }
+        assert_eq!(seen.len(), ed::extra_fill_count());
+        let (a, b): (String, String) = pair.unwrap();
+        let ea: Vec<Add> = extras(&a, Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let eb: Vec<Add> = extras(&b, Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let pa: Vec<[f64; 3]> = ea.iter().map(|x| x.pos).collect();
+        let pb: Vec<[f64; 3]> = eb.iter().map(|x| x.pos).collect();
+        assert_ne!(pa, pb);
     }
 
     fn fnv(s: &str) -> String {
@@ -890,9 +926,10 @@ mod tests {
         let p: &Placement = present(d).map(|x| x.1).find(|p| p.hash.is_some_and(|h| d.at_hash(h).len() == 1) && p.kind != "Enemy_Keese").unwrap();
         let e: Entry = Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: "Enemy_Keese".to_string(), at: None, yaw: None };
         let mut got: Tree<String, String> = Tree::new();
+        let ge: Map<String, Placement> = fill_map("every1");
         for pct in [400, 900] {
             let adds: Vec<Add> = extras("every1", Mix::Vanilla, pct, d, &[], &[]).unwrap();
-            assert!(adds.iter().all(|a| a.kind == d.placement(&a.id).unwrap().kind));
+            assert!(adds.iter().all(|a| a.kind == find_extra(d, &ge, &a.id).kind));
             got.insert(format!("extras_{pct}"), format!("{} {}", adds.len(), fnv(&format!("{adds:?}"))));
         }
         let picks: Vec<Pick> = plan("every1", Mix::Vanilla, d, std::slice::from_ref(&e)).unwrap();
@@ -986,9 +1023,10 @@ mod tests {
         let mut seen: usize = 0;
         let mut sunk: usize = 0;
         for seed in ["every1", "bari-2", "bari-3", "bari-4"] {
+            let gs: Map<String, Placement> = fill_map(seed);
             for pct in [500, 900] {
                 for a in extras(seed, Mix::PureRandom, pct, d, &[], &[]).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
-                    let p: &Placement = d.placement(&a.id).unwrap();
+                    let p: &Placement = find_extra(d, &gs, &a.id);
                     let floor: f64 = p.pos[1] - p.spot.as_ref().unwrap().floor_drop.unwrap();
                     seen += 1;
                     sunk += usize::from(a.pos[1] + 1e-6 < floor + lift);
@@ -1004,5 +1042,20 @@ mod tests {
         assert!(d.ground_y("Enemy_Bari", h, low.pos[1]).is_some_and(|y| y >= low.pos[1] + lift - 1e-6));
         let vanilla: &Placement = present(d).find(|x| x.1.kind == "Enemy_Bari").unwrap().1;
         assert_eq!(d.ground_y("Enemy_Bari", vanilla.hash.unwrap(), vanilla.pos[1]), None);
+    }
+
+    #[test]
+    fn large_dungeon_rooms_receive_more_than_twelve_extras_at_ten_x() {
+        let d: &Data = data();
+        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let mut by: Tree<(&str, i64), usize> = Tree::new();
+        for a in &adds {
+            if let Some(rm) = a.room {
+                *by.entry((a.map.as_str(), rm)).or_insert(0) += 1;
+            }
+        }
+        let best: usize = by.values().copied().max().unwrap_or(0);
+        println!("MAX-ROOM-EXTRAS at 10x: {best}");
+        assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
     }
 }
