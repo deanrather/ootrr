@@ -823,7 +823,7 @@ pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
     stage_with_souls(rf, have, gates, overrides, false)
 }
 
-fn guard_souls(d: &ed::Data, g: &Gate, found: &Found) -> Vec<Option<String>> {
+fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::Mode) -> Vec<Option<String>> {
     let gid: String = format!("extra/gate_{:02}", g.id);
     let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
@@ -834,13 +834,23 @@ fn guard_souls(d: &ed::Data, g: &Gate, found: &Found) -> Vec<Option<String>> {
         .iter()
         .map(|n| {
             let k: &str = text(n, "Gyaml");
-            d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref()).map(|s| format!("{FP}{s}"))
+            let s: &String = d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref())?;
+            if mode.regional() {
+                crate::enemy_souls::souls::region_for_map(g.map).map(|b| b.flag.to_string())
+            } else {
+                Some(format!("{FP}{s}"))
+            }
         })
         .collect()
 }
 
 pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, souls: bool) -> Res<(Vec<Out>, Vec<Pt>)> {
-    let ed_data: Option<&ed::Data> = if souls { Some(ed::data()?) } else { None };
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    stage_with_mode(rf, have, gates, overrides, mode)
+}
+
+pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
+    let ed_data: Option<&ed::Data> = if mode.on() { Some(ed::data()?) } else { None };
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
     let mut puts: Vec<Pt> = Vec::new();
@@ -875,7 +885,7 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
             }
         }
         let soul_flags: Vec<Option<String>> = match ed_data {
-            Some(d) => guard_souls(d, g, &found),
+            Some(d) => guard_souls(d, g, &found, mode),
             None => Vec::new(),
         };
         plans.push(place_with(&mut m.ys, &raws, g, &found, &soul_flags)?);

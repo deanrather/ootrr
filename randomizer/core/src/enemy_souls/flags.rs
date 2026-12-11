@@ -1,13 +1,12 @@
 use crate::byml::Byml as By;
 use crate::dungeon_grant::merge as mg;
-use crate::enemy_souls::souls::flags as fl;
 use crate::error::Res as R;
 use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ou;
 
-pub fn add_flags_with(raw: &[u8], start_flags: &[&str]) -> R<Vec<u8>> {
+pub fn add_flags_mode(raw: &[u8], mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    let rows: Vec<(String, bool)> = fl(true).into_iter().map(|n| {
+    let rows: Vec<(String, bool)> = crate::enemy_souls::souls::flags_for(mode).into_iter().map(|n| {
         let on: bool = start_flags.contains(&n.as_str());
         (n, on)
     }).collect();
@@ -15,19 +14,27 @@ pub fn add_flags_with(raw: &[u8], start_flags: &[&str]) -> R<Vec<u8>> {
     y.write()
 }
 
+pub fn add_flags_with(raw: &[u8], start_flags: &[&str]) -> R<Vec<u8>> {
+    add_flags_mode(raw, crate::enemy_souls::Mode::Enemies, start_flags)
+}
+
 pub fn add_flags(raw: &[u8]) -> R<Vec<u8>> {
     add_flags_with(raw, &[])
 }
 
-pub fn stage(rf: &mut Rf, more: &mut Vec<Ou>, on: bool, start_flags: &[&str]) -> R<()> {
-    if !on {
+pub fn stage_mode(rf: &mut Rf, more: &mut Vec<Ou>, mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<()> {
+    if !mode.on() {
         return Ok(());
     }
     let owned: Vec<String> = start_flags.iter().map(|s| (*s).to_string()).collect();
     mg(rf, more, crate::chest_slot::LIST, move |raw: &[u8]| {
         let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-        add_flags_with(raw, &refs)
+        add_flags_mode(raw, mode, &refs)
     })
+}
+
+pub fn stage(rf: &mut Rf, more: &mut Vec<Ou>, on: bool, start_flags: &[&str]) -> R<()> {
+    stage_mode(rf, more, if on { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off }, start_flags)
 }
 
 #[cfg(test)]
@@ -36,6 +43,7 @@ mod tests {
 
     use super::*;
     use crate::byml::Node as N;
+    use crate::enemy_souls::souls::flags as fl;
 
     fn rows(y: &By) -> Vec<N> {
         y.root.get("Data").and_then(|d| d.get("Bool")).and_then(N::as_arr).unwrap().to_vec()

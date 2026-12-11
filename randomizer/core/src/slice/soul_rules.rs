@@ -139,6 +139,142 @@ pub fn apply(files: &mut [JS], on: bool) -> R<usize> {
     Ok(done)
 }
 
+fn region_token_of(area: &str) -> Option<String> {
+    crate::enemy_souls::souls::region_for_area(area).map(crate::enemy_souls::souls::region_token)
+}
+
+fn area_for_region_name(reg: &str) -> Option<&'static str> {
+    crate::hints::area::of_text(reg)
+        .or_else(|| reg.split(" -> ").next().and_then(crate::hints::area::of_text))
+        .or_else(|| {
+            if reg.starts_with("KF ") {
+                Some("Kokiri Forest")
+            } else if reg.starts_with("LW ") {
+                Some("the Lost Woods")
+            } else if reg.starts_with("SFM ") {
+                Some("the Sacred Forest Meadow")
+            } else if reg.starts_with("HF ") {
+                Some("Hyrule Field")
+            } else if reg.starts_with("LH ") {
+                Some("Lake Hylia")
+            } else if reg.starts_with("GV ") {
+                Some("Gerudo Valley")
+            } else if reg.starts_with("GF ") || reg.starts_with("Hideout ") {
+                Some("the Gerudo Fortress")
+            } else if reg.starts_with("HC ") {
+                Some("Hyrule Castle")
+            } else if reg.starts_with("OGC ") || reg.starts_with("Ganons ") {
+                Some("Ganon's Castle")
+            } else if reg.starts_with("Kak ") {
+                Some("Kakariko Village")
+            } else if reg.starts_with("DMT ") {
+                Some("Death Mountain Trail")
+            } else if reg.starts_with("DMC ") {
+                Some("Death Mountain Crater")
+            } else if reg.starts_with("GC ") {
+                Some("Goron City")
+            } else if reg.starts_with("ZR ") {
+                Some("Zora's River")
+            } else if reg.starts_with("ZD ") {
+                Some("Zora's Domain")
+            } else if reg.starts_with("ZF ") {
+                Some("Zora's Fountain")
+            } else if reg.starts_with("LLR ") {
+                Some("Lon Lon Ranch")
+            } else {
+                None
+            }
+        })
+}
+
+pub fn apply_mode(files: &mut [JS], d: &crate::slice::data::Data, mode: crate::enemy_souls::Mode) -> R<usize> {
+    match mode {
+        crate::enemy_souls::Mode::Off => Ok(0),
+        crate::enemy_souls::Mode::Enemies => apply(files, true),
+        crate::enemy_souls::Mode::Regional => apply_regional(files, d),
+    }
+}
+
+fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
+    let mut done: usize = 0;
+    let baba_regions: [(&str, &str); 4] = [
+        ("Deku Tree Lobby", "Deku_Tree_Soul"),
+        ("Forest Temple NW Outdoors", "Forest_Temple_Soul"),
+        ("Forest Temple NE Outdoors", "Forest_Temple_Soul"),
+        ("KF Outside Deku Tree", "Kokiri_Forest_Soul"),
+    ];
+    for (region, soul) in baba_regions {
+        for event in EVENTS {
+            match wrap(files, region, event, soul) {
+                1 => done += 1,
+                n => return Err(E::Msg(format!("enemy souls: the logic {event} in {region} was found {n} times instead of once"))),
+            }
+        }
+    }
+    let extra_reg: [(&str, &str, &str); 2] = [
+        ("Market Guard House", "Market 5 Big Poes", "Hyrule_Field_Soul"),
+        ("Lost Woods", "LW Skull Kid", "Lost_Woods_Soul"),
+    ];
+    for (region, loc, soul) in extra_reg {
+        match wrap(files, region, loc, soul) {
+            1 => done += 1,
+            n => return Err(E::Msg(format!("enemy souls: the logic {loc} in {region} was found {n} times instead of once"))),
+        }
+    }
+    let mut gs: usize = 0;
+    for f in files.iter_mut() {
+        let JS::Arr(regions) = f else {
+            continue;
+        };
+        for reg in regions.iter_mut() {
+            let JS::Obj(fields) = reg else {
+                continue;
+            };
+            let rname: String = region_name(fields).to_string();
+            let reg_soul: Option<String> = area_for_region_name(&rname).and_then(region_token_of);
+            for (k, v) in fields.iter_mut() {
+                let JS::Obj(entries) = v else {
+                    continue;
+                };
+                if k == "locations" {
+                    for (name, rule) in entries.iter_mut() {
+                        if is_gs(name) {
+                            let area: Option<String> = crate::hints::area::area_of(d, name).or_else(|| area_for_region_name(&rname).map(str::to_string));
+                            if let Some(tok) = area.as_deref().and_then(region_token_of) {
+                                if let JS::Str(r) = rule {
+                                    *rule = JS::Str(format!("({}) and {tok}", r.trim()));
+                                    gs += 1;
+                                }
+                            }
+                            continue;
+                        }
+                        if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
+                            if r.contains("can_kill_") {
+                                *r = format!("({}) and {tok}", r.trim());
+                                done += 1;
+                            }
+                        }
+                    }
+                } else if k == "events" || k == "exits" {
+                    for (_, rule) in entries.iter_mut() {
+                        if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
+                            if r.contains("can_kill_") {
+                                *r = format!("({}) and {tok}", r.trim());
+                                done += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if gs == 0 {
+        return Err(E::Msg("enemy souls: no Gold Skulltula locations were found in logic".to_string()));
+    }
+    done += gs;
+    Ok(done)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,3 @@
-use crate::enemy_souls::souls::SOULS as SL;
 use crate::error::{Error as E, Res as R};
 use crate::logic_items::ItemId as II;
 use crate::slice::data::Data as D;
@@ -8,8 +7,9 @@ use crate::world::{LocId as LI, Placement as PM, World as WO};
 pub const SHORT: &str = "enemy souls: each soul takes the place of a junk item of the pool";
 
 pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM, seed: &str) -> R<Vec<String>> {
-    let start: Vec<&'static crate::boss_souls::Boss> = crate::enemy_souls::starting_souls(seed, p.starting_enemy_souls);
-    let want: Vec<&'static crate::boss_souls::Boss> = SL.iter().filter(|b| !start.iter().any(|x| x.item == b.item)).collect();
+    let all: &'static [crate::boss_souls::Boss] = p.enemy_souls_mode.souls();
+    let start: Vec<&'static crate::boss_souls::Boss> = crate::enemy_souls::starting_souls_for(seed, p.enemy_souls_mode, p.starting_enemy_souls);
+    let want: Vec<&'static crate::boss_souls::Boss> = all.iter().filter(|b| !start.iter().any(|x| x.item == b.item)).collect();
     let n: usize = want.len();
     let spots: Vec<LI> = crate::boss_souls::pool::spots(d, w, free, base);
     if spots.len() < n {
@@ -45,6 +45,7 @@ mod tests {
     use std::collections::BTreeMap as BM;
 
     use super::*;
+    use crate::enemy_souls::souls::SOULS as SL;
     use crate::settings::presets::{builtin as bi, Preset as Pr};
     use crate::settings::{Settings as S, Value as V};
     use crate::slice::fill::vanilla_place as vp;
@@ -150,5 +151,24 @@ mod tests {
             assert!(!placed.iter().any(|i| i.as_str() == b.item), "starting soul {} was also placed", b.item);
         }
         assert!(g.report.contains("Starting enemy souls (10):"));
+    }
+
+    #[test]
+    fn regional_enemy_souls_places_all_32_region_souls_and_supports_starting_souls() {
+        let d: D = D::load().unwrap();
+        let mut s: S = on(&S::default(), false);
+        s.set(crate::enemy_souls::MODE_SETTING, V::s(crate::enemy_souls::MODE_REGIONAL)).unwrap();
+        let g: Gn = gd(&d, &s, "regional-souls", &GO::default()).unwrap();
+        let placed: Vec<&String> = g.seed_file.placements.values().filter(|i| crate::enemy_souls::is_item(i)).collect();
+        assert_eq!(placed.len(), crate::enemy_souls::souls::REGIONS.len());
+        for b in &crate::enemy_souls::souls::REGIONS {
+            assert_eq!(placed.iter().filter(|i| i.as_str() == b.item).count(), 1, "{}", b.item);
+        }
+        let mut s2: S = s.clone();
+        s2.set(crate::enemy_souls::START_SETTING, V::Int(4)).unwrap();
+        let g2: Gn = gd(&d, &s2, "regional-souls-start", &GO::default()).unwrap();
+        let placed2: Vec<&String> = g2.seed_file.placements.values().filter(|i| crate::enemy_souls::is_item(i)).collect();
+        assert_eq!(placed2.len(), crate::enemy_souls::souls::REGIONS.len() - 4);
+        assert!(g2.report.contains("Starting enemy souls (4):"));
     }
 }

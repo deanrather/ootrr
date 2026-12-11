@@ -49,16 +49,183 @@ pub const SOULS: [Bo; 38] = [
     soul("EWolfos", "Wolfos", "Wolfos Soul", "Ootrr_EnemySoul_Wolfos", "You found the soul of the Wolfos. Wolfos now appear.", "Enemy_Wolfos_Dictionary"),
 ];
 
+pub const REGIONS: [Bo; 32] = [
+    soul("RDekuTree", "Deku Tree", "Deku Tree Soul", "Ootrr_EnemySoul_Region_DekuTree", "You found the soul of Deku Tree. Its enemies now appear.", "Enemy_Dekubaba_Dictionary"),
+    soul("RDodongo", "Dodongo Cavern", "Dodongo Cavern Soul", "Ootrr_EnemySoul_Region_Dodongo", "You found the soul of Dodongo Cavern. Its enemies now appear.", "Enemy_Dodongo_Dictionary"),
+    soul("RJabu", "Jabu Jabu", "Jabu Jabu Soul", "Ootrr_EnemySoul_Region_Jabu", "You found the soul of Jabu Jabu. Its enemies now appear.", "Enemy_Biri_Dictionary"),
+    soul("RForest", "Forest Temple", "Forest Temple Soul", "Ootrr_EnemySoul_Region_Forest", "You found the soul of Forest Temple. Its enemies now appear.", "Enemy_Stalfos_Dictionary"),
+    soul("RFire", "Fire Temple", "Fire Temple Soul", "Ootrr_EnemySoul_Region_Fire", "You found the soul of Fire Temple. Its enemies now appear.", "Enemy_TorchSlug_Dictionary"),
+    soul("RWater", "Water Temple", "Water Temple Soul", "Ootrr_EnemySoul_Region_Water", "You found the soul of Water Temple. Its enemies now appear.", "Enemy_ShellBlade_Dictionary"),
+    soul("RShadow", "Shadow Temple", "Shadow Temple Soul", "Ootrr_EnemySoul_Region_Shadow", "You found the soul of Shadow Temple. Its enemies now appear.", "Enemy_ReDead_Dictionary"),
+    soul("RSpirit", "Spirit Temple", "Spirit Temple Soul", "Ootrr_EnemySoul_Region_Spirit", "You found the soul of Spirit Temple. Its enemies now appear.", "Enemy_IronKnuckle_Black_Dictionary"),
+    soul("RWell", "Bottom of the Well", "Bottom of the Well Soul", "Ootrr_EnemySoul_Region_Well", "You found the soul of Bottom of the Well. Its enemies now appear.", "Enemy_DeadHand_Dictionary"),
+    soul("RIce", "Ice Cavern", "Ice Cavern Soul", "Ootrr_EnemySoul_Region_Ice", "You found the soul of Ice Cavern. Its enemies now appear.", "Enemy_Freezard_Dictionary"),
+    soul("RGTG", "Gerudo Training Ground", "Gerudo Training Ground Soul", "Ootrr_EnemySoul_Region_GTG", "You found the soul of Gerudo Training Ground. Its enemies now appear.", "Enemy_Dinolfos_Dictionary"),
+    soul("RGanonC", "Ganon Castle", "Ganon Castle Soul", "Ootrr_EnemySoul_Region_GanonC", "You found the soul of Ganon Castle. Its enemies now appear.", "Enemy_IronKnuckle_Black_Dictionary"),
+    soul("RKokiri", "Kokiri Forest", "Kokiri Forest Soul", "Ootrr_EnemySoul_Region_Kokiri", "You found the soul of Kokiri Forest. Its enemies now appear.", "Enemy_Dekubaba_Dictionary"),
+    soul("RLostWd", "Lost Woods", "Lost Woods Soul", "Ootrr_EnemySoul_Region_LostWd", "You found the soul of Lost Woods. Its enemies now appear.", "Enemy_SkullKid_Dictionary"),
+    soul("RSFM", "Sacred Forest Meadow", "Sacred Forest Meadow Soul", "Ootrr_EnemySoul_Region_SFM", "You found the soul of Sacred Forest Meadow. Its enemies now appear.", "Enemy_Moblin_Dictionary"),
+    soul("RHField", "Hyrule Field", "Hyrule Field Soul", "Ootrr_EnemySoul_Region_HField", "You found the soul of Hyrule Field. Its enemies now appear.", "Enemy_Peahat_Dictionary"),
+    soul("RMarket", "Market", "Market Soul", "Ootrr_EnemySoul_Region_Market", "You found the soul of Market. Its enemies now appear.", "Enemy_ReDead_Dictionary"),
+    soul("RHCastle", "Hyrule Castle", "Hyrule Castle Soul", "Ootrr_EnemySoul_Region_HCastle", "You found the soul of Hyrule Castle. Its enemies now appear.", "Enemy_Octorok_Dictionary"),
+    soul("RGrave", "Graveyard", "Graveyard Soul", "Ootrr_EnemySoul_Region_Grave", "You found the soul of Graveyard. Its enemies now appear.", "Enemy_Poe_Dictionary"),
+    soul("RKak", "Kakariko Village", "Kakariko Village Soul", "Ootrr_EnemySoul_Region_Kak", "You found the soul of Kakariko Village. Its enemies now appear.", "Enemy_Skulltula_Dictionary"),
+    soul("RDMT", "Death Mountain Trail", "Death Mountain Trail Soul", "Ootrr_EnemySoul_Region_DMT", "You found the soul of Death Mountain Trail. Its enemies now appear.", "Enemy_Tektite_Red_Dictionary"),
+    soul("RDMC", "Death Mountain Crater", "Death Mountain Crater Soul", "Ootrr_EnemySoul_Region_DMC", "You found the soul of Death Mountain Crater. Its enemies now appear.", "Enemy_TorchSlug_Dictionary"),
+    soul("RGoron", "Goron City", "Goron City Soul", "Ootrr_EnemySoul_Region_Goron", "You found the soul of Goron City. Its enemies now appear.", "Enemy_Dodongo_Dictionary"),
+    soul("RZRiver", "Zora River", "Zora River Soul", "Ootrr_EnemySoul_Region_ZRiver", "You found the soul of Zora River. Its enemies now appear.", "Enemy_Octorok_Dictionary"),
+    soul("RZDomain", "Zora Domain", "Zora Domain Soul", "Ootrr_EnemySoul_Region_ZDomain", "You found the soul of Zora Domain. Its enemies now appear.", "Enemy_Octorok_Dictionary"),
+    soul("RZFount", "Zora Fountain", "Zora Fountain Soul", "Ootrr_EnemySoul_Region_ZFount", "You found the soul of Zora Fountain. Its enemies now appear.", "Enemy_Tektite_Blue_Dictionary"),
+    soul("RLake", "Lake Hylia", "Lake Hylia Soul", "Ootrr_EnemySoul_Region_Lake", "You found the soul of Lake Hylia. Its enemies now appear.", "Enemy_Tektite_Blue_Dictionary"),
+    soul("RRanch", "Lon Lon Ranch", "Lon Lon Ranch Soul", "Ootrr_EnemySoul_Region_Ranch", "You found the soul of Lon Lon Ranch. Its enemies now appear.", "Enemy_Skulltula_Dictionary"),
+    soul("RGValley", "Gerudo Valley", "Gerudo Valley Soul", "Ootrr_EnemySoul_Region_GValley", "You found the soul of Gerudo Valley. Its enemies now appear.", "Enemy_Octorok_Dictionary"),
+    soul("RGFort", "Gerudo Fortress", "Gerudo Fortress Soul", "Ootrr_EnemySoul_Region_GFort", "You found the soul of Gerudo Fortress. Its enemies now appear.", "Enemy_MiddleBoss_GerudoThief_Dictionary"),
+    soul("RWaste", "Haunted Wasteland", "Haunted Wasteland Soul", "Ootrr_EnemySoul_Region_Waste", "You found the soul of Haunted Wasteland. Its enemies now appear.", "Enemy_Leever_Dictionary"),
+    soul("RColoss", "Desert Colossus", "Desert Colossus Soul", "Ootrr_EnemySoul_Region_Coloss", "You found the soul of Desert Colossus. Its enemies now appear.", "Enemy_Leever_Dictionary"),
+];
+
+pub fn all() -> impl Iterator<Item = &'static Bo> {
+    SOULS.iter().chain(REGIONS.iter())
+}
+
 pub fn of_item(item: &str) -> Option<&'static Bo> {
-    SOULS.iter().find(|b| b.item == item)
+    all().find(|b| b.item == item)
 }
 
 pub fn is_item(item: &str) -> bool {
     of_item(item).is_some()
 }
 
+pub fn is_region_item(item: &str) -> bool {
+    REGIONS.iter().any(|b| b.item == item)
+}
+
+pub fn of_suffix(suffix: &str) -> Option<&'static Bo> {
+    all().find(|b| b.flag.strip_prefix(FLAG_PREFIX) == Some(suffix))
+}
+
+pub fn region_for_map(map: &str) -> Option<&'static Bo> {
+    let m: &str = map.split('/').next().unwrap_or(map);
+    let idx: usize = if m.starts_with("InsideTheDekuTree") {
+        0
+    } else if m.starts_with("DodongoCavern") {
+        1
+    } else if m.starts_with("InsideJabuJabuBelly") {
+        2
+    } else if m.starts_with("ForestTemple") {
+        3
+    } else if m.starts_with("FireTemple") {
+        4
+    } else if m.starts_with("WaterTemple") {
+        5
+    } else if m.starts_with("ShadowTemple") {
+        6
+    } else if m.starts_with("SpiritTemple") {
+        7
+    } else if m.starts_with("BottomOfTheWell") {
+        8
+    } else if m.starts_with("IceCavern") {
+        9
+    } else if m.starts_with("GerudoTrainingGround") {
+        10
+    } else if m.starts_with("InsideGanonCastle") || m.starts_with("GanonCastle") || m.starts_with("CrumblingGanonCastle") {
+        11
+    } else if m.starts_with("KokiriForest") {
+        12
+    } else if m.starts_with("LostWood") {
+        13
+    } else if m.starts_with("SacredForestMeadow") {
+        14
+    } else if m.starts_with("HyruleField") {
+        15
+    } else if m.starts_with("Market") {
+        16
+    } else if m.starts_with("HyruleCastle") {
+        17
+    } else if m.starts_with("Graveyard") {
+        18
+    } else if m.starts_with("KakarikoVillage") {
+        19
+    } else if m.starts_with("DeathMountainTrail") {
+        20
+    } else if m.starts_with("DeathMountainCrater") {
+        21
+    } else if m.starts_with("GoronCity") {
+        22
+    } else if m.starts_with("ZoraRiver") {
+        23
+    } else if m.starts_with("ZoraDomain") {
+        24
+    } else if m.starts_with("ZoraFountain") {
+        25
+    } else if m.starts_with("LakeHylia") {
+        26
+    } else if m.starts_with("LonLonRanch") {
+        27
+    } else if m.starts_with("GerudoValley") {
+        28
+    } else if m.starts_with("GerudoFortress") {
+        29
+    } else if m.starts_with("HountedWasteland") {
+        30
+    } else if m.starts_with("DesertColossus") {
+        31
+    } else {
+        return None;
+    };
+    Some(&REGIONS[idx])
+}
+
+pub fn region_for_area(area: &str) -> Option<&'static Bo> {
+    let a: &str = area.strip_prefix("the ").unwrap_or(area);
+    let idx: usize = match a {
+        "Deku Tree" => 0,
+        "Dodongo's Cavern" | "Dodongo Cavern" => 1,
+        "Jabu Jabu's Belly" | "Jabu Jabu" => 2,
+        "Forest Temple" => 3,
+        "Fire Temple" => 4,
+        "Water Temple" => 5,
+        "Shadow Temple" => 6,
+        "Spirit Temple" => 7,
+        "Bottom of the Well" => 8,
+        "Ice Cavern" => 9,
+        "Gerudo Training Ground" => 10,
+        "Ganon's Castle" | "Ganon Castle" | "area outside Ganon's Castle" | "Outside Ganon's Castle" => 11,
+        "Kokiri Forest" => 12,
+        "Lost Woods" => 13,
+        "Sacred Forest Meadow" => 14,
+        "Hyrule Field" => 15,
+        "Market" | "Temple of Time" => 16,
+        "Hyrule Castle" | "Castle Grounds" => 17,
+        "Graveyard" => 18,
+        "Kakariko Village" => 19,
+        "Death Mountain Trail" | "Death Mountain" => 20,
+        "Death Mountain Crater" => 21,
+        "Goron City" => 22,
+        "Zora's River" | "Zora River" => 23,
+        "Zora's Domain" | "Zora Domain" => 24,
+        "Zora's Fountain" | "Zora Fountain" => 25,
+        "Lake Hylia" => 26,
+        "Lon Lon Ranch" => 27,
+        "Gerudo Valley" => 28,
+        "Gerudo Fortress" | "Gerudo's Fortress" | "Thieves' Hideout" => 29,
+        "Haunted Wasteland" => 30,
+        "Desert Colossus" => 31,
+        _ => return None,
+    };
+    Some(&REGIONS[idx])
+}
+
+pub fn region_token(b: &Bo) -> String {
+    b.item.replace(' ', "_")
+}
+
 pub fn flags(on: bool) -> Vec<String> {
     if on { SOULS.iter().map(|b| b.flag.to_string()).collect() } else { Vec::new() }
+}
+
+pub fn flags_for(mode: crate::enemy_souls::Mode) -> Vec<String> {
+    mode.souls().iter().map(|b| b.flag.to_string()).collect()
 }
 
 #[cfg(test)]
@@ -95,10 +262,29 @@ mod tests {
             assert_eq!(crate::boss_souls::tbox::content(b.tag), format!("TBox_Soul_{}", b.tag));
             assert!(crate::boss_souls::chest::event_name(b.tag, crate::progressive::Size::Small).len() <= 29, "{}", b.tag);
         }
-        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), 38);
+        let mut rseen: BS<&str> = BS::new();
+        for b in &REGIONS {
+            assert!(d.item(b.item).is_some_and(|i| i.kind == KIND && i.adv && i.actor.is_none() && i.dungeon.is_none()), "{}", b.item);
+            assert!(b.flag.len() <= crate::ap::saved::MAX_NAME, "{}", b.flag);
+            assert!(b.tag.len() <= 9 && b.tag.starts_with('R'), "{}", b.tag);
+            assert!(crate::boss_souls::BOSSES.iter().all(|x| x.tag != b.tag && x.item != b.item && x.flag != b.flag), "{}", b.tag);
+            assert!(SOULS.iter().all(|x| x.tag != b.tag && x.item != b.item && x.flag != b.flag), "{}", b.tag);
+            for k in [b.tag, b.item, b.flag] {
+                assert!(rseen.insert(k), "{k}");
+            }
+            assert!(b.text.starts_with("You found the soul of ") && b.text.contains(b.name) && b.text.split_whitespace().count() <= 20, "{}", b.text);
+            assert!(b.dict.starts_with("Enemy_") && b.dict.ends_with("_Dictionary"), "{}", b.dict);
+            assert_eq!(crate::boss_souls::of_item(b.item), Some(b));
+            assert_eq!(crate::boss_souls::of_tag(b.tag), Some(b));
+            assert_eq!(crate::boss_souls::tbox::content(b.tag), format!("TBox_Soul_{}", b.tag));
+            assert!(crate::boss_souls::chest::event_name(b.tag, crate::progressive::Size::Small).len() <= 29, "{}", b.tag);
+        }
+        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), SOULS.len() + REGIONS.len());
         assert_eq!(of_item("Lizalfos Soul").unwrap().shown(), "Lizalfos Soul");
-        assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul"));
+        assert_eq!(of_item("Forest Temple Soul").unwrap().shown(), "Forest Temple Soul");
+        assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul") && is_item("Forest Temple Soul"));
         assert_eq!(flags(true).len(), 38);
+        assert_eq!(flags_for(crate::enemy_souls::Mode::Regional).len(), 32);
         assert!(flags(false).is_empty());
     }
 }

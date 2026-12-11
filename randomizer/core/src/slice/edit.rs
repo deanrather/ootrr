@@ -640,7 +640,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls, &mut late)?;
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;

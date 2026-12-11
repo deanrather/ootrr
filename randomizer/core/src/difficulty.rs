@@ -516,6 +516,12 @@ pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<en
 
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, souls: bool) -> Res<Vec<Out>> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    stage_planned_mode(rf, o, have, seed, plando, notes, gates, mode)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -620,7 +626,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         gate = gate_picks(o, seed, base)?;
         let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
         step(rf, &mut outs, have, |rf, have| {
-            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_souls(rf, have, &gl, &ov, souls)?;
+            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_mode(rf, have, &gl, &ov, soul_mode)?;
             gput = ps;
             Ok(x)
         })?;
@@ -657,16 +663,16 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
-    if souls {
+    if soul_mode.on() {
         let ed: &enemy_data::Data = enemy_data::data()?;
         let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
         let mut every: Vec<enemy_plan::Add> = crate::slice::enemy_rules::added(ed, &wrote);
         every.extend(adds.iter().cloned());
-        let rows: Vec<enemy_bound::Row> = enemy_bound::bound(ed, true, &picked, &every);
+        let rows: Vec<enemy_bound::Row> = enemy_bound::bound_mode(ed, soul_mode, &picked, &every);
         let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
         puts.extend(gput);
         step(rf, &mut outs, have, |rf, have| {
-            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
+            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage_mode(rf, have, ed, &rows, &puts, soul_mode)?;
             t = n;
             Ok(x)
         })?;
@@ -686,15 +692,20 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 }
 
 pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], souls: bool, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    worked_mode(rf, pk, o, seed, plando, mode, late)
+}
+
+pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() && plando.is_empty() && !souls {
+    if !o.any() && plando.is_empty() && !soul_mode.on() {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates, souls)?
+        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)?
     };
     merge(late, outs);
     Ok((notes, gates))

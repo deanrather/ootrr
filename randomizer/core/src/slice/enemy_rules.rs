@@ -150,10 +150,24 @@ pub fn added(d: &Ed, picks: &[Pk]) -> Vec<Ad> {
 }
 
 pub fn souled(d: &Ed, picks: &[Pk]) -> Map<String, String> {
+    souled_mode(d, picks, crate::enemy_souls::Mode::Enemies)
+}
+
+pub fn souled_mode(d: &Ed, picks: &[Pk], mode: crate::enemy_souls::Mode) -> Map<String, String> {
     let mut out: Map<String, String> = Map::new();
-    for r in eb::bound(d, true, picks, &added(d, picks)) {
+    for r in eb::bound_mode(d, mode, picks, &added(d, picks)) {
         if let Vd::Bound(soul) = r.verdict {
-            let h: String = d.kind(&r.kind).and_then(|k| k.can_kill.clone()).unwrap_or_else(|| crate::slice::soul_rules::token(&soul));
+            let h: String = if mode.regional() {
+                let tok: String = crate::enemy_souls::souls::of_suffix(&soul)
+                    .map(crate::enemy_souls::souls::region_token)
+                    .unwrap_or_else(|| crate::slice::soul_rules::token(&soul));
+                match d.kind(&r.kind).and_then(|k| k.can_kill.clone()) {
+                    Some(ck) => format!("({ck}) and {tok}"),
+                    None => tok,
+                }
+            } else {
+                d.kind(&r.kind).and_then(|k| k.can_kill.clone()).unwrap_or_else(|| crate::slice::soul_rules::token(&soul))
+            };
             out.insert(r.id, h);
         }
     }
@@ -169,8 +183,14 @@ pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
 }
 
 pub fn terms_with(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    terms_mode(picks, d, mode)
+}
+
+pub fn terms_mode(picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
+    let souls: bool = mode.on();
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
-    let held: Map<String, String> = if souls { souled(d, picks) } else { Map::new() };
+    let held: Map<String, String> = if souls { souled_mode(d, picks, mode) } else { Map::new() };
     let mut out: Vec<Term> = Vec::new();
     for g in d.gates.values() {
         let Some(o) = traced(g) else {
@@ -202,7 +222,12 @@ pub fn patch_plan(s: &mut Spec, picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
 }
 
 pub fn patch_with(s: &mut Spec, picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
-    let t: Vec<Term> = terms_with(picks, d, souls)?;
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    patch_mode(s, picks, d, mode)
+}
+
+pub fn patch_mode(s: &mut Spec, picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
+    let t: Vec<Term> = terms_mode(picks, d, mode)?;
     apply(&mut s.regions, &t)?;
     Ok(t)
 }

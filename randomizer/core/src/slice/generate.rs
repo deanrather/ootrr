@@ -363,7 +363,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
-    crate::slice::enemy_rules::patch_with(&mut s, &picks, crate::enemy_rando::data::data()?, p.enemy_souls)?;
+    crate::slice::enemy_rules::patch_mode(&mut s, &picks, crate::enemy_rando::data::data()?, p.enemy_souls_mode)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
 }
 
@@ -436,7 +436,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
     if !picks.is_empty() || p.enemy_souls {
-        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_with(&picks, crate::enemy_rando::data::data()?, p.enemy_souls)?, p.enemy_souls));
+        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_mode(&picks, crate::enemy_rando::data::data()?, p.enemy_souls_mode)?, p.enemy_souls));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {

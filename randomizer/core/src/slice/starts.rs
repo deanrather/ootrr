@@ -27,8 +27,8 @@ pub fn add(d: &Data, p: &Plan, w: &mut World, seed: &str) -> Res<()> {
             w.start.push((i, 1));
         }
     }
-    if p.enemy_souls && p.starting_enemy_souls > 0 {
-        for b in crate::enemy_souls::starting_souls(seed, p.starting_enemy_souls) {
+    if p.enemy_souls_mode.on() && p.starting_enemy_souls > 0 {
+        for b in crate::enemy_souls::starting_souls_for(seed, p.enemy_souls_mode, p.starting_enemy_souls) {
             let i: ItemId = w.item(b.item).ok_or_else(|| E::Msg(format!("{} is not in the logic item list", b.item)))?;
             if !w.start.iter().any(|(id, _)| *id == i) {
                 w.start.push((i, 1));

@@ -14,11 +14,51 @@ pub const SETTING: &str = "shuffle_enemy_souls";
 pub const NUM: u16 = 607;
 pub const START_SETTING: &str = "starting_enemy_souls";
 pub const START_NUM: u16 = 609;
+pub const MODE_SETTING: &str = "enemy_souls_mode";
+pub const MODE_NUM: u16 = 610;
+pub const MODE_ENEMIES: &str = "enemies";
+pub const MODE_REGIONAL: &str = "regional";
 pub const LOGIC: &str = "ootrr_enemy_souls";
 pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on.";
 pub const START_TIP: &str = "Start the game with this many random enemy souls already owned. Those families appear right away and leave the shuffled pool.";
+pub const MODE_TIP: &str = "Group enemy souls by enemy family (38 souls) or by dungeon and overworld region (32 souls).";
 pub const NOTE: &str = "Enemy souls: each kind of enemy stays away until its soul is found, and the soul is shuffled into the pool.";
+pub const REGIONAL_NOTE: &str = "Enemy souls (by region): enemies in each dungeon and overworld area stay away until that region's soul is found.";
 pub const NEEDS_NAVI: &str = "shuffle_enemy_souls needs navi_return on, because Return with Navi is the way out of a room whose enemies have no soul yet";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Off,
+    Enemies,
+    Regional,
+}
+
+impl Mode {
+    pub fn on(self) -> bool {
+        self != Mode::Off
+    }
+
+    pub fn regional(self) -> bool {
+        self == Mode::Regional
+    }
+
+    pub fn souls(self) -> &'static [crate::boss_souls::Boss] {
+        match self {
+            Mode::Off => &[],
+            Mode::Enemies => &souls::SOULS,
+            Mode::Regional => &souls::REGIONS,
+        }
+    }
+
+    pub fn logic_val(self) -> &'static str {
+        match self {
+            Mode::Off => "false",
+            Mode::Enemies => "true",
+            Mode::Regional => MODE_REGIONAL,
+        }
+    }
+}
 
 pub fn read(s: &St, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) -> bool {
     let on: bool = crate::slice::support::toggle(s, SETTING, bad);
@@ -28,12 +68,30 @@ pub fn read(s: &St, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) 
     on
 }
 
-pub fn read_start(s: &St, on: bool, bad: &mut Vec<String>) -> usize {
+pub fn read_mode(s: &St, on: bool, bad: &mut Vec<String>) -> Mode {
+    let raw: String = s.text(MODE_SETTING).map(str::to_string).unwrap_or_else(|e| {
+        bad.push(e.to_string());
+        MODE_ENEMIES.to_string()
+    });
+    if !on {
+        return Mode::Off;
+    }
+    match raw.as_str() {
+        MODE_ENEMIES => Mode::Enemies,
+        MODE_REGIONAL => Mode::Regional,
+        other => {
+            bad.push(format!("{MODE_SETTING} has unknown value {other}"));
+            Mode::Enemies
+        }
+    }
+}
+
+pub fn read_start(s: &St, mode: Mode, bad: &mut Vec<String>) -> usize {
     let n: i64 = s.int(START_SETTING).unwrap_or_else(|e| {
         bad.push(e.to_string());
         0
     });
-    if !on {
+    if !mode.on() {
         return 0;
     }
     let max: usize = souls::SOULS.len();
@@ -41,14 +99,18 @@ pub fn read_start(s: &St, on: bool, bad: &mut Vec<String>) -> usize {
         bad.push(format!("{START_SETTING} must be between 0 and {max}, got {n}"));
         return 0;
     }
-    n as usize
+    (n as usize).min(mode.souls().len())
 }
 
 pub fn starting_souls(seed: &str, count: usize) -> Vec<&'static crate::boss_souls::Boss> {
-    if count == 0 {
+    starting_souls_for(seed, Mode::Enemies, count)
+}
+
+pub fn starting_souls_for(seed: &str, mode: Mode, count: usize) -> Vec<&'static crate::boss_souls::Boss> {
+    if count == 0 || !mode.on() {
         return Vec::new();
     }
-    let mut all: Vec<&'static crate::boss_souls::Boss> = souls::SOULS.iter().collect();
+    let mut all: Vec<&'static crate::boss_souls::Boss> = mode.souls().iter().collect();
     let mut rng: crate::rng::Rng = crate::rng::Rng::from_text(&format!("{seed}/starting_enemy_souls"));
     rng.shuffle(&mut all);
     all.truncate(count.min(all.len()));
@@ -56,12 +118,33 @@ pub fn starting_souls(seed: &str, count: usize) -> Vec<&'static crate::boss_soul
     all
 }
 
+pub fn mode_of(over: &[(&str, &str)]) -> Mode {
+    for (k, v) in over {
+        if *k == LOGIC {
+            return match *v {
+                "true" => Mode::Enemies,
+                MODE_REGIONAL => Mode::Regional,
+                _ => Mode::Off,
+            };
+        }
+    }
+    Mode::Off
+}
+
 pub fn wanted(over: &[(&str, &str)]) -> bool {
-    over.iter().any(|(k, v)| *k == LOGIC && *v == "true")
+    mode_of(over).on()
 }
 
 pub fn notes(on: bool) -> Vec<String> {
-    if on { vec![NOTE.to_string()] } else { Vec::new() }
+    notes_mode(if on { Mode::Enemies } else { Mode::Off })
+}
+
+pub fn notes_mode(mode: Mode) -> Vec<String> {
+    match mode {
+        Mode::Off => Vec::new(),
+        Mode::Enemies => vec![NOTE.to_string()],
+        Mode::Regional => vec![REGIONAL_NOTE.to_string()],
+    }
 }
 
 #[cfg(test)]

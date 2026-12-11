@@ -286,7 +286,7 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {
-    BOSSES.iter().chain(crate::enemy_souls::souls::SOULS.iter())
+    BOSSES.iter().chain(crate::enemy_souls::souls::all())
 }
 
 pub fn of_item(item: &str) -> Option<&'static Boss> {

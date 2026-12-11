@@ -99,6 +99,11 @@ pub fn seal_text(souls: &[String]) -> String {
     let parts: Vec<String> = souls
         .iter()
         .map(|s| {
+            if let Some(b) = crate::enemy_souls::souls::of_suffix(s) {
+                if b.tag.starts_with('R') {
+                    return b.name.to_string();
+                }
+            }
             let n: String = shown_of(s);
             format!("{} {n}", article(&n))
         })

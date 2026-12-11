@@ -54,8 +54,8 @@ fn watched_untraced(d: &Dt) -> Set<&str> {
     d.gates.values().filter(|g: &&Gt| g.is_gate && untraced(&g.opens)).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
-fn judge(d: &Dt, on: bool, id: &str, kind: &str, loose: &Set<&str>) -> Verdict {
-    if !on {
+fn judge_mode(d: &Dt, mode: crate::enemy_souls::Mode, id: &str, map: &str, kind: &str, loose: &Set<&str>) -> Verdict {
+    if !mode.on() {
         return Verdict::Unbound(Why::SettingOff);
     }
     if loose.contains(id) {
@@ -73,19 +73,30 @@ fn judge(d: &Dt, on: bool, id: &str, kind: &str, loose: &Set<&str>) -> Verdict {
     if d.placement(id).is_some_and(|p| p.soul_exempt) {
         return Verdict::Unbound(Why::PlacementExempt);
     }
+    if mode.regional() {
+        return match crate::enemy_souls::souls::region_for_map(map).and_then(|b| b.flag.strip_prefix(FP)) {
+            Some(s) => Verdict::Bound(s.to_string()),
+            None => Verdict::Unbound(Why::NoSoul),
+        };
+    }
     Verdict::Bound(soul.clone())
 }
 
 pub fn bound(d: &Dt, on: bool, picks: &[Pk], extras: &[Ad]) -> Vec<Row> {
+    let mode: crate::enemy_souls::Mode = if on { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    bound_mode(d, mode, picks, extras)
+}
+
+pub fn bound_mode(d: &Dt, mode: crate::enemy_souls::Mode, picks: &[Pk], extras: &[Ad]) -> Vec<Row> {
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
     let loose: Set<&str> = watched_untraced(d);
     let mut out: Vec<Row> = Vec::new();
     for (_, p) in pr(d) {
         let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
-        out.push(Row { id: p.id.clone(), kind: kind.to_string(), verdict: judge(d, on, &p.id, kind, &loose) });
+        out.push(Row { id: p.id.clone(), kind: kind.to_string(), verdict: judge_mode(d, mode, &p.id, &p.map, kind, &loose) });
     }
     for a in extras {
-        out.push(Row { id: a.id.clone(), kind: a.kind.clone(), verdict: judge(d, on, &a.id, &a.kind, &loose) });
+        out.push(Row { id: a.id.clone(), kind: a.kind.clone(), verdict: judge_mode(d, mode, &a.id, &a.map, &a.kind, &loose) });
     }
     out
 }

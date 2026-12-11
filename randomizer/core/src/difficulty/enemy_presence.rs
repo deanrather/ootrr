@@ -122,6 +122,10 @@ fn dir_of(file: &str) -> &str {
 }
 
 pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res<(Vec<Ot>, Tally)> {
+    stage_mode(rf, have, d, rows, puts, crate::enemy_souls::Mode::Enemies)
+}
+
+pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], mode: crate::enemy_souls::Mode) -> Res<(Vec<Ot>, Tally)> {
     let mut t: Tally = Tally::default();
     let bound: Vec<(&Row, &str)> = rows
         .iter()
@@ -163,10 +167,19 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
         }
     }
     if let Some(soul) = d.kind("Enemy_Skulltula_Gold").filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) {
-        if rows.iter().any(|r| matches!(&r.verdict, Vd::Bound(s) if s == soul)) {
-            let f: String = flag(soul);
+        let active: bool = mode.regional() || rows.iter().any(|r| matches!(&r.verdict, Vd::Bound(s) if s == soul));
+        if active {
+            let f_default: String = flag(soul);
             let cd: crate::slice::data::Data = crate::slice::data::Data::load()?;
             for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+                let f: String = if mode.regional() {
+                    let Some(rf_b) = crate::hints::area::area_of(&cd, &loc.name).as_deref().and_then(crate::enemy_souls::souls::region_for_area) else {
+                        continue;
+                    };
+                    rf_b.flag.to_string()
+                } else {
+                    f_default.clone()
+                };
                 let pid: String = format!("gs/{}", loc.name);
                 let mut n: usize = 0;
                 for r in &loc.refs {
