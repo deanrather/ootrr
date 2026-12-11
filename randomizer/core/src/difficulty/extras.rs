@@ -1,6 +1,7 @@
 use std::collections::HashMap as Map;
 
 use crate::byml::Node;
+use crate::byml::Byml as By;
 use crate::error::Res;
 use crate::flow_locations::dict_id;
 use crate::rng::Rng;
@@ -66,6 +67,10 @@ pub fn fresh(seen: &mut Map<u64, u32>, rng: &mut Rng) -> u64 {
             return h;
         }
     }
+}
+
+pub fn boss_rooms(y: &By) -> Vec<Option<i32>> {
+    y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]).iter().filter(|a| crate::difficulty::horde::BOSSY.iter().any(|b| gyaml(a).starts_with(b))).map(room).collect()
 }
 
 pub fn raw(rf: &mut Romfs, have: Have, path: &str) -> Res<(Vec<u8>, Option<u32>)> {

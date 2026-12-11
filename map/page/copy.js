@@ -5,7 +5,7 @@ const CP_SWAP = { Child: "Adult", Adult: "Child" };
 
 function cpTarget() {
   const rows = mvRows(), me = S.map ? S.maps.find(m => m.name === S.map.name) : null;
-  if (!rows.length || !me || (me.age !== "child" && me.age !== "adult")) return null;
+  if (!rows.length || rows.some(mvReadOnly) || !me || (me.age !== "child" && me.age !== "adult")) return null;
   const to = me.name.replace(/_(Child|Adult)/, (_, a) => "_" + CP_SWAP[a]);
   if (to === me.name || !S.maps.some(m => m.name === to)) return null;
   if (rows.some(r => r.age !== me.age)) return null;
@@ -22,7 +22,9 @@ function cpButtons(box) {
 async function cpRun() {
   const t = cpTarget();
   if (!t || EM.busy || UNDO.busy || MV.drag || CP.sending) return;
-  const rows = mvRows(), name = S.map.name, base = undoBase(name);
+  const rows = mvRows();
+  if (!rows.length || rows.some(mvReadOnly)) return;
+  const name = S.map.name, base = undoBase(name);
   const label = rows.length === 1 ? `copied ${rows[0].kind} to ${t.age}` : `copied ${rows.length} enemies to ${t.age}`;
   CP.sending = true; EM.busy = true; emSay(`Copying to ${t.age}...`);
   const entries = [];

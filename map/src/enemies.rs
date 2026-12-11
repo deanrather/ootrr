@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path as P;
 
-use ootrr_core::difficulty::enemy_crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
+use ootrr_core::enemy_rando::crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
@@ -80,6 +80,7 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
         let o: Json = Json::obj()
             .with("kind", k.as_str().into())
             .with("name", r.get("name").cloned().unwrap_or(Json::Null))
+            .with("base", r.get("base").cloned().unwrap_or(Json::Null))
             .with("type", r.get("type").cloned().unwrap_or(Json::Null))
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))

@@ -2,10 +2,16 @@
 const MV = { picked: new Set(), map: "", drag: null, mouse: null, raf: 0, names: {}, all: [], nmap: "", special: false };
 const MV_NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const mvVanilla = rows => rows.filter(r => r.origin === "vanilla");
+const mvPreview = rows => rows.filter(r => r.fill !== undefined || !!r.draft);
+const mvReadOnly = r => r.origin === "vanilla" || r.fill !== undefined || !!r.draft;
 function mvRefuse(rows, what) {
-  const n = mvVanilla(rows).length;
-  if (!n) return false;
-  emSay(`${n === 1 ? "A vanilla enemy" : `${n} vanilla enemies`} can't be ${what}: it is the game's own and is only shown here. Shift+click drops it from the selection.`, true);
+  const n = mvVanilla(rows).length, p = mvPreview(rows).length;
+  if (!n && !p) return false;
+  if (p && !n) {
+    emSay(`${p === 1 ? "A fill or reshuffle preview enemy" : `${p} preview enemies`} can't be ${what}: it is preview-only and not saved in enemy_placements.json. Shift+click drops it from the selection.`, true);
+    return true;
+  }
+  emSay(`${n === 1 ? "A vanilla enemy" : `${n} vanilla enemies`}${p ? ` (and ${p} preview)` : ""} can't be ${what}: it is the game's own and is only shown here. Shift+click drops it from the selection.`, true);
   return true;
 }
 function mvChange(r, set, un) {
@@ -65,7 +71,7 @@ function mvDraw(F, g) {
     g.strokeStyle = MV_COLOUR; g.fillStyle = MV_COLOUR; g.lineWidth = 2.5 * k;
     g.beginPath(); g.arc(a.p[0], a.p[1], 9 * k, 0, 7); g.stroke();
     g.lineWidth = 2 * k; g.beginPath(); g.moveTo(a.p[0] + a.d[0] * 9 * k, a.p[1] + a.d[1] * 9 * k); g.lineTo(a.tip[0], a.tip[1]); g.stroke();
-    if (r.origin === "vanilla") continue;
+    if (mvReadOnly(r)) continue;
     const on = MV.drag && MV.drag.kind === "turn";
     g.fillStyle = on ? "#fff" : MV_COLOUR; g.strokeStyle = "#000"; g.lineWidth = 1.5 * k;
     g.beginPath(); g.arc(a.tip[0], a.tip[1], 5.5 * k, 0, 7); g.fill(); g.stroke();
@@ -76,7 +82,7 @@ function mvHitArrow(x, y) {
   const F = frame(), lim = 9 * devicePixelRatio;
   let best = null, bd = lim;
   for (const r of mvRows()) {
-    if (!emShown(r) || r.origin === "vanilla") continue;
+    if (!emShown(r) || mvReadOnly(r)) continue;
     const a = mvArrow(F, r); if (!a) continue;
     const d = Math.hypot(a.tip[0] - x, a.tip[1] - y);
     if (d < bd) { bd = d; best = r; }
@@ -117,14 +123,18 @@ async function mvReload() {
   if (!name || name !== EM.name) return;
   const me = S.maps.find(m => m.name === name), age = me ? me.age : "";
   const j = await get("/api/enemies/placements?map=" + encodeURIComponent(undoBase(name)));
-  if (EM.name === name) EM.rows = j.rows.filter(r => !age || r.age === "both" || r.age === age);
+  if (EM.name === name) {
+    EM.baseRows = j.rows.filter(r => !age || r.age === "both" || r.age === age);
+    emSyncRows();
+  }
 }
 
 function mvSync(rec) {
-  const at = EM.rows.findIndex(x => x.id === rec.id);
+  const at = EM.baseRows.findIndex(x => x.id === rec.id);
   if (at < 0) return;
-  EM.rows[at] = { ...EM.rows[at], ...emRec(rec) };
-  for (const k of ["gate", "behavior"]) if (!(k in rec)) delete EM.rows[at][k];
+  EM.baseRows[at] = { ...EM.baseRows[at], ...emRec(rec) };
+  for (const k of ["gate", "behavior"]) if (!(k in rec)) delete EM.baseRows[at][k];
+  emSyncRows();
 }
 
 async function mvNames() {
@@ -201,7 +211,8 @@ async function mvDelete() {
       const j = await post("/api/placements/edit", { op: "delete", id: r.id, version: ver, rev: revs[r.id] });
       ver = j.version;
       entries.push({ kind: "placement", map: base, id: r.id, before: o, after: null, rev: null, at: j.index, raw: j.text });
-      EM.rows = EM.rows.filter(x => x.id !== r.id);
+      EM.baseRows = EM.baseRows.filter(x => x.id !== r.id);
+      emSyncRows();
       MV.picked.delete(r.id);
     }
   } catch (e) {
@@ -318,6 +329,8 @@ function mvControls(box) {
   const part = el("div", { id: "mv-controls" });
   if (r.origin === "vanilla") {
     part.append(el("div", { className: "soft", textContent: "Vanilla: shown only. It can't be moved, turned or deleted." }));
+  } else if (r.fill !== undefined || r.draft) {
+    part.append(el("div", { className: "soft", textContent: r.draft ? "Reshuffle preview: read-only (not written to enemy_placements.json)." : `Fill ${r.fill} preview: read-only (not stored in enemy_placements.json).` }));
   } else {
     const cb = el("input", { type: "checkbox", id: "mv-always", checked: r.origin === "special" });
     cb.addEventListener("change", () => mvSwitch(r, cb.checked));

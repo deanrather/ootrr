@@ -1,4 +1,4 @@
-use crate::difficulty::swap_plando as ep;
+use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::world::{LocId, World};

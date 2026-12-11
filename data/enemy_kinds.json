@@ -1,6 +1,6 @@
 {
  "Enemy_Amos": {
-  "name": "Armos",
+  "name": "Amos",
   "rank": 4,
   "source": "vanilla",
   "type": "ordinary",
@@ -46,7 +46,7 @@
   "can_be_placed": true
  },
  "Enemy_Amos_AlwaysRespawn": {
-  "name": "Amos (Always Respawn)",
+  "name": "Amos (Respawns)",
   "rank": 4,
   "source": "vanilla",
   "type": "ordinary",
@@ -84,10 +84,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed"
  },
  "Enemy_Amos_Dictionary": {
-  "name": "Armos",
+  "name": "Amos",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -119,7 +119,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Amos_Dictionary_Undefeated": {
-  "name": "Armos",
+  "name": "Amos",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -157,7 +157,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Anubis",
-  "soul": null,
+  "soul": "Anubis",
   "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": null,
@@ -193,7 +193,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: Center and WayPoint anchors plus PointSymmetryMoving AINB gate staged in enemy_fix_anubis, awaiting emulator visibility and fire kill verification (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Anubis",
   "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
  },
  "Enemy_Anubis_Dictionary": {
@@ -272,7 +272,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -373,7 +373,7 @@
  },
  "Enemy_Bari": {
   "name": "Bari",
-  "rank": 1,
+  "rank": 2,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -383,7 +383,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": false,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -414,8 +414,8 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "ground_lift": 4.5,
-  "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
+  "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
+  "ground_lift": 4.5
  },
  "Enemy_Bari_Dictionary": {
   "name": "Bari",
@@ -590,7 +590,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Beamos_For_High_Place": {
-  "name": "Beamos (For, High, Place)",
+  "name": "Beamos (Tall)",
   "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
@@ -631,49 +631,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "taken out by the user, 4 Dec: a different version of Enemy_Beamos"
- },
- "Enemy_Beamos_Temple": {
-  "name": "Temple Beamos",
-  "rank": 1,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_Beamos",
-  "family": "Beamos",
-  "soul": "Beamos",
-  "can_kill": null,
-  "dies_by_sword": null,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": null,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "fixed",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 0.325,
-   "height": 0.966,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.325,
-   "headroom": 0.966
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 100,
-  "drops": "Drop_Enemy_Bomb_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "still in development: never placed in a game"
+  "cannot_be_placed_reason": "taken out by the user: a different version of Enemy_Beamos"
  },
  "Enemy_Biri": {
   "name": "Biri",
@@ -687,7 +645,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -785,7 +743,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Blue": {
-  "name": "Blue Bubble",
+  "name": "Bubble (Blue)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -796,7 +754,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -833,7 +791,7 @@
   "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at"
  },
  "Enemy_Bubble_Blue_Dictionary": {
-  "name": "Blue Bubble",
+  "name": "Bubble (Blue)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -865,7 +823,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Blue_Dictionary_Undefeated": {
-  "name": "Blue Bubble",
+  "name": "Bubble (Blue)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -897,7 +855,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green": {
-  "name": "Green Bubble",
+  "name": "Bubble (Green)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -908,7 +866,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -944,7 +902,7 @@
   "can_be_placed": true
  },
  "Enemy_Bubble_Green_Big": {
-  "name": "Green Bubble (Big)",
+  "name": "Bubble (Green, Big)",
   "rank": 4,
   "source": "vanilla",
   "type": "ordinary",
@@ -955,7 +913,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -989,10 +947,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: seen in a game in Hyrule Field: \"it just slowly walks forward, doesn't acknowlege me or attack. the placement was good tho.\""
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleGreenBig"
  },
  "Enemy_Bubble_Green_Big_Dictionary": {
-  "name": "Green Bubble (Big)",
+  "name": "Bubble (Green, Big)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1024,7 +982,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Big_Dictionary_Undefeated": {
-  "name": "Green Bubble (Big)",
+  "name": "Bubble (Green, Big)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1056,7 +1014,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Dictionary": {
-  "name": "Green Bubble",
+  "name": "Bubble (Green)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1088,7 +1046,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Dictionary_Undefeated": {
-  "name": "Green Bubble",
+  "name": "Bubble (Green)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1120,7 +1078,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Green_Haribote": {
-  "name": "Bubble (Green, Haribote)",
+  "name": "Bubble (Green, Prop)",
   "rank": 1,
   "source": "vanilla",
   "type": "other",
@@ -1131,7 +1089,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": false,
   "dies_by_dins_fire": null,
@@ -1161,18 +1119,18 @@
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Bubble_Red": {
-  "name": "Red Bubble",
+  "name": "Bubble (Red)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Bubble",
-  "soul": null,
+  "soul": "Bubble",
   "can_kill": "can_kill_bubble_red",
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": false,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -1208,7 +1166,7 @@
   "can_be_placed": true
  },
  "Enemy_Bubble_Red_Dictionary": {
-  "name": "Red Bubble",
+  "name": "Bubble (Red)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1240,7 +1198,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_Red_Dictionary_Undefeated": {
-  "name": "Red Bubble",
+  "name": "Bubble (Red)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1272,13 +1230,13 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_White": {
-  "name": "White Bubble",
+  "name": "Bubble (White)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Bubble",
-  "soul": null,
+  "soul": "Bubble",
   "can_kill": null,
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -1317,10 +1275,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: seen in a game in the Graveyard: \"the white bubble does not aggro from far enough. it just spins in place til you get very close. placement worked tho\""
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleWhite"
  },
  "Enemy_Bubble_White_Dictionary": {
-  "name": "White Bubble",
+  "name": "Bubble (White)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1352,7 +1310,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Bubble_White_Dictionary_Undefeated": {
-  "name": "White Bubble",
+  "name": "Bubble (White)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1383,8 +1341,1145 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
+ "Enemy_C_Anubis": {
+  "name": "Custom Anubis",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Anubis",
+  "family": "Anubis",
+  "soul": "Anubis",
+  "can_kill": "can_kill_anubis",
+  "dies_by_sword": null,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": false,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.502,
+   "height": 2.301,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 6.0,
+   "headroom": 2.301
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 4,
+  "drops": null,
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
+ },
+ "Enemy_C_BeamosLongRange": {
+  "name": "Beamos (Long-Range)",
+  "rank": 4,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Beamos",
+  "family": "Beamos",
+  "soul": "Beamos",
+  "can_kill": "can_kill_beamos",
+  "dies_by_sword": false,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": false,
+  "dies_by_shield": null,
+  "dies_by_bow": false,
+  "movement": "fixed",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.406,
+   "height": 1.208,
+   "rise": 0.0
+  },
+  "scale": {
+   "min": 1.25,
+   "max": 1.25
+  },
+  "needs": {
+   "clear_radius": 0.406,
+   "headroom": 1.208
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_Enemy_Bomb_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "SKIP: re-testing at Lake Hylia shore in Part B"
+ },
+ "Enemy_C_BubbleBlue": {
+  "name": "Custom Bubble (Blue)",
+  "rank": 1,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Bubble_Blue",
+  "family": "Bubble",
+  "soul": "Bubble",
+  "can_kill": "can_kill_blue_bubble",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": true,
+  "dies_by_shield": true,
+  "dies_by_bow": true,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.4,
+   "height": 0.75,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.4,
+   "headroom": 0.75
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_BubbleGreenBig": {
+  "name": "Custom Bubble (Green, Big)",
+  "rank": 4,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Bubble_Green_Big",
+  "family": "Bubble",
+  "soul": "Bubble",
+  "can_kill": "can_kill_green_bubble",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.75,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 1.75
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "FAIL: looks at Link but never attacks; deferred to v2 or background fix"
+ },
+ "Enemy_C_BubbleWhite": {
+  "name": "Custom Bubble (White)",
+  "rank": 1,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Bubble_White",
+  "family": "Bubble",
+  "soul": "Bubble",
+  "can_kill": "can_kill_white_bubble",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.4,
+   "height": 0.75,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.4,
+   "headroom": 0.75
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_LowLevelEnemy_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeadPerforming",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_DarkLink": {
+  "name": "Custom Dark Link",
+  "rank": 10,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_MiddleBoss_DarkLink",
+  "family": "DarkLink",
+  "soul": "Dark_Link",
+  "can_kill": "can_kill_dark_link",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.45,
+   "height": 1.68,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.45,
+   "headroom": 1.68
+  },
+  "enters_voids": true,
+  "enters_voids_note": "seen in the Shadow Temple: Dark Link falls into the void",
+  "enters_water": true,
+  "enters_water_note": "seen stuck underwater where the randomizer put Dark Link beside deep water (the old rule refused it near water as a void-enterer)",
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 3,
+  "drops": null,
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsBattling",
+   "IsDeathEventPlay",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_Gerudo": {
+  "name": "Custom Gerudo Fighter",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_MiddleBoss_GerudoThief",
+  "family": "GerudoThief",
+  "soul": null,
+  "can_kill": "can_kill_gerudo_fighter",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": false,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "walks",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.701,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 1.701
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 4,
+  "drops": "Enemy_MiddleBoss_GerudoThief",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_KnuckleBlack": {
+  "name": "Custom Iron Knuckle (Black)",
+  "rank": 8,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_IronKnuckle_Black",
+  "family": "IronKnuckle",
+  "soul": "Iron_Knuckle",
+  "can_kill": "can_kill_iron_knuckle",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": false,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "walks",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.0,
+   "height": 2.763,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.0,
+   "headroom": 2.763
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 4,
+  "drops": "Drop_Enemy_Rupee_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_KnuckleSilver": {
+  "name": "Custom Iron Knuckle (Silver)",
+  "rank": 8,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_IronKnuckle_Silver",
+  "family": "IronKnuckle",
+  "soul": "Iron_Knuckle",
+  "can_kill": "can_kill_iron_knuckle",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": false,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "walks",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.0,
+   "height": 2.763,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.0,
+   "headroom": 2.763
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 4,
+  "drops": "Drop_Enemy_Rupee_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_KnuckleWhite": {
+  "name": "Custom Iron Knuckle (White)",
+  "rank": 8,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_IronKnuckle_White",
+  "family": "IronKnuckle",
+  "soul": "Iron_Knuckle",
+  "can_kill": "can_kill_iron_knuckle",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": false,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "walks",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.0,
+   "height": 2.763,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.0,
+   "headroom": 2.763
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 4,
+  "drops": "Drop_Enemy_Rupee_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_Leever": {
+  "name": "Custom Leever",
+  "rank": 1,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Leever_Fixed",
+  "family": "Leever",
+  "soul": null,
+  "can_kill": "can_kill_leever_gate",
+  "dies_by_sword": null,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": false,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "burrows",
+  "anchors": [
+   "floor",
+   "sand"
+  ],
+  "body": {
+   "radius": 0.77,
+   "height": 0.981,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.77,
+   "headroom": 0.981
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_LeeverGiant": {
+  "name": "Custom Leever (Big)",
+  "rank": 1,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Leever_Fixed",
+  "family": "Leever",
+  "soul": null,
+  "can_kill": "can_kill_leever_gate",
+  "dies_by_sword": null,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": false,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "burrows",
+  "anchors": [
+   "floor",
+   "sand"
+  ],
+  "body": {
+   "radius": 0.77,
+   "height": 0.981,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.77,
+   "headroom": 0.981
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_Enemy_MagicJar_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_LikeLikeStorage": {
+  "name": "Custom Like-Like (Storage)",
+  "rank": 6,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_LikeLike",
+  "family": "LikeLike",
+  "soul": "Like_Like",
+  "can_kill": "can_kill_like_like",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.35,
+   "height": 2.0,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.35,
+   "headroom": 2.0
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Enemy_LikeLike",
+  "outputs": null,
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "out of scope: shield-eating mega Like Like has its own setting (mega_like_likes)"
+ },
+ "Enemy_C_MoblinClub": {
+  "name": "Custom Moblin (Club)",
+  "rank": 3,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Moblin_Club",
+  "family": "Moblin",
+  "soul": "Moblin",
+  "can_kill": "can_kill_moblin",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.0,
+   "height": 4.0,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.0,
+   "headroom": 4.0
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 6,
+  "drops": "Enemy_Moblin_Club",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
+  "cannot_be_placed_reason": "FAIL: head turns but body/attack stay fixed direction; deferred to v2 or background fix"
+ },
+ "Enemy_C_MoblinSpear": {
+  "name": "Custom Moblin (Spear)",
+  "rank": 3,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Moblin",
+  "family": "Moblin",
+  "soul": "Moblin",
+  "can_kill": "can_kill_moblin",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.857,
+   "height": 3.836,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.857,
+   "headroom": 3.836
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_Enemy_Rupee_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
+ },
+ "Enemy_C_PoeBlue": {
+  "name": "Custom Poe (Blue)",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Poe_Beth",
+  "family": "PoeSisters",
+  "soul": null,
+  "can_kill": "can_kill_poe_sister",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.5,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 8.0,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+ },
+ "Enemy_C_PoeFire": {
+  "name": "Custom Poe (Fire)",
+  "rank": 4,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Poe_Hyrule",
+  "family": "Poe",
+  "soul": null,
+  "can_kill": "can_kill_poe_fire",
+  "dies_by_sword": null,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": true,
+  "dies_by_stick": null,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": null,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.5,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 8.0,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Enemy_Poe_Hyrule",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_PoeGreen": {
+  "name": "Custom Poe (Green)",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Poe_Amy",
+  "family": "PoeSisters",
+  "soul": null,
+  "can_kill": "can_kill_poe_sister",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.5,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 8.0,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+ },
+ "Enemy_C_PoeRed": {
+  "name": "Custom Poe (Red)",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Poe_Joelle",
+  "family": "PoeSisters",
+  "soul": null,
+  "can_kill": "can_kill_poe_sister",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.5,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 8.0,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_Enemy_RangedWeapon_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+ },
+ "Enemy_C_Stalchild": {
+  "name": "Stalchild (anytime)",
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Stalchild",
+  "family": "Stalchild",
+  "soul": null,
+  "can_kill": "can_kill_stalchild",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": true,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.503,
+   "height": 1.404
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 2.25,
+   "headroom": 1.98
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_LowLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "rank": 2,
+  "cannot_be_placed_reason": "SKIP: re-testing at Lake Hylia shore in Part B"
+ },
+ "Enemy_C_StalchildBig": {
+  "name": "Big Stalchild (anytime)",
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Stalchild_Big",
+  "family": "Stalchild",
+  "soul": null,
+  "can_kill": "can_kill_stalchild",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": true,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.711,
+   "height": 2.247
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 2.25,
+   "headroom": 3.0
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Enemy_Stalchild_Big",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "rank": 4
+ },
+ "Enemy_C_TektiteBlue": {
+  "name": "Custom Tektite (Blue)",
+  "rank": 2,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Tektite_Blue",
+  "family": "Tektite",
+  "soul": "Tektite",
+  "can_kill": "can_kill_tektite",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "hops",
+  "anchors": [
+   "floor",
+   "water_surface"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 0.8,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 0.8
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_LowLevelEnemy_03",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_TektiteRed": {
+  "name": "Custom Tektite (Red)",
+  "rank": 1,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Tektite_Red",
+  "family": "Tektite",
+  "soul": "Tektite",
+  "can_kill": "can_kill_tektite",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "hops",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 0.8,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 0.8
+  },
+  "enters_voids": true,
+  "enters_voids_note": "a copy of Enemy_Tektite_Red, seen in the Shadow Temple: Tektites jump into the void",
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true
+ },
+ "Enemy_C_Volvagia": {
+  "name": "Custom Volvagia",
+  "rank": 9,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_DungeonBoss_Volvagia",
+  "family": "Volvagia",
+  "soul": null,
+  "can_kill": null,
+  "dies_by_sword": null,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": null,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.0,
+   "height": 2.0,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 1.0,
+   "headroom": 2.0
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": null,
+  "outputs": null,
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "out of scope: roaming Volvagia has its own setting (volvagia_roams)"
+ },
+ "Enemy_C_Wallmaster": {
+  "name": "Custom Wallmaster",
+  "rank": 4,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Wallmaster",
+  "family": "Wallmaster",
+  "soul": "Wallmaster",
+  "can_kill": "can_kill_wallmaster",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": true,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "hangs",
+  "anchors": [
+   "ceiling",
+   "floor"
+  ],
+  "body": {
+   "radius": 0.9,
+   "height": 1.1,
+   "rise": 1.6
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.9,
+   "headroom": 2.7
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "FAIL: ceiling-only and two visible at once; deferred to v2 or background fix"
+ },
  "Enemy_CrazyFloorTile": {
-  "name": "Flying Tile",
+  "name": "Mimic Tile",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -1395,7 +2490,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -1425,7 +2520,7 @@
   "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned"
  },
  "Enemy_CrazyFloorTile_Dictionary": {
-  "name": "Flying Tile",
+  "name": "Mimic Tile",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -1457,7 +2552,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
-  "name": "Flying Tile",
+  "name": "Mimic Tile",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -1488,57 +2583,6 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
- "Enemy_DarkLink_Roam": {
-  "name": "Dark Link (sees from afar)",
-  "rank": 10,
-  "source": "custom",
-  "type": "miniboss",
-  "base": "Enemy_MiddleBoss_DarkLink",
-  "family": "DarkLink",
-  "soul": null,
-  "can_kill": "can_kill_dark_link",
-  "dies_by_sword": true,
-  "dies_by_bomb": null,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": null,
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 0.45,
-   "height": 1.68,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.45,
-   "headroom": 1.68
-  },
-  "enters_voids": true,
-  "enters_voids_note": "seen in the Shadow Temple (4 Dec 2026): Dark Link falls into the void",
-  "enters_water": true,
-  "enters_water_note": "seen stuck underwater where the randomizer put Dark Link beside deep water (the old rule refused it near water as a void-enterer)",
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 3,
-  "drops": null,
-  "outputs": [
-   "Dead",
-   "IsBattle",
-   "IsBattling",
-   "IsDeathEventPlay",
-   "IsNotBattle",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
- },
  "Enemy_DeadHand": {
   "name": "Dead Hand",
   "rank": 6,
@@ -1546,12 +2590,12 @@
   "type": "miniboss",
   "base": null,
   "family": "DeadHand",
-  "soul": null,
-  "can_kill": null,
+  "soul": "Dead_Hand",
+  "can_kill": "can_kill_dead_hand",
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": null,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -1579,9 +2623,13 @@
   ],
   "max_per_room": 2,
   "drops": "Drop_Enemy_MagicJar_01",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: its 4 to 6 hands are separate Enemy_DeadHand_Hand actors linked from it, and a copy without them has no hands; it needs its hands placed and linked with it"
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "enters_water": true,
+  "enters_water_note": "floats weirdly near water (the user)"
  },
  "Enemy_DeadHand_Dictionary": {
   "name": "Dead Hand",
@@ -1616,13 +2664,13 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_DeadHand_Hand": {
-  "name": "Dead Hand's hand",
+  "name": "Dead Hand's Hand",
   "rank": 2,
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
   "family": "DeadHand",
-  "soul": null,
+  "soul": "Dead_Hand",
   "can_kill": null,
   "dies_by_sword": null,
   "dies_by_bomb": null,
@@ -1660,7 +2708,7 @@
   "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him"
  },
  "Enemy_DeadHand_Hand_Dictionary": {
-  "name": "Dead Hand's hand",
+  "name": "Dead Hand's Hand",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -1770,7 +2818,7 @@
   "can_be_placed": true
  },
  "Enemy_Dekubaba_DekuStickDrop": {
-  "name": "Dekubaba Deku Stick Drop",
+  "name": "Deku Baba (Stick Drop)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -1920,7 +2968,7 @@
   "can_be_placed": true
  },
  "Enemy_Dekubaba_Withered_DekuStickDrop": {
-  "name": "Dekubaba Withered Deku Stick Drop",
+  "name": "Deku Baba (Withered, Stick Drop)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -2003,7 +3051,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": false,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -2068,7 +3116,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Dinolfos_Haribote": {
-  "name": "Dinolfos (Haribote)",
+  "name": "Dinolfos (Prop)",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -2079,7 +3127,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": false,
   "dies_by_dins_fire": null,
@@ -2120,7 +3168,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -2289,7 +3337,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Barinade_Jellyfish": {
-  "name": "Bari (Barinade)",
+  "name": "Barinade's Jellyfish",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2329,7 +3377,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Barinade_Jellyfish_Dictionary": {
-  "name": "Bari (Barinade)",
+  "name": "Barinade's Jellyfish",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2433,7 +3481,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_LeftHand": {
-  "name": "Bongo Bongo (Left Hand)",
+  "name": "Bongo Bongo's Left Hand",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2473,7 +3521,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_LeftHand_Dictionary": {
-  "name": "Bongo Bongo (Left Hand)",
+  "name": "Bongo Bongo's Left Hand",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2505,7 +3553,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_RightHand": {
-  "name": "Bongo Bongo (Right Hand)",
+  "name": "Bongo Bongo's Right Hand",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2545,7 +3593,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_BongoBongo_RightHand_Dictionary": {
-  "name": "Bongo Bongo (Right Hand)",
+  "name": "Bongo Bongo's Right Hand",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2649,7 +3697,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Dodongo_SpawnBabyDodongo": {
-  "name": "Baby Dodongo (King Dodongo)",
+  "name": "King Dodongo's Baby Dodongo",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2929,7 +3977,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Gohma_Egg": {
-  "name": "Gohma Egg (Gohma)",
+  "name": "Ghoma's Gohma Egg",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -2969,7 +4017,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Kotake": {
-  "name": "Dungeon Boss (Kotake)",
+  "name": "Twinrova's Kotake",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3009,7 +4057,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Kotake_Dictionary": {
-  "name": "Dungeon Boss (Kotake)",
+  "name": "Twinrova's Kotake",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3041,7 +4089,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Koume": {
-  "name": "Dungeon Boss (Koume)",
+  "name": "Twinrova's Koume",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3081,7 +4129,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Koume_Dictionary": {
-  "name": "Dungeon Boss (Koume)",
+  "name": "Twinrova's Koume",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3185,7 +4233,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha_Tentacle": {
-  "name": "Morpha (Tentacle)",
+  "name": "Morpha's Tentacle",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3225,7 +4273,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_DungeonBoss_Morpha_Tentacle_Dictionary": {
-  "name": "Morpha (Tentacle)",
+  "name": "Morpha's Tentacle",
   "source": "vanilla",
   "type": "boss",
   "base": null,
@@ -3473,7 +4521,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind"
  },
  "Enemy_FlockGuayManager": {
-  "name": "Flock Guay Manager",
+  "name": "Guay (Flock)",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -3523,7 +4571,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -3657,7 +4705,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
  },
  "Enemy_Floormaster_Little_Dictionary": {
   "name": "Floormaster (Little)",
@@ -3692,7 +4740,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Little_Truth": {
-  "name": "Floormaster Little Truth",
+  "name": "Floormaster (Little, Invisible)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -3732,7 +4780,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Floormaster_Truth": {
-  "name": "Floormaster (Truth)",
+  "name": "Floormaster (Invisible)",
   "rank": 9,
   "source": "vanilla",
   "type": "ordinary",
@@ -3743,7 +4791,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -3776,7 +4824,7 @@
   "can_be_placed": true
  },
  "Enemy_FlyingPot": {
-  "name": "Flying Pot",
+  "name": "Mimic Pot",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -3786,7 +4834,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -3813,10 +4861,10 @@
   "drops": "Enemy_FlyingPot",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
  },
  "Enemy_FlyingPot_Dictionary": {
-  "name": "Flying Pot",
+  "name": "Mimic Pot",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -3848,7 +4896,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_FlyingPot_Dictionary_Undefeated": {
-  "name": "Flying Pot",
+  "name": "Mimic Pot",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -3880,7 +4928,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_FlyingPot_IceCavern": {
-  "name": "Flying Pot (Ice Cavern)",
+  "name": "Mimic Pot (Ice Cavern)",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -3891,7 +4939,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -3921,10 +4969,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
  },
  "Enemy_FlyingPot_ShadowTemple": {
-  "name": "Flying Pot (Shadow Temple)",
+  "name": "Mimic Pot (Shadow Temple)",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -3935,7 +4983,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -3965,10 +5013,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
  },
  "Enemy_FlyingPot_SpiritTemple": {
-  "name": "Flying Pot (Spirit Temple)",
+  "name": "Mimic Pot (Spirit Temple)",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -3979,7 +5027,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -4023,7 +5071,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -4120,7 +5168,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Freezard_Fixed": {
-  "name": "Freezard (Fixed)",
+  "name": "Freezard (Stationary)",
   "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
@@ -4131,7 +5179,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -4163,52 +5211,8 @@
   ],
   "can_be_placed": true
  },
- "Enemy_Gerudo_Fighter": {
-  "name": "Gerudo fighter",
-  "rank": 6,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_MiddleBoss_GerudoThief",
-  "family": "GerudoThief",
-  "soul": null,
-  "can_kill": "can_kill_gerudo_fighter",
-  "dies_by_sword": true,
-  "dies_by_bomb": null,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": false,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "walks",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 0.5,
-   "height": 1.701,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.5,
-   "headroom": 1.701
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 4,
-  "drops": "Enemy_MiddleBoss_GerudoThief",
-  "outputs": [
-   "Dead",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
- },
  "Enemy_GhostPicturePerformer_PhantomGanon": {
-  "name": "Ghost Picture Performer (Phantom Ganon)",
+  "name": "Phantom Ganon's Painting",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -4249,7 +5253,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonHorse": {
-  "name": "Ghost Picture Performer (Phantom Ganon Horse)",
+  "name": "Phantom Ganon's Painting's Horse",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -4290,7 +5294,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonHorse_Imitation": {
-  "name": "Ghost Picture Performer (Phantom Ganon Horse, Imitation)",
+  "name": "Phantom Ganon's Painting's Horse (Fake)",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -4331,7 +5335,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_PhantomGanonImitation": {
-  "name": "Ghost Picture Performer (Phantom Ganon Imitation)",
+  "name": "Phantom Ganon's Painting (Fake)",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -4372,7 +5376,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Amy": {
-  "name": "Ghost Picture Performer (Poe, Amy)",
+  "name": "Poe Amy's Painting",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -4414,7 +5418,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Beth": {
-  "name": "Ghost Picture Performer (Poe, Beth)",
+  "name": "Poe Beth's Painting",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -4456,7 +5460,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Joelle": {
-  "name": "Ghost Picture Performer (Poe, Joelle)",
+  "name": "Poe Joelle's Painting",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -4498,7 +5502,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_GhostPicturePerformer_Poe_Meg": {
-  "name": "Ghost Picture Performer (Poe, Meg)",
+  "name": "Poe Meg's Painting",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -4541,7 +5545,7 @@
  },
  "Enemy_Gibdo": {
   "name": "Gibdo",
-  "rank": 6,
+  "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -4551,7 +5555,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -4662,7 +5666,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -4736,14 +5740,14 @@
   "base": null,
   "family": "Gohma",
   "soul": "Gohma_Larvae",
-  "can_kill": null,
+  "can_kill": "can_kill_gohma_larva",
   "dies_by_sword": true,
-  "dies_by_bomb": null,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": null,
-  "dies_by_dins_fire": null,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
@@ -4771,8 +5775,7 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: bare shape added in enemy_write.rs; ready for M1 in-game spawn, Y-drop, and kill check"
+  "can_be_placed": true
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -4844,15 +5847,15 @@
   "type": "ordinary",
   "base": null,
   "family": "Guay",
-  "soul": null,
-  "can_kill": null,
-  "dies_by_sword": null,
+  "soul": "Guay",
+  "can_kill": "can_kill_guay",
+  "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
   "dies_by_hammer": true,
-  "dies_by_dins_fire": null,
+  "dies_by_dins_fire": true,
   "dies_by_hookshot": null,
   "dies_by_shield": null,
   "dies_by_bow": null,
@@ -4872,11 +5875,17 @@
   "enters_voids": null,
   "spawns_alone": true,
   "companions": [],
-  "max_per_room": 100,
+  "max_per_room": 20,
   "drops": "Drop_LowLevelEnemy_00",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "taken out by the user, 4 Dec: Enemy_Guay_Fixed is the Guay we use"
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDelete",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "rank": 1
  },
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
@@ -4916,7 +5925,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayBoss instead"
  },
  "Enemy_Guay_Boss_Dictionary": {
   "name": "Guay (Boss)",
@@ -5015,7 +6024,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Guay_Fixed": {
-  "name": "Guay (Fixed)",
+  "name": "Guay (Stationary)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -5026,7 +6035,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -5059,10 +6068,11 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "out of scope: replaced by Enemy_Guay variants"
  },
  "Enemy_Guay_Flock": {
-  "name": "Guay Flock",
+  "name": "Guay (Flock)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5099,10 +6109,10 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+  "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayFlock instead"
  },
  "Enemy_IronKnuckle_Black": {
-  "name": "Iron Knuckle (Two Iron Knuckles)",
+  "name": "Iron Knuckle (Black)",
   "rank": 8,
   "source": "vanilla",
   "type": "miniboss",
@@ -5141,56 +6151,10 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Black_Awake is placed instead"
- },
- "Enemy_IronKnuckle_Black_Awake": {
-  "name": "Iron Knuckle, black (stands up)",
-  "rank": 8,
-  "source": "custom",
-  "type": "miniboss",
-  "base": "Enemy_IronKnuckle_Black",
-  "family": "IronKnuckle",
-  "soul": "Iron_Knuckle",
-  "can_kill": "can_kill_iron_knuckle",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": false,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "walks",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 1.0,
-   "height": 2.763,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 1.0,
-   "headroom": 2.763
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 4,
-  "drops": "Drop_Enemy_Rupee_01",
-  "outputs": [
-   "Dead",
-   "IsBattle",
-   "IsNotBattle",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleBlack"
  },
  "Enemy_IronKnuckle_Black_Dictionary": {
-  "name": "Iron Knuckle (Two Iron Knuckles)",
+  "name": "Iron Knuckle (Black)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -5219,10 +6183,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_IronKnuckle_Silver": {
-  "name": "Iron Knuckle",
+  "name": "Iron Knuckle (Silver)",
   "rank": 8,
   "source": "vanilla",
   "type": "miniboss",
@@ -5261,56 +6225,10 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_Silver_Awake is placed instead"
- },
- "Enemy_IronKnuckle_Silver_Awake": {
-  "name": "Iron Knuckle, silver (stands up)",
-  "rank": 8,
-  "source": "custom",
-  "type": "miniboss",
-  "base": "Enemy_IronKnuckle_Silver",
-  "family": "IronKnuckle",
-  "soul": "Iron_Knuckle",
-  "can_kill": "can_kill_iron_knuckle",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": false,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "walks",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 1.0,
-   "height": 2.763,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 1.0,
-   "headroom": 2.763
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 4,
-  "drops": "Drop_Enemy_Rupee_01",
-  "outputs": [
-   "Dead",
-   "IsBattle",
-   "IsNotBattle",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleSilver"
  },
  "Enemy_IronKnuckle_Silver_Dictionary": {
-  "name": "Iron Knuckle",
+  "name": "Iron Knuckle (Silver)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -5339,10 +6257,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_IronKnuckle_White": {
-  "name": "Iron Knuckle (Two Iron Knuckles)",
+  "name": "Iron Knuckle (White)",
   "rank": 8,
   "source": "vanilla",
   "type": "miniboss",
@@ -5381,56 +6299,10 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: waits on its chair and rail links; its chairless copy Enemy_IronKnuckle_White_Awake is placed instead"
- },
- "Enemy_IronKnuckle_White_Awake": {
-  "name": "Iron Knuckle, white (stands up)",
-  "rank": 8,
-  "source": "custom",
-  "type": "miniboss",
-  "base": "Enemy_IronKnuckle_White",
-  "family": "IronKnuckle",
-  "soul": "Iron_Knuckle",
-  "can_kill": "can_kill_iron_knuckle",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": false,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "walks",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 1.0,
-   "height": 2.763,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 1.0,
-   "headroom": 2.763
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 4,
-  "drops": "Drop_Enemy_Rupee_01",
-  "outputs": [
-   "Dead",
-   "IsBattle",
-   "IsNotBattle",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleWhite"
  },
  "Enemy_IronKnuckle_White_Dictionary": {
-  "name": "Iron Knuckle (Two Iron Knuckles)",
+  "name": "Iron Knuckle (White)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -5459,7 +6331,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Keese": {
   "name": "Keese",
@@ -5473,7 +6345,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": false,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -5572,7 +6444,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Fire": {
-  "name": "Fire Keese",
+  "name": "Keeze (Fire)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -5583,7 +6455,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": false,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -5618,7 +6490,7 @@
   "can_be_placed": true
  },
  "Enemy_Keese_Fire_Dictionary": {
-  "name": "Fire Keese",
+  "name": "Keeze (Fire)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5650,7 +6522,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Fire_Dictionary_Undefeated": {
-  "name": "Fire Keese",
+  "name": "Keeze (Fire)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5682,7 +6554,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Ice": {
-  "name": "Ice Keese",
+  "name": "Keeze (Ice)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -5693,7 +6565,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": false,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -5728,7 +6600,7 @@
   "can_be_placed": true
  },
  "Enemy_Keese_Ice_Dictionary": {
-  "name": "Ice Keese",
+  "name": "Keeze (Ice)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5760,7 +6632,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Ice_Dictionary_Undefeated": {
-  "name": "Ice Keese",
+  "name": "Keeze (Ice)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5792,8 +6664,8 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Keese_Truth": {
-  "name": "Keese (Truth)",
-  "rank": 1,
+  "name": "Keeze (Invisible)",
+  "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -5803,7 +6675,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": false,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -5838,7 +6710,7 @@
   "can_be_placed": true
  },
  "Enemy_KotakeKoumeBattleManager": {
-  "name": "Kotake Koume Battle Manager",
+  "name": "Kotake Koume (Battle Manager)",
   "rank": 2,
   "source": "vanilla",
   "type": "boss",
@@ -5914,7 +6786,7 @@
   "drops": "Drop_Enemy_MagicJar_02",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs, 2 Dec); SoH leaves it out for the same reason (no spawner)"
+  "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs); SoH leaves it out for the same reason (no spawner)"
  },
  "Enemy_Leever_Big": {
   "name": "Leever (Big)",
@@ -5954,7 +6826,7 @@
   "drops": "Drop_Enemy_Rupee_01",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs, 2 Dec); SoH leaves it out for the same reason (no spawner)"
+  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs); SoH leaves it out for the same reason (no spawner)"
  },
  "Enemy_Leever_Big_Dictionary": {
   "name": "Leever (Big)",
@@ -6085,7 +6957,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Leever_Fixed": {
-  "name": "Leever (fixed)",
+  "name": "Leever (Stationary)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -6127,100 +6999,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_Leever_Gate (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
- },
- "Enemy_Leever_Gate": {
-  "name": "Ranch guard Leever",
-  "rank": 1,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_Leever_Fixed",
-  "family": "Leever",
-  "soul": null,
-  "can_kill": "can_kill_leever_gate",
-  "dies_by_sword": null,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": true,
-  "dies_by_hookshot": false,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "burrows",
-  "anchors": [
-   "floor",
-   "sand"
-  ],
-  "body": {
-   "radius": 0.77,
-   "height": 0.981,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.77,
-   "headroom": 0.981
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 20,
-  "drops": "Drop_Enemy_MagicJar_02",
-  "outputs": [
-   "Dead",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
- },
- "Enemy_Leever_Gate_Giant": {
-  "name": "Giant ranch guard Leever",
-  "rank": 1,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_Leever_Fixed",
-  "family": "Leever",
-  "soul": null,
-  "can_kill": "can_kill_leever_gate",
-  "dies_by_sword": null,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": true,
-  "dies_by_hookshot": false,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "burrows",
-  "anchors": [
-   "floor",
-   "sand"
-  ],
-  "body": {
-   "radius": 0.77,
-   "height": 0.981,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.77,
-   "headroom": 0.981
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 20,
-  "drops": "Drop_Enemy_MagicJar_02",
-  "outputs": [
-   "Dead",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
+  "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
  },
  "Enemy_LikeLike": {
-  "name": "Like Like",
+  "name": "Like-Like",
   "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
@@ -6231,7 +7013,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -6267,7 +7049,7 @@
   "can_be_placed": true
  },
  "Enemy_LikeLike_Dictionary": {
-  "name": "Like Like",
+  "name": "Like-Like",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -6299,7 +7081,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_LikeLike_Dictionary_Undefeated": {
-  "name": "Like Like",
+  "name": "Like-Like",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -6330,48 +7112,6 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
- "Enemy_LikeLike_Mega": {
-  "name": "Mega Like Like",
-  "rank": 6,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_LikeLike",
-  "family": "LikeLike",
-  "soul": "Like_Like",
-  "can_kill": "can_kill_like_like",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": true,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": null,
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 1.35,
-   "height": 2.0,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 1.35,
-   "headroom": 2.0
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 100,
-  "drops": "Enemy_LikeLike",
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the bigger Like Like is not built into the randomizer's draw tables yet"
- },
  "Enemy_Lizalfos": {
   "name": "Lizalfos",
   "rank": 5,
@@ -6384,7 +7124,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -6418,12 +7158,12 @@
  },
  "Enemy_MiddleBoss_BigOcto": {
   "name": "Big Octo",
-  "rank": 5,
+  "rank": 7,
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
   "family": "BigOcto",
-  "soul": null,
+  "soul": "Big_Octo",
   "can_kill": "can_kill_big_octo",
   "dies_by_sword": false,
   "dies_by_bomb": null,
@@ -6470,7 +7210,7 @@
    "Rotate"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: its only placement waits for an event to appear (IsIntendedForEventAppear) and turns Jabu-Jabu's room through Rotate and ReverseRotate; a copy needs its own way to appear"
+  "cannot_be_placed_reason": "needs fixing: needs a ReferenceStartPos link ~10 m away so QueryBigOctoCalcCircle orbits an arena center instead of spinning in place; use Enemy_C_BigOcto instead"
  },
  "Enemy_MiddleBoss_BigOcto_Dictionary": {
   "name": "Big Octo",
@@ -6514,7 +7254,7 @@
   "type": "miniboss",
   "base": null,
   "family": "DarkLink",
-  "soul": null,
+  "soul": "Dark_Link",
   "can_kill": "can_kill_dark_link",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -6541,7 +7281,7 @@
    "headroom": 1.68
   },
   "enters_voids": true,
-  "enters_voids_note": "seen in the Shadow Temple (4 Dec 2026): Dark Link falls into the void",
+  "enters_voids_note": "seen in the Shadow Temple: Dark Link falls into the void",
   "enters_water": true,
   "enters_water_note": "seen stuck underwater where the randomizer put Dark Link beside deep water (the old rule refused it near water as a void-enterer)",
   "spawns_alone": null,
@@ -6557,7 +7297,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "its copy Enemy_DarkLink_Roam is placed instead: the copy notices Link from the Iron Knuckle's distance and the original only from 1.4 m; his own Water Temple room keeps the original"
+  "cannot_be_placed_reason": "its copy Enemy_C_DarkLink is placed instead: the copy notices Link from the Iron Knuckle's distance and the original only from 1.4 m; his own Water Temple room keeps the original"
  },
  "Enemy_MiddleBoss_DarkLink_Dictionary": {
   "name": "Dark Link",
@@ -6592,10 +7332,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "the dictionary entry of a miniboss; spawned and killed in a kill sitting; not yet switched on"
+  "cannot_be_placed_reason": "the dictionary entry of a miniboss; spawned and killed; not yet switched on"
  },
  "Enemy_MiddleBoss_DarkLink_EffectLocater": {
-  "name": "Middle Boss Dark Link Effect Locater",
+  "name": "Dark Link (Effects)",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -6677,7 +7417,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room"
+  "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room",
+  "enters_water": true,
+  "enters_water_note": "not to be spawned near water (the user)"
  },
  "Enemy_MiddleBoss_FlareDancer_Dictionary": {
   "name": "Flare Dancer",
@@ -6752,7 +7494,9 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "the fire body of the Flare Dancer; only appears with him"
+  "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot",
+  "enters_water": true,
+  "enters_water_note": "not to be spawned near water (the user)"
  },
  "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
   "name": "Flare Dancer (Fire Body)",
@@ -6790,8 +7534,8 @@
   "cannot_be_placed_reason": "the fire body of the Flare Dancer; only appears with him"
  },
  "Enemy_MiddleBoss_GerudoThief": {
-  "name": "Gerudo Thief (1)",
-  "rank": 6,
+  "name": "Gerudo Thief (Encounter 1)",
+  "rank": 7,
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -6835,7 +7579,7 @@
   "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used"
  },
  "Enemy_MiddleBoss_GerudoThief_02": {
-  "name": "Gerudo Thief (2)",
+  "name": "Gerudo Thief (Encounter 2)",
   "rank": 6,
   "source": "vanilla",
   "type": "miniboss",
@@ -6879,7 +7623,7 @@
   "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used"
  },
  "Enemy_MiddleBoss_GerudoThief_03": {
-  "name": "Gerudo Thief (3)",
+  "name": "Gerudo Thief (Encounter 3)",
   "rank": 6,
   "source": "vanilla",
   "type": "miniboss",
@@ -6923,7 +7667,7 @@
   "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used"
  },
  "Enemy_MiddleBoss_GerudoThief_04": {
-  "name": "Gerudo Thief (4)",
+  "name": "Gerudo Thief (Encounter 4)",
   "rank": 6,
   "source": "vanilla",
   "type": "miniboss",
@@ -6967,7 +7711,7 @@
   "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used"
  },
  "Enemy_MiddleBoss_GerudoThief_Dictionary": {
-  "name": "Gerudo Thief (1)",
+  "name": "Gerudo Thief (Encounter 1)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -7044,7 +7788,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: spawned alone she sits on nothing and cannot be tested (seen 4 Dec 2026), and her death starts the story scene SageOfSpirit_MiddleBossEnd; no chairless copy of her yet"
+  "cannot_be_placed_reason": "out of scope: Nabooru story variant (replaced by Enemy_C_Knuckle*)"
  },
  "Enemy_MiddleBoss_IronKnuckle_Nabooru_Dictionary": {
   "name": "Iron Knuckle (Nabooru)",
@@ -7082,7 +7826,7 @@
   "cannot_be_placed_reason": "the dictionary entry of a miniboss; needs its rail and chair"
  },
  "Enemy_MiddleBoss_Lizalfos": {
-  "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
+  "name": "Lizalfos (Bros)",
   "rank": 5,
   "source": "vanilla",
   "type": "miniboss",
@@ -7093,7 +7837,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -7127,7 +7871,7 @@
   "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times). Its AI (Lizalfos.action.Flee, MiddleBoss_Lizalfos.action.ReturnToSafePosition and both InaccessibleToTarget sequences) runs QueryActorCalcNearestScaffoldForMiddleBossLizalfos over its Scaffold links with no check that any is linked, and every game placement has 7 or 8 Scaffold DestinationAnchors; its partner link only picks a battle ally. A copy needs Scaffold anchors written and linked with it"
  },
  "Enemy_MiddleBoss_Lizalfos_Dictionary": {
-  "name": "Lizalfos (Dodongo's Cavern miniboss pair)",
+  "name": "Lizalfos (Bros)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -7162,7 +7906,7 @@
   "cannot_be_placed_reason": "the dictionary entry of a miniboss; crashes without its partner and platform links"
  },
  "Enemy_MiddleBoss_Poe_Meg": {
-  "name": "Meg (firstborn)",
+  "name": "Poe Meg",
   "rank": 7,
   "source": "vanilla",
   "type": "miniboss",
@@ -7218,7 +7962,7 @@
   "cannot_be_placed_reason": "needs fixing: her brain reads her anchor only behind IsValid, but whether her fight starts away from the Forest Temple scene Dm_ForestTemple_0015 her placement links to is not traced"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
-  "name": "Meg (firstborn)",
+  "name": "Poe Meg",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -7253,7 +7997,7 @@
   "cannot_be_placed_reason": "the dictionary entry of a miniboss; driven by story events; the hammer does not kill it"
  },
  "Enemy_MiddleBoss_Poe_Meg_Dummy": {
-  "name": "Meg, Firstborn (Dummy)",
+  "name": "Poe Meg (Dummy)",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -7293,18 +8037,18 @@
   "cannot_be_placed_reason": "the stand-in for Meg; only appears with her"
  },
  "Enemy_Moblin": {
-  "name": "Moblin",
+  "name": "Moblin (Spear)",
   "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Moblin",
-  "soul": null,
+  "soul": "Moblin",
   "can_kill": "can_kill_moblin",
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -7334,11 +8078,12 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true,
-  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
+  "can_be_placed": false,
+  "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinSpear"
  },
  "Enemy_MoblinClub_ShockWave": {
-  "name": "Moblin Club Shock Wave",
+  "name": "Moblin (Club)'s Shock Wave",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -7375,21 +8120,21 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Moblin_Club": {
-  "name": "Club Moblin (Great Moblin)",
+  "name": "Moblin (Club)",
   "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Moblin",
-  "soul": null,
+  "soul": "Moblin",
   "can_kill": "can_kill_moblin",
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -7420,11 +8165,11 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested: awaiting emulator verification of Turn verb 22 + HomeForwardDir AINB fix in enemy_fix_club_moblin.rs (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinClub",
   "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
  },
  "Enemy_Moblin_Club_Dictionary": {
-  "name": "Club Moblin (Great Moblin)",
+  "name": "Moblin (Club)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -7453,10 +8198,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Moblin_Club_Dictionary_Undefeated": {
-  "name": "Club Moblin (Great Moblin)",
+  "name": "Moblin (Club)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -7485,10 +8230,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Moblin_Dictionary": {
-  "name": "Moblin",
+  "name": "Moblin (Spear)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -7517,10 +8262,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Moblin_Dictionary_Undefeated": {
-  "name": "Moblin",
+  "name": "Moblin (Spear)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -7549,7 +8294,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user, 3 Dec 2026)"
+  "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)"
  },
  "Enemy_Octorok": {
   "name": "Octorok",
@@ -7560,12 +8305,12 @@
   "family": "Octorok",
   "soul": "Octorok",
   "can_kill": "can_kill_octorok",
-  "dies_by_sword": true,
+  "dies_by_sword": false,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
   "dies_by_stick": null,
   "dies_by_slingshot": true,
-  "dies_by_hammer": true,
+  "dies_by_hammer": false,
   "dies_by_dins_fire": null,
   "dies_by_hookshot": true,
   "dies_by_shield": true,
@@ -7671,7 +8416,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -7680,7 +8425,7 @@
   "dies_by_bow": true,
   "movement": "flies",
   "anchors": [
-   "air"
+   "floor"
   ],
   "body": {
    "radius": 1.5,
@@ -7724,7 +8469,7 @@
   "dies_by_bow": null,
   "movement": "flies",
   "anchors": [
-   "air"
+   "floor"
   ],
   "body": {
    "radius": 1.5,
@@ -7850,7 +8595,7 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a group: one placement spawned 4 larvae (sweep 2 Dec); group kinds are out of v2 scope, Enemy_Peahat_Larva_Independent is the single larva"
+  "cannot_be_placed_reason": "a group: one placement spawned 4 larvae; group kinds are out of v2 scope, Enemy_Peahat_Larva_Independent is the single larva"
  },
  "Enemy_Peahat_Larva_Dictionary": {
   "name": "Peahat Larva",
@@ -7917,7 +8662,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Peahat_Larva_Independent": {
-  "name": "Peahat (Larva, Independent)",
+  "name": "Peahat Larva (Independent)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
@@ -7928,7 +8673,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -7962,7 +8707,7 @@
   "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query"
  },
  "Enemy_PhantomGanonHorse": {
-  "name": "Phantom Ganon Horse",
+  "name": "Phantom Ganon' Horse",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8045,7 +8790,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -8078,7 +8823,7 @@
   "can_be_placed": true
  },
  "Enemy_Poe_Amy": {
-  "name": "Amy (fourth born)",
+  "name": "Poe Amy",
   "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
@@ -8120,11 +8865,11 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeGreen",
   "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Amy_Dictionary": {
-  "name": "Amy (fourth born)",
+  "name": "Poe Amy",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8156,7 +8901,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Amy_Dictionary_Undefeated": {
-  "name": "Amy (fourth born)",
+  "name": "Poe Amy",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8188,7 +8933,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Base": {
-  "name": "Poe Base",
+  "name": "Poe (Base)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8228,7 +8973,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Beth": {
-  "name": "Beth (third born)",
+  "name": "Poe Beth",
   "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
@@ -8270,11 +9015,11 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeBlue",
   "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Beth_Dictionary": {
-  "name": "Beth (third born)",
+  "name": "Poe Beth",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8306,7 +9051,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Beth_Dictionary_Undefeated": {
-  "name": "Beth (third born)",
+  "name": "Poe Beth",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8507,7 +9252,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Flat": {
-  "name": "Flat the Younger",
+  "name": "Poe Flat",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -8545,10 +9290,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
  },
  "Enemy_Poe_Flat_Dictionary": {
-  "name": "Flat the Younger",
+  "name": "Poe Flat",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -8580,7 +9325,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Flat_Dictionary_Undefeated": {
-  "name": "Flat the Younger",
+  "name": "Poe Flat",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -8612,7 +9357,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Hyrule": {
-  "name": "Poe (Hyrule Field, fire Poe)",
+  "name": "Poe (Fire)",
   "rank": 4,
   "source": "vanilla",
   "type": "ordinary",
@@ -8656,10 +9401,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: SubLayerSensor and GuardCalculator patched in enemy_fix_poe, awaiting emulator sword/hammer and 8m clear_radius verification (stays manually placeable via --plando-enemy)"
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeFire"
  },
  "Enemy_Poe_Hyrule_Dictionary": {
-  "name": "Poe (Hyrule Field, fire Poe)",
+  "name": "Poe (Fire)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8691,7 +9436,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Hyrule_Dictionary_Undefeated": {
-  "name": "Poe (Hyrule Field, fire Poe)",
+  "name": "Poe (Fire)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8723,7 +9468,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Joelle": {
-  "name": "Joelle (Jo, second born)",
+  "name": "Poe Joelle",
   "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
@@ -8765,11 +9510,11 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: ForestTemple_Defeat* flags verified only in room modules and enemy_fix_poe patches unlinked IsBoot wake-up, awaiting emulator wake and fight verification with 8m clear_radius (stays manually placeable via --plando-enemy)",
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeRed",
   "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
  },
  "Enemy_Poe_Joelle_Dictionary": {
-  "name": "Joelle (Jo, second born)",
+  "name": "Poe Joelle",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8801,7 +9546,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Joelle_Dictionary_Undefeated": {
-  "name": "Joelle (Jo, second born)",
+  "name": "Poe Joelle",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8833,7 +9578,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Sharp": {
-  "name": "Sharp the Elder",
+  "name": "Poe Sharp",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -8871,10 +9616,10 @@
   "drops": null,
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
  },
  "Enemy_Poe_Sharp_Dictionary": {
-  "name": "Sharp the Elder",
+  "name": "Poe Sharp",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -8906,7 +9651,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_Sharp_Dictionary_Undefeated": {
-  "name": "Sharp the Elder",
+  "name": "Poe Sharp",
   "source": "vanilla",
   "type": "other",
   "base": null,
@@ -8938,7 +9683,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Poe_SistersBase": {
-  "name": "Poe Sisters Base",
+  "name": "Poe Sisters",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8979,7 +9724,7 @@
  },
  "Enemy_ReDead": {
   "name": "ReDead",
-  "rank": 9,
+  "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -8989,7 +9734,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9025,8 +9770,7 @@
   "can_be_placed": true
  },
  "Enemy_ReDead_AlwaysRespawn": {
-  "name": "Re Dead (Always Respawn)",
-  "rank": 9,
+  "name": "Re Dead (Respawns)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9036,7 +9780,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9069,11 +9813,12 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "always-respawning duplicate of Enemy_ReDead"
  },
  "Enemy_ReDead_ClimaxOnly": {
-  "name": "Re Dead (Climax Only)",
-  "rank": 2,
+  "name": "Re Dead (Weak)",
+  "rank": 7,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9083,7 +9828,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9194,7 +9939,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9288,7 +10033,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Leaf": {
-  "name": "Scrub (Business, Leaf)",
+  "name": "Business Scrub's Lead",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9328,7 +10073,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Leaf_Dictionary": {
-  "name": "Scrub (Business, Leaf)",
+  "name": "Business Scrub's Lead",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9360,7 +10105,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Business_Seed": {
-  "name": "Scrub Business Seed",
+  "name": "Business Scrub's Seed",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9411,7 +10156,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9441,7 +10186,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Brothers": {
-  "name": "Scrub (Deku, Brothers)",
+  "name": "Deku Scrub (Brother)",
   "rank": 1,
   "source": "vanilla",
   "type": "other",
@@ -9452,7 +10197,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9546,7 +10291,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Leaf": {
-  "name": "Scrub (Deku, Leaf)",
+  "name": "Deku Scrub's Leaf",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9586,7 +10331,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Deku_Leaf_Dictionary": {
-  "name": "Scrub (Deku, Leaf)",
+  "name": "Deku Scrub's Leaf",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9618,7 +10363,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage": {
-  "name": "Scrub (Forest Stage)",
+  "name": "Deku Scrub (Forest Stage)",
   "rank": 1,
   "source": "vanilla",
   "type": "other",
@@ -9629,7 +10374,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9659,7 +10404,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Elder": {
-  "name": "Scrub (Forest Stage, Elder)",
+  "name": "Deku Scrub (Forest Stage Elder)",
   "rank": 1,
   "source": "vanilla",
   "type": "other",
@@ -9670,7 +10415,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9700,7 +10445,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Elder_Leaf": {
-  "name": "Scrub (Forest Stage, Elder, Leaf)",
+  "name": "Deku Scrub (Forest Stage Elder's Leaf)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9740,7 +10485,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_ForestStage_Leaf": {
-  "name": "Scrub (Forest Stage, Leaf)",
+  "name": "Deku Scrub (Forest Stage's Leaf)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9781,7 +10526,7 @@
  },
  "Enemy_Scrub_Mad": {
   "name": "Mad Scrub",
-  "rank": 2,
+  "rank": 4,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9791,7 +10536,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -9888,7 +10633,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Leaf": {
-  "name": "Scrub (Mad, Leaf)",
+  "name": "Mad Scrub's Leaf",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9928,7 +10673,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone"
  },
  "Enemy_Scrub_Mad_Leaf_Dictionary": {
-  "name": "Scrub (Mad, Leaf)",
+  "name": "Mad Scrub's Leaf",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -9966,7 +10711,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Shabom",
-  "soul": null,
+  "soul": "Shabom",
   "can_kill": "can_kill_shabom",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10004,13 +10749,13 @@
   "can_be_placed": true
  },
  "Enemy_Shabom_AlwaysRespawn": {
-  "name": "Shabom (Always Respawn)",
+  "name": "Shabom (Respawns)",
   "rank": 1,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
   "family": "Shabom",
-  "soul": null,
+  "soul": "Shabom",
   "can_kill": "can_kill_shabom",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10046,10 +10791,10 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "taken out by the user, 8 Dec: always-respawn variant"
+  "cannot_be_placed_reason": "taken out by the user: always-respawn variant"
  },
  "Enemy_Shabom_BigOctoChild": {
-  "name": "Shabom Big Octo Child",
+  "name": "Big Octo's Shabom",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -10159,7 +10904,7 @@
   "type": "ordinary",
   "base": null,
   "family": "ShellBlade",
-  "soul": null,
+  "soul": "Shell_Blade",
   "can_kill": "can_kill_shell_blade",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10302,7 +11047,7 @@
   "drops": "Enemy_SkullKid",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: he vanishes by himself before he can be killed (the user, sitting 52); his kills on 4 Dec took 15 s and 35 s"
+  "cannot_be_placed_reason": "needs fixing: triggers BrainVerb 39 (BreakingUp / Disappear) on timers and <= 3.8 m approach; use Enemy_C_SkullKid instead"
  },
  "Enemy_SkullKid_Dictionary": {
   "name": "Skull Kid",
@@ -10380,7 +11125,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -10581,8 +11326,8 @@
   "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token"
  },
  "Enemy_Skulltula_Truth": {
-  "name": "Skulltula (Truth)",
-  "rank": 1,
+  "name": "Skulltula (Invisible)",
+  "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -10592,7 +11337,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -10631,7 +11376,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Skullwalltula",
-  "soul": null,
+  "soul": "Skulltula",
   "can_kill": "can_kill_skullwalltula",
   "dies_by_sword": true,
   "dies_by_bomb": true,
@@ -10741,7 +11486,7 @@
   "type": "ordinary",
   "base": null,
   "family": "Spike",
-  "soul": null,
+  "soul": "Spike",
   "can_kill": "can_kill_spike",
   "dies_by_sword": true,
   "dies_by_bomb": null,
@@ -10912,10 +11657,10 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 3 of 3 sweep runs on 2 Dec"
+  "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead"
  },
  "Enemy_Stalchild_Big": {
-  "name": "Stalchild (Boss)",
+  "name": "Stalchild (Big)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -10952,10 +11697,10 @@
   "drops": "Enemy_Stalchild_Big",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run on 2 Dec"
+  "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run"
  },
  "Enemy_Stalchild_Big_Dictionary": {
-  "name": "Stalchild (Boss)",
+  "name": "Stalchild (Big)",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -11051,7 +11796,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalfos": {
-  "name": "Stalfos (Shadow Temple)",
+  "name": "Stalfos",
   "rank": 6,
   "source": "vanilla",
   "type": "ordinary",
@@ -11087,7 +11832,7 @@
    "headroom": 4.13
   },
   "enters_voids": false,
-  "enters_voids_note": "seen in the Shadow Temple (4 Dec 2026): a Stalfos does not jump into the void, it stops at the edge as if at an invisible wall",
+  "enters_voids_note": "seen in the Shadow Temple: a Stalfos does not jump into the void, it stops at the edge as if at an invisible wall",
   "spawns_alone": true,
   "companions": [],
   "max_per_room": 15,
@@ -11101,7 +11846,7 @@
   "can_be_placed": true
  },
  "Enemy_Stalfos_AlwaysRespawn": {
-  "name": "Stalfos (Always Respawn)",
+  "name": "Stalfos (Respawns)",
   "rank": 6,
   "source": "vanilla",
   "type": "ordinary",
@@ -11146,10 +11891,10 @@
   ],
   "can_be_placed": false,
   "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
-  "cannot_be_placed_reason": "taken out by the user, 8 Dec: always-respawn variant"
+  "cannot_be_placed_reason": "taken out by the user: always-respawn variant"
  },
  "Enemy_Stalfos_Dictionary": {
-  "name": "Stalfos (Shadow Temple)",
+  "name": "Stalfos",
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -11181,7 +11926,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Stalfos_ForChild": {
-  "name": "Stalfos (For Child)",
+  "name": "Stalfos (Child)",
   "rank": 6,
   "source": "vanilla",
   "type": "ordinary",
@@ -11227,7 +11972,7 @@
   "can_be_placed": true
  },
  "Enemy_Stalfos_Haribote": {
-  "name": "Stalfos (Haribote)",
+  "name": "Stalfos (Prop)",
   "rank": 6,
   "source": "vanilla",
   "type": "other",
@@ -11268,7 +12013,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet"
  },
  "Enemy_Stalfos_Weak": {
-  "name": "Stalfos (Forest Temple)",
+  "name": "Stalfos (Weak)",
   "rank": 6,
   "source": "vanilla",
   "type": "miniboss",
@@ -11315,7 +12060,7 @@
   "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot"
  },
  "Enemy_Stalfos_Weak_Dictionary": {
-  "name": "Stalfos (Forest Temple)",
+  "name": "Stalfos (Weak)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -11358,7 +12103,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -11466,7 +12211,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -11503,7 +12248,7 @@
  },
  "Enemy_Tailpasaran": {
   "name": "Tailpasaran",
-  "rank": 1,
+  "rank": 3,
   "source": "vanilla",
   "type": "ordinary",
   "base": null,
@@ -11513,7 +12258,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": true,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -11622,7 +12367,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": null,
@@ -11653,7 +12398,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteBlue"
  },
  "Enemy_Tektite_Blue_Dictionary": {
   "name": "Blue Tektite",
@@ -11719,50 +12465,6 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
- "Enemy_Tektite_Blue_Indoor": {
-  "name": "Blue Tektite (indoor)",
-  "rank": 2,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_Tektite_Blue",
-  "family": "Tektite",
-  "soul": "Tektite",
-  "can_kill": "can_kill_tektite",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "hops",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 0.5,
-   "height": 0.8,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.5,
-   "headroom": 0.8
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 20,
-  "drops": "Drop_LowLevelEnemy_03",
-  "outputs": [
-   "Dead",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
- },
  "Enemy_Tektite_Red": {
   "name": "Red Tektite",
   "rank": 1,
@@ -11775,7 +12477,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -11797,7 +12499,7 @@
    "headroom": 0.8
   },
   "enters_voids": true,
-  "enters_voids_note": "seen in the Shadow Temple (4 Dec 2026): Tektites jump into the void",
+  "enters_voids_note": "seen in the Shadow Temple: Tektites jump into the void",
   "spawns_alone": true,
   "companions": [],
   "max_per_room": 20,
@@ -11806,7 +12508,8 @@
    "Dead",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": false,
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteRed"
  },
  "Enemy_Tektite_Red_Dictionary": {
   "name": "Red Tektite",
@@ -11872,53 +12575,8 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
- "Enemy_Tektite_Red_Indoor": {
-  "name": "Red Tektite (indoor)",
-  "rank": 1,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_Tektite_Red",
-  "family": "Tektite",
-  "soul": "Tektite",
-  "can_kill": "can_kill_tektite",
-  "dies_by_sword": true,
-  "dies_by_bomb": true,
-  "dies_by_boomerang": null,
-  "dies_by_stick": true,
-  "dies_by_slingshot": true,
-  "dies_by_hammer": true,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": "hops",
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 0.5,
-   "height": 0.8,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 0.5,
-   "headroom": 0.8
-  },
-  "enters_voids": true,
-  "enters_voids_note": "a copy of Enemy_Tektite_Red, seen in the Shadow Temple (4 Dec 2026): Tektites jump into the void",
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 20,
-  "drops": "Drop_LowLevelEnemy_02",
-  "outputs": [
-   "Dead",
-   "Logic_Alive"
-  ],
-  "can_be_placed": true
- },
  "Enemy_Tentacle_Blue": {
-  "name": "\"Tentacle\" (Blue)",
+  "name": "Tentacle (Blue)",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -11960,7 +12618,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
  "Enemy_Tentacle_Green": {
-  "name": "\"Tentacle\" (Green)",
+  "name": "Tentacle (Green)",
   "rank": 3,
   "source": "vanilla",
   "type": "other",
@@ -12002,7 +12660,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game"
  },
  "Enemy_Tentacle_Red": {
-  "name": "\"Tentacle\" (Red)",
+  "name": "Tentacle (Red)",
   "rank": 2,
   "source": "vanilla",
   "type": "other",
@@ -12055,7 +12713,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": true,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": null,
   "dies_by_hammer": true,
   "dies_by_dins_fire": false,
@@ -12152,7 +12810,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor": {
-  "name": "False Door",
+  "name": "Mimic Door",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -12190,10 +12848,10 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user, 4 Dec)"
+  "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
  },
  "Enemy_TrickyDoor_Dictionary": {
-  "name": "False Door",
+  "name": "Mimic Door",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -12225,7 +12883,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_Dictionary_Undefeated": {
-  "name": "False Door",
+  "name": "Mimic Door",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -12257,7 +12915,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_SpiritTemple": {
-  "name": "False Door (Spirit Temple)",
+  "name": "Mimic Door (Spirit Temple)",
   "rank": 1,
   "source": "vanilla",
   "type": "mimic",
@@ -12295,10 +12953,10 @@
   "drops": "Drop_LowLevelEnemy_00",
   "outputs": null,
   "can_be_placed": false,
-  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed in a kill sitting"
+  "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
-  "name": "False Door (Spirit Temple)",
+  "name": "Mimic Door (Spirit Temple)",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -12330,7 +12988,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
-  "name": "False Door (Spirit Temple)",
+  "name": "Mimic Door (Spirit Temple)",
   "source": "vanilla",
   "type": "mimic",
   "base": null,
@@ -12360,48 +13018,6 @@
   "outputs": null,
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
- },
- "Enemy_Volvagia_Roam": {
-  "name": "Roaming Volvagia",
-  "rank": 9,
-  "source": "custom",
-  "type": "ordinary",
-  "base": "Enemy_DungeonBoss_Volvagia",
-  "family": "Volvagia",
-  "soul": null,
-  "can_kill": null,
-  "dies_by_sword": null,
-  "dies_by_bomb": null,
-  "dies_by_boomerang": null,
-  "dies_by_stick": null,
-  "dies_by_slingshot": null,
-  "dies_by_hammer": null,
-  "dies_by_dins_fire": null,
-  "dies_by_hookshot": null,
-  "dies_by_shield": null,
-  "dies_by_bow": null,
-  "movement": null,
-  "anchors": [
-   "floor"
-  ],
-  "body": {
-   "radius": 1.0,
-   "height": 2.0,
-   "rise": 0.0
-  },
-  "scale": null,
-  "needs": {
-   "clear_radius": 1.0,
-   "headroom": 2.0
-  },
-  "enters_voids": null,
-  "spawns_alone": null,
-  "companions": [],
-  "max_per_room": 100,
-  "drops": null,
-  "outputs": null,
-  "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: the roaming Volvagia is still in development and not built into the draw tables yet"
  },
  "Enemy_Wallmaster": {
   "name": "Wallmaster",
@@ -12447,7 +13063,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": false,
-  "cannot_be_placed_reason": "needs fixing: spawns and does not act outside its own rooms (seen in the remake, 4 Dec 2026)"
+  "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Wallmaster"
  },
  "Enemy_Wallmaster_Dictionary": {
   "name": "Wallmaster",
@@ -12525,7 +13141,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -12590,7 +13206,7 @@
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
  },
  "Enemy_Wolfos_White": {
-  "name": "White Wolfos",
+  "name": "Wolfos (White)",
   "rank": 6,
   "source": "vanilla",
   "type": "miniboss",
@@ -12601,7 +13217,7 @@
   "dies_by_sword": true,
   "dies_by_bomb": null,
   "dies_by_boomerang": null,
-  "dies_by_stick": true,
+  "dies_by_stick": false,
   "dies_by_slingshot": true,
   "dies_by_hammer": true,
   "dies_by_dins_fire": true,
@@ -12634,7 +13250,7 @@
   "can_be_placed": true
  },
  "Enemy_Wolfos_White_Dictionary": {
-  "name": "White Wolfos",
+  "name": "Wolfos (White)",
   "source": "vanilla",
   "type": "miniboss",
   "base": null,
@@ -12664,5 +13280,353 @@
   "outputs": null,
   "can_be_placed": false,
   "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
+ },
+ "Enemy_C_GuayFlock": {
+  "name": "Custom Guay (Flock)",
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Guay_Flock",
+  "family": "Guay",
+  "soul": "Guay",
+  "can_kill": "can_kill_guay",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.2,
+   "height": 0.234
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.4,
+   "headroom": 1.0
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_LowLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDelete",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "rank": 1,
+  "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None"
+ },
+ "Enemy_C_GuayBoss": {
+  "name": "Custom Guay (Boss)",
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_Guay_Boss",
+  "family": "Guay",
+  "soul": "Guay",
+  "can_kill": "can_kill_guay",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": true,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": "flies",
+  "anchors": [
+   "air"
+  ],
+  "body": {
+   "radius": 0.2,
+   "height": 0.234
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.4,
+   "headroom": 1.0
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 20,
+  "drops": "Drop_Enemy_Rupee_01",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDelete",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "rank": 2,
+  "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None",
+  "cannot_be_placed_reason": "FAIL: not visible at Hyrule Field spot; deferred to v2 or background fix"
+ },
+ "Enemy_C_SkullKid": {
+  "name": "Custom Skull Kid",
+  "rank": 5,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_SkullKid",
+  "family": "SkullKid",
+  "soul": null,
+  "can_kill": "can_kill_skull_kid",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.0,
+   "rise": 0.5
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 100,
+  "drops": "Enemy_SkullKid",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsNotBattle",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails",
+  "cannot_be_placed_reason": "PARTIAL: opens barred door on death, but stands still without attacking; deferred to v2 or background fix"
+ },
+ "Enemy_C_BigOcto": {
+  "name": "Custom Big Octo",
+  "rank": 7,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_MiddleBoss_BigOcto",
+  "family": "BigOcto",
+  "soul": "Big_Octo",
+  "can_kill": "can_kill_big_octo",
+  "dies_by_sword": false,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": false,
+  "dies_by_stick": null,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": false,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": false,
+  "dies_by_shield": null,
+  "dies_by_bow": false,
+  "dies_by_combo": [
+   [
+    "boomerang",
+    "sword"
+   ]
+  ],
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.8,
+   "height": 4.0,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 6.8,
+   "headroom": 4.0
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 2,
+  "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "IsBattle",
+   "IsDeathEventPlay",
+   "IsNotBattle",
+   "Logic_Alive",
+   "ReverseRotate",
+   "Rotate"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "big_octo.rs synthesizes a 2.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
+ },
+ "Enemy_C_FlareDancer": {
+  "name": "Custom Flare Dancer",
+  "rank": 9,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_MiddleBoss_FlareDancer",
+  "family": "FlareDancer",
+  "soul": "Flare_Dancer",
+  "can_kill": "can_kill_flare_dancer",
+  "dies_by_sword": false,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": false,
+  "dies_by_stick": null,
+  "dies_by_slingshot": false,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.25,
+   "height": 1.0,
+   "rise": 2.5
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 5.5,
+   "headroom": 3.5
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 2,
+  "drops": "Drop_HighLevelEnemy_00",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "enters_water": true,
+  "enters_water_note": "not to be spawned near water (the user)",
+  "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE"
+ },
+ "Enemy_C_MiddleBossLizalfos": {
+  "name": "Custom Miniboss Lizalfos",
+  "rank": 5,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_MiddleBoss_Lizalfos",
+  "family": "Lizalfos",
+  "soul": "Lizalfos_and_Dinalfos",
+  "can_kill": "can_kill_lizalfos",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": null,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.611,
+   "rise": 2.5
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 4.0,
+   "headroom": 4.111
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 2,
+  "drops": null,
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_placed": true,
+  "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE"
+ },
+ "Enemy_C_PoeMeg": {
+  "name": "Custom Poe Sister (Meg)",
+  "rank": 7,
+  "source": "custom",
+  "type": "miniboss",
+  "base": "Enemy_MiddleBoss_Poe_Meg",
+  "family": "PoeSisters",
+  "soul": null,
+  "can_kill": "can_kill_meg",
+  "dies_by_sword": false,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": false,
+  "dies_by_stick": null,
+  "dies_by_slingshot": false,
+  "dies_by_hammer": false,
+  "dies_by_dins_fire": false,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "dies_by_combo": [
+   [
+    "slingshot",
+    "sword"
+   ],
+   [
+    "boomerang",
+    "sword"
+   ]
+  ],
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.5,
+   "height": 1.5,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 8.0,
+   "headroom": 1.5
+  },
+  "enters_voids": null,
+  "spawns_alone": null,
+  "companions": [],
+  "max_per_room": 1,
+  "drops": "Drop_Enemy_RangedWeapon_01",
+  "outputs": [
+   "Dead",
+   "IsReceiveAimTerror",
+   "Logic_Alive"
+  ],
+  "can_be_placed": false,
+  "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
+  "cannot_be_placed_reason": "FAIL: stuck in crying animation (missing phase trigger); deferred to v2 or background fix"
  }
 }

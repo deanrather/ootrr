@@ -212,7 +212,7 @@ window.addEventListener("keydown", e => {
 
 const GED_READS = ["Dead", "Logic_Alive"];
 const GED_MG = "#00e5ff";
-const gedCanGuard = (r, gid) => r.origin !== "vanilla" && (!r.gate || r.gate === gid);
+const gedCanGuard = (r, gid) => !mvReadOnly(r) && (!r.gate || r.gate === gid);
 function gedMg() {
   if (!GED.mg) return null;
   const gt = gedSel();
@@ -233,6 +233,7 @@ async function gedGuardToggle(gt, r) {
   const gid = gt.id, name = gid.replace("extra/", ""), base = undoBase(EM.name), on = r.gate !== gid;
   if (!gid.startsWith("extra/gate_")) { gedMgSay("Only a custom gate (extra/gate_NN) can have its guards changed here."); return; }
   if (!GED.recs[gid] || !GED.ver) { gedMgSay(GED.off || "This gate's file entry was not read: reload the map."); return; }
+  if (r.fill !== undefined || r.draft) { gedMgSay(`${r.kind} is a preview enemy: only an enemy you added can guard a gate.`); return; }
   if (r.origin === "vanilla") { gedMgSay(`${r.kind} is a vanilla enemy: only an enemy you added can guard a gate.`); return; }
   if (r.gate && r.gate !== gid) { gedMgSay(`${r.kind} already guards ${r.gate.replace("extra/", "")}: manage that gate to release it first.`); return; }
   const label = on ? `made ${r.kind} a guard of ${name}` : `took ${r.kind} off ${name}`;

@@ -82,7 +82,7 @@ pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
     if side < 0.1 {
         return Err(Fail::bad("the guard side is on the wall's line: click on one side of it"));
     }
-    let g: G = G { id: 0, name: "", map: "", a, b, spot, more: &[], also: &[], sink: 0.0, radius: RAD, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false };
+    let g: G = G { id: 0, name: "", map: "", a, b, spot, more: &[], also: &[], sink: 0.0, radius: RAD, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None };
     let (c, h): ([f32; 2], [f32; 2]) = abox(&g);
     let (c, h): ([f32; 2], [f32; 2]) = ([n_f(c[0]), n_f(c[1])], [n_f(h[0]), n_f(h[1])]);
     let room: f32 = zone_room(a, b, spot, c, h, 0.0);

@@ -11,6 +11,7 @@ use ootrr_web::req::Req;
 
 use crate::attach;
 use crate::files::Files;
+use crate::fills::Fills;
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::mods;
@@ -35,6 +36,7 @@ pub struct Answer {
 
 struct Shown {
     name: String,
+    game: Option<PB>,
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
 }
@@ -64,6 +66,7 @@ pub struct Api {
     placing: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
+    fills: Fills,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,7 +113,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new() }
     }
 
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
@@ -140,7 +143,7 @@ impl Api {
         let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
         let c: place::Click = place::parse(j)?;
         place::placeable(&mk, &c.kind)?;
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&c.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
         let doc: Json = crate::placements::list(&f, Some(base))?;
@@ -153,9 +156,44 @@ impl Api {
         })?;
         let put: attach::Put = place::aim(rule, put.map_err(|m| Fail::new(409, &format!("{} is refused: {m}", c.kind)))?, c.turn);
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
+        let warning: Option<String> = self.with(|s| crate::movers::warn(&mut s.lib, &c.variant, put.at, &spot))?;
         let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
         let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
-        Ok(crate::placements::edit(&f, &add)?)
+        let done: Json = crate::placements::edit(&f, &add)?;
+        Ok(match warning {
+            Some(w) => done.with("warning", w.as_str().into()),
+            None => done,
+        })
+    }
+
+    fn goal(&self, variant: &str) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let listed: Json = crate::placements::list(&f, None)?;
+        let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
+        let not_goal: std::collections::BTreeSet<String> = crate::tables::not_goal(&mk.join("data"));
+        let n: usize = self.with(|s| Ok(crate::reshuffle::goal(&mut s.lib, variant, rows, &not_goal)?.len()))?;
+        Ok(Json::obj().with("map", variant.into()).with("in_goal", Json::Int(n as i64)).with("target", Json::Int((crate::reshuffle::TIMES * n) as i64)))
+    }
+
+    fn reshuffle(&self, j: &Json) -> Hr<Json> {
+        let f: PB = self.placements_file()?;
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let variant: String = body::text(j, "map")?.to_string();
+        let target: Option<usize> = match j.get("target") {
+            None | Some(Json::Null) => None,
+            Some(v) => Some(v.as_f64().filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x <= crate::reshuffle::MOST as f64).ok_or_else(|| Fail::bad(&format!("target must be a whole number from 0 to {}", crate::reshuffle::MOST)))? as usize),
+        };
+        let names: Arc<Names> = self.names()?;
+        let listed: Json = crate::placements::list(&f, None)?;
+        let job: crate::reshuffle::Job = crate::reshuffle::Job { variant, target, seed: crate::reshuffle::seed(), stamp: crate::reshuffle::today() };
+        let out: crate::reshuffle::Out = self.with(|s| {
+            s.lib.def(&job.variant)?;
+            let game: &P = s.game.as_deref().ok_or_else(|| ootrr_core::error::Error::Msg("a reshuffle reads the game from one folder or package, and this program was opened with an update as well".into()))?;
+            let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(game)?;
+            crate::reshuffle::plan(&mut s.lib, &names, &mut rf, &mk.join("data"), &listed, &job)
+        })?;
+        Ok(out.summary.with("batch", out.batch))
     }
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {
@@ -167,7 +205,7 @@ impl Api {
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
         place::placeable(&mk, &p.kind)?;
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&p.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
         place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
             return Err(crate::copy_age::no_variant(&p));
@@ -183,7 +221,7 @@ impl Api {
         let Some(a) = crate::respot::ask(cur, &j)? else {
             return Ok(j);
         };
-        let kind: &ootrr_core::difficulty::enemy_data::Kind = place::kind_of(&a.kind)?;
+        let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&a.kind)?;
         let v: Option<String> = self.with(|s| Ok(a.variants.iter().find(|v| s.lib.def(v).is_ok()).cloned()))?;
         let v: String = v.ok_or_else(|| Fail::new(409, &format!("no map named {} is in this game folder, so the moved enemy's spot can't be measured", a.variants.join(" or "))))?;
         let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
@@ -273,7 +311,7 @@ impl Api {
             return Err(no(&format!("{map} is no map of the open game")));
         }
         let id: u64 = self.warps.begin_teleport(map).map_err(|m| no(&m))?;
-        self.warps.start(id, warp::teleport_command("python", tools, &row.run, map));
+        self.warps.start(id, warp::teleport_command("python", tools, &warp::target(&row), map));
         Ok(Json::obj().with("id", Json::Int(id as i64)))
     }
 
@@ -302,8 +340,42 @@ impl Api {
         })?;
         let floor: V3 = floor.map_err(|m| no(&m))?;
         let id: u64 = self.warps.begin(map, floor).map_err(|m| no(&m))?;
-        self.warps.start(id, warp::warp_command("python", tools, &row.run, map, floor));
+        self.warps.start(id, warp::warp_command("python", tools, &warp::target(&row), map, floor));
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
+    }
+
+    fn spawn(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("spawn needs tools/game/ls4ctl.py"));
+        }
+        let kind: &str = body::text(j, "kind")?;
+        if !warp::plain_name(kind) {
+            return Err(Fail::bad("that is not an actor kind name"));
+        }
+        let at: Option<V3> = if let Some(arr) = j.get("pos").and_then(Json::as_arr) {
+            if arr.len() != 3 {
+                return Err(Fail::bad("pos must be [x, y, z]"));
+            }
+            let mut v: V3 = [0.0; 3];
+            for (i, item) in arr.iter().enumerate() {
+                v[i] = item.as_f64().filter(|n| n.is_finite()).ok_or_else(|| Fail::bad("pos must be finite numbers"))?;
+            }
+            Some(v)
+        } else if j.get("x").is_some() || j.get("y").is_some() || j.get("z").is_some() {
+            let num = |k: &str| j.get(k).and_then(Json::as_f64).filter(|v| v.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be a number")));
+            Some([num("x")?, num("y")?, num("z")?])
+        } else {
+            None
+        };
+        let (row, here): (Row, String) = self.game()?;
+        let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
+        self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
+        Ok(Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into()))
     }
 
     fn names(&self) -> Res<Arc<Names>> {
@@ -340,7 +412,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, lib, flags: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None });
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
             update: update.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -521,9 +593,18 @@ impl Api {
                 let mk: Option<PB> = self.current_modkit();
                 Answer::json(&crate::enemies::gates(mk.as_deref(), p("map")?)?)
             }
+            "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
             "/api/enemies/kinds" => {
                 let mk: Option<PB> = self.current_modkit();
                 Answer::json(&crate::enemies::kinds(mk.as_deref())?)
+            }
+            "/api/enemies/fills" => {
+                let mk: Option<PB> = self.current_modkit();
+                Answer::json(&self.fills.summary(mk.as_deref())?)
+            }
+            "/api/enemies/fill" => {
+                let mk: Option<PB> = self.current_modkit();
+                Answer::json(&self.fills.map_rows(mk.as_deref(), p("index")?, p("map")?)?)
             }
             "/api/editor/catalog" => {
                 let ov: Option<PB> = self.current_data_dir();
@@ -608,6 +689,19 @@ impl Api {
                 let mi: Option<usize> = self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?;
                 Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, map_name, mi))?)
             }
+            "/api/water" => {
+                let map: &str = p("map")?;
+                if r.param("x").is_none() && r.param("y").is_none() && r.param("z").is_none() {
+                    let with_mesh: bool = r.param("mesh").is_some_and(|v| v == "1" || v == "true");
+                    Answer::json(&self.with(|s| crate::water::map_list(&mut s.lib, map, with_mesh))?)
+                } else {
+                    let mut at: V3 = [0.0; 3];
+                    for (k, key) in ["x", "y", "z"].iter().enumerate() {
+                        at[k] = p(key)?.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| Fail::bad(&format!("{key} is not a number")))?;
+                    }
+                    Answer::json(&self.with(|s| crate::water::one(&mut s.lib, map, at))?)
+                }
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -618,8 +712,10 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
-        if (r.path == "/api/warp" || r.path == "/api/teleport") && r.head("origin") != Some(own_origin(r).as_str()) {
-            return Err(Fail::deny("a warp is sent from this program's own page only"));
+        if (r.path == "/api/warp" || r.path == "/api/teleport" || r.path == "/api/game/spawn" || r.path == "/api/spawn")
+            && r.head("origin") != Some(own_origin(r).as_str())
+        {
+            return Err(Fail::deny("a game action is sent from this program's own page only"));
         }
         if !r.head("content-type").is_some_and(|t| t.starts_with("application/json")) {
             return Err(Fail::new(415, "a POST must be JSON"));
@@ -702,6 +798,7 @@ impl Api {
             }
             "/api/warp" => Answer::json(&self.warp(&j)?),
             "/api/teleport" => Answer::json(&self.teleport(&j)?),
+            "/api/game/spawn" | "/api/spawn" => Answer::json(&self.spawn(&j)?),
             "/api/pick" if self.desktop => Answer::json(&ootrr_web::native_pick::api(false, &j)?),
             "/api/settings" => Answer::json(&seeds::chosen(&j)?.json(self.data()?)?),
             "/api/reach" => {
@@ -763,10 +860,20 @@ impl Api {
                 }
                 let f: PB = self.placements_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                let cur: Option<Json> = crate::origin::current(&f, &j)?;
-                let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
-                let checked: Json = self.respot(cur.as_ref(), checked)?;
-                Answer::json(&crate::placements::edit(&f, &checked)?)
+                if j.get("op").and_then(Json::as_str) == Some("batch") {
+                    Answer::json(&crate::placements::edit(&f, &crate::origin::batch(&f, &j)?)?)
+                } else {
+                    let cur: Option<Json> = crate::origin::current(&f, &j)?;
+                    let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
+                    let checked: Json = self.respot(cur.as_ref(), checked)?;
+                    Answer::json(&crate::placements::edit(&f, &checked)?)
+                }
+            }
+            "/api/enemies/reshuffle" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a reshuffle is accepted from this program's own page only"));
+                }
+                Answer::json(&self.reshuffle(&j)?)
             }
             "/api/enemies/place" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -775,6 +882,10 @@ impl Api {
                 Answer::json(&self.place(&j)?)
             }
             "/api/enemies/copy-age" => Answer::json(&self.copy_age(&j)?),
+            "/api/water" => {
+                let list: Vec<(String, V3)> = crate::water::parse(&j).map_err(|e| Fail::bad(&e))?;
+                Answer::json(&self.with(|s| crate::water::many(&mut s.lib, &list))?)
+            }
             "/api/enemies/room" => {
                 let (variant, at): (String, Vec<[f64; 3]>) = place::parse_room(&j)?;
                 let rooms: Vec<Option<i32>> = self.with(|s| {
@@ -955,6 +1066,30 @@ mod tests {
             h.push((k.to_string(), v.to_string()));
         }
         Req { method: method.into(), path: path.into(), query: Vec::new(), heads: h, body: body.as_bytes().to_vec() }
+    }
+
+    #[test]
+    fn the_water_query_answers_one_place_by_get_and_many_by_post() {
+        let Some(root) = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let a: Api = Api::new(false, false);
+        a.open(&PB::from(root), None, &[]).unwrap();
+        let mut get: Req = rq("GET", "/api/water", &[], "");
+        get.query = [("map", "HyruleField_Child"), ("x", "-151.622"), ("y", "124.968"), ("z", "461.039")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let one: Answer = a.answer(&get);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8_lossy(&one.body)).unwrap();
+        println!("GET {j}");
+        assert_eq!((one.status, j.get("under_water").and_then(Json::as_bool)), (200, Some(true)), "{j}");
+        get.query[1].1 = "x".into();
+        assert_eq!(a.answer(&get).status, 400);
+        let body: &str = r#"{"points": [{"map": "HyruleField_Child", "x": -151.622, "y": 124.968, "z": 461.039}, {"map": "HyruleField_Child", "x": 0, "y": 140, "z": 0}, {"map": "ZoraRiver_Child", "x": -40.75, "y": 96.489, "z": 0}]}"#;
+        let many: Answer = a.answer(&rq("POST", "/api/water", &[("content-type", "application/json")], body));
+        let j: Json = ootrr_core::json::parse(&String::from_utf8_lossy(&many.body)).unwrap();
+        println!("POST {j}");
+        let under: Vec<Option<bool>> = j.get("answers").and_then(Json::as_arr).unwrap().iter().map(|x| x.get("under_water").and_then(Json::as_bool)).collect();
+        assert_eq!((many.status, under), (200, vec![Some(true), Some(false), Some(true)]), "{j}");
+        assert_eq!(a.answer(&rq("POST", "/api/water", &[("content-type", "application/json")], r#"{"points": []}"#)).status, 400);
     }
 
     #[test]
@@ -1305,5 +1440,58 @@ mod tests {
         assert_eq!(validate_path_field("data_dir", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(true));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn enemy_fills_routes_validate_and_serve_real_data() {
+        let bare: Api = Api::new(false, false);
+        assert_eq!(bare.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 409);
+        let mut r409: Req = rq("GET", "/api/enemies/fill", &[], "");
+        r409.query = vec![("index".into(), "0".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(bare.answer(&r409).status, 409);
+
+        let d: PB = std::env::temp_dir().join(format!("ootrr-map-api-fills-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let ex: PB = d.join("data").join("enemy_extras");
+        std::fs::create_dir_all(&ex).unwrap();
+        let tsv: &str = "extra/horde/KokiriForest/0001\tKokiriForest\t\tchild\tEnemy_Keese\t1.0\t2.0\t3.0\t0.0\t0.0\tair,2.0,6.0\n";
+        std::fs::write(ex.join("0.tsv.zs"), ootrr_core::zs::compress_raw(tsv.as_bytes(), None).unwrap()).unwrap();
+
+        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let sum: Answer = a.answer(&rq("GET", "/api/enemies/fills", &[], ""));
+        assert_eq!(sum.status, 200);
+        let body: Json = ootrr_core::json::parse(&String::from_utf8(sum.body).unwrap()).unwrap();
+        assert_eq!(body.get("fills").and_then(Json::as_arr).map(<[_]>::len), Some(1));
+
+        let mut r: Req = rq("GET", "/api/enemies/fill", &[], "");
+        r.query = vec![("index".into(), "0".into()), ("map".into(), "KokiriForest_Child".into())];
+        let one: Answer = a.answer(&r);
+        assert_eq!(one.status, 200);
+        let one_j: Json = ootrr_core::json::parse(&String::from_utf8(one.body).unwrap()).unwrap();
+        assert_eq!(one_j.get("map").and_then(Json::as_str), Some("KokiriForest"));
+        let rows_arr: &[Json] = one_j.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows_arr.len(), 1);
+        assert_eq!(rows_arr[0].get("id").and_then(Json::as_str), Some("fill0:extra/horde/KokiriForest/0001"));
+        assert_eq!(rows_arr[0].get("origin").and_then(Json::as_str), Some("fill"));
+
+        let mut bad: Req = rq("GET", "/api/enemies/fill", &[], "");
+        bad.query = vec![("index".into(), "99".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&bad).status, 400);
+
+        let mut missing_param: Req = rq("GET", "/api/enemies/fill", &[], "");
+        missing_param.query = vec![("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&missing_param).status, 400);
+
+        let mut miss_file: Req = rq("GET", "/api/enemies/fill", &[], "");
+        miss_file.query = vec![("index".into(), "9".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&miss_file).status, 404);
+
+        std::fs::write(ex.join("1.tsv.zs"), b"bad-zstd").unwrap();
+        assert_eq!(a.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 422);
+        let mut bad_zs: Req = rq("GET", "/api/enemies/fill", &[], "");
+        bad_zs.query = vec![("index".into(), "1".into()), ("map".into(), "KokiriForest".into())];
+        assert_eq!(a.answer(&bad_zs).status, 422);
+
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

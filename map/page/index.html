@@ -48,6 +48,9 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 .m-pop { display: none; position: fixed; z-index: 20; width: 320px; max-width: calc(100vw - 16px); max-height: min(72vh, 560px); overflow-y: auto; background: #1d222bfa; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.55); padding: 10px; }
 .m-pop input[type=text] { width: 100%; }
 #pop-show { width: 350px; }
+#legend { margin-left: 18px; }
+#legend.off { opacity: .45; }
+#legend.off label { cursor: default; }
 #maps { height: 240px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
 #maps div { padding: 3px 8px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
 #maps div:hover { background: #262d38; }
@@ -74,6 +77,9 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 .em-pal tbody tr { cursor: pointer; }
 .em-pal tbody tr:hover { background: #ffffff0d; }
 .em-pal tr.sel { background: #6aa0ff33; outline: 1px solid var(--hot); }
+.em-pal tr.hi { background: #ff4df022; outline: 1px solid #ff4df0; }
+.em-pal button.em-place { padding: 1px 6px; font-size: 11px; }
+#em-all > summary { list-style-position: inside; }
 .em-pal .kid { font-size: 10px; overflow-wrap: anywhere; }
 .em-pal .pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; }
 .em-pal .pill.miniboss { border-color: #ff6b6b; color: #ff8787; }
@@ -106,7 +112,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #cutbox.off #cut { opacity: .45; }
 #cutv { width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: 9px; color: var(--hot); }
 #cuthi, #cutlo { font-size: 9px; }
-#cut { flex: 1; min-height: 0; width: 16px; writing-mode: vertical-lr; direction: rtl; cursor: pointer; margin: 0; }
+#cut { flex: 1; min-height: 0; width: 22px; position: relative; cursor: pointer; margin: 0; touch-action: none; user-select: none; }
+#cut::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #2a3037; border-radius: 2px; }
+#cutband { position: absolute; left: 50%; width: 4px; margin-left: -2px; background: var(--hot); opacity: .55; }
+#cut .hd { position: absolute; left: 1px; right: 1px; height: 8px; margin-top: -4px; background: #cfd6dd; border: 1px solid #000; border-radius: 3px; box-sizing: border-box; }
+#cutf { background: #8fc1ff; }
+#cutbox.nofl #cutf { opacity: .45; }
+#cutfv { width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: 9px; color: #8fc1ff; }
 #cutbox label { gap: 0; padding: 0; justify-content: center; }
 
 /* Actor details card */
@@ -121,6 +133,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .cross-assoc { margin-top: 6px; padding: 8px; background: #181f2b; border: 1px solid var(--hot); border-radius: 5px; display: flex; flex-direction: column; gap: 6px; }
 .cross-assoc select, .cross-assoc input[type=text] { width: 100%; }
 .cross-rm-row { font-size: 12px; color: var(--warn); }
+#card > h4 { margin: 8px 0 0; font-size: 13px; }
 #needs { margin: 6px 0; user-select: text; overflow-wrap: anywhere; }
 #needs h4 { margin: 8px 0 2px; font-size: 13px; }
 #needs .path { border-left: 3px solid var(--hot); padding-left: 7px; margin: 4px 0 8px; }
@@ -152,6 +165,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 12px; background: #222834; border: 1px solid var(--line); color: var(--soft); }
 .dt-chip:hover { color: var(--text); border-color: var(--hot); }
 .dt-chip.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
+.dt-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); margin-right: 2px; }
+.dt-sep { width: 1px; height: 16px; background: var(--line); margin: 0 6px; }
 #dt-table { flex: 1; min-height: 0; overflow: auto; }
 .dt-grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .dt-grid th { position: sticky; top: 0; background: var(--panel); color: var(--soft); text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; z-index: 1; }
@@ -287,8 +302,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="qn" class="soft"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
-      <button data-pop="pop-display">Display ▾</button>
-      <button data-pop="pop-collision">Collision ▾</button>
+      <button data-pop="pop-view">View ▾</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
@@ -316,12 +330,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="dfilters" style="margin-top:8px">connecting...</div>
       <details id="absent" class="soft" style="display:none"></details>
     </div>
-    <div id="pop-display" class="m-pop">
-      <h3>Display</h3>
+    <div id="pop-view" class="m-pop">
+      <h3>View</h3>
       <div id="look"></div>
-    </div>
-    <div id="pop-collision" class="m-pop">
-      <h3>Collision</h3>
+      <div id="collision"></div>
       <div id="legend"></div>
     </div>
     <div id="pop-mods" class="m-pop">
@@ -348,16 +360,18 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
       <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R resets.<br>Click an actor to inspect; <b>Shift+Click</b> multiple actors (e.g. pots) to batch-name them in the Logic tab.</div>
       <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
-      <div id="cutbox" title="Height cutoff: hides everything above this height. Tick the box or drag the slider to switch it on.">
+      <div id="cutbox" title="Height slice: shows only what lies between the top handle (pale) and the floor handle (blue). Drag a handle, or the band between them to move both. Tick the box or drag to switch it on.">
         <span id="cutv">off</span>
         <span id="cuthi" class="soft"></span>
-        <input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut">
+        <div id="cut" aria-label="Height slice"><div id="cutband"></div><div id="cuth" class="hd" title="Top: hides everything above"></div><div id="cutf" class="hd" title="Floor: hides everything below"></div></div>
         <span id="cutlo" class="soft"></span>
+        <span id="cutfv">off</span>
         <label title="Toggle height cutoff"><input type="checkbox" id="cuton"></label>
       </div>
     </div>
     <div id="em-panel">
       <h3>Enemies on this map</h3>
+      <div id="em-fill-wrap" class="row" style="margin:0 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
       <div id="em-origins"></div>
       <h3 style="margin-top:10px">Marks</h3>
       <div id="em-marks"></div>

@@ -1,4 +1,4 @@
-use ootrr_core::difficulty::enemy_data::Kind;
+use ootrr_core::enemy_rando::data::Kind;
 use ootrr_core::difficulty::ground::Ground as Nav;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
