@@ -20,7 +20,7 @@ pub fn show(a: &[String]) -> Res<()> {
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("no gossip stone text"))?;
     let m: msbt::Msbt = msbt::parse(&e.data)?;
     let ls: Vec<String> = labels(&m);
-    let hs = spread(&ls, &pick(&d, &s, ls.len()));
+    let hs = spread(&ls, &pick(&d, &s, ls.len())?);
     for (l, h) in ls.iter().zip(hs.iter()) {
         let _ = markup(&h.text())?;
         println!("{l}: {}", h.text());

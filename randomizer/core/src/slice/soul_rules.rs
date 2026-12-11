@@ -245,28 +245,35 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
                     for (name, rule) in entries.iter_mut() {
                         if is_gs(name) {
                             let area: Option<String> = crate::hints::area::area_of(d, name).or_else(|| area_for_region_name(&rname).map(str::to_string));
-                            if let Some(tok) = area.as_deref().and_then(region_token_of) {
-                                if let JS::Str(r) = rule {
-                                    *rule = JS::Str(format!("({}) and {tok}", r.trim()));
-                                    gs += 1;
-                                }
+                            let Some(tok) = area.as_deref().and_then(region_token_of) else {
+                                return Err(E::Msg(format!("enemy souls: Gold Skulltula location '{name}' in '{rname}' has no mapped region soul")));
+                            };
+                            if let JS::Str(r) = rule {
+                                *rule = JS::Str(format!("({}) and {tok}", r.trim()));
+                                gs += 1;
                             }
                             continue;
                         }
-                        if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
-                            if needs_regional_kill(r) {
-                                *r = format!("({}) and {tok}", r.trim());
-                                done += 1;
-                            }
+                        if let JS::Str(r) = rule
+                            && needs_regional_kill(r)
+                        {
+                            let Some(tok) = reg_soul.as_deref() else {
+                                return Err(E::Msg(format!("enemy souls: logic region '{rname}' location '{name}' has a kill rule with no mapped region soul")));
+                            };
+                            *r = format!("({}) and {tok}", r.trim());
+                            done += 1;
                         }
                     }
                 } else if k == "events" || k == "exits" {
-                    for (_, rule) in entries.iter_mut() {
-                        if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
-                            if needs_regional_kill(r) {
-                                *r = format!("({}) and {tok}", r.trim());
-                                done += 1;
-                            }
+                    for (name, rule) in entries.iter_mut() {
+                        if let JS::Str(r) = rule
+                            && needs_regional_kill(r)
+                        {
+                            let Some(tok) = reg_soul.as_deref() else {
+                                return Err(E::Msg(format!("enemy souls: logic region '{rname}' {k} '{name}' has a kill rule with no mapped region soul")));
+                            };
+                            *r = format!("({}) and {tok}", r.trim());
+                            done += 1;
                         }
                     }
                 }
@@ -434,8 +441,28 @@ mod tests {
     fn soul_rules_regional_gates_areas_and_skips_exempt_scrubs() {
         let d: D = D::load().unwrap();
         let mut f: Vec<JS> = files();
+        let total_kill_rules: usize = f
+            .iter()
+            .filter_map(|file| match file {
+                JS::Arr(regions) => Some(regions.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|reg| match reg {
+                JS::Obj(fields) => Some(fields.as_slice()),
+                _ => None,
+            })
+            .flat_map(|fields| fields.iter())
+            .filter(|(k, _)| matches!(k.as_str(), "locations" | "events" | "exits"))
+            .filter_map(|(_, v)| match v {
+                JS::Obj(entries) => Some(entries.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .filter(|(name, rule)| !is_gs(name) && matches!(rule, JS::Str(r) if needs_regional_kill(r)))
+            .count();
         let got: usize = apply_mode(&mut f, &d, crate::enemy_souls::Mode::Regional).unwrap();
-        assert!(got >= 110, "got={got}");
+        assert!(got >= 110 + total_kill_rules, "got={got} expected at least {}", 110 + total_kill_rules);
         let reg_on: [(&str, &str); 1] = [(crate::enemy_souls::LOGIC, crate::enemy_souls::MODE_REGIONAL)];
         let none: WO = ww(&d, &[]).unwrap();
         let reg: WO = ww(&d, &reg_on).unwrap();
@@ -455,5 +482,10 @@ mod tests {
             let eq: bool = format!("{:?}", none.locs[i].rule.node) == format!("{:?}", reg.locs[j].rule.node);
             assert_eq!(eq, same, "{loc}");
         }
+        let mut unmapped: Vec<JS> = vec![JS::Arr(vec![JS::Obj(vec![
+            ("region_name".to_string(), JS::Str("Mystery Unmapped Room".to_string())),
+            ("locations".to_string(), JS::Obj(vec![("Mystery Check".to_string(), JS::Str("can_kill_keese".to_string()))])),
+        ])])];
+        assert!(apply_mode(&mut unmapped, &d, crate::enemy_souls::Mode::Regional).is_err());
     }
 }

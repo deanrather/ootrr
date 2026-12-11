@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::{area_of, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
+use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
@@ -327,14 +328,20 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
     out
 }
 
-fn soul_candidates(d: &Data, seed: &SeedFile) -> (Vec<Hint>, Vec<Hint>) {
-    let req: BS<String> = crate::slice::starts::rebuild(d, seed)
-        .ok()
-        .and_then(|(w, place)| {
-            let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).ok()?;
-            Some(sp.required.into_iter().map(|l| w.locs[l].name.clone()).collect())
-        })
-        .unwrap_or_default();
+fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
+    let req: BS<String> = if crate::slice::data::away().items.is_empty() {
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
+        let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place)?;
+        sp.required.into_iter().map(|l| w.locs[l].name.clone()).collect()
+    } else {
+        crate::slice::starts::rebuild(d, seed)
+            .ok()
+            .and_then(|(w, place)| {
+                let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).ok()?;
+                Some(sp.required.into_iter().map(|l| w.locs[l].name.clone()).collect())
+            })
+            .unwrap_or_default()
+    };
     let mut seen: BS<(String, String)> = BS::new();
     let mut need: Vec<Hint> = Vec::new();
     let mut rest: Vec<Hint> = Vec::new();
@@ -359,7 +366,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> (Vec<Hint>, Vec<Hint>) {
             rest.push(Hint { item: item_text(&item), place });
         }
     }
-    (need, rest)
+    Ok((need, rest))
 }
 
 fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
@@ -387,9 +394,9 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     out
 }
 
-pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Vec<Said> {
+pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Res<Vec<Said>> {
     if slots == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let mut rng: Rng = Rng::from_text(&format!("{}/hints", seed.seed));
     let has_souls: bool = seed.placements.values().any(|i| crate::enemy_souls::is_item(i))
@@ -397,13 +404,13 @@ pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Vec<Said> {
     if !has_souls {
         let items: Vec<Hint> = varied(candidates(d, seed), &mut rng);
         let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-        return mix(slots, &mut rng, areas(d, seed), items, junk);
+        return Ok(mix(slots, &mut rng, areas(d, seed), items, junk));
     }
     let items: Vec<Hint> = varied(regular_candidates(d, seed), &mut rng);
-    let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed);
+    let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed)?;
     let souls: Vec<Hint> = varied(need, &mut rng).into_iter().chain(varied(rest, &mut rng)).collect();
     let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
-    mix_with(slots, &mut rng, areas(d, seed), items, souls, junk)
+    Ok(mix_with(slots, &mut rng, areas(d, seed), items, souls, junk))
 }
 
 /// The area a stone stands in: GOSSIP_KOKIRI_FOREST_01 -> KOKIRI_FOREST.
@@ -703,7 +710,7 @@ mod tests {
                 }
             }
         }
-        let v: Vec<Said> = pick(&d, &seed, 40);
+        let v: Vec<Said> = pick(&d, &seed, 40).unwrap();
         assert_eq!(v.len(), 40);
         assert!(most(&v) <= COPIES);
         for s in &v {
