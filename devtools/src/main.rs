@@ -60,6 +60,7 @@ mod records;
 mod reshuffle;
 mod respot;
 mod rules;
+mod save_build;
 mod search;
 mod seeds;
 mod seek;

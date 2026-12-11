@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 21] = [
+pub const CMDS: [Cmd; 22] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -79,12 +79,22 @@ pub const CMDS: [Cmd; 21] = [
         what: "the water actors of a map (place, turn, scale, model, footprint), or whether a place is under a water surface: surface_y, depth, the actor",
         opts: &["--file"],
     },
+    Cmd {
+        name: "save-build",
+        words: (0, 0),
+        shape: "--recipe <file.json> --base <progress.sav> --out <progress.sav>",
+        what: "apply a recipe JSON to a base progress.sav without a game dump",
+        opts: &["--recipe", "--base", "--out"],
+    },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 34] = [
+const OPTS: [(&str, &str); 37] = [
+    ("--recipe", "<file.json>: save recipe JSON (recipe_version 1) to apply to --base"),
+    ("--base", "<progress.sav>: input save file to read (never overwritten)"),
+    ("--out", "<progress.sav>: output save file to write atomically"),
     ("--placements", "<enemy_placements.json>: movers counts the generated rows of this file that stand on or in collision that moves, per map. reshuffle changes this file"),
     ("--target", "<number>: how many enemies the map and age should hold in all (10 x its vanilla enemies in the goal)"),
     ("--to", "<x,y,z>: the line ends here (no spaces). The other end is the place given"),

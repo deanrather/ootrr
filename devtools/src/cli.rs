@@ -114,6 +114,9 @@ impl Shelf {
 }
 
 fn answer(o: &Opts) -> Ask<Said> {
+    if o.cmd == "save-build" {
+        return crate::save_build::cli(o);
+    }
     let mut s: Shelf = Shelf::open(o)?;
     match o.cmd {
         "maps" => ask::maps(&mut s, o),
@@ -235,7 +238,7 @@ mod tests {
     fn help_for_what_is_no_command_is_refused() {
         let code = |t: &str| format!("{:?}", run(&t.split_whitespace().map(str::to_string).collect::<Vec<String>>()));
         assert_eq!(code("help nonsense"), format!("{:?}", ExitCode::from(2)));
-        for t in ["help", "help place", "place --help", "help --text", "help --game x", "help --help", "help place --text"] {
+        for t in ["help", "help place", "place --help", "save-build --help", "help save-build", "help --text", "help --game x", "help --help", "help place --text"] {
             assert_eq!(code(t), format!("{:?}", ExitCode::SUCCESS), "{t}");
         }
     }
