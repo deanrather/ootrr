@@ -305,6 +305,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::toggle(d::camera::NUM, d::camera::SETTING, "difficulty", "Camera views", false)
+            .tip("Tilt past looking up for first-person or pull high for an overhead view. Click the right stick to leave first-person. Untested in game."),
     ]
 }
 
