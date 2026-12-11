@@ -2373,6 +2373,52 @@
     "can_be_placed": true,
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
   },
+  "Enemy_C_PoeBig": {
+    "name": "Custom Big Poe",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Big",
+    "family": "Poe",
+    "soul": null,
+    "can_kill": "can_kill_poe_fire",
+    "dies_by_sword": null,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": null,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": null,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 1.0,
+      "height": 4.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 8.0,
+      "headroom": 6.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "untested: pending live verification"
+  },
   "Enemy_C_PoeBlue": {
     "name": "Custom Poe (Blue)",
     "rank": 7,

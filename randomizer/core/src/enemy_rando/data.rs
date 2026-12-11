@@ -894,8 +894,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (358, 1086, 123));
-        assert_eq!(ranked, 147);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1086, 123));
+        assert_eq!(ranked, 148);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1289,18 +1289,18 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_carries_the_ten_dies_by_fields_as_true_false_or_null() {
+    fn every_kind_carries_the_eleven_dies_by_fields_as_true_false_or_null() {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 358);
+        assert_eq!(all.len(), 359);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
                 assert!(matches!(v, J::Null) || v.as_bool().is_some(), "{id} dies_by_{w} is not true, false or null");
             }
             let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_") && n.as_str() != "dies_by_combo").count();
-            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the ten");
+            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the eleven");
         }
         let d: &Data = data().unwrap();
         let keese: Dies = d.kinds["Enemy_Keese"].dies_by;

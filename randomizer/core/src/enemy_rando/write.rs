@@ -40,6 +40,7 @@ pub const BARE: &[&str] = &[
     "Enemy_C_FloormasterMini",
     "Enemy_C_PoeFlat",
     "Enemy_C_PoeSharp",
+    "Enemy_C_PoeBig",
 ];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
