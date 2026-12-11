@@ -116,8 +116,6 @@ fn module_and_hash_names_are_our_own() {
     assert_eq!(file_of(&m).as_deref(), Some(g.as_str()));
     assert_ne!(pick_hash(7), crate::pot_slice::twin::pick_hash(7));
     assert_ne!(pick_hash(7), tell_hash(7));
-    assert_ne!(pick_hash(7), tell_night_hash(7));
-    assert_ne!(tell_hash(7), tell_night_hash(7));
     assert_eq!(pick_hash(7), pick_hash(7));
     assert_eq!(static_of("Banc/A/A_Child_Dynamic.bcett.byml.zs").as_deref(), Some("Banc/A/A_Child_Static.bcett.byml.zs"));
     assert_eq!(static_of("Banc/A/A_Child_Static.bcett.byml.zs").as_deref(), Some("Banc/A/A_Child_Static.bcett.byml.zs"));
@@ -192,24 +190,12 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         let g: String = file_of(&module).unwrap();
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
         assert!(s.tell, "{}", s.loc);
-        let dyn_file: String = dynamic_of(&s.file).unwrap();
-        files.entry(dyn_file.clone()).or_insert_with(|| edited(&edits, &dyn_file));
-        let dy: &Byml = &files[&dyn_file];
         let y: &Byml = &files[&s.file];
         let enemy_node: &Node = actors(y).iter().find(|a| hash_of(a) == Some(s.hash)).unwrap();
         let room: Option<&Node> = enemy_node.get("Dynamic").and_then(|d| d.get(ROOM));
-        if room.is_some() {
-            let t: &Node = actors(dy).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
-            assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL_DUNGEON), Some(&before(&s.flag))));
-            assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
-            assert!(actors(y).iter().all(|a| hash_of(a) != Some(tell_hash(s.hash))));
-            assert!(actors(dy).iter().all(|a| hash_of(a) != Some(tell_night_hash(s.hash))));
-        } else {
-            let t: &Node = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
-            assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL_DAY), Some(&before(&s.flag))));
-            let tn: &Node = actors(dy).iter().find(|a| hash_of(a) == Some(tell_night_hash(s.hash))).unwrap();
-            assert_eq!((tn.get("Gyaml").and_then(|v| v.as_str()), tn.get(PRESENCE)), (Some(TELL_NIGHT), Some(&before(&s.flag))));
-        }
+        let t: &Node = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
+        assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
+        assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
         owned += usize::from(s.owned);
         moved += usize::from(s.moved);
         tells += usize::from(s.tell);
