@@ -2753,8 +2753,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "untested: pending live verification"
+    "can_be_placed": true
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -2845,9 +2844,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "rank": 2,
-    "cannot_be_placed_reason": "needs fixing: daytime spawn does not appear on all overworld spots"
+    "can_be_placed": true,
+    "rank": 2
   },
   "Enemy_C_StalchildBig": {
     "name": "Big Stalchild (anytime)",
