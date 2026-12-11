@@ -75,7 +75,11 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     // condition. Otherwise they are not progress, so the fill may put them where the logic never
     // goes (a Piece of Heart behind a bean spot nobody can plant).
     let hearts: bool = HEART_GOALS.iter().any(|k| s.settings.get(k) == Some(&Val::Str("hearts".to_string())));
+    let souls: bool = crate::enemy_souls::wanted(over);
     for it in &d.items {
+        if !souls && crate::enemy_souls::is_item(&it.name) {
+            continue;
+        }
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
@@ -99,7 +103,6 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
-    let souls: bool = crate::enemy_souls::wanted(over);
     crate::slice::soul_rules::apply(&mut files, souls)?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
