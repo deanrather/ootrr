@@ -140,6 +140,43 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #gs-panel .gs-attach button { font-size: 11px; padding: 1px 7px; }
 #gs-panel .gs-nav { justify-content: space-between; margin-top: 10px; }
 #gs-panel .gs-filters .gs-checkmap { font-size: 11px; padding: 1px 8px; margin-left: auto; }
+#sv-btn.on { background: #7ce8ff; border-color: #7ce8ff; color: #061820; font-weight: 600; }
+#sv-badge { font-variant-numeric: tabular-nums; }
+#sv-badge.live { color: #1a1400; background: #ffbe3b; padding: 0 4px; border-radius: 3px; }
+#sv-panel { display: none; width: 490px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#sv-panel.open { display: block; }
+#sv-list, #sv-targets { max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#sv-panel .sv-item { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 4px 7px; cursor: pointer; border-bottom: 1px solid #242a34; }
+#sv-panel .sv-item:hover { background: #262d38; }
+#sv-panel .sv-item.on { background: #13323d; outline: 1px solid #7ce8ff; }
+#sv-panel .sv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sv-panel .sv-tags { display: flex; gap: 3px; flex: none; align-items: center; }
+#sv-panel .sv-tags button { font-size: 11px; padding: 1px 6px; }
+.sv-pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.sv-pill.gate { border-color: #c58bff; color: #c58bff; }
+.sv-pill.chest { border-color: #ffbe3b; color: #ffbe3b; }
+.sv-pill.timed { border-color: #7ce8ff; color: #7ce8ff; }
+.sv-pill.ok { border-color: var(--ok); color: var(--ok); }
+.sv-pill.warn { border-color: var(--warn); color: var(--warn); }
+.sv-pill.bad { border-color: #ff6b6b; color: #ff8787; }
+.sv-pill.dim { color: var(--soft); }
+#sv-panel .sv-targets-box { margin-top: 8px; }
+#sv-panel .sv-targets-box > summary { cursor: pointer; font-weight: 600; color: var(--soft); }
+#sv-panel .sv-filters .dt-chip { font-size: 11px; padding: 1px 7px; }
+#sv-panel .sv-editbar { display: flex; gap: 8px; align-items: center; padding: 6px 8px; margin: 6px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+#sv-panel .sv-editbar.on { border-color: #3ddc84; background: #112a1d; }
+#sv-panel .sv-editbar button.on { background: #3ddc84; border-color: #3ddc84; color: #051c0f; }
+#sv-panel .sv-dl { display: grid; grid-template-columns: 70px 1fr; gap: 2px 8px; margin: 4px 0; }
+#sv-panel .sv-dl dt { color: var(--soft); }
+#sv-panel .sv-dl dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+#sv-panel .sv-form input[type=number], #sv-panel .sv-spot input[type=number] { padding: 2px 4px; }
+#sv-panel .sv-spot { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; margin-top: 6px; }
+#sv-panel .sv-spot.on { border-color: #7ce8ff; }
+#sv-panel .sv-said { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; margin-bottom: 4px; }
+#sv-panel .sv-foot { position: sticky; bottom: -10px; z-index: 2; background: var(--panel); padding: 6px 0 8px; border-top: 1px solid var(--line); margin-top: 10px; }
+#sv-panel .sv-foot .row { margin-top: 0; }
+#sv-panel .sv-foot button.sv-arm { background: #7a3d00; border-color: var(--warn); color: #ffe2b8; font-weight: 600; }
+#sv-panel button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 3D Map viewport */
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
@@ -353,6 +390,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
       <button id="gs-btn" title="Gold Skulltula editor: author the alternative spots of each Gold Skulltula and save them to gs_positions.json">Skulltulas <span id="gs-badge">GS</span></button>
+      <button id="sv-btn" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver <span id="sv-badge">SV</span></button>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
       <span id="msel-bar">
         <span id="msel-cnt" class="dt-pill mod">0 selected</span>
@@ -428,6 +466,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="em-export"><button id="em-export-btn" title="Write the edited enemy data to the randomizer's copy and run its data checker. Nothing is committed.">Export</button> <span id="em-export-state" class="soft"></span><pre id="em-export-out"></pre></div>
     </div>
     <div id="gs-panel"></div>
+    <div id="sv-panel"></div>
     </div>
   </div>
 
@@ -579,6 +618,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="move.js"></script>
 <script src="copy.js"></script>
 <script src="gs.js"></script>
+<script src="silver.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

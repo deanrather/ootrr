@@ -253,6 +253,112 @@ impl Api {
         Ok(Answer { status, ..Answer::json(&body) })
     }
 
+    fn silver_gates(&self, map: &str) -> Hr<Json> {
+        let Some(mk) = self.current_modkit() else {
+            return Ok(Json::obj());
+        };
+        let gf: PB = crate::gates::path(&mk);
+        if !gf.is_file() {
+            return Ok(Json::obj());
+        }
+        let listed: Json = {
+            let _g: MutexGuard<()> = lock(&self.placing);
+            crate::gates::list(&gf, None)?
+        };
+        let mut out: Vec<(String, Json)> = Vec::new();
+        for (k, v) in listed.get("gates").and_then(Json::as_obj).unwrap_or(&[]) {
+            if crate::gates::matches_map(k, v, map) {
+                out.push((k.clone(), v.clone()));
+            }
+        }
+        Ok(Json::Obj(out))
+    }
+
+    fn silver_targets(&self, map: &str) -> Hr<Json> {
+        if !warp::plain_name(map) {
+            return Err(Fail::bad("that is not a map name"));
+        }
+        let gates: Json = self.silver_gates(map)?;
+        let chests: Result<Vec<Json>, Fail> = self.with(|s| {
+            let files: Vec<String> = gs_map::files_of(&s.lib, map)?;
+            let site: gs_map::Site = gs_map::site(&mut s.lib, &files)?;
+            let mut out: Vec<Json> = Vec::new();
+            for t in &site.things {
+                if !t.gyaml.starts_with("Obj_TBox") {
+                    continue;
+                }
+                let pos: Json = Json::Arr(
+                    t.pos
+                        .iter()
+                        .map(|x| {
+                            let r: f64 = (x * 1000.0).round() / 1000.0;
+                            Json::Num(if r == 0.0 { 0.0 } else { r })
+                        })
+                        .collect(),
+                );
+                let room: Json = t.room.map_or(Json::Null, |v| Json::Int(v as i64));
+                out.push(
+                    Json::obj()
+                        .with("hash", t.hash.to_string().as_str().into())
+                        .with("gyaml", t.gyaml.as_str().into())
+                        .with("pos", pos)
+                        .with("room", room),
+                );
+            }
+            Ok(out)
+        });
+        match chests {
+            Ok(list) => Ok(Json::obj()
+                .with("map", map.into())
+                .with("gates", gates)
+                .with("chests", Json::Arr(list))
+                .with("game_open", true.into())),
+            Err(f) if f.status == 409 => Ok(Json::obj()
+                .with("map", map.into())
+                .with("gates", gates)
+                .with("chests", Json::Arr(Vec::new()))
+                .with("game_open", false.into())
+                .with("why", f.msg.as_str().into())),
+            Err(f) => Err(f),
+        }
+    }
+
+    fn silver_game(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("silver editing needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::silver_live::Op = crate::silver_live::parse(j)?;
+        let (row, here): (Row, String) = self.game_ctl(false)?;
+        crate::silver_live::validate(&op, Some(&here))?;
+        let target: String = warp::target(&row);
+        let argv: Vec<String> = crate::silver_live::argv(crate::silver_live::python_bin(), tools, &target, &op);
+        let text: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+        let sink: Arc<Mutex<String>> = Arc::clone(&text);
+        let got: Result<Option<i32>, String> = warp::run(
+            &argv,
+            std::time::Duration::from_secs(5),
+            Arc::new(move |l: &str| lock(&sink).push_str(&format!("{l}\n"))),
+        );
+        let out: String = lock(&text).clone();
+        match got {
+            Ok(Some(0)) => crate::silver_live::reply(&out).map_err(|e| Fail::new(502, &e)),
+            Ok(Some(code)) => {
+                let msg: String = match crate::silver_live::last_line(&out) {
+                    Some(l) => format!("silver command failed (code {code}): {l}"),
+                    None => format!("silver command failed (code {code})"),
+                };
+                Err(Fail::new(502, &msg))
+            }
+            Ok(None) => Err(Fail::new(504, "the silver tool did not finish within 5 s")),
+            Err(e) => Err(Fail::new(500, &e)),
+        }
+    }
+
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
         self.export_to = to;
         self
@@ -415,6 +521,10 @@ impl Api {
     }
 
     fn game(&self) -> Hr<(Row, String)> {
+        self.game_ctl(true)
+    }
+
+    fn game_ctl(&self, check_busy: bool) -> Hr<(Row, String)> {
         let no = |m: &str| Fail::new(409, m);
         let state: Json = self.live()?.state();
         if state.get("live").and_then(Json::as_bool) != Some(true) {
@@ -423,7 +533,7 @@ impl Api {
         let pid: Option<u32> = state.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
         let here: &str = state.get("map").and_then(Json::as_str).unwrap_or("");
         let found: Option<Result<Row, String>> = self.found(pid);
-        if let Some(why) = warp::why_not(true, pid, self.warps.busy(), found.as_ref()) {
+        if let Some(why) = warp::why_not(true, pid, check_busy && self.warps.busy(), found.as_ref()) {
             return Err(no(&why));
         }
         let Some(Ok(row)) = found else {
@@ -464,7 +574,7 @@ impl Api {
         if !warp::plain_name(map) {
             return Err(Fail::bad("that is not a map name"));
         }
-        let (row, here): (Row, String) = self.game()?;
+        let (row, here): (Row, String) = self.game_ctl(false)?;
         if warp::family(&here) != warp::family(map) {
             return Err(no(&format!("the game is in {here}; a warp works inside the game's own map, and this is {map}")));
         }
@@ -509,7 +619,7 @@ impl Api {
         } else {
             None
         };
-        let (row, here): (Row, String) = self.game()?;
+        let (row, here): (Row, String) = self.game_ctl(false)?;
         let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
         self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into()))
@@ -809,6 +919,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::silver_rooms::list(&f, r.param("map"))?)
             }
+            "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
             "/api/gates/zone-check" => {
                 let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
@@ -857,7 +968,11 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
-        if (r.path == "/api/warp" || r.path == "/api/teleport" || r.path == "/api/game/spawn" || r.path == "/api/spawn")
+        if (r.path == "/api/warp"
+            || r.path == "/api/teleport"
+            || r.path == "/api/game/spawn"
+            || r.path == "/api/spawn"
+            || r.path == "/api/silver/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -1059,6 +1174,7 @@ impl Api {
                 }
                 self.silver_post(&j)?
             }
+            "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/gs/save" | "/api/gs/entry" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
@@ -1229,7 +1345,7 @@ mod tests {
 
     #[test]
     fn the_water_query_answers_one_place_by_get_and_many_by_post() {
-        let Some(root) = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
             return;
         };
         let a: Api = Api::new(false, false);
@@ -1652,5 +1768,116 @@ mod tests {
         assert_eq!(a.answer(&bad_zs).status, 422);
 
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn silver_game_enforces_origin_tools_and_input_validation() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/silver/game", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[], "{}").0, 403);
+        assert_eq!(post(&Api::new(false, false), &[("origin", "https://evil.example")], "{}").0, 403);
+        assert_eq!(post(&Api::new(false, false), &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
+        let no_ct: Answer = Api::new(false, false).answer(&rq("POST", "/api/silver/game", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+
+        let (st, t): (u16, String) = post(&Api::new(false, false), &[own], r#"{"op":"on"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+        let (st, t): (u16, String) = post(&Api::new(true, true), &[own], r#"{"op":"on"}"#);
+        assert!(st == 409 && t.contains(warp::NEEDS_TOOLS), "{st} {t}");
+
+        let d: PB = tools_dir("silver-game");
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_tools(Some(d.clone())), &[own], r#"{"op":"on"}"#);
+        assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
+
+        let ctl: PB = warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        for bad in [
+            r#"{}"#,
+            r#"{"op":"bad"}"#,
+            r#"{"op":"set","spots":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,0]]}"#,
+            r#"{"op":"set","map":"--age"}"#,
+            r#"{"op":"set","simulate":"X"}"#,
+        ] {
+            assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
+        }
+        let wrong_map: crate::silver_live::Op = crate::silver_live::parse(
+            &ootrr_core::json::parse(r#"{"op":"set","map":"WaterTemple"}"#).unwrap(),
+        )
+        .unwrap();
+        let fam_err: Fail = crate::silver_live::validate(&wrong_map, Some("KokiriForest_Child")).unwrap_err();
+        assert_eq!(fam_err.status, 409);
+        let warp_id: u64 = a.warps.begin("KokiriForest_Child", [0.0, 0.0, 0.0]).unwrap();
+        let (st_busy, t_busy): (u16, String) = post(&a, &[own], r#"{"op":"on"}"#);
+        assert_eq!(st_busy, 409);
+        assert!(!t_busy.contains("a warp is already running"), "{st_busy} {t_busy}");
+        a.warps.finish(warp_id, Some(0));
+        assert!(!a.warps.busy());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn silver_targets_returns_gates_offline_and_chest_hashes_as_decimal_strings() {
+        let bare: Api = Api::new(false, false);
+        assert_eq!(bare.answer(&rq("GET", "/api/silver/targets", &[], "")).status, 400);
+        let mut bad: Req = rq("GET", "/api/silver/targets", &[], "");
+        bad.query = vec![("map".into(), "--age".into())];
+        assert_eq!(bare.answer(&bad).status, 400);
+
+        let mut req: Req = rq("GET", "/api/silver/targets", &[], "");
+        req.query = vec![("map".into(), "KokiriForest_Child".into())];
+        let off: Answer = bare.answer(&req);
+        assert_eq!(off.status, 200);
+        let off_j: Json = ootrr_core::json::parse(&String::from_utf8(off.body).unwrap()).unwrap();
+        assert_eq!(off_j.get("game_open").and_then(Json::as_bool), Some(false));
+        assert_eq!(off_j.get("why").and_then(Json::as_str), Some("no game folder is open"));
+        assert_eq!(off_j.get("gates").and_then(Json::as_obj).map(<[(String, Json)]>::len), Some(0));
+        assert_eq!(off_j.get("chests").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
+
+        let mk: PB = std::env::temp_dir().join(format!("ootrr-map-api-silver-targets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mk);
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        let gates_json: &str = "{\n \"extra/gate_06\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Child\"\n  }\n },\n \"extra/gate_adult\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Adult\"\n  }\n },\n \"extra/gate_other\": {\n  \"map\": \"WaterTemple\"\n }\n}\n";
+        std::fs::write(crate::gates::path(&mk), gates_json).unwrap();
+        let with_mk: Api = Api::new(false, false).with_modkit(Some(mk.clone()));
+        let got_mk: Answer = with_mk.answer(&req);
+        assert_eq!(got_mk.status, 200);
+        let mk_j: Json = ootrr_core::json::parse(&String::from_utf8(got_mk.body).unwrap()).unwrap();
+        let gs: &Json = mk_j.get("gates").unwrap();
+        assert!(gs.get("extra/gate_06").is_some());
+        assert!(gs.get("extra/gate_adult").is_none());
+        assert!(gs.get("extra/gate_other").is_none());
+        assert_eq!(mk_j.get("game_open").and_then(Json::as_bool), Some(false));
+
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            let _ = std::fs::remove_dir_all(&mk);
+            return;
+        };
+        with_mk.open(&PB::from(root), None, &[]).unwrap();
+        let live: Answer = with_mk.answer(&req);
+        assert_eq!(live.status, 200);
+        let live_j: Json = ootrr_core::json::parse(&String::from_utf8(live.body).unwrap()).unwrap();
+        assert_eq!(live_j.get("game_open").and_then(Json::as_bool), Some(true));
+        let chests: &[Json] = live_j.get("chests").and_then(Json::as_arr).unwrap();
+        assert!(!chests.is_empty());
+        for c in chests {
+            let h: &str = c.get("hash").and_then(Json::as_str).unwrap();
+            assert!(!h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()), "{c}");
+            assert!(h.parse::<u64>().is_ok(), "{h}");
+            assert!(c.get("gyaml").and_then(Json::as_str).is_some_and(|g| g.starts_with("Obj_TBox")), "{c}");
+            assert_eq!(c.get("pos").and_then(Json::as_arr).map(<[Json]>::len), Some(3), "{c}");
+            assert!(c.get("room").is_some(), "{c}");
+        }
+        assert!(chests.iter().any(|c| c.get("hash").and_then(Json::as_str) == Some("16757992849254467386")));
+        let mut miss: Req = rq("GET", "/api/silver/targets", &[], "");
+        miss.query = vec![("map".into(), "NoSuchMap".into())];
+        assert_eq!(with_mk.answer(&miss).status, 422);
+        let _ = std::fs::remove_dir_all(&mk);
     }
 }
