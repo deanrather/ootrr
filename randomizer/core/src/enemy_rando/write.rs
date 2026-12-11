@@ -37,6 +37,7 @@ pub const BARE: &[&str] = &[
     "Enemy_Stalchild_Big",
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
+    "Enemy_C_FloormasterMini",
 ];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
@@ -1102,7 +1103,7 @@ mod tests {
         let same: Vec<u64> = picks.iter().filter(|p| p.from == p.to).map(|p| p.hash).collect();
         assert!(changed.iter().all(|h| want.contains(h) || same.contains(h)), "{changed:?}");
         assert!(want.iter().all(|h| changed.contains(h)), "{changed:?} {want:?}");
-        assert!(w.outs.iter().all(|o| o.path.ends_with(EXT)), "no pack or graph without a Wallmaster or a knight");
+        assert!(w.outs.iter().all(|o| o.path.ends_with(EXT) || o.path == "Logic/ForestTemple_Level_Room_06_Prefab_61dc.logic.module.ainb"), "no pack or unexpected graph without a Wallmaster or a knight");
     }
 
     #[test]

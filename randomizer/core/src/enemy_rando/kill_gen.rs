@@ -20,6 +20,7 @@ pub const WEAPONS: &[(&str, Pick, &str)] = &[
     ("hookshot", |d: &Dies| d.hookshot, "can_use(Hookshot)"),
     ("shield", |d: &Dies| d.shield, SHIELD),
     ("bow", |d: &Dies| d.bow, "can_use(Bow)"),
+    ("fire_arrows", |d: &Dies| d.fire_arrows, "can_use(Fire_Arrows)"),
 ];
 
 pub fn families(d: &ed::Data) -> Res<Tree<String, Vec<&Kind>>> {
@@ -180,7 +181,7 @@ mod tests {
         ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)"),
         ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
-        ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "can_use(Dins_Fire)"),
+        ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "can_use(Dins_Fire) or can_use(Fire_Arrows)"),
         ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_white_bubble", "no upstream helper: custom White Bubble copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
