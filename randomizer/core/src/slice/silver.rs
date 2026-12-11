@@ -1421,7 +1421,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "no seed generates with a shuffled custom room: the fill finds no spot for its Silver Rupee item, 10 of 10 seed texts"]
     fn a_shuffled_custom_room_builds_with_its_hidden_chest_saved_flags_pouch_and_text() {
         let Some(r) = root() else { return };
         sr::with_fixture(&shuffled_kokiri_fixture(), || {
@@ -1429,10 +1428,12 @@ mod tests {
             assert!(room.shuffle && room.key == "KokiriForest_Child/sword_chest");
             let sr::Target::Chest { chest_hash } = room.target else { panic!("row 1 is not a chest room") };
             let d: Data = Data::load().unwrap();
+            let mut s: Settings = with(true);
+            s.set(crate::slice::pick::SWORD, Value::Bool(true)).unwrap();
             let mut failed: Vec<String> = Vec::new();
             let mut made: Option<Generated> = None;
             for n in 0..10 {
-                match generate_data(&d, &with(true), &format!("silver custom build {n}"), &GenOpts::default()) {
+                match generate_data(&d, &s, &format!("silver custom build {n}"), &GenOpts::default()) {
                     Ok(x) => {
                         made = Some(x);
                         break;
