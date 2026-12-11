@@ -33,6 +33,21 @@ pub const REDEAD_DEATH: &str = "System/CombinationDataTableData/Redead_game__dea
 pub const REDEAD_DELAY: f32 = 60.0;
 const STATIC: &str = "_Static";
 const DYNAMIC: &str = "_Dynamic";
+const TITLE_AT: usize = 0x08;
+
+pub fn stem(path: &str) -> &str {
+    path.strip_prefix("Logic/").and_then(|s| s.strip_suffix(".ainb")).unwrap_or(path)
+}
+
+pub fn title(a: &Ainb) -> Option<&str> {
+    let b: [u8; 4] = a.hdr.get(TITLE_AT..TITLE_AT + 4)?.try_into().ok()?;
+    a.pool.get(u32::from_le_bytes(b))
+}
+
+fn retitle(a: &mut Ainb, path: &str) {
+    let o: u32 = a.pool.add(stem(path));
+    a.hdr[TITLE_AT..TITLE_AT + 4].copy_from_slice(&o.to_le_bytes());
+}
 
 pub fn names(tag: u16) -> (String, String) {
     let n: String = format!("{BASE}_{tag:04x}");
@@ -338,6 +353,12 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             adds.push(Member { id: id.clone(), pick, flag: s.flag.clone() });
         }
         let file: String = file_of(&from).ok_or_else(|| E::Msg(format!("enemy items: {from} is not a graph")))?;
+        if in_room {
+            let uses: usize = y.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|v| v.as_arr()).map(|gs| gs.iter().filter(|gr| gr.get("Logic").and_then(|v| v.as_str()) == Some(&from)).count()).unwrap_or(0);
+            if uses != 1 {
+                return Err(E::Msg(format!("enemy items: {from} is referenced by {uses} logic groups in {stat}, cannot edit in place")));
+            }
+        }
         let (module, path): (String, String) = if in_room {
             (from.clone(), file.clone())
         } else {
@@ -346,6 +367,12 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         extend(y, g, &from, &module, &refs)?;
         out.copies.push(Copy { from: file, path, adds });
         out.spots.extend(spots.into_iter().map(|s| s.1));
+    }
+    let mut seen_copies: BS<&str> = BS::new();
+    for c in &out.copies {
+        if !seen_copies.insert(c.path.as_str()) {
+            return Err(E::Msg(format!("enemy items: {} is scheduled for more than one copy", c.path)));
+        }
     }
     let mut template: Option<Vec<u8>> = None;
     for (stat, spots) in here {
@@ -370,7 +397,8 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 template = Some(rf.read(logic::GRAPH)?);
             }
             let t: &[u8] = template.as_deref().ok_or(E::Format("enemy items: no template graph"))?;
-            out.graphs.push((path, build(t, &ms)?));
+            let bytes: Vec<u8> = build_for(t, &ms, &path)?;
+            out.graphs.push((path, bytes));
             out.spots.extend(chunk.iter().map(|s| s.1.clone()));
         }
     }
@@ -408,7 +436,18 @@ fn checked(a: &Ainb, what: &str) -> Res<Vec<u8>> {
 }
 
 pub fn build(template: &[u8], ms: &[Member]) -> Res<Vec<u8>> {
+    build_with(template, ms, None)
+}
+
+pub fn build_for(template: &[u8], ms: &[Member], path: &str) -> Res<Vec<u8>> {
+    build_with(template, ms, Some(path))
+}
+
+fn build_with(template: &[u8], ms: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(template)?;
+    if let Some(p) = path {
+        retitle(&mut a, p);
+    }
     for m in ms {
         let at: usize = enemy_node(&mut a, &m.id)?;
         logic::reveal(&mut a, at, m)?;
@@ -453,7 +492,14 @@ fn adopt_one(a: &mut Ainb, m: &Member) -> Res<()> {
 }
 
 pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
+    adopt_as(owner, adds, None)
+}
+
+pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
+    if let Some(p) = path {
+        retitle(&mut a, p);
+    }
     for m in adds {
         adopt_one(&mut a, m)?;
     }
@@ -494,25 +540,31 @@ pub fn quick_redead(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn put_out(outs: &mut Vec<Out>, path: String, old_if_new: usize, z: Vec<u8>) {
+    let new: usize = z.len();
+    if let Some(o) = outs.iter_mut().rev().find(|o| o.path == path) {
+        o.new = new;
+        o.z = z;
+    } else {
+        outs.push(Out { path, old: old_if_new, new, z });
+    }
+}
+
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<()> {
     for (path, bytes) in &plan.graphs {
-        outs.push(Out { path: path.clone(), old: 0, new: bytes.len(), z: bytes.clone() });
+        put_out(outs, path.clone(), 0, bytes.clone());
     }
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
-        let z: Vec<u8> = adopt(&raw, &c.adds)?;
-        if let Some(prev) = outs.iter_mut().rev().find(|o| o.path == c.path) {
-            prev.new = z.len();
-            prev.z = z;
-        } else {
-            let old: usize = if c.path == c.from { raw.len() } else { 0 };
-            outs.push(Out { path: c.path.clone(), old, new: z.len(), z });
-        }
+        let renamed: Option<&str> = (c.path != c.from).then_some(c.path.as_str());
+        let z: Vec<u8> = adopt_as(&raw, &c.adds, renamed)?;
+        let old: usize = if c.path == c.from { raw.len() } else { 0 };
+        put_out(outs, c.path.clone(), old, z);
     }
     if !plan.spots.is_empty() {
         let raw: Vec<u8> = source(rf, work, outs, REDEAD_DEATH)?;
         let z: Vec<u8> = quick_redead(&raw)?;
-        outs.push(Out { path: REDEAD_DEATH.to_string(), old: raw.len(), new: z.len(), z });
+        put_out(outs, REDEAD_DEATH.to_string(), raw.len(), z);
     }
     Ok(())
 }
