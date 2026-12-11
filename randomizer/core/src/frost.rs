@@ -471,7 +471,7 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
         if let Some(v) = d.pool_item(loc) {
             *need.entry(v.to_string()).or_insert(0) += 1;
         }
-        if item != TRAP && !crate::slice::silver::is_item(item) {
+        if item != TRAP && !crate::slice::silver::is_any(item) {
             *need.entry(item.clone()).or_insert(0) -= 1;
         }
     }

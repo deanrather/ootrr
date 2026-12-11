@@ -29,8 +29,7 @@ use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
-use crate::settings::Settings;
-use crate::silver_rooms::{self, ActiveRoom, CounterSpot, Mode, SilverRoom, SwitchSpot, Target};
+use crate::silver_rooms::{self, ActiveRoom, CounterSpot, Mode, SilverRoom, SwitchSpot, Switches, Target};
 use crate::staging::{Out, BANC_DICT};
 use crate::start_state::query_slot;
 use crate::zs;
@@ -178,14 +177,11 @@ pub struct Room {
     pub timed: bool,
 }
 
-pub fn table() -> Res<Vec<ActiveRoom>> {
-    let all: Vec<SilverRoom> = silver_rooms::load_rooms()?;
-    Ok(all.into_iter().map(|r| ActiveRoom { mode: silver_rooms::resolve_mode(false, true, false, &r), room: r }).filter(|a| a.mode == Mode::Timed).collect())
-}
+pub const SHIPPED: Switches = Switches { shuffle: false, timed: true, untimed: false };
 
-pub fn table_for(s: &Settings) -> Res<Vec<ActiveRoom>> {
+pub fn rooms(sw: Switches) -> Res<Vec<ActiveRoom>> {
     let all: Vec<SilverRoom> = silver_rooms::load_rooms()?;
-    Ok(silver_rooms::active_rooms(s, &all)?.into_iter().filter(|a| a.mode == Mode::Timed).collect())
+    Ok(silver_rooms::rooms_for(sw, &all).into_iter().filter(|a| a.mode == Mode::Timed || a.mode == Mode::Untimed).collect())
 }
 
 pub fn wanted(rooms: &[ActiveRoom], entrances: Shuffle) -> Vec<&SilverRoom> {
@@ -284,7 +280,7 @@ pub fn resolve(rf: &mut Romfs, have: Have, rooms: &[&SilverRoom]) -> Res<Vec<Roo
 }
 
 pub fn shipped(rf: &mut Romfs, have: Have) -> Res<Vec<Room>> {
-    let all: Vec<ActiveRoom> = table()?;
+    let all: Vec<ActiveRoom> = rooms(SHIPPED)?;
     resolve(rf, have, &wanted(&all, Shuffle::Off))
 }
 
@@ -393,14 +389,14 @@ pub fn active(r: &Room, entrances: Shuffle) -> bool {
     !r.unshuffled || entrances == Shuffle::Off
 }
 
-pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
-    let all: Vec<ActiveRoom> = table().unwrap_or_default();
+pub fn shuffle_note(sw: Switches, entrances: Shuffle) -> Res<Option<String>> {
+    let all: Vec<ActiveRoom> = rooms(sw)?;
     let kept: Vec<&SilverRoom> = wanted(&all, entrances);
-    let off: Vec<&str> = all.iter().filter(|a| !kept.contains(&&a.room)).map(|a| a.room.label.as_str()).collect();
+    let off: Vec<&str> = all.iter().filter(|a| a.mode == Mode::Timed && !kept.contains(&&a.room)).map(|a| a.room.label.as_str()).collect();
     if off.is_empty() {
-        return None;
+        return Ok(None);
     }
-    Some(format!("Timed silver rupees: with shuffled entrances an adult can reach a child-only dungeon with a trade countdown running, so these rooms are left out: {}.", off.join(", ")))
+    Ok(Some(format!("Timed silver rupees: with shuffled entrances an adult can reach a child-only dungeon with a trade countdown running, so these rooms are left out: {}.", off.join(", "))))
 }
 
 pub fn check(rooms: &[Room]) -> Res<()> {
@@ -1681,6 +1677,11 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Settings;
+
+    fn table() -> Res<Vec<ActiveRoom>> {
+        rooms(SHIPPED)
+    }
 
     const CHEST: u64 = 77;
 
@@ -1945,9 +1946,10 @@ mod tests {
         let all: Vec<ActiveRoom> = table().unwrap();
         let ids = |e: Shuffle| -> Vec<u64> { wanted(&all, e).iter().map(|r| r.id).collect() };
         assert_eq!((ids(Shuffle::Off), ids(Shuffle::Dungeons), ids(Shuffle::Wide)), (vec![1, 2], vec![1], vec![1]));
-        assert!(shuffle_note(Shuffle::Off).is_none());
-        let n: String = shuffle_note(Shuffle::Dungeons).unwrap();
+        assert!(shuffle_note(SHIPPED, Shuffle::Off).unwrap().is_none());
+        let n: String = shuffle_note(SHIPPED, Shuffle::Dungeons).unwrap().unwrap();
         assert!(n.contains(&all[1].room.label), "{n}");
+        assert!(shuffle_note(Switches::default(), Shuffle::Dungeons).unwrap().is_none(), "no room on: no note");
     }
 
     fn mode_of(id: u64, mode: Mode) -> ActiveRoom {
@@ -1973,7 +1975,10 @@ mod tests {
             let mut s: Settings = Settings::default();
             s.set(crate::slice::silver::SETTING, Value::Bool(silver)).unwrap();
             s.set(SETTING, Value::Bool(timed)).unwrap();
-            table_for(&s).unwrap().iter().map(|a| (a.room.id, a.mode)).collect()
+            let mut bad: Vec<String> = Vec::new();
+            let o: crate::difficulty::Opts = crate::difficulty::read(&s, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            super::rooms(o.rooms).unwrap().iter().map(|a| (a.room.id, a.mode)).collect()
         };
         assert_eq!(set(false, false), Vec::new(), "both settings off: no room");
         assert_eq!(set(true, true), Vec::new(), "the shuffle times no room");
@@ -2418,7 +2423,7 @@ mod tests {
         }
         assert!(c.sizes.iter().any(|x| x.0 == pack_of(COUNTER)));
         assert!(c.outs.iter().any(|o| o.path == ACTOR_INFO) && c.outs.iter().any(|o| o.path == GAME_ACTOR_INFO) && c.outs.iter().any(|o| o.path == TAG));
-        let again: Vec<Out> = stage(&mut rf, &none, &super::table().unwrap(), Shuffle::Off).unwrap();
+        let again: Vec<Out> = stage(&mut rf, &none, &super::rooms(super::SHIPPED).unwrap(), Shuffle::Off).unwrap();
         assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
     }
 

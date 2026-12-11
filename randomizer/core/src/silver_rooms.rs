@@ -260,6 +260,9 @@ fn room(x: &Exact, key: &str, o: &J) -> Res<SilverRoom> {
     if !valid_name(map) {
         return Err(bad(key, &format!("field map {map:?} is not letters, digits and _")));
     }
+    if parts[0] != map {
+        return Err(bad(key, &format!("the key's map {:?} is not field map {map:?}", parts[0])));
+    }
     let room_no: Option<i32> = match field(o, key, "room")? {
         J::Null => None,
         J::Int(n) => Some(i32::try_from(*n).ok().filter(|r| *r >= 0).ok_or_else(|| bad(key, &format!("field room {n} is not from 0 to {}", i32::MAX)))?),
@@ -334,7 +337,24 @@ pub fn parse_rooms(json: &str) -> Res<Vec<SilverRoom>> {
     Ok(out)
 }
 
+#[cfg(test)]
+thread_local! {
+    static FIXTURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub fn with_fixture<T>(json: &str, f: impl FnOnce() -> T) -> T {
+    FIXTURE.with(|x| *x.borrow_mut() = Some(json.to_string()));
+    let out: T = f();
+    FIXTURE.with(|x| *x.borrow_mut() = None);
+    out
+}
+
 pub fn load_rooms() -> Res<Vec<SilverRoom>> {
+    #[cfg(test)]
+    if let Some(j) = FIXTURE.with(|x| x.borrow().clone()) {
+        return parse_rooms(&j);
+    }
     parse_rooms(ROOMS)
 }
 
@@ -352,18 +372,33 @@ pub fn resolve_mode(shuffle_silver: bool, timed_gems: bool, untimed_gems: bool, 
     }
 }
 
-pub fn active_rooms(settings: &Settings, rooms: &[SilverRoom]) -> Res<Vec<ActiveRoom>> {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Switches {
+    pub shuffle: bool,
+    pub timed: bool,
+    pub untimed: bool,
+}
+
+pub fn switches(settings: &Settings) -> Res<Switches> {
     let shuffle: bool = settings.flag(crate::slice::silver::SETTING)?;
     let timed: bool = settings.flag(crate::difficulty::gems::SETTING)?;
     let untimed: bool = match UNTIMED_SETTING {
         Some(id) => settings.flag(id)?,
         None => false,
     };
-    Ok(rooms
+    Ok(Switches { shuffle, timed, untimed })
+}
+
+pub fn rooms_for(sw: Switches, rooms: &[SilverRoom]) -> Vec<ActiveRoom> {
+    rooms
         .iter()
-        .map(|r| ActiveRoom { room: r.clone(), mode: resolve_mode(shuffle, timed, untimed, r) })
+        .map(|r| ActiveRoom { room: r.clone(), mode: resolve_mode(sw.shuffle, sw.timed, sw.untimed, r) })
         .filter(|a| a.mode != Mode::Off)
-        .collect())
+        .collect()
+}
+
+pub fn active_rooms(settings: &Settings, rooms: &[SilverRoom]) -> Res<Vec<ActiveRoom>> {
+    Ok(rooms_for(switches(settings)?, rooms))
 }
 
 pub fn default_switch(target_pos: [f32; 3], target_yaw: f32) -> SwitchSpot {
@@ -504,8 +539,17 @@ mod tests {
         assert!(err(&doc(r#"{"gate_id": "M/g"}"#, FIVE, "20.0")).contains("field kind is missing"));
         assert!(err(&ok().replace("\"counter\": null", "\"counter\": {\"pos\": [0, 0, 0], \"scale\": 0}")).contains("counter scale 0"));
         assert!(err(&ok().replace("\"switch\": null", "\"switch\": {\"pos\": [0, 0, 0]}")).contains("field yaw is missing"));
-        let long: String = ok().replace("\"map\": \"M\"", &format!("\"map\": \"{}\"", "M".repeat(MAX_NAME)));
+        let big: String = "M".repeat(MAX_NAME);
+        let long: String = ok().replace("\"map\": \"M\"", &format!("\"map\": \"{big}\"")).replace("\"M/a\"", &format!("\"{big}/a\""));
         assert!(err(&long).contains("longer than 64 characters"));
+    }
+
+    #[test]
+    fn the_key_names_the_same_map_as_the_map_field() {
+        let other: String = ok().replace("\"M/a\"", "\"N/a\"");
+        assert!(err(&other).contains("the key's map \"N\" is not field map \"M\""), "{}", err(&other));
+        let both: String = ok().replace("\"M/a\"", "\"N/a\"").replace("\"map\": \"M\"", "\"map\": \"N\"");
+        assert_eq!(parse_rooms(&both).unwrap()[0].map, "N");
     }
 
     #[test]

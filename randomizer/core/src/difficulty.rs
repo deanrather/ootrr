@@ -173,11 +173,12 @@ pub struct Opts {
     pub entrances: gates::Shuffle,
     pub timers: i64,
     pub gems: bool,
+    pub rooms: crate::silver_rooms::Switches,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default() }
     }
 }
 
@@ -291,8 +292,10 @@ impl Opts {
         }
         if self.gems {
             out.push(gems::NOTE.to_string());
-            if let Some(n) = gems::shuffle_note(self.entrances) {
-                out.push(n);
+            match gems::shuffle_note(self.rooms, self.entrances) {
+                Ok(Some(n)) => out.push(n),
+                Ok(None) => {}
+                Err(e) => out.push(format!("Timed silver rupees: the room table could not be read: {e}")),
             }
         }
         if self.timers != NORMAL {
@@ -373,7 +376,12 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: flag(gems::SETTING) && !flag(crate::slice::silver::SETTING) };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default() };
+    let rooms: crate::silver_rooms::Switches = crate::silver_rooms::switches(s).unwrap_or_else(|e| {
+        bad.push(e.to_string());
+        crate::silver_rooms::Switches::default()
+    });
+    let gems: bool = (rooms.timed || rooms.untimed) && !rooms.shuffle;
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -382,7 +390,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, gems, rooms, ..o }
 
 }
 
@@ -611,8 +619,8 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
     }
     if o.gems {
-        let timed: Vec<crate::silver_rooms::ActiveRoom> = gems::table()?;
-        step(rf, &mut outs, have, |rf, have| gems::stage(rf, have, &timed, o.entrances))?;
+        let active: Vec<crate::silver_rooms::ActiveRoom> = gems::rooms(o.rooms)?;
+        step(rf, &mut outs, have, |rf, have| gems::stage(rf, have, &active, o.entrances))?;
     }
     if o.spawn_combo {
         step(rf, &mut outs, have, spawn::stage)?;
@@ -1801,7 +1809,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { no_fairies: true, lose_heart: true, fairy_helps: true, no_bottles: true, no_dupes: true, talon: true, gems: true, ..Opts::default() };
+        let o: Opts = Opts { no_fairies: true, lose_heart: true, fairy_helps: true, no_bottles: true, no_dupes: true, talon: true, gems: true, rooms: gems::SHIPPED, ..Opts::default() };
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         let mut n: usize = 0;
         for x in outs.iter().filter(|x| x.path.ends_with(".bfevfl.zs")) {
