@@ -923,6 +923,24 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
+    s.push(
+        Setting::toggle(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat system", false)
+            .wire_as(Value::Bool(false))
+            .tip("Tracks a Heat difficulty score from your settings and lets you toggle runtime challenges inside Link's House before starting. Untested in game."),
+    );
+    s.push(
+        Setting::choice(crate::heat::HUD_NUM, crate::heat::HUD, "difficulty", "Heat readout", "on")
+            .when_on(crate::heat::SETTING)
+            .tip("When to show your Heat score banner during play. The Pause Challenge screen and ending always show it. Untested in game.")
+            .opt("on", "Transitions and changes", "Shows the Heat card when entering an area or toggling a challenge.")
+            .opt("changes_only", "Changes only", "Shows the Heat card only when you toggle a challenge.")
+            .opt("off", "Pause and ending only", "Hides the Heat banner during play. Pause and ending still show it."),
+    );
+    s.push(
+        Setting::toggle(crate::heat::QR_NUM, crate::heat::QR_TITLE, "difficulty", "Heat QR on title screen", true)
+            .when_on(crate::heat::SETTING)
+            .tip("Draws a crisp seed and base Heat QR code on the title screen. Turn off if another mod replaces the title texture. Untested in game."),
+    );
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,
