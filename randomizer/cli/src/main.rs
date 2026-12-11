@@ -10,6 +10,7 @@ mod deku_bridge_cmd;
 mod door_fix_cmd;
 mod door_open_cmd;
 mod entr_cmd;
+mod entropy_cmd;
 mod entrance_cmd;
 mod entrance_json;
 mod event_chests_cmd;
@@ -107,7 +108,8 @@ const USAGE: &str = "usage:
   ootrr calibrate <romfs_root> <load_dir> <mod_name> <area> [--catalog <json>] [--dry]
   ootrr check-msbt <romfs_root> [language ... | all]
   ootrr msbt-dump <romfs_root> [language] [file_filter]
-  ootrr settings-dump [--compact] [--presets <dir>] [--decode <settings_string>]
+  ootrr settings-dump [--compact] [--entropy] [--presets <dir>] [--decode <settings_string>]
+  ootrr entropy <preset|vanilla|OOTRR1-...> [--json] [--compact]
   ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
   ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--plando-enemy [Map:]hash=Kind[ @ x, y, z[, yaw]]]... [--giver-test=<item>]
@@ -402,6 +404,7 @@ fn main() -> ExitCode {
         Some("check-msbt") => check_msbt::run(&a[1..]),
         Some("msbt-dump") => check_msbt::dump(&a[1..]),
         Some("settings-dump") => settings_cmd::run(&a[1..]),
+        Some("entropy") => entropy_cmd::run(&a[1..]),
         Some("serve") => serve_cmd::run(&a[1..]),
         Some("mem-watch") => mem_watch_cmd::run(&a[1..]),
         Some("ap-test-mod") => ap_cmd::test_mod(&a[1..]),

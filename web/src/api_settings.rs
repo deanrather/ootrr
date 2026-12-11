@@ -1,3 +1,4 @@
+use ootrr_core::entropy::score;
 use ootrr_core::json::Json;
 use ootrr_core::settings::{Loaded, Settings};
 
@@ -9,7 +10,8 @@ pub fn reply(l: &Loaded) -> Hr<Json> {
     Ok(Json::obj()
         .with("settings_string", t.into())
         .with("settings", l.settings.to_json())
-        .with("warnings", Json::strs(l.warnings.iter().map(|w| w.as_str()))))
+        .with("warnings", Json::strs(l.warnings.iter().map(|w| w.as_str())))
+        .with("entropy", score(&l.settings).summary_json()))
 }
 
 pub fn from_body(b: &Json) -> Hr<Loaded> {
@@ -82,5 +84,17 @@ mod tests {
         let spaced: String = s.replace("OOTRR1-", "OOTRR1-\n ").to_ascii_lowercase();
         let t: String = format!("{{\"settings_string\":{}}}", Json::Str(spaced));
         assert!(convert(&j(&t)).is_ok());
+    }
+
+    #[test]
+    fn reply_includes_deterministic_entropy_summary() {
+        let def: Json = convert(&j(r#"{"settings":{}}"#)).unwrap();
+        let ent: &Json = def.get("entropy").unwrap();
+        assert_eq!(ent.get("total").and_then(|x| x.as_i64()), Some(49));
+        assert_eq!(ent.get("tier").and_then(|x| x.as_str()), Some("Standard"));
+        assert_eq!(ent.get("categories").and_then(|x| x.as_arr()).map(|a| a.len()), Some(5));
+        let keys: Json = convert(&j(r#"{"settings":{"shuffle_smallkeys":"keysanity","shuffle_bosskeys":"keysanity"}}"#)).unwrap();
+        let kt: i64 = keys.get("entropy").and_then(|x| x.get("total")).and_then(|x| x.as_i64()).unwrap();
+        assert!(kt > 49);
     }
 }

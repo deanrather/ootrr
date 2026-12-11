@@ -1,5 +1,6 @@
 use std::path::Path as P;
 
+use ootrr_core::entropy::{score, EntropyScore};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::settings::export::schema_json;
@@ -8,16 +9,18 @@ use ootrr_core::settings::{Loaded, Settings, schema};
 
 struct Opts {
     compact: bool,
+    entropy: bool,
     presets: Option<String>,
     decode: Option<String>,
 }
 
 fn opts(a: &[String]) -> Res<Opts> {
-    let mut o: Opts = Opts { compact: false, presets: None, decode: None };
+    let mut o: Opts = Opts { compact: false, entropy: false, presets: None, decode: None };
     let mut i: usize = 0;
     while i < a.len() {
         match a[i].as_str() {
             "--compact" => o.compact = true,
+            "--entropy" => o.entropy = true,
             "--presets" => {
                 i += 1;
                 o.presets = Some(a.get(i).ok_or(Error::Format("--presets needs a folder"))?.clone());
@@ -41,9 +44,12 @@ pub fn run(a: &[String]) -> Res<()> {
     let o: Opts = opts(a)?;
     if let Some(t) = &o.decode {
         let l: Loaded = Settings::decode(t)?;
-        let j: Json = Json::obj()
+        let mut j: Json = Json::obj()
             .with("settings", l.settings.to_json())
             .with("warnings", Json::strs(l.warnings.iter().map(|s| s.as_str())));
+        if o.entropy {
+            j.put("entropy", score(&l.settings).to_json());
+        }
         println!("{}", render(&j, o.compact));
         return Ok(());
     }
@@ -51,7 +57,18 @@ pub fn run(a: &[String]) -> Res<()> {
         Some(d) => presets::load_dir(P::new(d))?,
         None => presets::builtin()?,
     };
-    println!("{}", render(&schema_json(schema(), &ps), o.compact));
+    let mut out: Json = schema_json(schema(), &ps);
+    if o.entropy {
+        let base: Settings = Settings::default();
+        let mut pe: Vec<(String, Json)> = Vec::with_capacity(ps.len());
+        for p in &ps {
+            let applied: Settings = p.apply(&base)?;
+            let es: EntropyScore = score(&applied);
+            pe.push((p.id.clone(), es.summary_json()));
+        }
+        out.put("preset_entropy", Json::Obj(pe));
+    }
+    println!("{}", render(&out, o.compact));
     Ok(())
 }
 
@@ -65,8 +82,9 @@ mod tests {
 
     #[test]
     fn options_parse() {
-        let o: Opts = opts(&v(&["--compact", "--presets", "x"])).unwrap();
+        let o: Opts = opts(&v(&["--compact", "--entropy", "--presets", "x"])).unwrap();
         assert!(o.compact);
+        assert!(o.entropy);
         assert_eq!(o.presets.as_deref(), Some("x"));
         assert!(opts(&v(&["--presets"])).is_err());
         assert!(opts(&v(&["--decode"])).is_err());
@@ -76,9 +94,9 @@ mod tests {
     #[test]
     fn decode_and_dump_run() {
         let t: String = Settings::default().encode().unwrap();
-        assert!(run(&v(&["--decode", &t, "--compact"])).is_ok());
+        assert!(run(&v(&["--decode", &t, "--compact", "--entropy"])).is_ok());
         assert!(run(&v(&["--decode", "garbage"])).is_err());
-        assert!(run(&v(&["--compact"])).is_ok());
+        assert!(run(&v(&["--compact", "--entropy"])).is_ok());
     }
 
     #[test]
