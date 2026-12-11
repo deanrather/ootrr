@@ -100,10 +100,23 @@ const SISTERS_BRAIN: &str = "AI/Enemy_Poe_Sisters.brain.root.ainb";
 const SISTERS_LAND: &str = "AI/PoeSisters.brain.landbattle.module.ainb";
 const SISTERS_UTIL: &str = "AI/Enemy_Poe_Sisters.utility.root.ainb";
 const MEG_BRAIN: &str = "AI/Enemy_MiddleBoss_Poe_Meg.brain.root.ainb";
+const MEG_BRAIN_NEW: &str = "AI/Enemy_C_PoeMeg.brain.root.ainb";
 const MEG_UTIL: &str = "AI/Enemy_MiddleBoss_Poe_Meg.utility.root.ainb";
+const MEG_UTIL_NEW: &str = "AI/Enemy_C_PoeMeg.utility.root.ainb";
 const MEG_RETURN_EVENT: &str = "AI/ExecutePoeMegReturnFromEventAI.module.ainb";
+const MEG_RETURN_EVENT_NEW: &str = "AI/Enemy_C_PoeMegReturnFromEventAI.module.ainb";
+const MEG_BSA: &str = "Component/BSAParam/Enemy_MiddleBoss_Poe_Meg.game__component__BSAParam.bgyml";
+const MEG_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeMeg.game__component__BSAParam.bgyml";
 const MEG_COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_MiddleBoss_Poe_Meg.game__enemy__EnemyCommonParam.bgyml";
+const MEG_COMMON_NEW: &str = "GameParameter/EnemyCommonParam/Enemy_C_PoeMeg.game__enemy__EnemyCommonParam.bgyml";
+const MEG_GPT: &str = "GameParameter/GameParameterTable/Enemy_MiddleBoss_Poe_Meg.engine__actor__GameParameterTable.bgyml";
+const MEG_GPT_NEW: &str = "GameParameter/GameParameterTable/Enemy_C_PoeMeg.engine__actor__GameParameterTable.bgyml";
 const MEG_BB: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_Poe_Meg.engine__component__BlackboardParamTable.bgyml";
+const MEG_BB_NEW: &str = "Component/Blackboard/BlackboardParamTable/Enemy_C_PoeMeg.engine__component__BlackboardParamTable.bgyml";
+const MEG_BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Enemy_MiddleBoss_Poe_Meg.engine__component__BlackboardInfo.bgyml";
+const MEG_BB_INFO_NEW: &str = "Component/Blackboard/BlackboardInfo/Enemy_C_PoeMeg.engine__component__BlackboardInfo.bgyml";
+const GPT_REF: &str = "GameParameterTableRef";
+const BB_REF: &str = "BlackboardRef";
 const MEG_BATTLE_DISABLED: &str = "PoeMeg_IsBattleDisabledUntilAppear";
 const MEG_EVENT_VERB: i32 = 57;
 const FILTER_NONE: &str = "PerceptionFilterNone";
@@ -581,7 +594,7 @@ pub fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn patch_meg_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+fn patch_meg_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let (step1, _): (Vec<u8>, bool) = patch_sisters_brain(raw)?;
     let mut a: Ainb = Ainb::parse(&step1)?;
     let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
@@ -607,10 +620,26 @@ fn patch_meg_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
         return Err(E::Format("enemy fix poe: meg brain lacks unique Bokoblin.brain.wait.module"));
     };
     a.set_prop_bool(*wait_el, "IsCheckTargetBySystem", true)?;
-    finish_ainb(a, MEG_BRAIN)
+    let ret_els: Vec<usize> = a.find_els(stem(MEG_RETURN_EVENT));
+    if ret_els.is_empty() {
+        return Err(E::Format("enemy fix poe: meg brain lacks ExecutePoeMegReturnFromEventAI.module"));
+    }
+    for i in ret_els {
+        rename(&mut a, i, stem(MEG_RETURN_EVENT_NEW));
+    }
+    repoint(&mut a, file(MEG_RETURN_EVENT), file(MEG_RETURN_EVENT_NEW))?;
+    retitle(&mut a, stem(MEG_BRAIN_NEW));
+    Ok(finish_ainb(a, MEG_BRAIN_NEW)?.0)
 }
 
-fn patch_meg_return_event(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+fn patch_meg_util(raw: &[u8]) -> Res<Vec<u8>> {
+    let cleaned: Vec<u8> = patch_utility_anchor(raw, MEG_UTIL)?.0;
+    let mut a: Ainb = Ainb::parse(&cleaned)?;
+    retitle(&mut a, stem(MEG_UTIL_NEW));
+    Ok(finish_ainb(a, MEG_UTIL_NEW)?.0)
+}
+
+fn patch_meg_return_event(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let mut rewrote: usize = 0;
     for i in a.find_els(SET_BRAIN) {
@@ -622,16 +651,63 @@ fn patch_meg_return_event(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     if rewrote == 0 {
         return Err(E::Format("enemy fix poe: meg return event module lacks BrainVerb 57 setter"));
     }
-    finish_ainb(a, MEG_RETURN_EVENT)
+    retitle(&mut a, stem(MEG_RETURN_EVENT_NEW));
+    Ok(finish_ainb(a, MEG_RETURN_EVENT_NEW)?.0)
 }
 
-fn patch_meg_common(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+fn patch_meg_bsa(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    if y.root.get("IsEnableOutRoomHomePos") == Some(&Node::Bool(true)) {
-        return Ok((raw.to_vec(), false));
+    let updates: [(&str, &str, &str); 2] = [
+        ("BrainAinPath", MEG_BRAIN, MEG_BRAIN_NEW),
+        ("UtilityAinPath", MEG_UTIL, MEG_UTIL_NEW),
+    ];
+    for (key, old_path, new_path) in updates {
+        let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(old_path));
+        if y.root.get(key).and_then(Node::as_str) != Some(want.as_str()) {
+            return Err(E::Msg(format!("enemy fix poe: meg BSAParam {key} does not match {want}")));
+        }
+        y.root.set(key, Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(new_path))));
     }
+    y.write()
+}
+
+fn patch_meg_common(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
     y.root.set("IsEnableOutRoomHomePos", Node::Bool(true));
-    Ok((y.write()?, true))
+    y.write()
+}
+
+fn patch_meg_gpt(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let comps: &mut Node = y.root.get_mut("Components").ok_or(E::Format("enemy fix poe: meg GameParameterTable has no Components"))?;
+    let want: String = format!("?{MEG_COMMON}");
+    if comps.get("EnemyCommonParam").and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("enemy fix poe: meg GameParameterTable EnemyCommonParam does not match {want}")));
+    }
+    comps.set("EnemyCommonParam", Node::Str(format!("?{MEG_COMMON_NEW}")));
+    y.write()
+}
+
+fn patch_meg_bb_info(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let tables: &mut Vec<Node> = y
+        .root
+        .get_mut("BlackboardParamTables")
+        .and_then(|v: &mut Node| v.as_arr_mut())
+        .ok_or(E::Format("enemy fix poe: meg BlackboardInfo missing BlackboardParamTables"))?;
+    let want: String = pk::work(MEG_BB);
+    let next: String = pk::work(MEG_BB_NEW);
+    let mut hit: usize = 0;
+    for item in tables.iter_mut() {
+        if item.as_str() == Some(want.as_str()) {
+            *item = Node::Str(next.clone());
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("enemy fix poe: meg BlackboardInfo does not reference {want} once")));
+    }
+    y.write()
 }
 
 fn patch_meg_sight(sight: &mut Node) {
@@ -1007,13 +1083,27 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
             )?,
         });
     } else if is_meg(class) {
-        replace_entry(&mut es, MEG_BRAIN, patch_meg_brain)?;
-        replace_entry(&mut es, MEG_UTIL, |b| patch_utility_anchor(b, MEG_UTIL))?;
-        replace_entry(&mut es, MEG_RETURN_EVENT, patch_meg_return_event)?;
-        replace_entry(&mut es, MEG_COMMON, patch_meg_common)?;
-        replace_entry(&mut es, MEG_BB, patch_meg_bb)?;
+        es.push(Entry { name: MEG_BRAIN_NEW.to_string(), data: patch_meg_brain(&entry(base, MEG_BRAIN)?.data)? });
+        es.push(Entry { name: MEG_UTIL_NEW.to_string(), data: patch_meg_util(&entry(base, MEG_UTIL)?.data)? });
+        es.push(Entry { name: MEG_RETURN_EVENT_NEW.to_string(), data: patch_meg_return_event(&entry(base, MEG_RETURN_EVENT)?.data)? });
+        es.push(Entry { name: MEG_BSA_NEW.to_string(), data: patch_meg_bsa(&entry(base, MEG_BSA)?.data)? });
+        es.push(Entry { name: MEG_COMMON_NEW.to_string(), data: patch_meg_common(&entry(base, MEG_COMMON)?.data)? });
+        es.push(Entry { name: MEG_GPT_NEW.to_string(), data: patch_meg_gpt(&entry(base, MEG_GPT)?.data)? });
+        es.push(Entry { name: MEG_BB_NEW.to_string(), data: patch_meg_bb(&entry(base, MEG_BB)?.data)?.0 });
+        es.push(Entry { name: MEG_BB_INFO_NEW.to_string(), data: patch_meg_bb_info(&entry(base, MEG_BB_INFO)?.data)? });
         es.push(Entry { name: dst_perc.clone(), data: patch_meg_perc(&p_entry.data)? });
-        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
+        es.push(Entry {
+            name: pk::actor_file(class),
+            data: pk::actor_param_with(
+                from,
+                &[
+                    (PERC_REF, format!("?{dst_perc}")),
+                    (BSA_REF, format!("?{MEG_BSA_NEW}")),
+                    (GPT_REF, format!("?{MEG_GPT_NEW}")),
+                    (BB_REF, format!("?{MEG_BB_INFO_NEW}")),
+                ],
+            )?,
+        });
     } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
         es.push(Entry { name: brain_new.to_string(), data: patch_composer_brain(&entry(base, POE_BRAIN)?.data, brain_new, land_new)? });
         es.push(Entry { name: land_new.to_string(), data: patch_composer_land(&entry(modules, POE_LAND)?.data, land_new)? });
@@ -1084,6 +1174,12 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
                     own.push(p.to_string());
                 }
             }
+        } else if is_meg(class) {
+            own.extend(
+                [MEG_BRAIN_NEW, MEG_UTIL_NEW, MEG_RETURN_EVENT_NEW, MEG_BSA_NEW, MEG_COMMON_NEW, MEG_GPT_NEW, MEG_BB_NEW, MEG_BB_INFO_NEW]
+                    .into_iter()
+                    .map(str::to_string),
+            );
         } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
             own.extend([brain_new, land_new, util_new, bsa_new].into_iter().map(str::to_string));
         }
@@ -1260,7 +1356,26 @@ mod tests {
         let mo: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(MEG)).unwrap();
         let mes: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&mo.z).unwrap()).unwrap();
         assert!(mes.iter().any(|e| e.name == pk::actor_file(MEG)));
-        let m_bb: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_BB).unwrap().data).unwrap();
+        let m_vanilla: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(MEG_BASE)).unwrap()).unwrap();
+        for b in &m_vanilla {
+            let got: &Entry = crate::sarc::get(&mes, &b.name).unwrap();
+            assert_eq!(got.data, b.data, "{MEG} mutated vanilla path {}", b.name);
+        }
+        let m_act: Byml = Byml::parse(&crate::sarc::get(&mes, &pk::actor_file(MEG)).unwrap().data).unwrap();
+        assert_eq!(m_act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Node::as_str), Some(format!("?{}", pk::perception_file(MEG)).as_str()));
+        assert_eq!(m_act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{MEG_BSA_NEW}").as_str()));
+        assert_eq!(m_act.root.get("Components").and_then(|c| c.get(GPT_REF)).and_then(Node::as_str), Some(format!("?{MEG_GPT_NEW}").as_str()));
+        assert_eq!(m_act.root.get("Components").and_then(|c| c.get(BB_REF)).and_then(Node::as_str), Some(format!("?{MEG_BB_INFO_NEW}").as_str()));
+        let m_bsa: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_BSA_NEW).unwrap().data).unwrap();
+        assert_eq!(m_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(MEG_BRAIN_NEW)).as_str()));
+        assert_eq!(m_bsa.root.get("UtilityAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(MEG_UTIL_NEW)).as_str()));
+        let m_gpt: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_GPT_NEW).unwrap().data).unwrap();
+        assert_eq!(m_gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Node::as_str), Some(format!("?{MEG_COMMON_NEW}").as_str()));
+        let m_bb_info: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_BB_INFO_NEW).unwrap().data).unwrap();
+        let m_bb_tables: &[Node] = m_bb_info.root.get("BlackboardParamTables").unwrap().as_arr().unwrap();
+        assert!(m_bb_tables.iter().any(|x| x.as_str() == Some(pk::work(MEG_BB_NEW).as_str())));
+        assert!(!m_bb_tables.iter().any(|x| x.as_str() == Some(pk::work(MEG_BB).as_str())));
+        let m_bb: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_BB_NEW).unwrap().data).unwrap();
         let m_bools: &[Node] = m_bb.root.get("BlackboardParamBoolArray").unwrap().as_arr().unwrap();
         assert!(m_bools.iter().any(|x| x.get("BBKey").and_then(Node::as_str) == Some(MEG_BATTLE_DISABLED) && x.get("InitVal") == Some(&Node::Bool(false))));
         let m_perc: Byml = Byml::parse(&crate::sarc::get(&mes, &pk::perception_file(MEG)).unwrap().data).unwrap();
@@ -1277,9 +1392,13 @@ mod tests {
             assert_eq!(s_node.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(VERT_MIN)));
             assert_eq!(s_node.get("DiscoverVerticalRangeMin"), Some(&Node::F32(VERT_MIN)));
         }
-        let m_com: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_COMMON).unwrap().data).unwrap();
+        let m_com: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_COMMON_NEW).unwrap().data).unwrap();
         assert_eq!(m_com.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
-        let m_brain: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_BRAIN).unwrap().data).unwrap();
+        let m_brain: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_BRAIN_NEW).unwrap().data).unwrap();
+        assert!(super::super::floormaster_mini::files(&m_brain).contains(&file(MEG_RETURN_EVENT_NEW)));
+        assert!(!super::super::floormaster_mini::files(&m_brain).contains(&file(MEG_RETURN_EVENT)));
+        assert!(!m_brain.find_els(stem(MEG_RETURN_EVENT_NEW)).is_empty());
+        assert!(m_brain.find_els(stem(MEG_RETURN_EVENT)).is_empty());
         for i in m_brain.find_els(TARGET_SEARCH) {
             assert_eq!(m_brain.in_s32(i, "SenseType"), Some(0));
             assert_eq!(m_brain.prop_bool(i, "TrackTarget"), Some(true));
@@ -1287,14 +1406,22 @@ mod tests {
         for i in m_brain.find_els(SET_BRAIN) {
             assert_ne!(m_brain.prop_s32(i, "BrainVerb"), Some(GETUP_VERB));
         }
-        let m_ret: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_RETURN_EVENT).unwrap().data).unwrap();
+        let m_ret: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_RETURN_EVENT_NEW).unwrap().data).unwrap();
         for i in m_ret.find_els(SET_BRAIN) {
             assert_ne!(m_ret.prop_s32(i, "BrainVerb"), Some(MEG_EVENT_VERB));
             assert_eq!(m_ret.prop_s32(i, "BrainVerb"), Some(LAND_VERB));
         }
-        let m_util: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_UTIL).unwrap().data).unwrap();
+        let m_util: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_UTIL_NEW).unwrap().data).unwrap();
         let m_anch: usize = m_util.find_els(ANCHOR_HOME)[0];
         assert!(!(0..m_util.els.len()).filter(|&i| m_util.el_type(i) == 3).any(|i| m_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == m_anch))));
+        for p in [MEG_BRAIN_NEW, MEG_UTIL_NEW, MEG_RETURN_EVENT_NEW, MEG_BSA_NEW, MEG_COMMON_NEW, MEG_GPT_NEW, MEG_BB_NEW, MEG_BB_INFO_NEW] {
+            assert!(m.sizes.iter().any(|(s, _)| s == p), "{MEG} missing size {p}");
+        }
+        assert!(m.sizes.iter().any(|(p, _)| p == &pk::actor_file(MEG)));
+        assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(MEG)));
+        assert!(m.sizes.iter().any(|(p, _)| p == &pk::pack_of(MEG)));
+        let m_only: Made = stage(&mut rf, &none, &rst, &[MEG]).unwrap();
+        assert!(m_only.grown.is_empty(), "{MEG} unexpected grown vanilla files: {:?}", m_only.grown);
         for e in mes.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             assert!(audit(&a).is_empty(), "{MEG} {}: {:?}", e.name, audit(&a));
