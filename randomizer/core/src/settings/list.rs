@@ -288,7 +288,7 @@ fn difficulty() -> Vec<Setting> {
             .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
             .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
             .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
-            .old_opt("all", "All kinds", "As Any kind, and with logic, but every enemy that is safe to change does change.")
+            .old_opt("all", "All kinds", "As Any kind, with logic, but every enemy that is safe to change does change.")
             .old_opt("every", "Every enemy", "The same as Pure Random.")
             .old_opt("even", "Even", "The same as Pure Random.")
             .opt("shuffle", "Shuffle", "Foes across Hyrule trade places, keeping the same count of each kind.")
