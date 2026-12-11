@@ -186,7 +186,7 @@ mod tests {
         ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
         ("can_kill_white_bubble", "no upstream helper: custom White Bubble copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
         ("can_kill_poe_sister", "no upstream helper: custom Poe Sister copies are placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_poe_fire", "no upstream helper: custom Hyrule Poe copy is placed only by the enemy randomizer", "can_use(Boomerang) or can_use(Slingshot)"),
+        ("can_kill_poe_fire", "no upstream helper: custom Hyrule Poe copy is placed only by the enemy randomizer", "can_use(Boomerang) or can_use(Slingshot) or can_use(Bow)"),
     ];
 
     fn new(f: &str) -> bool {
