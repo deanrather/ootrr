@@ -891,10 +891,15 @@ fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
     let entry: &mut crate::sarc::Entry = es.iter_mut().find(|e| e.name == AI).ok_or(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/Obj_EnemyCounter_A_01.root.ainb"))?;
     let mut a: Ainb = Ainb::parse(&entry.data)?;
     let dels: Vec<usize> = a.find_els("OneShotGenericDeleteThisActor");
-    if dels.len() != 1 {
-        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 has {} delete nodes instead of 1", dels.len())));
+    let sels: Vec<usize> = dels
+        .into_iter()
+        .filter_map(|d| a.parent_of(d).ok().map(|(p, _)| p))
+        .filter(|&p| a.el_type(p) == 7)
+        .collect();
+    if sels.len() != 1 {
+        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 has {} enter delete selectors instead of 1", sels.len())));
     }
-    let (sel, _): (usize, usize) = a.parent_of(dels[0])?;
+    let sel: usize = sels[0];
     if !a.force_bool(sel, "Input", true)? {
         return Err(E::Format("enemy gates: could not force Obj_EnemyCounter_A_08 enter guard to true"));
     }
@@ -1714,5 +1719,7 @@ mod tests {
         assert!(!raw_off.contains("Ootrr_EnemySoul_Stalfos"));
         assert!(raw_on.contains("Ootrr_EnemySoul_Stalfos"));
         assert_eq!(a_on.els.len(), a_off.els.len() + 6);
+        assert!(!off.iter().any(|o| o.path == "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs"));
+        assert!(on.iter().any(|o| o.path == "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs"));
     }
 }
