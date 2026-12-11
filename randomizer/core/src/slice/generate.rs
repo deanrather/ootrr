@@ -348,8 +348,13 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
     if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() {
-        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
-        return Ok((w, Vec::new()));
+        if !p.difficulty.gs_move {
+            let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
+            return Ok((w, Vec::new()));
+        }
+        let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &p.logic(), lay, &priced)?;
+        crate::difficulty::gs_move::patch_world(&mut s, seed)?;
+        return Ok((crate::slice::logic::world_from(s)?, Vec::new()));
     }
     let mut picks: Vec<EP> = if p.difficulty.mix.on() || !enemies.is_empty() {
         crate::difficulty::picks(&p.difficulty, seed, enemies)?
@@ -363,6 +368,9 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
+    if p.difficulty.gs_move {
+        crate::difficulty::gs_move::patch_world(&mut s, seed)?;
+    }
     crate::slice::enemy_rules::patch_plan(&mut s, &picks, crate::enemy_rando::data::data()?)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
 }

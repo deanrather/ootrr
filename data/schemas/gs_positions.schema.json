@@ -1,55 +1,32 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Gold Skulltula positions",
-  "description": "Moved Gold Skulltula positions read by difficulty::gs_move.",
+  "title": "Gold Skulltula pool",
+  "description": "Per-area Gold Skulltula pool read by difficulty::gs_move: each area keeps its vanilla count, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "note", "entries", "skipped"],
+  "required": ["format", "note", "pool", "excluded_vanilla"],
   "properties": {
-    "format": { "type": "integer", "const": 1 },
+    "format": { "type": "integer", "const": 2 },
     "note": { "type": "string", "minLength": 1 },
-    "entries": {
+    "pool": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["hash", "name", "file", "needs"],
-        "anyOf": [{ "required": ["spots"] }, { "required": ["to"] }],
+        "required": ["id", "area", "label", "file", "region", "to", "needs"],
         "properties": {
-          "hash": { "type": "string", "minLength": 1 },
-          "name": { "type": "string", "minLength": 1 },
-          "file": { "type": "string", "minLength": 1 },
-          "to": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "spots": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["to"],
-              "properties": {
-                "to": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "surface": { "type": "string", "enum": ["wall", "ground"] },
-                "facing": { "type": "number" },
-                "rotate": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "container": { "type": "string", "enum": ["crate", "tree"] },
-                "attach_hash": { "type": "string", "minLength": 1 },
-                "obstacles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["kind", "at"],
-                    "properties": {
-                      "kind": { "type": "string", "minLength": 1 },
-                      "at": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                      "facing": { "type": "number" }
-                    }
-                  }
-                }
-              }
-            }
+          "id": { "type": "string", "minLength": 1 },
+          "area": {
+            "type": "string",
+            "enum": ["Bottom of the Well", "Colossus", "DMC", "DMT", "Deku Tree", "Dodongos Cavern", "Fire Temple", "Forest Temple", "GC", "GF", "GV", "Graveyard", "HC", "HF", "Ice Cavern", "Jabu Jabus Belly", "KF", "Kak", "LH", "LLR", "LW", "Market", "OGC", "SFM", "Shadow Temple", "Spirit Temple", "Wasteland", "Water Temple", "ZD", "ZF", "ZR"]
           },
+          "label": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "region": { "type": "string", "minLength": 1 },
+          "to": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "surface": { "type": "string", "enum": ["wall", "ground"] },
+          "facing": { "type": "number" },
+          "rotate": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
           "needs": {
             "type": "array",
             "minItems": 1,
@@ -58,6 +35,8 @@
               "enum": ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"]
             }
           },
+          "container": { "type": "string", "enum": ["crate", "tree"] },
+          "attach_hash": { "type": "string", "minLength": 1 },
           "obstacles": {
             "type": "array",
             "items": {
@@ -71,22 +50,20 @@
               }
             }
           },
-          "facing": { "type": "number" },
-          "rotate": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "surface": { "type": "string", "enum": ["wall", "ground"] },
-          "from": { "type": "string" }
+          "room": { "type": "integer" },
+          "nocturnal": { "type": "boolean" }
         }
       }
     },
-    "skipped": {
+    "excluded_vanilla": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name"],
+        "required": ["hash", "name"],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "hash": { "type": "string" }
+          "hash": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 }
         }
       }
     }

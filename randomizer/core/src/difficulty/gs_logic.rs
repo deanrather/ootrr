@@ -545,11 +545,27 @@ mod tests {
     }
 
     #[test]
-    fn every_shipped_entry_matches_its_rule() {
-        for e in gs_move::table().unwrap().entries {
-            assert!(check_mode(&e.name, &e.needs, false).is_ok(), "{}", check_mode(&e.name, &e.needs, false).unwrap_err());
-            assert!(check_mode(&e.name, &e.needs, true).is_ok(), "{}", check_mode(&e.name, &e.needs, true).unwrap_err());
+    fn every_shipped_pool_spot_rule_reads_back_as_its_needs() {
+        let p: gs_move::Pool = gs_move::table().unwrap();
+        assert!(!p.pool.is_empty());
+        for c in &p.pool {
+            let r: String = gs_move::rule_for(c).unwrap();
+            let mut want: Vec<&str> = c.needs.iter().map(String::as_str).collect();
+            want.sort();
+            want.dedup();
+            assert_eq!(classes_of(&r).unwrap(), want, "{}: {r}", c.id);
         }
+    }
+
+    #[test]
+    fn every_need_rule_reads_back_as_its_own_class() {
+        for (need, rule) in gs_move::NEED_RULES {
+            assert_eq!(classes_of(rule).unwrap(), vec![need], "{need}: {rule}");
+            assert_eq!(classes_of(&format!("is_child and {rule}")).unwrap(), vec![need], "{need}: the age does not count");
+        }
+        let covered: usize = gs_move::NEED_RULES.len() + 2;
+        assert_eq!(covered, gs_move::CLASSES.len(), "every class but none and keys has a rule");
+        assert!(gs_move::need_rule(gs_move::KEYS).is_none() && gs_move::need_rule("none").is_none());
     }
 
     #[test]

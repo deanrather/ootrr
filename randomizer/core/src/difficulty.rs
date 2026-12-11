@@ -653,7 +653,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
     if o.gs_move {
-        step(rf, &mut outs, have, |rf, have| gs_move::stage_for(rf, have, o.strict_skulls, seed))?;
+        step(rf, &mut outs, have, |rf, have| gs_move::stage_for(rf, have, seed, notes))?;
     }
     Ok(outs)
 }
