@@ -2414,6 +2414,8 @@
     "drops": null,
     "outputs": [
       "Dead",
+      "IsBattle",
+      "IsNotBattle",
       "Logic_Alive"
     ],
     "can_be_placed": false,

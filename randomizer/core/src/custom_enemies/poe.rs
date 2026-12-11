@@ -73,6 +73,13 @@ const BIG_BRAIN_NEW: &str = "AI/Enemy_C_PoeBig.brain.root.ainb";
 const BIG_LAND_NEW: &str = "AI/PoeBigCustom.brain.landbattle.module.ainb";
 const BIG_UTIL: &str = "AI/Enemy_Poe_Big.utility.root.ainb";
 const BIG_UTIL_NEW: &str = "AI/Enemy_C_PoeBig.utility.root.ainb";
+const HYRULE_SCHED: &str = "BSA/SchedulerParam/Enemy_Poe_Hyrule.game__bsa__SchedulerParam.bgyml";
+const HYRULE_SCHED_PATH: &str = "Work/BSA/SchedulerParam/Enemy_Poe_Hyrule.game__bsa__SchedulerParam.gyml";
+const BIG_SCHED_PATH: &str = "Work/BSA/SchedulerParam/Enemy_Poe_Big.game__bsa__SchedulerParam.gyml";
+const HYRULE_LAND_SEQ: &str = "Game/BSA/ActionSeqContainer/Enemy_Poe_Hyrule_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+const HYRULE_INT_SEQ: &str = "BSA/InterruptSeqParam/Enemy_Poe_Hyrule.game__bsa__InterruptSeqParam.bgyml";
+const HYRULE_APPEAR_SEQ: &str = "AI/Enemy_Poe_Hyrule_Appear.actionseq.root.ainb";
+const BIG_COPY_FROM_HYRULE: [&str; 4] = [HYRULE_SCHED, HYRULE_LAND_SEQ, HYRULE_INT_SEQ, HYRULE_APPEAR_SEQ];
 const BIG_BSA: &str = "Component/BSAParam/Enemy_Poe_Big.game__component__BSAParam.bgyml";
 const BIG_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeBig.game__component__BSAParam.bgyml";
 const BIG_DMG_NEW: &str = "Life/DamageParameters/Enemy_C_PoeBig.game__life__DamageParameters.bgyml";
@@ -139,6 +146,7 @@ const HYRULE_ANGLE: f32 = 180.0;
 const HYRULE_SIGHT: f32 = 45.0;
 const HYRULE_INTUITION: f32 = 8.0;
 const LAND_VERB: i32 = 12;
+const COMPOSER_WAIT_VERB: i32 = 38;
 const RETURN_HOME_VERB: i32 = 16;
 const BREAK_UP_VERB: i32 = 39;
 const GUARD_KEY: &str = "GuardCalculatorExtensionType";
@@ -434,6 +442,22 @@ fn patch_hyrule_brain(raw: &[u8]) -> Res<Vec<u8>> {
     patch_hyrule_brain_for(raw, HYRULE_BRAIN_NEW, HYRULE_LAND_NEW)
 }
 
+fn patch_big_brain(raw: &[u8]) -> Res<Vec<u8>> {
+    let base: Vec<u8> = patch_hyrule_brain_for(raw, BIG_BRAIN_NEW, BIG_LAND_NEW)?;
+    let mut a: Ainb = Ainb::parse(&base)?;
+    let mut patched: usize = 0;
+    for i in a.find_els(BOKOBLIN_WAIT) {
+        if a.prop_s32(i, "BrainVerb") == Some(LAND_VERB) {
+            a.set_prop_bool(i, "IsCheckTargetBySystem", true)?;
+            patched += 1;
+        }
+    }
+    if patched == 0 {
+        return Err(E::Format("enemy fix poe: big brain lacks LandBattle Bokoblin.brain.wait.module"));
+    }
+    Ok(finish_ainb(a, BIG_BRAIN_NEW)?.0)
+}
+
 fn patch_hyrule_land_for(raw: &[u8], land_new: &str) -> Res<Vec<u8>> {
     let room_cut: Vec<u8> = patch_land_room(raw, HYRULE_LAND)?.0;
     let mut a: Ainb = Ainb::parse(&room_cut)?;
@@ -684,10 +708,15 @@ fn patch_composer_brain(raw: &[u8], brain_new: &str, land_new: &str) -> Res<Vec<
         return Err(E::Format("enemy fix poe: composer brain does not have one PerceptionTargetSearchAndSet"));
     };
     a.force_s32(*search, "SenseType", 0)?;
+    let mut patched_wait: usize = 0;
     for i in a.find_els(BOKOBLIN_WAIT) {
-        if a.prop_s32(i, "BrainVerb") == Some(LAND_VERB) {
+        if matches!(a.prop_s32(i, "BrainVerb"), Some(LAND_VERB) | Some(COMPOSER_WAIT_VERB)) {
             a.set_prop_bool(i, "IsCheckTargetBySystem", true)?;
+            patched_wait += 1;
         }
+    }
+    if patched_wait < 2 {
+        return Err(E::Format("enemy fix poe: composer brain lacks expected Bokoblin.brain.wait.module nodes"));
     }
     retitle(&mut a, stem(brain_new));
     Ok(finish_ainb(a, brain_new)?.0)
@@ -745,6 +774,9 @@ fn patch_composer_perc(raw: &[u8]) -> Res<Vec<u8>> {
     let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: composer perception has no SightParam"))?;
     sight.set("DiscoverAngle", Node::F32(COMPOSER_ANGLE));
     sight.set("DiscoverHorizontalRange", Node::F32(COMPOSER_SIGHT));
+    let custom: &mut Node = y.root.get_mut("CustomSightParam").ok_or(E::Format("enemy fix poe: composer perception has no CustomSightParam"))?;
+    let sleep: &mut Node = custom.get_mut("Sleep").ok_or(E::Format("enemy fix poe: composer CustomSightParam has no Sleep"))?;
+    patch_meg_sight(sleep);
     let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(E::Format("enemy fix poe: composer perception has no IntuitionParam"))?;
     intui.set("Range", Node::F32(COMPOSER_INTUITION));
     intui.set("TrackRange", Node::F32(COMPOSER_INTUITION));
@@ -871,7 +903,7 @@ fn patch_big_action(raw: &[u8]) -> Res<Vec<u8>> {
         }
     }
     redirect_cmd(&mut a, "WalkBackwards", walk_el)?;
-    redirect_cmd(&mut a, "GetUp", wait_el as u16)?;
+    redirect_cmd(&mut a, "GetUp", dummy_el as u16)?;
     retitle(&mut a, stem(BIG_ACTION_NEW));
     Ok(finish_ainb(a, BIG_ACTION_NEW)?.0)
 }
@@ -890,6 +922,10 @@ fn patch_big_bsa(raw: &[u8]) -> Res<Vec<u8>> {
         }
         y.root.set(key, Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(new_path))));
     }
+    if y.root.get("SchedulerParamPath").and_then(Node::as_str) != Some(BIG_SCHED_PATH) {
+        return Err(E::Msg(format!("enemy fix poe: big BSAParam SchedulerParamPath does not match {BIG_SCHED_PATH}")));
+    }
+    y.root.set("SchedulerParamPath", Node::Str(HYRULE_SCHED_PATH.to_string()));
     y.write()
 }
 
@@ -918,6 +954,10 @@ fn entry<'a>(es: &'a [Entry], name: &str) -> Res<&'a Entry> {
 }
 
 pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    build_with_sources(base, modules, &[], from, class)
+}
+
+fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("enemy fix poe: the {from} pack already holds files named {class}")));
     }
@@ -939,15 +979,19 @@ pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &
         es.push(Entry { name: dst_perc.clone(), data: patch_hyrule_perc(&p_entry.data)? });
         es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{HYRULE_BSA_NEW}"))])? });
     } else if is_big(class) {
-        replace_entry(&mut es, HYRULE_TGT, patch_hyrule_tgt)?;
         let brain_src: &Entry = entry(modules, HYRULE_BRAIN)?;
-        es.push(Entry { name: BIG_BRAIN_NEW.to_string(), data: patch_hyrule_brain_for(&brain_src.data, BIG_BRAIN_NEW, BIG_LAND_NEW)? });
+        es.push(Entry { name: BIG_BRAIN_NEW.to_string(), data: patch_big_brain(&brain_src.data)? });
         es.push(Entry { name: BIG_ACTION_NEW.to_string(), data: patch_big_action(&entry(base, BIG_ACTION)?.data)? });
         es.push(Entry { name: BIG_LAND_NEW.to_string(), data: patch_hyrule_land_for(&entry(base, HYRULE_LAND)?.data, BIG_LAND_NEW)? });
         es.push(Entry { name: BIG_UTIL_NEW.to_string(), data: patch_big_util(&entry(base, BIG_UTIL)?.data)? });
         es.push(Entry { name: BIG_BSA_NEW.to_string(), data: patch_big_bsa(&entry(base, BIG_BSA)?.data)? });
         es.push(Entry { name: BIG_DMG_NEW.to_string(), data: patch_hyrule_dmg(&entry(base, HYRULE_DMG)?.data)?.0 });
         es.push(Entry { name: BIG_LIFE_NEW.to_string(), data: patch_big_life(&entry(base, HYRULE_LIFE)?.data)? });
+        for p in BIG_COPY_FROM_HYRULE {
+            if !es.iter().any(|e| e.name == p) {
+                es.push(entry(hyrule, p)?.clone());
+            }
+        }
         es.push(Entry { name: dst_perc.clone(), data: patch_hyrule_perc(&p_entry.data)? });
         es.push(Entry {
             name: pk::actor_file(class),
@@ -1000,6 +1044,15 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         return Ok(m);
     }
     let modules: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let hyrule_pack: Vec<Entry> = if classes.iter().any(|c| is_big(c)) {
+        let hz: Vec<u8> = match have(&pk::pack_of(HYRULE_BASE)) {
+            Some(z) => z,
+            None => rf.read(&pk::pack_of(HYRULE_BASE))?,
+        };
+        sarc::parse(&rf.zs.decompress(&hz)?)?
+    } else {
+        Vec::new()
+    };
     let (iraw, iid): (Vec<u8>, u32) = pk::current(rf, have, ACTOR_INFO)?;
     let (graw, gid): (Vec<u8>, u32) = pk::current(rf, have, GAME_ACTOR_INFO)?;
     let (traw, tid): (Vec<u8>, u32) = pk::current(rf, have, TAG)?;
@@ -1018,14 +1071,19 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         let braw: Vec<u8> = rf.zs.decompress(&bz)?;
         let base: Vec<Entry> = sarc::parse(&braw)?;
         let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-        let near: Vec<(String, usize)> = base.iter().chain(modules.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
-        let es: Vec<Entry> = build_with_global(&base, &modules, from, class)?;
+        let near: Vec<(String, usize)> = base.iter().chain(modules.iter()).chain(hyrule_pack.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
+        let es: Vec<Entry> = build_with_sources(&base, &modules, &hyrule_pack, from, class)?;
         let raw: Vec<u8> = sarc::write(&es)?;
         let mut own: Vec<String> = vec![pk::actor_file(class), pk::perception_file(class)];
         if is_hyrule(class) {
             own.extend([HYRULE_BRAIN_NEW, HYRULE_ACTION_NEW, HYRULE_LAND_NEW, HYRULE_UTIL_NEW, HYRULE_BSA_NEW].into_iter().map(str::to_string));
         } else if is_big(class) {
             own.extend([BIG_BRAIN_NEW, BIG_ACTION_NEW, BIG_LAND_NEW, BIG_UTIL_NEW, BIG_BSA_NEW, BIG_DMG_NEW, BIG_LIFE_NEW].into_iter().map(str::to_string));
+            for p in BIG_COPY_FROM_HYRULE {
+                if rst.get(p).is_none() {
+                    own.push(p.to_string());
+                }
+            }
         } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
             own.extend([brain_new, land_new, util_new, bsa_new].into_iter().map(str::to_string));
         }
@@ -1034,7 +1092,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
             m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
         }
         for e in es.iter().filter(|e| rst.get(&e.name).is_some()) {
-            let was: usize = base.iter().chain(modules.iter()).find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
+            let was: usize = base.iter().chain(modules.iter()).chain(hyrule_pack.iter()).find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
             if e.data.len() > was {
                 m.grown.push((e.name.clone(), was, e.data.len()));
             }
@@ -1261,6 +1319,11 @@ mod tests {
             assert_eq!(c_perc.root.get("UseIntuition"), Some(&Node::Bool(true)));
             assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(COMPOSER_ANGLE)));
             assert_eq!(c_perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(COMPOSER_SIGHT)));
+            let c_sleep: &Node = c_perc.root.get("CustomSightParam").unwrap().get("Sleep").unwrap();
+            assert_eq!(c_sleep.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
+            assert_eq!(c_sleep.get("DiscoverAngle"), Some(&Node::F32(COMPOSER_ANGLE)));
+            assert_eq!(c_sleep.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(VERT_MIN)));
+            assert_eq!(c_sleep.get("DiscoverVerticalRangeMin"), Some(&Node::F32(VERT_MIN)));
             assert_eq!(c_perc.root.get("IntuitionParam").and_then(|s| s.get("Range")), Some(&Node::F32(COMPOSER_INTUITION)));
             let c_brain: Ainb = Ainb::parse(&crate::sarc::get(&ces, brain_new).unwrap().data).unwrap();
             let c_boot: usize = find_unique(&c_brain, LOGIC_BOOL, "PlugName", BOOT_PLUG).unwrap();
@@ -1270,6 +1333,13 @@ mod tests {
                         assert_eq!(c_brain.el_name(pl.a as usize), SET_BRAIN);
                         assert_eq!(c_brain.prop_s32(pl.a as usize, "BrainVerb"), Some(GETUP_VERB));
                     }
+                }
+            }
+            let c_waits: Vec<usize> = c_brain.find_els(BOKOBLIN_WAIT);
+            assert!(c_waits.len() >= 2);
+            for w_el in c_waits {
+                if matches!(c_brain.prop_s32(w_el, "BrainVerb"), Some(LAND_VERB) | Some(COMPOSER_WAIT_VERB)) {
+                    assert_eq!(c_brain.prop_bool(w_el, "IsCheckTargetBySystem"), Some(true), "{k} wait node {w_el}");
                 }
             }
             let c_ts: usize = c_brain.find_els(TARGET_SEARCH)[0];
@@ -1333,12 +1403,17 @@ mod tests {
         assert_eq!(b_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BIG_BRAIN_NEW)).as_str()));
         assert_eq!(b_bsa.root.get("ActionSlotMainAin").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BIG_ACTION_NEW)).as_str()));
         assert_eq!(b_bsa.root.get("UtilityAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BIG_UTIL_NEW)).as_str()));
+        assert_eq!(b_bsa.root.get("SchedulerParamPath").and_then(Node::as_str), Some(HYRULE_SCHED_PATH));
+        for p in BIG_COPY_FROM_HYRULE {
+            assert!(crate::sarc::get(&bes, p).is_some(), "missing copied {p}");
+            assert!(rst.get(p).is_some() || m.sizes.iter().any(|(s, _)| s == p), "missing rst {p}");
+        }
         let b_life: Byml = Byml::parse(&crate::sarc::get(&bes, BIG_LIFE_NEW).unwrap().data).unwrap();
         assert_eq!(b_life.root.get("DamageParameters").and_then(Node::as_str), Some("Work/Life/DamageParameters/Enemy_C_PoeBig.game__life__DamageParameters.gyml"));
         let b_dmg_raw: &[u8] = &crate::sarc::get(&bes, BIG_DMG_NEW).unwrap().data;
         assert_eq!(u32_le(b_dmg_raw, guard_val_offset(b_dmg_raw).unwrap()).unwrap(), GUARD_CALC);
-        let b_tgt: Byml = Byml::parse(&crate::sarc::get(&bes, HYRULE_TGT).unwrap().data).unwrap();
-        assert!(b_tgt.root.get(SUBLAYER_KEY).is_none());
+        let b_vanilla: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BIG_BASE)).unwrap()).unwrap();
+        assert_eq!(crate::sarc::get(&bes, HYRULE_TGT).unwrap().data, crate::sarc::get(&b_vanilla, HYRULE_TGT).unwrap().data);
         let b_perc: Byml = Byml::parse(&crate::sarc::get(&bes, &pk::perception_file(BIG)).unwrap().data).unwrap();
         assert_eq!(b_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
         assert_eq!(b_perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
@@ -1346,7 +1421,17 @@ mod tests {
         assert_eq!(b_perc.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Node::F32(HYRULE_ANGLE)));
         let b_brain: Ainb = Ainb::parse(&crate::sarc::get(&bes, BIG_BRAIN_NEW).unwrap().data).unwrap();
         assert!(super::super::floormaster_mini::files(&b_brain).contains(&file(BIG_LAND_NEW)));
+        assert_eq!(b_brain.el_name(5), BOKOBLIN_WAIT);
+        assert_eq!(b_brain.prop_bool(5, "IsCheckTargetBySystem"), Some(true));
         let b_action: Ainb = Ainb::parse(&crate::sarc::get(&bes, BIG_ACTION_NEW).unwrap().data).unwrap();
+        let b_getup_el: usize = (0..b_action.cmds.len() / CMD_BYTES)
+            .find_map(|i| {
+                let o: usize = i * CMD_BYTES;
+                let noff: u32 = u32::from_le_bytes([b_action.cmds[o], b_action.cmds[o + 1], b_action.cmds[o + 2], b_action.cmds[o + 3]]);
+                (b_action.s(noff) == "GetUp").then(|| u16::from_le_bytes([b_action.cmds[o + 20], b_action.cmds[o + 21]]) as usize)
+            })
+            .unwrap();
+        assert_eq!(b_action.el_name(b_getup_el), DUMMY);
         let b_alpha: usize = b_action.find_els(ALPHA_PROC)[0];
         let b_sleep_g: usize = b_action.find_in(b_alpha, 1, "IsSleep").unwrap();
         let b_appear_g: usize = b_action.find_in(b_alpha, 1, "IsAppear").unwrap();
