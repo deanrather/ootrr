@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
+use super::floormaster_mini::{file, rename, repoint, stem};
 use super::leevers::GLOBAL;
 use super::poe::{patch_land_room, patch_utility_anchor};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};

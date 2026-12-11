@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
-use crate::ainb::{audit, Ainb, Input, Plug};
+use crate::ainb::{audit, retitle, Ainb, Input, Plug};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
+use super::floormaster_mini::{file, rename, repoint, stem};
 pub use crate::custom_enemies::pack::{actor_file, current, pack_of, perception_file, sized, work, Made};
 use crate::difficulty::extras::EXT;
 use crate::error::{Error, Res};

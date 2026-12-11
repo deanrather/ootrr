@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
-use crate::ainb::{audit, Ainb};
+use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::hook::SWITCH;
@@ -613,7 +613,7 @@ mod tests {
         let was: Ainb = Ainb::parse(raw).unwrap();
         let out: Vec<u8> = spin(raw).unwrap();
         let now: Ainb = Ainb::parse(&out).unwrap();
-        assert_eq!(super::super::floormaster_mini::title(&now), Some(stem(SPIN_CLONE)));
+        assert_eq!(crate::ainb::title(&now), Some(stem(SPIN_CLONE)));
         assert!(audit(&now).is_empty());
         let sets = |a: &Ainb| -> Vec<usize> { a.find_els(SET_BOOL).into_iter().filter(|i| a.prop_str(*i, "BlackboardKey") == Some(ARREST)).collect() };
         let (w, n): (Vec<usize>, Vec<usize>) = (sets(&was), sets(&now));

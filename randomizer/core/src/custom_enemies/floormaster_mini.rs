@@ -3,7 +3,7 @@ use std::path::PathBuf as PB;
 
 use super::leevers::{current, sized, Made};
 use super::pack;
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::error::{Error, Res};
@@ -41,7 +41,6 @@ pub const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 pub const FORCED: &str = "ForcedResult";
 pub const RESULT_SUCCESS: i32 = 2;
 pub const MODULE_ROOT: u16 = 500;
-pub const TITLE_AT: usize = 0x08;
 pub const FILE_ROW: usize = 12;
 
 pub fn own() -> [&'static str; 5] {
@@ -75,15 +74,6 @@ pub fn rename(a: &mut Ainb, i: usize, name: &str) {
 
 fn word(b: &[u8], o: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
-}
-
-pub fn title(a: &Ainb) -> Option<&str> {
-    a.pool.get(word(&a.hdr, TITLE_AT)?)
-}
-
-pub fn retitle(a: &mut Ainb, name: &str) {
-    let o: u32 = a.pool.add(name);
-    a.hdr[TITLE_AT..TITLE_AT + 4].copy_from_slice(&o.to_le_bytes());
 }
 
 fn file_rows(a: &Ainb) -> usize {
@@ -311,6 +301,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::title;
 
     fn dump() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::env_os().map(PB::from)?;

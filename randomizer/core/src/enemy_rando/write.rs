@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::ainb::build::{Spec as Sp, QUERY};
-use crate::ainb::{audit, Ainb as Ai, Input as Inp};
+use crate::ainb::{audit, retitle, Ainb as Ai, Input as Inp};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, floormaster_mini::retitle, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -806,7 +806,7 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     let mut s: Sp = Sp::node("ActorLogicSimpleActor", &seed).prop(3, "InstanceName", nm);
     s = match create {
         Some((src, plug)) => s.linked(1, "Logic_Create", src, plug),
-        None => s.idle(1, "Logic_Create", one.clone()),
+        None => s.idle(1, "Logic_Create", one),
     };
     s = match delete {
         Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
@@ -816,13 +816,8 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     s = s.spare(1, "Dead").spare(1, "Logic_Alive");
     s.role = QUERY;
     let el: usize = a.add_node(&s)?;
-    if create.is_some()
-        && let Some(idx) = a.find_in(el, 1, "Logic_Create")
-    {
-        let off: usize = idx * 16 + 12;
-        if off + 4 <= a.ins[1].len() {
-            a.ins[1][off..off + 4].copy_from_slice(&one);
-        }
+    if create.is_some() {
+        a.set_bool_default(el, "Logic_Create", true)?;
     }
     Ok(el)
 }

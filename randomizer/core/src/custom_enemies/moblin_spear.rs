@@ -1,7 +1,7 @@
 use std::collections::HashMap as Map;
 
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
-use crate::ainb::{audit, Ainb};
+use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;

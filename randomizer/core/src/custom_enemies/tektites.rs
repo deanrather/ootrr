@@ -1,5 +1,5 @@
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
-use crate::ainb::{audit, Ainb};
+use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 pub use crate::custom_enemies::pack::{actor_file, actor_param, actor_param_with, pack_of, placed_of, rows, size_new, stage_with, tags, work, write_with, Base, Build, Made};
 use crate::error::{Error, Res};

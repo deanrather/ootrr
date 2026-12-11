@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
+use super::floormaster_mini::{file, rename, repoint, stem};
 use super::leevers::GLOBAL;
 use crate::ainb::build::Spec;
-use crate::ainb::{audit, Ainb, Plug};
+use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;

@@ -1,8 +1,8 @@
 use std::collections::HashMap as Map;
 
-use super::floormaster_mini::{retitle, stem};
+use super::floormaster_mini::stem;
 use crate::ainb::build::Spec;
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
