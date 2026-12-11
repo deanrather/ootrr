@@ -4,6 +4,7 @@ use std::sync::OnceLock as Once;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::pack::{rows, tags};
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::write::Put as Pt;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
@@ -14,9 +15,12 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{bool_node, multi_node};
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
+use crate::pickup_pack::tag::{Table, TAG};
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
+use crate::sarc::{self, Entry};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -34,6 +38,19 @@ pub const BOOL: usize = 1;
 pub const STR: usize = 3;
 pub const SEED: &str = "ootrr enemy gates";
 pub const BARRIER: &str = "Obj_EnemyCounter_A_08";
+pub const SOUL_BARRIER: &str = "Obj_EnemyCounter_Soul";
+pub const BARRIER_PACK: &str = "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs";
+pub const SOUL_PACK: &str = "Pack/Actor/Obj_EnemyCounter_Soul.pack.zs";
+pub const SOUL_AI: &str = "AI/Obj_EnemyCounter_Soul.root.ainb";
+const COUNTER_AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
+const COUNTER_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml";
+const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+const SOUL_PARAM: &str = "Actor/Obj_EnemyCounter_Soul.engine__actor__ActorParam.bgyml";
+const AI_INFO_REF: &str = "AIInfoRef";
+const ROOT_AI_REF: &str = "RootAIRef";
+const SOUL_ROOT_REF: &str = "Work/AI/Root/Obj_EnemyCounter_Soul.root.ain";
+const SOUL_AI_TITLE: &str = "Obj_EnemyCounter_Soul.root";
+const BARRIER_PARENT: &str = "Work/Actor/Obj_EnemyCounter_A_08.engine__actor__ActorParam.gyml";
 pub const WIDTH: f32 = 4.0;
 pub const MARGIN: f32 = 1.5;
 pub const REACH: f32 = 8.0;
@@ -561,9 +578,14 @@ fn pair(a: u64, b: u64) -> Node {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan> {
+    place_with(y, raws, g, found, &[])
+}
+
+pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_flags: &[Option<String>]) -> Res<Plan> {
     let kinds: Vec<String> = found.guards.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let hand_kinds: Vec<String> = found.ring.iter().map(|n| text(n, "Gyaml").to_string()).collect();
-    let plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
+    let mut plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
+    plan.soul_flags = soul_flags.to_vec();
     let ghs: Vec<u64> = found.guards.iter().map(|n| hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))).collect::<Res<Vec<u64>>>()?;
     let hhs: Vec<u64> = found.ring.iter().map(|n| hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))).collect::<Res<Vec<u64>>>()?;
     for n in &found.add {
@@ -615,7 +637,8 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         }
         used.push(h);
         let (at, turned): ([f32; 3], f32) = spots[n % spots.len()];
-        let mut c: Node = actor(BARRIER, h, at, euler(0.0, turned));
+        let kind: &str = if plan.soul_flags.get(*j).and_then(|f| f.as_deref()).is_some() { SOUL_BARRIER } else { BARRIER };
+        let mut c: Node = actor(kind, h, at, euler(0.0, turned));
         let mut l: Node = Node::Map(Vec::new());
         l.set("Dst", Node::U64(ghs[*j]));
         l.set("Gyaml", Node::Str("Reference".to_string()));
@@ -851,11 +874,11 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
                 puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
             }
         }
-        let mut plan: Plan = place(&mut m.ys, &raws, g, &found)?;
-        if let Some(d) = ed_data {
-            plan.soul_flags = guard_souls(d, g, &found);
-        }
-        plans.push(plan);
+        let soul_flags: Vec<Option<String>> = match ed_data {
+            Some(d) => guard_souls(d, g, &found),
+            None => Vec::new(),
+        };
+        plans.push(place_with(&mut m.ys, &raws, g, &found, &soul_flags)?);
     }
     let mut outs: Vec<Out> = Vec::new();
     for m in &maps {
@@ -880,23 +903,32 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
         outs.extend(wake::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|p| p.soul_flags.iter().any(|f| f.is_some())) {
-        outs.push(stage_barrier_soul_pack(rf, have)?);
+        outs.extend(stage_barrier_soul_pack(rf, have)?);
     }
     Ok((outs, puts))
 }
 
-fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
-    const PACK: &str = "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs";
-    const AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
-    let z: Vec<u8> = match have(PACK) {
-        Some(b) => b,
-        None => rf.read(PACK)?,
-    };
+pub fn pack_peer(path: &str) -> Option<String> {
+    (path == SOUL_PACK).then(|| BARRIER_PACK.to_string())
+}
+
+fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
+    let z: Vec<u8> = source(rf, have, p)?;
     let dict: Option<u32> = zs::dict_of(&z);
-    let raw: Vec<u8> = rf.zs.decompress(&z)?;
-    let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw)?;
-    let entry: &mut crate::sarc::Entry = es.iter_mut().find(|e| e.name == AI).ok_or(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/Obj_EnemyCounter_A_01.root.ainb"))?;
-    let mut a: Ainb = Ainb::parse(&entry.data)?;
+    Ok((rf.zs.decompress(&z)?, dict))
+}
+
+fn soul_actor_param() -> Res<Vec<u8>> {
+    let inner: Node = Node::Map(vec![(AI_INFO_REF.to_string(), Node::Str(format!("?{SOUL_AI_INFO}")))]);
+    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(BARRIER_PARENT.to_string())), ("Components".to_string(), inner)]), version: 7, big: false }.write()
+}
+
+fn soul_ai_info() -> Res<Vec<u8>> {
+    Byml { root: Node::Map(vec![(ROOT_AI_REF.to_string(), Node::Str(SOUL_ROOT_REF.to_string()))]), version: 7, big: false }.write()
+}
+
+fn patch_barrier_ai(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
     let dels: Vec<usize> = a.find_els("OneShotGenericDeleteThisActor");
     let sels: Vec<usize> = dels
         .into_iter()
@@ -904,19 +936,56 @@ fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
         .filter(|&p| a.el_type(p) == 7)
         .collect();
     if sels.len() != 1 {
-        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 has {} enter delete selectors instead of 1", sels.len())));
+        return Err(E::Msg(format!("enemy gates: {BARRIER} has {} enter delete selectors instead of 1", sels.len())));
     }
     let sel: usize = sels[0];
     if !a.force_bool(sel, "Input", true)? {
-        return Err(E::Format("enemy gates: could not force Obj_EnemyCounter_A_08 enter guard to true"));
+        return Err(E::Format("enemy gates: could not force barrier enter guard to true"));
     }
+    let title: u32 = a.pool.add(SOUL_AI_TITLE);
+    a.hdr[8..12].copy_from_slice(&title.to_le_bytes());
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
-        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 AI failed audit: {}", bad.join(", "))));
+        return Err(E::Msg(format!("enemy gates: {SOUL_BARRIER} AI failed audit: {}", bad.join(", "))));
     }
-    entry.data = a.write()?;
-    let new_raw: Vec<u8> = crate::sarc::write(&es)?;
-    Ok(Out { path: PACK.to_string(), old: raw.len(), new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? })
+    a.write()
+}
+
+fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    if rf.has(SOUL_PACK)? {
+        return Err(E::Msg(format!("enemy gates: the game already ships {SOUL_BARRIER}")));
+    }
+    let (raw, dict): (Vec<u8>, Option<u32>) = read_zs(rf, have, BARRIER_PACK)?;
+    let mut es: Vec<Entry> = sarc::parse(&raw)?;
+    if es.iter().any(|e| matches!(e.name.as_str(), SOUL_AI | SOUL_AI_INFO | SOUL_PARAM)) {
+        return Err(E::Msg(format!("enemy gates: {BARRIER} pack already holds {SOUL_BARRIER} files")));
+    }
+    let ai_raw: Vec<u8> = es.iter().find(|e| e.name == COUNTER_AI).ok_or(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/Obj_EnemyCounter_A_01.root.ainb"))?.data.clone();
+    if !es.iter().any(|e| e.name == COUNTER_AI_INFO) {
+        return Err(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml"));
+    }
+    es.retain(|e| e.name != COUNTER_AI && e.name != COUNTER_AI_INFO);
+    es.push(Entry { name: SOUL_AI.to_string(), data: patch_barrier_ai(&ai_raw)? });
+    es.push(Entry { name: SOUL_AI_INFO.to_string(), data: soul_ai_info()? });
+    es.push(Entry { name: SOUL_PARAM.to_string(), data: soul_actor_param()? });
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    let (iraw, idict): (Vec<u8>, Option<u32>) = read_zs(rf, have, ACTOR_INFO)?;
+    let (graw, gdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, GAME_ACTOR_INFO)?;
+    let (traw, tdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, TAG)?;
+    let mut info: Byml = Byml::parse(&iraw)?;
+    let mut game: Byml = Byml::parse(&graw)?;
+    let mut tag: Table = Table::parse(&traw)?;
+    rows(&mut info, &mut game, BARRIER, SOUL_BARRIER, raw.len(), new_raw.len())?;
+    tags(&mut tag, BARRIER, SOUL_BARRIER)?;
+    let iout: Vec<u8> = info.write()?;
+    let gout: Vec<u8> = game.write()?;
+    let tout: Vec<u8> = tag.write()?;
+    Ok(vec![
+        Out { path: SOUL_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? },
+        Out { path: ACTOR_INFO.to_string(), old: iraw.len(), new: iout.len(), z: zs::compress_raw(&iout, idict)? },
+        Out { path: GAME_ACTOR_INFO.to_string(), old: graw.len(), new: gout.len(), z: zs::compress_raw(&gout, gdict)? },
+        Out { path: TAG.to_string(), old: traw.len(), new: tout.len(), z: zs::compress_raw(&tout, tdict)? },
+    ])
 }
 
 #[cfg(test)]
@@ -1762,7 +1831,37 @@ mod tests {
         assert!(!raw_off.contains("Ootrr_EnemySoul_Stalfos"));
         assert!(raw_on.contains("Ootrr_EnemySoul_Stalfos"));
         assert_eq!(a_on.els.len(), a_off.els.len() + 6);
-        assert!(!off.iter().any(|o| o.path == "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs"));
-        assert!(on.iter().any(|o| o.path == "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs"));
+        assert!(!off.iter().any(|o| o.path == BARRIER_PACK || o.path == SOUL_PACK));
+        assert!(!on.iter().any(|o| o.path == BARRIER_PACK));
+        let soul_pack: &Out = on.iter().find(|o| o.path == SOUL_PACK).unwrap();
+        let soul_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&soul_pack.z).unwrap()).unwrap();
+        assert!(soul_es.iter().any(|e| e.name == SOUL_AI));
+        assert!(soul_es.iter().any(|e| e.name == SOUL_AI_INFO));
+        assert!(soul_es.iter().any(|e| e.name == SOUL_PARAM));
+        assert!(!soul_es.iter().any(|e| e.name == COUNTER_AI || e.name == COUNTER_AI_INFO));
+        let soul_ai: Ainb = Ainb::parse(&sarc::get(&soul_es, SOUL_AI).unwrap().data).unwrap();
+        assert!(audit(&soul_ai).is_empty(), "{:?}", audit(&soul_ai));
+        assert_eq!(soul_ai.pool.get(u32::from_le_bytes(soul_ai.hdr[8..12].try_into().unwrap())), Some(SOUL_AI_TITLE));
+        let map_on: &Out = on.iter().find(|o| o.path == file(&g20, "Static")).unwrap();
+        let map_byml: Byml = Byml::parse(&rf.zs.decompress(&map_on.z).unwrap()).unwrap();
+        assert!(actors(&map_byml).iter().any(|n| text(n, "Gyaml") == SOUL_BARRIER));
+        assert!(!actors(&map_byml).iter().any(|n| text(n, "Gyaml") == BARRIER));
+        let info_out: &Out = on.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+        let game_out: &Out = on.iter().find(|o| o.path == GAME_ACTOR_INFO).unwrap();
+        let tag_out: &Out = on.iter().find(|o| o.path == TAG).unwrap();
+        let info_y: Byml = Byml::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+        let game_y: Byml = Byml::parse(&rf.zs.decompress(&game_out.z).unwrap()).unwrap();
+        let tag_t: Table = Table::parse(&rf.zs.decompress(&tag_out.z).unwrap()).unwrap();
+        assert!(crate::pickup_pack::rows::find(&info_y, SOUL_BARRIER).is_some());
+        assert!(crate::pickup_pack::rows::find(&game_y, SOUL_BARRIER).is_some());
+        assert!(!tag_t.tags_of(SOUL_BARRIER).is_empty());
+        let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        for o in &on {
+            crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
+        }
+        assert!(rst.get(SOUL_PACK).is_some());
+        assert!(rst.get(SOUL_AI).is_some());
+        assert!(rst.get(SOUL_AI_INFO).is_some());
+        assert!(rst.get(SOUL_PARAM).is_some());
     }
 }

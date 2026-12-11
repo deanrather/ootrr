@@ -14,7 +14,7 @@ pub const SOULS: [Bo; 38] = [
     soul("EBeamos", "Beamos", "Beamos Soul", "Ootrr_EnemySoul_Beamos", "You found the soul of the Beamos. Beamos now appear.", "Enemy_Beamos_Dictionary"),
     soul("EBiri", "Biri", "Biri Soul", "Ootrr_EnemySoul_Biri", "You found the soul of the Biri. Biris and Baris now appear.", "Enemy_Biri_Dictionary"),
     soul("EBubble", "Bubble", "Bubble Soul", "Ootrr_EnemySoul_Bubble", "You found the soul of the Bubble. Bubbles now appear.", "Enemy_Bubble_Blue_Dictionary"),
-    soul("EDarkLink", "Dark Link", "Dark Link Soul", "Ootrr_EnemySoul_Dark_Link", "You found the soul of Dark Link. Dark Link now appear.", "Enemy_MiddleBoss_DarkLink_Dictionary"),
+    soul("EDarkLink", "Dark Link", "Dark Link Soul", "Ootrr_EnemySoul_Dark_Link", "You found the soul of Dark Link. Dark Link now appears.", "Enemy_MiddleBoss_DarkLink_Dictionary"),
     soul("EDeadHand", "Dead Hand", "Dead Hand Soul", "Ootrr_EnemySoul_Dead_Hand", "You found the soul of the Dead Hand. Dead Hands now appear.", "Enemy_DeadHand_Dictionary"),
     soul("EDekuBaba", "Deku Baba", "Deku Baba Soul", "Ootrr_EnemySoul_Deku_Baba", "You found the soul of the Deku Baba. Deku Babas now appear.", "Enemy_Dekubaba_Dictionary"),
     soul("EDinolfos", "Dinolfos", "Dinolfos Soul", "Ootrr_EnemySoul_Dinolfos", "You found the soul of the Dinolfos. Dinolfos now appear.", "Enemy_Dinolfos_Dictionary"),

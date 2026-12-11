@@ -3,6 +3,7 @@ use std::path::Path as P;
 
 use crate::ainb::start;
 use crate::bomb_lift;
+use crate::difficulty::{enemy_seals, enemy_shutters, gates};
 use crate::fast;
 use crate::flags_build::LIST_PATH;
 use crate::flow_locations::path_of;
@@ -46,6 +47,10 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
+    out.insert(gates::BARRIER_PACK.to_string());
+    out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
+    out.insert(path_of(enemy_seals::TEMPLATE_FLOW));
+    out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());

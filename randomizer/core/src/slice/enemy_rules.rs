@@ -208,10 +208,17 @@ pub fn patch_with(s: &mut Spec, picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Te
 }
 
 pub fn summary(picks: &[Pk], terms: &[Term]) -> String {
+    summary_with(picks, terms, false)
+}
+
+pub fn summary_with(picks: &[Pk], terms: &[Term], souls: bool) -> String {
     let changed: Vec<&Pk> = picks.iter().filter(|p| p.from != p.to).collect();
     let maps: Set<&str> = changed.iter().map(|p| p.map.as_str()).collect();
     let spots: usize = terms.iter().map(|t| t.locations.len() + t.exits.len()).sum();
     if changed.is_empty() {
+        if souls {
+            return format!("Enemy souls: {} rooms with a door or chest behind their enemies ask the logic for the right souls, on {spots} spots.", terms.len());
+        }
         return format!("Enemy gates: {} gates ask the logic for what kills their guards, on {spots} spots.", terms.len());
     }
     format!("Enemy randomizer: {} enemies change kind in {} maps. {} rooms with a door or chest behind their enemies ask the logic for what kills the new kinds, on {spots} spots.", changed.len(), maps.len(), terms.len())
@@ -972,5 +979,15 @@ mod tests {
             let want_warp: bool = locks_way && !g.id.starts_with("extra/") && g.id != CHILD_SPIRIT_GATE && ADULT_DUNGEONS.contains(&g.map.as_str());
             assert_eq!(t.term.contains("Minuet_of_Forest"), want_warp, "{}", t.gate);
         }
+    }
+
+    #[test]
+    fn summary_with_souls_and_no_swaps_credits_enemy_souls() {
+        let d: &ed::Data = ed::data().unwrap();
+        let terms: Vec<Term> = terms_with(&[], d, true).unwrap();
+        let s: String = summary_with(&[], &terms, true);
+        let g: String = summary(&[], &terms);
+        assert!(s.starts_with("Enemy souls: "), "{s}");
+        assert!(g.starts_with("Enemy gates: "), "{g}");
     }
 }

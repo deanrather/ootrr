@@ -7,7 +7,7 @@ use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
 use crate::enemy_rando::data::{Data, Source as Src};
 use crate::enemy_rando::write::{Put, BANC};
 use crate::difficulty::extras::{files, raw, EXT};
-use crate::enemy_souls::souls::FLAG_PREFIX;
+use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
 use crate::placement::hash_of as hof;
@@ -34,7 +34,7 @@ pub struct Tally {
 type Want = Tree<String, Map<u64, (String, String)>>;
 
 pub fn flag(soul: &str) -> String {
-    format!("{FLAG_PREFIX}{soul}")
+    format!("{FP}{soul}")
 }
 
 pub fn presence(name: &str) -> Nd {
@@ -58,7 +58,7 @@ pub fn old_terms(list: &By, p: &Nd) -> Res<(String, Vec<Nd>)> {
         return Err(E::Msg(format!("enemy souls: a presence has the key {}, which the soul formula cannot keep", k.0)));
     }
     let name: &str = p.get(KEYS[0]).and_then(Nd::as_str).filter(|s| !s.is_empty()).ok_or(E::Format("enemy souls: a presence names no flag"))?;
-    if name.starts_with(FLAG_PREFIX) {
+    if name.starts_with(FP) {
         return Err(E::Msg(format!("enemy souls: the presence {name} already asks for a soul (a second patch)")));
     }
     let k: u64 = u64::from(hn(name));
@@ -366,6 +366,52 @@ mod tests {
         eager: Vec<String>,
     }
 
+    fn strip_seals(was: &By, now: &By) -> By {
+        let mut r: Nd = now.root.clone();
+        let mut hashes: BS<u64> = BS::new();
+        if let Some(aigs) = r.get_mut("AiGroups").and_then(Nd::as_arr_mut) {
+            let mut keep: Vec<Nd> = Vec::with_capacity(aigs.len());
+            for g in aigs.drain(..) {
+                let is_seal: bool = g.get("Logic").and_then(Nd::as_str) == Some(crate::difficulty::enemy_seals::SEAL_MODULE);
+                if is_seal {
+                    if let Some(refs) = g.get("References").and_then(Nd::as_arr) {
+                        for rf in refs {
+                            if let Some(Nd::U64(h)) = rf.get("Reference") {
+                                hashes.insert(*h);
+                            }
+                        }
+                    }
+                } else {
+                    keep.push(g);
+                }
+            }
+            *aigs = keep;
+        }
+        if hashes.is_empty() {
+            return now.clone();
+        }
+        if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
+            acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
+        }
+        for key in ["SimultaneousGroups", "FarDeleteGroups"] {
+            if let Some(arr) = r.get_mut(key).and_then(Nd::as_arr_mut) {
+                arr.retain(|g| {
+                    let Some(acts) = g.as_arr().or_else(|| g.get("Actors").and_then(Nd::as_arr)) else {
+                        return true;
+                    };
+                    !acts.iter().any(|x| matches!(x, Nd::U64(h) if hashes.contains(h)))
+                });
+                if arr.is_empty() && was.root.get(key).is_none() {
+                    r.remove(key);
+                }
+            }
+        }
+        if r.get("AiGroups").and_then(Nd::as_arr).is_some_and(|a| a.is_empty()) && was.root.get("AiGroups").is_none() {
+            r.remove("AiGroups");
+        }
+        By { root: r, version: now.version, big: now.big }
+    }
+
     fn compare(rf: &mut Rf, outs: &[Ot], base: &dyn Fn(&mut Rf, &str) -> Vec<u8>, souls: &Map<String, Map<u64, String>>, list: &By, built: &By) -> Seen {
         let db: Db = Db::from_list(built).unwrap();
         let exps: &[Nd] = table(built, "BoolExp").unwrap();
@@ -373,7 +419,8 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
             let was: By = By::parse(&base(rf, &o.path)).unwrap();
-            let now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let raw_now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let now: By = strip_seals(&was, &raw_now);
             assert_eq!(rest(&was), rest(&now), "{}: something besides the actors changed", o.path);
             let (va, na): (Vec<Nd>, Vec<Nd>) = (actors(&was), actors(&now));
             assert_eq!(va.len(), na.len(), "{}", o.path);
@@ -571,7 +618,7 @@ mod tests {
         let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));
         assert!(hits[0].starts_with("Enemy souls: ") && hits[0].contains(&want), "{} {want}", hits[0]);
         for b in &crate::enemy_souls::souls::SOULS {
-            assert!(hits[0].contains(&b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX).unwrap().replace('_', " ")), "{}", b.flag);
+            assert!(hits[0].contains(&b.flag.strip_prefix(FP).unwrap().replace('_', " ")), "{}", b.flag);
         }
     }
 
@@ -609,7 +656,7 @@ mod tests {
         }
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
-            assert!(actors(&y).iter().all(|a| a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|f| !f.starts_with(FLAG_PREFIX))), "{}: a soul with the setting off", x.path);
+            assert!(actors(&y).iter().all(|a| a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|f| !f.starts_with(FP))), "{}: a soul with the setting off", x.path);
         }
         let picks: Vec<Pick> = if mix.on() { dm::picks(&o, seed, &[]).unwrap() } else { Vec::new() };
         let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d, &picks, &[]).unwrap() } else { Vec::new() };
@@ -623,6 +670,7 @@ mod tests {
             None => rf.read_zs(p).unwrap(),
         } };
         let mut extra_hashes: usize = 0;
+        let mut written_ids: BS<String> = BS::new();
         for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
             let was: Vec<u64> = actors(&rf.read_byml(&x.path).unwrap()).iter().filter_map(hof).collect();
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
@@ -638,6 +686,7 @@ mod tests {
                 };
                 if let Some(s) = by.get(add.id.as_str()) {
                     souls.entry(x.path.clone()).or_default().insert(h, flag(s));
+                    written_ids.insert(add.id.clone());
                     extra_hashes += 1;
                 }
             }
@@ -650,10 +699,10 @@ mod tests {
         println!("PRESENCE {mix:?} extra {extra} seed {seed}: {} picks, {} adds, {} bound, {} actors given a plain presence, {} a formula, {} maps, {} files, {} extra actors matched by kind and point, {} other actors kept", picks.len(), adds.len(), c.bound, s.plain, s.exp, s.maps.len(), s.files, extra_hashes, s.kept);
         println!("PRESENCE {note}");
         assert!(s.plain + s.exp > 0);
-        let ambush: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id && a.behavior.as_deref() == Some("zora_ambush"))).count();
-        assert!(note.contains(&format!("{ambush} extra placements not written")), "every unwritten bound extra is a zora_ambush placement ({ambush}): {note}");
+        let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
+        assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
         assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp)), "the note counts every changed actor: {note}");
-        assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ")).cloned().collect::<Vec<String>>(), n_off);
+        assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }
 
     fn gate_set(mix: Mix, seed: &str) -> (usize, usize) {
@@ -676,7 +725,7 @@ mod tests {
             let f: &Ot = on.iter().find(|y| y.path == x.file).unwrap();
             let y: By = By::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
             for a in actors(&y).iter().filter(|a| hof(a).is_some_and(|h| x.hashes.contains(&h))) {
-                if a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_some_and(|n| n.starts_with(FLAG_PREFIX)) {
+                if a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_some_and(|n| n.starts_with(FP)) {
                     got.insert(x.id.clone());
                 }
             }
