@@ -471,6 +471,9 @@ pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
 fn adopt_one(a: &mut Ainb, m: &Member) -> Res<()> {
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
+    if a.el_name(at) == "ActorLogicEnemyTektite" {
+        crate::enemy_rando::swap_miniboss::simplify_el(a, at, &[(0, 0), (3, 1)], &[])?;
+    }
     if a.role(at) != QUERY {
         return Err(E::Msg(format!("enemy items: the node {} ({}) is not a query node", m.id, a.el_name(at))));
     }
