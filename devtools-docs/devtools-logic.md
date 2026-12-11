@@ -37,7 +37,7 @@ Switch to the **Cross-Map Hashes** sub-tab (or open it from the **Map** tab's **
 - **Map card inspection:** Selecting an actor on the 3D **Map** automatically lists matching sibling-map actors with their hashes, Banc files, drop items, catalog associations, a one-click jump to the sibling map, and an inline **Associate in catalog…** panel.
 - **List view & filtering:** Scan all multi-map areas (or filter to one area), toggle between **Locations & check actors** and **All actors**, view associated **OOTRR Location(s)** alongside catalog rows, and filter by association status (`partial`, `split`, `unmapped`, `linked`).
 - **Associating hashes (`POST /api/editor/associate`):** Merges selected actor hashes and Banc file paths into a target row in `locations.json` or `pots_catalog.json`, optionally removes a misplaced hash from another row in the same file, optionally updates `age`, writes atomically, and reloads in-memory catalog names live. (Single-hash catalogs such as `pots_remake.json`, `free_remake.json`, and `rocks_catalog.json` remain guarded at 1 hash per row.)
-- **Creating & retiring entries (`POST /api/editor/create`, `POST /api/editor/retire`):** Create a new location entry pre-filled from matched actors (from the Cross-Map drawer or Map actor card), or toggle a row's `"retire"` status in any of the 5 catalog JSONs from the Logic Editor or Cross-Map drawer.
+- **Creating & retiring entries (`POST /api/editor/create`, `POST /api/editor/retire`):** Create a new location entry pre-filled from matched actors (from the Cross-Map drawer or Map actor card), or toggle a row's `"retire"` status in `rocks_catalog.json` and pot/crate/beehive/flying-pot/rock/grass rows in `locations.json` from the Logic Editor or Cross-Map drawer.
 
 ## Vanilla Drops
 
