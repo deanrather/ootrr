@@ -27,12 +27,12 @@ pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const LABEL: &str = "Alternative Skulltula locations";
 pub const NOTE: &str = "Gold Skulltulas that have a new spot in the shipped list sit there instead of at their usual place, and a plain wall Skulltula waits at the old spot (not in peaceful places such as the Kokiri village). The tokens, the item drops and the logic tables are unchanged.";
 pub const UNMET_NOTE: &str = "Alternative Skulltula locations: these new spots need a tool only by their height above the walkable floor, which is not yet seen in the game:";
-pub const CLASSES: [&str; 16] = ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "tree", "crate"];
+pub const CLASSES: [&str; 17] = ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"];
 pub const BOMBABLE: &str = "bombable";
 pub const HAMMER: &str = "hammer";
 pub const NIGHT: &str = "night";
 pub const UNMET: [&str; 4] = ["hookshot", "boomerang", "longshot", "ranged"];
-pub const STAY: [&str; 6] = ["soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys"];
+pub const STAY: [&str; 7] = ["soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens"];
 pub const WITH_GIMMICK: [&str; 2] = ["tree", "crate"];
 pub const STAY_REACH: f32 = 5.0;
 pub const BOMB_ROCK: &str = "Obj_BrokenRock_A_01";
@@ -225,7 +225,7 @@ pub fn unmet_note(t: &Table) -> Option<String> {
     if rows.is_empty() {
         return None;
     }
-    Some(format!("{UNMET_NOTE} {}.", rows.join("; ")))
+    Some(format!("{UNMET_NOTE} {}.", rows.join(", ")))
 }
 
 pub fn notes() -> Vec<String> {
@@ -421,12 +421,34 @@ pub fn apply(y: &mut Byml, e: &Entry, raw: &[u8]) -> Res<usize> {
     Ok(n)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    let t: Table = table()?;
+pub fn check_identities(t: &Table) -> Res<()> {
+    if t.entries.is_empty() {
+        return Ok(());
+    }
+    let d: crate::slice::data::Data = crate::slice::data::Data::load()?;
     for e in &t.entries {
-        crate::difficulty::gs_logic::check(&e.name, &e.needs)?;
+        let want: Vec<u64> = crate::slice::skull_names::hashes(&d, &e.name);
+        if want.is_empty() {
+            return Err(E::Msg(format!("gold skulltula positions: {} has no hashes in the randomizer tables", e.name)));
+        }
+        if !want.contains(&e.hash) {
+            return Err(E::Msg(format!("gold skulltula positions: hash {} does not match {} (expected {want:?})", e.hash, e.name)));
+        }
+    }
+    Ok(())
+}
+
+pub fn stage_for(rf: &mut Romfs, have: Have, strict: bool) -> Res<Vec<Out>> {
+    let t: Table = table()?;
+    check_identities(&t)?;
+    for e in &t.entries {
+        crate::difficulty::gs_logic::check_mode(&e.name, &e.needs, strict)?;
     }
     stage_with(rf, have, &t)
+}
+
+pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    stage_for(rf, have, false)
 }
 
 pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
@@ -437,7 +459,7 @@ pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table) -> Res<Vec<Out>> {
     for e in &t.entries {
         for o in &e.obstacles {
             let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
-            if have(&pack_of(name)).is_none() && rf.read(&pack_of(name)).is_err() {
+            if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
                 return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the obstacle of {}", e.name)));
             }
         }
@@ -999,10 +1021,16 @@ mod tests {
             return;
         };
         let t: Table = table().unwrap();
+        check_identities(&t).unwrap();
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let mut tokens: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
         for l in d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
             tokens.extend(crate::slice::skull_names::hashes(&d, &l.name));
+        }
+        if let Some(sn) = crate::slice::skull_names::shared() {
+            for s in &sn.spots {
+                tokens.insert(s.hash);
+            }
         }
         let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
         let mut files: Vec<&str> = t.entries.iter().map(|e| e.file.as_str()).collect();
@@ -1018,6 +1046,7 @@ mod tests {
             assert_eq!(acts(&y).len(), acts(&was).len() + added, "{f}: only the wall Skulltulas and obstacles are added");
             for e in here {
                 assert!(tokens.contains(&e.hash), "{}: the randomizer counts this Gold Skulltula's token", e.name);
+                assert!(crate::slice::skull_names::hashes(&d, &e.name).contains(&e.hash), "{}: hash {} does not match name", e.name, e.hash);
                 let old: &Node = acts(&was).iter().find(|a| hash_of(a) == Some(e.hash)).unwrap();
                 let now: Vec<&Node> = acts(&y).iter().filter(|a| hash_of(a) == Some(e.hash)).collect();
                 assert_eq!(now.len(), 1, "{}: the Gold Skulltula is still there, once", e.name);
@@ -1034,6 +1063,37 @@ mod tests {
             }
             assert!(Byml::parse(&y.write().unwrap()).is_ok(), "{f} parses after writing");
         }
+    }
+
+    #[test]
+    fn wrong_hash_for_location_name_is_refused() {
+        let dc: Entry = table().unwrap().entries.into_iter().find(|e| e.hash == 13690401647626643497).unwrap();
+        assert_eq!(dc.name, "Dodongos Cavern GS Back Room");
+        let wrong: Table = Table { entries: vec![Entry { name: "Dodongos Cavern GS Alcove Above Stairs".to_string(), ..dc }], skipped: Vec::new() };
+        let err: String = check_identities(&wrong).unwrap_err().to_string();
+        assert!(err.contains("does not match"), "{err}");
+    }
+
+    #[test]
+    fn enemy_randomizer_pure_random_keeps_moved_skulltula_decoy_and_rock() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let o: crate::difficulty::Opts = crate::difficulty::Opts { gs_move: true, mix: crate::enemy_rando::swap_mix::Mix::PureRandom, ..crate::difficulty::Opts::default() };
+        let mut notes: Vec<String> = Vec::new();
+        let mut gates: bool = false;
+        let outs: Vec<Out> = crate::difficulty::stage_planned(&mut rf, &o, &none, "gs-er-test", &[], &mut notes, &mut gates).unwrap();
+        let dc_file: &str = "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs";
+        let dc_out: &Out = outs.iter().find(|x| x.path == dc_file).unwrap();
+        let y: Byml = Byml::parse(&rf.zs.decompress(&dc_out.z).unwrap()).unwrap();
+        let moved: &Node = acts(&y).iter().find(|a| hash_of(a) == Some(13690401647626643497)).unwrap();
+        assert_eq!(text(moved, "Gyaml"), SKULL);
+        assert_eq!(vec3(moved, "Translate"), Some([-39.26, 95.53, -103.21]));
+        let decoys: Vec<&Node> = acts(&y).iter().filter(|a| text(a, "Gyaml") == DECOY && close(vec3(a, "Translate").unwrap_or([0.0; 3]), [-48.84, 96.60, -104.25], 0.1)).collect();
+        assert_eq!(decoys.len(), 1);
+        let rocks: Vec<&Node> = acts(&y).iter().filter(|a| text(a, "Gyaml") == BOMB_ROCK && vec3(a, "Translate") == Some([-39.26, 95.53, -103.21])).collect();
+        assert_eq!(rocks.len(), 1);
     }
 
     #[test]

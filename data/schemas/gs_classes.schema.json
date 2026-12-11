@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Gold Skulltula classes",
+  "description": "Explicit 100-class needs table for every Gold Skulltula location.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "note", "entries"],
+  "properties": {
+    "format": { "type": "integer", "const": 1 },
+    "note": { "type": "string", "minLength": 1 },
+    "entries": {
+      "type": "array",
+      "minItems": 100,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "hash", "region", "status", "needs", "strict", "trickless", "tricks", "gimmick", "sub_area", "note"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "hash": { "type": "string", "minLength": 1 },
+          "region": { "type": "string", "minLength": 1 },
+          "status": { "type": "string", "enum": ["movable", "stay", "gimmick", "trick", "mixed"] },
+          "needs": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "enum": ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"]
+            }
+          },
+          "strict": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "enum": ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"]
+            }
+          },
+          "trickless": {
+            "type": ["array", "null"],
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "tricks": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "gimmick": { "type": ["string", "null"] },
+          "sub_area": { "type": "boolean" },
+          "note": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

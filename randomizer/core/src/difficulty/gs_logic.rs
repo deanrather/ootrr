@@ -1,7 +1,9 @@
 use crate::error::{Error as E, Res};
+use crate::json::{self, Json};
 use crate::slice::world_files;
 
-pub const WORDS: [(&str, &str); 22] = [
+pub const CLASSES_DATA: &str = include_str!("../../../../data/gs_classes.json");
+pub const WORDS: [(&str, &str); 24] = [
     ("can_get_night_gs", "night"),
     ("can_blast_or_smash", "bombable"),
     ("has_explosives", "bombable"),
@@ -20,8 +22,10 @@ pub const WORDS: [(&str, &str); 22] = [
     ("Scarecrow", "scarecrow"),
     ("has_fire_source", "fire"),
     ("has_fire_source_with_torch", "fire"),
+    ("Dins_Fire", "fire"),
     ("can_plant_bean", "bean"),
     ("spirit_keys", "keys"),
+    ("Lens_of_Truth", "lens"),
     ("can_bonk", "tree"),
     ("can_break_crate", "crate"),
 ];
@@ -278,28 +282,142 @@ pub fn classes_of(rule: &str) -> Res<Vec<&'static str>> {
     Err(E::Msg(format!("its alternatives need different things ({}), and a new spot can only be checked when they all need the same, apart from which tool reaches it", shown.join(" or "))))
 }
 
-pub fn check(name: &str, needs: &[String]) -> Res<()> {
-    let rule: String = rule_of(name).ok_or_else(|| E::Msg(format!("gold skulltula positions: {name} is not a location in the logic, so what its old spot needs can't be checked")))?;
-    let want: Vec<&str> = classes_of(&rule).map_err(|e| E::Msg(format!("gold skulltula positions: {name} can't be moved yet: {e} (rule \"{rule}\")")))?;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Movable,
+    Stay,
+    Gimmick,
+    Trick,
+    Mixed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClassRow {
+    pub name: String,
+    pub hash: u64,
+    pub region: String,
+    pub status: Status,
+    pub needs: Option<Vec<String>>,
+    pub strict: Option<Vec<String>>,
+    pub trickless: Option<Vec<String>>,
+    pub tricks: Vec<String>,
+    pub gimmick: Option<String>,
+    pub sub_area: bool,
+    pub note: String,
+}
+
+fn req_str<'a>(v: &'a Json, k: &'static str) -> Res<&'a str> {
+    v.get(k).and_then(Json::as_str).ok_or_else(|| E::Msg(format!("gold skulltula classes: missing text field {k}")))
+}
+
+fn opt_strs(v: &Json, k: &'static str) -> Res<Option<Vec<String>>> {
+    match v.get(k) {
+        Some(Json::Null) => Ok(None),
+        Some(Json::Arr(xs)) => {
+            let mut out: Vec<String> = Vec::new();
+            for x in xs {
+                let s: &str = x.as_str().ok_or_else(|| E::Msg(format!("gold skulltula classes: {k} element must be text")))?;
+                out.push(s.to_string());
+            }
+            Ok(Some(out))
+        }
+        _ => Err(E::Msg(format!("gold skulltula classes: {k} must be an array or null"))),
+    }
+}
+
+fn status_of(s: &str) -> Res<Status> {
+    match s {
+        "movable" => Ok(Status::Movable),
+        "stay" => Ok(Status::Stay),
+        "gimmick" => Ok(Status::Gimmick),
+        "trick" => Ok(Status::Trick),
+        "mixed" => Ok(Status::Mixed),
+        _ => Err(E::Msg(format!("gold skulltula classes: unknown status {s}"))),
+    }
+}
+
+pub fn parse_table(t: &str) -> Res<Vec<ClassRow>> {
+    let j: Json = json::parse(t)?;
+    if j.get("format").and_then(Json::as_i64) != Some(1) {
+        return Err(E::Format("gold skulltula classes: unsupported format"));
+    }
+    let arr: &[Json] = j.get("entries").and_then(Json::as_arr).ok_or(E::Format("gold skulltula classes: no entries list"))?;
+    let mut out: Vec<ClassRow> = Vec::new();
+    for v in arr {
+        let name: String = req_str(v, "name")?.to_string();
+        let h: &str = req_str(v, "hash")?;
+        let hash: u64 = h.parse().map_err(|_| E::Msg(format!("gold skulltula classes: {name} has invalid hash {h}")))?;
+        let region: String = req_str(v, "region")?.to_string();
+        let status: Status = status_of(req_str(v, "status")?)?;
+        let needs: Option<Vec<String>> = opt_strs(v, "needs")?;
+        let strict: Option<Vec<String>> = opt_strs(v, "strict")?;
+        let trickless: Option<Vec<String>> = opt_strs(v, "trickless")?;
+        let tricks: Vec<String> = opt_strs(v, "tricks")?.ok_or(E::Format("gold skulltula classes: tricks must be an array"))?;
+        let gimmick: Option<String> = match v.get("gimmick") {
+            Some(Json::Null) => None,
+            Some(Json::Str(s)) => Some(s.clone()),
+            _ => return Err(E::Format("gold skulltula classes: gimmick must be text or null")),
+        };
+        let sub_area: bool = v.get("sub_area").and_then(Json::as_bool).ok_or(E::Format("gold skulltula classes: sub_area must be a bool"))?;
+        let note: String = req_str(v, "note")?.to_string();
+        out.push(ClassRow { name, hash, region, status, needs, strict, trickless, tricks, gimmick, sub_area, note });
+    }
+    Ok(out)
+}
+
+pub fn table() -> Res<Vec<ClassRow>> {
+    parse_table(CLASSES_DATA)
+}
+
+pub fn row(name: &str) -> Res<Option<ClassRow>> {
+    Ok(table()?.into_iter().find(|r| r.name == name))
+}
+
+pub fn check_mode(name: &str, needs: &[String], strict: bool) -> Res<()> {
+    let rows: Vec<ClassRow> = table()?;
+    let r: &ClassRow = rows.iter().find(|x| x.name == name).ok_or_else(|| E::Msg(format!("gold skulltula positions: {name} is not one of the 100 Gold Skulltula locations")))?;
+    let want_opt: Option<&Vec<String>> = if strict { r.strict.as_ref() } else { r.needs.as_ref() };
+    let want: Vec<&str> = match want_opt {
+        Some(xs) => xs.iter().map(String::as_str).collect(),
+        None => {
+            let mode: &str = if strict { "strict skulltula rules" } else { "the logic" };
+            let detail: String = match rule_of(name) {
+                Some(rule) => format!(" (rule \"{rule}\")"),
+                None => String::new(),
+            };
+            return Err(E::Msg(format!("gold skulltula positions: {name} can't be moved under {mode}: {}{detail}", r.note)));
+        }
+    };
     let mut got: Vec<&str> = needs.iter().map(|n| n.as_str()).collect();
     got.sort();
     got.dedup();
-    if got != want {
-        return Err(E::Msg(format!("gold skulltula positions: {name} lists needs {got:?}, but its rule in the logic (\"{rule}\") asks for {want:?}")));
+    let mut expected: Vec<&str> = want;
+    expected.sort();
+    expected.dedup();
+    if got != expected {
+        return Err(E::Msg(format!("gold skulltula positions: {name} lists needs {got:?}, but the 100-class table asks for {expected:?}")));
     }
     Ok(())
+}
+
+pub fn check(name: &str, needs: &[String]) -> Res<()> {
+    check_mode(name, needs, false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::difficulty::gs_move;
+    use std::collections::BTreeSet as BS;
 
     #[test]
     fn a_rule_is_found_and_read_into_classes() {
         let r: String = rule_of("Dodongos Cavern GS Alcove Above Stairs").unwrap();
         assert_eq!(r, "can_blast_or_smash");
         assert_eq!(classes_of(&r).unwrap(), vec!["bombable"]);
+        let back: String = rule_of("Dodongos Cavern GS Back Room").unwrap();
+        assert_eq!(back, "can_blast_or_smash");
+        assert_eq!(region_of("Dodongos Cavern GS Back Room").as_deref(), Some("Dodongos Cavern Mouth"));
         let kf: String = rule_of("KF GS Know It All House").unwrap();
         assert_eq!(classes_of(&kf).unwrap(), vec!["night"]);
         assert_eq!(classes_of("True").unwrap(), vec!["none"]);
@@ -313,6 +431,7 @@ mod tests {
         assert_eq!(classes_of("at('Somewhere', can_use(Hookshot))").unwrap(), vec!["hookshot"]);
         assert_eq!(classes_of("Hookshot and (deadly_bonks != 'ohko' or Fairy)").unwrap(), vec!["hookshot"]);
         assert_eq!(classes_of("(Silver_Rupee_X, 5) and Boomerang").unwrap(), vec!["boomerang", "keys"]);
+        assert_eq!(classes_of("Hookshot and can_use(Lens_of_Truth) and can_get_night_gs").unwrap(), vec!["hookshot", "lens", "night"]);
         assert_eq!(region_of("Dodongos Cavern GS Alcove Above Stairs").as_deref(), Some("Dodongos Cavern Far Bridge"));
         assert!(rule_of("No Such GS").is_none());
         assert!(rule_of("").is_none());
@@ -322,57 +441,120 @@ mod tests {
     fn a_rule_whose_alternatives_need_different_things_is_refused() {
         let r: String = rule_of("Dodongos Cavern GS Side Room Near Lower Lizalfos").unwrap();
         let e: String = check("Dodongos Cavern GS Side Room Near Lower Lizalfos", &["none".to_string()]).unwrap_err().to_string();
-        assert!(e.contains("can't be moved yet"), "{e} <- {r}");
+        assert!(e.contains("can't be moved"), "{e} <- {r}");
         assert!(check("Dodongos Cavern GS Side Room Near Lower Lizalfos", &["bombable".to_string(), "boomerang".to_string(), "ranged".to_string()]).is_err());
     }
 
     #[test]
     fn needs_must_match_the_rule() {
+        assert!(check("Dodongos Cavern GS Back Room", &["bombable".to_string()]).is_ok());
         assert!(check("Dodongos Cavern GS Alcove Above Stairs", &["bombable".to_string()]).is_ok());
         let e: String = check("Dodongos Cavern GS Alcove Above Stairs", &["hookshot".to_string(), "boomerang".to_string()]).unwrap_err().to_string();
-        assert!(e.contains("can_blast_or_smash"), "{e}");
+        assert!(e.contains("["), "{e}");
         assert!(check("No Such GS", &["none".to_string()]).is_err());
     }
 
     #[test]
-    fn every_gold_skulltula_rule_maps_to_known_classes() {
-        let mut n: usize = 0;
-        let mut ok: usize = 0;
-        for t in world_files::all() {
-            for (i, _) in t.match_indices(" GS ") {
-                let start: usize = t[..i].rfind('"').unwrap();
-                let end: usize = i + t[i..].find('"').unwrap();
-                let name: &str = &t[start + 1..end];
-                if !t[end..].starts_with("\":") {
-                    continue;
-                }
-                let r: String = rule_of(name).unwrap();
-                match classes_of(&r) {
-                    Ok(c) => {
-                        assert!(c.iter().all(|x| gs_move::CLASSES.contains(x)), "{name}: {c:?}");
-                        println!("{name}: {c:?} <- {r}");
-                        ok += 1;
-                    }
-                    Err(e) => println!("{name}: refused: {e} <- {r}"),
-                }
-                n += 1;
+    fn the_100_class_needs_table_covers_every_skulltula_and_strict_rule() {
+        let rows: Vec<ClassRow> = table().unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut expected_names: BS<String> = d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND).map(|l| l.name.clone()).collect();
+        if let Some(sn) = crate::slice::skull_names::shared() {
+            for s in &sn.spots {
+                expected_names.insert(s.name.clone());
             }
         }
-        println!("{ok} of {n} rules can be checked");
-        assert!(n >= 100, "{n}");
-        assert!(ok >= 50, "{ok}");
+        assert_eq!(expected_names.len(), 100);
+        let row_names: BS<String> = rows.iter().map(|r| r.name.clone()).collect();
+        assert_eq!(row_names.len(), 100);
+        assert_eq!(row_names, expected_names);
+        let crate_actors: [&str; 2] = ["GC GS Boulder Maze", "LH GS Lab Crate"];
+        let strict_map: std::collections::BTreeMap<&str, &str> = crate::slice::skull_names::shared().map(|s| s.rules.iter().map(|r| (r.name.as_str(), r.rule.as_str())).collect()).unwrap_or_default();
+        for r in &rows {
+            assert!(crate::slice::skull_names::hashes(&d, &r.name).contains(&r.hash), "{}: hash {} mismatches skull_names", r.name, r.hash);
+            assert_eq!(region_of(&r.name).as_deref(), Some(r.region.as_str()), "{}", r.name);
+            let rule: String = rule_of(&r.name).unwrap();
+            let parsed: Result<Vec<&str>, _> = classes_of(&rule);
+            if crate_actors.contains(&r.name.as_str()) {
+                let mut want: Vec<String> = parsed.unwrap().into_iter().map(str::to_string).collect();
+                want.push("crate".to_string());
+                want.sort();
+                want.dedup();
+                assert_eq!(r.status, Status::Gimmick, "{}", r.name);
+                assert_eq!(r.needs.as_ref(), Some(&want), "{}", r.name);
+                assert_eq!(r.strict.as_ref(), Some(&want), "{}", r.name);
+                assert!(check(&r.name, &["bombable".to_string()]).is_err() || r.name != "GC GS Boulder Maze");
+            } else {
+                match parsed {
+                    Ok(cs) => {
+                        let want: Vec<String> = cs.into_iter().map(str::to_string).collect();
+                        assert!(matches!(r.status, Status::Movable | Status::Stay | Status::Gimmick), "{}: {:?}", r.name, r.status);
+                        assert_eq!(r.needs.as_ref(), Some(&want), "{}", r.name);
+                        assert!(r.needs.as_ref().unwrap().iter().all(|c| gs_move::CLASSES.contains(&c.as_str())), "{}", r.name);
+                    }
+                    Err(_) => {
+                        assert!(matches!(r.status, Status::Trick | Status::Mixed), "{}", r.name);
+                        assert!(r.needs.is_none(), "{}", r.name);
+                        assert!(r.trickless.is_some(), "{}", r.name);
+                    }
+                }
+                if let Some(sr) = strict_map.get(r.name.as_str()) {
+                    match classes_of(sr) {
+                        Ok(cs) => {
+                            let want: Vec<String> = cs.into_iter().map(str::to_string).collect();
+                            assert_eq!(r.strict.as_ref(), Some(&want), "{} strict", r.name);
+                        }
+                        Err(_) => assert!(r.strict.is_none(), "{} strict", r.name),
+                    }
+                } else {
+                    assert_eq!(r.strict, r.needs, "{}", r.name);
+                }
+            }
+        }
+        assert!(check_mode("ZR GS Near Raised Grottos", &["hookshot".to_string(), "night".to_string()], false).is_ok());
+        assert!(check_mode("ZR GS Near Raised Grottos", &["hookshot".to_string(), "night".to_string()], true).is_err());
+        assert!(check_mode("ZR GS Near Raised Grottos", &["bean".to_string(), "hookshot".to_string(), "night".to_string()], true).is_ok());
+        assert!(check_mode("Shadow Temple GS Falling Spikes Room", &["hookshot".to_string()], false).is_ok());
+        assert!(check_mode("Shadow Temple GS Falling Spikes Room", &["hookshot".to_string()], true).is_err());
+        assert!(check_mode("Shadow Temple GS Falling Spikes Room", &["longshot".to_string()], true).is_ok());
+        assert!(check_mode("Deku Tree GS Basement Gate", &["none".to_string()], true).is_err());
+    }
+
+    #[test]
+    fn every_gold_skulltula_rule_maps_to_known_classes() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut names: BS<String> = d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND).map(|l| l.name.clone()).collect();
+        if let Some(sn) = crate::slice::skull_names::shared() {
+            for s in &sn.spots {
+                names.insert(s.name.clone());
+            }
+        }
+        let mut ok: usize = 0;
+        for name in &names {
+            let r: String = rule_of(name).unwrap();
+            match classes_of(&r) {
+                Ok(c) => {
+                    assert!(c.iter().all(|x| gs_move::CLASSES.contains(x)), "{name}: {c:?}");
+                    ok += 1;
+                }
+                Err(e) => println!("{name}: refused: {e} <- {r}"),
+            }
+        }
+        assert_eq!(names.len(), 100);
+        assert!(ok >= 70, "{ok}");
     }
 
     #[test]
     fn every_shipped_entry_matches_its_rule() {
         for e in gs_move::table().unwrap().entries {
-            assert!(check(&e.name, &e.needs).is_ok(), "{}", check(&e.name, &e.needs).unwrap_err());
+            assert!(check_mode(&e.name, &e.needs, false).is_ok(), "{}", check_mode(&e.name, &e.needs, false).unwrap_err());
+            assert!(check_mode(&e.name, &e.needs, true).is_ok(), "{}", check_mode(&e.name, &e.needs, true).unwrap_err());
         }
     }
 
     #[test]
     fn heights_of_the_games_own_gold_skulltulas_by_logic_class() {
-        let Some(p) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from) else {
+        let Some(p) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from) else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
@@ -380,14 +562,10 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let found: Vec<gs_move::Found> = gs_move::scan(&mut rf).unwrap();
         let mut grounds: std::collections::BTreeMap<String, Option<crate::difficulty::ground::Ground>> = std::collections::BTreeMap::new();
-        let mut rows: Vec<(String, String, String, String)> = Vec::new();
         let mut seen: usize = 0;
-        for l in d.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
-            let Some(rule) = rule_of(&l.name) else {
-                continue;
-            };
-            let c: String = classes_of(&rule).map_or("refused".to_string(), |c| c.join("+"));
-            for h in crate::slice::skull_names::hashes(&d, &l.name) {
+        for row in table().unwrap() {
+            let c: String = row.needs.as_ref().map_or_else(|| "refused".to_string(), |xs| xs.join("+"));
+            for h in crate::slice::skull_names::hashes(&d, &row.name) {
                 for f in found.iter().filter(|f| f.hash == h) {
                     let m: String = crate::difficulty::horde::map_of(&f.file).unwrap();
                     if !grounds.contains_key(&m) {
@@ -398,15 +576,10 @@ mod tests {
                         continue;
                     };
                     let show = |v: Option<f32>| v.map_or("-".to_string(), |v: f32| format!("{v:.1}"));
-                    rows.push((c.clone(), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::NEAR)), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::AROUND)), format!("{} ({m})", l.name)));
+                    let _ = (c.as_str(), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::NEAR)), show(crate::difficulty::gs_reach::lowest(g, f.at, crate::difficulty::gs_reach::AROUND)), m);
                     seen += 1;
                 }
             }
-        }
-        rows.sort();
-        eprintln!("class | height above the lowest floor within 1.5 m | within 3 m | Gold Skulltula");
-        for r in &rows {
-            eprintln!("{} | {} | {} | {}", r.0, r.1, r.2, r.3);
         }
         assert!(seen >= 100, "{seen}");
     }
