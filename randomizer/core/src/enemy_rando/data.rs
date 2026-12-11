@@ -304,6 +304,12 @@ pub struct Gate {
     pub guards_cannot_be_swapped_reason: Option<String>,
 }
 
+impl Gate {
+    pub fn qualifies(&self) -> bool {
+        self.is_gate && self.guards_can_be_swapped && self.opens.is_some()
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Data {
     pub kinds: Tree<String, Kind>,

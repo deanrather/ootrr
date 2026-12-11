@@ -4,6 +4,7 @@ use crate::error::{Error, Res};
 const BOOL: usize = 1;
 pub const SHUTTER_PREFIX: &str = "DungeonSwitchShutter";
 pub const LATTICE_PREFIX: &str = "InvalidLattice";
+pub const LOCK_PREFIX: &str = "Lock";
 pub const ERR_SHUTTER: &str = "ainb bars: expected one shutter element";
 pub const ERR_INPUT: &str = "ainb bars: the shutter has no matching input";
 pub const ERR_NOT_HIDDEN: &str = "ainb bars: the shutter input is not a constant true";
@@ -39,6 +40,33 @@ pub fn show_matching(a: &mut Ainb, el_match: impl Fn(&str) -> bool, in_match: im
             .into_iter()
             .filter_map(|g| a.input(BOOL, g).map(|x| a.s(x.name).to_string()))
             .filter(|nm| in_match(nm))
+            .collect();
+        for nm in inputs {
+            if flip_const_true(a, i, &nm)? {
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
+pub fn show_locked(a: &mut Ainb, el_match: impl Fn(&str) -> bool) -> Res<usize> {
+    let mut n: usize = 0;
+    for i in 0..a.els.len() {
+        if a.el_type(i) != 0 || !el_match(a.el_name(i)) {
+            continue;
+        }
+        let inputs: Vec<String> = a
+            .input_ids(i, BOOL)
+            .into_iter()
+            .filter_map(|g| a.input(BOOL, g).map(|x| a.s(x.name).to_string()))
+            .filter(|nm| {
+                nm.strip_prefix(LATTICE_PREFIX)
+                    .map(|side| format!("{LOCK_PREFIX}{side}"))
+                    .and_then(|lock| a.find_in(i, BOOL, &lock))
+                    .and_then(|g| a.input(BOOL, g))
+                    .is_some_and(|x| x.src != -1)
+            })
             .collect();
         for nm in inputs {
             if flip_const_true(a, i, &nm)? {
@@ -152,5 +180,27 @@ mod tests {
         let mut back: Ainb = Ainb::parse(&out).unwrap();
         assert_eq!(back.write().unwrap(), out);
         assert_eq!(show_matching(&mut back, |e| e.starts_with(SHUTTER_PREFIX), |name| name.starts_with(LATTICE_PREFIX)).unwrap(), 0);
+    }
+
+    #[test]
+    fn show_locked_only_flips_sides_with_a_linked_lock_input() {
+        let mut a: Ainb = synth();
+        let q: usize = a.add_node(&Spec::query("HoldGameDataGetBoolSimple", "locked#q").out(1, "Bool")).unwrap();
+        let s: usize = a
+            .add_node(
+                &Spec::node("DungeonSwitchShutterLargeWithLockSet_5539.logic.module", "locked#s")
+                    .constant(1, "InvalidLatticeMinusZ", flag(true))
+                    .constant(1, "InvalidLatticePlusZ", flag(true))
+                    .constant(1, "LockMinusZ", flag(false))
+                    .linked(1, "LockPlusZ", q, 0),
+            )
+            .unwrap();
+        let n: usize = show_locked(&mut a, |e| e.starts_with(SHUTTER_PREFIX)).unwrap();
+        assert_eq!(n, 1);
+        let xm: Input = a.input(BOOL, a.find_in(s, BOOL, "InvalidLatticeMinusZ").unwrap()).unwrap();
+        let xp: Input = a.input(BOOL, a.find_in(s, BOOL, "InvalidLatticePlusZ").unwrap()).unwrap();
+        assert_eq!((xm.src, xm.val), (-1, flag(true)));
+        assert_eq!((xp.src, xp.flags, xp.val), (-1, GROW_CONST, flag(false)));
+        assert!(audit(&a).is_empty());
     }
 }

@@ -295,7 +295,7 @@ fn difficulty() -> Vec<Setting> {
             .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
             .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
         Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy groups")
-            .tip("Choose which enemy groups can appear when Random enemies is on. Turning a group off keeps its kinds out of draws.")
+            .tip("Choose which enemy groups can appear when Random enemies is on. Turning a group off keeps its kinds out of the pool. Untested in game.")
             .opts(crate::enemy_rando::data::GROUPS)
             .all_ticked()
             .when_not(d::RANDOMIZER, "off")

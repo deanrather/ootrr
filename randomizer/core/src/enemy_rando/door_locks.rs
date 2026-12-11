@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet as Set, VecDeque as Deq};
 
-use crate::ainb::bars::{self, LATTICE_PREFIX, SHUTTER_PREFIX};
+use crate::ainb::bars::{self, SHUTTER_PREFIX};
 use crate::ainb::{audit, Ainb};
-use crate::enemy_rando::data::{self as ed, Gate as Gt};
+use crate::enemy_rando::data as ed;
 use crate::enemy_rando::plan::Pick as Pk;
 use crate::error::{Error as E, Res};
 use crate::qol::Have as Hv;
@@ -10,10 +10,6 @@ use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ot;
 
 const MOD_EXT: &str = ".logic.module";
-
-pub fn qualifies(g: &Gt) -> bool {
-    g.is_gate && g.guards_can_be_swapped && g.opens.is_some()
-}
 
 fn load(rf: &mut Rf, have: Hv, outs: &[Ot], p: &str) -> Res<Option<(Vec<u8>, Option<usize>)>> {
     if let Some(i) = outs.iter().position(|o| o.path == p) {
@@ -33,7 +29,7 @@ pub fn apply(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<usi
     let mut seen: Set<String> = Set::new();
     let mut q: Deq<String> = Deq::new();
     for g in ed::data()?.gates.values() {
-        if !qualifies(g) || !g.watches.iter().any(|w| picked.contains(w.placement.as_str())) {
+        if !g.qualifies() || !g.watches.iter().any(|w| picked.contains(w.placement.as_str())) {
             continue;
         }
         let Some(m) = g.module.as_deref() else {
@@ -62,7 +58,7 @@ pub fn apply(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<usi
                 }
             }
         }
-        let n: usize = bars::show_matching(&mut a, |e| e.starts_with(SHUTTER_PREFIX), |nm| nm.starts_with(LATTICE_PREFIX))?;
+        let n: usize = bars::show_locked(&mut a, |e| e.starts_with(SHUTTER_PREFIX))?;
         if n == 0 {
             continue;
         }
@@ -88,6 +84,9 @@ mod tests {
     use std::collections::BTreeMap as Tree;
     use std::path::PathBuf as PB;
 
+    use crate::ainb::bars::{LATTICE_PREFIX, LOCK_PREFIX};
+    use crate::enemy_rando::data::Gate as Gt;
+
     use super::*;
 
     fn romfs() -> Option<Rf> {
@@ -99,7 +98,7 @@ mod tests {
         let mut out: Vec<Pk> = Vec::new();
         let mut seen: Set<String> = Set::new();
         for g in ed::data().unwrap().gates.values() {
-            if !qualifies(g) {
+            if !g.qualifies() {
                 continue;
             }
             for w in &g.watches {
@@ -139,7 +138,7 @@ mod tests {
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let n: usize = apply(&mut rf, &none, &picks, &mut outs).unwrap();
         assert_eq!(outs.len(), 26);
-        assert_eq!(n, 62);
+        assert_eq!(n, 42);
         let paths: Set<&str> = outs.iter().map(|o| o.path.as_str()).collect();
         assert_eq!(paths.len(), outs.len());
         assert!(paths.contains("Logic/SpiritTemple_Level_Room_12_Prefab_036c.logic.module.ainb"));
@@ -156,16 +155,30 @@ mod tests {
                 if orig.el_type(i) != 0 || !orig.el_name(i).starts_with(SHUTTER_PREFIX) {
                     continue;
                 }
-                let had_true: bool = orig.input_ids(i, 1).into_iter().any(|g| {
-                    orig.input(1, g).is_some_and(|x| orig.s(x.name).starts_with(LATTICE_PREFIX) && x.src == -1 && x.val == 1u32.to_le_bytes())
-                });
-                if had_true {
+                let mut flipped_here: bool = false;
+                for g in orig.input_ids(i, 1) {
+                    let Some(ox) = orig.input(1, g) else {
+                        continue;
+                    };
+                    let nm: &str = orig.s(ox.name);
+                    let Some(side) = nm.strip_prefix(LATTICE_PREFIX) else {
+                        continue;
+                    };
+                    let nx = a.input(1, a.find_in(i, 1, nm).unwrap()).unwrap();
+                    if ox.val != nx.val {
+                        let lock_name: String = format!("{LOCK_PREFIX}{side}");
+                        let lock_in = orig.input(1, orig.find_in(i, 1, &lock_name).unwrap()).unwrap();
+                        assert_ne!(lock_in.src, -1, "{}: {} flipped without linked {}", o.path, nm, lock_name);
+                        flipped_here = true;
+                    }
+                }
+                if flipped_here {
                     shutter_els += 1;
                 }
             }
             by_path.insert(o.path.clone(), o.z.clone());
         }
-        assert_eq!(shutter_els, 41);
+        assert_eq!(shutter_els, 40);
         let again = |p: &str| -> Option<Vec<u8>> { by_path.get(p).cloned() };
         let mut second: Vec<Ot> = Vec::new();
         let n2: usize = apply(&mut rf, &again, &picks, &mut second).unwrap();

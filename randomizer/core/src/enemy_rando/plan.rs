@@ -65,14 +65,14 @@ pub fn present(d: &Data) -> impl Iterator<Item = (usize, &Placement)> + '_ {
 }
 
 pub fn termed(d: &Data) -> Set<&str> {
-    d.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
+    d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
 pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
     if k.can_kill.is_some() {
         return None;
     }
-    let g: &str = d.gates.iter().find(|x| x.1.is_gate && x.1.guards_can_be_swapped && x.1.opens.is_some() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
+    let g: &str = d.gates.iter().find(|x| x.1.qualifies() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
     Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
 }
 

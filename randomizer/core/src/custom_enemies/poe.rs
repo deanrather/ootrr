@@ -1508,11 +1508,9 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         m.outs.push(Out { path: pk::pack_of(class), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
         pk::rows(&mut info, &mut game, from, class, braw.len(), raw.len())?;
         if is_big(class) {
-            if let Some(arr) = game.root.as_arr_mut() {
-                if let Some(row) = arr.iter_mut().find(|r| rows::id(r) == Some(class)) {
-                    row.set(RESPAWN, Node::Bool(true));
-                }
-            }
+            let arr: &mut Vec<Node> = game.root.as_arr_mut().ok_or(E::Format("enemy fix poe: game actor info is not a list"))?;
+            let row: &mut Node = arr.iter_mut().find(|r| rows::id(r) == Some(class)).ok_or(E::Format("enemy fix poe: missing big poe game actor row"))?;
+            row.set(RESPAWN, Node::Bool(true));
         }
         pk::tags(&mut tag, from, class)?;
     }
