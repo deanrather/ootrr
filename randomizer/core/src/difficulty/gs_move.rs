@@ -391,7 +391,7 @@ fn valid_attach_gyaml(container: &str, gyaml: &str) -> bool {
 }
 
 pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], groups: &[Node], gs: &Node) -> Res<()> {
-    if let Some(ah) = spot.attach_hash {
+    let anchor: [f32; 3] = if let Some(ah) = spot.attach_hash {
         let c: &str = spot.container.as_deref().ok_or_else(|| E::Msg(format!("gold skulltula positions: {} sets attach_hash without container", e.name)))?;
         let Some(target) = acts.iter().find(|a| hash_of(a) == Some(ah)) else {
             return Err(E::Msg(format!("gold skulltula positions: {} attaches to missing {c} actor {ah}", e.name)));
@@ -403,13 +403,14 @@ pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], g
         if claimed_elsewhere(groups, ah, e.hash) {
             return Err(E::Msg(format!("gold skulltula positions: {} attach_hash {ah} is already bound to another AiGroup", e.name)));
         }
+        let at: [f32; 3] = vec3(target, "Translate").ok_or_else(|| E::Msg(format!("gold skulltula positions: {} attaches to {c} actor {ah}, which has no position", e.name)))?;
         if let Some(want) = room(gs) {
-            let at: [f32; 3] = vec3(target, "Translate").unwrap_or(spot.at);
             let got: Option<i32> = room_at(&s.rooms, at);
             if got != Some(want) {
                 return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its attached {c} is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
             }
         }
+        at
     } else if spot.container.is_some() {
         if !inside(s, spot.at) {
             return Err(E::Msg(format!("gold skulltula positions: the new container spot of {} is outside its map", e.name)));
@@ -423,6 +424,7 @@ pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], g
                 return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its new spot is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
             }
         }
+        spot.at
     } else {
         if !inside(s, spot.at) {
             return Err(E::Msg(format!("gold skulltula positions: the new spot of {} is outside its map", e.name)));
@@ -436,7 +438,8 @@ pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], g
                 return Err(E::Msg(format!("gold skulltula positions: {} belongs to dungeon room {want}, but its new spot is in {}", e.name, got.map_or("no room".to_string(), |r| format!("room {r}")))));
             }
         }
-    }
+        spot.at
+    };
     if nocturnal(gs) != e.needs.iter().any(|n| n == NIGHT) {
         return Err(E::Msg(format!("gold skulltula positions: {} {} only at night in the game, but its needs {} night", e.name, if nocturnal(gs) { "comes out" } else { "does not come out" }, if nocturnal(gs) { "do not list" } else { "list" })));
     }
@@ -449,7 +452,7 @@ pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], g
         if !locked && !here.is_empty() {
             return Err(E::Msg(format!("gold skulltula positions: {} has a {what}, but its needs do not list {class}: a new spot may not ask for more than the old one", e.name)));
         }
-        if locked && !here.iter().any(|o| flat(o.at, spot.at) <= LOCK_REACH) {
+        if locked && !here.iter().any(|o| flat(o.at, anchor) <= LOCK_REACH) {
             return Err(E::Msg(format!("gold skulltula positions: {} must sit inside its {what}, within {LOCK_REACH} m of the rock's centre: a rock standing in front of it in the open locks nothing", e.name)));
         }
     }
@@ -464,7 +467,7 @@ pub fn check_spot(g: &Ground, s: &Site, e: &Entry, spot: &Spot, acts: &[Node], g
         if !inside(s, o.at) || g.floor_near(o.at[0], o.at[1], o.at[2], FLOOR_UP, FLOOR_DOWN).is_none() {
             return Err(E::Msg(format!("gold skulltula positions: an obstacle of {} is not on a floor inside its map", e.name)));
         }
-        if !locks(o) && flat(o.at, spot.at) < APPROACH_GAP {
+        if !locks(o) && flat(o.at, anchor) < APPROACH_GAP {
             return Err(E::Msg(format!("gold skulltula positions: an obstacle of {} stands within {APPROACH_GAP} m of the Skulltula's new spot", e.name)));
         }
         if s.ways.iter().any(|w| flat(*w, o.at) < WAY_GAP) {
@@ -494,7 +497,7 @@ pub fn move_web(acts: &mut [Node], from: [f32; 3], was_rot: [f32; 3], to: [f32; 
         let Some(p) = vec3(a, "Translate") else {
             continue;
         };
-        let d: f32 = ((p[0] - from[0]).powi(2) + (p[1] - from[1]).powi(2) + (p[2] - from[2]).powi(2)).sqrt();
+        let d: f32 = dist(p, from);
         if d <= WEB_REACH && best.is_none_or(|b| d < b.0) {
             best = Some((d, i));
         }
@@ -508,6 +511,72 @@ pub fn move_web(acts: &mut [Node], from: [f32; 3], was_rot: [f32; 3], to: [f32; 
         acts[i].set("Rotate", floats(rot));
     }
     1
+}
+
+fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+pub fn drop_web(y: &mut Byml, from: [f32; 3]) -> usize {
+    let bound: Vec<u64> = {
+        let mut out: Vec<u64> = Vec::new();
+        for g in y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            for r in g.get("References").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+                if let Some(Node::U64(h)) = r.get("Path") {
+                    out.push(*h);
+                }
+            }
+        }
+        for a in y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            for l in a.get("Links").and_then(|x| x.as_arr()).unwrap_or(&[]) {
+                if let Some(Node::U64(h)) = l.get("Dst") {
+                    out.push(*h);
+                }
+                if let Some(Node::U64(h)) = l.get("Src") {
+                    out.push(*h);
+                }
+            }
+        }
+        out
+    };
+    let Some(acts) = y.root.get_mut(ACTORS).and_then(|a| a.as_arr_mut()) else {
+        return 0;
+    };
+    let mut gone: Vec<u64> = Vec::new();
+    let mut hidden: usize = 0;
+    for a in acts.iter_mut() {
+        if text(a, "Gyaml") != WEB {
+            continue;
+        }
+        let Some(p) = vec3(a, "Translate") else {
+            continue;
+        };
+        if dist(p, from) > WEB_REACH {
+            continue;
+        }
+        if let Some(h) = hash_of(a) {
+            if bound.contains(&h) {
+                a.set("Translate", floats([p[0], p[1] - 1000.0, p[2]]));
+                hidden += 1;
+            } else {
+                gone.push(h);
+            }
+        } else {
+            a.set("Translate", floats([p[0], p[1] - 1000.0, p[2]]));
+            hidden += 1;
+        }
+    }
+    let before: usize = acts.len();
+    acts.retain(|a| !hash_of(a).is_some_and(|h| gone.contains(&h)));
+    let removed: usize = before - acts.len();
+    for k in GROUPS {
+        for g in y.root.get_mut(k).and_then(|a| a.as_arr_mut()).map(|a| a.as_mut_slice()).unwrap_or(&mut []) {
+            if let Some(hs) = g.as_arr_mut() {
+                hs.retain(|h| !matches!(h, Node::U64(x) if gone.contains(x)));
+            }
+        }
+    }
+    removed + hidden
 }
 
 fn with_room(mut a: Node, r: Option<i32>) -> Node {
@@ -722,6 +791,9 @@ pub fn apply(y: &mut Byml, e: &Entry, spot: &Spot, raw: &[u8]) -> Res<usize> {
             n += 1;
         }
     }
+    if !was_in_container && spot.container.is_some() {
+        drop_web(y, was);
+    }
     if let Some(g) = new_group {
         insert_group(y, g)?;
     }
@@ -758,34 +830,57 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
     stage_for(rf, have, false, seed)
 }
 
+pub fn logic_graph(logic: &str) -> String {
+    format!("Logic/{}b", logic.rsplit('/').next().unwrap_or(logic))
+}
+
+pub fn reach_needs(e: &Entry, spot: &Spot) -> Option<Vec<String>> {
+    if spot.container.is_some() {
+        return None;
+    }
+    let out: Vec<String> = e.needs.iter().filter(|n| !WITH_GIMMICK.contains(&n.as_str())).cloned().collect();
+    if out.is_empty() { Some(vec![CLASSES[0].to_string()]) } else { Some(out) }
+}
+
+pub fn check_files(e: &Entry, present: &dyn Fn(&str) -> Res<bool>) -> Res<()> {
+    for s in &e.spots {
+        let (actors, logic): (&[&str], Option<&str>) = match s.container.as_deref() {
+            Some("crate") => (&[BOX_BIG, BOX_SMALL], Some(BOX_LOGIC)),
+            Some("tree") => (&[TREE_ACTOR], Some(TREE_LOGIC)),
+            _ => (&[], None),
+        };
+        let c: &str = s.container.as_deref().unwrap_or("");
+        for name in actors {
+            if !present(&pack_of(name))? {
+                return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the {c} of {}", e.name)));
+            }
+        }
+        if let Some(l) = logic {
+            let p: String = logic_graph(l);
+            if !present(&p)? {
+                return Err(E::Msg(format!("gold skulltula positions: the game has no logic graph {p} for the {c} of {}", e.name)));
+            }
+        }
+        for o in &s.obstacles {
+            let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
+            if !present(&pack_of(name))? {
+                return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the obstacle of {}", e.name)));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table, seed: &str) -> Res<Vec<Out>> {
     let mut files: Vec<&str> = t.entries.iter().map(|e| e.file.as_str()).collect();
     files.sort();
     files.dedup();
     let mut outs: Vec<Out> = Vec::new();
-    for e in &t.entries {
-        for s in &e.spots {
-            match s.container.as_deref() {
-                Some("crate") => {
-                    for name in [BOX_BIG, BOX_SMALL] {
-                        if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
-                            return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the crate of {}", e.name)));
-                        }
-                    }
-                }
-                Some("tree") => {
-                    if have(&pack_of(TREE_ACTOR)).is_none() && !rf.has(&pack_of(TREE_ACTOR))? {
-                        return Err(E::Msg(format!("gold skulltula positions: the game has no actor {TREE_ACTOR} for the tree of {}", e.name)));
-                    }
-                }
-                _ => {}
-            }
-            for o in &s.obstacles {
-                let name: &str = actor_for(&o.kind).ok_or_else(|| E::Msg(format!("gold skulltula positions: unknown obstacle kind {}", o.kind)))?;
-                if have(&pack_of(name)).is_none() && !rf.has(&pack_of(name))? {
-                    return Err(E::Msg(format!("gold skulltula positions: the game has no actor {name} for the obstacle of {}", e.name)));
-                }
-            }
+    {
+        let held: &Romfs = rf;
+        let present = |p: &str| -> Res<bool> { Ok(have(p).is_some() || held.has(p)?) };
+        for e in &t.entries {
+            check_files(e, &present)?;
         }
     }
     for f in files {
@@ -809,8 +904,8 @@ pub fn stage_with(rf: &mut Romfs, have: Have, t: &Table, seed: &str) -> Res<Vec<
             let gs: &Node = &acts[i];
             for spot in &e.spots {
                 check_spot(&g, &s, e, spot, &acts, &groups, gs)?;
-                if spot.container.is_none() && !e.needs.iter().any(|n| WITH_GIMMICK.contains(&n.as_str())) {
-                    crate::difficulty::gs_reach::check(&g, &e.name, &e.needs, vec3(gs, "Translate").unwrap_or(spot.at), spot.at)?;
+                if let Some(needs) = reach_needs(e, spot) {
+                    crate::difficulty::gs_reach::check(&g, &e.name, &needs, vec3(gs, "Translate").unwrap_or(spot.at), spot.at)?;
                 }
             }
             if let Some(spot) = pick(e, seed) {
@@ -1565,5 +1660,133 @@ mod tests {
         e.spots[0].attach_hash = Some(101);
         let claimed: Node = Node::Map(vec![("References".to_string(), Node::Arr(vec![link_ref("Obj_BrokenBox_A_01_dc28", 101)]))]);
         assert!(check_entry(&g, &s, &e, &acts, &[claimed], &gs).is_err(), "already claimed crate is refused");
+    }
+
+    #[test]
+    fn a_wall_skulltula_moved_into_a_container_leaves_no_web_behind() {
+        for c in ["crate", "tree"] {
+            let mut y: Byml = map();
+            let a: &mut Vec<Node> = y.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap();
+            a.push(actor(WEB, 90, [1.0, 2.1, 3.1], [FRAC_PI_2, 0.0, 0.0]));
+            a.push(actor(WEB, 91, [30.0, 2.0, 3.0], [0.0; 3]));
+            y.root.set("FarDeleteGroups", Node::Arr(vec![Node::Arr(vec![Node::U64(90), Node::U64(91)])]));
+            let mut e: Entry = sample(77, [15.0, 10.0, 15.0]);
+            e.spots[0].container = Some(c.to_string());
+            apply1(&mut y, &e, b"raw").unwrap();
+            let a: &[Node] = acts_of(&y);
+            assert!(!a.iter().any(|n| hash_of(n) == Some(90)), "{c}: the web at the old wall spot is removed");
+            assert!(a.iter().any(|n| hash_of(n) == Some(91)), "{c}: another Skulltula's web stays");
+            assert_eq!(y.root.get("FarDeleteGroups"), Some(&Node::Arr(vec![Node::Arr(vec![Node::U64(91)])])), "{c}: the removed web leaves its groups");
+        }
+        let mut y: Byml = map();
+        let mut e: Entry = sample(77, [15.0, 10.0, 15.0]);
+        e.spots[0].container = Some("crate".to_string());
+        apply1(&mut y, &e, b"raw").unwrap();
+        y.root.get_mut(ACTORS).unwrap().as_arr_mut().unwrap().push(actor(WEB, 95, [15.0, 10.5, 15.0], [0.0; 3]));
+        assert_eq!(drop_web(&mut y, [100.0; 3]), 0, "no web near, nothing dropped");
+        let mut again: Entry = sample(77, [25.0, 10.0, 25.0]);
+        again.spots[0].container = Some("tree".to_string());
+        apply1(&mut y, &again, b"raw").unwrap();
+        assert!(acts_of(&y).iter().any(|n| hash_of(n) == Some(95)), "a Skulltula already in a container had no wall web to clean up");
+    }
+
+    #[test]
+    fn a_gimmick_skulltula_moved_to_a_wall_is_held_to_the_height_rule() {
+        let mut e: Entry = sample(77, [8.0, 10.5, 8.0]);
+        e.needs = vec!["tree".to_string()];
+        assert_eq!(reach_needs(&e, &e.spots[0]), Some(vec!["none".to_string()]));
+        e.needs = vec!["crate".to_string(), NIGHT.to_string()];
+        assert_eq!(reach_needs(&e, &e.spots[0]), Some(vec![NIGHT.to_string()]));
+        e.needs = vec!["tree".to_string(), "hookshot".to_string()];
+        assert_eq!(reach_needs(&e, &e.spots[0]), Some(vec!["hookshot".to_string()]));
+        let mut inside_box: Spot = e.spots[0].clone();
+        inside_box.container = Some("crate".to_string());
+        assert_eq!(reach_needs(&e, &inside_box), None, "a container spot needs no height check");
+        let g: Ground = floor([0.0, 10.0, 0.0], 40.0);
+        let from: [f32; 3] = [5.0, 10.0, 5.0];
+        let high: [f32; 3] = [20.0, 10.0 + crate::difficulty::gs_reach::SWORD + 3.0, 20.0];
+        let raw: Vec<String> = vec!["tree".to_string()];
+        assert!(crate::difficulty::gs_reach::check(&g, "x", &raw, from, high).is_ok(), "the raw gimmick need slips past the height rule");
+        let mut wall: Entry = sample(77, high);
+        wall.needs = raw;
+        let need: Vec<String> = reach_needs(&wall, &wall.spots[0]).unwrap();
+        let err: String = crate::difficulty::gs_reach::check(&g, "x", &need, from, high).unwrap_err().to_string();
+        assert!(err.contains("needs no tool to reach"), "{err}");
+        assert!(crate::difficulty::gs_reach::check(&g, "x", &need, from, [20.0, 11.0, 20.0]).is_ok());
+    }
+
+    #[test]
+    fn obstacles_near_an_attached_container_are_measured_from_the_container() {
+        let g: Ground = floor([0.0, 10.0, 0.0], 40.0);
+        let gs: Node = actor(SKULL, 77, [5.0, 12.0, 5.0], [0.0; 3]);
+        let acts: Vec<Node> = vec![gs.clone(), actor(BOX_BIG, 101, [20.0, 10.0, 20.0], [0.0; 3])];
+        let s: Site = site(&g, &acts);
+        let spot_with = |needs: &str, kind: &str, at: [f32; 3]| -> Entry {
+            let mut e: Entry = sample(77, [8.0, 10.5, 8.0]);
+            e.needs = vec![needs.to_string()];
+            e.spots[0].container = Some("crate".to_string());
+            e.spots[0].attach_hash = Some(101);
+            e.spots[0].obstacles = vec![Obstacle { kind: kind.to_string(), at, facing: 0.0 }];
+            e
+        };
+        assert!(check_entry(&g, &s, &spot_with(BOMBABLE, "boulder", [20.5, 10.0, 20.0]), &acts, &[], &gs).is_ok(), "a block over the attached crate locks it");
+        let open: String = check_entry(&g, &s, &spot_with(BOMBABLE, "boulder", [8.5, 10.0, 8.0]), &acts, &[], &gs).unwrap_err().to_string();
+        assert!(open.contains("must sit inside its bombable block"), "{open}");
+        let near: String = check_entry(&g, &s, &spot_with("none", "rock", [21.0, 10.0, 20.0]), &acts, &[], &gs).unwrap_err().to_string();
+        assert!(near.contains("Skulltula's new spot"), "{near}");
+        assert!(check_entry(&g, &s, &spot_with("none", "rock", [9.0, 10.0, 8.0]), &acts, &[], &gs).is_ok(), "the unused spot position does not count");
+        let mut bare: Node = actor(BOX_BIG, 101, [20.0, 10.0, 20.0], [0.0; 3]);
+        bare.remove("Translate");
+        let err: String = check_entry(&g, &s, &spot_with("none", "rock", [9.0, 10.0, 8.0]), &[gs.clone(), bare], &[], &gs).unwrap_err().to_string();
+        assert!(err.contains("has no position"), "{err}");
+    }
+
+    #[test]
+    fn container_files_are_checked_including_their_logic_graph() {
+        assert_eq!(logic_graph(BOX_LOGIC), "Logic/Gimmick_BoxBroken_Skulltula_ed23.logic.module.ainb");
+        assert_eq!(logic_graph(TREE_LOGIC), "Logic/Gimmick_SwayingTree_Skulltula_Gold_00_8dca.logic.module.ainb");
+        for (c, l) in [("crate", BOX_LOGIC), ("tree", TREE_LOGIC)] {
+            let mut e: Entry = sample(77, [0.0; 3]);
+            e.spots[0].container = Some(c.to_string());
+            assert!(check_files(&e, &|_p: &str| -> Res<bool> { Ok(true) }).is_ok(), "{c}");
+            let missing: String = logic_graph(l);
+            let err: String = check_files(&e, &|p: &str| -> Res<bool> { Ok(p != missing) }).unwrap_err().to_string();
+            assert!(err.contains("no logic graph") && err.contains(&missing), "{c}: {err}");
+            let err: String = check_files(&e, &|p: &str| -> Res<bool> { Ok(!p.starts_with("Pack/")) }).unwrap_err().to_string();
+            assert!(err.contains("no actor"), "{c}: {err}");
+        }
+        assert!(check_files(&sample(77, [0.0; 3]), &|_p: &str| -> Res<bool> { Ok(false) }).is_ok(), "a plain spot needs no container files");
+    }
+
+    #[test]
+    fn the_container_logic_graphs_are_in_the_game_and_drop_web_keeps_bound_webs_valid() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        assert!(rf.has(&logic_graph(BOX_LOGIC)).unwrap(), "{}", logic_graph(BOX_LOGIC));
+        assert!(rf.has(&logic_graph(TREE_LOGIC)).unwrap(), "{}", logic_graph(TREE_LOGIC));
+        let webs: Vec<Seen> = census(&mut rf, WEB).unwrap();
+        assert!(!webs.is_empty());
+        let mut files: Vec<&str> = webs.iter().map(|w| w.file.as_str()).collect();
+        files.sort();
+        files.dedup();
+        for f in files {
+            let mut y: Byml = rf.read_byml(f).unwrap();
+            let ws: Vec<Seen> = webs.iter().filter(|w| w.file == f).cloned().collect();
+            for w in &ws {
+                drop_web(&mut y, w.at);
+            }
+            let live: Vec<u64> = acts_of(&y).iter().filter_map(hash_of).collect();
+            for g in y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+                for r in g.get("References").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+                    if let Some(Node::U64(h)) = r.get("Path")
+                        && ws.iter().any(|w| w.hash == *h)
+                    {
+                        assert!(live.contains(h), "{f}: drop_web deleted AiGroup-bound web {h}");
+                    }
+                }
+            }
+        }
     }
 }
