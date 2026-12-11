@@ -1778,4 +1778,28 @@ mod tests {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
     }
+    #[test]
+    fn no_flow_a_difficulty_setting_writes_reaches_a_sub_flow_call_its_entry_does_not_list() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { no_fairies: true, lose_heart: true, fairy_helps: true, no_bottles: true, no_dupes: true, talon: true, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        let mut n: usize = 0;
+        for x in outs.iter().filter(|x| x.path.ends_with(".bfevfl.zs")) {
+            let now: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+            let was: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+            for f in &now.flows {
+                let old: Vec<String> = was.flows.iter().find(|g| g.name == f.name).map(crate::dungeon_credit::unlisted_subs).unwrap_or_default();
+                let new: Vec<String> = crate::dungeon_credit::unlisted_subs(f).into_iter().filter(|m| !old.contains(m)).collect();
+                assert!(new.is_empty(), "{}: {new:?}", x.path);
+            }
+            n += 1;
+        }
+        assert!(n >= 4, "the bottle, game over, timer and warp flows at least, found {n}");
+        eprintln!("difficulty flows checked for unlisted sub-flow calls: {n}");
+    }
+
 }

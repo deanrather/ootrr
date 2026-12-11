@@ -324,6 +324,27 @@ pub fn skip_native_of(f: &mut Flow, kinds: &[&str]) -> Res<usize> {
     Ok(n)
 }
 
+pub fn unlisted_subs(f: &Flow) -> Vec<String> {
+    let n: usize = f.events.len();
+    let mut bad: Vec<String> = Vec::new();
+    for e in &f.entries {
+        let mut seen: Vec<bool> = vec![false; n];
+        let mut todo: Vec<u16> = vec![e.main];
+        while let Some(i) = todo.pop() {
+            let at: usize = i as usize;
+            if i == NONE || at >= n || seen[at] {
+                continue;
+            }
+            seen[at] = true;
+            if matches!(f.events[at].kind, Kind::Sub { .. }) && !e.subs.contains(&i) {
+                bad.push(format!("entry {} reaches the sub-flow call at event {i} {} without listing it", e.name, f.events[at].name));
+            }
+            todo.extend(targets(&f.events[at].kind));
+        }
+    }
+    bad
+}
+
 pub fn sound(f: &Flow) -> Vec<String> {
     let n: usize = f.events.len();
     let ok = |t: u16| t == NONE || (t as usize) < n;
@@ -1047,6 +1068,20 @@ mod tests {
         assert_eq!(dungeon("GerudoFortress").unwrap(), "GerudoFortress");
         assert_eq!(entry_name("ForestTemple"), "Success_Key_ForestTemple");
         assert_eq!(event_name("ForestTemple", Size::Big), "OOTRR_Key_ForestTemple_Big");
+    }
+
+    #[test]
+    fn a_sub_flow_call_an_entry_reaches_must_be_in_its_list() {
+        let ev = |name: &str, kind: Kind| -> crate::bfevfl::Event { crate::bfevfl::Event { name: name.to_string(), kind } };
+        let sub: Kind = Kind::Sub { next: NONE, params: None, flow: "Other".to_string(), entry: "Go".to_string() };
+        let events: Vec<crate::bfevfl::Event> = vec![ev("A", Kind::Join { next: 1 }), ev("B", sub.clone()), ev("C", sub)];
+        let entries: Vec<crate::bfevfl::Entry> = vec![crate::bfevfl::Entry { name: "E".to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }];
+        let mut f: Flow = Flow { name: "T".to_string(), actors: Vec::new(), events, entries };
+        let bad: Vec<String> = unlisted_subs(&f);
+        assert_eq!(bad.len(), 1, "event 1 is reached and unlisted, event 2 is not reached: {bad:?}");
+        assert!(bad[0].contains("entry E") && bad[0].contains("event 1"));
+        f.entries[0].subs = vec![1];
+        assert!(unlisted_subs(&f).is_empty());
     }
 }
 
