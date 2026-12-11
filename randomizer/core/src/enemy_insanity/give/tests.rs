@@ -443,18 +443,3 @@ fn every_in_place_room_edit_adds_pickups_to_matching_far_delete_and_simultaneous
         }
     }
 }
-
-#[test]
-fn tektite_logic_nodes_are_rewritten_to_generic_enemy_logic_on_adoption() {
-    let Some(mut rf) = real() else { return };
-    let y: Byml = rf.read_byml("Banc/DeathMountainTrail/DeathMountainTrail_Adult_Static.bcett.byml.zs").unwrap();
-    let c: Claim = claim(&y, 0x33dc_738b_ac34_fcf0).unwrap();
-    let raw: Vec<u8> = rf.read(&file_of(&c.module).unwrap()).unwrap();
-    let m: Member = Member { id: c.id.clone(), pick: "Obj_Rupee_Blue_test".to_string(), flag: crate::enemy_insanity::check::flag(0x33dc_738b_ac34_fcf0) };
-    let out: Vec<u8> = adopt(&raw, std::slice::from_ref(&m)).unwrap();
-    let b: Ainb = Ainb::parse(&out).unwrap();
-    let e: usize = node_named(&b, &c.id).unwrap();
-    assert_eq!(b.el_name(e), "ActorLogicSimpleActor");
-    assert!(dead_of(&b, e).is_some());
-    assert_eq!(wired(&b), vec![m]);
-}

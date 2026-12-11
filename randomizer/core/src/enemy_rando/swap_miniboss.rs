@@ -265,7 +265,7 @@ fn set_simple_outs(a: &mut Ainb, i: usize, dead_used: bool, alive_used: bool) {
     }
 }
 
-pub(crate) fn simplify_el(a: &mut Ainb, i: usize, ports: &[(i16, i16)], cut: &[i16]) -> Res<()> {
+fn simplify_el(a: &mut Ainb, i: usize, ports: &[(i16, i16)], cut: &[i16]) -> Res<()> {
     let target: i16 = i16::try_from(i).map_err(|_| E::Format("ainb: element index out of range"))?;
     let mut to_cut: Vec<(usize, String)> = Vec::new();
     for j in 0..a.els.len() {
