@@ -93,7 +93,7 @@ fn note(s: &Summary) -> String {
     )
 }
 
-/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, hud_icon, music, music_blocked, battle_music, now_playing, sfx, colors, color_parts, cosmetic_seed}`.
+/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, hud_icon, music, music_picks, custom_music, n64_rom, music_blocked, battle_music, fanfares, now_playing, sfx, colors, color_parts, cosmetic_seed}`.
 pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     let p: Patch = patch_of(b)?;
     let pl: Place = api_build::place(b)?;

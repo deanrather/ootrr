@@ -40,8 +40,18 @@ const MOST_THREADS: usize = 8;
 /// The most the song cache keeps (bytes): past it, the songs used longest ago leave it. A seed
 /// keeps its own songs (its links hold them); a song that left is encoded again when dealt.
 const CACHE_MOST: u64 = 2 << 30;
-/// Fanfares are mixed louder than music, as the game's own are.
-const FANFARE_GAIN: f32 = 2.25;
+/// Fanfares are mixed louder than music, as the game's own are: their loudness (RMS) is about
+/// twice the music's.
+const FANFARE_GAIN: f32 = 2.0;
+/// The loudest sample a song may reach (-1..1). The game's music peaks near 0.2 and its fanfares
+/// near 0.3, so a song with a quiet stretch is not lifted into a much louder peak than theirs.
+const MUSIC_PEAK: f64 = 0.5;
+const FANFARE_PEAK: f64 = 0.4;
+/// The longest a fanfare plays (seconds): a longer one is cut, fading out over `FANFARE_FADE`.
+/// The game's longest fanfares (a Spiritual Stone, a Medallion) last 12 to 15 seconds and its
+/// item fanfares 2 to 4; the music waits for a fanfare to end, so a long one holds it up.
+pub const FANFARE_MOST: f64 = 8.0;
+const FANFARE_FADE: f64 = 1.5;
 
 /// Whether a song name is a fanfare song.
 pub fn is_fanfare(name: &str) -> bool {
@@ -86,6 +96,20 @@ impl Pack {
         self.dir.join(format!("{name}.bwav"))
     }
 
+    /// How long the song `name` plays, in seconds, once the cache holds it.
+    pub fn seconds(&self, name: &str) -> Option<f64> {
+        use std::io::Read;
+        let mut head: Vec<u8> = vec![0; 0x50];
+        let mut f: fs::File = fs::File::open(self.stream(name)).ok()?;
+        f.read_exact(&mut head).ok()?;
+        bwav::seconds(&head)
+    }
+
+    /// The fanfare songs.
+    pub fn fanfares(&self) -> BS<String> {
+        self.songs.iter().filter(|s| s.fanfare).map(|s| s.name.clone()).collect()
+    }
+
     pub fn names(&self) -> BS<String> {
         self.songs.iter().map(|s| s.name.clone()).collect()
     }
@@ -127,9 +151,16 @@ fn named(prefix: &str, stem: &str) -> String {
     format!("{prefix}{}", body.trim_end_matches('_'))
 }
 
+/// The version of the encoding rules, part of each song's stamp: a song the cache holds from
+/// older rules is encoded again. 2: loops end at their loop's end, peaks capped, fanfares cut.
+/// 3: tunes that loop with a counted loop of 0 loop there; tunes with no loop fade out.
+/// 4: tunes are searched for their loop for 6 minutes, not 150 s (MIDI-made tunes wait out the
+/// whole song before they jump back), and a loop back to the start plays once.
+const RULES: u32 = 4;
+
 fn stamp(m: &fs::Metadata) -> String {
     let t: u64 = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    format!("{}:{t}", m.len())
+    format!("{}:{t}:r{RULES}", m.len())
 }
 
 /// One song found in a folder: its source label, where it comes from, the stamp of its file,
@@ -193,9 +224,25 @@ fn read_list(pack: &P) -> BM<String, (String, String)> {
         .collect()
 }
 
+/// Cuts a fanfare longer than `FANFARE_MOST` seconds, fading it out at the end.
+fn cut_fanfare(chs: &mut [Vec<f32>], rate: u32) {
+    let most: usize = (FANFARE_MOST * rate as f64) as usize;
+    if chs.first().is_none_or(|c| c.len() <= most) {
+        return;
+    }
+    let fade: usize = (FANFARE_FADE * rate as f64) as usize;
+    for c in chs.iter_mut() {
+        c.truncate(most);
+        for (i, x) in c.iter_mut().rev().take(fade).enumerate() {
+            *x *= i as f32 / fade as f32;
+        }
+    }
+}
+
 /// Encodes one song from its channels at `rate` (-1..1), at the loudness `target` (RMS).
 /// `lp` is the loop (first and last sample) at `rate`; a song with none loops whole, and a
-/// fanfare never loops.
+/// fanfare never loops and is cut to `FANFARE_MOST` seconds. A looping song ends at its loop's
+/// end, as every looping track of the game does: the stream loops at the end of its audio.
 fn encode(chs: Vec<Vec<f32>>, rate: u32, lp: Option<(u32, u32)>, fanfare: bool, target: f32) -> Res<Vec<u8>> {
     let seconds: f64 = chs.first().map_or(0, |c| c.len()) as f64 / rate as f64;
     if seconds < SHORTEST {
@@ -205,11 +252,14 @@ fn encode(chs: Vec<Vec<f32>>, rate: u32, lp: Option<(u32, u32)>, fanfare: bool, 
         return Err(E::Msg(format!("it is {:.0} minutes long; the most is {:.0}", seconds / 60.0, LONGEST / 60.0)));
     }
     let mut chs: Vec<Vec<f32>> = chs;
+    if fanfare {
+        cut_fanfare(&mut chs, rate);
+    }
     if chs.len() == 1 {
         chs.push(chs[0].clone());
     }
     chs.truncate(2);
-    let chs: Vec<Vec<f32>> = chs.iter().map(|c| bwav::resample(c, rate, bwav::RATE)).collect();
+    let mut chs: Vec<Vec<f32>> = chs.iter().map(|c| bwav::resample(c, rate, bwav::RATE)).collect();
     let ns: u32 = chs[0].len() as u32;
     let lp: Option<(u32, u32)> = match lp {
         _ if fanfare => None,
@@ -221,6 +271,10 @@ fn encode(chs: Vec<Vec<f32>>, rate: u32, lp: Option<(u32, u32)>, fanfare: bool, 
         }
         _ => Some((0, ns)),
     };
+    if let Some((_, end)) = lp {
+        chs.iter_mut().for_each(|c| c.truncate(end as usize));
+    }
+    let ns: u32 = chs[0].len() as u32;
     let sum: f64 = chs.iter().flat_map(|c| c.iter()).map(|x| (*x as f64).powi(2)).sum();
     let rms: f64 = (sum / (2.0 * ns.max(1) as f64)).sqrt();
     let peak: f64 = chs.iter().flat_map(|c| c.iter()).fold(0f32, |m, x| m.max(x.abs())) as f64;
@@ -228,7 +282,7 @@ fn encode(chs: Vec<Vec<f32>>, rate: u32, lp: Option<(u32, u32)>, fanfare: bool, 
         return Err(E::Format("it is silent"));
     }
     let target: f64 = if fanfare { (target * FANFARE_GAIN) as f64 } else { target as f64 };
-    let gain: f64 = (target / rms.max(1e-9)).min(0.99 / peak);
+    let gain: f64 = (target / rms.max(1e-9)).min(if fanfare { FANFARE_PEAK } else { MUSIC_PEAK } / peak);
     let pcm: Vec<Vec<i16>> = chs.iter().map(|c| c.iter().map(|x| ((*x as f64 * gain).clamp(-1.0, 1.0) * 32767.0).round() as i16).collect()).collect();
     Ok(bwav::build(&pcm, lp))
 }
@@ -461,11 +515,24 @@ fn trim_cache(dir: &P, keep: &BS<String>, most: u64) -> Res<BS<String>> {
 pub fn make(pack: &mut Pack, used: &BS<String>, rf: &mut Romfs) -> Res<(BS<String>, Vec<String>)> {
     let target: f32 = bwav::level(&bwav::decode(&rf.read(&format!("{STREAM}/{}.bwav", bank::REFERENCE))?)).1;
     let jobs: Vec<usize> = (0..pack.songs.len()).filter(|i| !pack.songs[*i].made && used.contains(&pack.songs[*i].name)).collect();
-    let threads: usize = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, MOST_THREADS);
-    let size: usize = jobs.len().div_ceil(threads).max(1);
+    let threads: usize = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, MOST_THREADS).min(jobs.len().max(1));
     let (songs, band): (&Vec<Song>, Option<&otr::Band>) = (&pack.songs, pack.band.as_ref());
+    // Each thread takes the next song when it is free, so long songs side by side in the
+    // folder (a pack of streamed albums) spread over every thread.
+    let next: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (jobs, next): (&Vec<usize>, &std::sync::atomic::AtomicUsize) = (&jobs, &next);
     let done: Vec<(usize, Res<Vec<u8>>)> = std::thread::scope(|s| {
-        let running: Vec<std::thread::ScopedJoinHandle<Vec<(usize, Res<Vec<u8>>)>>> = jobs.chunks(size).map(|part| s.spawn(move || part.iter().map(|&i| (i, make_one(&songs[i], band, target))).collect())).collect();
+        let running: Vec<std::thread::ScopedJoinHandle<Vec<(usize, Res<Vec<u8>>)>>> = (0..threads)
+            .map(|_| {
+                s.spawn(move || {
+                    let mut out: Vec<(usize, Res<Vec<u8>>)> = Vec::new();
+                    while let Some(&i) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        out.push((i, make_one(&songs[i], band, target)));
+                    }
+                    out
+                })
+            })
+            .collect();
         running.into_iter().flat_map(|r| r.join().unwrap_or_default()).collect()
     });
     let mut failed: BS<String> = BS::new();
@@ -595,6 +662,40 @@ pub fn bundle_note(linked: usize, copied: usize, bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tone(secs: f64, rate: u32, loud: f32) -> Vec<Vec<f32>> {
+        let n: usize = (secs * rate as f64) as usize;
+        let c: Vec<f32> = (0..n).map(|i| (i as f32 * 0.05).sin() * loud).collect();
+        vec![c.clone(), c]
+    }
+
+    #[test]
+    fn a_long_fanfare_is_cut_and_fades_out_and_a_loop_ends_the_song() {
+        let f: Vec<u8> = encode(tone(48.0, 44100, 0.5), 44100, None, true, 0.0228).unwrap();
+        let secs: f64 = bwav::seconds(&f).unwrap();
+        assert!((secs - FANFARE_MOST).abs() < 0.01, "{secs}");
+        assert!(!bwav::loops(&f));
+        let pcm: Vec<Vec<i16>> = bwav::decode(&f);
+        assert!(pcm[0].iter().rev().take(200).all(|x| x.abs() < 400), "the end has faded out");
+        let lp: Vec<u8> = encode(tone(10.0, 48000, 0.5), 48000, Some((48000, 5 * 48000 - 1)), false, 0.0228).unwrap();
+        assert_eq!(bwav::le32(&lp, 0x10 + 8), 5 * 48000, "the audio past the loop is gone");
+        assert_eq!(bwav::le32(&lp, 0x10 + 0x3C), 5 * 48000, "the loop ends where the audio ends, as in the game");
+        assert_eq!(bwav::le32(&lp, 0x10 + 0x40), 48000);
+    }
+
+    #[test]
+    fn a_sparse_song_is_not_lifted_past_the_peak_cap() {
+        let mut ch: Vec<Vec<f32>> = tone(6.0, 48000, 0.0);
+        for c in ch.iter_mut() {
+            for (i, x) in c.iter_mut().enumerate().take(4800) {
+                *x = (i as f32 * 0.05).sin() * 0.9;
+            }
+        }
+        let f: Vec<u8> = encode(ch.clone(), 48000, None, true, 0.0228).unwrap();
+        assert!(bwav::level(&bwav::decode(&f)).0 <= FANFARE_PEAK as f32 + 0.02);
+        let m: Vec<u8> = encode(ch, 48000, None, false, 0.0228).unwrap();
+        assert!(bwav::level(&bwav::decode(&m)).0 <= MUSIC_PEAK as f32 + 0.02);
+    }
 
     #[test]
     fn fanfare_songs_are_named_apart_and_never_loop() {

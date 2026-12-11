@@ -669,8 +669,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        13854757785152007591, 14080686659357555269, 14095163962679150277, 14095163962679150277,
-        10490631157550170423, 6579820302334967723, 14095163962679150277, 14095163962679150277,
+        15623104398599686468, 12497887490888973628, 11116188673886324676, 11116188673886324676,
+        13628138920869459519, 7135422431420903833, 11116188673886324676, 11116188673886324676,
     ];
 
     #[test]
@@ -761,9 +761,9 @@ mod tests {
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 447),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 583),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 447),
+        (&[], 448),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 584),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 448),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {

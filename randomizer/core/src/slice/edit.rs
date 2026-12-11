@@ -257,7 +257,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         let Some(i) = d.item(item) else { continue };
         let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
         let whole: bool = k != crate::gift_keys::Item::Small || crate::key_rings::amount(dg) == 1;
-        if (k == crate::gift_keys::Item::Small && !roam) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
+        if (k == crate::gift_keys::Item::Small && !roam && !crate::dungeon_credit::away(&d, loc, dg)) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
             continue;
         }
         let c = crate::debug_names::LocCredit { loc: loc.clone(), item: k, dungeon: dg };
@@ -268,7 +268,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             chest_cs.push(c);
         }
     }
-    let mut keys: Vec<&'static str> = if roam { KEY_DUNGEONS.to_vec() } else { Vec::new() };
+    let mut keys: Vec<&'static str> = if roam { KEY_DUNGEONS.to_vec() } else { crate::dungeon_credit::away_dungeons(&d, seed) };
     let sent: Vec<(crate::gift_keys::Item, &'static str)> = crate::slice::data::extra_dungeon_items();
     for k in crate::gift_keys::small_dungeons(&gift_keys).into_iter().chain(sent.iter().filter(|(i, _)| *i == crate::gift_keys::Item::Small).map(|(_, d)| *d)) {
         if !keys.contains(&k) {
@@ -425,8 +425,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
     let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
-    if !upgrades.is_empty() || roam || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
-        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, p.bag)? } else { Vec::new() };
+    if !upgrades.is_empty() || roam || !keys.is_empty() || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
+        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !keys.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, !roam, p.bag)? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
         crate::boss_souls::chest::stage(&mut rf, &mut outs, &passes.souls_used)?;
@@ -463,6 +463,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let windows: Vec<(&str, &str)> = if held_keys.is_empty() { Vec::new() } else { vec![crate::story_skip::ITEM_GET] };
     let small_held: bool = held_keys.contains(&crate::gift_keys::Item::Small);
     crate::gift_keys::apply(&mut rf, &mut staged.files, &gift_keys, &windows, small_held)?;
+    if let Some(h) = p.triforce {
+        crate::triforce::stage_gifts(&mut rf, &mut staged.files, &crate::triforce::gifts(&d, seed), h)?;
+    }
     // A special chest in a flow the location edits also changed (the Iron Boots chest next to King
     // Zora's thaw gift in SageOfWater) takes its edit on top of them: its own copy was rebuilt
     // from the game's file and, written later, put King Zora's Zora Tunic back.
@@ -763,6 +766,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
     crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
+    // Triforce pieces on the ground, in breakables and at Gold Skulltulas count in the pickup get.
+    if let Some(h) = p.triforce.filter(|_| crate::triforce::picked_up(&d, seed)) {
+        crate::triforce::stage_gets(&mut rf, &mut late, &work, h)?;
+    }
     // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
