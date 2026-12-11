@@ -234,7 +234,7 @@ pub fn argv(python: &str, tools: &P, run: &str, op: &Op) -> Vec<String> {
         python.to_string(),
         "-I".to_string(),
         warp::ls4ctl_of(tools).to_string_lossy().into_owned(),
-        "--run".to_string(),
+        warp::target_flag(run).to_string(),
         run.to_string(),
         "--json".to_string(),
         "silver".to_string(),
@@ -301,6 +301,8 @@ mod tests {
         assert_eq!(&a_on[..2], ["python", "-I"]);
         assert!(P::new(&a_on[2]).starts_with("tools-root") && P::new(&a_on[2]).ends_with("ls4ctl.py"), "{a_on:?}");
         assert_eq!(&a_on[3..], ["--run", "run-1", "--json", "silver", "on"]);
+        let a_sock: Vec<String> = argv("python", &t, r"\\.\pipe\longshot-control-11", &Op::On);
+        assert_eq!(&a_sock[3..], ["--sock", r"\\.\pipe\longshot-control-11", "--json", "silver", "on"]);
         assert_eq!(&argv("python", &t, "r", &Op::Off)[7..], ["off"]);
         assert_eq!(&argv("python", &t, "r", &Op::Clear)[7..], ["clear"]);
         assert_eq!(&argv("python", &t, "r", &Op::Status)[7..], ["status"]);

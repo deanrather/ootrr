@@ -95,12 +95,16 @@ pub fn ls4ctl_of(tools: &P) -> PB {
     LS4CTL.iter().fold(tools.to_path_buf(), |p, s| p.join(s))
 }
 
+pub fn target_flag(target: &str) -> &'static str {
+    if target.starts_with(r"\\.\pipe\") { "--sock" } else { "--run" }
+}
+
 pub fn spawn_command(python: &str, tools: &P, run: &str, kind: &str, at: Option<V3>) -> Vec<String> {
     let mut v: Vec<String> = vec![
         python.to_string(),
         "-I".to_string(),
         ls4ctl_of(tools).to_string_lossy().into_owned(),
-        "--run".to_string(),
+        target_flag(run).to_string(),
         run.to_string(),
         "spawn".to_string(),
         kind.to_string(),
@@ -211,7 +215,7 @@ pub fn manifest_of(run: &str) -> Option<Json> {
 }
 
 const HANDS_ON: &str = "the user's hands-on game";
-const OWN: [&str; 3] = ["USER-GAME marker", "not under the playtest folder", "no folder: the user's game"];
+const OWN: [&str; 4] = ["USER-GAME marker", "not in a session folder under tmp", "not under the playtest folder", "no folder: the user's game"];
 const UNSURE: &str = "cannot tell";
 
 pub fn users(why: &str) -> bool {
@@ -594,6 +598,7 @@ mod tests {
         for (t, yes) in [
             ("the user's hands-on game (handson-1)", true),
             ("USER-GAME marker in folder-x: the user's game", true),
+            ("not in a session folder under tmp: the user's own game", true),
             ("not under the playtest folder: the user's own game", true),
             ("no folder: the user's game", true),
             ("", false),
@@ -649,6 +654,8 @@ mod tests {
         assert_eq!(&plain[3..], &["--run", "run1", "spawn", "Enemy_Amos"]);
         let at: Vec<String> = spawn_command("python", &tools, "run1", "Enemy_Amos", Some([1.5, 2.0, -3.25]));
         assert_eq!(&at[3..], &["--run", "run1", "spawn", "Enemy_Amos", "--at", "1.50", "2.00", "-3.25"]);
+        let sock: Vec<String> = spawn_command("python", &tools, r"\\.\pipe\longshot-control-aa", "Enemy_Amos", None);
+        assert_eq!(&sock[3..], &["--sock", r"\\.\pipe\longshot-control-aa", "spawn", "Enemy_Amos"]);
         let w: Warps = Warps::default();
         let id: u64 = w.begin_spawn("HyruleField_Adult", [1.0, 2.0, 3.0], "Enemy_Amos").unwrap();
         w.finish(id, Some(0));
