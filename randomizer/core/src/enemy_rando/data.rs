@@ -809,12 +809,15 @@ mod tests {
     }
 
     #[test]
-    fn ten_seeds_place_no_stopped_kind() {
+    fn ten_seeds_place_no_stopped_kind_and_no_ground_kind_on_a_generated_water_row() {
         use crate::enemy_rando::plan as pl;
         use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
         let stopped: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"];
         let mut stopped_rows: usize = 0;
+        let mut water_seen: usize = 0;
+        let mut water_swapped: usize = 0;
+        let mut ground_on_water: usize = 0;
         for i in 0..10 {
             for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {
                 let seed: String = format!("erA{i}");
@@ -825,11 +828,28 @@ mod tests {
                     if stopped.contains(&a.kind.as_str()) {
                         stopped_rows += 1;
                     }
+                    let p: &Placement = d.placement(&a.id).unwrap();
+                    let water: bool = p.origin == Origin::Generated
+                        && p.spot.as_ref().is_some_and(|s| {
+                            s.offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater))
+                                && !s.offers.iter().any(|o| matches!(o.anchor, Anchor::Floor | Anchor::Wall | Anchor::Sand))
+                        });
+                    if water {
+                        water_seen += 1;
+                        if a.kind != p.kind {
+                            water_swapped += 1;
+                        }
+                        let k: &Kind = d.kind(&a.kind).unwrap();
+                        if !k.anchors.iter().any(|x| matches!(x, Anchor::Air | Anchor::Ceiling | Anchor::WaterSurface | Anchor::Underwater)) {
+                            ground_on_water += 1;
+                        }
+                    }
                 }
             }
         }
-        println!("stopped kinds placed {stopped_rows}");
-        assert_eq!(stopped_rows, 0);
+        println!("stopped kinds placed {stopped_rows}, generated water rows seen {water_seen}, swapped {water_swapped}, ground kinds on water {ground_on_water}");
+        assert!(water_seen > 0);
+        assert_eq!((stopped_rows, ground_on_water), (0, 0));
     }
 
     #[test]

@@ -135,7 +135,7 @@
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (r.in_rando_pool ? "rando pool" : "") + " " + (r.spawnable ? "spawnable" : "") + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -251,7 +251,7 @@
         ["rando", "Rando Pool (" + cRando + ")"],
         ["spawnable", "Spawnable (" + cSpawn + ")"]
       ];
-      if (cCust) poolChips.push(["custom", "Custom (" + cCust + ")"]);
+      if (base.some(r => r.custom) || D.pool === "custom") poolChips.push(["custom", "Custom (" + cCust + ")"]);
       const cReady = byPool.filter(r => r.status === "ready").length;
       const cWork = byPool.filter(r => r.status === "needs_work").length;
       const cBroken = byPool.filter(r => r.status === "broken").length;
@@ -370,6 +370,7 @@
       else if (D.goal === "custom") D.pool = "custom";
       else if (D.goal === "done") D.status = "ready";
       else if (D.goal === "fix") D.status = "needs_work";
+      else if (D.goal === "todo") D.status = "needs_work";
       else if (D.goal === "out") D.status = "out_of_scope";
     }
     D.q = p.get("q") || "";

@@ -462,19 +462,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, picks: &[Pick], ga
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
     let n_always: usize = always.len();
-    let mut room_used: Map<(&str, i64), usize> = Map::new();
-    let mut picked_pool: Vec<&Placement> = Vec::with_capacity(take);
-    for p in pool.into_iter().take(take) {
-        if let Some(rm) = p.room {
-            let n: &mut usize = room_used.entry((p.map.as_str(), rm)).or_insert(0);
-            if *n >= MAX_EXTRAS_PER_ROOM {
-                continue;
-            }
-            *n += 1;
-        }
-        picked_pool.push(p);
-    }
-    let active: Vec<&Placement> = always.into_iter().chain(picked_pool).collect();
+    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
     let base: Vec<&Placement> = present(d).map(|x| x.1).collect();
@@ -1295,5 +1283,20 @@ mod tests {
         assert!(d.ground_y("Enemy_Bari", h, low.pos[1]).is_some_and(|y| y >= low.pos[1] + lift - 1e-6));
         let vanilla: &Placement = present(d).find(|x| x.1.kind == "Enemy_Bari").unwrap().1;
         assert_eq!(d.ground_y("Enemy_Bari", vanilla.hash.unwrap(), vanilla.pos[1]), None);
+    }
+
+    #[test]
+    fn large_dungeon_rooms_receive_more_than_twelve_extras_at_ten_x() {
+        let d: &Data = data();
+        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let mut by: Tree<(&str, i64), usize> = Tree::new();
+        for a in &adds {
+            if let Some(rm) = a.room {
+                *by.entry((a.map.as_str(), rm)).or_insert(0) += 1;
+            }
+        }
+        let best: usize = by.values().copied().max().unwrap_or(0);
+        println!("MAX-ROOM-EXTRAS at 10x: {best}");
+        assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
     }
 }
