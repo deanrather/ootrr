@@ -673,6 +673,13 @@ fn patch_meg_bsa(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn patch_meg_common(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
+    let verb: Node = y
+        .root
+        .get("EnterBattleOnInitBrainVerb")
+        .cloned()
+        .ok_or(E::Format("enemy fix poe: meg common has no EnterBattleOnInitBrainVerb"))?;
+    y.root.set("SelectIdleBrainVerbDefault", verb);
+    y.root.set("IsReturnToHomePosition", Node::Bool(false));
     y.root.set("IsEnableOutRoomHomePos", Node::Bool(true));
     y.write()
 }
@@ -727,7 +734,7 @@ fn patch_meg_perc(raw: &[u8]) -> Res<Vec<u8>> {
     patch_meg_sight(sight);
     sight.set("DiscoverHorizontalRange", Node::F32(MEG_SIGHT));
     let custom: &mut Node = y.root.get_mut("CustomSightParam").ok_or(E::Format("enemy fix poe: meg perception has no CustomSightParam"))?;
-    for k in ["Sleep", "LandBattle"] {
+    for k in ["Sleep", "LandBattle", "ForceBattle"] {
         let cs: &mut Node = custom.get_mut(k).ok_or_else(|| E::Msg(format!("enemy fix poe: meg CustomSightParam has no {k}")))?;
         patch_meg_sight(cs);
     }
@@ -1386,6 +1393,7 @@ mod tests {
             m_perc.root.get("SightParam").unwrap(),
             m_perc.root.get("CustomSightParam").unwrap().get("Sleep").unwrap(),
             m_perc.root.get("CustomSightParam").unwrap().get("LandBattle").unwrap(),
+            m_perc.root.get("CustomSightParam").unwrap().get("ForceBattle").unwrap(),
         ] {
             assert_eq!(s_node.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
             assert_eq!(s_node.get("DiscoverAngle"), Some(&Node::F32(HYRULE_ANGLE)));
@@ -1394,6 +1402,8 @@ mod tests {
         }
         let m_com: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_COMMON_NEW).unwrap().data).unwrap();
         assert_eq!(m_com.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
+        assert_eq!(m_com.root.get("IsReturnToHomePosition"), Some(&Node::Bool(false)));
+        assert_eq!(m_com.root.get("SelectIdleBrainVerbDefault"), m_com.root.get("EnterBattleOnInitBrainVerb"));
         let m_brain: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_BRAIN_NEW).unwrap().data).unwrap();
         assert!(super::super::floormaster_mini::files(&m_brain).contains(&file(MEG_RETURN_EVENT_NEW)));
         assert!(!super::super::floormaster_mini::files(&m_brain).contains(&file(MEG_RETURN_EVENT)));

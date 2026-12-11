@@ -37,6 +37,10 @@ pub const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 pub const VERB: &str = "ActionVerb";
 pub const DISAPPEAR_VERB: i32 = 96;
 pub const WAIT_VERB: i32 = 40;
+const RESULT_POLICY: &str = "ResultPolicy";
+const RESULT_NON_BLOCKING: i32 = 2;
+const BB_SET_BOOL: &str = "ExecuteBlackboardSetBool";
+const FORBID_DIVE_KEY: &str = "IsInForbidStalchildDivingArea";
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const GPT_REF: &str = "GameParameterTableRef";
@@ -240,11 +244,19 @@ pub fn anytime(raw: &[u8]) -> Res<Vec<u8>> {
     for i in a.find_els(INVOKE) {
         if a.in_s32(i, VERB) == Some(DISAPPEAR_VERB) {
             a.force_s32(i, VERB, WAIT_VERB)?;
+            a.set_prop_s32(i, RESULT_POLICY, RESULT_NON_BLOCKING)?;
             disappear_els.push(i);
+        } else if a.in_s32(i, VERB) == Some(WAIT_VERB) {
+            a.set_prop_s32(i, RESULT_POLICY, RESULT_NON_BLOCKING)?;
         }
     }
     if disappear_els.is_empty() {
         return Err(E::Format("stalchild: no Disappear action verb found to rewrite"));
+    }
+    for i in a.find_els(BB_SET_BOOL) {
+        if a.prop_str(i, "BlackboardKey") == Some(FORBID_DIVE_KEY) {
+            a.force_bool(i, "Bool", true)?;
+        }
     }
     let dive_sel: Option<usize> = (0..a.els.len()).find(|&i| {
         if a.el_type(i) != BOOL_SEL {
@@ -266,19 +278,23 @@ pub fn anytime(raw: &[u8]) -> Res<Vec<u8>> {
             .find(|pl| a.s(pl.b) == "True")
             .map(|pl| pl.a as usize)
             .ok_or(E::Format("stalchild: ForbidStalchildDivingArea BoolSelector has no True plug"))?;
-        let combat_el: u32 = a.params[sel36]
+        let combat_el: usize = a.params[sel36]
             .group(2)
             .iter()
             .find(|pl| a.s(pl.b) == "False")
-            .map(|pl| pl.a)
+            .map(|pl| pl.a as usize)
             .ok_or(E::Format("stalchild: combat BoolSelector has no False plug"))?;
+        let forbid_sel: usize = a.params[combat_el]
+            .group(2)
+            .first()
+            .map(|pl| pl.a as usize)
+            .ok_or(E::Format("stalchild: combat node has no child plug"))?;
+        if a.el_type(forbid_sel) != BOOL_SEL {
+            return Err(E::Format("stalchild: combat first child is not a BoolSelector"));
+        }
+        a.force_bool(forbid_sel, "Input", true)?;
         a.force_bool(sel94, "Input", true)?;
         a.force_bool(sel95, "Input", true)?;
-        let s: usize = a.params[sel95].pl[2][1] as usize;
-        let n: usize = a.params[sel95].pl[2][0] as usize;
-        for pl in &mut a.params[sel95].plugs[s..s + n] {
-            pl.a = combat_el;
-        }
     }
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
@@ -468,9 +484,48 @@ mod tests {
             let g: &Entry = made.iter().find(|e| e.name == land_path).unwrap();
             let a: Ainb = Ainb::parse(&g.data).unwrap();
             assert!(audit(&a).is_empty(), "{clone} {land_path}");
+            let mut wait_els: Vec<usize> = Vec::new();
             for i in a.find_els(INVOKE) {
                 assert_ne!(a.in_s32(i, VERB), Some(DISAPPEAR_VERB), "{clone} {land_path} node {i}");
+                if a.in_s32(i, VERB) == Some(WAIT_VERB) {
+                    assert_eq!(a.prop_s32(i, RESULT_POLICY), Some(RESULT_NON_BLOCKING), "{clone} {land_path} wait node {i}");
+                    wait_els.push(i);
+                }
             }
+            assert!(!wait_els.is_empty(), "{clone} {land_path} has no wait nodes");
+            let mut bb_hits: usize = 0;
+            for i in a.find_els(BB_SET_BOOL) {
+                if a.prop_str(i, "BlackboardKey") == Some(FORBID_DIVE_KEY) {
+                    let g_id: usize = a.find_in(i, BOOL, "Bool").unwrap();
+                    assert_eq!(a.input(BOOL, g_id).map(|x| (x.src, x.val[0])), Some((-1, 1)), "{clone} {land_path} bb node {i} not forced true");
+                    bb_hits += 1;
+                }
+            }
+            assert!(bb_hits > 0, "{clone} {land_path} missing {FORBID_DIVE_KEY} setter");
+            let dive_sel: Option<usize> = (0..a.els.len()).find(|&i| {
+                if a.el_type(i) != BOOL_SEL {
+                    return false;
+                }
+                let fl: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "False").map(|pl| pl.a as usize);
+                let tr: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "True").map(|pl| pl.a as usize);
+                let fl_hits: bool = fl.is_some_and(|x| wait_els.contains(&x));
+                let tr_hits: bool = tr.is_some_and(|x| a.el_type(x) == SEQ && a.params[x].group(2).iter().any(|pl| wait_els.contains(&(pl.a as usize))));
+                fl_hits && tr_hits
+            });
+            let sel95: usize = dive_sel.expect("missing dive_sel in patched graph");
+            let sel94: usize = (0..a.els.len())
+                .find(|&i| a.el_type(i) == BOOL_SEL && a.params[i].group(2).iter().any(|pl| a.s(pl.b) == "False" && pl.a as usize == sel95))
+                .unwrap();
+            let sel36: usize = a.params[sel94].group(2).iter().find(|pl| a.s(pl.b) == "True").unwrap().a as usize;
+            let combat_el: usize = a.params[sel36].group(2).iter().find(|pl| a.s(pl.b) == "False").unwrap().a as usize;
+            let forbid_sel: usize = a.params[combat_el].group(2).first().unwrap().a as usize;
+            for node_i in [forbid_sel, sel94, sel95] {
+                let g_id: usize = a.find_in(node_i, BOOL, "Input").unwrap();
+                assert_eq!(a.input(BOOL, g_id).map(|x| (x.src, x.val[0])), Some((-1, 1)), "{clone} {land_path} selector {node_i} not forced true");
+            }
+            let sel95_true: usize = a.params[sel95].group(2).iter().find(|pl| a.s(pl.b) == "True").unwrap().a as usize;
+            assert_eq!(a.el_type(sel95_true), SEQ, "{clone} {land_path} sel95 True should remain Wander sequence");
+            assert_ne!(sel95_true, combat_el, "{clone} {land_path} sel95 True should not point to combat_el");
             let asc: By = By::parse(&made.iter().find(|e| e.name == land_asc_file(clone)).unwrap().data).unwrap();
             let Some(Nd::Arr(seqs)) = asc.root.get("ActionSeqs") else {
                 panic!("{clone} ActionSeqContainer");
