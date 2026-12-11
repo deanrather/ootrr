@@ -3,6 +3,7 @@ const ALIASES = {
   shuffle_smallkeys: "keysanity",
   shuffle_bosskeys: "keysanity bk",
   shuffle_skulltulas: "gs skulls tokens tokensanity",
+  moved_gold_skulltulas: "gs skulls gold skulltula alternative moved wall",
   disabled_locations: "exclude excluded",
   shuffle_scrubs: "deku scrubsanity",
   shuffle_ganon_bosskey: "gbk lacs",
