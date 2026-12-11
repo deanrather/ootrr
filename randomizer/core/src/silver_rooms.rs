@@ -431,6 +431,26 @@ pub fn got_flags(room: &SilverRoom) -> [String; GOT] {
     [format!("{won}_Got1"), format!("{won}_Got2"), format!("{won}_Got3"), format!("{won}_Got4")]
 }
 
+fn map_family(m: &str) -> &str {
+    m.strip_suffix("_Child").or_else(|| m.strip_suffix("_Adult")).unwrap_or(m)
+}
+
+pub fn gate_matches_map(gate_map: &str, barrier_map: Option<&str>, room_map: &str) -> bool {
+    if gate_map.is_empty() || room_map.is_empty() {
+        return false;
+    }
+    let fam: &str = map_family(room_map);
+    if gate_map != room_map && gate_map != fam && map_family(gate_map) != room_map {
+        return false;
+    }
+    if room_map != fam
+        && let Some(bm) = barrier_map
+    {
+        return bm == room_map;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -692,5 +712,19 @@ mod tests {
         assert!(r.is_err());
         let rs: Vec<SilverRoom> = load_rooms().unwrap();
         assert_eq!(rs.len(), 2);
+    }
+
+    #[test]
+    fn gate_matches_map_handles_overworld_ages_and_dungeons() {
+        assert!(gate_matches_map("KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Child"));
+        assert!(!gate_matches_map("KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Adult"));
+        assert!(gate_matches_map("SacredForestMeadow", Some("SacredForestMeadow_Child"), "SacredForestMeadow_Child"));
+        assert!(!gate_matches_map("SacredForestMeadow", Some("SacredForestMeadow_Child"), "KokiriForest_Child"));
+        assert!(gate_matches_map("InsideGanonCastle", Some("InsideGanonCastle"), "InsideGanonCastle"));
+        assert!(gate_matches_map("BottomOfTheWell", None, "BottomOfTheWell"));
+        assert!(gate_matches_map("KokiriForest", None, "KokiriForest_Child"));
+        assert!(!gate_matches_map("KokiriForest_Child", None, "KokiriForest_Adult"));
+        assert!(!gate_matches_map("", None, "KokiriForest_Child"));
+        assert!(!gate_matches_map("KokiriForest", None, ""));
     }
 }

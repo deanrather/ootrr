@@ -133,7 +133,7 @@ pub const ACTOR_PACKS: &str = "Pack/Actor";
 pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opts {
     pub health: i64,
     pub damage: i64,
@@ -174,11 +174,12 @@ pub struct Opts {
     pub timers: i64,
     pub gems: bool,
     pub rooms: crate::silver_rooms::Switches,
+    pub claimed_gates: Vec<String>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default(), claimed_gates: Vec::new() }
     }
 }
 
@@ -200,7 +201,11 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all()
+            .iter()
+            .filter(|g| !g.held && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && !self.claimed_gates.iter().any(|c| c == &gates::gate_key(g.id)))
+            .copied()
+            .collect()
     }
 
     pub fn gates(&self) -> bool {
@@ -351,6 +356,32 @@ fn chosen<'a>(r: Res<&'a str>, bad: &mut Vec<String>) -> Option<&'a str> {
     }
 }
 
+fn claimed_barriers(sw: crate::silver_rooms::Switches, entrances: gates::Shuffle, bad: &mut Vec<String>) -> Vec<String> {
+    let all: Vec<crate::silver_rooms::SilverRoom> = match crate::silver_rooms::load_rooms() {
+        Ok(r) => r,
+        Err(e) => {
+            bad.push(e.to_string());
+            return Vec::new();
+        }
+    };
+    let active: Vec<crate::silver_rooms::ActiveRoom> = crate::silver_rooms::rooms_for(sw, &all);
+    let mut out: Vec<String> = Vec::new();
+    for a in active {
+        let on: bool = match a.mode {
+            crate::silver_rooms::Mode::Timed => !a.room.needs_unshuffled_entrances || entrances == gates::Shuffle::Off,
+            crate::silver_rooms::Mode::Untimed | crate::silver_rooms::Mode::Shuffled => true,
+            crate::silver_rooms::Mode::Off => false,
+        };
+        if on
+            && let crate::silver_rooms::Target::Gate { gate_id, shutter_hash: None, lock: None } = a.room.target
+            && !out.contains(&gate_id)
+        {
+            out.push(gate_id);
+        }
+    }
+    out
+}
+
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mut num = |id: &str, r: (i64, i64)| -> i64 {
         match s.int(id) {
@@ -376,7 +407,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default() };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, gems: false, rooms: crate::silver_rooms::Switches::default(), claimed_gates: Vec::new() };
     let rooms: crate::silver_rooms::Switches = crate::silver_rooms::switches(s).unwrap_or_else(|e| {
         bad.push(e.to_string());
         crate::silver_rooms::Switches::default()
@@ -390,7 +421,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, gems, rooms, ..o }
+    let claimed_gates: Vec<String> = claimed_barriers(rooms, entrances, bad);
+    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, gems, rooms, claimed_gates, ..o }
 
 }
 
@@ -903,6 +935,39 @@ mod tests {
         assert!(o.entrances == gates::Shuffle::Wide && !o.gates());
         let off: Opts = Opts { gates: false, ..Opts::default() };
         assert!(off.gate_list().is_empty() && !off.any() && off.notes().is_empty());
+    }
+
+    #[test]
+    fn claimed_barrier_gates_are_omitted_from_enemy_gates() {
+        let mut s: Settings = Settings::default();
+        s.set(GATES, Value::Bool(true)).unwrap();
+        let all: Opts = Opts { gates: true, ..Opts::default() };
+        assert!(all.gate_list().iter().any(|g| g.id == 6));
+        let claimed: Opts = Opts { claimed_gates: vec!["extra/gate_06".to_string()], ..all.clone() };
+        assert_eq!(claimed.gate_list().len(), all.gate_list().len() - 1);
+        assert!(!claimed.gate_list().iter().any(|g| g.id == 6));
+        let doc: &str = r#"{
+  "KokiriForest_Child/kf_exit_gate": {
+    "id": 9, "map": "KokiriForest_Child", "room": null, "label": "KF Exit Barrier",
+    "target": {"kind": "gate", "gate_id": "extra/gate_06"},
+    "spots": [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]],
+    "timed": true, "seconds": 30.0, "switch": null, "counter": null,
+    "needs_unshuffled_entrances": false, "shuffle": true, "enabled": true, "notes": {}
+  }
+}"#;
+        crate::silver_rooms::with_fixture(doc, || {
+            s.set(gems::SETTING, Value::Bool(true)).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let timed: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(timed.claimed_gates, vec!["extra/gate_06".to_string()]);
+            assert!(!timed.gate_list().iter().any(|g| g.id == 6));
+            s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+            let shuffled: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(shuffled.claimed_gates, vec!["extra/gate_06".to_string()]);
+            assert!(!shuffled.gate_list().iter().any(|g| g.id == 6));
+        });
     }
 
     #[test]

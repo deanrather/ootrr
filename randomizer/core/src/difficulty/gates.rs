@@ -11,7 +11,8 @@ use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
-use crate::gerudo_card::{bool_node, multi_node, AND as AND_PLAIN, OR as OR_PLAIN};
+use crate::gerudo_card::{bool_node, multi_node};
+pub(crate) use crate::gerudo_card::{AND as AND_PLAIN, OR as OR_PLAIN};
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
 use crate::qol::Have;
@@ -145,6 +146,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
+            (None, None) if b.held && b.guard_kind.is_none() => continue,
             (None, None) => return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard"))),
         };
         let Some(((a, b0), rest)) = b.walls.split_first() else {
@@ -183,6 +185,10 @@ pub fn table() -> Res<&'static [Gate]> {
 
 pub fn all() -> &'static [Gate] {
     table().unwrap_or(&[])
+}
+
+pub fn gate_key(id: u8) -> String {
+    format!("extra/gate_{id:02}")
 }
 
 pub fn dir_of(g: &Gate) -> &'static str {
@@ -652,7 +658,7 @@ fn delay(a: &mut Ainb, seed: &str, from: usize, plug: i16, frames: f32) -> Res<u
     a.add_node(&s)
 }
 
-fn gone(a: &mut Ainb, area: &str, beaten: usize) -> Res<usize> {
+pub(crate) fn gone(a: &mut Ainb, area: &str, beaten: usize) -> Res<usize> {
     let unbeaten: usize = multi_node(a, OR_PLAIN, &format!("{SEED} {area} unbeaten"), &[(beaten, 0)])?;
     let fresh: usize = latch(a, &format!("{SEED} {area} fresh"), unbeaten, 0)?;
     let before: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {area} beaten before"), &[(beaten, 0), (fresh, 0)])?;
@@ -905,6 +911,18 @@ mod tests {
         let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
         assert!(built.iter().filter(|g| g.id != 99).zip(old.iter()).all(|(x, y)| x.id == y.id && x.spot == y.spot && x.held == y.held));
+    }
+
+    #[test]
+    fn a_held_gate_with_no_guard_or_spot_from_the_editor_is_skipped() {
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "new gate, no guard yet", "barrier": {"name": "t20", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": null, "spot": null}}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let text: String = format!("{base},\n{g98}\n}}");
+        let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
+        let old: Vec<Gate> = build(&ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap()).unwrap();
+        let built: Vec<Gate> = build(&d).unwrap();
+        assert_eq!(built.len(), old.len());
+        assert!(!built.iter().any(|g| g.id == 98));
     }
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {

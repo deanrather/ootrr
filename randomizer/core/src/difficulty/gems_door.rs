@@ -134,7 +134,7 @@ mod tests {
     fn doors(rf: &mut Romfs) -> Vec<(Room, Door)> {
         shipped(rf, &|_| None).unwrap().into_iter().filter_map(|r| match r.reward.clone() {
             Reward::Door(d) => Some((r, d)),
-            Reward::Chest => None,
+            Reward::Chest | Reward::Barrier(_) => None,
         }).collect()
     }
 
