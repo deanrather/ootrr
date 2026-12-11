@@ -324,6 +324,40 @@ impl Api {
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
     }
 
+    fn spawn(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("spawn needs tools/game/ls4ctl.py"));
+        }
+        let kind: &str = body::text(j, "kind")?;
+        if !warp::plain_name(kind) {
+            return Err(Fail::bad("that is not an actor kind name"));
+        }
+        let at: Option<V3> = if let Some(arr) = j.get("pos").and_then(Json::as_arr) {
+            if arr.len() != 3 {
+                return Err(Fail::bad("pos must be [x, y, z]"));
+            }
+            let mut v: V3 = [0.0; 3];
+            for (i, item) in arr.iter().enumerate() {
+                v[i] = item.as_f64().filter(|n| n.is_finite()).ok_or_else(|| Fail::bad("pos must be finite numbers"))?;
+            }
+            Some(v)
+        } else if j.get("x").is_some() || j.get("y").is_some() || j.get("z").is_some() {
+            let num = |k: &str| j.get(k).and_then(Json::as_f64).filter(|v| v.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be a number")));
+            Some([num("x")?, num("y")?, num("z")?])
+        } else {
+            None
+        };
+        let (row, here): (Row, String) = self.game()?;
+        let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
+        self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
+        Ok(Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into()))
+    }
+
     fn names(&self) -> Res<&Names> {
         once(&self.names, Names::load)
     }
@@ -543,11 +577,16 @@ impl Api {
             }
             "/api/water" => {
                 let map: &str = p("map")?;
-                let mut at: V3 = [0.0; 3];
-                for (k, key) in ["x", "y", "z"].iter().enumerate() {
-                    at[k] = p(key)?.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| Fail::bad(&format!("{key} is not a number")))?;
+                if r.param("x").is_none() && r.param("y").is_none() && r.param("z").is_none() {
+                    let with_mesh: bool = r.param("mesh").is_some_and(|v| v == "1" || v == "true");
+                    Answer::json(&self.with(|s| crate::water::map_list(&mut s.lib, map, with_mesh))?)
+                } else {
+                    let mut at: V3 = [0.0; 3];
+                    for (k, key) in ["x", "y", "z"].iter().enumerate() {
+                        at[k] = p(key)?.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| Fail::bad(&format!("{key} is not a number")))?;
+                    }
+                    Answer::json(&self.with(|s| crate::water::one(&mut s.lib, map, at))?)
                 }
-                Answer::json(&self.with(|s| crate::water::one(&mut s.lib, map, at))?)
             }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
@@ -559,8 +598,10 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
-        if (r.path == "/api/warp" || r.path == "/api/teleport") && r.head("origin") != Some(own_origin(r).as_str()) {
-            return Err(Fail::deny("a warp is sent from this program's own page only"));
+        if (r.path == "/api/warp" || r.path == "/api/teleport" || r.path == "/api/game/spawn" || r.path == "/api/spawn")
+            && r.head("origin") != Some(own_origin(r).as_str())
+        {
+            return Err(Fail::deny("a game action is sent from this program's own page only"));
         }
         if !r.head("content-type").is_some_and(|t| t.starts_with("application/json")) {
             return Err(Fail::new(415, "a POST must be JSON"));
@@ -576,6 +617,7 @@ impl Api {
             }
             "/api/warp" => Answer::json(&self.warp(&j)?),
             "/api/teleport" => Answer::json(&self.teleport(&j)?),
+            "/api/game/spawn" | "/api/spawn" => Answer::json(&self.spawn(&j)?),
             "/api/pick" if self.desktop => Answer::json(&ootrr_web::native_pick::api(false, &j)?),
             "/api/settings" => Answer::json(&seeds::chosen(&j)?.json(self.data()?)?),
             "/api/reach" => {

@@ -15,6 +15,7 @@ pub const ENV: &str = "OOTRR_PLAYTEST_DIR";
 pub const NEEDS_TOOLS: &str = "warp needs the playtest tools folder";
 const GOTO: [&str; 3] = ["tools", "panel", "goto.py"];
 const ATTACH: [&str; 3] = ["tools", "game", "attach.py"];
+const LS4CTL: [&str; 3] = ["tools", "game", "ls4ctl.py"];
 const PYTHON: &str = "python";
 const LIMIT: Dur = Dur::from_secs(240);
 const LOOK_LIMIT: Dur = Dur::from_secs(30);
@@ -44,6 +45,7 @@ pub struct Job {
     pub map: String,
     pub at: V3,
     pub teleport: bool,
+    pub spawn_kind: String,
     pub state: State,
     pub line: String,
 }
@@ -87,6 +89,35 @@ pub fn goto_of(tools: &P) -> PB {
 
 pub fn attach_of(tools: &P) -> PB {
     ATTACH.iter().fold(tools.to_path_buf(), |p, s| p.join(s))
+}
+
+pub fn ls4ctl_of(tools: &P) -> PB {
+    LS4CTL.iter().fold(tools.to_path_buf(), |p, s| p.join(s))
+}
+
+pub fn spawn_command(python: &str, tools: &P, run: &str, kind: &str, at: Option<V3>) -> Vec<String> {
+    let mut v: Vec<String> = vec![
+        python.to_string(),
+        "-I".to_string(),
+        ls4ctl_of(tools).to_string_lossy().into_owned(),
+        "--run".to_string(),
+        run.to_string(),
+        "spawn".to_string(),
+        kind.to_string(),
+    ];
+    if let Some(p) = at {
+        v.push("--at".to_string());
+        v.extend(p.iter().map(|n| format!("{n:.2}")));
+    }
+    v
+}
+
+pub fn meaning_spawn(code: Option<i32>) -> String {
+    match code {
+        Some(0) => "spawned: the game took the spawn command".to_string(),
+        Some(n) => format!("the spawn tool refused or failed (code {n})"),
+        None => "the spawn tool didn't finish, or couldn't be started".to_string(),
+    }
 }
 
 pub fn tools_ok(tools: &P) -> bool {
@@ -241,21 +272,33 @@ impl Warps {
     }
 
     pub fn begin(&self, map: &str, at: V3) -> Result<u64, String> {
-        self.begin_as(map, at, false)
+        self.begin_as(map, at, false, "")
     }
 
     pub fn begin_teleport(&self, map: &str) -> Result<u64, String> {
-        self.begin_as(map, [0.0; 3], true)
+        self.begin_as(map, [0.0; 3], true, "")
     }
 
-    fn begin_as(&self, map: &str, at: V3, teleport: bool) -> Result<u64, String> {
+    pub fn begin_spawn(&self, map: &str, at: V3, kind: &str) -> Result<u64, String> {
+        self.begin_as(map, at, false, kind)
+    }
+
+    fn begin_as(&self, map: &str, at: V3, teleport: bool, spawn_kind: &str) -> Result<u64, String> {
         let mut b: MutexGuard<Book> = lock(&self.book);
         if b.jobs.iter().any(|j| j.state == State::Running) {
             return Err("a warp is already running".to_string());
         }
         b.next += 1;
         let id: u64 = b.next;
-        b.jobs.push(Job { id, map: map.to_string(), at, teleport, state: State::Running, line: String::new() });
+        b.jobs.push(Job {
+            id,
+            map: map.to_string(),
+            at,
+            teleport,
+            spawn_kind: spawn_kind.to_string(),
+            state: State::Running,
+            line: String::new(),
+        });
         if b.jobs.len() > KEPT {
             b.jobs.remove(0);
         }
@@ -283,23 +326,26 @@ impl Warps {
             State::Running => ("running", None),
             State::Done(c) => ("done", c),
         };
-        let said: String = match (&j.state, j.teleport) {
-            (State::Running, _) => String::new(),
-            (_, true) => meaning_teleport(code),
-            (_, false) => meaning(code),
+        let said: String = match (&j.state, j.teleport, !j.spawn_kind.is_empty()) {
+            (State::Running, _, _) => String::new(),
+            (_, _, true) => meaning_spawn(code),
+            (_, true, false) => meaning_teleport(code),
+            (_, false, false) => meaning(code),
         };
-        Some(
-            Json::obj()
-                .with("id", Json::Int(j.id as i64))
-                .with("state", state.into())
-                .with("ok", (j.state == State::Done(Some(0))).into())
-                .with("code", code.map(|c| Json::Int(i64::from(c))).unwrap_or(Json::Null))
-                .with("meaning", said.into())
-                .with("line", j.line.as_str().into())
-                .with("teleport", j.teleport.into())
-                .with("map", j.map.as_str().into())
-                .with("at", Json::Arr(j.at.iter().map(|v| Json::Num(*v)).collect())),
-        )
+        let mut out: Json = Json::obj()
+            .with("id", Json::Int(j.id as i64))
+            .with("state", state.into())
+            .with("ok", (j.state == State::Done(Some(0))).into())
+            .with("code", code.map(|c| Json::Int(i64::from(c))).unwrap_or(Json::Null))
+            .with("meaning", said.into())
+            .with("line", j.line.as_str().into())
+            .with("teleport", j.teleport.into())
+            .with("map", j.map.as_str().into())
+            .with("at", Json::Arr(j.at.iter().map(|v| Json::Num(*v)).collect()));
+        if !j.spawn_kind.is_empty() {
+            out = out.with("spawn", j.spawn_kind.as_str().into());
+        }
+        Some(out)
     }
 
     pub fn start(&self, id: u64, argv: Vec<String>) {
@@ -591,5 +637,23 @@ mod tests {
     fn a_command_that_can_not_start_has_no_exit_code() {
         let none: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(|_: &str| {});
         assert!(run(&["ootrr-map-no-such-program".to_string()], Dur::from_secs(1), none).is_err());
+    }
+
+    #[test]
+    fn spawn_command_formats_kind_and_optional_at() {
+        let tools: PB = PB::from("T");
+        let plain: Vec<String> = spawn_command("python", &tools, "run1", "Enemy_Amos", None);
+        assert_eq!(plain[0], "python");
+        assert_eq!(plain[1], "-I");
+        assert!(plain[2].ends_with("ls4ctl.py"));
+        assert_eq!(&plain[3..], &["--run", "run1", "spawn", "Enemy_Amos"]);
+        let at: Vec<String> = spawn_command("python", &tools, "run1", "Enemy_Amos", Some([1.5, 2.0, -3.25]));
+        assert_eq!(&at[3..], &["--run", "run1", "spawn", "Enemy_Amos", "--at", "1.50", "2.00", "-3.25"]);
+        let w: Warps = Warps::default();
+        let id: u64 = w.begin_spawn("HyruleField_Adult", [1.0, 2.0, 3.0], "Enemy_Amos").unwrap();
+        w.finish(id, Some(0));
+        let j: Json = w.json(id).unwrap();
+        assert_eq!(j.get("spawn").and_then(Json::as_str), Some("Enemy_Amos"));
+        assert_eq!(j.get("ok").and_then(Json::as_bool), Some(true));
     }
 }

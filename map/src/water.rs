@@ -235,6 +235,10 @@ impl Pool {
     }
 
     pub fn list(&self) -> Json {
+        self.list_mode(false)
+    }
+
+    pub fn list_mode(&self, with_mesh: bool) -> Json {
         let rows: Vec<Json> = self
             .rows
             .iter()
@@ -260,12 +264,31 @@ impl Pool {
             })
             .collect();
         let unread: Vec<Json> = self.unread.iter().map(|(a, why)| Json::obj().with("actor", a.as_str().into()).with("why", why.as_str().into())).collect();
-        Json::obj().with("map", self.map.as_str().into()).with("waters", Json::Arr(rows)).with("unread", Json::Arr(unread))
+        let mut out: Json = Json::obj().with("map", self.map.as_str().into()).with("waters", Json::Arr(rows)).with("unread", Json::Arr(unread));
+        if with_mesh {
+            let mut tris: Vec<Json> = Vec::new();
+            for w in &self.rows {
+                for t in &w.tris {
+                    for pt in t {
+                        for &c in pt {
+                            tris.push(Json::Num((c * 1000.0).round() / 1000.0));
+                        }
+                    }
+                }
+            }
+            out = out.with("tris", Json::Arr(tris));
+        }
+        out
     }
 
     fn unread_json(&self) -> Json {
         Json::Arr(self.unread.iter().map(|(a, why)| Json::obj().with("map", self.map.as_str().into()).with("actor", a.as_str().into()).with("why", why.as_str().into())).collect())
     }
+}
+
+pub fn map_list(lib: &mut Library, map: &str, with_mesh: bool) -> Res<Json> {
+    let pool: Pool = pool(lib, map)?;
+    Ok(pool.list_mode(with_mesh).with("notes", Json::strs(NOTES)))
 }
 
 pub fn one(lib: &mut Library, map: &str, p: V3) -> Res<Json> {
@@ -415,6 +438,16 @@ mod tests {
             let j: Json = ootrr_core::json::parse(t).unwrap();
             assert!(parse(&j).unwrap_err().contains(why), "{t}");
         }
+    }
+
+    #[test]
+    fn list_with_mesh_emits_flat_triangle_coords() {
+        let p: Pool = pool_of(vec![(put([0.0, 10.0, 0.0], [0.0; 3], [2.0, 1.0, 2.0]), sq(0.0))]);
+        let plain: Json = p.list_mode(false);
+        assert!(plain.get("tris").is_none());
+        assert_eq!(plain.get("waters").and_then(Json::as_arr).map(<[_]>::len), Some(1));
+        let meshed: Json = p.list_mode(true);
+        assert_eq!(meshed.get("tris").and_then(Json::as_arr).map(<[_]>::len), Some(18));
     }
 
     fn lib() -> Option<Library> {

@@ -15,7 +15,7 @@ const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -42,7 +42,7 @@ function labelOf(r, kind = S.label) {
 
 const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, flOn: false, fl: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
-  data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0, multi: new Set() };
+  data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, water: null, waterMap: "", waterBusy: false, gameSeq: 0, multi: new Set() };
 for (const k in TAGS) S.on[k] = true;
 for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
@@ -157,6 +157,14 @@ function draw() {
         gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, c[i][0] * 4); drawn += n / 3; i = j;
       }
     }
+  }
+  if (S.look.water && S.water && S.water.length) {
+    gl.useProgram(PB.p); gl.uniformMatrix4fv(PB.m, false, F.m); gl.uniform3fv(PB.e, F.e); gl.bindVertexArray(line.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, S.water, gl.DYNAMIC_DRAW);
+    gl.vertexAttrib4f(1, 0.18, 0.62, 1.0, 1);
+    gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(PB.alpha, 0.38); gl.drawArrays(gl.TRIANGLES, 0, S.water.length / 3);
+    gl.depthMask(true); gl.disable(gl.BLEND);
   }
   const s = S.rows[S.sel];
   if (s && s.was && s.s.includes("moved")) {
@@ -307,7 +315,7 @@ function drop() { for (const t of S.tiles) { gl.deleteVertexArray(t.vao); gl.del
 async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
-  drop(); S.map = null; S.rows = []; S.shown = []; S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name;
+  drop(); S.map = null; S.rows = []; S.shown = []; S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = "";
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
   let m;
   try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
@@ -448,8 +456,26 @@ async function needBoxes() {
   if (seq !== S.gameSeq) return needBoxes();
   notes(); rebuild();
 }
+async function needWater() {
+  if (!S.map || S.waterBusy || S.waterMap === S.map.name) return;
+  const name = S.map.name;
+  S.waterBusy = true;
+  try {
+    const j = await get("/api/water?map=" + encodeURIComponent(name) + "&mesh=1");
+    if (S.map && S.map.name === name) {
+      S.water = Array.isArray(j.tris) && j.tris.length ? new Float32Array(j.tris) : new Float32Array(0);
+      S.waterMap = name;
+      touch();
+    }
+  } catch (_) {
+    if (S.map && S.map.name === name) { S.water = new Float32Array(0); S.waterMap = name; }
+  } finally {
+    S.waterBusy = false;
+  }
+}
 function rebuild() {
   if (S.look.boxes) needBoxes();
+  if (S.look.water) needWater();
   const n = Object.fromEntries(allKeys().map(k => [k, 0])), tot = { ...n }, q = S.q.trim().toLowerCase(), pos = [], col = [], rpos = [], rcol = [], rc = hex(NAMED_COLOUR), wpos = [], wcol = [];
   S.shown = []; let found = 0, unnamed = 0, above = 0, noBox = 0, byOrigin = 0;
   S.rows.forEach((r, i) => {
@@ -775,7 +801,9 @@ function card(title, rows, pos, needs, warp) {
   const b = el("button", { textContent: "Copy position", id: "copypos" }); b.addEventListener("click", () => copy(two(pos), b));
   const g = el("button", { textContent: "Go there" }); g.addEventListener("click", () => { if (S.mode === "fly") { S.t = add(pos, fwd(), -8); } else { S.t = pos.slice(); S.d = Math.min(S.d, 20); } changed(); });
   const c = el("button", { textContent: "Close" }); c.addEventListener("click", () => { S.sel = -1; S.ground = null; S.check = ""; $("card").style.display = "none"; changed(); });
-  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED ? [warpBox(pos)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
+  const enemyRow = rows.find(([k, v]) => (k === "Actor" || k === "Kind") && String(v || "").startsWith("Enemy_"));
+  const enemyKind = enemyRow ? String(enemyRow[1]) : "";
+  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED ? [warpBox(pos, enemyKind)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
 }
 const GROUP_WORDS = { ai: "AI group", same: "simultaneous group", far: "far-delete group" };
 function linkedOf(r) {
