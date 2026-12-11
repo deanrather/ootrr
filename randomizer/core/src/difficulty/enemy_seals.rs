@@ -407,7 +407,7 @@ struct Prompt {
     souls: Vec<String>,
 }
 
-fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate) -> Vec<String> {
+fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mode) -> Vec<String> {
     let gid: String = format!("extra/gate_{:02}", g.id);
     let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
@@ -432,17 +432,27 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate) -> Vec<String> {
         }
     }
     if out.is_empty() && !g.new_kind.is_empty() {
-        if let Some(s) = d.kind(g.new_kind).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_ref()) {
-            out.insert(s.clone());
+        if let Some(k) = d.kind(g.new_kind).filter(|k| !k.soul_exempt) {
+            if mode.regional() {
+                if let Some(s) = crate::enemy_souls::souls::region_for_map(g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
+                    out.insert(s.to_string());
+                }
+            } else if let Some(s) = &k.soul {
+                out.insert(s.clone());
+            }
         }
     }
     out.into_iter().collect()
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gates: &[Gate]) -> Res<(Vec<Out>, usize)> {
+    stage_mode(rf, have, d, rows, active_gates, crate::enemy_souls::Mode::Enemies)
+}
+
+pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gates: &[Gate], mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, usize)> {
     let mut by_banc: Tree<String, Vec<Prompt>> = Tree::new();
     for g in active_gates {
-        let souls: Vec<String> = gate_souls(d, rows, g);
+        let souls: Vec<String> = gate_souls(d, rows, g, mode);
         if souls.is_empty() {
             continue;
         }
@@ -587,6 +597,18 @@ mod tests {
             seal_text(&["Armos".to_string(), "Beamos".to_string(), "Stalfos".to_string()]),
             "The path is sealed by the souls of an Armos, a Beamos, and a Stalfos."
         );
+        assert_eq!(seal_text(&["Region_HField".to_string()]), "The path is sealed by the soul of Hyrule Field.");
+    }
+
+    #[test]
+    fn gate_souls_respects_regional_mode_on_swapped_fallback_and_skips_exempt() {
+        let d: &ed::Data = ed::data().unwrap();
+        let mut g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
+        g20.new_kind = "Enemy_Stalfos";
+        assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Enemies), vec!["Stalfos".to_string()]);
+        assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional), vec!["Region_HField".to_string()]);
+        g20.new_kind = "Enemy_DekuScrub";
+        assert!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional).is_empty());
     }
 
     fn dump() -> Option<std::path::PathBuf> {

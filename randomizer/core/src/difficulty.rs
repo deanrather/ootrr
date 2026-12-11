@@ -681,7 +681,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
             Ok(x)
         })?;
         step(rf, &mut outs, have, |rf, have| {
-            let (x, _): (Vec<Out>, usize) = enemy_seals::stage(rf, have, ed, &rows, &gl)?;
+            let (x, _): (Vec<Out>, usize) = enemy_seals::stage_mode(rf, have, ed, &rows, &gl, soul_mode)?;
             Ok(x)
         })?;
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
