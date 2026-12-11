@@ -379,24 +379,26 @@ mod tests {
         let full_shuffle: EntropyScore = score(&preset_settings("full_shuffle"));
         let max_chaos: EntropyScore = score(&max_chaos_settings());
 
-        for es in [
-            &vanilla,
-            &open_world,
-            &easy,
-            &default,
-            &no_logic,
-            &races,
-            &keysanity,
-            &full_shuffle,
-            &max_chaos,
-        ] {
+        let expected: [(&str, &EntropyScore, u32, [u32; 5]); 9] = [
+            ("vanilla", &vanilla, 0, [0, 0, 0, 0, 0]),
+            ("open_world", &open_world, 32, [19, 4, 0, 4, 5]),
+            ("easy", &easy, 35, [19, 2, 0, 8, 6]),
+            ("default", &default, 49, [20, 5, 0, 15, 9]),
+            ("no_logic", &no_logic, 53, [19, 4, 23, 2, 5]),
+            ("races", &races, 55, [27, 17, 0, 7, 4]),
+            ("keysanity", &keysanity, 64, [20, 20, 0, 15, 9]),
+            ("full_shuffle", &full_shuffle, 102, [61, 16, 0, 15, 10]),
+            ("max_chaos", &max_chaos, 238, [129, 53, 30, 13, 13]),
+        ];
+        for (name, es, want_total, want_cats) in expected {
             let sum: u32 = es.categories.iter().map(|c: &CategoryScore| c.points).sum();
-            assert_eq!(es.total, sum);
+            assert_eq!(es.total, sum, "{name}");
+            assert_eq!(es.total, want_total, "{name}");
+            let got_cats: [u32; 5] = es.categories.map(|c: CategoryScore| c.points);
+            assert_eq!(got_cats, want_cats, "{name}");
         }
 
-        assert_eq!(vanilla.total, 0);
         assert_eq!(vanilla.tier, "Vanilla");
-        assert_eq!(default.total, 49);
         assert_eq!(default.tier, "Standard");
         assert!(vanilla.total < open_world.total);
         assert!(open_world.total <= easy.total);
@@ -542,6 +544,56 @@ mod tests {
     }
 
     #[test]
+    fn ignored_settings_on_vanilla_or_inactive_parents_score_zero() {
+        let van: Settings = vanilla_settings();
+        let ignored_on_vanilla: [(&str, Value); 25] = [
+            ("shuffle_ocarinas", Value::Bool(true)),
+            ("shuffle_kokiri_sword", Value::Bool(true)),
+            ("shuffle_master_sword", Value::Bool(true)),
+            ("shuffle_child_wallet", Value::Bool(true)),
+            ("shuffle_treasure_reward", Value::s("reward")),
+            ("bombchu_bag", Value::s("one")),
+            ("bombchus_in_logic", Value::Bool(true)),
+            ("blue_fire_arrows", Value::Bool(true)),
+            ("sunlight_arrows", Value::Bool(true)),
+            ("night_skulls_suns_song", Value::Bool(true)),
+            ("skull_repeat_shops", Value::s("giant")),
+            ("shuffle_weird_egg", Value::Bool(true)),
+            ("shuffle_gerudo_card", Value::Bool(true)),
+            ("shuffle_cows", Value::Bool(true)),
+            ("shuffle_cows_other", Value::Bool(true)),
+            ("shuffle_frog_songs", Value::Bool(true)),
+            ("shuffle_frog_bug_heart", Value::Bool(true)),
+            ("shuffle_potion_shop", Value::Bool(true)),
+            ("adult_trade_shuffle", Value::Bool(true)),
+            ("shuffle_scrubs_a", Value::Bool(true)),
+            ("shuffle_scrubs_b", Value::Bool(true)),
+            ("shuffle_100_gs_reward", Value::Bool(true)),
+            ("shuffle_merchants", Value::s("all")),
+            ("shuffle_freestanding_items", Value::s("pieces")),
+            ("shuffle_rocks", Value::s("dungeons")),
+        ];
+        for (k, v) in ignored_on_vanilla {
+            let mut s: Settings = van.clone();
+            s.set(k, v).unwrap();
+            let es: EntropyScore = score(&s);
+            assert_eq!(es.total, 0, "ignored setting {k} lifted vanilla score above 0");
+        }
+
+        let mut dun: Settings = van.clone();
+        dun.set("shuffle_chests", Value::s("dungeons")).unwrap();
+        let dun_base: EntropyScore = score(&dun);
+        for (k, v) in [
+            ("shuffle_kokiri_sword", Value::Bool(true)),
+            ("shuffle_treasure_reward", Value::s("reward")),
+        ] {
+            let mut s: Settings = dun.clone();
+            s.set(k, v).unwrap();
+            assert_eq!(score(&s), dun_base, "{k} changed dungeon-only chest score");
+        }
+    }
+
+    #[test]
     fn unsupported_options_are_surfaced_explicitly() {
         let mut s: Settings = Settings::default();
         s.set("shuffle_scrubs", Value::s("regular")).unwrap();
@@ -553,5 +605,10 @@ mod tests {
         assert!(es.unsupported.contains(&"shuffle_hideoutkeys".to_string()));
         assert!(es.unsupported.contains(&"zora_fountain".to_string()));
         assert!(es.unsupported.contains(&"bridge".to_string()));
+        let mut zf: Settings = Settings::default();
+        zf.set("zora_fountain", Value::s("adult")).unwrap();
+        let mut zf_open: Settings = Settings::default();
+        zf_open.set("zora_fountain", Value::s("open")).unwrap();
+        assert_eq!(score(&zf).category(Category::Gating), score(&zf_open).category(Category::Gating));
     }
 }

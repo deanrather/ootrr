@@ -65,7 +65,9 @@ fn wallet_pressure(s: &Settings, prefix: &str, scale: [i32; 3], affordable_min: 
 }
 
 fn score_pool(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
-    let chests: i32 = match text(s, "shuffle_chests") {
+    let chests_mode: &str = text(s, "shuffle_chests");
+    let chests_overworld: bool = matches!(chests_mode, "overworld" | "all");
+    let chests: i32 = match chests_mode {
         "overworld" => 40,
         "dungeons" => 100,
         "all" => 130,
@@ -118,22 +120,19 @@ fn score_pool(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
             _ => 0,
         };
         acc.push(Category::Pool, "shuffle_merchants", "Merchants", merch);
+        if flag(s, "shuffle_ocarinas") {
+            acc.push(Category::Pool, "shuffle_ocarinas", "Ocarina checks", 5);
+        }
+        if flag(s, "shuffle_master_sword") {
+            acc.push(Category::Pool, "shuffle_master_sword", "Master Sword", 25);
+        }
     }
 
     if flag(s, "shuffle_boss_hearts") {
         acc.push(Category::Pool, "shuffle_boss_hearts", "Boss Heart Containers", 10);
     }
-    if flag(s, "shuffle_ocarinas") {
-        acc.push(Category::Pool, "shuffle_ocarinas", "Ocarina checks", 5);
-    }
-    if flag(s, "shuffle_kokiri_sword") {
+    if flag(s, "shuffle_kokiri_sword") && chests_overworld {
         acc.push(Category::Pool, "shuffle_kokiri_sword", "Kokiri Sword", 5);
-    }
-    if flag(s, "shuffle_master_sword") {
-        acc.push(Category::Pool, "shuffle_master_sword", "Master Sword", 25);
-    }
-    if flag(s, "shuffle_child_wallet") {
-        acc.push(Category::Pool, "shuffle_child_wallet", "Child Wallet", 25);
     }
 
     let shops: &str = text(s, "shuffle_shops");
@@ -149,7 +148,7 @@ fn score_pool(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
     acc.push(Category::Pool, "shuffle_shops", "Shopsanity", shop_pts);
 
     let treasure: i32 = match text(s, "shuffle_treasure_reward") {
-        "reward" => 3,
+        "reward" if chests_overworld => 3,
         "keys" => 25,
         _ => 0,
     };
@@ -208,8 +207,13 @@ fn score_pool(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
     };
     acc.push(Category::Pool, "shuffle_skulltulas", "Tokensanity", sanity_points(skulls, "skulltulas", prog));
 
-    if text(s, "bombchu_bag") == "one" {
-        acc.push(Category::Pool, "bombchu_bag", "Bombchu Bag", 10);
+    if acc.totals[Category::Pool.index()] > 0 {
+        if flag(s, "shuffle_child_wallet") {
+            acc.push(Category::Pool, "shuffle_child_wallet", "Child Wallet", 25);
+        }
+        if text(s, "bombchu_bag") == "one" {
+            acc.push(Category::Pool, "bombchu_bag", "Bombchu Bag", 10);
+        }
     }
     if flag(s, "triforce_hunt") {
         let count: i32 = num(s, "triforce_count_per_world").clamp(1, 100);
@@ -342,24 +346,28 @@ fn score_keys(s: &Settings, prog: &BS<&str>, acc: &mut Acc) {
         acc.push(Category::Keys, "fairy_prices", "Great Fairy prices", fp);
     }
 
-    let repeat_shop: i32 = match text(s, "skull_repeat_shops") {
-        "adult" => 10,
-        "giant" => 20,
-        _ => 0,
-    };
-    acc.push(Category::Keys, "skull_repeat_shops", "Skulltula shop gating", repeat_shop);
+    if rewards_supported {
+        let repeat_shop: i32 = match text(s, "skull_repeat_shops") {
+            "adult" => 10,
+            "giant" => 20,
+            _ => 0,
+        };
+        acc.push(Category::Keys, "skull_repeat_shops", "Skulltula shop gating", repeat_shop);
+    }
 
-    if flag(s, "bombchus_in_logic") {
-        acc.push(Category::Keys, "bombchus_in_logic", "Bombchus in logic", 15);
-    }
-    if flag(s, "blue_fire_arrows") {
-        acc.push(Category::Keys, "blue_fire_arrows", "Blue Fire Arrows", 10);
-    }
-    if flag(s, "sunlight_arrows") {
-        acc.push(Category::Keys, "sunlight_arrows", "Sunlight Arrows", 10);
-    }
-    if flag(s, "night_skulls_suns_song") {
-        acc.push(Category::Keys, "night_skulls_suns_song", "Sun's Song for night skulls", 5);
+    if acc.totals[Category::Pool.index()] > 0 || acc.totals[Category::Keys.index()] > 0 {
+        if flag(s, "bombchus_in_logic") {
+            acc.push(Category::Keys, "bombchus_in_logic", "Bombchus in logic", 15);
+        }
+        if flag(s, "blue_fire_arrows") {
+            acc.push(Category::Keys, "blue_fire_arrows", "Blue Fire Arrows", 10);
+        }
+        if flag(s, "sunlight_arrows") {
+            acc.push(Category::Keys, "sunlight_arrows", "Sunlight Arrows", 10);
+        }
+        if flag(s, "night_skulls_suns_song") {
+            acc.push(Category::Keys, "night_skulls_suns_song", "Sun's Song for night skulls", 5);
+        }
     }
 
     if text(s, "shuffle_chests") != "off" && !prog.contains("chests") {
@@ -496,7 +504,6 @@ fn score_gating(s: &Settings, acc: &mut Acc) {
     }
     let zf: i32 = match text(s, "zora_fountain") {
         "closed" => 15,
-        "adult" => 8,
         _ => 0,
     };
     acc.push(Category::Gating, "zora_fountain", "Zora's Fountain gate", zf);
