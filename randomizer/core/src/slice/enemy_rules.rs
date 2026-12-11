@@ -106,9 +106,17 @@ fn term_of(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Option<String>> {
 }
 
 pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
+    terms_with(picks, &[], d)
+}
+
+pub fn terms_with(picks: &[Pk], active_gates: &[u8], d: &Ed) -> Res<Vec<Term>> {
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
+    let active: Set<String> = active_gates.iter().map(|id| format!("extra/gate_{id:02}")).collect();
     let mut out: Vec<Term> = Vec::new();
     for g in d.gates.values() {
+        if g.source == Sr::Extra && !active.contains(&g.id) {
+            continue;
+        }
         let Some(o) = g.opens.as_ref().filter(|_| g.is_gate && g.guards_can_be_swapped) else {
             continue;
         };
@@ -125,7 +133,11 @@ pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
 }
 
 pub fn patch_plan(s: &mut Spec, picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
-    let t: Vec<Term> = terms(picks, d)?;
+    patch_plan_with(s, picks, &[], d)
+}
+
+pub fn patch_plan_with(s: &mut Spec, picks: &[Pk], active_gates: &[u8], d: &Ed) -> Res<Vec<Term>> {
+    let t: Vec<Term> = terms_with(picks, active_gates, d)?;
     apply(&mut s.regions, &t)?;
     Ok(t)
 }
@@ -489,5 +501,54 @@ mod tests {
         twice.extend(files());
         assert!(apply(&mut twice, &[term("Chest", ("A", "B"))]).is_err());
         assert!(apply(&mut files(), &[]).unwrap() == 0);
+    }
+
+    #[test]
+    fn gate_06_watches_real_babas_when_enemy_gates_on_and_stays_silent_when_off() {
+        use crate::settings::{Settings as St, Value as V};
+        let ed: &ed::Data = ed::data().unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        assert!(ed.placement("extra/gate/06/0").is_none());
+        let g6: &ed::Gate = ed.gate("extra/gate_06").unwrap();
+        let ids: Vec<&str> = g6.watches.iter().map(|w| w.placement.as_str()).collect();
+        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e"]);
+        let mut on: St = St::default();
+        on.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        on.set(crate::difficulty::GATES, V::Bool(true)).unwrap();
+        on.set("open_forest", V::s("closed")).unwrap();
+        let p_on: crate::slice::support::Plan = crate::slice::support::plan(&on).unwrap();
+        let active: Vec<u8> = p_on.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        assert!(active.contains(&6));
+        let seed: &str = "gate06-test";
+        let base: Vec<Pk> = crate::difficulty::picks(&p_on.difficulty, seed, &[]).unwrap();
+        let gate: Vec<Pk> = crate::difficulty::gate_picks(&p_on.difficulty, seed, &base).unwrap();
+        assert!(!gate.iter().any(|k| k.id == "extra/gate/06/0"));
+        let mut all: Vec<Pk> = base.clone();
+        for g in gate {
+            if !all.iter().any(|x| x.id == g.id) {
+                all.push(g);
+            }
+        }
+        let ts_on: Vec<Term> = terms_with(&all, &active, ed).unwrap();
+        let t6: &Term = ts_on.iter().find(|t| t.gate == "extra/gate_06").unwrap();
+        assert_eq!(t6.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
+        let mut want: Set<String> = Set::new();
+        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
+            let k: &str = base.iter().find(|x| x.id == pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
+            if let Some(h) = ed.kind(k).and_then(|x| x.can_kill.as_ref()) {
+                want.insert(h.clone());
+            }
+        }
+        assert_eq!(t6.term, want.into_iter().collect::<Vec<String>>().join(" and "));
+        let mut off: St = St::default();
+        off.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        off.set("open_forest", V::s("closed")).unwrap();
+        let p_off: crate::slice::support::Plan = crate::slice::support::plan(&off).unwrap();
+        assert!(p_off.difficulty.gate_list().is_empty());
+        let ts_off: Vec<Term> = terms_with(&base, &[], ed).unwrap();
+        assert!(!ts_off.iter().any(|t| t.gate == "extra/gate_06"));
+        let (w_off, _): (crate::world::World, Vec<Pk>) = crate::slice::generate::world_for(&d, &p_off, None, seed, &[]).unwrap();
+        let (w_on, _): (crate::world::World, Vec<Pk>) = crate::slice::generate::world_for(&d, &p_on, None, seed, &[]).unwrap();
+        let _ = (w_off, w_on);
     }
 }

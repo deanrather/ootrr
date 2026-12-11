@@ -135,7 +135,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let own: Option<[f32; 3]> = if b.held { b.spot } else { None };
+        let own: Option<[f32; 3]> = if b.held || b.guard_kind.is_none() { b.spot } else { None };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
@@ -839,7 +839,7 @@ mod tests {
         assert_eq!(b.spot, Some([-6.5, 114.5, -70.0]));
         assert!(b.held && b.guard_kind.is_none());
         let real: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap();
-        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none())));
+        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
         assert_eq!((old.len(), built.len()), (21, 22));

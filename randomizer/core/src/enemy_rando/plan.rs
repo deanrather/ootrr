@@ -432,12 +432,13 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
     Ok(out)
 }
 
-pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base: &[Pick]) -> Res<Vec<Pick>> {
+pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
     if active_ids.is_empty() {
         return Ok(Vec::new());
     }
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
+    let by: Map<&str, &Pick> = base.iter().map(|p| (p.id.as_str(), p)).collect();
     let mut guards: Vec<(&Placement, bool)> = Vec::new();
     for &id in active_ids {
         let gid: String = format!("extra/gate_{id:02}");
@@ -452,6 +453,14 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base
     }
     let mut out: Vec<Pick> = Vec::new();
     for (p, swap) in guards {
+        if p.source == Source::Vanilla {
+            if let Some(k) = by.get(p.id.as_str()) {
+                out.push((*k).clone());
+            } else {
+                out.push(pick(p, p.kind.as_str()));
+            }
+            continue;
+        }
         let mut kind: &str = p.kind.as_str();
         if mix.on() && swap && p.can_be_swapped {
             let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
@@ -1017,7 +1026,7 @@ mod tests {
                 assert!(d.kind(&p.to).unwrap().can_kill.is_some());
             }
         }
-        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_with(&rnd, &ids, d).unwrap();
         let traced: usize = ids
             .iter()
             .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
@@ -1041,7 +1050,7 @@ mod tests {
         }
         println!("PEAHAT-FIT places with under 12 m of room: {low}");
         assert!(low > 100);
-        for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e", "extra/gate/06/0"] {
+        for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
             let p: &Placement = d.placement(id).unwrap();
             for k in ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"] {
                 assert!(ed::fit_why(d.kind(k).unwrap(), p.spot.as_ref(), 1.0).is_err(), "{id} {k}");

@@ -709,6 +709,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
         let rot_y: f64 = parse_f64(c[8], w, "rot_y")?;
         let fd: f64 = parse_f64(c[9], w, "floor_drop")?;
         let offers: Vec<Offer> = parse_offers(c[10], w)?;
+        let water_near: bool = offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater));
         out.push(Placement {
             id: c[0].to_string(),
             hash: None,
@@ -725,7 +726,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             scope: Scope::Enemy,
             pos: [x, y, z],
             rot_y,
-            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(false) }),
+            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near) }),
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
@@ -894,7 +895,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1086, 123));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1085, 123));
         assert_eq!(ranked, 148);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -946,7 +947,7 @@ mod tests {
         }
         let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
         let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (1086, 7, 7));
+        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (1085, 7, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1222,7 +1223,7 @@ mod tests {
                 assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
             }
         }
-        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 34);
+        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 33);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -1502,6 +1503,68 @@ mod tests {
                 assert!(!s.offers.is_empty(), "fill {i} {}", p.id);
                 assert!(s.offers.iter().all(|o| ANCHORS.iter().any(|(_, a)| *a == o.anchor)), "fill {i} {}", p.id);
             }
+        }
+    }
+
+    #[test]
+    fn extra_gate_watches_match_barrier_guard_kind() {
+        let d: &Data = data().unwrap();
+        let mut checked: usize = 0;
+        for (id, g) in &d.gates {
+            if !id.starts_with("extra/gate_") {
+                continue;
+            }
+            let b: &Barrier = g.barrier.as_ref().unwrap();
+            checked += 1;
+            match b.guard_kind.as_deref() {
+                Some(gk) => {
+                    for (j, w) in g.watches.iter().enumerate() {
+                        if !w.placement.starts_with("extra/gate/") {
+                            continue;
+                        }
+                        let want: &str = if j == 0 { gk } else { b.more_kind.as_deref().unwrap_or(gk) };
+                        let p: &Placement = d.placement(&w.placement).unwrap();
+                        assert_eq!(p.kind, want, "{id} watch {j} ({})", w.placement);
+                    }
+                }
+                None => {
+                    for w in &g.watches {
+                        assert!(!w.placement.starts_with("extra/gate/"), "{id} has guard_kind null but watches synthetic {}", w.placement);
+                    }
+                }
+            }
+        }
+        assert!(checked >= 20, "{checked}");
+    }
+
+    #[test]
+    fn extra_fill_water_offers_set_water_near_and_refuse_water_entering_kinds() {
+        let d: &Data = data().unwrap();
+        let dl: &Kind = d.kind("Enemy_C_DarkLink").unwrap();
+        assert_eq!(dl.enters_water, Some(true));
+        let ps: Vec<Placement> = extra_fill(0).unwrap();
+        let mut wet_rows: usize = 0;
+        let mut dry_rows: usize = 0;
+        let mut floor_and_water: usize = 0;
+        for p in &ps {
+            let s: &Spot = p.spot.as_ref().unwrap();
+            let has_water: bool = s.offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater));
+            assert_eq!(s.water_near, Some(has_water), "{}", p.id);
+            if has_water {
+                wet_rows += 1;
+                assert!(fit_why(dl, Some(s), 1.0).is_err(), "{}", p.id);
+                if s.offers.iter().any(|o| o.anchor == Anchor::Floor) {
+                    floor_and_water += 1;
+                }
+            } else {
+                dry_rows += 1;
+            }
+        }
+        assert!(wet_rows > 100 && dry_rows > 100, "wet={wet_rows} dry={dry_rows}");
+        if floor_and_water == 0 {
+            let mut s: Spot = ps.iter().find(|p| p.spot.as_ref().unwrap().water_near == Some(true)).unwrap().spot.clone().unwrap();
+            s.offers.push(Offer { anchor: Anchor::Floor, space: Space { clear_radius: Some(3.0), headroom: Some(4.0) } });
+            assert_eq!(fit_why(dl, Some(&s), 1.0), Err(W::FitWater));
         }
     }
 }
