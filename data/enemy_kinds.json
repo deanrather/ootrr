@@ -1623,7 +1623,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: looks at Link but never attacks reliably"
+    "cannot_be_placed_reason": "needs fixing: attack gets stuck in wall and stops turning/attacking (handson-16)"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1815,7 +1815,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "untested: pending live verification"
+    "cannot_be_placed_reason": "needs fixing: walks around and ignores Link (handson-16)"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Fighter",
@@ -1909,7 +1909,7 @@
     "can_be_placed": false,
     "rank": 2,
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None",
-    "cannot_be_placed_reason": "needs fixing: visibility or aggro fails on overworld spots"
+    "cannot_be_placed_reason": "needs fixing: nose-down in floor idle, not moving or attacking at night (handson-16)"
   },
   "Enemy_C_GuayFlock": {
     "name": "Custom Guay (Flock)",
@@ -2558,7 +2558,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "untested: pending live verification"
+    "cannot_be_placed_reason": "needs fixing: post-defeat soul dialog warps Link (handson-16)"
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -2753,7 +2753,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs fixing: post-defeat soul dialog warps Link (handson-16)"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -3073,7 +3074,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: ceiling-only drop check and visual duplicate"
+    "cannot_be_placed_reason": "needs fixing: second Wallmaster model flashes during lift (handson-16)"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Mimic Tile",
