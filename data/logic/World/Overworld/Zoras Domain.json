@@ -4,7 +4,7 @@
         "scene": "Zoras Domain",
         "hint": "ZORAS_DOMAIN",
         "events": {
-            "King Zora Thawed": "is_adult and Blue_Fire",
+            "King Zora Thawed": "is_adult and can_melt_red_ice",
             "Eyeball Frog Access": "
                 is_adult and 'King Zora Thawed' and
                 (((Eyedrops or Eyeball_Frog) and not disable_trade_revert) or
@@ -24,7 +24,7 @@
             "ZD Trade Prescription": "'Eyeball Frog Access'",
             "ZD GS Frozen Waterfall": "
                 is_adult and
-                (Hookshot or Bow or Magic_Meter or logic_domain_gs)",
+                (Hookshot or Bow or (Magic_Meter and has_adult_sword) or (logic_domain_gs and armed_melee))",
             "ZD Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy_without_suns and has_bottle",
             "Fish Group": "is_child and has_bottle",

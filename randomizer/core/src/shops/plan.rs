@@ -13,7 +13,7 @@ pub const HIGH: i32 = 995;
 pub const FLOOR: i32 = 10;
 
 pub const NOTE: &str = "Shop shelves are shuffled. The shop goods trade places between the eight shelf shops, each keeps its own price, and the logic needs a bigger wallet for anything above 200 rupees. Experimental, untested in the game.";
-pub const DEALS: &str = "Special deals sell a random item once, through a new shelf actor per item and price. A deal can hold any item a shelf can sell, dungeon items included (the shop credits their dungeon), and songs only when songs can go anywhere. Deals take the right side of each shop first (Right Side Top Left, Top Right, Bottom Left, Bottom Right), then the left side; the shop goods of a deal shelf join the item pool (a Deku Shield or Hylian Shield as itself, ammo as its pool ammo, bottle contents as filler). The other shelves sell the goods of the same shelf position from any shop. In the Kokiri, Goron and Zora Shops, which have a keeper per age, a deal bought from one keeper is sold out at the other too. Experimental, only one Kokiri Shop deal is tested in the game.";
+pub const DEALS: &str = "Special deals sell a random item once, through a new shelf actor per item and price. A deal can hold any item a shelf can sell, dungeon items included (the shop credits their dungeon), and songs only when songs can go anywhere. Deals take the right side of each shop first (Right Side Top Left, Top Right, Bottom Left, Bottom Right), then the left side; the shop goods of a deal shelf join the item pool (a Deku Shield or Hylian Shield as itself, ammo as its pool ammo, bottle contents as filler). The other shelves sell shop goods from any shop: a left side shelf takes the goods of the same shelf position, a right side shelf the goods of any right side shelf. In the Kokiri, Goron and Zora Shops, which have a keeper per age, a deal bought from one keeper is sold out at the other too. Experimental, only one Kokiri Shop deal is tested in the game.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -27,6 +27,7 @@ pub enum Level {
 pub enum Prices {
     Affordable,
     Weighted,
+    Wallet(crate::wallet_prices::Weights),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,9 +79,10 @@ impl Opts {
     }
 }
 
-pub const DEAL_LEVELS: [&str; 5] = ["deals_1", "deals_2", "deals_3", "deals_4", "random"];
+pub const MOST: u8 = 8;
+pub const DEAL_LEVELS: [&str; 9] = ["deals_1", "deals_2", "deals_3", "deals_4", "deals_5", "deals_6", "deals_7", "deals_8", "random"];
 
-fn with_deals(s: Setting) -> Setting {
+pub(crate) fn with_deals(s: Setting) -> Setting {
     s.dep(SETTING, Cond::In(DEAL_LEVELS.iter().map(|v| Value::s(v)).collect()))
 }
 
@@ -89,19 +91,24 @@ pub fn settings() -> Vec<Setting> {
         Setting::choice(58, SETTING, "shuffle", "Shopsanity", "off")
             .tip("Whether the shelves of the eight shelf shops sell shuffled goods or random items, like shopsanity in the N64 randomizer. A slot that sells a random item is a special deal. The Happy Mask Shop gets no special deals. Shop goods keep their own price wherever they go (a tunic costs 600), and a child can buy a tunic. Prices above 200 rupees need a bigger wallet in the logic. Experimental, none of these edits are tested in the game yet except one Kokiri Shop deal.")
             .opt("off", "Off", "Every shop sells its usual goods.")
-            .opt("shuffle", "0 Items", "The usual shop goods move between the shops, each to the same shelf position in another shop, and keep their prices. Nothing new is sold.")
-            .opt("deals_1", "1 Item", "One right side shelf in each shop is a special deal that sells a random item once, its goods join the item pool. The other shelves sell shop goods shuffled by shelf position.")
-            .opt("deals_2", "2 Items", "Two right side shelves in each shop are special deals, their goods join the item pool. The other shelves sell shop goods shuffled by shelf position.")
-            .opt("deals_3", "3 Items", "Three right side shelves in each shop are special deals, their goods join the item pool. The other shelves sell shop goods shuffled by shelf position.")
+            .opt("shuffle", "0 Items", "The usual shop goods move between the shops and keep their prices: left side goods go to the same shelf position in another shop, right side goods to any right side shelf. Nothing new is sold.")
+            .opt("deals_1", "1 Item", "One right side shelf in each shop is a special deal that sells a random item once, its goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
+            .opt("deals_2", "2 Items", "Two right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
+            .opt("deals_3", "3 Items", "Three right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
             .opt("deals_4", "4 Items", "The four right side shelves of each shop are special deals and their goods join the item pool. The left side sells the left side goods of every shop, each shuffled with the same shelf position elsewhere (Left Side Bottom Left with Left Side Bottom Left).")
-            .opt("random", "Random", "Each shop gets 0 to 4 special deals, the Kokiri Shop at least one."),
+            .opt("random", "Random", "Each shop gets 0 to 8 special deals (the Bombchu Shop at most 7), the Kokiri Shop at least one. Untested in game.")
+            .opt("deals_5", "5 Items", "Five shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
+            .opt("deals_6", "6 Items", "Six shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
+            .opt("deals_7", "7 Items", "Seven shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
+            .opt("deals_8", "8 Items", "Every shelf is a special deal, except one shelf in the Bombchu Shop that sells Bombchus. Some refills (bugs, fish, blue fire, potions) are not sold in any shop. Untested in game."),
         with_deals(
             Setting::choice(95, PRICES, "shuffle", "Shopsanity Prices", "cheap")
                 .tip("The price range of special deals. The remake's wallets hold 200, 500 and 1000 rupees. Prices lean to the middle of the range, in steps of 5 rupees. Kokiri Shop deals never cost more than 200, so the Kokiri Sword and other early items stay in reach. Shop goods always keep their own price.")
                 .opt("affordable", "Affordable", "Every special deal costs 10 rupees.")
                 .opt("cheap", "Cheap", "0 to 95 rupees, no wallet upgrade needed.")
                 .opt("adult", "Adult Wallet", "10 to 500 rupees, the logic asks for the Adult's Wallet above 200.")
-                .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500."),
+                .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500.")
+                .opt("wallet", "Set By Wallet", "Each deal gets a wallet by the weights set under it. Untested in game."),
         ),
     ]
 }
@@ -110,12 +117,8 @@ fn level(v: &str) -> Option<Level> {
     match v {
         "off" => Some(Level::Off),
         "shuffle" => Some(Level::Shuffle),
-        "deals_1" => Some(Level::Deals(1)),
-        "deals_2" => Some(Level::Deals(2)),
-        "deals_3" => Some(Level::Deals(3)),
-        "deals_4" => Some(Level::Deals(4)),
         "random" => Some(Level::Random),
-        _ => None,
+        _ => v.strip_prefix("deals_").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=MOST).contains(n)).map(Level::Deals),
     }
 }
 
@@ -144,6 +147,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         return o;
     }
     match s.text(PRICES) {
+        Ok("wallet") => {
+            o.prices = Prices::Wallet(crate::wallet_prices::read(s, "shop", bad));
+            o.min = LOW;
+            o.max = HIGH;
+        }
         Ok(v) => match prices(v) {
             Some((p, min, max)) => {
                 o.prices = p;
@@ -181,6 +189,19 @@ mod tests {
     }
 
     #[test]
+    fn deals_5_to_deals_8_read_as_5_to_8_deals_per_shop() {
+        let mut s: Settings = Settings::default();
+        let mut bad: Vec<String> = Vec::new();
+        for n in 5..=8u8 {
+            s.set(SETTING, Value::s(&format!("deals_{n}"))).unwrap();
+            let o: Opts = read(&s, &mut bad);
+            assert_eq!(o.level, Level::Deals(n));
+            assert!(o.deals());
+        }
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
     fn the_replaced_shop_settings_are_retired_and_old_strings_still_import() {
         let real: &crate::settings::Schema = crate::settings::schema();
         for (num, id) in OLD {
@@ -210,5 +231,33 @@ mod tests {
         let o: Opts = read(&s, &mut bad);
         assert_eq!((o.prices, o.kinds), (Prices::Weighted, Kinds::default()));
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn shopsanity_prices_is_active_at_5_to_8_deals() {
+        for v in ["deals_5", "deals_6", "deals_7", "deals_8"] {
+            let mut s: Settings = Settings::default();
+            s.set(SETTING, Value::s(v)).unwrap();
+            assert!(s.is_enabled(PRICES), "{v}");
+            assert!(DEAL_LEVELS.contains(&v), "{v}");
+        }
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::s("shuffle")).unwrap();
+        assert!(!s.is_enabled(PRICES));
+    }
+
+    #[test]
+    fn wallet_prices_read_the_shop_wallet_weights() {
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::s("deals_4")).unwrap();
+        s.set(PRICES, Value::s("wallet")).unwrap();
+        for (k, n) in [("shop_wallet_none", 10), ("shop_wallet_child", 30), ("shop_wallet_adult", 15), ("shop_wallet_giant", 10)] {
+            s.set(k, Value::Int(n)).unwrap();
+        }
+        let mut bad: Vec<String> = Vec::new();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(o.prices, Prices::Wallet(crate::wallet_prices::Weights { w: [10, 30, 15, 10], affordable: false }));
+        assert_eq!((o.level, o.kinds), (Level::Deals(4), Kinds::ALL));
     }
 }

@@ -71,6 +71,23 @@ export function with_value(schema, vals, id, v) {
   return out;
 }
 
+export function bulk_set(schema, vals, ids, on) {
+  const by_id = new Map(schema.settings.map((s) => [s.id, s]));
+  const want = {};
+  let out = vals;
+  for (const id of ids) {
+    const s = by_id.get(id);
+    if (!s) continue;
+    if (s.kind === "toggle") want[id] = on;
+    else if (s.kind === "multi") want[id] = on ? s.choices.map((c) => c.id) : [];
+    else continue;
+    out = with_value(schema, out, id, clone(want[id]));
+  }
+  const eff = effective(schema, out);
+  const skipped = Object.keys(want).filter((id) => !same(eff[id], want[id]));
+  return { vals: out, skipped };
+}
+
 export function from_preset(schema, p) {
   let v = defaults(schema);
   for (const [k, x] of Object.entries(p.settings)) v = with_value(schema, v, k, clone(x));
@@ -96,7 +113,7 @@ export function sanitize(schema, raw) {
   if (!raw || typeof raw !== "object") return out;
   for (const s of schema.settings) {
     if (s.legacy || !(s.id in raw)) continue;
-    const v = raw[s.id];
+    const v = s.id === "shuffle_treasure_reward" && typeof raw[s.id] === "boolean" ? (raw[s.id] ? "reward" : "off") : raw[s.id];
     if (s.kind === "toggle" && typeof v === "boolean") out[s.id] = v;
     else if (s.kind === "choice" && s.choices.some((c) => c.id === v)) out[s.id] = v;
     else if (s.kind === "number" && Number.isInteger(v)) out[s.id] = Math.max(s.min, Math.min(s.max, v));
@@ -106,18 +123,23 @@ export function sanitize(schema, raw) {
   return out;
 }
 
-export function value_label(s, v) {
+export function value_label(s, v, vals) {
   if (s.kind === "toggle") return v ? "On" : "Off";
   if (s.kind === "choice") return (s.choices.find((c) => c.id === v) || { label: String(v) }).label;
   if (s.kind === "number") return String(v);
   if (s.kind === "multi") {
-    const names = v.map((x) => (s.choices.find((c) => c.id === x) || { label: x }).label);
+    const open = (c) => !vals || !c.needs || c.needs.some((alt) => alt.every((d) => holds(d, vals)));
+    const names = v
+      .map((x) => s.choices.find((c) => c.id === x) || { id: x, label: x })
+      .filter(open)
+      .map((c) => c.label);
     return names.length ? names.join(", ") : "None";
   }
   return v.length ? v.join(", ") : "None";
 }
 
 export function dep_text(schema, s) {
+  if (s.needs_text) return s.needs_text;
   const parts = [];
   for (const d of s.deps) {
     const on = schema.settings.find((x) => x.id === d.on);
@@ -130,6 +152,19 @@ export function dep_text(schema, s) {
 }
 
 export function search_text(s) {
-  const cs = (s.choices || []).map((c) => `${c.label} ${c.tip || ""}`).join(" ");
+  const cs = (s.choices || []).filter((c) => !c.hidden).map((c) => `${c.label} ${c.tip || ""}`).join(" ");
   return `${s.label} ${s.tip} ${s.id} ${cs}`.toLowerCase();
+}
+
+function need_one(n, eff) {
+  if (n.startsWith("!")) return eff[n.slice(1)] !== true;
+  const ne = n.indexOf("!=");
+  if (ne >= 0) return eff[n.slice(0, ne)] !== n.slice(ne + 2);
+  const eq = n.indexOf("=");
+  if (eq >= 0) return eff[n.slice(0, eq)] === n.slice(eq + 1);
+  return eff[n] === true;
+}
+
+export function needs_met(n, eff) {
+  return n.split("|").some((x) => need_one(x, eff));
 }

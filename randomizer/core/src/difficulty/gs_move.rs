@@ -15,7 +15,7 @@ use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
 pub const SETTING: &str = "moved_gold_skulltulas";
-pub const NUM: u16 = 607;
+pub const NUM: u16 = 701;
 pub const DATA: &str = include_str!("../../../../data/gs_positions.json");
 pub const SKULL: &str = "Enemy_Skulltula_Gold";
 pub const DECOY: &str = "Enemy_Skullwalltula";
@@ -344,32 +344,6 @@ pub fn check_entry(g: &Ground, s: &Site, e: &Entry, gs: &Node) -> Res<()> {
     Ok(())
 }
 
-pub fn nav_files() -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for e in table().map(|t| t.entries).unwrap_or_default() {
-        if let Some(m) = map_of(&e.file) {
-            let p: String = format!("{}/{m}{}", ground::NAV_DIR, ground::NAV_EXT);
-            if !out.contains(&p) {
-                out.push(p);
-            }
-        }
-    }
-    out
-}
-
-pub fn nav_trees() -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for e in table().map(|t| t.entries).unwrap_or_default() {
-        if let Some(m) = map_of(&e.file) {
-            let p: String = format!("{}/{m}", ground::STITCHED_DIR);
-            if !out.contains(&p) {
-                out.push(p);
-            }
-        }
-    }
-    out
-}
-
 fn close(a: [f32; 3], b: [f32; 3], r: f32) -> bool {
     (0..3).all(|i| (a[i] - b[i]).abs() <= r)
 }
@@ -584,11 +558,11 @@ mod tests {
 
     #[test]
     fn the_setting_takes_a_fork_number() {
-        assert!(NUM >= 600);
+        assert!(NUM >= 700);
     }
 
     fn game() -> Option<Romfs> {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         Romfs::open(&p).ok()
     }
 
@@ -779,7 +753,7 @@ mod tests {
         for e in &t.entries {
             assert!(!e.needs.is_empty(), "{}", e.name);
         }
-        let dc: &Entry = t.entries.iter().find(|e| e.name == "Dodongos Cavern GS Alcove Above Stairs").unwrap();
+        let dc: &Entry = t.entries.iter().find(|e| e.name == "Dodongos Cavern GS Back Room").unwrap();
         assert_eq!(dc.needs, vec![BOMBABLE.to_string()]);
         assert!(unmet(dc).is_empty());
         assert_eq!(rocks(dc, BOMB_ROCK).len(), 1);
@@ -791,7 +765,7 @@ mod tests {
         assert_eq!(notes(), vec![NOTE.to_string()]);
         let reach: Table = Table { entries: vec![Entry { needs: vec!["hookshot".to_string(), "boomerang".to_string()], obstacles: Vec::new(), ..dc.clone() }], skipped: Vec::new() };
         let n: String = unmet_note(&reach).unwrap();
-        assert!(n.starts_with(UNMET_NOTE) && n.contains("Dodongos Cavern GS Alcove Above Stairs (hookshot, boomerang)"), "{n}");
+        assert!(n.starts_with(UNMET_NOTE) && n.contains("Dodongos Cavern GS Back Room (hookshot, boomerang)"), "{n}");
         assert!(unmet_note(&Table::default()).is_none());
         assert!(UNMET.iter().all(|u| CLASSES.contains(u)) && CLASSES.contains(&BOMBABLE) && CLASSES.contains(&NIGHT));
         let o: crate::difficulty::Opts = crate::difficulty::Opts { gs_move: true, ..crate::difficulty::Opts::default() };

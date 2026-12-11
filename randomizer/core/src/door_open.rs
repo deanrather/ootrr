@@ -154,6 +154,38 @@ fn fidx(n: usize) -> Res<u16> {
     Ok(n as u16)
 }
 
+pub const SWAP_PREFIX: &str = "OOTRRSwapKokiri";
+const ANOTHER: &str = "PlayerStatus.AnotherEraEquipWeapon";
+
+pub fn patch_swap(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == SWAP_ENTRY).ok_or(Error::Format("door open: no era change swap flow"))?;
+    if f.events.iter().any(|e| e.name.starts_with(SWAP_PREFIX)) {
+        return Err(Error::Format("door open: the era change swap already carries the Kokiri Sword check"));
+    }
+    let is_set = |e: &Event| {
+        let Kind::Action { params: Some(p), .. } = &e.kind else { return false };
+        let has = |k: &str, want: &str| p.items.iter().any(|(n, v)| n == k && matches!(v, Val::Str(x) if x == want));
+        has("GameDataName", ANOTHER) && has("Value", KOKIRI)
+    };
+    let sets: Vec<usize> = (0..f.events.len()).filter(|&i| is_set(&f.events[i])).collect();
+    let [at] = sets.as_slice() else {
+        return Err(Error::Msg(format!("door open: expected one Kokiri Sword write in {SWAP_ENTRY}, found {}", sets.len())));
+    };
+    let at: usize = *at;
+    let Kind::Action { next, .. } = f.events[at].kind else { unreachable!() };
+    let (pa, pq): (u16, u16) = crate::start_state::query_slot(f, POUCH_ACTOR, IN_POUCH)?;
+    let moved: u16 = fidx(f.events.len())?;
+    let write: Event = Event { name: format!("{SWAP_PREFIX}{moved}"), kind: f.events[at].kind.clone() };
+    f.events.push(write);
+    f.events[at].kind = Kind::Switch {
+        actor: pa,
+        query: pq,
+        cases: vec![Case { val: 0, ev: moved }, Case { val: 1, ev: next }],
+        params: Some(Cont { items: vec![item("Actor", Val::Str(KOKIRI.to_string())), item("Num", Val::Int(1))] }),
+    };
+    Ok(())
+}
+
 /// After the era change's equipment swap: if the child ended up with the Master Sword equipped,
 /// equip the Kokiri Sword when the pouch has it, or nothing.
 pub fn patch_return(b: &mut Bf) -> Res<usize> {
@@ -187,10 +219,16 @@ pub fn patch_return(b: &mut Bf) -> Res<usize> {
     });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 2), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip(KOKIRI) } });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 3), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip("") } });
+    // The swap's weapon copy is a queued write, so the check waits a frame before reading it
+    // (a same-frame read sees the adult's weapon).
+    let (wa, wx): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
+    let wait: u16 = fidx(base + 4)?;
+    let frames: Option<Cont> = Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(1))] });
+    f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 4), kind: Kind::Action { next: s1, actor: wa, act: wx, params: frames } });
     if let Kind::Sub { next, .. } = &mut f.events[*at].kind {
-        *next = s1;
+        *next = wait;
     }
-    Ok(4)
+    Ok(5)
 }
 
 /// The Links targets of an actor.
@@ -314,10 +352,12 @@ mod tests {
     #[test]
     fn the_return_patch_reequips_the_kokiri_sword_or_nothing_after_the_swap() {
         let mut b: Bf = sample();
-        assert_eq!(patch_return(&mut b).unwrap(), 4);
+        assert_eq!(patch_return(&mut b).unwrap(), 5);
         let f: &Flow = &b.flows[0];
         let Kind::Sub { next, .. } = f.events[1].kind else { panic!() };
-        assert_eq!(next, 3);
+        assert_eq!(next, 7);
+        let Kind::Action { next, actor, act, .. } = &f.events[7].kind else { panic!() };
+        assert_eq!((*next, f.actors[*actor as usize].actions[*act as usize].as_str()), (3, "EventWait"));
         let Kind::Switch { actor, query, cases, .. } = &f.events[3].kind else { panic!() };
         assert_eq!(f.actors[*actor as usize].queries[*query as usize], IS_STR);
         assert_eq!((cases[0].ev, cases[1].ev), (4, 2));
@@ -401,14 +441,15 @@ mod tests {
         assert!(now >= was);
         let (a, z): (u64, u64) = (van.get(crate::start_state::FIELD_FLOW_FILE).unwrap() as u64, ours.get(crate::start_state::FIELD_FLOW_FILE).unwrap() as u64);
         assert!(z >= a + crate::rsizetable::align(now as u64) - crate::rsizetable::align(was as u64));
-        let off: PB = built(&root, &[(crate::open_world::TIME, crate::settings::Value::Bool(false))], "pedestal clock off");
+        // The clock always runs (open_world), so the old setting off still clears the write.
+        let off: PB = built(&root, &[(crate::open_world::TIME, crate::settings::Value::Bool(false)), (crate::open_world::zelda::SKIP, crate::settings::Value::Bool(false))], "pedestal clock off");
         assert!(on_disk(&off, PEDESTAL_MODULE).is_file());
         fn first(b: &Bf) -> Option<&Val> {
             b.flows.iter().find(|x| x.name == crate::start_state::FIELD_FLOW)?.events.iter().find(|e| e.name == crate::start_state::FIELD_FIRST_EVENT)?.kind.params()?.get("Value")
         }
         let off_flow: Bf = Bf::parse(&rf.zs.decompress(&std::fs::read(on_disk(&off, crate::start_state::FIELD_FLOW_FILE)).unwrap()).unwrap()).unwrap();
         let van_flow: Bf = Bf::parse(&rf.read_zs(crate::start_state::FIELD_FLOW_FILE).unwrap()).unwrap();
-        assert_eq!(first(&off_flow), first(&van_flow));
+        assert_eq!(first(&off_flow), Some(&Val::Bool(0)));
         assert_ne!(first(&van_flow), Some(&Val::Bool(0)));
         let door: PB = built(&root, &[("open_door_of_time", crate::settings::Value::Bool(true))], "pedestal door");
         for f in [MODULE, SWORD_MODULE, PEDESTAL_MODULE, RETURN_FILE, SHEIK_FILE] {

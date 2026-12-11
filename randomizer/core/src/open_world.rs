@@ -1,13 +1,20 @@
 pub mod ainb_edit;
+pub mod cucco_reset;
 pub mod darunia;
 pub mod fortress;
 pub mod gerudo;
 pub mod guard;
+pub mod kak_gate;
+pub mod kokiri;
+pub mod kokiri_gifts;
 pub mod quest_order;
+pub mod ruto_bottle;
 pub mod rolling_goron;
 pub mod skips;
 pub mod trade;
 pub mod trade_shuffle;
+pub mod valley;
+pub mod zelda;
 pub mod zora_tunic;
 
 use std::fs;
@@ -22,6 +29,7 @@ use crate::staging::Out;
 use guard::Run;
 
 pub const ZORA: &str = "zora_fountain";
+pub const WATERFALL: &str = "sleeping_waterfall";
 pub const JABU: &str = "jabu_open";
 pub const DOOR: &str = "open_door_of_time";
 pub const TIME: &str = "time_always_passes";
@@ -57,9 +65,9 @@ pub const LOGIC_JOBS: [(&str, Job); 1] = [
     (FOUNTAIN, ((WATER, "Step08"), (WATER, "Step06"), Some("Logic_Create"))),
 ];
 
-pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter. Ruto's Letter stays in the item pool. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
+pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter, and the item pool holds an empty Bottle in its place. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
 pub const JABU_NOTE: &str = "Jabu Jabu opens his mouth without a fish once King Zora has moved.";
-pub const BEDS_NOTE: &str = "Beds offer Sleep until morning and Sleep until night before the Zelda meeting.";
+pub const BEDS_NOTE: &str = "Beds let you sleep until morning or night before you meet Zelda.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fortress {
@@ -83,6 +91,7 @@ impl Fortress {
 pub struct Opts {
     pub fortress: Fortress,
     pub zora: bool,
+    pub waterfall: bool,
     pub jabu: bool,
     pub time: bool,
     pub beds: bool,
@@ -97,6 +106,7 @@ impl Opts {
     pub fn any(&self) -> bool {
         self.fortress != Fortress::Normal
             || self.zora
+            || self.waterfall
             || self.jabu
             || self.time
             || self.beds
@@ -114,13 +124,15 @@ impl Opts {
             || self.beds
             || self.epona
             || self.beans
-            || self.bridge
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
         let mut out: Vec<(&'static str, &'static str)> = Vec::new();
         if self.zora {
             out.push((ZORA, "open"));
+        }
+        if self.waterfall {
+            out.push((WATERFALL, "open"));
         }
         if self.jabu {
             out.push((JABU, "1"));
@@ -153,6 +165,9 @@ impl Opts {
         }
         if self.zora {
             out.push((ZORA, "open"));
+        }
+        if self.waterfall {
+            out.push((WATERFALL, "open"));
         }
         if self.jabu {
             out.push((JABU, "true"));
@@ -209,6 +224,18 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         }
     };
+    let waterfall: bool = match s.text(WATERFALL) {
+        Ok("closed") => false,
+        Ok("open") => true,
+        Ok(v) => {
+            bad.push(format!("{WATERFALL} is {v}, which is not a known choice"));
+            false
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            false
+        }
+    };
     let mut flag = |id: &str| -> bool {
         s.flag(id).unwrap_or_else(|e| {
             bad.push(e.to_string());
@@ -216,8 +243,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         })
     };
     let jabu: bool = flag(JABU);
-    let time: bool = flag(TIME);
-    let beds: bool = time && flag(BEDS);
+    // The world clock always runs (user rule 2026-11-26): the setting is kept only so old strings
+    // still read, and is ignored.
+    let _ = flag(TIME);
+    let time: bool = true;
+    let beds: bool = flag(BEDS);
     let epona: bool = flag(EPONA);
     let masks: bool = flag(MASKS);
     let beans: bool = flag(BEANS);
@@ -244,6 +274,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     Opts {
         fortress,
         zora,
+        waterfall,
         jabu,
         time,
         beds,
@@ -282,7 +313,9 @@ pub fn stage_last(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -
     crate::story_skip::stage_late_file(rf, late, work, ARRIVE_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     darunia::stage_late(rf, late, work)?;
     trade::stage_late(rf, late, work)?;
+    cucco_reset::stage_late(rf, late, work)?;
     zora_tunic::stage_late(rf, late, work)?;
+    zelda::stage_late(rf, late, work)?;
     quest_order::stage_late(rf, late, work)
 }
 
@@ -300,9 +333,6 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     if o.beans {
         outs.push(edit_zs(rf, have, skips::BEAN_FILE, skips::bean_bytes)?);
     }
-    if o.bridge {
-        outs.push(edit_plain(rf, have, skips::BRIDGE_MODULE, skips::bridge_bytes)?);
-    }
     if o.fortress == Fortress::Open {
         outs.push(edit_zs(rf, have, gerudo::GUARD_FILE, |raw| {
             flow_edit(raw, |b| gerudo::patch_open_guard(b).map(|_| ()))
@@ -317,6 +347,8 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts) -> Res<Vec<Ou
     let mut outs: Vec<Out> = if o.edits_files() { stage(rf, o, &have)? } else { Vec::new() };
     outs.extend(crate::gerudo_card::stage(rf, &have)?);
     fortress::stage(rf, &mut outs, &have)?;
+    valley::stage(rf, &mut outs, &have, o.bridge)?;
+    kak_gate::stage(rf, &mut outs, &have)?;
     rolling_goron::stage(rf, &mut outs, &have)?;
     outs.push(crate::malon_song::stage(rf, &have)?);
     Ok(outs)
@@ -356,7 +388,12 @@ pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Op
 pub struct Gates {
     pub forest: crate::slice::support::Forest,
     pub door: bool,
+    /// The Kakariko gate starts open (the guard's flag only, see zelda::GATE_ONLY).
     pub kakariko: bool,
+    /// Skip Zelda Meeting: the castle story state of crate::start_state::kakariko. Opens the gate too.
+    pub zelda: bool,
+    /// The Weird Egg joins the shuffle (never with `zelda`, which takes it out of the game).
+    pub egg: bool,
 }
 
 impl Gates {
@@ -375,7 +412,8 @@ impl Gates {
             }
         };
         let door: bool = crate::slice::support::toggle(s, "open_door_of_time", bad) || s.text(crate::door_gate::SETTING).is_ok_and(|v| v == crate::door_gate::OPEN);
-        let kakariko: bool = match s.text("open_kakariko") {
+        let zelda: bool = crate::slice::support::toggle(s, zelda::SKIP, bad);
+        let gate: bool = match s.text("open_kakariko") {
             Ok("open") => true,
             Ok("closed") => false,
             Ok(v) => {
@@ -387,12 +425,15 @@ impl Gates {
                 false
             }
         };
-        Gates { forest, door, kakariko }
+        // Skipping the meeting opens the gate as the letter would have.
+        let kakariko: bool = gate || zelda;
+        let egg: bool = !zelda && crate::slice::support::toggle(s, zelda::EGG, bad);
+        Gates { forest, door, kakariko, zelda, egg }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::bfevfl::{Flow, Kind};
     use crate::settings::Value;
@@ -414,10 +455,10 @@ mod tests {
         assert!(o.edits_files());
         assert_eq!(o.logic(), vec![(EPONA, "1")]);
         assert_eq!(o.defaults(), vec![(TIME, "true")]);
+        // The clock is always on: a string that says off still reads it as on.
         let (off, _) = opts(&[(TIME, Value::Bool(false)), (EPONA, Value::Bool(false))]);
-        assert_eq!(off, Opts::default());
-        assert!(!off.any() && off.defaults().is_empty() && off.notes().unwrap().is_empty());
-        assert_eq!(off.logic(), vec![(TIME, "0")]);
+        assert_eq!(off, Opts { time: true, ..Opts::default() });
+        assert!(off.defaults() == vec![(TIME, "true")] && off.logic().is_empty());
     }
 
     #[test]
@@ -441,11 +482,11 @@ mod tests {
         assert_eq!(o.defaults(), vec![(ZORA, "open"), (JABU, "true"), (TIME, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         assert_eq!(n.len(), 6);
-        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds offer"] {
+        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds let you sleep"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
         }
         let (b, _) = opts(&[(BEDS, Value::Bool(true)), (TIME, Value::Bool(false))]);
-        assert!(!b.beds);
+        assert!(b.beds && b.time, "the clock is always on, so the beds follow their own setting");
         let (_, bad) = opts(&[(ZORA, Value::s("adult"))]);
         assert!(bad.iter().any(|x| x.contains("zora_fountain is adult")));
     }
@@ -618,38 +659,53 @@ mod tests {
         assert!(reach(&[(DOOR, Value::Bool(true))], &quiet, At::Loc("Master Sword Pedestal")));
         let story = |n: &str| n == "Zeldas Letter" || n == "Weird Egg";
         assert!(!reach(&[(DOOR, Value::Bool(true)), (crate::door_gate::ESCAPE, Value::s(crate::door_gate::VANILLA))], &story, At::Loc("HF Ocarina of Time Item")));
-        assert!(reach(&[(DOOR, Value::Bool(true))], &story, At::Loc("HF Ocarina of Time Item")));
+        assert!(reach(&[(DOOR, Value::Bool(true)), (crate::door_gate::ESCAPE, Value::s(crate::door_gate::MOAT_CHOICE))], &story, At::Loc("HF Ocarina of Time Item")));
     }
 
     #[test]
-    fn the_bowling_prizes_need_no_cavern_and_no_bomb_bag() {
+    fn the_bowling_alley_follows_the_bombchu_bowling_setting() {
+        use crate::bombchu_open::SETTING as BOWL;
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[]).logic()).unwrap();
-        let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-        let bag: crate::logic_items::ItemId = w.item("Bomb Bag").unwrap();
-        let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
-        for l in w.real.clone() {
-            if p.get(l) == Some(bag) {
-                p.put(l, junk);
+        let prizes: [&str; 2] = ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"];
+        // Every Bomb Bag and the Bombchu Bag are junk, so a bag counts only when handed over below.
+        let with = |bag: &str, bowl: &str, give: &[&str]| -> bool {
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))]).logic()).unwrap();
+            let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            let bags: [crate::logic_items::ItemId; 2] = [w.item("Bomb Bag").unwrap(), w.item(crate::bombchu_bag::ITEM).unwrap()];
+            let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
+            for l in w.real.clone() {
+                if p.get(l).is_some_and(|i| bags.contains(&i)) {
+                    p.put(l, junk);
+                }
             }
+            let items: Vec<crate::logic_items::ItemId> = give.iter().map(|x| w.item(x).unwrap()).collect();
+            let s: crate::search::Search = crate::search::explore(&w, &p, &items);
+            let open: Vec<bool> = prizes.iter().map(|l| s.loc_access(w.loc(l).unwrap())).collect();
+            assert!(open.iter().all(|x| *x == open[0]), "{bag} {bowl} {give:?}");
+            open[0]
+        };
+        const KD: &str = "Dodongos Cavern Cleared";
+        for bag in ["off", "one"] {
+            assert!(!with(bag, "vanilla", &[]), "vanilla waits for Dodongo's Cavern");
+            assert!(with(bag, "vanilla", &[KD]));
         }
-        let won: crate::logic_items::ItemId = w.item("Defeat King Dodongo").unwrap();
-        let bare: crate::search::Search = crate::search::explore(&w, &p, &[]);
-        let done: crate::search::Search = crate::search::explore(&w, &p, &[won]);
-        for l in ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"] {
-            assert!(reach(&[], &|_| false, At::Loc(l)), "{l}");
-            assert!(done.loc_access(w.loc(l).unwrap()), "{l}");
-            assert!(bare.loc_access(w.loc(l).unwrap()), "{l}");
+        assert!(!with("off", "bomb_bag", &[KD]), "a Bomb Bag alley ignores the cavern");
+        assert!(with("off", "bomb_bag", &["Bomb Bag"]));
+        assert!(!with("one", "bomb_bag", &[KD, "Bomb Bag"]), "with a Bombchu Bag in the seed the alley waits for it");
+        assert!(with("one", "bomb_bag", &[crate::bombchu_bag::ITEM]));
+        assert!(Settings::default().set(BOWL, Value::s("bombchu_bag")).is_err(), "the separate Bombchu Bag choice is gone");
+        for (bag, bowl) in [("off", "vanilla"), ("off", "bomb_bag"), ("one", "vanilla"), ("one", "bomb_bag")] {
+            for l in prizes {
+                assert!(reach(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))], &|_| false, At::Loc(l)), "{bag} {bowl} {l}");
+            }
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(crate::bombchu_bag::SETTING, Value::s(bag)), (BOWL, Value::s(bowl))]).logic()).unwrap();
+            let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            assert!(crate::search::explore(&w, &p, &[]).won(), "{bag} {bowl}");
         }
-        assert!(reach(&[], &|_| false, At::Loc("Market Bombchu Bowling Bomb")));
-        assert!(!done.loc_access(w.loc("Market Bombchu Bowling Bomb").unwrap()));
-        assert!(reach(&[], &|_| false, At::Loc("Market Bombchu Bowling Bombchus")));
-        let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-        assert!(crate::search::explore(&w, &p, &[]).won());
         let src: &str = crate::slice::world_files::overworld_text();
         for l in ["First Prize", "Second Prize", "Bombchus", "Bomb"] {
             let line: &str = src.lines().find(|x| x.contains(&format!("\"Market Bombchu Bowling {l}\":"))).unwrap();
-            assert!(!line.contains("'Defeat King Dodongo'"), "{l}");
+            assert!(!line.contains("'Defeat King Dodongo'"), "{l}: the door holds the gate");
             assert_eq!(line.contains("Bombs"), l == "Bomb", "{l}");
         }
     }
@@ -669,9 +725,10 @@ mod tests {
 
     #[test]
     fn a_running_clock_gives_night_before_zelda_and_the_old_rule_stays_without_it() {
+        // The clock always runs now, so night comes before Zelda whatever the setting says.
         let no_egg = |n: &str| n == "Weird Egg";
         let tour: &str = "Graveyard Dampe Gravedigging Tour";
-        assert!(!reach(&[], &no_egg, At::Loc(tour)));
+        assert!(reach(&[], &no_egg, At::Loc(tour)));
         assert!(reach(&[(TIME, Value::Bool(true))], &no_egg, At::Loc(tour)));
         assert!(reach(&[], &|_| false, At::Loc(tour)));
     }
@@ -680,10 +737,10 @@ mod tests {
     fn the_quest_skips_read_their_settings_and_become_logic_defaults_and_notes() {
         let (o, bad) = opts(&[(EPONA, Value::Bool(true)), (MASKS, Value::Bool(true)), (BEANS, Value::Bool(true)), (BRIDGE, Value::Bool(true)), (TIME, Value::Bool(false))]);
         assert!(bad.is_empty());
-        assert_eq!(o, Opts { epona: true, masks: true, beans: true, bridge: true, ..Opts::default() });
+        assert_eq!(o, Opts { epona: true, masks: true, beans: true, bridge: true, time: true, ..Opts::default() });
         assert!(o.edits_files());
-        assert_eq!(o.logic(), vec![(TIME, "0"), ("complete_mask_quest", "1"), (BEANS, "1"), (BRIDGE, "1"), (EPONA, "1")]);
-        assert_eq!(o.defaults(), vec![(MASKS, "true"), (BEANS, "true")]);
+        assert_eq!(o.logic(), vec![("complete_mask_quest", "1"), (BEANS, "1"), (BRIDGE, "1"), (EPONA, "1")]);
+        assert_eq!(o.defaults(), vec![(TIME, "true"), (MASKS, "true"), (BEANS, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         for t in ["Epona's Song is enough to own Epona", "Happy Mask Shop quest starts complete", "bean patch starts planted", "Gerudo Valley bridge is repaired"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
@@ -743,7 +800,7 @@ mod tests {
             &[(ZORA, Value::s("open")), (JABU, Value::Bool(true))],
             &[(JABU, Value::Bool(true)), (TIME, Value::Bool(true)), (BEDS, Value::Bool(true))],
             &[(ZORA, Value::s("open")), (JABU, Value::Bool(true)), (DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("open_forest", Value::s("open")), ("open_kakariko", Value::s("open"))],
-            &[(DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("shuffle_skulltulas", Value::s("matched")), ("shuffle_dungeon_rewards", Value::s("anywhere"))],
+            &[(DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("shuffle_skulltulas", Value::s("all")), ("shuffle_dungeon_rewards", Value::s("anywhere"))],
         ];
         for (n, c) in combos.iter().enumerate() {
             let mut s: Settings = Settings::default();
@@ -859,6 +916,236 @@ mod tests {
         assert_eq!(def("Int", "Get_MagicBeans"), Some(crate::byml::Node::I32(9)));
         let exp: Option<crate::byml::Node> = rows.get("BoolExp").unwrap().as_arr().unwrap().iter().find(|r| r.get("Hash") == Some(&crate::byml::Node::U32(crate::start_defaults::key("Get_Epona_IsCompleted_Exp")))).and_then(|r| r.get("Values")).cloned();
         assert_eq!(exp.unwrap().as_arr().unwrap().len(), 2, "the Epona formula stays the game's own");
+    }
+
+    pub(crate) const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
+    const WATERFALL_NOTE_WORDS: &str = "waterfall in front of Zora's Domain starts open";
+
+    fn dry_river(n: &str) -> bool {
+        n == "Zeldas Lullaby" || n == "Progressive Scale" || n == "Iron Boots"
+    }
+
+    fn reach_dry(waterfall: &str, at: At) -> bool {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let pairs: [(&str, Value); 2] = [(WATERFALL, Value::s(waterfall)), (DOOR, Value::Bool(true))];
+        let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&pairs).logic()).unwrap();
+        let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
+        for l in w.real.clone() {
+            if p.get(l).is_some_and(|i| dry_river(&w.items.names[i])) {
+                p.put(l, junk);
+            }
+        }
+        let bag: crate::logic_items::ItemId = w.item("Bomb Bag").unwrap();
+        let s: crate::search::Search = crate::search::explore(&w, &p, &[bag]);
+        assert!(s.region_reached(w.region("Zora River").unwrap(), None), "Zora River itself must be reachable for {waterfall}");
+        match at {
+            At::Region(n) => s.region_reached(w.region(n).unwrap(), None),
+            At::Loc(n) => s.loc_access(w.loc(n).unwrap()),
+        }
+    }
+
+    #[test]
+    fn a_closed_waterfall_is_the_default_and_changes_no_plan_output() {
+        let s: Settings = Settings::default();
+        assert_eq!(s.text(WATERFALL).unwrap(), "closed");
+        let (o, bad) = opts(&[]);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(!o.waterfall);
+        assert_eq!(o, Opts { time: true, epona: true, ..Opts::default() });
+        assert!(o.any());
+        assert!(o.edits_files());
+        assert_eq!(o.logic(), vec![(EPONA, "1")]);
+        assert_eq!(o.defaults(), vec![(TIME, "true")]);
+        assert_eq!(o.notes().unwrap(), vec![crate::start_defaults::presets::note(TIME, "true").unwrap(), skips::EPONA_NOTE.to_string()]);
+        let (shut, bad) = opts(&[(WATERFALL, Value::s("closed"))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(shut, o);
+        let (bare, _) = opts(&[(EPONA, Value::Bool(false))]);
+        assert!(!bare.edits_files());
+        assert!(bare.logic().is_empty());
+    }
+
+    #[test]
+    fn an_open_waterfall_reads_into_opts_and_edits_no_file() {
+        let (o, bad) = opts(&[(WATERFALL, Value::s("open")), (EPONA, Value::Bool(false))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(o.waterfall);
+        assert_eq!(o, Opts { waterfall: true, time: true, ..Opts::default() });
+        assert!(o.any());
+        assert!(!o.edits_files());
+        let (bare, _) = opts(&[(EPONA, Value::Bool(false))]);
+        assert!(!bare.edits_files());
+        assert_eq!(o.edits_files(), bare.edits_files());
+    }
+
+    #[test]
+    fn an_open_waterfall_becomes_its_logic_value_its_new_game_default_and_a_note_right_after_the_fountain() {
+        let (alone, bad) = opts(&[(WATERFALL, Value::s("open")), (EPONA, Value::Bool(false))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(alone.logic(), vec![(WATERFALL, "open")]);
+        assert_eq!(alone.defaults(), vec![(WATERFALL, "open"), (TIME, "true")]);
+        let n: Vec<String> = alone.notes().unwrap();
+        assert!(n.iter().any(|x| x.contains(WATERFALL_NOTE_WORDS)), "{n:?}");
+        assert_eq!(n.iter().filter(|x| x.contains(WATERFALL_NOTE_WORDS)).count(), 1);
+        let (both, bad) = opts(&[(ZORA, Value::s("open")), (WATERFALL, Value::s("open")), (JABU, Value::Bool(true)), (EPONA, Value::Bool(false))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(both.logic(), vec![(ZORA, "open"), (WATERFALL, "open"), (JABU, "1")]);
+        assert_eq!(both.defaults(), vec![(ZORA, "open"), (WATERFALL, "open"), (JABU, "true"), (TIME, "true")]);
+        let (shut, _) = opts(&[(ZORA, Value::s("open")), (EPONA, Value::Bool(false))]);
+        assert!(!shut.notes().unwrap().iter().any(|x| x.contains(WATERFALL_NOTE_WORDS)));
+        assert!(!shut.logic().iter().any(|(k, _)| *k == WATERFALL));
+        assert!(!shut.defaults().iter().any(|(k, _)| *k == WATERFALL));
+    }
+
+    #[test]
+    fn the_waterfall_setting_is_a_numbered_choice_with_plain_tips() {
+        let d: &crate::settings::Setting = crate::settings::schema().get(WATERFALL).unwrap();
+        assert_eq!(WATERFALL, "sleeping_waterfall");
+        assert_eq!(d.num, 215);
+        assert_eq!(d.kind, crate::settings::Kind::Choice);
+        assert_eq!(d.group, "world");
+        assert_eq!(d.label, "Sleeping Waterfall");
+        assert_eq!(d.default, Value::s("closed"));
+        let ids: Vec<&str> = d.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["closed", "open"]);
+        assert_eq!(d.tip, "Whether the waterfall in front of Zora's Domain starts open.");
+        assert!(!d.tip.to_lowercase().contains("ntested"), "{}", d.tip);
+        let (o, bad) = opts(&[(WATERFALL, Value::s("open")), (EPONA, Value::Bool(false))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        let n: Vec<String> = o.notes().unwrap();
+        let w: Vec<&String> = n.iter().filter(|x| x.contains(WATERFALL_NOTE_WORDS)).collect();
+        assert_eq!(w.len(), 1, "{n:?}");
+        assert!(!w[0].to_lowercase().contains("untested"), "{}", w[0]);
+        let tips: Vec<&str> = std::iter::once(d.tip.as_str()).chain(d.choices.iter().map(|c| c.tip.as_str())).collect();
+        for t in tips {
+            assert!(!t.is_empty());
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        }
+    }
+
+    #[test]
+    fn the_waterfall_round_trips_in_the_settings_string_and_the_default_string_is_the_nightly_one() {
+        assert_eq!(Settings::default().encode().unwrap(), NIGHTLY_DEFAULT);
+        for v in ["open", "closed"] {
+            let mut s: Settings = Settings::default();
+            s.set(WATERFALL, Value::s(v)).unwrap();
+            let t: String = s.encode().unwrap();
+            let l: crate::settings::Loaded = Settings::decode(&t).unwrap();
+            assert!(l.warnings.is_empty(), "{v}");
+            assert_eq!(l.settings.text(WATERFALL).unwrap(), v);
+            assert_eq!(l.settings, s, "{v}");
+            assert_eq!(l.settings.encode().unwrap(), t, "{v}");
+            assert_eq!(t == NIGHTLY_DEFAULT, v == "closed", "{v} {t}");
+        }
+        for t in [NIGHTLY_DEFAULT, "OOTRR1-BEAQGGABAUOACZBEAMBAABWEOQ", "OOTRR1-XZLA", "OOTRR1-EYAQD32I", "OOTRR1-BAAQFSMI"] {
+            let l: crate::settings::Loaded = Settings::decode(t).unwrap();
+            assert!(l.warnings.is_empty(), "{t}");
+            assert_eq!(l.settings.text(WATERFALL).unwrap(), "closed", "{t}");
+            assert_eq!(l.settings.encode().unwrap(), t);
+        }
+        let frozen: Settings = Settings::decode("OOTRR1-BEAQGGABAUOACZBEAMBAABWEOQ").unwrap().settings;
+        assert_eq!(frozen.text("bridge").unwrap(), "tokens");
+        assert_eq!(frozen.text("shuffle_pots").unwrap(), "all");
+        assert_eq!(Settings::decode(NIGHTLY_DEFAULT).unwrap().settings, Settings::default());
+    }
+
+    #[test]
+    fn a_closed_waterfall_keeps_zoras_domain_behind_the_lullaby_and_vanilla_seeds_still_win() {
+        assert!(!reach_dry("closed", At::Region("ZR Behind Waterfall")));
+        assert!(!reach_dry("closed", At::Region("Zoras Domain")));
+        assert!(!reach_dry("closed", At::Loc("ZD Chest")));
+        assert!(!reach_dry("closed", At::Loc("ZD GS Frozen Waterfall")));
+        assert!(reach(&[], &|_| false, At::Region("Zoras Domain")));
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[]).logic()).unwrap();
+        let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        assert!(crate::search::explore(&w, &p, &[]).won());
+    }
+
+    #[test]
+    fn an_open_waterfall_lets_both_ages_into_zoras_domain_without_lullaby_scale_or_iron_boots() {
+        assert!(reach_dry("open", At::Region("ZR Behind Waterfall")));
+        assert!(reach_dry("open", At::Region("Zoras Domain")));
+        assert!(reach_dry("open", At::Loc("ZD Chest")));
+        assert!(reach_dry("open", At::Loc("ZD GS Frozen Waterfall")));
+    }
+
+    #[test]
+    fn an_open_waterfall_does_not_move_king_zora() {
+        let no_letter = |n: &str| n == "Rutos Letter";
+        let open: [(&str, Value); 2] = [(WATERFALL, Value::s("open")), (ZORA, Value::s("closed"))];
+        assert!(!reach(&open, &no_letter, At::Region("ZD Behind King Zora")));
+        assert!(reach(&open, &|_| false, At::Region("ZD Behind King Zora")));
+        let both: [(&str, Value); 2] = [(WATERFALL, Value::s("open")), (ZORA, Value::s("open"))];
+        assert!(reach(&both, &no_letter, At::Region("ZD Behind King Zora")));
+    }
+
+    #[test]
+    fn an_open_waterfall_generates_beatable_seeds_that_read_back_the_same_opts_and_report_the_note() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(TIME, Value::Bool(false)).unwrap();
+        s.set(WATERFALL, Value::s("open")).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        assert!(p.open.waterfall);
+        assert!(p.logic().iter().any(|(k, v)| *k == WATERFALL && *v == "open"));
+        let w: crate::world::World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+        for k in 0..2 {
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, &format!("waterfall {k}"), &crate::slice::GenOpts::default()).unwrap();
+            let back: Settings = g.seed_file.settings().unwrap().settings;
+            assert_eq!(back.text(WATERFALL).unwrap(), "open");
+            assert_eq!(crate::slice::support::plan(&back).unwrap().open, p.open, "seed {k}");
+            let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            for (l, i) in &g.seed_file.placements {
+                pl.put(w.loc(l).unwrap(), w.item(i).unwrap());
+            }
+            assert!(crate::search::explore(&w, &pl, &[]).won(), "seed {k}");
+            assert!(g.report.contains(WATERFALL_NOTE_WORDS), "seed {k}");
+        }
+    }
+
+    #[test]
+    fn an_open_waterfall_keeps_the_item_pool() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        for songs in ["off", "own"] {
+            let mut s: Settings = Settings::default();
+            s.set(TIME, Value::Bool(false)).unwrap();
+            s.set("shuffle_songs", Value::s(songs)).unwrap();
+            let mut on: Settings = s.clone();
+            on.set(WATERFALL, Value::s("open")).unwrap();
+            let a: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "waterfall pool", &crate::slice::GenOpts::default()).unwrap();
+            let b: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &on, "waterfall pool", &crate::slice::GenOpts::default()).unwrap();
+            let mut pa: Vec<String> = a.seed_file.placements.values().cloned().collect();
+            let mut pb: Vec<String> = b.seed_file.placements.values().cloned().collect();
+            pa.sort();
+            pb.sort();
+            assert_eq!(pa, pb, "{songs}");
+            assert_eq!(pb.iter().any(|i| i == "Zeldas Lullaby"), songs == "own", "{songs}");
+            assert!(!a.report.contains(WATERFALL_NOTE_WORDS), "{songs}");
+        }
+    }
+
+    #[test]
+    fn a_built_open_waterfall_seed_starts_with_the_waterfall_split_and_a_closed_one_keeps_the_game_value() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/waterfall_mods");
+        for (v, want) in [("open", true), ("closed", false)] {
+            let mut s: Settings = Settings::default();
+            s.set(WATERFALL, Value::s(v)).unwrap();
+            let name: String = format!("waterfall {v}");
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, &name, &crate::slice::GenOpts::default()).unwrap();
+            let b: crate::slice::edit::Built = crate::slice::edit::build(&g.seed_file, &root, &load, &name).unwrap();
+            let list_path: PB = crate::chest_slot::LIST.split('/').fold(b.root.join("romfs"), |a, x| a.join(x));
+            let list: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&fs::read(list_path).unwrap()).unwrap()).unwrap();
+            let rows: &crate::byml::Node = list.root.get("Data").unwrap();
+            let row: Option<crate::byml::Node> = rows.get("Bool").unwrap().as_arr().unwrap().iter().find(|r| r.get("Hash") == Some(&crate::byml::Node::U32(crate::start_defaults::key("Zorariver_TheWaterfallsplits")))).and_then(|r| r.get("DefaultValue")).cloned();
+            assert_eq!(row, Some(crate::byml::Node::Bool(want)), "{v}");
+        }
     }
 
 }

@@ -133,8 +133,9 @@ mod tests {
         assert!(pick(&d, &w, &p).left.get(OFF).is_some_and(|n| *n >= all().len()));
         let q: Plan = plan(&on()).unwrap();
         let got: Vec<String> = pick(&d, &w, &q).free.iter().map(|l| w.locs[*l].name.clone()).collect();
+        let race: [&str; 2] = crate::qol::dampe_race::RUPEE_CHESTS;
         for n in all() {
-            assert!(got.iter().any(|g| g == n), "{n}");
+            assert_eq!(got.iter().any(|g| g == n), !race.contains(&n), "{n}");
         }
     }
 
@@ -178,12 +179,34 @@ mod tests {
             assert!(!s.loc_access(w.loc(n).unwrap()), "{n}");
         }
         let s: Search = explore(&w, &without(&w, &d, &["Iron Boots"]), &g);
-        assert!(s.loc_access(w.loc("HF Rocks Near Cow Grotto Chest").unwrap()));
-        for (n, r) in [("HF Rocks Near Cow Grotto Chest", "Hyrule Field"), ("LLR Tower Ledge Chest", "LLR Tower"), ("LH Poe Chest", "Lake Hylia")] {
+        assert!(s.loc_access(w.loc("HF Paradox Chest").unwrap()));
+        for (n, r) in [("HF Paradox Chest", "Hyrule Field"), ("LLR Tower Ledge Chest", "LLR Tower"), ("LH Poe Chest", "Lake Hylia")] {
             assert_eq!(w.regions[w.locs[w.loc(n).unwrap()].region].name, r, "{n}");
         }
         let s: Search = explore(&w, &without(&w, &d, &["Progressive Hookshot", "Boomerang", "Slingshot"]), &g);
         assert!(!s.loc_access(w.loc("Dodongos Cavern GS Vines Above Stairs").unwrap()));
+    }
+
+    #[test]
+    fn a_child_alone_cannot_open_the_hf_rocks_near_cow_grotto_chest() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        let g: Vec<ItemId> = vec![w.item("Progressive Strength Upgrade").unwrap(); 3];
+        let s: Search = explore(&w, &without(&w, &d, &["Time Travel"]), &g);
+        assert!(s.loc_access(w.loc("HF Child Above Drawbridge Wonderitem 1").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Deku Scrub Grotto").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Paradox Chest").unwrap()), "the fairy note is read as an adult first");
+    }
+
+    #[test]
+    fn an_adult_alone_cannot_open_the_hf_rocks_near_cow_grotto_chest() {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &[("starting_age", "adult")]).unwrap();
+        let g: Vec<ItemId> = vec![w.item("Progressive Strength Upgrade").unwrap(); 3];
+        let s: Search = explore(&w, &without(&w, &d, &["Time Travel"]), &g);
+        assert!(s.loc_access(w.loc("HF South Poe Chest").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Deku Scrub Grotto").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Paradox Chest").unwrap()));
     }
 
     #[test]

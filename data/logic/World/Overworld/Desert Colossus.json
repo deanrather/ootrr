@@ -11,17 +11,17 @@
             "Colossus Tree Wonderitem 4": "can_use(Slingshot) or can_use(Bow)",
             "Colossus Tree Wonderitem 5": "can_use(Slingshot) or can_use(Bow)",
             "Colossus GS Bean Patch": "can_plant_bugs and can_child_attack",
-            "Colossus GS Tree": "can_use(Hookshot) and can_get_night_gs",
+            "Colossus GS Tree": "can_use(Longshot) and can_get_night_gs",
             "Colossus GS Hill": "
-                is_adult and can_get_night_gs and
-                (here(can_plant_bean) or Longshot or (logic_colossus_gs and Hookshot))",
+                (is_adult and can_get_night_gs and
+                (here(can_plant_bean) or Longshot or (logic_colossus_gs and Hookshot))) and armed_any",
             "Colossus Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "Fairy Pond": "can_play(Song_of_Storms) and has_bottle",
             "Bug Rock": "has_bottle"
         },
         "exits": {
-            "Colossus Great Fairy Fountain": "has_explosives",
+            "Colossus Great Fairy Fountain": "Bombs",
             "Spirit Temple Lobby": "True",
             "Wasteland Near Colossus": "True",
             "Colossus Grotto": "can_use(Silver_Gauntlets)"

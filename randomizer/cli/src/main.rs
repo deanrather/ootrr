@@ -13,6 +13,7 @@ mod entr_cmd;
 mod entrance_cmd;
 mod entrance_json;
 mod event_chests_cmd;
+mod extra_enemies_cmd;
 mod flags_cmd;
 mod flow_cmd;
 mod flow_sim_cmd;
@@ -80,8 +81,9 @@ const USAGE: &str = "usage:
   ootrr flow-scale <romfs_root> <load_dir> <mod_name> <factor> <min_frames> <relative_path>...
   ootrr flow-force <romfs_root> <load_dir> <mod_name> <relative_path> <event_name> <case_value> [<event_name> <case_value>]...
   ootrr intro-skip <romfs_root> <load_dir> <mod_name> [--movie-only | --scene-only | --hold | --hold-and-scene]
-  ootrr qol-mod <romfs_root> <load_dir> <mod_name> <skip-story | skip-all | anju | poe | navi-dungeons | navi-everywhere | bunny-speed | bunny-jump | big-chest-anim | owl-warps | gear-cycle>
+  ootrr qol-mod <romfs_root> <load_dir> <mod_name> <skip-story | skip-all | anju | poe | navi-dungeons | navi-everywhere | bunny-speed | bunny-jump | big-chest-anim | owl-warps | gear-cycle | low-health>
   ootrr gear-probe <romfs_root> <out_dir> [seed_player_pack.zs]...
+  ootrr hook-probe <romfs_root> <out_dir> [seed_mod_romfs]
   ootrr door-fix <romfs_root> <load_dir> <mod_name>
   ootrr door-open <romfs_root> <load_dir> <mod_name>
   ootrr deku-bridge-testmod <romfs_root> <load_dir> <mod_name>
@@ -97,6 +99,8 @@ const USAGE: &str = "usage:
   ootrr tp-merge <romfs_root> <seed_load_dir> <seed_mod_name> <dests_tsv> <out_load_dir> <out_mod_name> [--mode start|coords] [the options of tp-build]
   ootrr flow-locations-report [--tests] [--all]
   ootrr flow-locations-check <romfs_root> [flags_json]
+  ootrr gen-extra-enemies <romfs_root> <out_json> <generated-YYYY-MM-DD> [--base <placements.json>] [--rows N]
+  ootrr gen-extra-enemies --water <placements.json> <out_json>
   ootrr flow-apply <romfs_root> <load_dir> <mod_name> [--untested] <location=Item_Actor>...
   ootrr flow-verify <romfs_root> <mod_folder> [--untested] [location=Item_Actor]...
   ootrr flow-loads <romfs_root> <mod_romfs_folder>
@@ -105,11 +109,11 @@ const USAGE: &str = "usage:
   ootrr check-msbt <romfs_root> [language ... | all]
   ootrr msbt-dump <romfs_root> [language] [file_filter]
   ootrr settings-dump [--compact] [--presets <dir>] [--decode <settings_string>]
-  ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio]
+  ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
-  ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>]
-  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere] [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo]
-  ootrr colors-preview <romfs_root> <out_dir> <off|custom|random|shared> <seed_text> [<part>=<colour>...]
+  ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--plando-enemy [Map:]hash=Kind[ @ x, y, z[, yaw]]]... [--giver-test=<item>]
+  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav/.ogg songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--no-battle-music] [--no-fanfares] [--song-card] [--block-music <track or song name>]... [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon]
+  ootrr colors-preview <romfs_root> <out_dir> <off|custom|random|shared> <seed_text> [<part>=<color>...]
   ootrr slice-scan <romfs_root> <out_json>
   ootrr pot-scan <romfs_root> <out_json>
   ootrr rock-scan <romfs_root> <out_json>
@@ -119,7 +123,7 @@ const USAGE: &str = "usage:
   ootrr pots-persist <romfs_root> <load_dir> <mod_name>
   ootrr ap-test-mod <romfs_root> <load_dir> <mod_name> <item_actor>...
   ootrr ap-flag <flag_name> [on|off]
-  ootrr ap-export <out_dir> [--probes <dir>] | --settings <settings string> --out <file> [--seed <seed>] | --roll <count> <dir>
+  ootrr ap-export <out_dir> [--probes <dir>] | --settings <settings string or @file> --out <file> [--seed <seed>] [--world] | --roll <count> <dir>
   ootrr ap-build <patch.apootrr> <romfs_root> <load_dir> [mod_name] [--host eden|hookshot|longshot|nx2navi]
   ootrr ap-bridge   (started by the Archipelago client)
   ootrr pack-add <romfs_root> <load_dir> <mod_name> <Item_Actor> [--name <Obj_Actor>] [--press] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--place <ActorHash>]... [--tag <TagName>]... [--ammo] [--magic] [--own] [--model-from <Actor>] [--dry]
@@ -371,6 +375,7 @@ fn main() -> ExitCode {
         Some("intro-skip") => intro_cmd::run(&a[1..]),
         Some("qol-mod") => qol_cmd::run(&a[1..]),
         Some("gear-probe") => qol_cmd::gear_probe(&a[1..]),
+        Some("hook-probe") => qol_cmd::hook_probe(&a[1..]),
         Some("door-fix") => door_fix_cmd::run(&a[1..]),
         Some("door-open") => door_open_cmd::run(&a[1..]),
         Some("deku-bridge-testmod") => deku_bridge_cmd::testmod(&a[1..]),
@@ -435,6 +440,7 @@ fn main() -> ExitCode {
         Some("event-chests") => event_chests_cmd::run(&a[1..]),
         Some("event-chest-show") => event_chests_cmd::show(&a[1..]),
         Some("event-chests-testmod") => event_chests_cmd::testmod(&a[1..]),
+        Some("gen-extra-enemies") => extra_enemies_cmd::run(&a[1..]),
         Some("treasure-testmod") => treasure_cmd::testmod(&a[1..]),
         Some("gs-list") => gs_cmd::list(&a[1..]),
         Some("actor-find") => gs_cmd::find(&a[1..]),

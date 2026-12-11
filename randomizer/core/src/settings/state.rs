@@ -89,18 +89,35 @@ impl Schema {
             .ok_or_else(|| Error::Msg(format!("settings must be a json object, not a {}", j.kind())))?;
         let mut v: Vals = self.defaults();
         let mut warn: Vec<String> = Vec::new();
+        let mut trade: Option<bool> = None;
+        let mut mix: Option<crate::enemy_rando::swap_mix::Mix> = None;
         for (k, x) in m {
             match self.get(k) {
+                None if k == crate::open_world::trade_shuffle::OLD.1 => trade = Some(x == &Json::Bool(true)),
+                None if k == crate::enemy_rando::swap_mix::OLD.1 => mix = Some(x.as_str().map(crate::enemy_rando::swap_mix::Mix::from_setting).unwrap_or_default()),
                 None if super::list::retired_id(k) => warn.push(format!("setting {k} was removed, its value is ignored")),
                 None => warn.push(format!("unknown setting {k} ignored")),
                 Some(s) => {
-                    let val: Value = Value::from_json(x).map_err(|e| Error::Msg(format!("setting {k}: {e}")))?;
+                    let mut val: Value = crate::enemy_rando::swap_mix::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("setting {k}: {e}")))?);
+                    if let Value::Str(old) = &val
+                        && k == crate::slice::skulls::SETTING
+                        && let Some(n) = crate::slice::skulls::old_value(old)
+                    {
+                        val = Value::s(n);
+                    }
+                    if let Value::Bool(b) = val
+                        && k == crate::slice::treasure::SETTING
+                    {
+                        val = Value::s(crate::slice::treasure::old_value(b));
+                    }
                     s.check(&val)?;
                     v.insert(k.clone(), val);
                 }
             }
         }
         crate::door_gate::legacy(&mut v, m.iter().any(|(k, _)| k == crate::door_gate::SETTING));
+        crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut warn);
+        crate::enemy_rando::swap_mix::merge_old(&mut v, mix, &mut warn);
         self.normalize(&mut v);
         self.validate(&v)?;
         Ok((v, warn))
@@ -222,5 +239,42 @@ mod tests {
         let mut v: Vals = s.defaults();
         v.remove("mode");
         assert!(s.validate(&v).is_err());
+    }
+
+    fn forest(age: &str, f: &str) -> Vals {
+        let mut v: Vals = crate::settings::schema().defaults();
+        v.insert("starting_age".into(), Value::s(age));
+        v.insert("open_forest".into(), Value::s(f));
+        v
+    }
+
+    #[test]
+    fn an_adult_start_normalizes_a_closed_forest_to_open_and_disables_it() {
+        let s: &Schema = crate::settings::schema();
+        let mut v: Vals = forest("adult", "closed");
+        s.normalize(&mut v);
+        assert_eq!(v["open_forest"], Value::s("open"));
+        assert!(!s.enabled(s.get("open_forest").unwrap(), &v));
+    }
+
+    #[test]
+    fn a_child_or_random_start_keeps_a_closed_forest() {
+        let s: &Schema = crate::settings::schema();
+        for age in ["child", "random"] {
+            let mut v: Vals = forest(age, "closed");
+            s.normalize(&mut v);
+            assert_eq!(v["open_forest"], Value::s("closed"), "{age}");
+            assert!(s.enabled(s.get("open_forest").unwrap(), &v), "{age}");
+        }
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_keeps_the_zelda_skip_on() {
+        let s: &Schema = crate::settings::schema();
+        let mut v: Vals = forest("adult", "closed");
+        v.insert(crate::open_world::zelda::SKIP.into(), Value::Bool(true));
+        s.normalize(&mut v);
+        assert_eq!(v["open_forest"], Value::s("open"));
+        assert_eq!(v[crate::open_world::zelda::SKIP], Value::Bool(true));
     }
 }

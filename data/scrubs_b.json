@@ -12,29 +12,29 @@
     {"key": "Jabu", "step": 4, "location": "Jabu Jabus Belly Deku Scrub", "flag": "HavePlayedEvent.Enemy_Scrub_Business_RedPotion_01", "price": 20, "why": "the only scrub inside Jabu Jabu, OoTR Jabu Jabus Belly Deku Scrub", "placements": [
       {"file": "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", "hash": "9496373148524757782", "talk": "Enemy_Scrub_Business_Item", "attacked": "Enemy_Scrub_Business_Item"}
     ]},
-    {"key": "Dodongo", "step": 4, "location": "", "flag": "", "price": 20, "why": "one remake scrub (room 7) against four OoTR Dodongos Cavern scrubs, the mapping is undecided", "placements": [
+    {"key": "Dodongo", "step": 4, "location": "Dodongos Cavern Business Scrub", "flag": "HavePlayedEvent.Enemy_Scrub_Business_Shield_Deku_01", "price": 20, "why": "the only scrub in Dodongos Cavern (room 7, next to a bombable wall crack), a new location", "placements": [
       {"file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "hash": "7388739057158296701", "talk": "Enemy_Scrub_Business_Item", "attacked": "Enemy_Scrub_Business_Item"}
     ]},
-    {"key": "Well", "step": 5, "location": "", "flag": "", "price": 30, "why": "remake only scrub, OoTR has no Bottom of the Well scrub, a new logic location would change every seed", "placements": [
+    {"key": "Well", "step": 5, "location": "Bottom of the Well Business Scrub", "flag": "HavePlayedEvent.Dm_StaffCredit_0003", "price": 30, "why": "remake only scrub in the left side room of the Bottom of the Well, a new location", "placements": [
       {"file": "Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs", "hash": "15945446340598299551", "talk": "Enemy_Scrub_Business_GreenPotion_01", "attacked": ""}
     ]},
-    {"key": "Shadow", "step": 5, "location": "", "flag": "", "price": 30, "why": "remake only scrub, OoTR has no Shadow Temple scrub, a new logic location would change every seed", "placements": [
+    {"key": "Shadow", "step": 5, "location": "Shadow Temple Business Scrub", "flag": "HavePlayedEvent.Dm_StaffCredit_0004", "price": 30, "why": "remake only scrub on the east ledge of the Shadow Temple huge pit, a new location", "placements": [
       {"file": "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", "hash": "8721287453021850502", "talk": "Enemy_Scrub_Business_GreenPotion_01", "attacked": ""}
     ]},
-    {"key": "HfSeeds", "step": 6, "location": "", "flag": "", "price": 30, "why": "one of three Hyrule Field grotto scrubs, both the LLR and the LH grotto of OoTR sell seeds, nuts and bombs, the positions do not tell which grotto it is", "placements": [
+    {"key": "HfSeeds", "step": 6, "location": "HF Grotto South of LLR Wall Business Scrub Seeds", "flag": "HavePlayedEvent.Dm_StaffCredit_0020", "price": 30, "why": "seeds scrub of the child only bomb grotto south of the Lon Lon Ranch wall, a new location", "placements": [
       {"file": "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs", "hash": "12901354557574090016", "talk": "Enemy_Scrub_Business_DekuSeed_01", "attacked": ""}
     ]},
-    {"key": "HfNuts", "step": 6, "location": "", "flag": "", "price": 20, "why": "one of three Hyrule Field grotto scrubs, LLR or LH grotto is undecided", "placements": [
+    {"key": "HfNuts", "step": 6, "location": "HF Grotto South of LLR Wall Business Scrub Nuts", "flag": "HavePlayedEvent.Dm_Ending_0010", "price": 20, "why": "nuts scrub of the child only bomb grotto south of the Lon Lon Ranch wall, a new location", "placements": [
       {"file": "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs", "hash": "17418042722045679657", "talk": "Enemy_Scrub_Business_DekuNuts_01", "attacked": ""}
     ]},
-    {"key": "HfBombs", "step": 6, "location": "", "flag": "", "price": 35, "why": "one of three Hyrule Field grotto scrubs, LLR or LH grotto is undecided", "placements": [
+    {"key": "HfBombs", "step": 6, "location": "HF Grotto South of LLR Wall Business Scrub Bombs", "flag": "HavePlayedEvent.Dm_Ending_0020", "price": 35, "why": "bombs scrub of the child only bomb grotto south of the Lon Lon Ranch wall, a new location", "placements": [
       {"file": "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs", "hash": "16672855544778411393", "talk": "Enemy_Scrub_Business_Bomb_01", "attacked": ""}
     ]},
-    {"key": "LwPotion", "step": 7, "location": "", "flag": "", "price": 30, "why": "two variants in one spot near the Deku Theater, two OoTR theater scrubs against four remake candidates and the items do not match, undecided", "placements": [
+    {"key": "LwPotion", "step": 7, "location": "LW Theater Business Scrub Potion", "flag": "HavePlayedEvent.Dm_Ending_0025", "price": 30, "why": "two variants in one spot near the Deku Theater, one sale, a new location", "placements": [
       {"file": "Banc/LostWood/LostWood_Child_Static.bcett.byml.zs", "hash": "15048088372638595204", "talk": "Enemy_Scrub_Business_Potion", "attacked": "Enemy_Scrub_Business_Potion"},
       {"file": "Banc/LostWood/LostWood_Child_Static.bcett.byml.zs", "hash": "11385057993574159532", "talk": "Enemy_Scrub_Business_Potion", "attacked": "Enemy_Scrub_Business_Potion"}
     ]},
-    {"key": "LwBug", "step": 7, "location": "", "flag": "", "price": 30, "why": "bug scrub near the Deku Theater, the same undecided theater mapping", "placements": [
+    {"key": "LwBug", "step": 7, "location": "LW Theater Business Scrub Bug", "flag": "HavePlayedEvent.Npc_StepStart_Sub_Base", "price": 30, "why": "bug scrub near the Deku Theater, a new location", "placements": [
       {"file": "Banc/LostWood/LostWood_Child_Static.bcett.byml.zs", "hash": "2569517939889411425", "talk": "Enemy_Scrub_Business_Item_SellBug", "attacked": "Enemy_Scrub_Business_Item_SellBug"}
     ]}
   ]

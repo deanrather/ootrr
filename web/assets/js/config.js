@@ -2,6 +2,7 @@ import { h, fill, debounce } from "./dom.js";
 import { get, q } from "./api.js";
 import { state, touch } from "./store.js";
 import { colour_editor } from "./cosmetics.js";
+import { music_editor, music_changed } from "./music.js";
 import { pick_folder, pick_package } from "./picker.js";
 import { tip_button } from "./tooltip.js";
 import { marked } from "./controls.js";
@@ -9,15 +10,20 @@ import { marked } from "./controls.js";
 const NAME_RE = /^[A-Za-z0-9 _\-!.]{1,64}$/;
 
 export function name_ok(s) {
-  return NAME_RE.test(s) && !s.includes("..") && s.trim() === s;
+  const t = s.replaceAll("<seed>", "seed");
+  return NAME_RE.test(t) && !t.includes("..") && t.trim() === t;
 }
 
 export function gen_missing() {
   const miss = [];
   if (!state.paths.game.trim()) miss.push("the extracted game folder");
+  if (install_on() && !(state.paths.dev || "").trim()) miss.push("the install folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
-  if (!state.paths.mod.trim()) miss.push("the mod folder");
   return miss.join(" and ");
+}
+
+export function install_on() {
+  return !!state.install_folder || !!(state.info && state.info.dev);
 }
 
 export function update_needed() {
@@ -53,28 +59,48 @@ const SHUFFLE = (what) => [
 
 const CONFIG = { id: "config", label: "Configuration", heading: "Configuration" };
 const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Configuration" };
+const MUSIC = { id: "music", label: "Music", heading: "Configuration" };
+const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
-  { id: "host", page: CONFIG, section: "Where you play", label: "Game", choices: HOSTS,
-    tip: "Lichii and Eden use their load folder. Hookshot, Longshot and NX2navi use the mods folder inside the game folder." },
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
-    tip: "The folder with your extracted game files, version 1.1.1 (the game with its 1.1.1 update installed), or the game packed as a .nup or .nx (Package…). Version 1.0.0 is not enough on its own: if a 1.0.0 game is picked, a second field for the 1.1.1 update appears below it. A package holding the base and its update is read as both. Games are only read, never changed. From a package, only the files the build reads (about 370 MB, or about 2.3 GB with music or sound shuffle) are unpacked for each build into the app's data folder and deleted afterwards." },
-  { id: "mod", page: CONFIG, section: "Folders", label: "Mod folder", tip: "The folder your emulator or loader reads mods from. Generate writes the mod here." },
-  { id: "name", page: CONFIG, section: "Folders", label: "Mod name", tip: "The name of the mod's own folder. Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends." },
-  { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete all other seeds",
-    tip: "After Generate writes this mod, every other seed beside it in the mod folder is deleted: the folders that hold a Spoiler.txt and a romfs folder, which only randomizer seeds have. Other mods are left alone. Seeds built without a spoiler log are not found." },
+    tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
+  { id: "install", page: CONFIG, section: "Folders", label: "Install directly to a folder",
+    tip: "Build the seed straight into your mods folder instead of downloading a zip." },
+  { id: "dev", page: CONFIG, section: "Folders", label: "Install folder",
+    tip: "The folder your mods go in. For Longshot, the profile's mods folder: the seed is added to that profile and switched on. For Lichii or Eden, right click the game and choose Open Mod Data Location." },
+  { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete other OOTRR seeds",
+    tip: "Delete the other OOTRR seeds in the install folder after each build. Other mods are left alone. When off, they stay, and Longshot switches them off so only the new seed is on." },
+  { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
+    tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
-    tip: "Type a seed to make the same game again. Left empty, Generate picks a random seed. This box is never filled in for you. The seed that was used is in the spoiler log and on the Seed page." },
+    tip: "Type a seed to make the same game again, or leave it empty for a random one." },
   { id: "spoiler_log", page: CONFIG, section: "Seed", label: "Include Spoiler Log",
-    tip: "Writes Spoiler.txt into the mod folder next to the mod. It lists the seed, the settings string, every setting used, the expected playthrough step by step, and the item at every location. Off, no spoiler is made and an old Spoiler.txt is removed." },
-  { id: "music", page: COSMETICS, section: "Music and sound", label: "Music shuffle", choices: SHUFFLE("music"),
-    tip: "Music changes only the mod you build, never the seed, so the same seed can be built with different music. Cutscene music keeps its own tracks. Themes built from stacked layers trade whole layer sets. Area themes that change with the time of day play one track all day. Jingles only trade with other jingles." },
-  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffles sound effects in the mod you build. The seed is not changed." },
+    tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
+  { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
+    tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
+  { id: "music", page: MUSIC, section: "Music and sound", label: "Music",
+    tip: "Turn it off for no music at all: background music, fanfares and jingles, including the Lost Woods music that guides you. Which track plays where is set in Music by place." },
+  { id: "custom_music", page: MUSIC, section: "Music and sound", label: "Custom music folder",
+    tip: "Optional. A folder of .wav and .ogg (Vorbis or Opus) songs, and of Ship of Harkinian .otr or .o2r music packs (sequence packs need the N64 ROM; streamed-audio packs, with their left and right channels joined, do not), that join the music shuffle. An .ogg song loops at its LOOPSTART/LOOPEND tags when it has them. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. Pick songs for places in Music by place, or let it re-roll the places at each build: then every song gets a place while places last. Untested in game." },
+  { id: "n64_rom", page: MUSIC, section: "Music and sound", label: "N64 ROM for music packs",
+    tip: "Only for .otr and .o2r music packs: they hold the notes of each tune, and the instruments come from your own Ocarina of Time N64 ROM (NTSC 1.0, .z64, .n64 or .v64). Leave it empty if the ROM is in the custom music folder." },
+  { id: "battle_music", page: MUSIC, section: "Music and sound", label: "Battle music",
+    tip: "Turn it off and ordinary enemies no longer start the battle music, so the area music plays on through fights. Mini-bosses and bosses keep their music. Untested in game." },
+  { id: "fanfares", page: MUSIC, section: "Music and sound", label: "Fanfares",
+    tip: "Turn it off to mute the fanfares: item gets, puzzle solved, boss cleared, game over and the like. The area music still pauses for them as usual. Untested in game." },
+  { id: "now_playing", page: MUSIC, section: "Music and sound", label: "Song title card",
+    tip: "When the music of an area starts, a small card in the corner names the song, a little after the card that names the place. It needs a music shuffle, music picks or custom music; battle, boss and fanfare music show no card. Untested in game." },
+  { id: "sfx", page: MUSIC, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
-    tip: "Draws a Randomizer line under the title screen logo. It changes the title screen files, so turn it off if another mod (a title screen, menu or UI mod) changes them too. The build stops and names the other mod when they clash. The seed is not changed." },
-  { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Colours cover the three tunics, the swords, the shields, Navi, hair, the boomerang gem, the gauntlet jewels and recovery hearts. Pick a colour with a part's swatch, or roll one with its die. Randomize unlocked gives every unlocked part its own random colour, vivid, deep, pastel, soft, dark, muted or a grey. Shades of one colour picks one colour and gives every unlocked part its own lighter, darker or softer shade of it. Lock a part or a whole group to keep its colour through these buttons. With Re-roll unlocked parts on every build, the unlocked parts get new colours at each build and the locked ones keep theirs. Only Link's own tunic is recoloured: Mido and the Fairy Ocarina holder keep theirs. Particle glows, trails and the menu keep their own colours. The swatch of a part left original is only a rough guide to the game's colour." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave empty for new random music, sounds and re-rolled colours on every build. The build notes name the cosmetic seed that was used: type it here to build the same ones again. Colours picked or rolled on this page do not depend on it." },
+    tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
+  { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
+    tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
+  { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
+    tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
+  { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
+  { id: "music_places", page: MUSIC, section: "Music by place", label: "Tracks",
+    tip: "The track each place plays: its own, another game track of its kind, or one of your songs. The seed plays exactly what is shown here. Turn on re-rolling to deal new tracks to the unlocked places at each build, the way part colors re-roll." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -85,9 +111,12 @@ function set_status(el, kind, title) {
   el.hidden = kind === "none";
 }
 
+// Fields that are one checkbox: drawn as the box with its label beside it.
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon"]);
+
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
-  const check = f.id === "spoiler_log" || f.id === "delete_others";
+  const check = CHECKS.has(f.id);
   const head = check
     ? h("div", { class: "wl" }, h("label", { class: "chk", for: `f_${f.id}` }, control, h("span", null, marked(f.label, terms))), tip)
     : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, badge || null);
@@ -194,6 +223,8 @@ function found_text(r) {
   return `v1.0.0 game at ${r.romfs}, with the v1.1.1 update at ${r.update}`;
 }
 
+let recheck_songs = null;
+
 export function field_el(f, terms = []) {
   const p = state.paths;
   const cos = state.cosmetic;
@@ -203,12 +234,12 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  if (f.id === "game" || f.id === "mod") {
+  if (f.id === "game" || f.id === "mod" || f.id === "dev") {
     const out = h("div", { class: "why err", "aria-live": "polite" });
     const upd = f.id === "game" ? update_box(() => check()) : null;
     const stat = h("span", { class: "stat", role: "img", hidden: true });
     const inp = h("input", { type: "text", id: `f_${f.id}`, value: p[f.id], spellcheck: "false", autocomplete: "off",
-      placeholder: f.id === "game" ? "Folder with the extracted game files, or a .nup or .nx" : "Folder the game loads mods from" });
+      placeholder: f.id === "game" ? "Folder with the extracted game files, or a .nup or .nx" : f.id === "dev" ? "Folder every build goes to, made if it is missing" : "Folder the game loads mods from" });
     const check = async () => {
       const v = p[f.id].trim();
       out.textContent = "";
@@ -235,7 +266,7 @@ export function field_el(f, terms = []) {
           touch();
         } else {
           await get(`/api/fs?path=${q(v)}`);
-          if (v !== p.mod.trim()) return;
+          if (v !== p[f.id].trim()) return;
           state.mod_check = { ok: true };
           set_status(stat, "ok", "Folder found");
         }
@@ -259,10 +290,136 @@ export function field_el(f, terms = []) {
       check();
     };
     const from = () => inp.value.trim();
-    const browse = pick_button("Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
-    const pack = f.id === "game" ? pick_button("Package…", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
+    const browse = pick_button(f.id === "game" ? "Browse for Extracted" : "Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
+    const pack = f.id === "game" ? pick_button("Browse for .nup", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
     check();
-    return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
+    const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
+    if (f.id === "dev") {
+      el.classList.add("sub");
+      el.hidden = !install_on();
+    }
+    return el;
+  }
+  if (f.id === "install") {
+    const dev = !!(state.info && state.info.dev);
+    const box = h("input", { type: "checkbox", id: "f_install", checked: install_on(), disabled: dev, title: dev ? "Always on in developer mode" : null });
+    box.addEventListener("change", () => {
+      state.install_folder = box.checked;
+      for (const el of document.querySelectorAll('.w[data-id="dev"], .w[data-id="delete_others"]')) el.hidden = !box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "merge") {
+    const out = h("div", { class: "why err", "aria-live": "polite" });
+    const stat = h("span", { class: "stat", role: "img", hidden: true });
+    const inp = h("input", { type: "text", id: "f_merge", value: p.merge || "", spellcheck: "false", autocomplete: "off", placeholder: "Leave empty to merge with the mods in the mod folder" });
+    const check = async () => {
+      const v = (p.merge || "").trim();
+      out.textContent = "";
+      if (!v) return set_status(stat, "none", "");
+      set_status(stat, "wait", "Checking the folder");
+      try {
+        await get(`/api/fs?path=${q(v)}`);
+        if (v !== (p.merge || "").trim()) return;
+        set_status(stat, "ok", "Folder found");
+      } catch (e) {
+        set_status(stat, "bad", e.message);
+        out.textContent = e.message;
+      }
+    };
+    const later = debounce(check, 350);
+    inp.addEventListener("input", () => {
+      p.merge = inp.value;
+      touch();
+      later();
+    });
+    const set = (v) => {
+      inp.value = v;
+      p.merge = v;
+      touch();
+      check();
+    };
+    const browse = pick_button("Browse", "Browse for the folder your other mods are in", pick_folder, () => inp.value.trim(), "Pick the mods to merge with", set);
+    check();
+    return row(f, terms, h("div", { class: "pathrow" }, inp, browse), [out], stat);
+  }
+  if (f.id === "custom_music") {
+    const out = h("div", { class: "why", "aria-live": "polite" });
+    const stat = h("span", { class: "stat", role: "img", hidden: true });
+    const inp = h("input", { type: "text", id: "f_custom_music", value: cos.custom_music || "", spellcheck: "false", autocomplete: "off", placeholder: "Leave empty for the game's music only" });
+    const check = async () => {
+      const v = (cos.custom_music || "").trim();
+      out.textContent = "";
+      out.classList.remove("err");
+      if (!v) {
+        music_changed();
+        return set_status(stat, "none", "");
+      }
+      set_status(stat, "wait", "Checking the folder");
+      try {
+        const r = await get(`/api/fs?path=${q(v)}`);
+        if (v !== (cos.custom_music || "").trim()) return;
+        const files = (r.entries || []).filter((e) => e.kind === "file");
+        const songs = files.filter((e) => /\.(wav|ogg)$/i.test(e.name)).length;
+        const packs = files.filter((e) => /\.(otr|o2r)$/i.test(e.name)).length;
+        const rom = files.some((e) => /\.(z64|n64|v64)$/i.test(e.name));
+        if (!songs && !packs) {
+          set_status(stat, "bad", "No songs");
+          out.classList.add("err");
+          out.textContent = "This folder has no songs. Put .wav or .ogg songs, or .otr/.o2r music packs, in it.";
+          return;
+        }
+        set_status(stat, "ok", "Folder found");
+        const parts = [];
+        if (songs) parts.push(`${songs} song${songs === 1 ? "" : "s"}`);
+        if (packs) parts.push(`${packs} music pack${packs === 1 ? "" : "s"}${rom ? " and an N64 ROM" : ""}`);
+        const need = packs && !rom && !(cos.n64_rom || "").trim() ? " Sequence music packs need your N64 ROM (streamed-audio packs do not): set it below, or put it in this folder." : "";
+        out.textContent = `${parts.join(" and ")} found.${need}${cos.music_reroll ? "" : " Pick them in Music by place, or turn on re-rolling there, to use them."}`;
+        music_changed();
+      } catch (e) {
+        set_status(stat, "bad", e.message);
+        out.classList.add("err");
+        out.textContent = e.message;
+      }
+    };
+    const later = debounce(check, 350);
+    inp.addEventListener("input", () => {
+      cos.custom_music = inp.value;
+      touch();
+      later();
+    });
+    const set = (v) => {
+      inp.value = v;
+      cos.custom_music = v;
+      touch();
+      check();
+    };
+    recheck_songs = check;
+    const browse = pick_button("Browse", "Browse for the folder your songs are in", pick_folder, () => inp.value.trim(), "Pick the folder of songs", set);
+    check();
+    return row(f, terms, h("div", { class: "pathrow" }, inp, browse), [out], stat);
+  }
+  if (f.id === "n64_rom") {
+    const inp = h("input", { type: "text", id: "f_n64_rom", value: cos.n64_rom || "", spellcheck: "false", autocomplete: "off", placeholder: "Only for .otr/.o2r packs; empty uses a ROM in the song folder" });
+    const set = (v) => {
+      inp.value = v;
+      cos.n64_rom = v;
+      touch();
+      if (recheck_songs) recheck_songs();
+    };
+    const later = debounce(() => {
+      if (recheck_songs) recheck_songs();
+    }, 350);
+    inp.addEventListener("input", () => {
+      cos.n64_rom = inp.value;
+      touch();
+      later();
+    });
+    const browse = pick_button("Browse", "Browse for your Ocarina of Time N64 ROM", pick_package, () => inp.value.trim(), "Pick your Ocarina of Time N64 ROM", set);
+    const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse));
+    el.classList.add("sub");
+    return el;
   }
   if (f.id === "name") {
     const out = h("div", { class: "hint", "aria-live": "polite" });
@@ -294,12 +451,23 @@ export function field_el(f, terms = []) {
       state.delete_others = box.checked;
       touch();
     });
-    return row(f, terms, box);
+    const el = row(f, terms, box);
+    el.classList.add("sub");
+    el.hidden = !install_on();
+    return el;
   }
   if (f.id === "spoiler_log") {
     const box = h("input", { type: "checkbox", id: "f_spoiler_log", checked: state.spoiler_log });
     box.addEventListener("change", () => {
       state.spoiler_log = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "race_seed") {
+    const box = h("input", { type: "checkbox", id: "f_race_seed", checked: !!state.race_seed });
+    box.addEventListener("change", () => {
+      state.race_seed = box.checked;
       touch();
     });
     return row(f, terms, box);
@@ -312,14 +480,49 @@ export function field_el(f, terms = []) {
     });
     return row(f, terms, box);
   }
+  if (f.id === "music" || f.id === "fanfares") {
+    const key = f.id === "music" ? "music_on" : "fanfares";
+    const box = h("input", { type: "checkbox", id: `f_${f.id}`, checked: cos[key] !== false });
+    box.addEventListener("change", () => {
+      cos[key] = box.checked;
+      touch();
+      if (f.id === "music") music_changed();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "battle_music") {
+    const box = h("input", { type: "checkbox", id: "f_battle_music", checked: cos.battle !== false });
+    box.addEventListener("change", () => {
+      cos.battle = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "now_playing") {
+    const box = h("input", { type: "checkbox", id: "f_now_playing", checked: cos.now_playing === true });
+    box.addEventListener("change", () => {
+      cos.now_playing = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "hud_icon") {
+    const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
+    box.addEventListener("change", () => {
+      cos.icon = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
   if (f.id === "colors") return row(f, terms, colour_editor());
-  if (f.id === "music" || f.id === "sfx") {
+  if (f.id === "music_places") return row(f, terms, music_editor());
+  if (f.id === "sfx") {
     return row(f, terms, select(f.id, f.choices, cos[f.id], (v) => {
       cos[f.id] = v;
       touch();
     }));
   }
-  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colours each build" });
+  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colors each build" });
   inp.addEventListener("input", () => {
     cos.seed = inp.value;
     touch();
@@ -334,7 +537,9 @@ export function gen_line() {
     line.classList.toggle("ready", !miss);
     line.textContent = miss
       ? `Fill in ${miss}, then use Generate at the top right.`
-      : `Generate, at the top right, writes the mod to ${mod_target()}${state.spoiler_log ? ", with Spoiler.txt beside it" : ""}.`;
+      : install_on()
+      ? `Generate, at the top right, builds the seed straight into the install folder${state.race_seed ? ", a race seed with no spoiler log" : ""}.`
+      : `Generate, at the top right, builds the seed and downloads the mod as a zip${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr inside" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr inside" : ""}.`;
   };
   draw();
   return { el: line, draw };

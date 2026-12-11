@@ -64,7 +64,7 @@ export function open_picker(anchor, { title, value, onchange, onreset }) {
   const hue_th = h("span", { class: "cpop-th" });
   const hue = h("div", { class: "cpop-hue", tabindex: "0", role: "slider", "aria-label": "Hue", "aria-valuemin": "0", "aria-valuemax": "360" }, hue_th);
   const prev = h("span", { class: "cpop-prev", "aria-hidden": "true" });
-  const hex = h("input", { type: "text", class: "cpop-hex", maxlength: "7", spellcheck: "false", autocomplete: "off", "aria-label": "Hex colour" });
+  const hex = h("input", { type: "text", class: "cpop-hex", maxlength: "7", spellcheck: "false", autocomplete: "off", "aria-label": "Hex color" });
   const used = recent();
 
   const paint = (typed) => {
@@ -134,7 +134,7 @@ export function open_picker(anchor, { title, value, onchange, onreset }) {
     set(true);
   });
 
-  const box = h("div", { class: "cpop", role: "dialog", "aria-label": `${title} colour` },
+  const box = h("div", { class: "cpop", role: "dialog", "aria-label": `${title} color` },
     h("div", { class: "cpop-head" }, h("span", null, title), h("button", { type: "button", class: "cib", "aria-label": "Close", title: "Close", onclick: () => box.close() }, "×")),
     sv, hue,
     h("div", { class: "cpop-row" }, prev, hex),

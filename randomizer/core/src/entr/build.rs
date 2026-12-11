@@ -194,7 +194,7 @@ pub fn stage(rf: &mut Romfs, cat: &Cat, mv: &[Move], edits: &mut Vec<Edited>) ->
 }
 
 pub fn apply(rf: &mut Romfs, seed: &SeedFile, edits: &mut Vec<Edited>) -> Res<Vec<String>> {
-    if seed.entrances.is_empty() {
+    if !seed.entrances.keys().any(|k| crate::entr::gate_key(k)) {
         return Ok(Vec::new());
     }
     let m: Mode = mode::parse(seed.settings()?.settings.text(mode::SETTING).unwrap_or("off"))?;
@@ -211,6 +211,9 @@ pub fn apply(rf: &mut Romfs, seed: &SeedFile, edits: &mut Vec<Edited>) -> Res<Ve
     let st: Staged = stage(rf, &cat, &mv, edits)?;
     let mut notes: Vec<String> = text::report(&l).lines().map(|x| x.to_string()).collect();
     notes.push(format!("{} entrance actors were rewritten in {} map files for the dungeon entrances.", st.actors, st.files.len()));
+    if crate::entr::lake::moved(&l)? {
+        notes.push(crate::entr::lake::NOTE.to_string());
+    }
     Ok(notes)
 }
 

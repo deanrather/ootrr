@@ -49,7 +49,8 @@ pub const PREFIX: &str = "OOTRRDoorGate";
 pub const ALTAR_NOTE: &str = "Door of Time: the altar in the Temple of Time answers the Song of Time until the door is open (Market_Child_TimeTempleDoor_OcarinaReacts is rewritten to the door's opened flag), and the opening scene checks the chosen requirement in place of Zelda's escape. Opening the door early moves the Door of Time quest to Step06 only once it is past Step04, so Zelda's escape, the Ocarina of Time and the Song of Time stay checks, the door's logic module keeps it open from its opened flag, and the Master Sword can be drawn without the quest.";
 pub const VANILLA_NOTE: &str = "Door of Time, Closed - Vanilla: the song opens the door once Dodongo's Cavern and Jabu-Jabu's Belly are cleared (Get_StoneOfFire_IsCompleted_Exp and Get_StoneOfWater_IsCompleted_Exp).";
 pub const NOTE: &str = "Door of Time, Closed - Classic: the song opens the door once the three Spiritual Stones are held (DoorOfTime_IsAfter_Srep2_1_1_Exp).";
-pub const ESCAPE_NOTE: &str = "Zelda's escape waits for the three Spiritual Stones in place of Dodongo's Cavern and Jabu-Jabu's Belly: clearing those two dungeons no longer moves the Door of Time quest, and the escape area in Hyrule Field appears while DoorOfTime_IsAfter_Step2_1_Exp holds (Impa's send off played, the escape not played yet, the Stones held).";
+pub const ESCAPE_NOTE: &str = "Zelda's escape waits for the three Spiritual Stones in place of Dodongo's Cavern and Jabu-Jabu's Belly: the escape area in Hyrule Field appears while DoorOfTime_IsAfter_Step2_1_Exp holds (the Stones held, the escape not played yet), whether or not Zelda and Impa were met.";
+pub const ESCAPE_DUNGEONS_NOTE: &str = "Zelda's escape no longer waits for the Zelda meeting: the escape area in Hyrule Field appears while DoorOfTime_IsAfter_Step2_1_Exp holds (Dodongo's Cavern and Jabu-Jabu's Belly cleared, the escape not played yet), whether or not Zelda and Impa were met, and the Ocarina of Time lands in the moat once the escape has played.";
 pub const SONG_ONLY_NOTE: &str = "Door of Time, Closed - Song Only: the Song of Time opens the door with no other requirement.";
 pub const MOAT_NOTE: &str = "Zelda's Escape, Not Required: the Ocarina of Time lies in the castle moat from the start (its logic module no longer waits for the Door of Time quest's Step04, and its map entry is present until HyruleField_DoorOfTime_GetOcarinaOfTime has played), so HF Ocarina of Time Item and Song from Ocarina of Time need neither the two dungeons nor Zelda's escape. Zelda's escape never plays: its area in Hyrule Field is absent (its presence reads Get_StoneOfFire_IsAfter_Ready_Exp, always true, negated) and clearing Dodongo's Cavern and Jabu-Jabu's Belly no longer moves the Door of Time quest.";
 pub const SONGLESS_NOTE: &str = "Door of Time, Song of Time not required: the door opens by itself as soon as the requirement is met (the door's logic module reads the requirement next to its quest step: Get_StoneOfFire_IsCompleted_Exp and Get_StoneOfWater_IsCompleted_Exp for Closed - Vanilla, DoorOfTime_IsAfter_Srep2_1_1_Exp, rewritten to the three Stones, for Closed - Classic).";
@@ -77,6 +78,7 @@ const IS_EQUAL: u16 = 2;
 const AND_OP: i32 = 3;
 const OR_OP: i32 = 4;
 const NOT_OP: i32 = 5;
+const READ_EXP_OP: i32 = 10;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Need {
@@ -105,13 +107,21 @@ impl Opts {
         self.need != Need::Vanilla
     }
 
+    /// Zelda's escape plays from its own area (not the Door of Time quest step), whatever the
+    /// requirement: everything but the moat choice, which has no escape.
+    pub fn area(&self) -> bool {
+        !self.moat
+    }
+
     pub fn exps(&self) -> Vec<Edit> {
         let mut out: Vec<Edit> = Vec::new();
         if !self.open {
             out.push(Edit::Exp(REACTS.to_string(), vec![(0, OPENED.to_string())]));
         }
-        if self.escape() {
+        if self.area() {
             out.push(Edit::Exp(ESCAPE_EXP.to_string(), terms(self.need)));
+        }
+        if self.escape() {
             out.push(Edit::Exp(REQ_EXP.to_string(), req_terms(self.need)));
         }
         out
@@ -133,6 +143,19 @@ impl Opts {
         out
     }
 
+    pub fn needs(&self) -> Option<&'static str> {
+        if self.open {
+            return None;
+        }
+        Some(match (self.only, self.need, self.song) {
+            (true, _, _) => "Play the Song of Time at the altar.",
+            (false, Need::Vanilla, true) => "Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar.",
+            (false, Need::Vanilla, false) => "Clear Dodongo's Cavern and Jabu-Jabu's Belly.",
+            (false, Need::Stones, true) => "Hold the three Spiritual Stones, then play the Song of Time at the altar.",
+            (false, Need::Stones, false) => "Hold the three Spiritual Stones.",
+        })
+    }
+
     pub fn notes(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         if self.moat {
@@ -149,6 +172,8 @@ impl Opts {
         }
         if self.escape() {
             out.push(ESCAPE_NOTE.to_string());
+        } else if self.area() {
+            out.push(ESCAPE_DUNGEONS_NOTE.to_string());
         }
         if !self.song {
             out.push(SONGLESS_NOTE.to_string());
@@ -161,18 +186,19 @@ pub fn settings() -> Vec<Setting> {
     vec![
         Setting::choice(109, SETTING, "world", "Door of Time", VANILLA)
             .tip("What it takes to open the Door of Time. With a Closed choice, play the Song of Time at the altar in the Temple of Time once the requirement is met.")
-            .opt(VANILLA, "Closed - Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly, as in the remake.")
+            .opt(VANILLA, "Closed - Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(STONES, "Closed - Classic", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too.")
             .opt(SONG_ONLY, "Closed - Song Only", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(OPEN, "Open", "The Door of Time is open from the start."),
-        Setting::choice(133, ESCAPE, "world", "Zelda's Escape", MOAT_CHOICE)
-            .tip("With the Door of Time Open or Closed - Song Only: what it takes for Zelda's escape, which leads to the Ocarina of Time in the castle moat and the Song of Time.")
-            .opt(VANILLA, "Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly, as in the remake.")
-            .opt(STONES, "Classic", "Hold all three Spiritual Stones, as in the original game.")
-            .opt(MOAT_CHOICE, "Not Required", "Zelda's escape never plays. The Ocarina of Time waits in the castle moat from the start, with the Song of Time after it.")
-            .dep(SETTING, crate::settings::model::Cond::In(vec![Value::s(OPEN), Value::s(SONG_ONLY)])),
+        Setting::choice(133, ESCAPE, "world", "Zelda's Escape", VANILLA)
+            .tip("When Zelda escapes and drops the Ocarina of Time in the moat. Used with Door of Time set to Open or Song Only.")
+            .opt(VANILLA, "Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly.")
+            .opt(STONES, "Classic", "Hold all three Spiritual Stones.")
+            .opt(MOAT_CHOICE, "Not Required", "Zelda never escapes. The Ocarina of Time is in the moat from the start.")
+            .dep(SETTING, crate::settings::model::Cond::In(vec![Value::s(OPEN), Value::s(SONG_ONLY)]))
+            .wire_as(Value::s(MOAT_CHOICE)),
         Setting::toggle(134, SONG, "world", "Additionally requires Song of Time", true)
-            .tip("On, the Song of Time must be played at the altar once the requirement is met. Off, the door opens by itself as soon as the requirement is met.")
+            .tip("On, play the Song of Time at the altar to open the door. Off, it opens by itself once you meet the requirement.")
             .when_not(SETTING, OPEN)
             .when_not(SETTING, SONG_ONLY),
     ]
@@ -222,12 +248,12 @@ pub fn req_terms(n: Need) -> Vec<(i32, String)> {
     held(n).unwrap_or_else(|| vec![(0, SENT.to_string()), (0, SENT.to_string()), (NOT_OP, String::new()), (OR_OP, String::new())])
 }
 
+/// When Zelda's escape area exists: the requirement met and the escape not played yet. It does not
+/// wait for Impa's send off (the Door of Time depends only on its own settings, not the Zelda
+/// meeting).
 pub fn terms(n: Need) -> Vec<(i32, String)> {
-    let mut t: Vec<(i32, String)> = vec![(0, SENT.to_string()), (0, ESCAPED.to_string()), (NOT_OP, String::new()), (AND_OP, String::new())];
-    if let Some(h) = held(n) {
-        t.extend(h);
-        t.push((AND_OP, String::new()));
-    }
+    let mut t: Vec<(i32, String)> = held(n).unwrap_or_else(|| vec![(READ_EXP_OP, FIRE_EXP.to_string()), (READ_EXP_OP, WATER_EXP.to_string()), (AND_OP, String::new())]);
+    t.extend([(0, ESCAPED.to_string()), (NOT_OP, String::new()), (AND_OP, String::new())]);
     t
 }
 
@@ -570,13 +596,7 @@ fn stage_presence(rf: &mut Romfs, more: &mut Vec<Out>, from: Option<&PB>, p: &Pr
 }
 
 pub fn stage_escape(rf: &mut Romfs, more: &mut Vec<Out>, from: Option<&PB>, o: &Opts) -> Res<()> {
-    let p: &Presence = if o.escape() {
-        &ESCAPE_AREA
-    } else if o.moat {
-        &NO_ESCAPE
-    } else {
-        return Ok(());
-    };
+    let p: &Presence = if o.area() { &ESCAPE_AREA } else { &NO_ESCAPE };
     more.push(crate::medal_gate::module(rf, MODULE, patch_module)?);
     stage_presence(rf, more, from, p)
 }
@@ -626,7 +646,7 @@ mod tests {
         let mut s: Vec<bool> = Vec::new();
         for (op, f) in t {
             match *op {
-                0 => s.push(on.contains(&f.as_str())),
+                0 | READ_EXP_OP => s.push(on.contains(&f.as_str())),
                 AND_OP => {
                     let b: bool = s.pop().unwrap();
                     let a: bool = s.pop().unwrap();
@@ -654,13 +674,24 @@ mod tests {
     const LIGHT: &str = "IsGet.Item_Medal_Light";
 
     #[test]
-    fn classic_needs_the_three_stones_after_the_send_off_and_before_the_escape() {
+    fn classic_needs_the_three_stones_before_the_escape_and_not_the_send_off() {
         let t: Vec<(i32, String)> = terms(Need::Stones);
         assert!(holds(&t, &[SENT, FOREST, FIRE, WATER]));
+        assert!(holds(&t, &[FOREST, FIRE, WATER]));
         assert!(!holds(&t, &[SENT, FOREST, FIRE]));
         assert!(!holds(&t, &[SENT, FOREST, FIRE, LIGHT]));
-        assert!(!holds(&t, &[FOREST, FIRE, WATER]));
         assert!(!holds(&t, &[SENT, ESCAPED, FOREST, FIRE, WATER]));
+    }
+
+    #[test]
+    fn the_dungeon_escape_needs_both_dungeons_before_the_escape_and_not_the_send_off() {
+        let t: Vec<(i32, String)> = terms(Need::Vanilla);
+        assert_eq!(t[0], (READ_EXP_OP, FIRE_EXP.to_string()));
+        assert_eq!(t[1], (READ_EXP_OP, WATER_EXP.to_string()));
+        // The two dungeon expressions read as held flags here.
+        assert!(holds(&t, &[FIRE_EXP, WATER_EXP]));
+        assert!(!holds(&t, &[FIRE_EXP]) && !holds(&t, &[SENT, WATER_EXP]));
+        assert!(!holds(&t, &[FIRE_EXP, WATER_EXP, ESCAPED]));
     }
 
     #[test]
@@ -679,7 +710,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         let d: Opts = read(&s, false, &mut bad);
         assert_eq!(d, Opts::default());
-        assert!(d.exps() == vec![Edit::Exp(REACTS.to_string(), vec![(0, OPENED.to_string())])] && d.logic().is_empty() && d.notes() == vec![ALTAR_NOTE.to_string(), VANILLA_NOTE.to_string()]);
+        assert!(d.exps() == vec![Edit::Exp(REACTS.to_string(), vec![(0, OPENED.to_string())]), Edit::Exp(ESCAPE_EXP.to_string(), terms(Need::Vanilla))] && d.logic().is_empty() && d.notes() == vec![ALTAR_NOTE.to_string(), VANILLA_NOTE.to_string(), ESCAPE_DUNGEONS_NOTE.to_string()]);
         s.set(SETTING, Value::s(STONES)).unwrap();
         assert_eq!(read(&s, false, &mut bad).need, Need::Stones);
         let o: Opts = read(&s, false, &mut bad);
@@ -710,7 +741,7 @@ mod tests {
         assert!(!s.flag(crate::open_world::DOOR).unwrap());
         let mut bad: Vec<String> = Vec::new();
         assert!(crate::open_world::Gates::read(&s, &mut bad).door);
-        assert_eq!(read(&s, true, &mut bad), Opts { open: true, moat: true, ..Opts::default() });
+        assert_eq!(read(&s, true, &mut bad), Opts { open: true, ..Opts::default() });
         assert!(bad.is_empty(), "{bad:?}");
     }
 
@@ -804,6 +835,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
         s.set(SONG, Value::Bool(false)).unwrap();
+        s.set(ESCAPE, Value::s(MOAT_CHOICE)).unwrap();
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&s, false, &mut bad);
         assert!(o.only && o.song && !o.escape() && !o.open);
@@ -815,6 +847,62 @@ mod tests {
         assert_eq!(c.logic(), vec![(SETTING, STONES), (crate::open_world::DOOR, "sot")]);
         assert_eq!(o.exps().len(), 1);
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    fn staged(rf: &mut Romfs, o: &Opts) -> Vec<(String, Vec<u8>, usize, usize)> {
+        let mut out: Vec<Out> = stage_door(rf, o).unwrap_or_else(|e| panic!("{o:?}: {e}"));
+        out.push(stage_flow(rf, o).unwrap_or_else(|e| panic!("{o:?}: {e}")));
+        out.into_iter().map(|x| (x.path, x.z, x.old, x.new)).collect()
+    }
+
+    #[test]
+    fn an_adult_closed_door_stages_the_same_files_as_a_song_only_door_with_the_same_escape() {
+        let Some(mut rf) = real() else { return };
+        for (door, need) in [(STONES, Need::Stones), (VANILLA, Need::Vanilla)] {
+            let mut bad: Vec<String> = Vec::new();
+            let mut c: Settings = Settings::default();
+            c.set(SETTING, Value::s(door)).unwrap();
+            let mut adult: Opts = read(&c, false, &mut bad);
+            assert!(crate::start_age::adjust(crate::start_age::Age::Adult, &mut adult, false), "{door}");
+            assert_eq!(adult, Opts { need, song: true, only: true, open: false, moat: false }, "{door}");
+            let mut s: Settings = Settings::default();
+            s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
+            s.set(ESCAPE, Value::s(door)).unwrap();
+            let only: Opts = read(&s, false, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(staged(&mut rf, &adult), staged(&mut rf, &only), "{door}");
+        }
+    }
+
+    fn door_files(rf: &mut Romfs, o: &Opts) -> Vec<(String, Vec<u8>, usize, usize)> {
+        let mut out: Vec<(String, Vec<u8>, usize, usize)> = staged(rf, o);
+        let mut more: Vec<Out> = Vec::new();
+        stage_escape(rf, &mut more, None, o).unwrap_or_else(|e| panic!("{o:?}: {e}"));
+        out.extend(more.into_iter().map(|x| (x.path, x.z, x.old, x.new)));
+        out
+    }
+
+    #[test]
+    fn an_adult_classic_door_with_the_stones_anywhere_stages_the_same_door_files_as_a_child() {
+        let Some(mut rf) = real() else { return };
+        let mut plans: Vec<Opts> = Vec::new();
+        for age in ["adult", "child"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+            s.set(SETTING, Value::s(STONES)).unwrap();
+            s.set(crate::slice::support::DUNGEON_REWARDS, Value::s("anywhere")).unwrap();
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap_or_else(|e| panic!("{age}: {e}"));
+            plans.push(p.door);
+        }
+        let adult: Vec<(String, Vec<u8>, usize, usize)> = door_files(&mut rf, &plans[0]);
+        let child: Vec<(String, Vec<u8>, usize, usize)> = door_files(&mut rf, &plans[1]);
+        assert!(!child.is_empty());
+        let a: Vec<&String> = adult.iter().map(|x| &x.0).collect();
+        let c: Vec<&String> = child.iter().map(|x| &x.0).collect();
+        assert_eq!(a, c, "{:?} {:?}", plans[0], plans[1]);
+        for (x, y) in adult.iter().zip(child.iter()) {
+            assert!(x == y, "{} differs: adult {:?} child {:?}", x.0, plans[0], plans[1]);
+        }
     }
 
     #[test]
@@ -916,6 +1004,39 @@ mod tests {
         }
         assert_eq!(stage_door(&mut rf, &Opts { song: false, ..Opts::default() }).unwrap().len(), 2);
         assert_eq!(stage_door(&mut rf, &Opts { need: Need::Stones, song: false, only: false, open: false, moat: false }).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_door_requirement_reads_as_a_sentence_for_each_door() {
+        let song: &str = "Play the Song of Time at the altar.";
+        let vanilla_song: &str = "Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar.";
+        let vanilla: &str = "Clear Dodongo's Cavern and Jabu-Jabu's Belly.";
+        let stones_song: &str = "Hold the three Spiritual Stones, then play the Song of Time at the altar.";
+        let stones: &str = "Hold the three Spiritual Stones.";
+        assert_eq!(Opts { open: true, moat: true, ..Opts::default() }.needs(), None);
+        assert_eq!(Opts { open: true, need: Need::Stones, ..Opts::default() }.needs(), None);
+        assert_eq!(Opts { only: true, ..Opts::default() }.needs(), Some(song));
+        assert_eq!(Opts { only: true, need: Need::Stones, ..Opts::default() }.needs(), Some(song));
+        assert_eq!(Opts::default().needs(), Some(vanilla_song));
+        assert_eq!(Opts { song: false, ..Opts::default() }.needs(), Some(vanilla));
+        assert_eq!(Opts { need: Need::Stones, ..Opts::default() }.needs(), Some(stones_song));
+        assert_eq!(Opts { need: Need::Stones, song: false, ..Opts::default() }.needs(), Some(stones));
+    }
+
+    #[test]
+    fn the_door_requirement_follows_the_settings_read() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar."));
+        s.set(SETTING, Value::s(STONES)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Hold the three Spiritual Stones, then play the Song of Time at the altar."));
+        s.set(SONG, Value::Bool(false)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Hold the three Spiritual Stones."));
+        s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Play the Song of Time at the altar."));
+        s.set(SETTING, Value::s(OPEN)).unwrap();
+        assert_eq!(read(&s, true, &mut bad).needs(), None);
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]

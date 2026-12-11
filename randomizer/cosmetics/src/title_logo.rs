@@ -39,7 +39,16 @@ fn num(j: &Json, k: &str) -> Res<i64> {
 
 pub fn patch() -> Res<Patch> {
     let j: Json = json::parse(JSON)?;
-    let files: Vec<String> = j.get("files").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: files are missing"))?.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+    patch_from(&j, files_of(&j)?)
+}
+
+/// The `files` list of a patch file.
+pub fn files_of(j: &Json) -> Res<Vec<String>> {
+    Ok(j.get("files").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: files are missing"))?.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+}
+
+/// One texture's patch: its `texture`, `old_hash`, `old_len` and `runs`, for the archives `files`.
+pub fn patch_from(j: &Json, files: Vec<String>) -> Res<Patch> {
     let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
     for r in j.get("runs").and_then(|v| v.as_arr()).ok_or(E::Format("title logo: runs are missing"))? {
         let a: &[Json] = r.as_arr().ok_or(E::Format("title logo: a run is not a pair"))?;
@@ -53,11 +62,11 @@ pub fn patch() -> Res<Patch> {
         }
         runs.push((at, b));
     }
-    let old_len: usize = usize::try_from(num(&j, "old_len")?).map_err(|_| E::Format("title logo: old_len is negative"))?;
+    let old_len: usize = usize::try_from(num(j, "old_len")?).map_err(|_| E::Format("title logo: old_len is negative"))?;
     if runs.iter().map(|r| r.1.len()).sum::<usize>() != old_len {
         return Err(E::Format("title logo: old_len does not match the runs"));
     }
-    Ok(Patch { texture: text(&j, "texture")?.to_string(), files, old_hash: u32::try_from(num(&j, "old_hash")?).map_err(|_| E::Format("title logo: old_hash is out of range"))?, old_len, runs })
+    Ok(Patch { texture: text(j, "texture")?.to_string(), files, old_hash: u32::try_from(num(j, "old_hash")?).map_err(|_| E::Format("title logo: old_hash is out of range"))?, old_len, runs })
 }
 
 pub enum State {
@@ -303,7 +312,7 @@ fn swap_name(b: &mut [u8], old: &str, new: &str) -> usize {
 /// Common layout archive and the Title one, point at it. The Common layout uses the Title archive's
 /// texture on the title screen (confirmed in the game, 2026-11-18). None when anything does not
 /// fit, and then both archives get the line.
-fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch) -> Res<Option<Vec<String>>> {
+fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch, hash: Option<&[usize]>) -> Res<Option<Vec<String>>> {
     let (Some(title), Some(common)) = (p.files.iter().find(|f| f.contains("/Title.")), p.files.iter().find(|f| f.contains("/Common."))) else {
         return Ok(None);
     };
@@ -316,6 +325,7 @@ fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch) -> Res<Option<Vec<String>
     if !apply_raw(&mut raw, p)? {
         return Ok(None);
     }
+    draw_hash(&mut raw, p, hash, rf)?;
     let names: Vec<String> = bntx::parse(&raw)?.into_iter().map(|t| t.name).collect();
     let others: Vec<String> = bntx::parse(&rf.read_zs(common)?)?.into_iter().map(|t| t.name).collect();
     if !dic_ok(&raw, &names) {
@@ -387,10 +397,16 @@ pub fn touched(p: &Patch) -> Vec<String> {
 }
 
 pub fn ours(raw: &[u8], p: &Patch) -> bool {
-    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done))
+    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done)) || crate::hud_icon::drawn(raw)
 }
 
 pub fn conflicts(mod_root: &P, files: &[String], rf: &mut Romfs, p: &Patch) -> Vec<(String, String)> {
+    conflicts_by(mod_root, files, rf, &|raw: &[u8]| ours(raw, p))
+}
+
+/// The other mods next to `mod_root` that change any of `files`, as (mod, file), leaving out a mod
+/// whose copy `ours` says an OOTRR build wrote.
+pub fn conflicts_by(mod_root: &P, files: &[String], rf: &mut Romfs, ours: &dyn Fn(&[u8]) -> bool) -> Vec<(String, String)> {
     let Some(dir) = mod_root.parent() else {
         return Vec::new();
     };
@@ -403,7 +419,7 @@ pub fn conflicts(mod_root: &P, files: &[String], rf: &mut Romfs, p: &Patch) -> V
     let mut out: Vec<(String, String)> = Vec::new();
     for d in mods {
         let hit: Vec<&String> = files.iter().filter(|f| d.join("romfs").join(f).is_file()).collect();
-        let mut theirs = |f: &String| -> bool { fs::read(d.join("romfs").join(f)).ok().and_then(|z| rf.zs.decompress(&z).ok()).is_some_and(|raw| ours(&raw, p)) };
+        let mut theirs = |f: &String| -> bool { fs::read(d.join("romfs").join(f)).ok().and_then(|z| rf.zs.decompress(&z).ok()).is_some_and(|raw| ours(&raw)) };
         if hit.iter().any(|f| theirs(f)) {
             continue;
         }
@@ -450,12 +466,34 @@ fn check(mod_root: &P, rf: &mut Romfs, p: &Patch) -> Res<()> {
     Ok(())
 }
 
+/// Draws the seed hash icons (crate::hash_art) into the logo texture of the texture file `raw`.
+fn draw_hash(raw: &mut [u8], p: &Patch, hash: Option<&[usize]>, rf: &mut Romfs) -> Res<()> {
+    let Some(icons) = hash else {
+        return Ok(());
+    };
+    let ts: Vec<Tex> = bntx::parse(raw)?;
+    let t: Tex = bntx::find(&ts, &p.texture).cloned().ok_or(E::Format("title logo: the logo texture is missing"))?;
+    crate::hash_art::draw(raw, &t, icons, rf)
+}
+
 pub fn apply(mod_root: &P, romfs: &P) -> Res<Vec<String>> {
+    apply_with(mod_root, romfs, None)
+}
+
+/// The Randomizer line, and with `hash` the seed hash icons under it (crate::hash_art).
+pub fn apply_with(mod_root: &P, romfs: &P, hash: Option<&[usize]>) -> Res<Vec<String>> {
     let p: Patch = patch()?;
     let mut rf: Romfs = Romfs::open(romfs)?;
     check(mod_root, &mut rf, &p)?;
-    if let Some(notes) = title_only(mod_root, &mut rf, &p)? {
-        return Ok(notes);
+    let named = |mut notes: Vec<String>| -> Vec<String> {
+        if let Some(icons) = hash {
+            let n: Vec<&str> = icons.iter().filter_map(|i| crate::hash_art::ICONS.get(*i).map(|x| x.1)).collect();
+            notes.push(format!("Seed hash on the title screen: {}", n.join(", ")));
+        }
+        notes
+    };
+    if let Some(notes) = title_only(mod_root, &mut rf, &p, hash)? {
+        return Ok(named(notes));
     }
     let mut notes: Vec<String> = Vec::new();
     for f in &p.files {
@@ -464,6 +502,7 @@ pub fn apply(mod_root: &P, romfs: &P) -> Res<Vec<String>> {
         if !apply_raw(&mut raw, &p)? {
             continue;
         }
+        draw_hash(&mut raw, &p, hash, &mut rf)?;
         if let Some(d) = out.parent() {
             fs::create_dir_all(d)?;
         }
@@ -475,7 +514,7 @@ pub fn apply(mod_root: &P, romfs: &P) -> Res<Vec<String>> {
         notes.push(format!("Title logo: the Randomizer line is drawn under the logo in {f} ({:.1} MB)", mb(z.len())));
         fs::write(&out, z)?;
     }
-    Ok(notes)
+    Ok(named(notes))
 }
 
 #[cfg(test)]

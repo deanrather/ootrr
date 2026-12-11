@@ -9,7 +9,7 @@ pub fn roll(b: &Json) -> Hr<Json> {
     let c: Colors = match body::opt_text(b, "style")? {
         None | Some("") | Some("random") => Colors::Random,
         Some("shared") => Colors::Shared,
-        Some(_) => return Err(Fail::new(422, "Colours: the style is random or shared.")),
+        Some(_) => return Err(Fail::new(422, "Colors: the style is random or shared.")),
     };
     let seed: String = fresh_seed();
     let mut out: Json = Json::obj();

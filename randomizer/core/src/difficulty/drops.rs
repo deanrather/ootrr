@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn the_game_keeps_ammo_only_in_the_boss_and_puzzle_tables() {
-        let Some(p) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from) else {
+        let Some(p) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from) else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };

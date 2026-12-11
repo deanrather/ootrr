@@ -1,6 +1,6 @@
 use std::collections::BTreeMap as BM;
 
-use crate::dungeon_credit::key_dungeon;
+use crate::dungeon_credit::{away, key_dungeon};
 use crate::flow_locations::Choice;
 use crate::error::{Error as E, Res};
 use crate::pickup_persist::Extra;
@@ -48,6 +48,10 @@ fn vanilla_actor(d: &Data, loc: &str) -> Res<String> {
         }
     }
     if let Some(l) = d.cat.by_name(loc) {
+        if l.item == crate::slice::trap_chests::ACTOR {
+            let item: &str = d.pool_item(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
+            return d.item(item).and_then(|i| i.actor.clone()).ok_or_else(|| E::Msg(format!("{item} has no remake item actor")));
+        }
         return Ok(l.item.clone());
     }
     d.flow
@@ -101,12 +105,15 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             _ => vanilla_actor(d, loc)?,
         };
         pool.entry(vanilla.to_string()).or_default().push(actor);
-        if !crate::slice::silver::is_item(item) {
+        if !crate::slice::silver::is_item(item) && !crate::boss_souls::is_item(item) {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
-    let pl: crate::slice::support::Plan = plan(&seed.settings()?.settings)?;
+    let settings = seed.settings()?.settings;
+    let pl: crate::slice::support::Plan = plan(&settings)?;
     let stripped: bool = crate::start_items::pool::active(&pl);
+    let hunt: bool = pl.triforce.is_some();
+    let hearts_changed: bool = settings.int("starting_hearts")? != crate::start_items::give::VANILLA_HEARTS;
     let mut out: BM<String, String> = BM::new();
     for (item, locs) in &dests {
         let mut acts: Vec<String> = pool.get(item).cloned().unwrap_or_default();
@@ -117,11 +124,25 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             acts = vec![a; locs.len()];
         }
         adjust(d, item, net, &mut acts);
-        if stripped {
+        if stripped || hunt || (hearts_changed && crate::start_items::pool::heart_adjusted_item(item)) {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
-        if pl.rewards.trade_items {
+        if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        crate::bombchu_bag::pool::fit_actors(item, locs.len(), &mut acts);
+        crate::green_rupees::fit_actors(d, item, locs.len(), &mut acts);
+        if pl.open.zora {
+            crate::open_world::ruto_bottle::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        crate::child_wallet::fit_actors(d, pl.child_wallet, item, locs.len(), &mut acts);
+        if pl.souls.on() {
+            crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        if hunt && item == crate::triforce::ITEM {
+            while acts.len() < locs.len() {
+                acts.push(crate::triforce::CARRIER.to_string());
+            }
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {
             adjust(d, item, locs.len() as isize - acts.len() as isize, &mut acts);
@@ -136,6 +157,11 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         acts.sort_by(|x, y| (tier_rank(d, item, x), x).cmp(&(tier_rank(d, item, y), y)));
         for (loc, actor) in locs.iter().zip(acts) {
             out.insert(loc.clone(), dest_form(d, item, loc, actor));
+        }
+    }
+    for (loc, item) in &seed.placements {
+        if let Some(b) = crate::boss_souls::of_item(item).filter(|_| crate::boss_souls::carrier::of(d, loc).is_some_and(crate::boss_souls::tbox::shows)) {
+            out.insert(loc.clone(), crate::boss_souls::tbox::content(b.tag));
         }
     }
     Ok(out)
@@ -159,6 +185,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let mut flows: Vec<Choice> = Vec::new();
     let mut same: usize = 0;
     let given: BM<String, String> = actors_for(d, seed)?;
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
@@ -167,6 +194,9 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         if let Some(t) = crate::slice::silver::targets(loc, item)? {
             out.extend(t);
+            continue;
+        }
+        if loc == crate::slice::tcg_keys::SALESMAN && crate::slice::tcg_keys::active(d) {
             continue;
         }
         if is_sale(d, loc) {
@@ -180,8 +210,13 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             if wrapped.contains_key(loc) {
                 continue;
             }
-            let actor: String = fixed.get(loc).or_else(|| given.get(loc)).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?;
-            if Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
+            // A priced sale's upgrade is the tier the reach order fixed (tier_order); a hold up
+            // cannot show an Ocarina tier, so it sells its pickup actor (crate::ocarina_hold).
+            let actor: String = match fixed.get(loc) {
+                Some(a) => crate::ocarina_hold::shown_at(d, loc, a).unwrap_or_else(|| a.clone()),
+                None => given.get(loc).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?,
+            };
+            if !crate::flow_extra::cows::is(loc) && Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
                 same += 1;
             } else {
                 flows.push(Choice { location: loc.clone(), item: actor });
@@ -219,9 +254,10 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             }
             let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
             // A small key in the boss heart's chest is credited to its dungeon like any chest key.
-            let key: Option<&'static str> = if roam && new.kind == "SmallKey" {
+            let key: Option<&'static str> = if new.kind == "SmallKey" {
                 let name: &str = new.dungeon.as_deref().unwrap_or("");
-                Some(key_dungeon(name).ok_or_else(|| E::Msg(format!("{item} cannot be placed in a chest, no key count belongs to it")))?)
+                let k: &'static str = key_dungeon(name).ok_or_else(|| E::Msg(format!("{item} cannot be placed in a chest, no key count belongs to it")))?;
+                (roam || away(d, loc, k)).then_some(k)
             } else {
                 None
             };
@@ -253,7 +289,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d
@@ -269,16 +305,18 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         // A story chest or the Treasure Chest Game prize keeps its event; its key is credited
         // after it (crate::debug_names::stage_credit_chests).
         let story: bool = loc == crate::slice::treasure::LOC || d.cat.by_name(loc).is_some_and(|l| l.refs.iter().any(|r| d.events.keep.contains(&r.hash)));
-        let key: Option<&'static str> = if roam && new.kind == "SmallKey" && !story {
+        let key: Option<&'static str> = if new.kind == "SmallKey" && !story {
             let name: &str = new.dungeon.as_deref().unwrap_or("");
-            Some(key_dungeon(name).ok_or_else(|| E::Msg(format!("{item} cannot be placed in a chest, no key count belongs to it")))?)
+            let k: &'static str = key_dungeon(name).ok_or_else(|| E::Msg(format!("{item} cannot be placed in a chest, no key count belongs to it")))?;
+            (roam || away(d, loc, k)).then_some(k)
         } else {
             None
         };
         let l: &crate::catalog::Loc = d.cat.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not in the catalog")))?;
         // A bomb item in a chest that already held bombs still needs the bomb bag guard, or the
         // vanilla get event hands out a usable bomb bag along with the bombs.
-        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor) {
+        let room: bool = crate::slice::tcg_keys::is_room(loc) && crate::slice::tcg_keys::active(d);
+        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) && !room {
             same += 1;
             continue;
         }
@@ -298,16 +336,42 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             });
         }
     }
-    out.extend(unshuffled_bomb_chests(d, seed));
+    out.extend(unshuffled_bomb_chests(d, seed, bag));
+    if bag.on() {
+        out.extend(unshuffled_bag_home(d, seed));
+    }
     Ok((out, same, flows))
+}
+
+fn unshuffled_bag_home(d: &Data, seed: &SeedFile) -> Vec<Target> {
+    let home: &str = crate::bombchu_bag::pool::HOME;
+    let Some(l) = d.cat.by_name(home).filter(|_| !seed.placements.contains_key(home) && d.state_of(home) == Some(State::Eligible)) else {
+        return Vec::new();
+    };
+    l.refs
+        .iter()
+        .map(|r| Target {
+            name: l.name.clone(),
+            hash: r.hash,
+            files: r.files.clone(),
+            old_item: crate::bombchu_bag::ITEM.to_string(),
+            new_item: crate::bombchu_bag::ITEM.to_string(),
+            old_actor: l.item.clone(),
+            new_actor: crate::bombchu_bag::ACTOR.to_string(),
+            ev: d.event_mode(r.hash),
+            family: None,
+            key: None,
+            heart_chest: false,
+        })
+        .collect()
 }
 
 /// Chests that keep their vanilla bombs because this seed does not shuffle them. Opened before
 /// the bomb bag is found, their vanilla get event would hand out a usable bag with the bombs, so
 /// they take the same bomb bag guard as a shuffled bomb chest.
-fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile) -> Vec<Target> {
+fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile, bag: crate::bombchu_bag::Bag) -> Vec<Target> {
     let mut out: Vec<Target> = Vec::new();
-    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item) && !seed.placements.contains_key(&l.name)) {
+    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item, bag) && !seed.placements.contains_key(&l.name)) {
         if d.state_of(&l.name) != Some(State::Eligible) || d.keeps_event(&l.name) || special::sized(l.refs.first().map(|r| r.hash).unwrap_or(0)).is_some() {
             continue;
         }
@@ -380,6 +444,44 @@ mod tests {
                 assert!(crate::slice::place_rules::junk(&d, item), "{name}: {loc} holds {item}");
             }
         }
+    }
+
+    const MIRROR: &str = "Spirit Temple Mirror Shield Chest";
+    const SILVER: &str = "Spirit Temple Silver Gauntlets Chest";
+
+    #[test]
+    fn an_own_dungeon_key_in_a_spirit_hand_chest_names_its_dungeon_and_the_temple_chests_do_not() {
+        let d: Data = Data::load().unwrap();
+        let g = generate(&Settings::default(), "hand keys").unwrap();
+        let mut f: SeedFile = g.seed_file.clone();
+        let key: &str = "Small Key (Spirit Temple)";
+        let homes: Vec<String> = f
+            .placements
+            .iter()
+            .filter(|(l, i)| *i == key && d.cat.by_name(l).is_some_and(|c| c.kind == "chest") && !crate::dungeon_credit::away(&d, l, "SpiritTemple"))
+            .map(|(l, _)| l.clone())
+            .collect();
+        assert!(homes.len() >= 3, "{homes:?}");
+        assert!(crate::dungeon_credit::away_dungeons(&d, &f).is_empty());
+        for (hand, home) in [MIRROR, SILVER].iter().zip(&homes) {
+            let was: String = f.placements.get(*hand).cloned().unwrap();
+            f.placements.insert(hand.to_string(), key.to_string());
+            f.placements.insert(home.clone(), was);
+        }
+        assert!(crate::dungeon_credit::away(&d, SILVER, "SpiritTemple"));
+        assert_eq!(crate::dungeon_credit::away_dungeons(&d, &f), vec!["SpiritTemple"]);
+        let fixed: BM<String, String> = crate::slice::tier_order::fixed_actors(&d, &f).unwrap().assign;
+        let mut extra: Extra = Extra::default();
+        for w in crate::slice::seed_packs::need(&d, &f, &fixed).unwrap().into_values() {
+            extra.packs.insert(w.name, Vec::new());
+        }
+        let (ts, _, _) = targets_with(&d, &f, false, &fixed, &extra).unwrap();
+        let mirror: Vec<&Target> = ts.iter().filter(|t| t.name == MIRROR).collect();
+        assert!(!mirror.is_empty() && mirror.iter().all(|t| t.key == Some("SpiritTemple")), "{mirror:?}");
+        let left: &String = &homes[2];
+        assert!(ts.iter().filter(|t| t.name == *left).all(|t| t.key.is_none()), "{left}");
+        let (roamed, _, _) = targets_with(&d, &f, true, &fixed, &extra).unwrap();
+        assert!(roamed.iter().filter(|t| t.name == *left).all(|t| t.key == Some("SpiritTemple")), "{left}");
     }
 
     #[test]

@@ -56,6 +56,8 @@ pub const LACS_MEDALLIONS_NUM: u16 = 160;
 pub enum Goal {
     Rewards(u8),
     Medallions(u8),
+    TriforceBridge(u8),
+    TriforceLacs(u8),
 }
 
 impl Goal {
@@ -63,28 +65,40 @@ impl Goal {
         match self {
             Goal::Rewards(_) => &REWARD_ITEMS,
             Goal::Medallions(_) => &MEDALLION_ITEMS,
+            Goal::TriforceBridge(_) => &crate::triforce::BRIDGE_FLAGS,
+            Goal::TriforceLacs(_) => &crate::triforce::LACS_FLAGS,
         }
     }
 
     pub fn n(&self) -> u8 {
         match self {
             Goal::Rewards(n) | Goal::Medallions(n) => (*n).min(self.flags().len() as u8),
+            Goal::TriforceBridge(n) | Goal::TriforceLacs(n) => *n,
         }
+    }
+
+    pub fn is_triforce(&self) -> bool {
+        matches!(self, Goal::TriforceBridge(_) | Goal::TriforceLacs(_))
     }
 
     pub fn kind(&self) -> &'static str {
         match self {
             Goal::Rewards(_) => "dungeons",
             Goal::Medallions(_) => "medallions",
+            Goal::TriforceBridge(_) | Goal::TriforceLacs(_) => "triforce",
         }
     }
 
     pub fn count(&self) -> &'static str {
+        if self.is_triforce() {
+            return crate::triforce::num(u16::from(self.n()));
+        }
         COUNTS[usize::from(self.n())]
     }
 
     pub fn terms(&self, played: &str) -> Vec<(i32, String)> {
-        let mut t: Vec<(i32, String)> = at_least(self.flags(), usize::from(self.n())).unwrap_or_default();
+        let k: usize = if self.is_triforce() { 1 } else { usize::from(self.n()) };
+        let mut t: Vec<(i32, String)> = at_least(self.flags(), k).unwrap_or_default();
         let counted: bool = !t.is_empty();
         t.push((0, played.to_string()));
         t.push(op(NOT_OP));
@@ -129,10 +143,10 @@ pub fn exps() -> Vec<Edit> {
 pub fn settings() -> Vec<crate::settings::Setting> {
     vec![
         crate::settings::Setting::number(103, LACS_REWARDS, "keys", "Rewards for the Light Arrows Cutscene", 9, 1, 9)
-            .tip("How many Stones and Medallions together make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. Any mix of the three Spiritual Stones and six Medallions counts.")
+            .tip("How many Stones and Medallions start the Light Arrows Cutscene.")
             .when("shuffle_ganon_bosskey", crate::lacs_key::VALUE),
         crate::settings::Setting::number(LACS_MEDALLIONS_NUM, LACS_MEDALLIONS, "keys", "Medallions for the Light Arrows Cutscene", 6, 1, 6)
-            .tip("How many Medallions make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. Any of the six Medallions count, the Spiritual Stones do not. Experimental, untested in the game.")
+            .tip("How many Medallions start the Light Arrows Cutscene.")
             .when("shuffle_ganon_bosskey", LACS_MEDALLIONS_VALUE),
     ]
 }
@@ -143,10 +157,16 @@ pub fn read_lacs(s: &crate::settings::Settings, ganon: crate::slice::support::Ke
     if ganon != crate::slice::support::Keep::Lacs {
         return None;
     }
-    let medallions: bool = s.text("shuffle_ganon_bosskey").is_ok_and(|v| v == LACS_MEDALLIONS_VALUE);
-    let (key, top): (&str, i64) = if medallions { (LACS_MEDALLIONS, 6) } else { (LACS_REWARDS, 9) };
+    let value: String = s.text("shuffle_ganon_bosskey").map(|v| v.to_string()).unwrap_or_default();
+    let (key, top, make): (&str, i64, fn(u8) -> Goal) = if value == LACS_MEDALLIONS_VALUE {
+        (LACS_MEDALLIONS, 6, Goal::Medallions)
+    } else if value == crate::triforce::LACS_VALUE {
+        (crate::triforce::LACS_COUNT, crate::triforce::MAX_SETTING, Goal::TriforceLacs)
+    } else {
+        (LACS_REWARDS, 9, Goal::Rewards)
+    };
     match s.int(key) {
-        Ok(n) if (1..=top).contains(&n) => Some(if medallions { Goal::Medallions(n as u8) } else { Goal::Rewards(n as u8) }),
+        Ok(n) if (1..=top).contains(&n) => Some(make(n as u8)),
         Ok(n) => {
             bad.push(format!("{key} is {n}, which is not between 1 and {top}"));
             None
@@ -167,6 +187,7 @@ pub fn lacs_goal_logic(g: Goal) -> [(&'static str, &'static str); 2] {
     let key: &str = match g {
         Goal::Rewards(_) => LACS_REWARDS,
         Goal::Medallions(_) => LACS_MEDALLIONS,
+        Goal::TriforceBridge(_) | Goal::TriforceLacs(_) => crate::triforce::LACS_COUNT,
     };
     [(LACS_SETTING, g.kind()), (key, g.count())]
 }
@@ -456,7 +477,7 @@ mod tests {
         let medals: Vec<String> = ["Forest", "Fire", "Water"].iter().map(|m| medal(m)).collect();
         let mut run = |pairs: &[(&str, &str)]| -> Vec<String> {
             let st: State = with(&mut db, pairs);
-            let src = crate::flow_sim::load::Disk::new(Romfs::open(&rf.root).unwrap(), None, Vec::new());
+            let src = crate::flow_sim::load::Disk::new(rf.again().unwrap(), None, Vec::new());
             let mut sim = crate::flow_sim::run::Sim::new(db.clone(), Box::new(src), crate::flow_sim::run::Opts::default());
             let m = sim.start("Dm_SY_Ocarina_SariaSong", "SariaSong_Child_Story", st, Default::default()).unwrap();
             let mut out: Vec<String> = sim

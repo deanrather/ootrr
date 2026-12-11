@@ -1,8 +1,12 @@
+use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::{set_param, Req};
 
 pub const ITEM: &str = "$item";
+/// The actor a hold up hands out for the item: its pickup actor for a song or an Ocarina
+/// (crate::ocarina_hold), else the item itself.
+pub const SOLD: &str = "$sold";
 const HOLDER: &str = "GameDataActor";
 const SET: &str = "EventTriggerSetGameDataBool";
 const ASK: &str = "EventQueryIsGameDataBool";
@@ -20,7 +24,6 @@ pub enum How {
     Set { param: String, old: String, new: String },
     Insert { flag: String },
     Rename { old: String, new: String },
-    Clone { param: String, old: String, new: String },
     Once(Once),
     Next { old: u16, new: u16 },
     Backfill(Backfill),
@@ -45,6 +48,7 @@ pub struct Once {
     pub adult: bool,
     pub sub: String,
     pub params: Vec<(String, Val)>,
+    pub bag: crate::bombchu_bag::Bag,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +60,11 @@ pub struct Op {
 }
 
 fn sub_item(s: &str, item: &str) -> String {
-    if s == ITEM { item.to_string() } else { s.to_string() }
+    match s {
+        ITEM => item.to_string(),
+        SOLD => crate::ocarina_hold::shown(item).unwrap_or_else(|| item.to_string()),
+        _ => s.to_string(),
+    }
 }
 
 fn bind_val(v: &Val, item: &str) -> Val {
@@ -72,13 +80,19 @@ fn bind_params(p: &[(String, Val)], item: &str) -> Vec<(String, Val)> {
 }
 
 impl Op {
+    pub fn with_bag(mut self, bag: crate::bombchu_bag::Bag) -> Op {
+        if let How::Once(w) = &mut self.how {
+            w.bag = bag;
+        }
+        self
+    }
+
     pub fn bind(&self, item: &str) -> Op {
         let how: How = match &self.how {
             How::SwapSub { from, to, params } => How::SwapSub { from: from.clone(), to: to.clone(), params: bind_params(params, item) },
             How::Query { from, to, params } => How::Query { from: from.clone(), to: to.clone(), params: bind_params(params, item) },
             How::Set { param, old, new } => How::Set { param: param.clone(), old: old.clone(), new: sub_item(new, item) },
             How::Rename { old, new } => How::Rename { old: old.clone(), new: sub_item(new, item) },
-            How::Clone { param, old, new } => How::Clone { param: param.clone(), old: old.clone(), new: sub_item(new, item) },
             How::Once(w) => How::Once(Once { params: bind_params(&w.params, item), ..w.clone() }),
             x => x.clone(),
         };
@@ -93,7 +107,6 @@ impl Op {
             How::Set { .. } => "set",
             How::Insert { .. } => "insert_set",
             How::Rename { .. } => "rename_actor",
-            How::Clone { .. } => "clone_sub",
             How::Once(_) => "once_grant",
             How::Next { .. } => "next",
             How::Backfill(_) => "backfill",
@@ -242,7 +255,7 @@ fn insert(f: &mut Flow, o: &Op, flag: &str) -> Res<()> {
 
 fn next(f: &mut Flow, o: &Op, old: u16, new: u16) -> Res<()> {
     let n: usize = f.events.len();
-    if usize::from(new) >= n {
+    if new != NONE && usize::from(new) >= n {
         return Err(E::Msg(format!("next of event {} points at {new}, past the {n} events", o.index)));
     }
     let e: &mut Event = event(f, o.index, &o.event)?;
@@ -277,7 +290,7 @@ fn stacked(f: &Flow, cur: u16, main: u16, val: u32) -> bool {
     a.name == PLAYER && a.queries.get(usize::from(*query)).map(|q| q.as_str()) == Some(CHILD) && cases.iter().any(|c| c.val == val && c.ev == main)
 }
 
-fn once(f: &mut Flow, o: &Op, w: &Once) -> Res<()> {
+fn once(f: &mut Flow, o: &Op, w: &Once) -> Res<u16> {
     let at: usize = f
         .entries
         .iter()
@@ -315,7 +328,17 @@ fn once(f: &mut Flow, o: &Op, w: &Once) -> Res<()> {
     }
     f.entries[at].main = head;
     f.entries[at].subs.push(grant);
-    Ok(())
+    Ok(grant)
+}
+
+pub fn progressive_once(b: &mut Bf, o: &Op, family: &str, forms: &[String]) -> Res<()> {
+    let How::Once(w) = &o.how else {
+        return Err(E::Format("flow extra: a progressive once grant needs a once operation"));
+    };
+    let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow extra: the file holds no flow"))?;
+    let grant: u16 = once(f, o, w)?;
+    let name: String = f.events[usize::from(grant)].name.clone();
+    crate::progressive::wrap_grant_as(f, usize::from(grant), &name, "ActorName", family, forms)
 }
 
 fn owns(actor: &str) -> Cont {
@@ -381,8 +404,11 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
         How::Query { from, to, params } => query(f, o, from, to, params),
         How::Insert { flag } => insert(f, o, flag),
         How::Rename { old, new } => rename(f, old, new),
-        How::Clone { param, old, new } => crate::flow_extra::clone::clone_sub(f, o.index, &o.event, param, old, new),
-        How::Once(w) => once(f, o, w),
+        How::Once(w) => {
+            let grant: usize = usize::from(once(f, o, w)?);
+            let name: String = f.events[grant].name.clone();
+            crate::progressive::ammo_guard(f, grant, &name, "ActorName", w.bag).map(|_| ())
+        }
         How::Next { old, new } => next(f, o, *old, *new),
         How::Backfill(w) => backfill(f, o, w),
         How::Set { .. } => Ok(()),
@@ -392,7 +418,6 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bfevfl::flow::NONE;
     use crate::bfevfl::Entry;
 
     fn actor(n: &str, acts: &[&str], qs: &[&str]) -> Actor {
@@ -522,6 +547,9 @@ mod tests {
         assert!(apply(&mut sample(), &op(2, How::Next { old: 0, new: 1 })).is_err());
         assert!(apply(&mut sample(), &op(2, How::Next { old: 1, new: 9 })).is_err());
         assert!(apply(&mut sample(), &op(0, How::Next { old: 1, new: 2 })).is_err());
+        apply(&mut b, &op(2, How::Next { old: 0, new: NONE })).unwrap();
+        let Kind::Sub { next, .. } = &round(&b).flows[0].events[2].kind else { panic!("sub") };
+        assert_eq!(*next, NONE);
     }
 
     fn once_op(child: bool) -> Op {
@@ -532,6 +560,7 @@ mod tests {
             adult: false,
             sub: "G:Grant".to_string(),
             params: vec![("ActorName".to_string(), Val::Str(ITEM.to_string())), ("IsNpcEventStarter".to_string(), Val::Bool(0))],
+            bag: crate::bombchu_bag::Bag::One,
         };
         op(0, How::Once(w)).bind("Item_C")
     }
@@ -557,6 +586,30 @@ mod tests {
         assert_eq!((*next, flow.as_str(), entry.as_str()), (0, "G", "Grant"));
         assert_eq!(params.as_ref().and_then(|c| c.get("ActorName")), Some(&Val::Str("Item_C".to_string())));
         assert_eq!(f.events[0].kind, sample().flows[0].events[0].kind);
+    }
+
+    #[test]
+    fn progressive_once_selects_the_tier_before_the_unchanged_milk_path() {
+        let mut b: Bf = sample();
+        let original: Vec<Event> = b.flows[0].events.clone();
+        progressive_once(&mut b, &once_op(false), "Hookshot", &[]).unwrap();
+        let f: &Flow = &round(&b).flows[0];
+        assert_eq!(&f.events[..original.len()], original.as_slice());
+        let Kind::Switch { cases: gate, .. } = &f.events[usize::from(f.entries[0].main)].kind else { panic!("flag gate") };
+        assert_eq!(gate.iter().find(|c| c.val == 0).unwrap().ev, 0);
+        let set: u16 = gate.iter().find(|c| c.val == 1).unwrap().ev;
+        let Kind::Action { next: grant, params, .. } = &f.events[usize::from(set)].kind else { panic!("set flag") };
+        assert_eq!(params.as_ref().and_then(|c| c.get("GameDataName")), Some(&Val::Str("Flag_Once".to_string())));
+        let Kind::Switch { cases, params, .. } = &f.events[usize::from(*grant)].kind else { panic!("tier check") };
+        assert_eq!(params.as_ref().and_then(|c| c.get("ActorName")), Some(&Val::Str("Item_Hookshot".to_string())));
+        for (owned, item) in [(0, "Item_Longshot"), (1, "Item_Hookshot")] {
+            let at: u16 = cases.iter().find(|c| c.val == owned).unwrap().ev;
+            let Kind::Sub { next, flow, entry, params } = &f.events[usize::from(at)].kind else { panic!("tier grant") };
+            assert_eq!((*next, flow.as_str(), entry.as_str()), (0, "G", "Grant"));
+            assert_eq!(params.as_ref().and_then(|c| c.get("ActorName")), Some(&Val::Str(item.to_string())));
+            assert!(f.entries[0].subs.contains(&at));
+        }
+        assert!(!f.entries[0].subs.contains(grant));
     }
 
     #[test]
@@ -619,6 +672,44 @@ mod tests {
             assert_eq!(b, after);
         }
         assert!(apply(&mut sample(), &aged(true, true, "Flag_Both")).is_err());
+    }
+
+    #[test]
+    fn progressive_and_plain_gerudo_cow_gates_remain_independent() {
+        for both_progressive in [false, true] {
+            for kid_first in [false, true] {
+                let kid: Op = aged(true, false, "Flag_Kid");
+                let adult: Op = aged(false, true, "Flag_Adult");
+                let mut b: Bf = sample();
+                let add_kid = |b: &mut Bf| progressive_once(b, &kid, "Hookshot", &[]).unwrap();
+                let add_adult = |b: &mut Bf| {
+                    if both_progressive {
+                        progressive_once(b, &adult, "Wallet", &[]).unwrap();
+                    } else {
+                        apply(b, &adult).unwrap();
+                    }
+                };
+                if kid_first {
+                    add_kid(&mut b);
+                    add_adult(&mut b);
+                } else {
+                    add_adult(&mut b);
+                    add_kid(&mut b);
+                }
+                let f: &Flow = &round(&b).flows[0];
+                assert_eq!(&f.events[..3], sample().flows[0].events.as_slice());
+                let Kind::Switch { cases, .. } = &f.events[usize::from(f.entries[0].main)].kind else { panic!("age gate") };
+                for (age, flag, progressive) in [(0, "Flag_Kid", true), (1, "Flag_Adult", both_progressive)] {
+                    let at: u16 = cases.iter().find(|c| c.val == age).unwrap().ev;
+                    let (name, flags): (String, Vec<Case>) = flag_of(f, at);
+                    assert_eq!(name, flag);
+                    assert_eq!(flags.iter().find(|c| c.val == 0).unwrap().ev, 0);
+                    let set: u16 = flags.iter().find(|c| c.val == 1).unwrap().ev;
+                    let Kind::Action { next, .. } = &f.events[usize::from(set)].kind else { panic!("flag write") };
+                    assert_eq!(matches!(f.events[usize::from(*next)].kind, Kind::Switch { .. }), progressive);
+                }
+            }
+        }
     }
 
     #[test]

@@ -91,6 +91,10 @@ pub struct Choice {
     pub id: String,
     pub label: String,
     pub tip: String,
+    pub hidden: bool,
+    pub needs: Vec<Vec<Dep>>,
+    pub why: String,
+    pub group: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -146,11 +150,17 @@ pub struct Setting {
     pub max_by: Option<String>,
     pub step: i64,
     pub times: i64,
+    pub min_label: Option<String>,
     pub max_items: usize,
     pub deps: Vec<Dep>,
     pub disabled: Option<Value>,
     pub wire: Option<Value>,
     pub legacy: bool,
+    pub ticked: bool,
+    /// Shown after "Needs " in place of the text the builder makes from `deps`.
+    pub needs_text: String,
+    /// The builder hides the row, not only greys it, while its deps are unmet.
+    pub hide_off: bool,
 }
 
 impl Setting {
@@ -170,11 +180,15 @@ impl Setting {
             max_by: None,
             step: 1,
             times: 0,
+            min_label: None,
             max_items: 0,
             deps: Vec::new(),
             disabled: None,
             wire: None,
             legacy: false,
+            ticked: false,
+            needs_text: String::new(),
+            hide_off: false,
         }
     }
 
@@ -197,6 +211,12 @@ impl Setting {
         Setting::base(num, id, group, label, Kind::Multi, Value::Set(Vec::new()))
     }
 
+    pub fn all_ticked(mut self) -> Setting {
+        self.default = Value::Set(self.choices.iter().map(|c| c.id.clone()).collect());
+        self.ticked = true;
+        self
+    }
+
     pub fn list(num: u16, id: &str, group: &str, label: &str, max_items: usize) -> Setting {
         let mut s: Setting = Setting::base(num, id, group, label, Kind::List, Value::Set(Vec::new()));
         s.max_items = max_items;
@@ -214,13 +234,33 @@ impl Setting {
     }
 
     pub fn opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string() });
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new() });
+        self
+    }
+
+    pub fn old_opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: true, needs: Vec::new(), why: String::new(), group: String::new() });
+        self
+    }
+
+    pub fn grouped(mut self, id: &str, group: &str) -> Setting {
+        if let Some(c) = self.choices.iter_mut().find(|c| c.id == id) {
+            c.group = group.to_string();
+        }
+        self
+    }
+
+    pub fn open_when(mut self, id: &str, needs: Vec<Vec<Dep>>, why: &str) -> Setting {
+        if let Some(c) = self.choices.iter_mut().find(|c| c.id == id) {
+            c.needs = needs;
+            c.why = why.to_string();
+        }
         self
     }
 
     pub fn opts(mut self, items: &[(&str, &str)]) -> Setting {
         for (id, label) in items {
-            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new() });
+            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new() });
         }
         self
     }
@@ -233,6 +273,11 @@ impl Setting {
     pub fn multiplier(mut self, step: i64, times: i64) -> Setting {
         self.step = step;
         self.times = times;
+        self
+    }
+
+    pub fn min_label(mut self, label: &str) -> Setting {
+        self.min_label = Some(label.to_string());
         self
     }
 
@@ -255,6 +300,16 @@ impl Setting {
 
     pub fn when_off(self, on: &str) -> Setting {
         self.dep(on, Cond::Is(Value::Bool(false)))
+    }
+
+    pub fn needs_text(mut self, t: &str) -> Setting {
+        self.needs_text = t.to_string();
+        self
+    }
+
+    pub fn hide_off(mut self) -> Setting {
+        self.hide_off = true;
+        self
     }
 
     pub fn legacy(mut self) -> Setting {

@@ -2,7 +2,7 @@ use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::search::explore;
 use crate::settings::seed::{SeedFile, ShopEntry};
-use crate::shops::price::wallets;
+use crate::shops::price::need;
 use crate::slice::data::Data;
 use crate::slice::starts::rebuild;
 use crate::spoiler::{playthrough, Spoiler};
@@ -20,6 +20,7 @@ pub struct Audit {
 
 pub fn audit(d: &Data, seed: &SeedFile) -> Res<Audit> {
     let (w, place): (World, Placement) = rebuild(d, seed)?;
+    let child: bool = crate::child_wallet::on(&seed.settings()?.settings)?;
     let won: bool = explore(&w, &place, &[]).won();
     let sp: Spoiler = playthrough(&w, &place)?;
     let wallet: ItemId = w.item(WALLET).ok_or(E::Format("the logic has no Progressive Wallet"))?;
@@ -34,8 +35,8 @@ pub fn audit(d: &Data, seed: &SeedFile) -> Res<Audit> {
             let e: &ShopEntry = e;
             out.bought += 1;
             out.top = out.top.max(e.price);
-            let need: u8 = wallets(e.price as i32);
-            if need > held {
+            let want: u8 = need(e.price as i32, child);
+            if want > held {
                 out.bad.push(format!("{name} sells {} for {} rupees in the playthrough with only {held} wallet upgrades", e.item, e.price));
             }
         }
@@ -75,6 +76,7 @@ mod tests {
                 assert!(a.won, "{lv} {n}");
                 assert!(a.bad.is_empty(), "{lv} {n}: {:?}", a.bad);
                 assert!(g.spoiler.unwrap().contains("Shops, "));
+                assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
                 for (loc, e) in &back.shops {
                     if e.deal {
                         assert!(crate::shops::rules::shelf_ok(&d, &e.item), "{loc} {}", e.item);
@@ -87,13 +89,83 @@ mod tests {
         }
     }
 
+    const BIG: [&str; 3] = ["deals_5", "deals_8", "random"];
+
+    const REFILLS: [&str; 3] = ["Buy Bombchu (5)", "Buy Bombchu (10)", "Buy Bombchu (20)"];
+
+    fn open_refills(sf: &SeedFile) -> Vec<String> {
+        sf.shops.iter().filter(|(_, e)| !e.deal && REFILLS.contains(&e.item.as_str())).map(|(loc, _)| loc.clone()).collect()
+    }
+
+    fn big_shops(k: usize) {
+        let d: Data = Data::load().unwrap();
+        let lv: &str = BIG[k / 4];
+        let s: Settings = with(&[("shuffle_shops", lv), ("shuffle_chests", "all")]);
+        for n in (k % 4) * 5..(k % 4) * 5 + 5 {
+            let g: Generated = generate_data(&d, &s, &format!("big {lv} {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{lv} {n}: {e}"));
+            assert_eq!(g.seed_file.shops.len(), 64, "{lv} {n}");
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let a: Audit = audit(&d, &back).unwrap();
+            assert!(a.won, "{lv} {n}");
+            assert!(a.bad.is_empty(), "{lv} {n}: {:?}", a.bad);
+            let deals: usize = back.shops.values().filter(|e| e.deal).count();
+            match lv {
+                "deals_5" => assert_eq!(deals, 40, "{n}"),
+                "deals_8" => {
+                    assert_eq!(deals, 63, "{n}");
+                    let open: Vec<&String> = back.shops.iter().filter(|(_, e)| !e.deal).map(|(loc, _)| loc).collect();
+                    assert_eq!(open.len(), 1, "{n}: {open:?}");
+                    assert!(open[0].starts_with("Market Bombchu Shop "), "{n}: {}", open[0]);
+                }
+                _ => assert!(deals >= 1, "{n}"),
+            }
+            assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
+            for (loc, e) in back.shops.iter().filter(|(_, e)| e.deal) {
+                assert_eq!(back.placements.get(loc), Some(&e.item), "{lv} {n}");
+            }
+        }
+    }
+
+    parts!(
+        big_shops,
+        deals_5_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 0,
+        deals_5_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 1,
+        deals_5_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 2,
+        deals_5_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 3,
+        deals_8_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 4,
+        deals_8_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 5,
+        deals_8_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 6,
+        deals_8_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 7,
+        random_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 8,
+        random_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 9,
+        random_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 10,
+        random_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 11,
+    );
+
     #[test]
-    fn upgrade_deals_generate_win_and_stand_with_the_first_tier_for_the_run_time_tiers() {
+    fn an_eight_deal_mod_with_one_bombchu_refill_shelf_builds_and_passes_flow_loads() {
+        let Some(mut rf) = crate::scrub_prices::tests::game() else { return };
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[("shuffle_shops", "deals_8"), ("shuffle_chests", "all")]);
+        let sf: SeedFile = generate_data(&d, &s, "eight mod", &GenOpts::default()).unwrap().seed_file;
+        assert_eq!(sf.shops.values().filter(|e| e.deal).count(), 63);
+        assert_eq!(open_refills(&sf).len(), 1, "the eight deal seed keeps no Bombchu refill shelf");
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("s8_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: std::path::PathBuf = crate::slice::edit::build(&sf, &r, &load, "s8").unwrap().root.join("romfs");
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the eight deal build");
+        let _ = std::fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn upgrade_deals_generate_win_and_stand_with_the_reach_order_tier() {
         use crate::shelf::What;
         let d: Data = Data::load().unwrap();
         let mut s: Settings = with(&[("shuffle_shops", "deals_4"), ("shuffle_chests", "all")]);
         s.set("shopsanity_prices", Value::s("adult")).unwrap();
         let mut seen: usize = 0;
+        let mut above: usize = 0;
         for n in 0..6 {
             let g: Generated = generate_data(&d, &s, &format!("upgrades {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
             let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
@@ -102,7 +174,8 @@ mod tests {
             let l: crate::shops::layout::Layout = crate::shops::seed::layout(&back).unwrap().unwrap();
             let v: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(&d, &back).unwrap();
             assert!(v.bad.is_empty(), "{n}: {:?}", v.bad);
-            for j in crate::shops::jobs::of(&d, &l).unwrap() {
+            let views: std::collections::BTreeMap<String, String> = crate::slice::tier_order::shelf_views(&d, &back).unwrap();
+            for j in crate::shops::jobs::of(&d, &l, &views).unwrap() {
                 let Some(f) = back.placements.get(&j.label).and_then(|i| d.family(i)) else {
                     continue;
                 };
@@ -110,12 +183,16 @@ mod tests {
                     panic!("{} holds a {f} copy but is no deal", j.label);
                 };
                 assert_eq!(j.tiered, Some(f), "{}", j.label);
-                assert_eq!(Some(item.as_str()), crate::progressive::tiers(f).unwrap().first().copied(), "{}", j.label);
+                assert_eq!(Some(item), views.get(&j.label), "{n}: {}", j.label);
                 assert!(!v.assign.contains_key(&j.label), "{} has a fixed tier", j.label);
+                if Some(item.as_str()) != crate::progressive::tiers(f).unwrap().first().copied() {
+                    above += 1;
+                }
                 seen += 1;
             }
         }
         assert!(seen > 0, "no shop deal held an upgrade, the test proves nothing");
+        assert!(above > 0, "no shop deal stood above its first tier, the test proves nothing");
     }
 
     #[test]
@@ -128,5 +205,27 @@ mod tests {
         assert!(off.seed_file.shops.is_empty());
         assert!(!off.seed_file.to_text().contains("\"shops\""));
         assert!(!off.report.contains("Shop shelves"));
+    }
+
+    #[test]
+    fn wallet_priced_deals_generate_and_no_purchase_outruns_the_wallets() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = with(&[("shuffle_shops", "deals_4"), ("shopsanity_prices", "wallet")]);
+        for k in ["shop_wallet_none", "shop_wallet_child", "shop_wallet_adult", "shop_wallet_giant"] {
+            s.set(k, Value::Int(25)).unwrap();
+        }
+        let mut tiers: [usize; 4] = [0; 4];
+        for n in 0..20 {
+            let g: Generated = generate_data(&d, &s, &format!("wallet shops {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let a: Audit = audit(&d, &back).unwrap();
+            assert!(a.bad.is_empty(), "{n}: {:?}", a.bad);
+            assert!(a.bought > 0, "{n}");
+            for (loc, e) in back.shops.iter().filter(|(_, e)| e.deal) {
+                assert!((0..=995).contains(&e.price) && e.price % 5 == 0, "{n} {loc} {}", e.price);
+                tiers[need(e.price as i32, false) as usize + usize::from(e.price > 0)] += 1;
+            }
+        }
+        assert!(tiers.iter().all(|c| *c > 0), "{tiers:?}");
     }
 }

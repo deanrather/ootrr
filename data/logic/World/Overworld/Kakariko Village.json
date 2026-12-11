@@ -6,10 +6,6 @@
         "events": {
             "Cojiro Access": "is_adult and at_day and 'Wake Up Adult Talon'",
             "Pocket Egg Given": "is_adult and at_day and not adult_trade_shuffle",
-            # Adult trade shuffle: the quest follows the earliest trade item held, so Grog and
-            # Fado only stand once Anju gave her first adult gift and the earlier items (Pocket
-            # Cucco for Anju, Odd Mushroom for Granny) can be handed over.
-            "Adult Trade Takers": "is_adult and at_day",
             "Kakariko Village Gate Open": "is_child and Zeldas_Letter"
         },
         "locations": {
@@ -26,29 +22,18 @@
             "Kak Anju as Adult": "is_adult and at_day",
             "Kak Anju as Child": "is_child and at_day and (can_break_crate or chicken_count < 7)",
             "Kak Anju Trade Pocket Cucco": "'Cojiro Access'",
-            "Kak Near Guards House Pot 1": "is_child",
-            "Kak Near Guards House Pot 2": "is_child",
-            "Kak Near Guards House Pot 3": "is_child",
-            "Kak Near Potion Shop Pot 1": "is_child",
-            "Kak Near Potion Shop Pot 2": "is_child",
-            "Kak Near Potion Shop Pot 3": "is_child",
-            "Kak Near Impas House Pot 1": "is_child",
-            "Kak Near Impas House Pot 2": "is_child",
-            "Kak Near Impas House Pot 3": "is_child",
-            "Kak Adult Arrows Crate": "is_adult and can_break_crate",
-            "Kak Adult Crate 1": "is_adult and can_break_crate",
-            "Kak Adult Crate 2": "is_adult and can_break_crate",
-            "Kak Adult Crate 3": "is_adult and can_break_crate",
-            "Kak Adult Crate 4": "is_adult and can_break_crate",
-            "Kak Adult Crate 5": "is_adult and can_break_crate",
-            "Kak Adult Crate 6": "is_adult and can_break_crate",
-            "Kak Adult Crate 7": "is_adult and can_break_crate",
-            "Kak Adult Crate 8": "is_adult and can_break_crate",
-            "Kak Child Crate 1": "is_child and can_break_crate",
-            "Kak Child Crate 2": "is_child and can_break_crate",
-            "Kak Child Crate 3": "is_child and can_break_crate",
-            "Kak Child Crate 4": "is_child and can_break_crate",
-            "Kak Child Crate 5": "is_child and can_break_crate",
+            "Kak Guard Tower Pot": "is_child or is_adult",
+            "Kak Near Odd Medicine Building Pot 1": "is_child or is_adult",
+            "Kak Near Odd Medicine Building Pot 2": "is_child or is_adult",
+            "Kak Near Potion Shop Pot 1": "is_child or is_adult",
+            "Kak Near Potion Shop Pot 2": "is_child or is_adult",
+            "Kak Outside Impa's House Pot": "is_child or is_adult",
+            "Kak Impa's House Pot 1": "is_child or is_adult",
+            "Kak Impa's House Pot 2": "is_child or is_adult",
+            "Kak Impa's House Pot 3": "is_child or is_adult",
+            "Kak Impa's House Pot 4": "is_child or is_adult",
+            "Kak Near Windmill Crate": "is_child and can_break_crate",
+            "Kak Cucco Child Crate": "is_child and can_break_crate",
             "Kak Child Construction Wonderitem": "is_child",
             "Kak GS House Under Construction": "is_child and can_get_night_gs",
             "Kak GS Skulltula House": "is_child and can_get_night_gs",
@@ -67,17 +52,13 @@
             "Kak Windmill": "True",
             "Kak Bazaar": "is_adult and at_day",
             "Kak Shooting Gallery": "is_adult and at_day",
-            "Bottom of the Well": "'Drain Well' and (is_child or shuffle_dungeon_entrances)",
+            "Bottom of the Well": "'Drain Well' and (is_child or shuffle_dungeon_entrances or remove_dungeon_blockages)",
             "Kak Potion Shop Front": "is_child or at_day",
             "Kak Redead Grotto": "can_open_bomb_grotto",
             "Kak Impas Ledge": "is_adult and can_use(Hookshot)",
             "Kak Impas Rooftop": "
                 can_use(Hookshot) or (logic_kakariko_rooftop_gs and can_use(Hover_Boots))",
-            "Kak Odd Medicine Rooftop": "
-                can_use(Hookshot) or
-                (logic_man_on_roof and
-                    (is_adult or (at_day and not gold_skulls_ignore_daytime) or Slingshot or has_bombchus or
-                        (logic_kakariko_tower_gs and (Sticks or Kokiri_Sword))))",
+            "Kak Odd Medicine Rooftop": "is_child or (is_adult and can_use(Longshot))",
             "Kak Backyard": "is_adult or at_day",
             "Graveyard": "True",
             # The seemingly redundant `open_kakariko == 'open'` check is to allow supplementary searches, which can't collect events, to use this path.
@@ -98,7 +79,7 @@
         "scene": "Kakariko Village",
         "hint": "KAKARIKO_VILLAGE",
         "locations": {
-            "Kak GS Above Impas House": "is_adult and can_get_night_gs"
+            "Kak GS Above Impas House": "(is_adult and can_get_night_gs) and armed_any"
         },
         "exits": {
             "Kak Impas Ledge": "True",
@@ -122,12 +103,8 @@
         "scene": "Kakariko Village",
         "hint": "KAKARIKO_VILLAGE",
         "locations": {
-            "Kak Near Odd Medicine Building Pot 1": "is_child",
-            "Kak Near Odd Medicine Building Pot 2": "is_child",
-            "Kak Adult Red Rupee Crate": "is_adult and can_break_crate",
-            "Kak Adult Backyard Crate 1": "is_adult and can_break_crate",
-            "Kak Adult Backyard Crate 2": "is_adult and can_break_crate",
-            "Kak Adult Backyard Crate 3": "is_adult and can_break_crate"
+            "Kak Near Odd Medicine Building Pot 1": "is_child or is_adult",
+            "Kak Near Odd Medicine Building Pot 2": "is_child or is_adult"
         },
         "exits": {
             "Kakariko Village": "True",

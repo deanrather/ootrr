@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use crate::error::{Error, Res};
 
+pub const FLOAT: u16 = 12;
 pub const VEC4: u16 = 15;
 const MODEL: usize = 0x78;
 const MAT: usize = 0xb0;
@@ -129,8 +130,22 @@ pub fn write4(b: &mut [u8], at: usize, v: [f32; 4]) -> Res<()> {
     Ok(())
 }
 
+pub fn write1(b: &mut [u8], at: usize, v: f32) -> Res<()> {
+    let s: &mut [u8] = b.get_mut(at..at.saturating_add(4)).ok_or(bad("bfres: a value leaves the file"))?;
+    s.copy_from_slice(&v.to_le_bytes());
+    Ok(())
+}
+
+fn param<'a>(ms: &'a [Mat], name: &str, key: u64, kind: u16) -> Option<&'a Param> {
+    ms.iter().find(|m| m.name == name)?.params.iter().find(|p| p.key == key && p.kind == kind)
+}
+
 pub fn find<'a>(ms: &'a [Mat], name: &str, key: u64) -> Option<&'a Param> {
-    ms.iter().find(|m| m.name == name)?.params.iter().find(|p| p.key == key && p.kind == VEC4)
+    param(ms, name, key, VEC4)
+}
+
+pub fn scalar<'a>(ms: &'a [Mat], name: &str, key: u64) -> Option<&'a Param> {
+    param(ms, name, key, FLOAT)
 }
 
 #[cfg(any(test, feature = "fixtures"))]
@@ -275,7 +290,7 @@ mod tests {
 
     #[test]
     fn the_real_models_list_colour_values_and_rewrite_to_the_same_bytes() {
-        let Some(root) = std::env::var("OOTRR_ROMFS").map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+        let Some(root) = crate::test_romfs::env_var().map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();

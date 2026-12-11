@@ -10,8 +10,8 @@ use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::floats;
 use crate::difficulty::extras::{files, gyaml, pos, raw, room, EXT, OWN, SKIP_DIR};
 use crate::difficulty::horde;
-use crate::difficulty::leevers::{self, Made};
-use crate::difficulty::swap::{self, Guard};
+use crate::custom_enemies::leevers::{self, Made};
+use crate::enemy_rando::swap_why::{BOSS, MINIBOSS};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -32,6 +32,10 @@ pub const SALT: &str = "enemy-sizes";
 pub const TAIL: &str = "_Size";
 pub const GRAIN: u64 = 1 << 20;
 pub const SAME: i64 = 4;
+pub const COUNTER: &str = "Obj_EnemyCounter";
+pub const COUNTED_REACH: f32 = 30.0;
+pub const BOSS_REACH: f32 = 40.0;
+pub const MINIBOSS_REACH: f32 = 25.0;
 pub const SCRIPTED_LIFE: i32 = 100;
 pub const SKIP_MAPS: &[&str] = &["SageRoom", "FinalBattleField"];
 pub const KEEP_KINDS: &[&str] = &[
@@ -281,6 +285,54 @@ pub fn snap(range: Range, pct: i64, top: i64) -> i64 {
     range.steps().iter().copied().filter(|s| *s <= top).min_by_key(|s| (s - pct).abs()).unwrap_or(100)
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Guard {
+    pub dungeon: bool,
+    pub banned: Set<i32>,
+    pub counted: Set<i32>,
+    pub counters: Vec<[f32; 3]>,
+    pub bosses: Vec<([f32; 3], f32)>,
+}
+
+fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2])
+}
+
+pub fn guard(acts: &[Node], seen: &Map<u64, u32>) -> Guard {
+    let mut g: Guard = Guard::default();
+    for a in acts {
+        let n: &str = gyaml(a);
+        let r: Option<i32> = room(a);
+        g.dungeon |= r.is_some();
+        let Some(p) = pos(a) else {
+            continue;
+        };
+        if n.starts_with(BOSS) || n.starts_with(MINIBOSS) {
+            if let Some(r) = r {
+                g.banned.insert(r);
+            }
+            g.bosses.push((p, if n.starts_with(BOSS) { BOSS_REACH } else { MINIBOSS_REACH }));
+        }
+        let held: bool = horde::fighting(n) && hash_of(a).is_some_and(|h| seen.get(&h) != Some(&OWN));
+        if n.starts_with(COUNTER) || held {
+            if let Some(r) = r {
+                g.counted.insert(r);
+            }
+            g.counters.push(p);
+        }
+    }
+    g
+}
+
+impl Guard {
+    pub fn barred(&self, a: &Node) -> bool {
+        let Some(p) = pos(a) else {
+            return true;
+        };
+        room(a).is_some_and(|r| self.banned.contains(&r)) || self.bosses.iter().any(|(b, d)| flat(*b, p) < *d)
+    }
+}
+
 pub fn eligible(a: &Node, seen: &Map<u64, u32>, g: &Guard) -> bool {
     let n: &str = gyaml(a);
     let Some(h) = hash_of(a) else {
@@ -302,7 +354,7 @@ pub fn eligible(a: &Node, seen: &Map<u64, u32>, g: &Guard) -> bool {
     }
     match (room(a), pos(a)) {
         (Some(r), _) if g.dungeon => !g.counted.contains(&r),
-        (_, Some(p)) => !g.counters.iter().any(|c| (c[0] - p[0]).hypot(c[2] - p[2]) < swap::COUNTED_REACH),
+        (_, Some(p)) => !g.counters.iter().any(|c| flat(*c, p) < COUNTED_REACH),
         _ => false,
     }
 }
@@ -337,17 +389,23 @@ pub fn size_list(map: &str, file: &str, list: &mut [Node], seen: &Map<u64, u32>,
     out
 }
 
-fn pack_entries(rf: &mut Romfs, have: Have, name: &str) -> Option<Vec<Entry>> {
+fn pack_entries(rf: &mut Romfs, have: Have, name: &str) -> Res<Option<Vec<Entry>>> {
     let p: String = pack_of(name);
-    let z: Vec<u8> = match have(&p) {
-        Some(b) => b,
-        None => rf.read(&p).ok()?,
+    let z: Option<Vec<u8>> = match have(&p) {
+        Some(b) => Some(b),
+        None => rf.read_opt(&p)?,
     };
-    sarc::parse(&rf.zs.decompress(&z).ok()?).ok()
+    z.map(|z| sarc::parse(&rf.zs.decompress(&z)?)).transpose()
 }
 
-pub fn clonable(rf: &mut Romfs, have: Have, kinds: &BTreeSet<String>) -> BTreeSet<String> {
-    kinds.iter().filter(|k| pack_entries(rf, have, k).is_some_and(|es| plan(&es, k).is_some())).cloned().collect()
+pub fn clonable(rf: &mut Romfs, have: Have, kinds: &BTreeSet<String>) -> Res<BTreeSet<String>> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for k in kinds {
+        if pack_entries(rf, have, k)?.is_some_and(|es| plan(&es, k).is_some()) {
+            out.insert(k.clone());
+        }
+    }
+    Ok(out)
 }
 
 pub fn made(rf: &mut Romfs, have: Have, seed: &str, range: Range, health: bool) -> Res<Vec<(Out, Vec<Resized>)>> {
@@ -373,11 +431,11 @@ pub fn made(rf: &mut Romfs, have: Have, seed: &str, range: Range, health: bool) 
     for list in acts.values() {
         held(list, &links, &mut seen);
     }
-    let clones: Option<BTreeSet<String>> = if health { Some(clonable(rf, have, &kinds)) } else { None };
+    let clones: Option<BTreeSet<String>> = if health { Some(clonable(rf, have, &kinds)?) } else { None };
     let mut out: Vec<(Out, Vec<Resized>)> = Vec::new();
     for (map, fs) in &by {
         let all: &[Node] = acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
-        let g: Guard = swap::guard(map, all, &seen);
+        let g: Guard = guard(all, &seen);
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: Byml = Byml::parse(&b)?;
@@ -468,7 +526,10 @@ fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) -> R
         Some(z) => z,
         None => rf.read(p)?,
     };
-    let id: u32 = dict_id(&z).or_else(|| dict_id(&rf.read(p).unwrap_or_default())).unwrap_or(BANC_DICT);
+    let id: u32 = match dict_id(&z) {
+        Some(i) => i,
+        None => rf.read_opt(p)?.and_then(|b| dict_id(&b)).unwrap_or(BANC_DICT),
+    };
     Ok((rf.zs.decompress(&z)?, id))
 }
 
@@ -523,7 +584,7 @@ pub fn build(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         by.entry(b).or_default().push(pct);
     }
     for (name, pcts) in by {
-        if rf.root.join(pack_of(&class_of(name, pcts[0]))).is_file() {
+        if rf.has(&pack_of(&class_of(name, pcts[0])))? {
             return Err(E::Msg(format!("enemy sizes: the game already ships {}", class_of(name, pcts[0]))));
         }
         let bz: Vec<u8> = match have(&pack_of(name)) {
@@ -611,7 +672,7 @@ mod tests {
 
     fn run(map: &str, list: &mut [Node], range: Range, clones: Option<&BTreeSet<String>>, seed: &str) -> Vec<Resized> {
         let s: Map<u64, u32> = seen_of(list);
-        let g: Guard = swap::guard(map, list, &s);
+        let g: Guard = guard(list, &s);
         size_list(map, "f", list, &s, &g, range, clones, seed)
     }
 
@@ -776,7 +837,7 @@ mod tests {
     }
 
     fn dump() -> Option<PB> {
-        let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
+        let p: PB = ootrr_game::test_romfs::env_os().map(PB::from)?;
         if p.is_dir() { Some(p) } else { None }
     }
 
@@ -858,7 +919,7 @@ mod where_tests {
     #[test]
     #[ignore]
     fn list() {
-        let Some(p) = std::env::var_os("OOTRR_ROMFS").map(PB::from) else { return };
+        let Some(p) = ootrr_game::test_romfs::env_os().map(PB::from) else { return };
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let want: Vec<String> = std::env::var("SIZE_MAPS").unwrap_or_default().split(',').map(|x| x.to_string()).collect();

@@ -25,6 +25,7 @@ pub struct Job {
 
 pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
     let b: &Book = book()?;
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let mut out: Vec<Job> = Vec::new();
     let tiers: BM<String, String> = if seed.placements.iter().any(|(l, i)| d.family(i).is_some() && d.flow.by_name(l).is_some_and(crate::scrubs_b::is_b)) {
         crate::slice::tier_order::fixed_actors(d, seed)?.assign
@@ -46,23 +47,26 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
         if !crate::scrubs_b::fits(d, loc, i) {
             return Err(E::Msg(format!("{loc} cannot sell {item}")));
         }
-        // An upgrade sells the tier the reach order fixes for this sale (crate::slice::tier_order).
-        let a: String = match d.family(item) {
-            Some(_) => tiers.get(loc).cloned().ok_or_else(|| E::Msg(format!("{loc} sells {item}, but the tier order fixed no tier for it")))?,
-            None => i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?,
+        // An upgrade sells the next tier the player lacks (flow::add wraps the sale), or the tier
+        // the reach order fixed when the family's chain cannot be used (crate::slice::tier_order).
+        let (a, family): (String, Option<&'static str>) = match (d.family(item), tiers.get(loc)) {
+            (Some(_), Some(t)) => (t.clone(), None),
+            (Some(f), None) => (crate::progressive::tiers(f)?.first().map(|t| t.to_string()).ok_or_else(|| E::Msg(format!("{f} has no tier")))?, Some(f)),
+            (None, _) => (i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?, None),
         };
+        let forms: Vec<String> = family.map(|f| crate::ocarina_hold::forms(d, loc, f)).unwrap_or_default();
         let actor: String = dest_form(d, item, loc, a);
-        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price } });
+        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, msg: crate::scrub_prices::msg_id(loc), family, forms, bag } });
     }
     out.sort_by(|x, y| x.scrub.key.cmp(&y.scrub.key));
     Ok(out)
 }
 
 pub fn banc(rf: &mut Romfs, jobs: &[Job], edits: &mut Vec<Edited>) -> Res<usize> {
-    let mut by: BM<&str, Vec<(&crate::scrubs_b::Spot, String)>> = BM::new();
+    let mut by: BM<&str, Vec<(&crate::scrubs_b::Spot, String, String)>> = BM::new();
     for j in jobs {
         for sp in &j.scrub.spots {
-            by.entry(sp.file.as_str()).or_default().push((sp, j.sale.entry.clone()));
+            by.entry(sp.file.as_str()).or_default().push((sp, j.sale.entry.clone(), j.sale.flag.clone()));
         }
     }
     let mut n: usize = 0;
@@ -77,8 +81,8 @@ pub fn banc(rf: &mut Romfs, jobs: &[Job], edits: &mut Vec<Edited>) -> Res<usize>
             }
         };
         let mut y: Byml = Byml::parse(&raw)?;
-        for (sp, entry) in list {
-            if !point(&mut y, sp, &entry)? {
+        for (sp, entry, flag) in list {
+            if !point(&mut y, sp, &entry, &flag)? {
                 return Err(E::Msg(format!("scrub {} was not found in {f}, the game files differ", sp.hash)));
             }
             n += 1;
@@ -101,11 +105,11 @@ pub fn banc(rf: &mut Romfs, jobs: &[Job], edits: &mut Vec<Edited>) -> Res<usize>
     Ok(n)
 }
 
-fn edit_flow(raw: &[u8], jobs: &[Job], label: &str) -> Res<Vec<u8>> {
+fn edit_flow(raw: &[u8], jobs: &[Job]) -> Res<Vec<u8>> {
     let mut bf: Bf = Bf::parse(raw)?;
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
     let sales: Vec<Sale> = jobs.iter().map(|j| j.sale.clone()).collect();
-    edit(f, &sales, label)?;
+    edit(f, &sales)?;
     bf.write()
 }
 
@@ -119,14 +123,31 @@ pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()
         Some(i) => {
             let id: Option<u32> = dict_id(&files[i].z);
             let raw: Vec<u8> = rf.zs.decompress(&files[i].z)?;
-            let out: Vec<u8> = edit_flow(&raw, jobs, &b.label)?;
+            let out: Vec<u8> = edit_flow(&raw, jobs)?;
             files[i].new = out.len();
             files[i].z = zs::compress_raw(&out, id)?;
         }
         None => {
-            let o: Out = rewrite(rf, &path, |raw: &[u8]| edit_flow(raw, jobs, &b.label))?;
+            let o: Out = rewrite(rf, &path, |raw: &[u8]| edit_flow(raw, jobs))?;
             files.push(StagedFile { path: o.path, z: o.z, old: o.old, new: o.new });
         }
+    }
+    Ok(())
+}
+
+/// Adds the Death Mountain Crater scrub's bag check ([`crate::scrubs_b::flow::guard_shared`]) when
+/// the scrub flow was staged. Runs after every other edit of the scrub sales.
+pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile], bag: crate::bombchu_bag::Bag) -> Res<()> {
+    let path: String = path_of(crate::scrubs_b::flow::FILE);
+    let Some(s) = files.iter_mut().find(|x| x.path == path) else {
+        return Ok(());
+    };
+    let mut bf: Bf = Bf::parse(&rf.zs.decompress(&s.z)?)?;
+    let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
+    if crate::scrubs_b::flow::guard_shared(f, bag)? {
+        let out: Vec<u8> = bf.write()?;
+        s.z = zs::compress_raw(&out, dict_id(&s.z))?;
+        s.new = out.len();
     }
     Ok(())
 }
@@ -174,4 +195,31 @@ pub fn notes(jobs: &[Job]) -> Vec<String> {
         v.push(format!("  {} | {} | {} for {} rupees | sold flag {}", j.scrub.location, j.sale.entry, j.sale.actor, j.sale.price, j.sale.flag));
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+    use crate::slice::tcg_keys::{KEY_ACTOR, KEY_ITEM};
+
+    const REAR: &str = "LW Deku Scrub Grotto Rear";
+    const JABU: &str = "Jabu Jabus Belly Deku Scrub";
+    const CHU: &str = "Bombchus (10)";
+
+    fn seed(p: &[(&str, &str)]) -> SeedFile {
+        let m: BM<String, String> = p.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        SeedFile::new("s", &Settings::default(), "g", m).unwrap()
+    }
+
+    #[test]
+    fn a_key_at_a_menu_scrub_sells_the_key_with_its_own_location_message_like_any_other_sale() {
+        let d: Data = crate::slice::tcg_keys::with(Data::load().unwrap(), true);
+        let js: Vec<Job> = jobs(&d, &seed(&[(REAR, KEY_ITEM), (JABU, CHU)])).unwrap();
+        let rear: &Job = js.iter().find(|j| j.scrub.location == REAR).unwrap();
+        let jabu: &Job = js.iter().find(|j| j.scrub.location == JABU).unwrap();
+        assert_eq!(rear.sale.actor, KEY_ACTOR);
+        assert_eq!(rear.sale.msg, crate::scrub_prices::msg_id(REAR));
+        assert_eq!(jabu.sale.msg, crate::scrub_prices::msg_id(JABU));
+    }
 }

@@ -50,6 +50,10 @@ unsafe extern "system" {
     fn CloseHandle(h: isize) -> i32;
 }
 
+pub fn open_hint(_pid: u32) -> String {
+    "the game is running but could not be opened. Run the OOTRR Client with the same rights as the game (not one of them as administrator)".to_string()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Region {
     pub base: u64,
@@ -62,8 +66,8 @@ pub struct Region {
 pub const COMMIT: u32 = 0x1000;
 pub const FREE: u32 = 0x10000;
 
-pub fn pids(name: &str) -> Vec<u32> {
-    let mut out: Vec<u32> = Vec::new();
+pub fn processes() -> Vec<(u32, Vec<String>)> {
+    let mut out: Vec<(u32, Vec<String>)> = Vec::new();
     let s: isize = unsafe { CreateToolhelp32Snapshot(SNAP_PROCESS, 0) };
     if s == BAD_HANDLE || s == 0 {
         return out;
@@ -72,10 +76,7 @@ pub fn pids(name: &str) -> Vec<u32> {
     let mut ok: i32 = unsafe { Process32FirstW(s, &mut e) };
     while ok != 0 {
         let n: usize = e.exe.iter().position(|c| *c == 0).unwrap_or(e.exe.len());
-        let exe: String = String::from_utf16_lossy(&e.exe[..n]);
-        if exe.eq_ignore_ascii_case(name) {
-            out.push(e.pid);
-        }
+        out.push((e.pid, vec![String::from_utf16_lossy(&e.exe[..n])]));
         ok = unsafe { Process32NextW(s, &mut e) };
     }
     unsafe { CloseHandle(s) };
@@ -91,6 +92,10 @@ impl Proc {
     pub fn open(pid: u32) -> Option<Proc> {
         let h: isize = unsafe { OpenProcess(ACCESS, 0, pid) };
         if h == 0 || h == BAD_HANDLE { None } else { Some(Proc { h, pid }) }
+    }
+
+    pub fn open_read(pid: u32) -> Option<Proc> {
+        Proc::open(pid)
     }
 
     pub fn read(&self, at: u64, b: &mut [u8]) -> bool {

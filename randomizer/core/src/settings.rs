@@ -206,11 +206,25 @@ mod tests {
     }
 
     #[test]
+    fn heart_pool_choice_is_enabled_and_round_trips_only_for_nondefault_hearts() {
+        let mut s = Settings::default();
+        assert!(!s.is_enabled("heart_pool"));
+        s.set("starting_hearts", Value::Int(1)).unwrap();
+        s.set("heart_pool", Value::s("pieces")).unwrap();
+        assert!(s.is_enabled("heart_pool"));
+        let decoded = Settings::decode(&s.encode().unwrap()).unwrap().settings;
+        assert_eq!(decoded.text("heart_pool").unwrap(), "pieces");
+        s.set("starting_hearts", Value::Int(3)).unwrap();
+        let decoded = Settings::decode(&s.encode().unwrap()).unwrap().settings;
+        assert_eq!(decoded.text("heart_pool").unwrap(), "random");
+    }
+
+    #[test]
     fn nums_and_choice_order_are_pinned() {
         let want: [(&str, u16, &[&str]); 4] = [
             ("shuffle_chests", 8, &["off", "overworld", "dungeons", "all"]),
             ("shuffle_smallkeys", 14, &["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity"]),
-            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random"]),
+            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random", "triforce"]),
             ("triforce_goal_per_world", 34, &[]),
         ];
         for (id, num, ch) in want {
@@ -386,7 +400,7 @@ mod tests {
     #[test]
     fn rewards_off_writes_the_old_default_string_and_the_new_toggle_round_trips() {
         let old = |s: &mut Settings| {
-            for (k, v) in [("time_always_passes", Value::Bool(false)), ("deku_bridge_safe", Value::Bool(false)), ("shuffle_boss_hearts", Value::Bool(false)), ("shuffle_rewards_extra", Value::Bool(false)), ("navi_return", Value::s("off")), ("shuffle_ocarinas", Value::Bool(true)), ("shuffle_kokiri_sword", Value::Bool(true))] {
+            for (k, v) in [(crate::bombchu_bag::SETTING, Value::s("one")), ("time_always_passes", Value::Bool(false)), ("deku_bridge_safe", Value::Bool(false)), ("shuffle_boss_hearts", Value::Bool(false)), ("shuffle_rewards_extra", Value::Bool(false)), ("navi_return", Value::s("off")), ("shuffle_ocarinas", Value::Bool(true)), ("shuffle_kokiri_sword", Value::Bool(true))] {
                 s.set(k, v).unwrap();
             }
         };
@@ -403,7 +417,10 @@ mod tests {
             assert_ne!(t, "OOTRR1-EYAQD32I");
             let l: Loaded = Settings::decode(&t).unwrap();
             assert!(l.warnings.is_empty());
-            assert_eq!(l.settings, s);
+            // The clock is legacy (always on), so it reads back on whatever was set.
+            let mut want: Settings = s.clone();
+            want.normalize();
+            assert_eq!(l.settings, want);
             assert_eq!(l.settings.text("shuffle_dungeon_rewards").unwrap(), v);
         }
     }
@@ -412,7 +429,8 @@ mod tests {
     fn old_strings_keep_the_clock_off_and_the_door_closed_while_new_defaults_turn_the_clock_on() {
         for t in ["OOTRR1-XZLA", "OOTRR1-EYAQD32I", "OOTRR1-BAAQFSMI", "OOTRR1-BEAQGGABAUOACZBEAMBAABWEOQ"] {
             let s: Settings = Settings::decode(t).unwrap().settings;
-            assert!(!s.flag("time_always_passes").unwrap(), "{t}");
+            // The clock is always on now: the setting is legacy and reads as on from every string.
+            assert!(s.flag("time_always_passes").unwrap(), "{t}");
             assert!(!s.flag("deku_bridge_safe").unwrap(), "{t}");
             assert!(!s.flag("open_door_of_time").unwrap(), "{t}");
             assert!(!s.flag("jabu_open").unwrap(), "{t}");
@@ -436,7 +454,7 @@ mod tests {
         let mut late: Settings = all.clone();
         late.set("time_always_passes", Value::Bool(false)).unwrap();
         late.normalize();
-        assert!(!late.flag("early_beds").unwrap());
+        assert!(late.flag("time_always_passes").unwrap() && late.flag("early_beds").unwrap());
         for (n, id) in [(75, "jabu_open"), (76, "time_always_passes"), (77, "early_beds")] {
             assert_eq!(schema().get(id).unwrap().num, n);
         }
@@ -446,12 +464,56 @@ mod tests {
     fn the_potion_shop_tip_reads_as_checks_and_the_echo_gem_keeps_its_id() {
         let s: &Setting = schema().get("shuffle_potion_shop").unwrap();
         assert_eq!(s.num, 46);
-        for w in ["two shuffled checks", "has met Zelda", "by day", "empty bottle"] {
+        for w in ["random items", "after meeting Zelda", "by day", "empty bottle"] {
             assert!(s.tip.contains(w), "{w}");
         }
         assert!(!s.tip.contains("gives a child"));
         let c: &model::Choice = schema().get("starting_items").unwrap().choices.iter().find(|c| c.id == "stone_of_agony").unwrap();
         assert_eq!(c.label, "Echo Gem (Stone of Agony)");
         assert!(schema().get("starting_items").unwrap().choices.iter().all(|c| c.label != "Stone of Agony"));
+    }
+
+    #[test]
+    fn a_keyring_count_of_nine_held_by_the_settings_reads_as_off_with_one_complaint() {
+        let mut vals: Vals = schema().defaults();
+        vals.insert(crate::key_rings::MODE.to_string(), Value::s("count"));
+        vals.insert(crate::key_rings::COUNT.to_string(), Value::Int(9));
+        let s: Settings = Settings { vals };
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(crate::key_rings::read(&s, &mut bad), crate::key_rings::Opts::Off);
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].contains(crate::key_rings::COUNT) && bad[0].contains('9'), "{bad:?}");
+    }
+
+    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
+
+    #[test]
+    fn the_default_string_matches_nightly() {
+        assert_eq!(Settings::default().encode().unwrap(), NIGHTLY_DEFAULT);
+    }
+
+    #[test]
+    fn the_nightly_default_string_still_starts_as_child() {
+        let l: Loaded = Settings::decode(NIGHTLY_DEFAULT).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        assert_eq!(l.settings.text("starting_age").unwrap(), "child");
+        assert_eq!(l.settings, Settings::default());
+    }
+
+    #[test]
+    fn adult_and_random_round_trip_through_the_string() {
+        for age in ["adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set("door_of_time_condition", Value::s("open")).unwrap();
+            s.set("starting_age", Value::s(age)).unwrap();
+            let s: Settings = s.finish().unwrap();
+            let t: String = s.encode().unwrap();
+            assert_ne!(t, Settings::default().encode().unwrap());
+            let l: Loaded = Settings::decode(&t).unwrap();
+            assert!(l.warnings.is_empty(), "{age} {:?}", l.warnings);
+            assert_eq!(l.settings.text("starting_age").unwrap(), age);
+            assert_eq!(l.settings, s);
+            assert_eq!(l.settings.encode().unwrap(), t);
+        }
     }
 }

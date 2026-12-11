@@ -4,11 +4,17 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// Setting numbers and ids that are gone. An old settings string or file that carries one
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
-/// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates.
-pub const RETIRED: [(u16, &str); 11] = [
+/// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
+/// ins gave one extra item, the trade items stayed) turns 171 on instead
+/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
+/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
+pub const RETIRED: [(u16, &str); 16] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
+    crate::open_world::trade_shuffle::OLD,
+    crate::slice::skulls::OLD,
+    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -17,6 +23,8 @@ pub const RETIRED: [(u16, &str); 11] = [
     crate::shops::plan::OLD[1],
     crate::shops::plan::OLD[2],
     crate::shops::plan::OLD[3],
+    crate::enemy_rando::swap_mix::OLD,
+    crate::skull_repeat::OLD,
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -32,10 +40,10 @@ fn group(id: &str, label: &str, tip: &str) -> Group {
 }
 
 fn where_checks(s: Setting) -> Setting {
-    s.opt("off", "Off", "These checks keep their original items.")
-        .opt("overworld", "Overworld only", "Only checks outside dungeons are shuffled.")
-        .opt("dungeons", "Dungeons only", "Only checks inside dungeons are shuffled.")
-        .opt("all", "Everywhere", "Every check of this kind is shuffled.")
+    s.opt("off", "Off", "Original items.")
+        .opt("overworld", "Overworld only", "Only outside dungeons.")
+        .opt("dungeons", "Dungeons only", "Only inside dungeons.")
+        .opt("all", "Everywhere", "All of them.")
 }
 
 fn key_places(s: Setting) -> Setting {
@@ -61,12 +69,16 @@ fn bridge() -> Vec<Setting> {
         Setting::choice(24, "bridge", "goal", "Rainbow Bridge", "vanilla")
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
-            .opt("open", "Always open", "The bridge is there from the start.")
+            .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
-    .opt("random", "Random", "A random requirement other than tokens is chosen.");
+    .opt("random", "Random", "A random requirement other than tokens is chosen.")
+    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. Experimental.");
     vec![
         b,
+        Setting::number(crate::triforce::BRIDGE_NUM, crate::triforce::BRIDGE_COUNT, "goal", "Triforce Pieces for the bridge", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces open the bridge. It cannot exceed the number in the pool.")
+            .when("bridge", crate::triforce::BRIDGE_VALUE),
         Setting::number(25, "bridge_stones", "goal", "Stones for the bridge", 3, 0, 3)
             .tip("How many Spiritual Stones open the bridge.")
             .when("bridge", "stones"),
@@ -74,7 +86,7 @@ fn bridge() -> Vec<Setting> {
             .tip("How many Medallions open the bridge.")
             .when("bridge", "medallions"),
         Setting::number(27, "bridge_rewards", "goal", "Rewards for the bridge", 9, 0, 9)
-            .tip("How many Stones and Medallions together open the bridge.")
+            .tip("How many Stones and Medallions open the bridge.")
             .when("bridge", "dungeons"),
         Setting::number(28, "bridge_tokens", "goal", "Tokens for the bridge", 100, 0, 100)
             .tip("How many Gold Skulltula Tokens open the bridge.")
@@ -90,11 +102,15 @@ fn ganon_key() -> Vec<Setting> {
         Setting::choice(18, "shuffle_ganon_bosskey", "keys", "Ganon's Boss Key", "dungeon")
             .tag(Tag::Core)
             .tip("Where Ganon's Castle Boss Key is, or what earns it.")
-            .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.")
-            .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental, untested in the game."),
-    ));
+            .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental.")
+            .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental."),
+    ))
+    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental.");
     vec![
         k,
+        Setting::number(crate::triforce::LACS_NUM, crate::triforce::LACS_COUNT, "keys", "Triforce Pieces for the Light Arrows Cutscene", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. It cannot exceed the number in the pool.")
+            .when("shuffle_ganon_bosskey", crate::triforce::LACS_VALUE),
         Setting::number(19, "ganon_bosskey_stones", "keys", "Stones for the key", 3, 0, 3)
             .tip("How many Spiritual Stones award the key.")
             .when("shuffle_ganon_bosskey", "stones"),
@@ -115,14 +131,14 @@ fn ganon_key() -> Vec<Setting> {
 
 fn starting_items() -> Setting {
     Setting::multi(36, "starting_items", "starting", "Starting items")
-        .tip("Items you begin the game with. One copy of each is taken out of the item pool and replaced by Rupee (1). Upgrades are ticked by tier and the highest ticked tier counts: Longshot means two progressive Hookshots, Big Quiver means the Bow and one quiver upgrade, Big Bullet Bag means the Slingshot and one bullet bag upgrade, Giant's Wallet means two wallet upgrades, Double Magic means two magic upgrades, Ocarina of Time means both ocarinas, Golden Gauntlets means all three strength upgrades. Bags start full. Bombchus need a bomb bag. Zelda's Letter cannot be given.")
+        .tip("Items you start with. They are taken out of the item pool. For upgrades, tick the highest tier you want. Bags start full.")
         .opts(&[
             ("ocarina", "Ocarina"),
             ("slingshot", "Slingshot"),
             ("boomerang", "Boomerang"),
             ("bow", "Bow"),
             ("bomb_bag", "Bomb Bag"),
-            ("bombchus", "Bombchus"),
+            ("bombchus", "Bombchu Bag"),
             ("hookshot", "Hookshot"),
             ("longshot", "Longshot"),
             ("megaton_hammer", "Megaton Hammer"),
@@ -177,7 +193,7 @@ fn starting_items() -> Setting {
 
 fn starting_songs() -> Setting {
     Setting::multi(37, "starting_songs", "starting", "Starting songs")
-        .tip("Songs you already know when the game starts. Each one is taken out of the item pool when its lesson is shuffled. Playing them still needs an Ocarina.")
+        .tip("Songs you know from the start. You still need an Ocarina to play them.")
         .opts(&[
             ("zeldas_lullaby", "Zelda's Lullaby"),
             ("eponas_song", "Epona's Song"),
@@ -197,84 +213,100 @@ fn starting_songs() -> Setting {
 fn difficulty() -> Vec<Setting> {
     use crate::difficulty as d;
     vec![
-        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How much health enemies and bosses have, from 0.5x to 5x. Health tops out at 99."),
+            .min_label("Insta-kill")
+            .tip("Enemy and boss health, from 0.5x to 5x. The lowest stop, Insta-kill, sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies and their projectiles hit, from 0.5x to 5x. Traps, lava, falls and grabs do their usual damage."),
+            .tip("How hard enemies hit, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link takes", "normal")
-            .opt("normal", "Normal", "Enemies, traps and falls hurt as usual.")
-            .opt("double", "Double", "Everything that hurts Link, enemy hits, grabs and falls, does twice the damage.")
-            .opt("quadruple", "Quadruple", "Everything that hurts Link does four times the damage.")
-            .opt("one_hit", "One hit kills", "Any hit takes all of Link's hearts. A bottled fairy still revives him.")
-            .tip("How much damage Link takes from enemy hits, boss attacks, grabs, projectiles and falls. Double and Quadruple multiply it. One hit kills takes every heart at once, and a bottled fairy still revives you. Falling into a pit or lava still costs one heart. Stacks with Enemy damage."),
+            .opt("normal", "Normal", "Usual damage.")
+            .opt("double", "Double", "Twice the damage.")
+            .opt("quadruple", "Quadruple", "Four times the damage.")
+            .opt("one_hit", "One hit kills", "Any hit kills. A bottled fairy still saves you.")
+            .opt("god", "God mode", "No damage and no knockback from enemy hits, grabs and falls.")
+            .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
-            .tip("How fast enemies move and attack, from 0.75x to 2x. Experimental: most enemies ignore it so far, and only Lizalfos clearly speed up."),
+            .tip("How fast enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemies regen health", false)
-            .tip("Enemies you leave alone heal. About 15 seconds after your last hit they get back one point every 5 seconds."),
+            .tip("Enemies heal if you stop hitting them."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemies call for backup", false)
-            .tip("Fight an enemy for too long and it calls in one weaker enemy, once. A Stalfos brings a weak Stalfos, a Wolfos two Keese. Bosses and minibosses never call."),
+            .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No heart drops", false)
-            .tip("Enemies, pots and grass never drop recovery hearts. Hearts placed as items in the seed are still there."),
+            .tip("Enemies, pots and grass never drop hearts."),
         Setting::toggle(d::NO_FAIRIES_NUM, d::NO_FAIRIES, "difficulty", "No gossip fairies", false)
-            .tip("Playing a song at a gossip stone no longer brings out a healing fairy."),
+            .tip("Gossip stones don't give fairies."),
         Setting::toggle(d::NO_AMMO_NUM, d::NO_AMMO, "difficulty", "Limited ammo", false)
-            .tip("Enemies, pots and grass never drop arrows, seeds, bombs, nuts or sticks, except where a boss fight stocks them: Gohma's larvae and eggs, the pots before the boss doors, the final battle rubble and Poe Meg. Shops and chests still have them, and the logic does not plan for this. Not played in the game yet."),
+            .tip("Enemies, pots and grass never drop ammo, except in some boss fights."),
         Setting::toggle(d::LOSE_HEART_NUM, d::LOSE_HEART, "difficulty", "Lose heart on death", false)
-            .tip("Each game over costs a heart container, down to three. Being saved by a bottled fairy does not count. Quitting to the title screen gives the hearts back."),
+            .tip("Each game over costs a heart container, down to three."),
         Setting::toggle(d::NO_BOTTLES_NUM, d::NO_BOTTLES, "difficulty", "No bottles during combat", false)
-            .tip("You can't use a bottle while the battle music plays or in a boss fight. A bottled fairy still revives you."),
+            .tip("No bottles during battles or boss fights. A bottled fairy still revives you."),
         Setting::toggle(d::NO_TARGET_NUM, d::NO_TARGET, "difficulty", "No Z-targeting", false)
-            .tip("You can't lock on to enemies or bosses. Aim assist and targeting people and signs still work."),
+            .tip("You can't lock on to enemies."),
         Setting::toggle(d::NO_DUPES_NUM, d::NO_DUPES, "difficulty", "No dupe items", false)
-            .tip("Two bottles can't hold the same thing, so no second fairy, potion or Poe. Different things in different bottles are fine."),
+            .tip("Two bottles can't hold the same thing."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
-            .tip("How many enemies each area has, up to 10x. From 5x, new kinds join in. Above 1x you also get special encounters, such as a Skulltula ambush in Zora's Domain once you have a sword, and rare enemies from grass and pots (untested). Towns and boss rooms get none."),
+            .tip("More enemies in each area, up to 10x, adding extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
         Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemies respawn sooner", false)
-            .tip("Beaten enemies come back when you leave the room or area and return, not only after leaving the dungeon or region. Bosses and minibosses stay beaten. Experimental, untested in the game."),
+            .tip("Beaten enemies come back when you leave a room and return."),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Bosses spawn minibosses", false)
-            .tip("A Stalfos or a Dinolfos joins the fight with Gohma, Barinade, Phantom Ganon and Twinrova. It appears when the fight starts and leaves when the boss is beaten. Played with Gohma and Phantom Ganon; the other bosses are untested."),
+            .tip("A Stalfos or Dinolfos joins some boss fights. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Bosses spawn minions", false)
-            .tip("Bosses bring a few Keese or Biri, and King Dodongo calls more Baby Dodongos. They appear when the fight starts (Bongo Bongo's are there from the start) and leave when the boss is beaten. Ganondorf and Ganon are unchanged. Played with Gohma and Phantom Ganon; the other bosses are untested."),
+            .tip("Bosses bring Keese, Biri or Baby Dodongos. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemies block the way", false)
-            .tip("At ten narrow spots a barrier blocks the way until you beat its guards. It comes back when the area reloads. As a child they only appear once you have the Kokiri Sword. Off with shuffled entrances."),
+            .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
-            .tip("Hit a Cucco once and the whole flock attacks, instead of after a few hits. Anju's Cuccos and the ones you have to find keep their usual temper."),
+            .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling grass", false)
-            .tip("The grass in the Bombchu Bowling lanes can't be broken, so steer your Bombchus around it."),
+            .tip("Bombchu Bowling grass can't be broken."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder cucco game at Lon Lon Ranch", false)
-            .tip("In Talon's game there are more cuccos to dig through, they don't stay put after they land, and you get 20 seconds instead of 30. Anju's cuccos are not changed."),
+            .tip("Talon's cucco game has more cuccos and only 20 seconds."),
         Setting::toggle(d::FIREBALLS_NUM, d::FIREBALLS, "difficulty", "Fireball storms", false)
-            .tip("Burning rocks rain down on quiet stretches of Hyrule Field, Desert Colossus, the Haunted Wasteland and the Castle garden, and on every visit to the Death Mountain Trail. Dodge them."),
+            .tip("Fireballs rain down in parts of Hyrule Field, the desert, Death Mountain Trail and the castle garden."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Spawn enemies (sticks + D-pad)", false)
-            .tip("For fun and practice. Hold both sticks in and press D-pad Down for a random enemy in front of Link, or Up for the same kind again. Up to twelve at once."),
+            .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia roams Hyrule Field (Functional WIP)", false)
-            .tip("Functional WIP: when beaten in the field she freezes before her death animation; she should drop a red rupee and flee (planned). As an adult, a copy of Volvagia flies over the open middle of Hyrule Field, coming out of the ground and diving back in around one spot as in its own fight, and breathes fire at you. It is its own actor: it plays no intro or death scene, has no boss music, gives nothing when beaten and changes no story flag, and the Fire Temple fight is unchanged. It comes back when the field loads again. It never blocks a path and the logic ignores it. Experimental, untested in the game."),
+            .tip("As an adult, Volvagia flies around Hyrule Field and breathes fire at you. Work in progress."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-eating mega Like Likes", false)
-            .tip("Three big Like Likes wait in the Deku Tree meadow of Kokiri Forest. One that swallows you eats a shield, the Mirror Shield first, and keeps it until you beat it. A look for a shield-free run, not a harder game. Experimental, untested."),
+            .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)
-            .tip("Each bomb, Bombchu and lit Deku Stick gets a random fuse, from one second up to its usual time."),
+            .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter timers", "off")
-            .tip("Timed floor switches, eye switches and torches that burn out give you 75% or 50% of the usual time. Covers the Deku Tree, Dodongo's Cavern, Fire Temple, Gerudo Training Ground and Ganon's Castle. Each puzzle keeps a minimum it can still be finished in. Experimental: played for a floor switch and one torch, eye switches not yet.")
-            .opt("off", "Off", "Timers run as in the game.")
-            .opt("three_quarters", "75%", "Three quarters of the usual time.")
-            .opt("half", "50%", "Half the usual time, or the least that puzzle allows."),
+            .tip("Timed switches and torches give you less time, but enough to finish each puzzle. The Gerudo Training Ground eye switch is left alone.")
+            .opt("off", "Off", "Usual time.")
+            .opt("three_quarters", "75%", "Three quarters of the time, or the puzzle's minimum if more.")
+            .opt("half", "50%", "Half for torches; switches get the puzzle's minimum."),
         Setting::toggle(d::gs_move::NUM, d::gs_move::SETTING, "difficulty", d::gs_move::LABEL, false)
-            .tip("Gold Skulltulas that have a new hand-picked spot sit there instead, and a plain wall Skulltula waits at the old spot, except in peaceful places. Tokens and item drops are unchanged. Only a few have a new spot so far. The rest stay where they are. Experimental, untested in the game."),
-        Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
-            .tip("Enemies are swapped for other kinds that live on the same kind of ground. Enemies a door or puzzle counts are left alone."),
+            .tip("Gold Skulltulas that have a new hand-picked spot sit there instead, and a plain wall Skulltula waits at the old spot, except in peaceful places. Tokens and item drops are unchanged. Only a few have a new spot so far. The rest stay where they are. Experimental."),
+        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
+            .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
+            .opt("off", "Off", "Every foe stays where it belongs.")
+            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
+            .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
+            .old_opt("all", "All kinds", "As Any kind, and with logic, but every enemy that is safe to change does change.")
+            .old_opt("every", "Every enemy", "The same as Pure Random.")
+            .old_opt("even", "Even", "The same as Pure Random.")
+            .opt("shuffle", "Shuffle", "Foes across Hyrule trade places, keeping the same count of each kind.")
+            .opt("easier", "Easier", "Weaker foes appear more often, and fearsome ones are rare.")
+            .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
+            .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
+            .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
-            .opt("off", "Off", "Enemies are their usual size.")
-            .opt("mild", "Mild", "Each enemy is 0.75 to 1.5 times its usual size.")
-            .opt("wild", "Wild", "Each enemy is 0.5 to 2.5 times its usual size.")
-            .tip("Every ordinary enemy gets its own size, the same for the same seed. Bosses, minibosses and the enemies a door or puzzle counts keep theirs, and indoors the biggest sizes are capped so nothing is wedged into a wall. Not working yet: the game ignores the size, so enemies keep their usual size. Experimental."),
+            .opt("off", "Off", "Usual size.")
+            .opt("mild", "Mild", "0.75x to 1.5x.")
+            .opt("wild", "Wild", "0.5x to 2.5x.")
+            .tip("Enemies get random sizes. Not working yet."),
         Setting::toggle(d::SIZES_HEALTH_NUM, d::SIZES_HEALTH, "difficulty", "Health follows size (not working yet)", false)
-            .tip("With random enemy sizes on, an enemy's health is multiplied by its size, so a double-size Stalfos has twice the health and a half-size one half, never less than one. Sizes then come in a few steps. It stacks with the enemy health setting. Not working yet, as the sizes themselves are ignored."),
+            .tip("Bigger enemies get more health. Not working yet."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies help enemies too", false)
-            .tip("When you use a bottled fairy, or one revives you, every awake enemy and boss heals to full too."),
+            .tip("Using a fairy heals every awake enemy and boss too."),
+        Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
+            .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
     ]
 }
 
@@ -285,28 +317,57 @@ pub fn build() -> Schema {
             .tip("How strictly the generator guarantees that the seed can be finished.")
             .opt("glitchless", "Glitchless", "Every item is reachable without glitches.")
             .opt("no_logic", "No logic", "Items are placed freely and the seed may be impossible."),
+        Setting::toggle(crate::slice::no_logic::GUARD_NUM, crate::slice::no_logic::GUARD, "world", "Ensure no locked-out items", false)
+            .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
+            .when("logic_rules", "no_logic")
+            .disabled_as(Value::Bool(false)),
+        Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
+        Setting::toggle(crate::winter::NUM, crate::winter::SETTING, "world", crate::winter::LABEL, false).tip(crate::winter::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
-            .opt("child", "Child", "Start as Child Link.")
-            .opt("adult", "Adult", "Start as Adult Link with the Master Sword.")
-            .opt("random", "Random", "The seed picks one at random."),
+            .opt("child", "Child", "Start as a child in Kokiri Forest.")
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
-            .tip("Whether the way out of the forest and into the Deku Tree is blocked. Closed also closes the Kakariko gate. An open Kakariko gate needs the forest open, since its story state skips the Deku Tree quest past Mido; with an open Kakariko gate, Closed is locked out.")
+            .when_not("starting_age", "adult")
+            .disabled_as(super::model::Value::s("open"))
+            .tip("Whether the way out of the forest and into the Deku Tree is blocked. Skip Zelda Meeting needs the forest open, since its story state skips the Deku Tree quest past Mido; with Skip Zelda Meeting on, Closed is locked out.")
             .opt("open", "Open", "Nothing blocks the forest or the Deku Tree.")
-            .opt("closed", "Closed", "The forest and the Deku Tree stay closed until the story opens them, and the Kakariko gate stays closed."),
+            .opt("closed", "Closed", "The forest and the Deku Tree stay closed until the story opens them."),
     );
     s.push(
-        Setting::choice(4, "open_kakariko", "world", "Kakariko Gate", "closed")
+        Setting::toggle(crate::open_world::zelda::SKIP_NUM, crate::open_world::zelda::SKIP, "world", "Skip Zelda Meeting", false)
             .dep("open_forest", super::model::Cond::Is(super::model::Value::s("open")))
-            .disabled_as(super::model::Value::s("closed"))
-            .tip("Whether the Kakariko Village gate to Death Mountain starts open. Open also skips the castle visit: a new game starts after Zelda and Impa, with their two items already given. Needs Kokiri Forest set to Open; with Closed the gate is locked to Closed, and a seed that asks for both is refused.")
-            .opt("open", "Open", "The gate is open from the start and the castle visit is skipped. Zelda's Letter and the Song from Impa, or whatever is placed there, are given when a new game starts.")
-            .opt("closed", "Closed", "The gate opens when you show Zelda's Letter to the guard."),
+            .disabled_as(super::model::Value::Bool(false))
+            .tip("Start after the castle visit. You get Zelda's and Impa's items right away, and the Kakariko gate is open. Needs Kokiri Forest set to Open."),
+    );
+    s.push(
+        Setting::toggle(crate::spawn::NUM, crate::spawn::SETTING, "world", crate::spawn::LABEL, false)
+            .dep("open_forest", super::model::Cond::Is(super::model::Value::s("open")))
+            .dep(crate::qol::NAVI, super::model::Cond::Is(super::model::Value::s("everywhere")))
+            .disabled_as(super::model::Value::Bool(false))
+            .tip(crate::spawn::TIP),
+    );
+    s.push(
+        // Skip Zelda Meeting opens the gate whatever this says (Gates::read); a dep cannot name it,
+        // since a setting may only depend on one listed before it.
+        Setting::choice(4, "open_kakariko", "world", "Kakariko Gate", "closed")
+            .tip("Whether the Kakariko gate to Death Mountain starts open.")
+            .opt("open", "Open", "Open from the start. The castle visit is unchanged.")
+            .opt("closed", "Closed", "Opens when you show Zelda's Letter to the guard."),
+    );
+    s.push(
+        // On by default: the egg was always shuffled with the NPC rewards before this setting.
+        Setting::toggle(crate::open_world::zelda::EGG_NUM, crate::open_world::zelda::EGG, "shuffle", "Shuffle Weird Egg", true)
+            .dep(crate::open_world::zelda::SKIP, super::model::Cond::Is(super::model::Value::Bool(false)))
+            .disabled_as(super::model::Value::Bool(false))
+            .when("shuffle_rewards", "supported")
+            .tip("The Weird Egg can be anywhere, and Malon gives a random item. You still need the egg's cucco to wake Talon. Not available with Skip Zelda Meeting."),
     );
     s.push(
         Setting::toggle(5, "open_door_of_time", "world", "Open Door of Time", false)
@@ -318,27 +379,57 @@ pub fn build() -> Schema {
             .tip("Whether King Zora blocks the way to Zora's Fountain.")
             .opt("closed", "Closed", "King Zora must be moved with Ruto's Letter.")
             .opt("adult", "Open as adult", "King Zora is gone once you are an adult.")
-            .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter stays in the item pool."),
+            .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter is replaced by an empty Bottle."),
+    );
+    s.push(
+        Setting::choice(215, crate::open_world::WATERFALL, "world", "Sleeping Waterfall", "closed")
+            .tip("Whether the waterfall in front of Zora's Domain starts open.")
+            .opt("closed", "Closed", "Play Zelda's Lullaby at the waterfall to open it.")
+            .opt("open", "Open", "The waterfall is open from the start."),
     );
     s.push(
         Setting::toggle(75, "jabu_open", "world", "Jabu Jabu's Belly open", false)
             .tip("Jabu Jabu opens his mouth without a fish, so no fish and no bottle are needed to enter Jabu Jabu's Belly. King Zora still has to be moved first unless Zora's Fountain is open."),
     );
     s.push(
+        // Always on (user rule 2026-11-26): legacy, so every string reads it as on.
         Setting::toggle(76, "time_always_passes", "world", "Time always passes", true)
             .wire_as(Value::Bool(false))
+            .legacy()
             .tip("The day and night clock runs from the start instead of waiting for Kaepora in Hyrule Field and Impa's send off, so night can be reached before meeting Zelda."),
     );
     s.push(
         Setting::toggle(77, "early_beds", "world", "Beds before Zelda", false)
-            .tip("Beds offer Sleep until morning and Sleep until night before the Zelda meeting.")
+            .tip("Beds let you sleep until morning or night before you meet Zelda.")
             .when_on("time_always_passes"),
     );
-    s.push(Setting::toggle(crate::frost::NUM, crate::frost::SETTING, "shuffle", "Shuffle Ice Traps", true).tip("Adds Ice Traps to the item pool in place of junk."));
-    s.push(Setting::number(crate::frost::COUNT_NUM, crate::frost::COUNT, "shuffle", "Ice Traps", 10, 0, 20).tip("How many Ice Traps replace junk.").when_on(crate::frost::SETTING));
+    s.push(
+        // A settings string with no value here reads as off: the releases before the setting had no
+        // traps. The two nightlies that had it hidden and on wrote no value either, so their seeds
+        // now come out with the junk their traps had replaced.
+        Setting::toggle(crate::frost::NUM, crate::frost::SETTING, "shuffle", "Ice Traps", false)
+            .tip("Some junk items become Ice Traps that look like key items and freeze Link. The trap chests in the Spirit Temple, Gerudo Training Ground and Ganon's Castle become normal chests."),
+    );
+    s.push(
+        Setting::number(crate::frost::COUNT_NUM, crate::frost::COUNT, "shuffle", "Number of Ice Traps", crate::frost::DEFAULT, 1, crate::frost::MAX)
+            .wire_as(Value::Int(crate::frost::MAX))
+            .tip("How many junk items become Ice Traps.")
+            .when_on(crate::frost::SETTING),
+    );
+    s.push(
+        Setting::choice(crate::bombchu_bag::NUM, crate::bombchu_bag::SETTING, "shuffle", "Bombchu Bag", "off")
+            .wire_as(Value::s("one"))
+            .tip("Whether Bombchus need their own bag.")
+            .opt("off", "None", "Bombchus use your Bomb Bag, as in the original game.")
+            .opt("one", "One Bag", "Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees."),
+    );
+    s.push(
+        Setting::toggle(crate::chu_drops::NUM, crate::chu_drops::SETTING, "shuffle", "Bombchu drops", true)
+            .tip("Pots, grass, crates, small rocks and trees can drop Bombchus."),
+    );
     s.push(
         Setting::toggle(crate::slice::skull_day::NUM, crate::slice::skull_day::SETTING, "world", "Skulltulas by day", false)
-            .tip("The Gold Skulltulas that normally only come out at night are out at any hour, day or night. The logic no longer waits for night to reach them. Tested in the game in nearly every scene."),
+            .tip("Night-only Gold Skulltulas are out at any time."),
     );
     s.push(
         Setting::choice(7, "gerudo_fortress", "world", "Gerudo Fortress", "normal")
@@ -357,40 +448,40 @@ pub fn build() -> Schema {
     s.push(
         where_checks(
             Setting::choice(9, "shuffle_pots", "shuffle", "Pots", "off")
-                .tip("Which pots, including flying pots and the pots only the remake has, hold random items. Key items whose pickup pack is built can sit in a pot. A shuffled pot gives its item once and stays broken in the save. An item you do not pick up is lost and can make the seed unbeatable, so save before breaking pots that may hold key items. Flying pots work the same way. Experimental, untested in the game."),
+                .tip("Pots, including flying pots, can hold random items. An item you don't pick up is gone for good, so save first. Untested in game."),
         ),
     );
     s.push(
         where_checks(
             Setting::choice(10, "shuffle_crates", "shuffle", "Crates", "off")
-                .tip("Which crates, including the crates only the remake has, hold random items. Key items whose pickup pack is built can sit in a crate. A shuffled crate gives its item once and stays broken in the save. An item you do not pick up is lost and can make the seed unbeatable, so save before breaking crates that may hold key items. Experimental, untested in the game."),
+                .tip("Crates can hold random items. An item you don't pick up is gone for good, so save first. Untested in game."),
         ),
     );
     s.push(
         // Old settings strings carry no value here and always shuffled both, so they read as on.
         Setting::toggle(crate::slice::pick::OCARINAS_NUM, crate::slice::pick::OCARINAS, "shuffle", "Ocarina Shuffle", false)
             .wire_as(Value::Bool(true))
-            .tip("Whether both Ocarinas join the item pool: the Fairy Ocarina from Saria's gift and the Ocarina of Time Zelda throws in the moat after her escape. Off keeps them at those two spots. Both are only shuffled while NPC rewards are."),
+            .tip("Put both Ocarinas in the item pool: Saria's gift and the one Zelda drops in the moat. Needs NPC rewards shuffled."),
     );
     s.push(
         Setting::toggle(crate::slice::pick::SWORD_NUM, crate::slice::pick::SWORD, "shuffle", "Kokiri Sword Shuffle", false)
             .wire_as(Value::Bool(true))
-            .tip("Whether the Kokiri Sword joins the item pool. Off keeps it in its chest in the Kokiri Forest training area. The chest is only shuffled while overworld chests are."),
+            .tip("Put the Kokiri Sword in the item pool. Needs overworld chests shuffled."),
     );
     s.push(
         Setting::toggle(67, crate::pot_slice::plan::HIVES, "shuffle", "Beehives", false)
-            .tip("Whether the seven beehives in the covered hole of Kakariko Village hold random items. They are the only beehives in the remake that drop an item. Key items whose pickup pack is built can sit in a hive. A shuffled hive gives its item once and stays fallen in the save. An item you do not pick up is lost and can make the seed unbeatable, so save before bringing down hives that may hold key items. A hive needs an explosive to open the hole and then the Boomerang, the Hookshot or a bow to bring down. Experimental, untested in the game."),
+            .tip("The seven beehives in Kakariko's covered hole can hold random items. An item you don't pick up is gone for good, so save first. Untested in game."),
     );
     s.push(
         where_checks(
             Setting::choice(86, "shuffle_rocks", "shuffle", "Small Rocks", "off")
-                .tip("Which small liftable rocks hold random items. The adult and the child copy of a rock are separate checks. Key items whose pickup pack is built can sit under a rock. A shuffled rock gives its item once and stays broken in the save. An item you do not pick up is lost, also when a thrown rock drops it out of reach, and that can make the seed unbeatable, so save before lifting rocks that may hold key items. Experimental, untested in the game."),
+                .tip("Small rocks can hold random items. Child and adult rocks are separate. An item you don't pick up is gone for good, so save first. Untested in game."),
         ),
     );
     s.push(
         where_checks(
             Setting::choice(87, "shuffle_grass", "shuffle", "Grass", "off")
-                .tip("Which grass tufts hold random items, in the overworld and in the Deku Tree and the Bottom of the Well. Key items whose pickup pack is built can sit in grass. A shuffled tuft gives its item once and stays cut in the save. An item you do not pick up is lost and can make the seed unbeatable, so save before cutting grass that may hold key items. The bug grass of the Lost Woods is left alone. Experimental, untested in the game."),
+                .tip("Grass can hold random items. An item you don't pick up is gone for good, so save first. Untested in game."),
         ),
     );
     s.push(
@@ -413,17 +504,17 @@ pub fn build() -> Schema {
     s.push(
         Setting::list(13, "disabled_locations", "shuffle", "Excluded locations", 500)
             .tag(Tag::Core)
-            .tip("Checks you drag in here never hold an item the seed needs, only filler and other junk. They stay in the shuffle, so they still change. If too many are excluded for the seed to be beatable, no seed is built."),
+            .tip("Checks you drag here only hold junk."),
     );
     s.push(key_places(
         Setting::choice(14, "shuffle_smallkeys", "keys", "Small Keys", "dungeon")
             .tag(Tag::Core)
-            .tip("Where Small Keys can appear."),
+            .tip("Where Small Keys can appear. When they can leave their own dungeon, each dungeon's keys have their own color."),
     ));
     s.push(key_places(
         Setting::choice(15, "shuffle_bosskeys", "keys", "Boss Keys", "dungeon")
             .tag(Tag::Core)
-            .tip("Where dungeon Boss Keys can appear."),
+            .tip("Where dungeon Boss Keys can appear. When they can leave their own dungeon, the gem in each Boss Key has its dungeon's color."),
     ));
     s.push(
         Setting::choice(16, "shuffle_mapcompass", "keys", "Maps and Compasses", "dungeon")
@@ -454,17 +545,23 @@ pub fn build() -> Schema {
     s.extend(crate::door_gate::settings());
     s.extend(crate::nocturne_gate::settings());
     s.extend(crate::prelude_gate::settings());
+    s.extend(crate::pot_slice::strict::settings());
     s.push(
         Setting::toggle(30, crate::ganon_trials::SKIP, "goal", "Skip Ganon's Trials", false)
-            .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental, untested in the game."),
+            .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental."),
+    );
+    s.push(
+        Setting::toggle(crate::ganon_trials::RANDOM_NUM, crate::ganon_trials::RANDOM, "goal", "Random Ganon's Trials count", false)
+            .tip("The seed picks how many of the six trials you need to clear, from 0 to 6. The seed's report shows the number.")
+            .when_off(crate::ganon_trials::SKIP),
     );
     s.push(
         Setting::toggle(crate::first_pickups::NUM, crate::first_pickups::SETTING, "world", "Skip first pickup text", false)
-            .tip("No \"You got X!\" box the first time you pick up a rupee, a heart, a magic jar, arrows, Deku seeds, a Deku Nut, a Deku Stick, a bomb or a bombchu. Chests and real items still show theirs."),
+            .tip("No \"You got X!\" box the first time you pick up rupees, hearts, ammo and the like."),
     );
     s.push(
         Setting::toggle(crate::area_intros::NUM, crate::area_intros::SETTING, "world", "Skip area intros", false)
-            .tip("The short scene that shows off an area the first time you enter it is skipped."),
+            .tip("Skip the scene that shows off an area the first time you enter it."),
     );
     s.push(
         Setting::number(31, "trials", "goal", "Ganon's Trials", 6, 0, 6)
@@ -477,19 +574,35 @@ pub fn build() -> Schema {
             .tip("Finish by collecting Triforce pieces instead of defeating Ganon."),
     );
     s.push(
-        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, 999)
+        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces are placed in the world.")
-            .when_on("triforce_hunt"),
+            .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt"),
     );
     s.push(
-        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, 999)
+        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces you must collect. It cannot exceed the number in the pool.")
             .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt")
             .max_by("triforce_count_per_world"),
     );
     s.push(
+        Setting::toggle(crate::triforce::GANON_NUM, crate::triforce::GANON_SETTING, "goal", "Also requires beating Ganon", false)
+            .tip("Collecting the needed pieces does not end the game: the last needed piece gives Ganon's Boss Key instead (or, with Ganon's Boss Key on LACS - Triforce Pieces, Zelda gives it), and you win by defeating Ganon. Experimental.")
+            .when_on("triforce_hunt")
+            .needs_text("Win Condition as Triforce Hunt"),
+    );
+    s.push(
         Setting::number(35, "starting_hearts", "starting", "Starting hearts", 3, 1, 20)
-            .tip("How many heart containers you begin with. Any value other than 3 is written into the game start module."),
+            .tip("How many hearts you begin with. Values other than 3 adjust the shuffled heart items to compensate. Starting with 20 hearts requires all heart rewards to be shuffled, including boss Heart Containers. Enable One time scrub sales, Treasure Chest Game reward, and Zora's River frog bug game Heart Piece. Freestanding Pieces of Heart are already shuffled even when Freestanding items is Off."),
+    );
+    s.push(
+        Setting::choice(156, "heart_pool", "starting", "Heart pool adjustment", "random")
+            .tip("How to compensate for starting with more or fewer than 3 hearts. Pieces are always adjusted in groups of four. If the preferred type runs out, the other type is used. Generation fails if the shuffled pool cannot cover the adjustment.")
+            .opt("random", "Random", "Choose a seeded mix of pieces and containers.")
+            .opt("pieces", "Pieces of Heart", "Prefer pieces, then use containers if necessary.")
+            .opt("containers", "Heart Containers", "Prefer containers, then use pieces if necessary.")
+            .dep("starting_hearts", super::model::Cond::IsNot(Value::Int(3))),
     );
     s.push(
         Setting::choice(38, "shuffle_rewards", "shuffle", "Story and NPC rewards", "supported")
@@ -516,15 +629,9 @@ pub fn build() -> Schema {
             .when("shuffle_rewards", "supported"),
     );
     s.push(
-        Setting::toggle(53, "shuffle_trade_checks", "shuffle", "Adult trade quest checks", false)
-            .tip("Each of the ten adult trade quest hand ins also gives one shuffled item the first time. The trade items themselves stay in their vanilla order.")
+        Setting::toggle(171, "adult_trade_shuffle", "shuffle", "Adult trade quest checks", false)
+            .tip("The ten adult trade items can be anywhere, and each trade gives a random item. Press A on the trade slot to switch between the trade items you hold.")
             .when("shuffle_rewards", "supported"),
-    );
-    s.push(
-        Setting::toggle(171, "adult_trade_shuffle", "shuffle", "Shuffle adult trade items", false)
-            .tip("The ten adult trade items (Pocket Cucco to Claim Check) can be anywhere and the ten trade hand ins give only their shuffled item. There is no Pocket Egg: Anju's first gift is in the pool as the Pocket Cucco. You keep every trade item you find and hand any of them over whenever you like. Press A again on the menu's trade slot, or show a trade item where nobody takes it, to put the next one you hold on the item button. Each age sees its own trade items in the slot, and the child switches between the Weird Egg, the cucco and Zelda's Letter the same way.")
-            .when("shuffle_rewards", "supported")
-            .when_on("shuffle_trade_checks"),
     );
     s.push(
         Setting::toggle(65, "shuffle_cows", "shuffle", "Link's House and Gerudo Valley cows", false)
@@ -533,32 +640,40 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(66, "shuffle_cows_other", "shuffle", "Other cows", false)
-            .tip("The six other cows each give one extra shuffled item the first time their milk scene starts, with or without a bottle: the Gerudo Fortress cow, the Death Mountain Trail and Hyrule Field grotto cows, the cow behind Impa's house and the two Lon Lon Ranch stable cows. The five ordinary cows become actor classes of their own. The milk stays vanilla and stays repeatable. Experimental, untested in the game.")
+            .tip("The six other cows each give one extra shuffled item the first time their milk scene starts, with or without a bottle: the Gerudo Fortress cow, the Death Mountain Trail and Hyrule Field grotto cows, the cow behind Impa's house and the two Lon Lon Ranch stable cows. The five ordinary cows become actor classes of their own. The milk stays vanilla and stays repeatable. Experimental.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
         Setting::toggle(93, crate::flow_extra::frogs::SONGS_SETTING, "shuffle", "Zora's River frog songs", false)
-            .tip("The frogs in Zora's River give one shuffled item the first time you play each of Zelda's Lullaby, Epona's Song, Saria's Song, the Sun's Song and the Song of Time to them, in place of the rupees. The Song of Storms Heart Piece is a check of its own as before.")
+            .tip("The frogs in Zora's River give one shuffled item the first time you play each of Zelda's Lullaby, Epona's Song, Saria's Song, the Sun's Song and the Song of Time to them, in place of the rupees. The separately mapped ZR Frogs Ocarina Game reward is a check of its own.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
         Setting::toggle(94, crate::flow_extra::frogs::BUG_SETTING, "shuffle", "Zora's River frog bug game Heart Piece", false)
-            .tip("The first win of the frog bug game in Zora's River, which opens after all six frog songs, gives a shuffled item in place of the Heart Piece. Later wins still give a Blue Rupee.")
+            .tip("The first win of the frogs' bug game gives a random item in place of the Piece of Heart.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
         Setting::toggle(90, crate::slice::silver::SETTING, "shuffle", "Silver rupees", false)
-            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that are found in chests anywhere, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because the Silver Rupee items are only found in chests. Experimental, untested in the game.")
-            .when_not("shuffle_chests", "off"),
+            .tip("The silver rupees of five rooms become items: the Forest and Light Trials in Ganon's Castle, the Ice Cavern push block room, the Bottom of the Well basement and the Gerudo Training Ground slopes room. Each room has five Silver Rupee items that are found in chests anywhere, and the room opens when you have found all five. The spots where the silver rupees hung hold other rupees. Needs Chests shuffled, because the Silver Rupee items are only found in chests. Needs Return with Navi, because the Well basement door stays shut from inside until the fifth item. Experimental.")
+            .when_not("shuffle_chests", "off")
+            .when_not(crate::qol::NAVI, "off"),
     );
     s.push(
+        crate::boss_souls::CHOICES
+            .iter()
+            .fold(Setting::choice(crate::boss_souls::NUM, crate::boss_souls::SETTING, "shuffle", "Shuffle Boss Souls", "off").tip(crate::boss_souls::TIP), |s: Setting, c: &(&str, &str, &str)| s.opt(c.0, c.1, c.2))
+            .when_not(crate::qol::NAVI, "off"),
+    );
+    s.push(Setting::toggle(crate::boss_souls::GANON_NUM, crate::boss_souls::GANON_SETTING, "shuffle", "Shuffle Ganondorf's Soul", false).tip(crate::boss_souls::GANON_TIP));
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
-            .tip("The Market Potion Shop keeper's free empty bottle and the Red Potion he pours as thanks for the escaped bug become two shuffled checks, and one more Bottle joins the pool. Both checks need a child who has met Zelda, by day, who carries an empty bottle, because while the free bottle holds another item he starts the bug tutorial only for a child with an empty bottle. His shelves still open after the tutorial.")
+            .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
         Setting::toggle(crate::flow_extra::GERUDO_CARD_NUM, crate::flow_extra::GERUDO_CARD, "shuffle", "Gerudo Membership Card", true)
-            .tip("Whether the Gerudo Membership Card, which the guard gives for freeing the four carpenters, is shuffled. When on, the card can be anywhere and the guard gives a random item; when off, she gives the card. This also holds with Gerudo Fortress \"Rescue one\".")
+            .tip("Put the Gerudo Membership Card in the item pool. The guard gives a random item instead.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -579,18 +694,20 @@ pub fn build() -> Schema {
             .tip("What the shuffled scrubs charge.")
             .opt("vanilla", "Vanilla", "The scrub's original price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every shuffled scrub."),
+            .opt("fixed", "Fixed", "One price for every shuffled scrub.")
+            .opt("wallet", "Set By Wallet", "Each scrub price gets a wallet by the weights set under it. Only the scrubs with a single sale. Scrubs with a menu keep their price. Untested in game."),
     );
     s.push(
         Setting::choice(crate::merchant_prices::NUM, crate::merchant_prices::SETTING, "shuffle", "Merchant Prices", "vanilla")
             .tip("What the shuffled merchants charge.")
             .opt("vanilla", "Vanilla", "The merchant's usual price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every shuffled merchant."),
+            .opt("fixed", "Fixed", "One price for every shuffled merchant.")
+            .opt("wallet", "Set By Wallet", "Each merchant price gets a wallet by the weights set under it. Untested in game."),
     );
     s.push(
         Setting::number(crate::merchant_prices::FIXED_NUM, crate::merchant_prices::FIXED, "shuffle", "Merchant Fixed Price", 10, 0, 99)
-            .tip("The price of every shuffled merchant when Merchant Prices is Fixed.")
+            .tip("What every shuffled merchant charges when Merchant Prices is Fixed.")
             .when(crate::merchant_prices::SETTING, "fixed"),
     );
     s.push(
@@ -598,25 +715,35 @@ pub fn build() -> Schema {
             .tip("What the six Great Fairies ask as an offering before they grant their reward.")
             .opt("vanilla", "Vanilla", "The fairy's usual offering: 25, 50, 100, 200, 300 or 500 rupees.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every Great Fairy."),
+            .opt("fixed", "Fixed", "One price for every Great Fairy.")
+            .opt("wallet", "Set By Wallet", "Each Great Fairy price gets a wallet by the weights set under it. Untested in game."),
     );
     s.push(
         Setting::number(crate::fairy_prices::FIXED_NUM, crate::fairy_prices::FIXED, "shuffle", "Great Fairy Fixed Price", 10, 0, 99)
-            .tip("The offering every Great Fairy asks when Great Fairy Prices is Fixed.")
+            .tip("What every Great Fairy asks when Great Fairy Prices is Fixed.")
             .when(crate::fairy_prices::SETTING, "fixed"),
     );
     s.push(
+        Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest NPC Rewards", false)
+            .tip("Minigame hosts and NPCs say a mystery item until the reward is earned, then name what you get."),
+    );
+    s.push(
+        Setting::toggle(crate::prize_text::REVEAL_NUM, crate::prize_text::REVEAL, "world", "NPCs Reveal Shuffled Rewards", false)
+            .tip("Minigame hosts, NPCs and signs name their shuffled item before you earn it, and Talon's and the Potion Shop's counters show it.")
+            .when_on(crate::prize_text::SETTING),
+    );
+    s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
-            .tip("Shuffled scrubs name the item they really sell. Off, they call it a Mystery Item. The price they say is always the price they take."),
+            .tip("Shuffled scrubs say what they really sell, not Mystery Item."),
     );
     s.push(
         Setting::number(crate::scrub_prices::FIXED_NUM, crate::scrub_prices::FIXED, "shuffle", "Scrubs Fixed Price", 10, 0, 99)
-            .tip("The price of every shuffled scrub when Scrubs Prices is Fixed.")
+            .tip("What every shuffled scrub costs when Scrubs Prices is Fixed.")
             .when(crate::scrub_prices::SETTING, "fixed"),
     );
     s.push(
         Setting::toggle(56, "shuffle_scrubs_b", "shuffle", "Menu scrubs as one time sales", false)
-            .tip("Also shuffle the Business Scrubs in the Lost Woods scrub grotto and in Jabu Jabu's Belly. A scrub that holds another item sells it once for 20 or 30 rupees instead of its menu, and its sale text still names a heart piece.")
+            .tip("Every Business Scrub with a shop menu sells one random item once.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -626,84 +753,84 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(40, "shuffle_songs", "shuffle", "Songs", "off")
-            .tip("Whether the songs you learn from NPCs and Sheik are shuffled. The lessons still play the usual melody scene. A song found anywhere else is handed out like an item with its get window and shows Sheik's harp. Scarecrow's Song is never shuffled. Experimental, untested in the game.")
-            .opt("off", "Vanilla", "Every song comes from its usual teacher.")
-            .opt("own", "Song locations", "The songs are shuffled among the places that teach songs.")
-            .opt("anywhere", "Anywhere", "Songs can appear anywhere, also in pots, crates, freestanding spots and at Gold Skulltulas when those are shuffled, and song locations can hold any item."),
+            .tip("Shuffle the songs taught by NPCs and Sheik. Scarecrow's Song stays where it is.")
+            .opt("off", "Vanilla", "Each song comes from its usual teacher.")
+            .opt("own", "Song locations", "Songs are shuffled among the song teachers.")
+            .opt("anywhere", "Anywhere", "Songs can be anywhere, and teachers can give any item."),
     );
     s.push(
         Setting::toggle(104, crate::song_models::SETTING, "shuffle", "Harp colour by song", true)
-            .tip("A song found as an item shows Sheik's harp in the colour of that song on the ocarina menu, so you can tell the songs apart before you pick one up. Experimental, untested in the game.")
+            .tip("Song items show Sheik's harp in the song's colour, so you can tell them apart.")
             .when("shuffle_songs", "anywhere"),
     );
     s.push(
         Setting::toggle(41, "gossip_hints", "world", "Gossip stone hints", false)
-            .tip("Every gossip stone tells you where an important item lies. The stones need no Mask of Truth text change, only the words are replaced."),
+            .tip("Gossip Stones tell you which areas you need, which hold nothing useful, and where some items are. No Mask of Truth needed."),
     );
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
-            .tip("Characters who know something tell you, in their own words, like the OoTR option of the same name. Altar: the Temple of Time altar says where each medallion rests. Dampé's diary: says where a Progressive Hookshot is. House of Skulltula: the cursed rich man names each token reward. Frogs: the Zora's River frogs name the prize of their ocarina game and of the rainy song. Great Fairies: each fairy names what she grants next to her price. Sheik: while waiting in the Temple of Time, Sheik says where the Light Arrows are. Malon: says where the Weird Egg went, only while the Kakariko gate starts closed. Mido: lets slip where the Kokiri Sword is. Saria: when you meet her in the Sacred Forest Meadow, she says where the Magic Meter is. Only the words change, in every language, with the hint itself in English. Experimental, untested in the game.")
-            .opts(&[
-                ("altar", "Temple of Time altar"),
-                ("dampe_diary", "Dampé's diary"),
-                ("skulltulas", "House of Skulltula"),
-                ("frogs", "Zora's River frogs"),
-                ("great_fairies", "Great Fairies"),
-                ("sheik", "Sheik"),
-                ("malon", "Malon"),
-                ("mido", "Mido"),
-                ("saria", "Saria"),
-            ]),
+            .tip("Picked characters tell you where an item is or what a reward will be.")
+            .opt("altar", "Temple of Time altar", "Tells where each Medallion is.")
+            .opt("dampe_diary", "Dampé's diary", "Tells where the Hookshot is.")
+            .opt("skulltulas", "House of Skulltula", "Names the reward for each token count.")
+            .opt("frogs", "Zora's River frogs", "Names the rewards for the bug game and the Song of Storms.")
+            .opt("great_fairies", "Great Fairies", "Each Great Fairy names what she will give you.")
+            .opt("sheik", "Sheik", "In the Temple of Time, tells where the Light Arrows are.")
+            .opt("malon", "Malon", "Tells where the Weird Egg is, if she isn't the one who gives it.")
+            .opt("mido", "Mido", "Tells where the Kokiri Sword is.")
+            .opt("saria", "Saria", "In Sacred Forest Meadow, tells where Magic is."),
     );
     s.push(
         Setting::toggle(42, "faster_chests", "world", "Faster item pickups", false)
-            .tip("Shortens the waiting time in chest openings and item pickup scenes, and big chests open with the short small chest animation instead of the long big chest cutscene, like the OoTR option Fast Chest Cutscenes. The text, the item and the dungeon map, compass and boss key credit are the same."),
+            .tip("Shorter chest and item-get scenes. Big chests open like small ones."),
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
-            .tip("Pushable and pullable blocks slide twice as fast."),
-    );
-    s.push(
-        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
-            .tip("The owls on the Death Mountain Trail and at Lake Hylia stay all game and offer their flights every time, and a new owl in Kakariko Village flies you to Kokiri Forest. Child Link only."),
+            .tip("Blocks and Goron statues slide twice as fast."),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
-            .tip("Chests holding major items, the items that can unlock progress, and boss keys become big chests, and chests holding anything else (rupees, ammo, hearts, maps, compasses and small keys) become small chests, like the OoTR option Chest Appearance Matches Contents. Only the plain wooden chests change; chests that run a story scene, invisible chests and the minigame chests keep their size. A big chest is wider than a small one, so a chest that grows may stand closer to a wall. Experimental, untested in the game."),
+            .tip("Big chests hold important items, small chests hold the rest."),
     );
     s.push(
         Setting::toggle(44, "skip_intro", "world", "Skip the opening cutscenes", true)
-            .tip("A new game skips the opening movie and the wake up scene in Link's house, and you get control right away."),
+            .tip("Skip the opening movie and the wake-up scene."),
     );
     s.push(
         Setting::choice(43, "start_reward", "starting", "Start with a reward", "off")
-            .tip("Begin the game already holding one random Spiritual Stone or Medallion. The vanilla copy still exists.")
-            .opt("off", "No reward", "You start with no stones or medallions.")
-            .opt("stone", "A Spiritual Stone", "One random Spiritual Stone.")
-            .opt("medal", "A Medallion", "One random Medallion.")
-            .opt("any", "Either", "One random Stone or Medallion."),
+            .tip("Start with one random Spiritual Stone or Medallion. Its usual copy still exists.")
+            .opt("off", "No reward", "None.")
+            .opt("stone", "A Spiritual Stone", "A Spiritual Stone.")
+            .opt("medal", "A Medallion", "A Medallion.")
+            .opt("any", "Either", "Either one."),
     );
     s.push(
-        Setting::choice(52, "shuffle_skulltulas", "shuffle", "Gold Skulltulas", "off")
+        Setting::choice(crate::slice::skulls::NUM, crate::slice::skulls::SETTING, "shuffle", "Gold Skulltulas", "off")
             .tip("Whether Gold Skulltulas drop random items and their tokens join the item pool. A skulltula can drop items that the game has a pickup for and key items whose pickup pack is built, as a kit pickup that plays the get window. A killed skulltula stays gone only once its dropped item is picked up, and it comes back if the item is left behind.")
-            .opt("off", "Vanilla", "Every skulltula drops its token.")
-            .opt("pinned", "Confident matches", "Only the skulltulas whose remake actor is known for sure are shuffled.")
-            .opt("matched", "Confident and pooled", "Also the pools of skulltulas that share the same logic, and the skulltulas that our hash research pairs with their spot. The skulltulas whose spot is still unsure only drop minor items such as rupees and hearts."),
+            .opt("off", "Off", "Every skulltula drops its token.")
+            .opt(crate::slice::skulls::ALL, "Everywhere", "Every one of the 100 Gold Skulltulas drops a random item.")
+            .opt(crate::slice::skulls::DUNGEONS, "Only Dungeons", "The Gold Skulltulas inside dungeons drop random items. The ones outside dungeons drop their tokens."),
+    );
+    s.push(
+        Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
+            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
-            .tip("Experimental. Bombchus count as explosives in the seed logic, so walls, switches and enemies that need an explosive can be handled with Bombchus and no Bomb Bag. This follows the OoTR option that considers Bombchus in logic. Only the logic side is done here, the remake gets no separate Bombchu bag and no Bombchu drops. Caution: in our test of the remake, Bombchus only worked once a Bomb Bag and its ammo maximum were set, and a Bombchu pickup gave a count of 0 without them. The game is also reported to gate Bombchu use on a bag or a defeated Dodongo. A seed with this ticked may expect Bombchus where the game will not let you use them."),
+            .tip("Experimental. Wherever the logic asks for Bombs, the Bombchu Bag counts too, so blast walls, switches, bosses and enemies that need Bombs can be expected with Bombchus and no Bomb Bag.")
     );
     s.push(
         Setting::choice(70, crate::qol::SKIP, "world", "Skippable cutscenes", "off")
-            .tip("Removes the lock that stops the player from skipping some cutscenes. Most cutscenes can already be skipped by holding the skip button, only eight are locked.")
-            .opt("off", "Vanilla", "The locked cutscenes stay locked.")
-            .opt("story", "Opening and credits", "The opening movie and the first credits movie can be skipped. The six title screen demos stay locked.")
-            .opt("all", "All locks", "Also unlocks the six title screen demos. Pressing the skip button on the title screen may then skip a demo."),
+            .tip("Lets you skip cutscenes that are normally locked.")
+            .opt("off", "Vanilla", "Locked cutscenes stay locked.")
+            .opt("story", "Opening and credits", "Also skip the opening and credits movies.")
+            .opt("all", "All locks, fewer talks", "Unlock them all, and cut a few long talks."),
     );
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)
-            .tip("Anju in Kakariko Village counts the cucco game as won when one cucco is in the pen instead of seven. The Bottle reward is the same. The logic needs one cucco too."),
+            .tip("Anju only needs one cucco in the pen."),
     );
     s.push(
         Setting::toggle(72, crate::qol::POE, "world", "Big poe bottle at the first big poe", false)
@@ -712,59 +839,92 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(78, crate::qol::NAVI, "world", "Return with Navi", "everywhere")
             .wire_as(Value::s("off"))
-            .tip("Calling Navi with the D-pad asks whether to head back, like the original game restarting a saved file at the dungeon entrance, in Kokiri Forest or in the Temple of Time. Needs no item. The D-pad calls Navi from the start of a new game, and her room tutorial hints are replaced by the question; enemy hints while targeting stay. Boss rooms, miniboss rooms, the boss rush and the final battle never offer it, since leaving a fight that way left the save button disabled. Navi also stays quiet while a minigame timer runs, such as the one in Dampe's race, since leaving the race that way kept its timer running. Experimental, untested in the game.")
-            .opt("off", "Off", "Navi stays quiet when she has no hint.")
-            .opt("dungeons", "Dungeons", "Inside a dungeon, Navi offers a trip back to the dungeon entrance.")
-            .opt("everywhere", "Dungeons and overworld", "Also outside dungeons: back to Kokiri Forest as a child, or the Temple of Time as an adult."),
+            .tip("Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult.")
+            .opt("off", "Off", "Off.")
+            .opt("dungeons", "Dungeons", "Back to the dungeon entrance.")
+            .opt("everywhere", "Dungeons and overworld", "Also Kokiri Forest as a child, or the Temple of Time as an adult."),
     );
     s.push(
         Setting::choice(79, crate::qol::BUNNY, "world", "Bunny Hood effect", "off")
-            .tip("Gives the Bunny Hood the speed boost it has in Majora's Mask, like the OoTR option of the same name. Works for child and adult Link. Done in the player's AI graphs, with no code patch: while the hood is worn, Link's forward speed is multiplied by 1.5 each frame, up to a cap that is higher for adult Link. Experimental.")
-            .opt("off", "No effect", "The Bunny Hood is only a mask, as in the original game.")
-            .opt("speed", "Faster running", "Link runs 1.5 times as fast while wearing the Bunny Hood.")
-            .opt("jump", "Faster running and longer jumps", "Link also leaves the ground 1.5 times as fast when jumping, so jumps go further."),
+            .tip("The Bunny Hood makes Link faster, like in Majora's Mask.")
+            .opt("off", "No effect", "No effect.")
+            .opt("speed", "Faster running", "Run 1.5x faster.")
+            .opt("jump", "Faster running and longer jumps", "Run faster and jump further."),
     );
     s.push(
         Setting::toggle(81, crate::open_world::EPONA, "world", "Skip Epona's race", true)
-            .tip("Learning Epona's Song is enough to own Epona, with no ranch visit and no race against Ingo. The first time adult Link plays the song where a horse can be ridden, Epona is registered as his horse and comes, and the Epona quest is marked complete. The logic counts Epona's Song as Epona when this is on, and needs Ingo's race at the ranch when it is off. Experimental, untested in the game."),
+            .tip("Learning Epona's Song is enough to own Epona, with no ranch visit and no race against Ingo. The first time adult Link plays the song where a horse can be ridden, Epona is registered as his horse and comes, and the Epona quest is marked complete. The logic counts Epona's Song as Epona when this is on, and needs Ingo's race at the ranch when it is off. Experimental."),
     );
     s.push(
         Setting::toggle(82, crate::open_world::MASKS, "world", "Skip the mask trading quest", false)
-            .tip("The Happy Mask Shop quest starts complete, like the OoTR option Complete Mask Quest: once the shop opens with Zelda's Letter, every mask can be borrowed right away, including the Mask of Truth, without selling the Keaton, Skull, Spooky and Bunny masks first. Selling masks for rupees goes away, which costs no check. Experimental, untested in the game."),
+            .tip("Every mask can be borrowed as soon as the Happy Mask Shop opens."),
     );
     s.push(
         Setting::toggle(83, crate::open_world::BEANS, "world", "Magic beans planted", false)
-            .tip("Every magic bean patch starts planted, like the OoTR option Plant Magic Beans, so the adult bean platforms are there from the start. The Magic Bean leaves the item pool, and the bean salesman in Zora's River has one sale left, for 60 rupees, holding a random item when NPC rewards are shuffled. Experimental, untested in the game."),
+            .tip("Every magic bean patch starts planted, like the OoTR option Plant Magic Beans, so the adult bean platforms are there from the start. The Magic Bean leaves the item pool, and the bean salesman in Zora's River has one sale left, for 60 rupees, holding a random item when NPC rewards are shuffled. Experimental."),
     );
     s.push(
         Setting::toggle(84, crate::open_world::BRIDGE, "world", "Gerudo Valley bridge repaired", false)
-            .tip("Opens the way to Gerudo Fortress: the broken bridge in Gerudo Valley is repaired from the start, so adult Link can cross without Epona or the Longshot. The carpenters in the Thieves' Hideout are not rescued, so the guards, the rescue and the Gerudo Membership Card stay as they are. Experimental, untested in the game."),
+            .tip("Opens the way to Gerudo Fortress: the broken bridge in Gerudo Valley is repaired from the start, so adult Link can cross without Epona or the Longshot. The carpenters in the Thieves' Hideout are not rescued, so the guards, the rescue and the Gerudo Membership Card stay as they are. Experimental."),
     );
     s.push(
-        Setting::toggle(73, "shuffle_treasure_reward", "shuffle", "Treasure Chest Game reward", false)
-            .tip("Whether the final reward of the Market Treasure Chest Game, a Piece of Heart, holds a random item. Only the first win gives it, later wins give the usual red rupee. The five rooms keep their keys and rupees. Any item can be placed there; an upgrade gives the tier the spoiler names."),
+        Setting::choice(73, crate::slice::treasure::SETTING, "shuffle", "Treasure Chest Game", crate::slice::treasure::OFF)
+            .tip("What the Treasure Chest Game can hold.")
+            .opt(crate::slice::treasure::OFF, "Off", "The game keeps its usual keys, rupees and Piece of Heart.")
+            .opt(crate::slice::treasure::REWARD, "Reward only", "The final Piece of Heart holds a random item. Only the first win gives it.")
+            .opt(crate::slice::treasure::KEYS, "Keys and chests", "The six keys are shuffled and each one opens one more door for good. Your first paid game, the ten room chests and the reward hold random items. Keys are not placed at Gold Skulltulas. A key in a pot, crate, rock, grass or beehive is lost if you do not pick it up, so save first. Untested in game."),
     );
     s.extend(crate::shops::plan::settings());
+    s.extend(crate::skull_repeat::settings());
+    s.extend(crate::key_rings::settings());
     s.push(
         Setting::choice(85, "shuffle_entrances", "shuffle", "Entrances", "off")
-            .tip("Which doors and transitions lead somewhere else. Entrances are coupled, so the way back always returns you to the door you came in by. Experimental, untested in the game. Only Off and Dungeons work in this build.")
+            .tip("Which doors and transitions lead somewhere else. Entrances are coupled, so the way back always returns you to the door you came in by. Experimental. Only Off and Dungeons work in this build.")
             .opt("off", "Vanilla", "Every entrance leads where it always does.")
-            .opt("dungeons", "Dungeons", "The eleven dungeon doors lead to other dungeons: Deku Tree, Dodongo's Cavern, Jabu Jabu's Belly, Bottom of the Well, Ice Cavern, Gerudo Training Ground and the Forest, Fire, Water, Shadow and Spirit Temples. Ganon's Castle, boss rooms, blue warps and warp songs stay. Experimental, untested in the game.")
+            .opt("dungeons", "Dungeons", "The eleven dungeon doors lead to other dungeons: Deku Tree, Dodongo's Cavern, Jabu Jabu's Belly, Bottom of the Well, Ice Cavern, Gerudo Training Ground and the Forest, Fire, Water, Shadow and Spirit Temples. A blue warp returns you to the door you came in by. Ganon's Castle, boss rooms and warp songs stay. Experimental.")
             .opt("overworld", "Overworld", "The area to area transitions of the overworld lead to other areas. Not built yet, a seed with this is refused.")
             .opt("everything", "Everything", "Dungeons, overworld transitions and later interiors and grottos, each kept in its own pool. Not built yet, a seed with this is refused."),
     );
     s.push(
         Setting::toggle(crate::deku_bridge::NUM, crate::deku_bridge::KEY, "world", "Deku Tree bridge never breaks", false)
             .wire_as(Value::Bool(false))
-            .tip("The wooden bridge in the Deku Tree slingshot room stays up when Link walks, rolls or jumps on it, so you never drop into the pit below it. Nothing else in the dungeon changes and the logic is the same, because the room never needed the bridge to break. Without the Slingshot the jump across has a window of about nine frames, so this keeps the room fair when the chests there hold other items. A bridge that already broke in a save stays broken. Experimental, untested in the game."),
+            .tip("The Deku Tree's wooden bridge never breaks."),
     );
     s.push(
         Setting::toggle(crate::debug_names::NUM, crate::debug_names::SETTING, "world", "Show location names", false)
-            .tip("For checking the location data. After an item get, a text box shows the internal name of the location the item came from, such as [KF Midos Top Left Chest]. Covers chests, NPC, song and event rewards, Gold Skulltulas and items on the ground. Items on the ground need a button press, and a placed item missing from the location list says so. Experimental."),
+            .tip("After each item get, show the name of the location it came from. For checking location data."),
     );
     s.push(starting_items());
     s.push(starting_songs());
     s.extend(difficulty());
+    s.push(
+        Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. With Master Sword Shuffle on, an adult has no sword until you find it, also on an adult start. Until the adult has the Master Sword or the Biggoron Sword, the logic only expects fights the Megaton Hammer, Bombs, Bow or Din's Fire can win. Only the Master Sword can finish Ganon. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::child_wallet::NUM, crate::child_wallet::SETTING, "shuffle", "Shuffle Child Wallet", false)
+            .tip("You start with no wallet and cannot hold rupees. The first wallet you find is the child wallet (200 rupees), then the Adult's and Giant's Wallets. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
+            .tip("Once you have traveled through time at the Master Sword pedestal, play the Song of Time away from a Song of Time block to swap ages. You keep only the swords you have found: an adult without the Master Sword holds no sword, and a child without the Kokiri Sword holds none. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
+    );
+    s.push(
+        Setting::choice(crate::boss_shuffle::NUM, crate::boss_shuffle::SETTING, "world", "Boss Shuffle", crate::boss_shuffle::OFF)
+            .opt(crate::boss_shuffle::OFF, "Off", "Each boss door leads to its own boss.")
+            .opt(crate::boss_shuffle::AGE, "Age Restricted", "Child dungeons lead to child bosses, adult dungeons to adult bosses.")
+            .opt(crate::boss_shuffle::FULL, "Full", "Any boss door can lead to any boss.")
+            .tip("Each dungeon's boss door leads to another dungeon's boss. The blue warp and Navi's warp take you back to the dungeon you came from."),
+    );
+    s.push(
+        Setting::toggle(crate::grotto_shuffle::NUM, crate::grotto_shuffle::SETTING, "world", "Grotto Shuffle", false)
+            .tip("Each grotto hole leads into a different grotto. Leaving a grotto takes you back up the hole you came in by. Child-only and adult-only grottos only swap with others of the same age. Untested in game."),
+    );
+    s.extend(crate::progression_places::settings());
+    s.extend(crate::wallet_prices::settings());
+    s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
+    s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
+    s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,
@@ -777,5 +937,89 @@ pub fn build() -> Schema {
             group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
         ],
         settings: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::schema;
+    use super::*;
+
+    #[test]
+    fn starting_age_option_tips_explain_closed_classic_on_an_adult_start_and_say_untested() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["child", "adult", "random"]);
+        assert_eq!(s.choices[0].tip, "Start as a child in Kokiri Forest.");
+        let adult: &str = s.choices[1].tip.as_str();
+        let random: &str = s.choices[2].tip.as_str();
+        assert!(adult.starts_with("Start as an adult in the Temple of Time with the Master Sword."), "{adult}");
+        assert!(adult.contains("Cannot be used with Door of Time Closed - Vanilla."), "{adult}");
+        assert!(random.starts_with("The seed picks child or adult."), "{random}");
+        for t in [adult, random] {
+            assert!(t.contains("Closed - Classic"), "{t}");
+            assert!(t.contains("Dungeon Rewards"), "{t}");
+            assert!(t.contains("shuffled"), "{t}");
+            assert!(t.contains("only the Song of Time"), "{t}");
+            assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{t}");
+            assert!(t.contains("On an adult start, Kokiri Forest is open."), "{t}");
+            assert!(t.ends_with("Untested in game."), "{t}");
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        }
+    }
+
+    #[test]
+    fn door_of_time_option_tips_stay_as_they_were() {
+        let s: &Setting = schema().get("door_of_time_condition").unwrap();
+        let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
+        let want: Vec<(&str, &str)> = vec![
+            ("vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("stones", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too."),
+            ("song", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("open", "The Door of Time is open from the start."),
+        ];
+        assert_eq!(tips, want);
+    }
+
+    #[test]
+    fn starting_age_and_door_tips_have_no_semicolon_or_em_dash() {
+        for id in ["starting_age", "door_of_time_condition"] {
+            let s: &Setting = schema().get(id).unwrap();
+            let all: Vec<&str> = std::iter::once(s.tip.as_str()).chain(s.choices.iter().map(|c| c.tip.as_str())).collect();
+            assert!(all.len() > 3, "{id}");
+            for t in all {
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+            }
+        }
+    }
+
+    fn says_no_sword_on_an_adult_start(id: &str, t: &str) {
+        assert!(t.contains("Master Sword Shuffle"), "{id}: {t}");
+        assert!(t.to_lowercase().contains("no sword"), "{id}: {t}");
+        assert!(t.ends_with("Untested in game."), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
+    #[test]
+    fn starting_age_adult_and_random_tips_say_master_sword_shuffle_leaves_no_sword() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        says_no_sword_on_an_adult_start("adult", s.choices[1].tip.as_str());
+        says_no_sword_on_an_adult_start("random", s.choices[2].tip.as_str());
+    }
+
+    #[test]
+    fn master_sword_shuffle_tip_says_an_adult_start_has_no_sword() {
+        let s: &Setting = schema().get(crate::master_sword::SETTING).unwrap();
+        let t: &str = s.tip.as_str();
+        says_no_sword_on_an_adult_start("shuffle_master_sword", t);
+        assert!(t.to_lowercase().contains("adult start"), "{t}");
+        assert!(t.contains("Biggoron Sword"), "{t}");
+    }
+
+    #[test]
+    fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {
+        let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
+        assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
+        assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
     }
 }

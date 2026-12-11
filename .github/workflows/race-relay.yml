@@ -1,0 +1,62 @@
+name: race relay
+
+# Tests the race lobby relay (race/relay) and deploys it to Cloudflare.
+# Deploying needs the repository secrets CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID; without them only the tests run.
+
+on:
+  push:
+    branches:
+      - main
+      - nightly
+    paths:
+      - "race/relay/**"
+      - ".github/workflows/race-relay.yml"
+  pull_request:
+    paths:
+      - "race/**"
+      - ".github/workflows/race-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: race-relay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node race/relay/test.mjs
+
+  deploy:
+    # One relay serves every copy of the page: it deploys on pushes to main or
+    # nightly that change it, or by hand (Run workflow needs this file on main).
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    concurrency:
+      group: race-relay-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: race/relay
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "No Cloudflare secrets, so nothing was deployed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx --yes wrangler@4 deploy

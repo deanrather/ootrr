@@ -4,7 +4,7 @@ use crate::error::{Fail, Hr};
 use crate::req::Req;
 use crate::resp::Resp;
 use crate::state::Shared;
-use crate::{update, api_ap, api_build, api_colors, api_fs, api_generate, api_info, api_items, api_open, api_seed, api_settings, api_tracker, api_validate, assets, body};
+use crate::{update, api_ap, api_build, api_colors, api_fs, api_music, api_generate, api_info, api_items, api_open, api_seed, api_settings, api_tracker, api_validate, assets, body};
 
 fn need(r: &Req, m: &str) -> Hr<()> {
     if r.method == m {
@@ -28,6 +28,14 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
     if r.path == "/api/tracker/icon" {
         need(r, "GET")?;
         return api_items::icon(sh, r);
+    }
+    if r.path == "/api/hash-icon" {
+        need(r, "POST")?;
+        return api_items::hash_icon(sh, &body::json(r)?);
+    }
+    if r.path == "/api/build/zip" {
+        need(r, "GET")?;
+        return crate::api_build::last_zip();
     }
     if r.path == "/api/ap/world" {
         need(r, "GET")?;
@@ -70,6 +78,10 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
             need(r, "POST")?;
             api_generate::cancel(&sh.gens, &body::json(r)?)?
         }
+        "/api/settings/places" => {
+            need(r, "POST")?;
+            api_generate::places(&body::json(r)?)?
+        }
         "/api/plando/options" => {
             need(r, "POST")?;
             api_generate::options(&body::json(r)?)?
@@ -77,6 +89,14 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
         "/api/colors/roll" => {
             need(r, "POST")?;
             api_colors::roll(&body::json(r)?)?
+        }
+        "/api/music/places" => {
+            need(r, "POST")?;
+            api_music::places(&body::json(r)?)?
+        }
+        "/api/music/roll" => {
+            need(r, "POST")?;
+            api_music::roll(&body::json(r)?)?
         }
         "/api/seed/read" => {
             need(r, "POST")?;

@@ -10,6 +10,11 @@ the child sword fix and Sheik's new spot in every seed, Navi's lesson flags for 
 Parts of the logic engine (randomizer/logic/src: rules.rs, world.rs, search.rs, fill.rs, spoiler.rs and their helper modules)
 are ported from the design of the OoT Randomizer.
 
+The music pack player (randomizer/cosmetics/src/music_pack/otr: rom.rs, seq.rs, voice.rs and render.rs, with archive.rs and
+inflate.rs) is ported from ootrando/ootrr pull request #151 by Dean Rather. It follows the behaviour of the Ocarina of Time
+audio engine as documented by the zeldaret/oot decompilation and Ship of Harkinian (HarbourMasters). No game data and no code
+of theirs is included.
+
 Credits to all of you for the amazing work on OoTR! 💗
 
 MIT LICENSE
@@ -45,6 +50,32 @@ sequence that starts a give event, and the seed and goal markers.
 MIT LICENSE
 
 Copyright (c) 2026 Mozencaz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Triforce Hunt (randomizer/core/src/triforce.rs and triforce_look.rs) follows the design of Ali's OoT remake randomizer
+Rando of Time, and the Triforce Piece model, the top triangle of the Temple of Time relief made into an item, is ported
+from it with permission.
+
+MIT LICENSE
+
+Copyright (c) 2026 abagheri14
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

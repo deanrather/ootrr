@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn the_table_loads_with_every_kind() {
         let t: &[Target] = all().unwrap();
-        assert_eq!(t.len(), 1550);
+        assert_eq!(t.len(), 1552);
         let mut n: BTreeMap<&str, usize> = BTreeMap::new();
         for x in t {
             *n.entry(x.kind.as_str()).or_insert(0) += 1;

@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn the_shipped_file_loads_and_is_complete() {
         let t: Table = load().unwrap();
-        assert_eq!(t.items.len(), 289);
+        assert_eq!(t.items.len(), 300);
         let c = t.counts();
         assert_eq!(c.mapped + c.logic + c.unmapped, c.total);
         assert!(c.mapped >= 190);
@@ -273,7 +273,8 @@ mod tests {
         assert_eq!(t.generic("Item_Dungeon_Map", "Ice Cavern").map(|i| i.name.as_str()), Some("Map (Ice Cavern)"));
         assert_eq!(t.generic("Item_Dungeon_BossKey", "Ganons Castle").map(|i| i.name.as_str()), Some("Boss Key (Ganons Castle)"));
         assert!(t.get("Small Key (Forest Temple)").is_some_and(|i| i.dungeon_scoped()));
-        assert!(t.get("Small Key Ring (Forest Temple)").is_some_and(|i| i.mode == Mode::None));
+        assert!(t.get("Small Key Ring (Forest Temple)").is_some_and(|i| i.dungeon_scoped()));
+        assert!(t.get("Small Key Ring (Ganons Castle)").is_some_and(|i| i.mode == Mode::None));
     }
 
     #[test]

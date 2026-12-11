@@ -4,6 +4,7 @@ use std::path::Path as P;
 
 use super::digest::sha256_hex;
 use super::{Loaded, Settings};
+use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 
@@ -22,11 +23,19 @@ pub struct SeedFile {
     pub placements: Map<String, String>,
     pub shops: Map<String, ShopEntry>,
     pub entrances: Map<String, String>,
+    /// The rolled start of each age (crate::spawn::Roll), empty when the start is the usual one.
+    pub spawns: Map<String, String>,
     pub copies: Map<String, i64>,
     pub named: Map<String, String>,
     pub tiers: Map<String, String>,
     pub drops: Map<String, String>,
     pub kits: Map<String, String>,
+    pub giver_test: Option<crate::giver_test::Mark>,
+    pub enemies: Vec<String>,
+    /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
+    /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
+    /// them as junk, as the generator did.
+    pub cold: Map<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +48,11 @@ pub struct ShopEntry {
 
 pub const MAX_PRICE: i64 = 999;
 
+/// Locations renamed since seeds were first written, old name then new. A seed file keeps
+/// the names it was made with (its checksum covers them), so they are read under the new
+/// names once the checksum holds.
+pub const RENAMED: [(&str, &str); 1] = [("HF Rocks Near Cow Grotto Chest", "HF Paradox Chest")];
+
 fn bad(m: &str) -> Error {
     Error::Msg(format!("seed file: {m}"))
 }
@@ -47,7 +61,7 @@ fn plain_text_ok(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && !s.chars().any(|c| c.is_control())
 }
 
-fn ident_ok(s: &str) -> bool {
+pub fn ident_ok(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= MAX_ID_BYTES
         && s.trim() == s
@@ -78,11 +92,15 @@ impl SeedFile {
             placements,
             shops: Map::new(),
             entrances: Map::new(),
+            spawns: Map::new(),
             copies: Map::new(),
             named: Map::new(),
             tiers: Map::new(),
             drops: Map::new(),
             kits: Map::new(),
+            giver_test: None,
+            enemies: Vec::new(),
+            cold: Default::default(),
         };
         f.check_fields()?;
         Ok(f)
@@ -119,6 +137,23 @@ impl SeedFile {
                 return Err(bad(&format!("entrance {k:?} to {v:?} has an id that is empty, too long or has odd characters")));
             }
         }
+        if self.enemies.len() > sp::MAX {
+            return Err(bad("too many enemy plando entries"));
+        }
+        for e in &self.enemies {
+            if !ident_ok(e) {
+                return Err(bad(&format!("enemy plando entry {e:?} is empty, too long or has odd characters")));
+            }
+            sp::parse(e).map_err(|x| bad(&x.to_string()))?;
+        }
+        if self.spawns.len() > 2 {
+            return Err(bad("too many start locations"));
+        }
+        for (k, v) in &self.spawns {
+            if !ident_ok(k) || !ident_ok(v) {
+                return Err(bad(&format!("start location {k:?} at {v:?} has an id that is empty, too long or has odd characters")));
+            }
+        }
         Settings::decode(&self.settings_string)
             .map_err(|e| bad(&format!("the settings string is not usable: {e}")))?;
         Ok(())
@@ -142,6 +177,18 @@ impl SeedFile {
         }
         for (k, v) in &self.entrances {
             t.push_str(&format!("E\t{k}\t{v}\n"));
+        }
+        for (k, v) in &self.spawns {
+            t.push_str(&format!("W\t{k}\t{v}\n"));
+        }
+        if let Some(g) = &self.giver_test {
+            t.push_str(&format!("G\t{}\n", g.item));
+            for (k, v) in &g.copies {
+                t.push_str(&format!("G\t{k}\t{v}\n"));
+            }
+        }
+        for e in &self.enemies {
+            t.push_str(&format!("N\t{e}\n"));
         }
         sha256_hex(t.as_bytes())
     }
@@ -175,7 +222,48 @@ impl SeedFile {
             let e: Vec<(String, Json)> = self.entrances.iter().map(|(k, v)| (k.clone(), Json::Str(v.clone()))).collect();
             j = j.with("entrances", Json::Obj(e));
         }
+        if !self.spawns.is_empty() {
+            let e: Vec<(String, Json)> = self.spawns.iter().map(|(k, v)| (k.clone(), Json::Str(v.clone()))).collect();
+            j = j.with("spawns", Json::Obj(e));
+        }
+        if let Some(g) = &self.giver_test {
+            let c: Vec<(String, Json)> = g.copies.iter().map(|(k, v)| (k.clone(), Json::Int(*v))).collect();
+            j = j.with("giver_test", Json::obj().with("item", g.item.as_str().into()).with("copies", Json::Obj(c)));
+        }
+        if !self.enemies.is_empty() {
+            j = j.with("enemies", Json::Arr(self.enemies.iter().map(|e| Json::Str(e.clone())).collect()));
+        }
         j.with("checksum", self.checksum().into())
+    }
+
+    fn giver_from(j: &Json) -> Res<Option<crate::giver_test::Mark>> {
+        let Some(g) = j.get("giver_test") else {
+            return Ok(None);
+        };
+        let item: &str = g.get("item").and_then(|x| x.as_str()).filter(|s| ident_ok(s)).ok_or_else(|| bad("field giver_test must name its item"))?;
+        let mut copies: Map<String, i64> = Map::new();
+        if let Some(c) = g.get("copies") {
+            for (k, v) in c.as_obj().ok_or_else(|| bad("field giver_test.copies must be an object"))? {
+                let n: i64 = v.as_i64().filter(|_| ident_ok(k)).ok_or_else(|| bad(&format!("giver_test copy count {k:?} must be an integer")))?;
+                copies.insert(k.clone(), n);
+            }
+        }
+        let placed = |k: &str| k == item || crate::giver_test::SHELVES.iter().any(|s| s.1 == k);
+        if copies.values().sum::<i64>() != 0 || copies.iter().any(|(k, v)| *v > 0 && !placed(k)) {
+            return Err(bad("giver_test.copies must only trade junk for copies of its item"));
+        }
+        Ok(Some(crate::giver_test::Mark { item: item.to_string(), copies }))
+    }
+
+    fn enemies_from(j: &Json) -> Res<Vec<String>> {
+        let Some(v) = j.get("enemies") else {
+            return Ok(Vec::new());
+        };
+        let a: &[Json] = v.as_arr().ok_or_else(|| bad("field enemies must be a list"))?;
+        if a.len() > sp::MAX {
+            return Err(bad("too many enemy plando entries"));
+        }
+        a.iter().map(|e| e.as_str().map(|s| s.to_string()).ok_or_else(|| bad("each enemies entry must be a string"))).collect()
     }
 
     fn shops_from(j: &Json) -> Res<Map<String, ShopEntry>> {
@@ -251,6 +339,17 @@ impl SeedFile {
                 entrances.insert(k.clone(), to.to_string());
             }
         }
+        let mut spawns: Map<String, String> = Map::new();
+        if let Some(e) = j.get("spawns") {
+            let m: &[(String, Json)] = e.as_obj().ok_or_else(|| bad("field spawns must be an object"))?;
+            if m.len() > 2 {
+                return Err(bad("too many start locations"));
+            }
+            for (k, v) in m {
+                let to: &str = v.as_str().ok_or_else(|| bad(&format!("start location {k:?} must name its place as a string")))?;
+                spawns.insert(k.clone(), to.to_string());
+            }
+        }
         let f: SeedFile = SeedFile {
             seed: field(j, "seed")?.to_string(),
             settings_string: field(j, "settings")?.to_string(),
@@ -263,16 +362,26 @@ impl SeedFile {
             placements,
             shops: SeedFile::shops_from(j)?,
             entrances,
+            spawns,
             copies: Map::new(),
             named: Map::new(),
             tiers: Map::new(),
             drops: Map::new(),
             kits: Map::new(),
+            giver_test: SeedFile::giver_from(j)?,
+            enemies: SeedFile::enemies_from(j)?,
+            cold: Default::default(),
         };
         f.check_fields()?;
         let want: String = field(j, "checksum")?.to_string();
         if want != f.checksum() {
             return Err(bad("the checksum does not match, the file was edited or damaged"));
+        }
+        let mut f: SeedFile = f;
+        for (old, new) in RENAMED {
+            if let Some(item) = f.placements.remove(old) {
+                f.placements.insert(new.to_string(), item);
+            }
         }
         Ok(f)
     }
@@ -361,6 +470,28 @@ mod tests {
         let e: String = SeedFile::parse(&edit(&t, "\"Fire Temple\"", "\"Water Temple\"")).unwrap_err().to_string();
         assert!(e.contains("checksum"), "{e}");
         assert!(SeedFile::parse(&edit(&t, "\"Fire Temple\"", "7")).is_err());
+    }
+
+    #[test]
+    fn enemy_plando_entries_round_trip_and_stay_out_of_files_without_them() {
+        let mut f: SeedFile = sample();
+        let plain: String = f.to_text();
+        assert!(!plain.contains("enemies"));
+        f.enemies = vec!["BottomOfTheWell:174b4ee636f68a3b=Enemy_Wallmaster @ 12.5, 3, -40, 90".to_string(), "HyruleField:0cd202c9be7130c3=Enemy_Wolfos".to_string()];
+        let t: String = f.to_text();
+        assert!(t.contains("\"enemies\""));
+        let back: SeedFile = SeedFile::parse(&t).unwrap();
+        assert_eq!(back, f);
+        assert_eq!(back.to_text(), t);
+        assert_ne!(back.checksum(), sample().checksum());
+        f.enemies.clear();
+        assert_eq!(f.to_text(), plain);
+        let e: String = SeedFile::parse(&edit(&t, "Enemy_Wolfos", "Enemy_Keese")).unwrap_err().to_string();
+        assert!(e.contains("checksum"), "{e}");
+        assert!(SeedFile::parse(&edit(&t, "\"HyruleField:0cd202c9be7130c3=Enemy_Wolfos\"", "7")).is_err());
+        let mut bad: SeedFile = sample();
+        bad.enemies = vec!["not an entry".to_string()];
+        assert!(SeedFile::parse(&bad.to_text()).unwrap_err().to_string().contains("must look like"));
     }
 
     #[test]

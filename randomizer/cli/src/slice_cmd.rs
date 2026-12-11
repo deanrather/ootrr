@@ -3,7 +3,7 @@ use std::path::Path as P;
 use std::sync::Arc;
 
 use ootrr_core::colors::{self, Colors};
-use ootrr_core::cosmetic::{self, Cosmetics, Music};
+use ootrr_core::cosmetic::{Cosmetics, Music};
 use ootrr_core::sfx::Sfx;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::modpack::Host;
@@ -49,9 +49,11 @@ pub fn generate(a: &[String]) -> Res<()> {
     let out: &str = arg(a, 2, "missing out file")?;
     let mut o: GenOpts = GenOpts { extras: true, ..GenOpts::default() };
     let mut spoiler: Option<&str> = None;
+    let mut race: bool = false;
     let mut i: usize = 3;
     while i < a.len() {
         match a[i].as_str() {
+            "--race" => race = true,
             "--spoiler" => {
                 i += 1;
                 spoiler = Some(arg(a, i, "--spoiler needs a file")?);
@@ -64,10 +66,16 @@ pub fn generate(a: &[String]) -> Res<()> {
             "--plando-file" => {
                 i += 1;
                 let t: String = fs::read_to_string(arg(a, i, "--plando-file needs a file")?)?;
-                for line in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-                    o.plando.push(plando::parse(line)?);
-                }
+                let (items, foes): (Vec<plando::Entry>, Vec<ootrr_core::enemy_rando::swap_plando::Entry>) = plando::read_file(&t)?;
+                o.plando.extend(items);
+                o.enemies.extend(foes);
             }
+            x if x == ootrr_core::enemy_rando::swap_plando::FLAG => {
+                i += 1;
+                o.enemies.push(ootrr_core::enemy_rando::swap_plando::parse(arg(a, i, "--plando-enemy needs Map:hash=Kind")?)?);
+            }
+            x if x == ootrr_core::giver_test::FLAG => return Err(ootrr_core::giver_test::bare_flag()),
+            x if x.starts_with(&format!("{}=", ootrr_core::giver_test::FLAG)) => o.giver = Some(x[ootrr_core::giver_test::FLAG.len() + 1..].to_string()),
             other => return Err(Error::Msg(format!("unknown option {other}"))),
         }
         i += 1;
@@ -78,7 +86,20 @@ pub fn generate(a: &[String]) -> Res<()> {
     let live: Arc<Live> = Arc::new(Live::default());
     o.limit = Some(LIMIT);
     o.live = Some(Arc::clone(&live));
+    if race && spoiler.is_some() {
+        return Err(Error::Msg(ootrr_core::race::NO_SPOILER.to_string()));
+    }
     let line: gen_progress::Line = gen_progress::start(live);
+    if race {
+        let r = ootrr_core::race::generate(&s.settings, seed, &o);
+        line.stop();
+        let (g, rf) = r?;
+        fs::write(out, rf.to_text())?;
+        print!("{}", g.report.replace(&g.seed_file.seed, &rf.seed));
+        println!("race file: {out} (no spoiler log; build it with ootrr build)");
+        println!("seed hash: {}", rf.icon_names().join(", "));
+        return Ok(());
+    }
     let r: Res<Generated> = slice::generate_with(&s.settings, seed, &o);
     line.stop();
     let g: Generated = r?;
@@ -111,7 +132,38 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         if a[i] == "--music" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing mode after --music"))?;
-            cos.music = Music::parse(v).ok_or(Error::Format("--music is off, grouped or anywhere"))?;
+            cos.music = Music::parse(v).ok_or(Error::Format("--music is off, grouped, anywhere or none"))?;
+            i += 2;
+            continue;
+        }
+        if a[i] == "--n64-rom" {
+            cos.n64_rom = Some(a.get(i + 1).map(std::path::PathBuf::from).ok_or(Error::Format("missing file after --n64-rom"))?);
+            i += 2;
+            continue;
+        }
+        if a[i] == "--no-battle-music" {
+            cos.battle_music = false;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--no-fanfares" {
+            cos.fanfares = false;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--song-card" {
+            cos.now_playing = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--block-music" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing track after --block-music"))?;
+            cos.music_blocked.insert(v.to_string());
+            i += 2;
+            continue;
+        }
+        if a[i] == "--custom-music" {
+            cos.custom_music = Some(a.get(i + 1).map(std::path::PathBuf::from).ok_or(Error::Format("missing folder after --custom-music"))?);
             i += 2;
             continue;
         }
@@ -132,9 +184,14 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--no-hud-icon" {
+            cos.icon = false;
+            i += 1;
+            continue;
+        }
         if a[i] == "--color-part" {
-            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=colour after --color-part"))?;
-            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=colour, as boots=#804020, used with --colors custom"))?;
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=color after --color-part"))?;
+            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=color, as boots=#804020, used with --colors custom"))?;
             cos.parts.extend(colors::parse_picks(&[(k.to_string(), c.to_string())])?);
             i += 2;
             continue;
@@ -153,10 +210,16 @@ pub fn build(a: &[String]) -> Res<()> {
         rest.push(a[i].clone());
         i += 1;
     }
-    let seed: SeedFile = SeedFile::read(P::new(arg(&rest, 0, "missing seed file")?))?;
+    let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(&fs::read_to_string(arg(&rest, 0, "missing seed file")?)?)?;
+    // A race seed always shows its hash, which is drawn with the Randomizer line.
+    let hash: Option<Vec<usize>> = race.as_ref().map(|_| ootrr_core::race::icons(&seed));
+    if hash.is_some() {
+        cos.title = true;
+    }
     let game: &str = arg(&rest, 1, "missing romfs_root")?;
     let load: &str = arg(&rest, 2, "missing load_dir")?;
-    let name: &str = arg(&rest, 3, "missing mod_name")?;
+    let name: String = ootrr_core::mod_out::fill_name(arg(&rest, 3, "missing mod_name")?, &seed.seed);
+    let name: &str = name.as_str();
     let source: Option<Source> = match game_input::check(P::new(game), update.as_deref().map(P::new)) {
         Found::Ok(s) => Some(s),
         Found::Refused(why) => return Err(Error::Msg(format!("game: {why}"))),
@@ -169,36 +232,64 @@ pub fn build(a: &[String]) -> Res<()> {
     if update.is_some() && source.as_ref().is_some_and(|s| s.update.is_none()) {
         println!("--update is not needed: the game is already v1.1.1, so it is ignored");
     }
-    let sound: bool = cos.music != Music::Off || cos.sfx != Sfx::Off;
     let prepared: Option<Prepared> = match &source {
         Some(s) => {
             if let Some(step) = s.step() {
                 println!("{step}");
             }
-            Some(game_input::prepare(s, sound).map_err(Error::Msg)?)
+            Some(game_input::prepare(s).map_err(Error::Msg)?)
         }
         None => None,
     };
     let romfs: &P = prepared.as_ref().map(|p| p.romfs.as_path()).unwrap_or(P::new(game));
     if cos.title {
         let target: std::path::PathBuf = if host.no_title() { P::new(load).join(name) } else { P::new(load).join(ootrr_core::TITLE_ID).join(name) };
-        ootrr_core::title_logo::preflight(&target, romfs)?;
+        let taken: Vec<String> = if hash.is_none() { ootrr_core::mod_merge::title_taken(P::new(load), name)? } else { Vec::new() };
+        if taken.is_empty() {
+            ootrr_core::title_logo::preflight(&target, romfs)?;
+        } else {
+            println!("Title screen: kept from {}, so the Randomizer line is not drawn.", taken.join(", "));
+            cos.title = false;
+        }
+    }
+    if cos.icon {
+        let target: std::path::PathBuf = if host.no_title() { P::new(load).join(name) } else { P::new(load).join(ootrr_core::TITLE_ID).join(name) };
+        let taken: Vec<String> = ootrr_core::mod_merge::icon_taken(P::new(load), name)?;
+        if taken.is_empty() {
+            ootrr_core::hud_icon::preflight(&target, romfs)?;
+        } else {
+            println!("Item button: menu textures kept from {}, so the OOTRR icon is not drawn.", taken.join(", "));
+            cos.icon = false;
+        }
     }
     let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {
-        for n in ootrr_core::title_logo::apply(&b.root, P::new(romfs))? {
+        for n in ootrr_core::title_logo::apply_with(&b.root, P::new(romfs), hash.as_deref())? {
             println!("{n}");
         }
     }
-    for n in cosmetic::apply(&b.root, P::new(romfs), &cos)? {
+    if cos.icon {
+        for n in ootrr_core::hud_icon::apply(&b.root, P::new(romfs))? {
+            println!("{n}");
+        }
+    }
+    for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
+    let merged: ootrr_core::mod_merge::Merged = ootrr_core::mod_merge::apply(&b.root, romfs, P::new(load), name)?;
+    for n in &merged.notes {
+        println!("{n}");
+    }
+    ootrr_core::mod_out::write_mod_toml(&b.root, name, &seed, &merged)?;
     if let (true, Some(s)) = (with_update, &source) {
         let n: usize = game_input::add_update(s, &b.root).map_err(Error::Msg)?;
         println!("added {n} v1.1.1 update files to the mod. Do not share this mod: it now holds game files.");
     }
+    let zip: std::path::PathBuf = b.root.with_file_name(format!("{name}.zip"));
+    let zn: u64 = ootrr_core::mod_out::zip_dir(&b.root, name, &zip)?;
+    println!("zip of the mod ({:.1} MB): {}", zn as f64 / 1_048_576.0, zip.display());
     println!("changed {} of {} placed chests", c.changed, c.placed);
     Ok(())
 }

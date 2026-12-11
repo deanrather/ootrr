@@ -24,6 +24,7 @@ pub enum Edit {
     Grant(String, i32),
     /// Rewrites a computed flag's formula: (op, referenced flag name) terms, op 0 = read a Bool.
     Exp(String, Vec<(i32, String)>),
+    ExpValue(String, usize, i64),
 }
 
 pub fn key(name: &str) -> u32 {
@@ -182,6 +183,21 @@ pub fn set_exp(y: &mut Byml, name: &str, terms: &[(i32, String)]) -> Res<bool> {
     Ok(old != new)
 }
 
+pub fn set_exp_value(y: &mut Byml, name: &str, term: usize, v: i64) -> Res<bool> {
+    let r: &mut Node = row(y, "BoolExp", name)?;
+    let t: &mut Node = r
+        .get_mut("Values")
+        .and_then(Node::as_arr_mut)
+        .and_then(|a| a.get_mut(term))
+        .and_then(Node::as_arr_mut)
+        .and_then(|t| t.get_mut(1))
+        .ok_or_else(|| Error::Msg(format!("start defaults: the formula of {name} has no value in term {term}")))?;
+    let new: Node = retype(t, v);
+    let changed: bool = *t != new;
+    *t = new;
+    Ok(changed)
+}
+
 pub fn grant(y: &mut Byml, actor: &str, n: i32) -> Res<bool> {
     let a: bool = set_bool(y, &got(actor), true)?;
     let b: bool = set_int(y, &stock(actor), n)?;
@@ -195,6 +211,7 @@ pub fn apply_one(y: &mut Byml, e: &Edit) -> Res<bool> {
         Edit::Enum(n, v) => set_enum(y, n, v),
         Edit::Grant(a, n) => grant(y, a, *n),
         Edit::Exp(n, t) => set_exp(y, n, t),
+        Edit::ExpValue(n, i, v) => set_exp_value(y, n, *i, *v),
     }
 }
 
@@ -350,12 +367,15 @@ mod tests {
     fn changed_rows(a: &Byml, b: &Byml) -> Vec<(String, u32)> {
         let mut out: Vec<(String, u32)> = Vec::new();
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let mut ours: Vec<u32> = crate::key_log::added_hashes();
+        let mut ours: Vec<u32> = crate::key_log::added_hashes(crate::boss_souls::Mode::Off);
         ours.extend(crate::slice::pickups::NEW_ROWS.iter().filter_map(|n| d.cat.by_name(n)).flat_map(|l| l.refs.iter().map(|r| r.hash as u32)));
         ours.push(crate::qol::dampe_race::HEART as u32);
+        // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
+        ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
+        let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash)])).collect();
         for ((k, x), (_, z)) in tables(a).iter().zip(tables(b).iter()) {
             let xa: &[Node] = x.as_arr().unwrap();
-            let za: Vec<&Node> = z.as_arr().unwrap().iter().filter(|r| !hash_of(r).is_some_and(|h| ours.contains(&h))).collect();
+            let za: Vec<&Node> = z.as_arr().unwrap().iter().filter(|r| !hash_of(r).is_some_and(|h| ours.contains(&h)) && !matches!(r.get("Hash"), Some(Node::U64(h)) if twins.contains(h))).collect();
             assert_eq!(xa.len(), za.len(), "{k}");
             for (r, s) in xa.iter().zip(za.iter().copied()) {
                 assert_eq!(r.get("Hash"), s.get("Hash"));
@@ -414,6 +434,7 @@ mod tests {
             ("Enum".to_string(), key("Step_Meet_DekuTree")),
             ("Enum".to_string(), key("Step_Get_StoneOfWater")),
             ("Bool".to_string(), key("HavePlayedEvent.Dm_Zora_0010")),
+            ("Bool".to_string(), key("Zorariver_TheWaterfallsplits")),
             ("Bool".to_string(), key("GaveFishToJabJab")),
             ("Bool".to_string(), key("JabJabOpenedMouth")),
             ("Bool".to_string(), key("HyruleField_ArriveEntrance")),
@@ -455,6 +476,8 @@ mod tests {
         got.sort();
         assert_eq!(got, want);
         assert_eq!(def(&back, "Bool", "Npc_Hylia_Soldier_003_GateOpen"), Node::Bool(true));
+        assert_eq!(def(&orig, "Bool", "Zorariver_TheWaterfallsplits"), Node::Bool(false));
+        assert_eq!(def(&back, "Bool", "Zorariver_TheWaterfallsplits"), Node::Bool(true));
         assert_eq!(def(&back, "Int", "PlayerStatus.CurrentRupee"), Node::I32(42));
         assert_eq!(def(&back, "Enum", "Step_Meet_DekuTree"), Node::U32(1871805950));
         let mut z: Byml = orig.clone();
@@ -566,7 +589,7 @@ mod tests {
         assert!(rows.contains(&("Bool".to_string(), key("Npc_Hylia_Soldier_003_GateOpen"))));
         assert!(rows.iter().any(|(t, _)| t == crate::pots::TABLE), "the pot rows were lost");
         assert!(report.contains("Death Mountain starts open"));
-        // An open Kakariko gate needs the open forest, which moves the opening quest on.
+        // The open forest moves the opening quest on; the gate-only Kakariko gate adds nothing.
         assert_eq!(opening_steps(&flow.unwrap()), vec![opening::OPEN_STEP.to_string(), "Complete".to_string()]);
     }
 

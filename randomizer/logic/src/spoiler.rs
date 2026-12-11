@@ -26,11 +26,15 @@ pub const LEGEND: &str = "Progressive items, in the order they are found:
 
 /// The name the spoiler shows for a logic item name.
 pub fn shown(name: &str) -> &str {
+    SHOWN.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or(name)
+}
+
+pub fn hinted(name: &str) -> &str {
     // Mainter Says to not delete this comment. To be removed/enabled in the future when setting becomes public.
     if name == "Ice Trap" {
         return "Rupee (1)";
     }
-    SHOWN.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or(name)
+    shown(name)
 }
 
 /// The logic item name behind a shown name, so a name copied from the spoiler still works.
@@ -100,6 +104,24 @@ pub fn playthrough(w: &World, place: &Placement) -> Res<Spoiler> {
         }
     }
     Ok(Spoiler { spheres, required })
+}
+
+/// The required locations nothing else can stand in for: with every other item where it lies,
+/// the game cannot be won without this one. `required` is one way to win, so it also keeps one
+/// of several bottles, or the earlier of two routes to the same door, and the items that lead to
+/// the copy it kept. A player can skip those, so they are not on the way of the hero.
+pub fn pivotal(w: &World, place: &Placement, required: &[LocId]) -> Vec<LocId> {
+    let mut rest: Placement = place.clone();
+    let mut out: Vec<LocId> = Vec::new();
+    for &l in required {
+        let it: Option<ItemId> = rest.item[l];
+        rest.item[l] = None;
+        if !explore(w, &rest, &[]).won() {
+            out.push(l);
+        }
+        rest.item[l] = it;
+    }
+    out
 }
 
 impl Spoiler {
@@ -199,6 +221,45 @@ mod tests {
         assert_eq!(sp.required.len(), 2);
         assert_eq!(sp.spheres.len(), 1);
         assert_eq!(sp.spheres[0].len(), 2);
+    }
+
+    /// The report: a stone put a trade item's area on the way of the hero. The trade led to a
+    /// bottle and the playthrough walked through that one, so the bottle and the trade item were
+    /// both "required" although the other bottle does the same job.
+    #[test]
+    fn an_item_another_one_can_stand_in_for_is_not_pivotal() {
+        let w: World = world(
+            r#"{
+            "goal": "Win",
+            "items": [{"name": "Trade", "advancement": true}, {"name": "Bottle", "advancement": true, "count": 2},
+                      {"name": "Key", "advancement": true}, {"name": "Sword", "advancement": true},
+                      {"name": "Crown", "advancement": true}],
+            "regions": [{"region_name": "Root",
+                "locations": {"Start": "True", "Hill": "True", "Trader": "Trade", "Gate": "Key", "Far": "Sword", "End": "Bottle"},
+                "events": {"Win": "Crown"}}]
+        }"#,
+        );
+        let names = |v: &[LocId]| -> Vec<&str> {
+            let mut n: Vec<&str> = v.iter().map(|l| w.locs[*l].name.as_str()).collect();
+            n.sort_unstable();
+            n
+        };
+        let mut p: Placement = Placement::new(w.locs.len());
+        put(&w, &mut p, "Start", "Trade");
+        put(&w, &mut p, "Trader", "Bottle");
+        put(&w, &mut p, "Hill", "Key");
+        put(&w, &mut p, "Gate", "Sword");
+        put(&w, &mut p, "End", "Crown");
+        // One bottle, behind the trade: every step to it is on the way of the hero.
+        let sp: Spoiler = playthrough(&w, &p).unwrap();
+        assert_eq!(names(&sp.required), vec!["End", "Start", "Trader"]);
+        assert_eq!(names(&pivotal(&w, &p, &sp.required)), vec!["End", "Start", "Trader"]);
+        // A second bottle one step further: the playthrough still goes through the trade, and the
+        // player has to do neither the trade nor the other route.
+        put(&w, &mut p, "Far", "Bottle");
+        let sp: Spoiler = playthrough(&w, &p).unwrap();
+        assert_eq!(names(&sp.required), vec!["End", "Start", "Trader"]);
+        assert_eq!(names(&pivotal(&w, &p, &sp.required)), vec!["End"]);
     }
 
     #[test]

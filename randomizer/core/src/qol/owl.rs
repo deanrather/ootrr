@@ -323,7 +323,7 @@ mod tests {
     use crate::qol::Opts;
 
     fn root() -> Option<std::path::PathBuf> {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         if p.is_dir() { Some(p) } else { None }
     }
 

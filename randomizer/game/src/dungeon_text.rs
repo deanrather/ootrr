@@ -65,6 +65,10 @@ fn marked(out: &mut Vec<Tok>, t: &[Tok]) -> Res<()> {
 }
 
 pub fn compose(d: &str, item: &[Tok], place: &[Tok], english: bool, count: bool) -> Res<Vec<Tok>> {
+    compose_counted(d, count.then_some(d), item, place, english)
+}
+
+pub fn compose_counted(d: &str, counted: Option<&str>, item: &[Tok], place: &[Tok], english: bool) -> Res<Vec<Tok>> {
     let mut out: Vec<Tok> = Vec::new();
     if english {
         lit(&mut out, "You got a ")?;
@@ -72,16 +76,16 @@ pub fn compose(d: &str, item: &[Tok], place: &[Tok], english: bool, count: bool)
         lit(&mut out, if BARE.contains(&d) { " for " } else { " for the " })?;
         marked(&mut out, place)?;
         lit(&mut out, "!")?;
-        if count {
-            lit(&mut out, &format!("\nSmall Keys held for that place: {MARK}{}{UNMARK}", count_tag(d)?))?;
+        if let Some(c) = counted {
+            lit(&mut out, &format!("\nSmall Keys held for that place: {MARK}{}{UNMARK}", count_tag(c)?))?;
         }
         return Ok(out);
     }
     marked(&mut out, item)?;
     lit(&mut out, "\n")?;
     marked(&mut out, place)?;
-    if count {
-        lit(&mut out, &format!(": {}", count_tag(d)?))?;
+    if let Some(c) = counted {
+        lit(&mut out, &format!(": {}", count_tag(c)?))?;
     }
     Ok(out)
 }
@@ -91,7 +95,25 @@ fn file(es: &[sarc::Entry], name: &str) -> Res<Msbt> {
     msbt::parse(&e.data)
 }
 
+pub const RING: &str = "Small Key Ring";
+
+pub fn ring_item(item: &[Tok], n: u32, english: bool) -> Res<Vec<Tok>> {
+    if n <= 1 {
+        return Ok(item.to_vec());
+    }
+    if english {
+        return msbt::from_markup(RING);
+    }
+    let mut out: Vec<Tok> = item.to_vec();
+    lit(&mut out, &format!(" x{n}"))?;
+    Ok(out)
+}
+
 pub fn apply(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool) -> Res<Vec<u8>> {
+    apply_rings(raw, dungeons, counted, english, &|_| 1)
+}
+
+pub fn apply_rings(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool, amount: &dyn Fn(&str) -> u32) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let names: Msbt = file(&es, NAMES)?;
     let places: Msbt = file(&es, PLACES)?;
@@ -99,7 +121,7 @@ pub fn apply(raw: &[u8], dungeons: &[&str], counted: &BS<&str>, english: bool) -
     let mut m: Msbt = file(&es, FILE)?;
     for d in dungeons {
         let place: Vec<Tok> = name(&places, place_label(d))?;
-        m.put_tokens(&label(d), &compose(d, &item, &place, english, counted.contains(d))?)?;
+        m.put_tokens(&label(d), &compose(d, &ring_item(&item, amount(d), english)?, &place, english, counted.contains(d))?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
     sarc::write(&es)

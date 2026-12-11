@@ -5,6 +5,8 @@ pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
 pub mod gear_cycle;
+pub mod hook_probe;
+pub mod low_health;
 pub mod night_skulls;
 pub mod scarecrow;
 pub mod skull_kid_session;
@@ -45,6 +47,8 @@ pub struct Opts {
     pub anju: bool,
     pub poe: bool,
     pub navi: navi_return::Mode,
+    /// Where Navi's trip home leads. The build sets it from the seed's rolled start (crate::spawn).
+    pub homes: navi_return::Homes,
     pub bunny: bunny::Mode,
     pub big_chests: bool,
     pub blocks: bool,
@@ -57,13 +61,18 @@ pub struct Opts {
     pub one_race: bool,
     pub first_dig: bool,
     pub gear_cycle: bool,
+    pub low_health: bool,
 }
 
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 impl Opts {
+    pub fn cuts(&self) -> bool {
+        self.skip == Skip::All
+    }
+
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls
+        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -142,6 +151,9 @@ impl Opts {
         if self.gear_cycle {
             out.push(gear_cycle::NOTE.to_string());
         }
+        if self.low_health {
+            out.push(low_health::NOTE.to_string());
+        }
         out
     }
 
@@ -174,7 +186,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    let owls: bool = flag(owl::SETTING);
+    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
+    let owls: bool = false;
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -183,6 +196,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let one_race: bool = true;
     let first_dig: bool = true;
     let gear_cycle: bool = true;
+    let low_health: bool = flag(low_health::SETTING);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
         Ok("dungeons") => navi_return::Mode::Dungeons,
@@ -209,18 +223,20 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
     use crate::settings::Setting;
     vec![
         Setting::toggle(night_skulls::SUNS_NUM, night_skulls::SUNS, "world", "Night Gold Skulltulas expect Sun's Song", false)
-            .tip("The logic only expects you to get a night Gold Skulltula once you can play Sun's Song, so no check is placed behind one before that. Like the OoTR trick option of the same name. Has no effect with Skulltulas by day."),
+            .tip("The logic won't expect night-only Gold Skulltulas until you have the Sun's Song."),
         Setting::toggle(scarecrow::NUM, scarecrow::SETTING, "world", "Free Scarecrow's Song", false)
-            .tip("Start with Scarecrow's Song and an instant scarecrow: take out the Ocarina at one of Pierre's spots and he appears there, with no song to record or play. The logic counts the song as known, like the OoTR option of the same name. Tested in the game."),
+            .tip("Start with Scarecrow's Song. Take out the Ocarina at a scarecrow spot and Pierre appears."),
         Setting::toggle(tower_escape::NUM, tower_escape::SETTING, "goal", "Skip the tower escape", false)
-            .tip("After Ganondorf falls, Link goes straight to the field below the collapsing tower and the Ganon fight, with no escape run down the tower, so the logic no longer needs the Longshot to finish. Without this, the logic needs the Longshot for the escape. Tested in the game."),
+            .tip("Skip the escape down Ganon's Tower and go straight to the Ganon fight. The Longshot isn't needed to finish."),
+        Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
+            .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
     ]
 }
 
@@ -269,7 +285,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     if o.poe {
         outs.push(poe::stage(rf, have)?);
     }
-    outs.extend(navi_return::stage(rf, o.navi, have)?);
+    outs.extend(navi_return::stage_to(rf, o.navi, &o.homes, have)?);
     outs.extend(bunny::stage(rf, o.bunny, have)?);
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
@@ -285,6 +301,12 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         // On top of the Bunny Hood edit when that option changed the same packs.
         for (file, _) in bunny::PACKS {
             stack(rf, &mut outs, have, file, gear_cycle::patch_boots_hop)?;
+        }
+    }
+    if o.low_health {
+        outs.extend(low_health::stage(rf, have)?);
+        for file in low_health::PACKS {
+            stack(rf, &mut outs, have, file, low_health::pulse_pack)?;
         }
     }
     Ok(outs)
@@ -421,18 +443,18 @@ mod tests {
         use crate::slice::support::plan;
         let p: crate::slice::support::Plan = plan(&quiet()).unwrap();
         assert!(!p.qol.any());
-        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[crate::slice::support::NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         let base: usize = p.notes.len();
         assert_eq!(plan(&Settings::default()).unwrap().notes.len(), base + 1, "Return with Navi adds its note");
         for (k, v, key) in [(ANJU, Value::Bool(true), "chicken_count"), (POE, Value::Bool(true), "big_poe_count")] {
             let p: crate::slice::support::Plan = plan(&with(&[(NAVI, Value::s("off")), (k, v)])).unwrap();
             assert!(p.qol.any());
-            assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(key, "1"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+            assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[crate::slice::support::NO_BAG, (key, "1"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
             assert_eq!(p.notes.len(), base + 1);
         }
         let p: crate::slice::support::Plan = plan(&with(&[(SKIP, Value::s("all"))])).unwrap();
         assert_eq!(p.qol.skip, Skip::All);
-        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[crate::slice::support::NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(Settings::default().set(SKIP, Value::s("everything")).is_err());
     }
 
@@ -461,8 +483,9 @@ mod tests {
         assert!(n1.len() < n0.len(), "{n0} {n1}");
         let (_, p0): (Vec<ItemId>, String) = rule(&w0, "Market 5 Big Poes");
         let (_, p1): (Vec<ItemId>, String) = rule(&w1, "Market 5 Big Poes");
-        assert!(p0.contains("Has(107, 5)"), "{p0}");
-        assert!(p1.contains("Any(") && !p1.contains("Has(107, 5)"), "{p1}");
+        let poes: String = format!("Has({}, 5)", w0.item("Bottle with Big Poe").unwrap());
+        assert!(p0.contains(&poes), "{p0}");
+        assert!(p1.contains("Any(") && !p1.contains(&poes), "{p1}");
         let (q, _): (Vec<ItemId>, String) = rule(&world_with(&d, &[]).unwrap(), "Kak Anju as Child");
         assert!(q.is_empty());
     }
@@ -640,7 +663,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 26);
+        assert_eq!(v.len(), 33);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

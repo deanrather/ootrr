@@ -107,7 +107,8 @@ export class Host {
   async once(method, path, body) {
     const job = /^\/api\/jobs\/(\d+)$/.exec(path);
     if (job && method === "GET" && this.jobs.has(job[1])) return { ...this.jobs.get(job[1]), built: this.built };
-    const build = method === "POST" && path === "/api/build";
+    // Both builds start job 1 in their own instance: ask for it in the same run and keep the answer.
+    const build = method === "POST" && (path === "/api/build" || path === "/api/ap/build");
     if (build) {
       dir_at(this.root, "zip").children.delete("mods");
       dir_at(this.root, OUT);
@@ -120,7 +121,7 @@ export class Host {
       this.jobs.clear();
       this.jobs.set("1", j);
       const state = JSON.parse(dec.decode(j.body)).state;
-      if (state === "done") this.built = files_under(dir_at(this.root, OUT), "", []);
+      if (state === "done") this.built = files_under(dir_at(this.root, OUT), "", []).map(([p, b]) => [p.replace(/^[0-9A-Fa-f]{16}\//, ""), b]).filter(([p]) => p);
     }
     return r;
   }

@@ -99,21 +99,38 @@ fn picks() -> &'static BM<String, Pick> {
 
 pub const DUNGEON_PREFIX: &str = "Obj_OOTRR_";
 
+/// True for a pickup that is its own item: its own name and get texts, and never put in the pouch.
+pub fn own_identity(name: &str) -> bool {
+    name.starts_with(DUNGEON_PREFIX) || crate::ap::pickup::is_pickup(name) || crate::triforce_look::is_pickup(name)
+}
+
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
-    let dungeon: &str = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?;
+    let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
+    let dungeon: &str = match soul {
+        Some(t) => t,
+        None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
+    };
     let tag: &str = match i.kind.as_str() {
-        "SmallKey" | "HideoutSmallKey" => "SmallKey",
+        "SmallKey" | "HideoutSmallKey" | crate::key_rings::KIND => "SmallKey",
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",
+        crate::boss_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
         _ => return None,
     };
-    let actor: String = i.actor.clone()?;
+    let actor: String = match soul {
+        Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
+        None => i.actor.clone()?,
+    };
     let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
     // (crate::debug_names::key_sweep_after_add). A skulltula kit is always taken by touch.
-    Some(Pick { content: actor, pack: name.clone(), args: vec!["--name".to_string(), name, "--heap".to_string(), "199928".to_string(), "--press".to_string()] })
+    let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
+    if soul.is_some() {
+        args.extend(["--model-from".to_string(), crate::soul_model::TOKEN.to_string()]);
+    }
+    Some(Pick { content: actor, pack: name, args })
 }
 
 /// The same pick taken by touch, as a skulltula kit must be.
@@ -123,7 +140,7 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    picks().get(content).cloned()
+    crate::ap::pickup::pick(content).or_else(|| crate::master_sword::item::pick_of(content)).or_else(|| (content == crate::triforce_look::ACTOR).then(crate::triforce_look::pick)).or_else(|| picks().get(content).cloned())
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,
@@ -143,7 +160,7 @@ pub fn kit_pick(content: &str) -> Option<Pick> {
 
 /// The pick that builds the pickup pack `pack`.
 pub fn by_pack(pack: &str) -> Option<Pick> {
-    picks().values().find(|p| p.pack == pack).cloned()
+    crate::ap::pickup::by_pack(pack).or_else(|| crate::master_sword::item::by_pack(pack)).or_else(|| crate::triforce_look::by_pack(pack)).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
 }
 
 fn family(i: &Item) -> Option<&'static str> {
@@ -158,6 +175,9 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
     if NEVER.contains(&item) || !kind || i.dungeon.is_some() {
         return Vec::new();
     }
+    if item == crate::bombchu_bag::ITEM {
+        return vec![crate::bombchu_bag::BUNDLE.to_string()];
+    }
     match family(i) {
         Some(f) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().into_iter().collect(),
         Some(_) => i.tiers.clone(),
@@ -166,9 +186,13 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
 }
 
 pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
-    static M: OnceLock<Mutex<HM<(String, Spot), bool>>> = OnceLock::new();
-    let m: &Mutex<HM<(String, Spot), bool>> = M.get_or_init(|| Mutex::new(HM::new()));
-    let k: (String, Spot) = (item.to_string(), at);
+    // Known for one build only, so never kept.
+    if item.starts_with(crate::ap::item::LABEL) {
+        return d.item(item).and_then(crate::ap::pickup::pick_of_item).is_some();
+    }
+    static M: OnceLock<Mutex<HM<(String, Vec<String>, Spot), bool>>> = OnceLock::new();
+    let m: &Mutex<HM<(String, Vec<String>, Spot), bool>> = M.get_or_init(|| Mutex::new(HM::new()));
+    let k: (String, Vec<String>, Spot) = (item.to_string(), d.item(item).map(|i| i.tiers.clone()).unwrap_or_default(), at);
     if let Some(v) = m.lock().ok().and_then(|g| g.get(&k).copied()) {
         return v;
     }
@@ -180,6 +204,9 @@ pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
 }
 
 fn judge(d: &Data, item: &str, at: Spot) -> bool {
+    if item == crate::triforce::ITEM {
+        return at == Spot::Free || crate::triforce_look::pick().kit_spec().is_ok();
+    }
     if at != Spot::Skull && crate::dungeon_packs::of(d, item).is_some() {
         return true;
     }
@@ -201,8 +228,14 @@ pub fn top_only(d: &Data, item: &str) -> bool {
 
 pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
     let i: &Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-    if let Some(p) = crate::dungeon_packs::of_item(i) {
-        return Ok(p.pick());
+    if item == crate::triforce::ITEM {
+        return Ok(crate::triforce_look::pick());
+    }
+    if let Some(p) = crate::dungeon_packs::of_item(i).map(|p| p.pick()).or_else(|| crate::ap::pickup::pick_of_item(i)) {
+        return Ok(p);
+    }
+    if item == crate::bombchu_bag::ITEM {
+        return Ok(crate::bombchu_bag::pick());
     }
     let content: String = match (tier, family(i)) {
         (Some(t), _) => t.to_string(),
@@ -223,7 +256,14 @@ pub fn resolve_kit(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         p.kit_spec()?;
         return Ok(p);
     }
+    if let Some(p) = d.item(item).and_then(crate::ap::pickup::pick_of_item) {
+        return Ok(p);
+    }
     let p: Pick = resolve(d, item, tier)?;
+    if item == crate::bombchu_bag::ITEM || item == crate::triforce::ITEM {
+        p.kit_spec()?;
+        return Ok(p);
+    }
     kit_pick(&p.content).ok_or_else(|| E::Msg(format!("{item} has no pickup pack a kit can carry ({})", p.content)))
 }
 
@@ -424,5 +464,18 @@ mod tests {
         assert_eq!(k.heap, Some(199928));
         assert!(pick("Item_Range_Bow").unwrap().kit_spec().is_err());
     }
-}
 
+    #[test]
+    fn a_wallet_answer_for_one_wallet_family_is_never_reused_for_the_other() {
+        let mut on: crate::settings::Settings = crate::settings::Settings::default();
+        on.set(crate::child_wallet::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let off: Data = d();
+        let child: Data = crate::child_wallet::load(&on).unwrap();
+        assert_eq!(child.family("Progressive Wallet"), Some("WalletChild"));
+        for at in [Spot::Free, Spot::Pot, Spot::Skull] {
+            for x in [&off, &child, &off, &child] {
+                assert_eq!(placeable(x, "Progressive Wallet", at), judge(x, "Progressive Wallet", at), "{at:?} {:?}", x.family("Progressive Wallet"));
+            }
+        }
+    }
+}

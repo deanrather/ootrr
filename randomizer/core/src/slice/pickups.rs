@@ -17,7 +17,7 @@ use crate::world::{LocId, World};
 pub const SETTING: &str = "shuffle_freestanding_items";
 
 pub const HELD: [(&str, bool); 2] = [
-    ("HF Rocks Near Cow Grotto Chest", false),
+    ("HF Paradox Chest", false),
     ("GV Ledge Chest Near Octorok Grotto", false),
 ];
 
@@ -194,6 +194,12 @@ pub fn swap_gyaml(y: &mut Byml, hash: u64, old: &str, new: &str) -> usize {
 
 pub fn pack_actor(d: &Data, extra: &Extra, item: &str, tier: Option<&str>) -> Option<String> {
     let i: &crate::slice::data::Item = d.item(item)?;
+    // The piece has no game actor (data/items.json): its pickup is the mod-made pack, as
+    // crate::slice::key_spots::resolve picks it for the seed's pack list.
+    if item == crate::triforce::ITEM {
+        let name: String = crate::triforce_look::PACK.to_string();
+        return extra.has(&name).then_some(name);
+    }
     if let Some(p) = crate::dungeon_packs::of_item(i) {
         return extra.has(&p.name()).then(|| p.name());
     }
@@ -212,7 +218,7 @@ pub fn targets(d: &Data, l: &Loc, item: &str) -> Res<Vec<Target>> {
 
 pub fn targets_with(d: &Data, l: &Loc, item: &str, extra: &Extra, tier: Option<&str>) -> Res<Vec<Target>> {
     let vanilla: &str = d.vanilla_of(&l.name).ok_or_else(|| E::Msg(format!("{} has no vanilla item", l.name)))?;
-    if item == vanilla {
+    if crate::dungeon_packs::stays(d, &l.name, item) {
         return Ok(Vec::new());
     }
     let new: String = match ground_actor(item).or_else(|| ks::shield(item)) {
@@ -539,7 +545,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &on("all"), &format!("unsure {n}"), &GenOpts::default()).unwrap();
-            for name in ["HF Rocks Near Cow Grotto Chest", "GV Ledge Chest Near Octorok Grotto"] {
+            for name in ["HF Paradox Chest", "GV Ledge Chest Near Octorok Grotto"] {
                 assert!(g.seed_file.placements.contains_key(name), "{name}");
             }
             assert!(g.report.contains(NOTE));
@@ -589,7 +595,13 @@ mod tests {
         let l: &Loc = d.cat.by_name(key).unwrap();
         let t: Vec<Target> = targets(&d, l, "Rupees (20)").unwrap();
         assert_eq!((t.len(), t[0].old_actor.as_str(), t[0].new_actor.as_str()), (1, "Obj_Dungeon_SmallKey", "Obj_Rupee_Red"));
-        assert!(targets(&d, l, "Small Key (Bottom of the Well)").unwrap().is_empty());
+        let mut extra: Extra = Extra::default();
+        extra.packs.insert("Obj_SmallKey_BottomOfTheWell".to_string(), Vec::new());
+        let home: Vec<Target> = targets_with(&d, l, "Small Key (Bottom of the Well)", &extra, None).unwrap();
+        assert_eq!((home.len(), home[0].old_actor.as_str(), home[0].new_actor.as_str()), (1, "Obj_Dungeon_SmallKey", "Obj_SmallKey_BottomOfTheWell"));
+        let seed: crate::settings::seed::SeedFile = crate::settings::seed::SeedFile::new("s", &keysanity(), "g", BM::from([(key.to_string(), "Small Key (Bottom of the Well)".to_string())])).unwrap();
+        assert!(crate::dungeon_packs::credits(&d, &seed).contains_key("Obj_SmallKey_BottomOfTheWell"));
+        assert!(crate::slice::seed_packs::need(&d, &seed, &BM::new()).unwrap().contains_key("Obj_SmallKey_BottomOfTheWell"));
     }
 
     #[test]

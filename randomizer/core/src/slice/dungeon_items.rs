@@ -48,7 +48,7 @@ use crate::world::{LocId, World};
 
 pub const BOSS_OK: [&str; 7] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity"];
 pub const MAP_OK: [&str; 7] = ["remove", "startwith", "vanilla", "dungeon", "regional", "any_dungeon", "keysanity"];
-pub const GANON_OK: [&str; 9] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity", crate::lacs_key::VALUE, crate::medal_gate::LACS_MEDALLIONS_VALUE];
+pub const GANON_OK: [&str; 10] = ["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity", crate::lacs_key::VALUE, crate::medal_gate::LACS_MEDALLIONS_VALUE, crate::triforce::LACS_VALUE];
 
 pub const BOSS_DUNGEONS: [&str; 5] = ["ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple", "SpiritTemple"];
 pub const GANON: &str = "InsideGanonCastle";
@@ -125,7 +125,7 @@ pub fn keep_value(v: &str) -> Keep {
         "keysanity" => Keep::Anywhere,
         "overworld" => Keep::Overworld,
         "regional" => Keep::Regional,
-        crate::lacs_key::VALUE | crate::medal_gate::LACS_MEDALLIONS_VALUE => Keep::Lacs,
+        crate::lacs_key::VALUE | crate::medal_gate::LACS_MEDALLIONS_VALUE | crate::triforce::LACS_VALUE => Keep::Lacs,
         _ => Keep::Start,
     }
 }
@@ -160,7 +160,7 @@ pub fn handles(p: &Plan, kind: &str) -> bool {
 }
 
 pub fn exempt(p: &Plan, kind: &str) -> bool {
-    (p.keys_roam() && kind == "SmallKey") || handles(p, kind)
+    (p.keys_roam() && crate::key_rings::small(kind)) || handles(p, kind)
 }
 
 pub fn group(folder: &str) -> Option<&'static str> {
@@ -184,7 +184,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
         Keep::Overworld => here.is_none(),
         Keep::Regional => here == i.dungeon.as_deref() || near(d, i, name),
         Keep::Anywhere | Keep::Start => true,
-        Keep::Vanilla | Keep::Dungeon | Keep::Lacs => false,
+        Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
     // A gift scene hands a dungeon item out through crate::gift_keys, a chest through its own credit.
     let chest: bool = d.flow.by_name(name).is_none() && !d.special(name) && chest_ok(d, name) && d.cat.by_name(name).is_some_and(|c| c.kind == "chest");
@@ -202,7 +202,7 @@ pub fn spot_ok(d: &Data, w: &World, p: &Plan, i: &Item, l: LocId) -> bool {
         Keep::Overworld => here.is_none(),
         Keep::Regional => here == i.dungeon.as_deref() || near(d, i, &w.locs[l].name),
         Keep::Anywhere | Keep::Start => true,
-        Keep::Vanilla | Keep::Dungeon | Keep::Lacs => false,
+        Keep::Vanilla | Keep::Dungeon | Keep::Lacs | Keep::Triforce => false,
     };
     spot && i.dungeon.is_some()
 }
@@ -245,7 +245,7 @@ pub fn start_flags(p: &Plan) -> Vec<(String, bool)> {
 }
 
 pub fn notes(boss: Keep, ganon: Keep, map: Keep) -> Vec<String> {
-    let roam = |k: Keep| free(k) && k != Keep::Start && k != Keep::Lacs;
+    let roam = |k: Keep| free(k) && k != Keep::Start && k != Keep::Lacs && k != Keep::Triforce;
     let mut out: Vec<String> = Vec::new();
     for (on, t) in [
         (roam(boss) || roam(ganon), ROAM_BOSS),
@@ -269,7 +269,7 @@ fn keeps(p: &Plan, k: Kind) -> Vec<Keep> {
 
 pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
     let skip: Vec<Kind> = KINDS.iter().copied().filter(|k| keeps(p, *k).into_iter().any(credited)).collect();
-    let sweep: Vec<Kind> = KINDS.iter().copied().filter(|k| keeps(p, *k).into_iter().any(|x| credited(x) && x != Keep::Start)).collect();
+    let sweep: Vec<Kind> = skip.iter().copied().filter(|k| !keeps(p, *k).into_iter().all(|x| x == Keep::Start)).collect();
     let mut credits: BM<u64, (Kind, &'static str)> = BM::new();
     let mut wrapped: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
     for (loc, item) in &seed.placements {
@@ -430,7 +430,8 @@ mod tests {
         assert!(f.iter().all(|(_, v)| *v));
         assert!(f.iter().any(|(n, _)| n == "DungeonInfo.InsideGanonCastle.IsGetBossKey"));
         assert!(f.iter().any(|(n, _)| n == "DungeonInfo.IceCavern.IsGetCompass"));
-        assert!(p.start_flags().len() == 26 + 1);
+        // The Fire Temple loop door, the Water Temple north door and the first Forest Temple door start unlocked.
+        assert_eq!(p.start_flags().len(), 26 + 3);
         let d: Data = Data::load().unwrap();
         assert_eq!(start_items(&d, &p).len(), 6);
         let q: Plan = plan(&with(&[("shuffle_mapcompass", "remove")])).unwrap();
@@ -480,9 +481,11 @@ mod tests {
                     *kept.entry(w.items.names[i].clone()).or_insert(0) += 1;
                 }
             }
-            if p.fire_loop_open() && w.loc(crate::slice::support::FIRE_SPARE_KEY).is_some_and(|l| fr.contains(&l)) {
-                if let Some(c) = kept.get_mut("Small Key (Fire Temple)") {
-                    *c -= 1;
+            for (key, spot, _) in crate::start_items::pool::SPARE_KEYS {
+                if p.fire_loop_open() && w.loc(spot).is_some_and(|l| fr.contains(&l)) {
+                    if let Some(c) = kept.get_mut(key) {
+                        *c -= 1;
+                    }
                 }
             }
             assert_eq!(dungeon_items(&counts(&w, &pl)), kept, "{tag} {k}");
@@ -550,6 +553,35 @@ mod tests {
             away += check(&d, &with(&[("shuffle_bosskeys", v)]), &format!("boss {v}"), 3);
         }
         assert!(away > 4, "{away}");
+    }
+
+    #[test]
+    fn own_dungeon_items_in_the_spirit_hand_chests_name_the_spirit_temple() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = Settings::default();
+        let p: Plan = plan(&s).unwrap();
+        let g: Generated = generate_data(&d, &s, "hand items", &GenOpts::default()).unwrap();
+        let mirror: &str = "Spirit Temple Mirror Shield Chest";
+        let silver: &str = "Spirit Temple Silver Gauntlets Chest";
+        for item in ["Boss Key (Spirit Temple)", "Map (Spirit Temple)", "Compass (Spirit Temple)"] {
+            for hand in [mirror, silver] {
+                let mut f: SeedFile = g.seed_file.clone();
+                let home: String = f.placements.iter().find(|(_, i)| *i == item).map(|(l, _)| l.clone()).unwrap();
+                let was: String = f.placements.get(hand).cloned().unwrap();
+                f.placements.insert(hand.to_string(), item.to_string());
+                f.placements.insert(home, was);
+                let gr: Grants = grants(&d, &f, &p).unwrap();
+                let k: Kind = Kind::of(&d.item(item).unwrap().kind).unwrap();
+                let at = |loc: &str| d.cat.by_name(loc).unwrap().refs.iter().map(|r| r.hash).collect::<Vec<u64>>();
+                if story_chest(&d, hand) {
+                    assert!(at(hand).iter().all(|h| gr.wrapped.contains(h) && !gr.credits.contains_key(h)), "{item} at {hand}");
+                } else {
+                    assert!(at(hand).iter().all(|h| gr.credits.get(h) == Some(&(k, "SpiritTemple"))), "{item} at {hand}");
+                }
+                assert!(gr.skip.contains(&k) && gr.sweep.contains(&k), "{item}");
+            }
+        }
+        assert!(story_chest(&d, silver) && !story_chest(&d, mirror));
     }
 
     #[test]
@@ -631,6 +663,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(s).unwrap();
         let g: Generated = generate_data(&d, s, seed, &GenOpts::default()).unwrap();
+        let colors: crate::key_colors::Colors = crate::key_colors::Colors::new(&p.keys);
         let gr: Grants = grants(&d, &g.seed_file, &p).unwrap();
         let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/dungeon_items_mods");
         let b: crate::slice::edit::Built = crate::slice::edit::build(&g.seed_file, root, &load, name).unwrap();
@@ -653,6 +686,7 @@ mod tests {
                 away += c.refs.iter().flat_map(|r| r.files.iter()).filter(|f| crate::dungeon_grant::scene_of(f) != Some(want)).count();
                 continue;
             }
+            let shown: String = crate::dungeon_packs::of_item(i).and_then(|x| colors.item(x)).unwrap_or_else(|| k.actor().to_string());
             let story: bool = story_chest(&d, loc);
             for r in &c.refs {
                 for f in &r.files {
@@ -662,7 +696,7 @@ mod tests {
                     // The vanilla chest may have no drop field yet (slice::banc::DEFAULT_DROPS).
                     let v: &crate::byml::Node = old.root.get("Actors").and_then(|l| l.as_arr()).and_then(|l| l.iter().find(|a| crate::placement::hash_of(a) == Some(r.hash))).unwrap();
                     let size: Size = Size::of_gyaml(a.get("Gyaml").and_then(|x| x.as_str()).unwrap_or(""));
-                    assert_eq!(dy(a, crate::dungeon_credit::DROP), k.actor(), "{loc}");
+                    assert_eq!(dy(a, crate::dungeon_credit::DROP), shown, "{loc}");
                     if story {
                         story_credit(&mut rf, &out, dy(a, "GetEventName"), k, want, loc);
                     } else {
@@ -737,5 +771,149 @@ mod tests {
         let pr = crate::settings::presets::builtin().unwrap().into_iter().find(|p| p.id == "keysanity").unwrap();
         let s: Settings = pr.apply(&Settings::default()).unwrap();
         check(&d, &s, "preset keysanity", 3);
+    }
+
+    fn vanilla_boss_chests(d: &Data) -> Vec<(String, Item, Vec<(u64, String)>)> {
+        d.cat
+            .locs
+            .iter()
+            .filter(|l| l.kind == "chest")
+            .filter_map(|l| {
+                let i: &Item = d.vanilla_of(&l.name).and_then(|n| d.item(n)).filter(|i| matches!(i.kind.as_str(), "BossKey" | "GanonBossKey"))?;
+                Some((l.name.clone(), i.clone(), l.refs.iter().flat_map(|r| r.files.iter().map(|f| (r.hash, f.clone()))).collect()))
+            })
+            .collect()
+    }
+
+    fn uncredited_pairs(d: &Data, base: &SeedFile) -> (usize, Vec<String>) {
+        let chests: Vec<(String, Item, Vec<(u64, String)>)> = vanilla_boss_chests(d);
+        assert_eq!(chests.len(), BOSS_DUNGEONS.len() + 1);
+        let mut planned: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        for m in ["off", "overworld", "dungeons", "all"] {
+            for b in BOSS_OK {
+                for g in GANON_OK {
+                    let Ok(p) = plan(&with(&[("shuffle_chests", m), ("shuffle_bosskeys", b), ("shuffle_ganon_bosskey", g)])) else {
+                        continue;
+                    };
+                    planned += 1;
+                    let gr: Grants = grants(d, base, &p).unwrap();
+                    let starts: Vec<(String, bool)> = start_flags(&p);
+                    let mut miss: Vec<&str> = Vec::new();
+                    for (loc, i, files) in &chests {
+                        let want: &str = i.dungeon.as_deref().and_then(struct_of).unwrap();
+                        let ok: bool = match keep_of(&p, &i.kind) {
+                            Some(Keep::Vanilla) => {
+                                !gr.skip.contains(&Kind::Boss)
+                                    || (gr.sweep.contains(&Kind::Boss) && files.iter().all(|(_, f)| crate::dungeon_grant::scene_of(f) == Some(want)))
+                            }
+                            Some(Keep::Start) => starts.iter().any(|(n, v)| *v && *n == flag(want, Kind::Boss.member())),
+                            _ => continue,
+                        };
+                        if !ok {
+                            miss.push(loc);
+                        }
+                    }
+                    if !miss.is_empty() {
+                        bad.push(format!("chests {m}, boss {b}, ganon {g}: {}", miss.join(", ")));
+                    }
+                }
+            }
+        }
+        (planned, bad)
+    }
+
+    #[test]
+    fn every_boss_and_ganon_key_pair_credits_the_chests_that_keep_their_vanilla_boss_key() {
+        let d: Data = Data::load().unwrap();
+        let mut base: SeedFile = generate_data(&d, &Settings::default(), "boss pairs", &GenOpts::default()).unwrap().seed_file;
+        base.placements.clear();
+        let (planned, bad): (usize, Vec<String>) = uncredited_pairs(&d, &base);
+        eprintln!("boss and ganon key pairs planned: {planned}, uncredited: {}", bad.len());
+        for b in &bad {
+            eprintln!("  {b}");
+        }
+        assert!(planned >= BOSS_OK.len() * GANON_OK.len(), "{planned}");
+        assert!(bad.is_empty(), "{bad:#?}");
+        let p: Plan = plan(&with(&[("shuffle_bosskeys", "vanilla"), ("shuffle_ganon_bosskey", "remove")])).unwrap();
+        let gr: Grants = grants(&d, &base, &p).unwrap();
+        assert!(gr.skip.contains(&Kind::Boss) && gr.sweep.contains(&Kind::Boss));
+        let q: Plan = plan(&with(&[("shuffle_bosskeys", "remove"), ("shuffle_ganon_bosskey", "remove")])).unwrap();
+        let both: Grants = grants(&d, &base, &q).unwrap();
+        assert!(both.skip.contains(&Kind::Boss) && !both.sweep.contains(&Kind::Boss));
+    }
+
+    fn built_vanilla_boss_chests(root: &std::path::Path, s: &Settings, seed: &str, name: &str) -> (usize, usize) {
+        use crate::bfevfl::{Bf, Val};
+        use crate::progressive::{Size, BIG_FLOW, SETTING_TABLE};
+        let d: Data = Data::load().unwrap();
+        let p: Plan = plan(s).unwrap();
+        let g: Generated = generate_data(&d, s, seed, &GenOpts::default()).unwrap();
+        let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/dungeon_items_mods");
+        let b: crate::slice::edit::Built = crate::slice::edit::build(&g.seed_file, root, &load, name).unwrap();
+        let out: std::path::PathBuf = b.root.join("romfs");
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(root).unwrap();
+        let mut read = |rel: &str| -> Vec<u8> {
+            let at: std::path::PathBuf = if out.join(rel).is_file() { out.join(rel) } else { root.join(rel) };
+            rf.zs.decompress(&std::fs::read(at).unwrap()).unwrap()
+        };
+        let big: Bf = Bf::parse(&read(BIG_FLOW)).unwrap();
+        let f: &crate::bfevfl::Flow = &big.flows[0];
+        let native = |i: u16| -> bool {
+            matches!(&f.events.get(usize::from(i)).map(|e| &e.kind), Some(crate::bfevfl::Kind::Action { actor, act, .. })
+                if f.actors.get(usize::from(*actor)).and_then(|a| a.actions.get(usize::from(*act))).is_some_and(|n| n == Kind::Boss.native()))
+        };
+        let reached: bool = f.events.iter().any(|e| match &e.kind {
+            crate::bfevfl::Kind::Switch { cases, .. } => cases.iter().any(|c| native(c.ev)),
+            _ => false,
+        });
+        let table: Byml = Byml::parse(&read(SETTING_TABLE)).unwrap();
+        let shared: std::collections::BTreeMap<(String, u64), u64> = crate::slice::copies::shared(&d, &g.seed_file.placements);
+        let mut seen: usize = 0;
+        let mut bad: usize = 0;
+        for (loc, i, files) in vanilla_boss_chests(&d) {
+            if keep_of(&p, &i.kind) != Some(Keep::Vanilla) {
+                continue;
+            }
+            let want: &str = i.dungeon.as_deref().and_then(struct_of).unwrap();
+            for (hash, file) in files {
+                let y: Byml = Byml::parse(&read(&file)).unwrap();
+                let h: u64 = shared.get(&(file.clone(), hash)).copied().unwrap_or(hash);
+                let a: &crate::byml::Node = actor(&y, h).unwrap_or_else(|| panic!("{loc}: no chest {h} in {file}"));
+                assert_eq!(dy(a, crate::dungeon_credit::DROP), Kind::Boss.actor(), "{loc}");
+                seen += 1;
+                let ev: &str = dy(a, "GetEventName");
+                let size: Size = Size::of_gyaml(a.get("Gyaml").and_then(|x| x.as_str()).unwrap_or(""));
+                let credit: bool = ev == crate::dungeon_grant::event_name(Kind::Boss, want, size)
+                    && table.root.as_arr().unwrap().iter().any(|r| {
+                        r.get("__RowId").and_then(|x| x.as_str()) == Some(ev) && r.get("EntryPointName").and_then(|x| x.as_str()) == Some(crate::dungeon_grant::entry_name(Kind::Boss, want).as_str())
+                    })
+                    && f.entries.iter().any(|e| {
+                        e.name == crate::dungeon_grant::entry_name(Kind::Boss, want)
+                            && f.events[usize::from(e.main)].kind.params().and_then(|c| c.get("GameDataName")) == Some(&Val::Str(flag(want, Kind::Boss.member())))
+                    });
+                if !credit && !reached {
+                    eprintln!("{name}: {loc} in {file} runs {ev}, which sets no boss key flag");
+                    bad += 1;
+                }
+            }
+        }
+        (seen, bad)
+    }
+
+    #[test]
+    fn built_mods_credit_the_vanilla_boss_key_chests_when_the_other_key_is_removed() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut total: usize = 0;
+        for (b, g, n) in [("vanilla", "remove", 5), ("remove", "vanilla", 1), ("vanilla", "vanilla", 6), ("vanilla", "dungeon", 5)] {
+            let s: Settings = with(&[("shuffle_bosskeys", b), ("shuffle_ganon_bosskey", g)]);
+            let (seen, bad): (usize, usize) = built_vanilla_boss_chests(&root, &s, &format!("boss pair {b} {g}"), &format!("OOTRR Boss Pair {b} {g}"));
+            eprintln!("boss {b}, ganon {g}: {seen} vanilla boss key chests, {bad} uncredited");
+            assert!(seen >= n, "boss {b} ganon {g}: {seen}");
+            total += bad;
+        }
+        assert_eq!(total, 0);
     }
 }

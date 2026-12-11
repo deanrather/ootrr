@@ -86,14 +86,16 @@ const EVENT_PLACES: [(&str, &str); 10] = [
     ("Links Pocket", "the Temple of Time"),
 ];
 
-pub const SKULL_REWARDS: [(&str, &str); 6] = [
-    ("Talk_28", "Kak 10 Gold Skulltula Reward"),
-    ("Talk_23", "Kak 20 Gold Skulltula Reward"),
-    ("Talk_24", "Kak 30 Gold Skulltula Reward"),
-    ("Talk_25", "Kak 40 Gold Skulltula Reward"),
-    ("Talk_26", "Kak 50 Gold Skulltula Reward"),
-    ("Talk_27", "Kak 100 Gold Skulltula Reward"),
+pub const SKULL_KIDS: [(&str, &str, &str); 5] = [
+    ("EventFlowMsg/Npc_SkullChild_005.msbt", "Kak 10 Gold Skulltula Reward", "10"),
+    ("EventFlowMsg/Npc_SkullChild_004.msbt", "Kak 20 Gold Skulltula Reward", "20"),
+    ("EventFlowMsg/Npc_SkullChild_003.msbt", "Kak 30 Gold Skulltula Reward", "30"),
+    ("EventFlowMsg/Npc_SkullChild_002.msbt", "Kak 40 Gold Skulltula Reward", "40"),
+    ("EventFlowMsg/Npc_SkullChild_001.msbt", "Kak 50 Gold Skulltula Reward", "50"),
 ];
+pub const SKULL_KID_LABEL: &str = "Talk_00";
+pub const SKULL_DAD: &str = "Kak 100 Gold Skulltula Reward";
+pub const SKULL_DAD_LINE: &str = "Talk_27";
 
 /// Each fountain asks its own price, so the offer lines with that price
 /// belong to one fountain even though they live in the shared Din file.
@@ -198,7 +200,13 @@ pub fn read(s: &crate::settings::Settings, kakariko_open: bool, bad: &mut Vec<St
 /// Item name as a phrase: "a Progressive Hookshot", "the Lens of Truth",
 /// "20 rupees", "a Piece of Heart".
 pub fn item_phrase(name: &str) -> String {
-    let pretty: String = pretty(&crate::spoiler::shown(name).replace(" (Treasure Chest Game)", ""));
+    if let Some(t) = crate::slice::data::away().shown.get(name) {
+        return t.clone();
+    }
+    if name == crate::slice::tcg_keys::KEY_ITEM {
+        return format!("a {}", crate::key_rings::shown(name).as_deref().unwrap_or(name));
+    }
+    let pretty: String = pretty(&crate::spoiler::hinted(name).replace(" (Treasure Chest Game)", ""));
     let name: &str = pretty.as_str();
     if NO_ARTICLE.contains(&name) {
         return name.to_string();
@@ -309,8 +317,18 @@ pub fn where_is(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
     v.first().map(|l| l.to_string())
 }
 
+fn door_boss<'a>(seed: &SeedFile, loc: &'a str) -> &'a str {
+    use crate::boss_shuffle::{Pairing, BOSSES};
+    let Ok(Some(p)) = Pairing::from_map(&seed.entrances) else { return loc };
+    match BOSSES.iter().position(|b| b.name == loc) {
+        Some(b) => BOSSES[p.from(b)].name,
+        None => loc,
+    }
+}
+
 /// A location as a place name a character could say.
-pub fn place(d: &Data, loc: &str) -> Option<String> {
+pub fn place(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
+    let loc: &str = door_boss(seed, loc);
     if let Some((_, p)) = EVENT_PLACES.iter().find(|(l, _)| *l == loc) {
         return Some(p.to_string());
     }
@@ -322,12 +340,35 @@ fn hi(s: &str) -> String {
 }
 
 fn place_of(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
-    where_is(d, seed, item).and_then(|l| place(d, &l))
+    where_is(d, seed, item).and_then(|l| place(d, seed, &l)).or_else(|| world_of(seed, item))
+}
+
+/// The other world an item lies in, for an Archipelago slot that does not place it itself.
+fn world_of(seed: &SeedFile, item: &str) -> Option<String> {
+    if seed.placements.values().any(|i| i == item) {
+        return None;
+    }
+    crate::slice::data::away().items.into_iter().find(|(i, _)| i == item).map(|(_, w)| w)
 }
 
 /// All edits for the ticked hints of one seed. A hint whose item or place
 /// cannot be told is left out, and the character keeps their usual words.
 pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
+    edits_shown(d, seed, o, &std::collections::BTreeMap::new())
+}
+
+fn reward(d: &Data, seed: &SeedFile, loc: &str, shown: &std::collections::BTreeMap<String, String>) -> Option<String> {
+    let Some(look) = seed.cold.get(loc) else {
+        return item_at(d, seed, loc).map(|i| item_phrase(&i));
+    };
+    let p: String = item_phrase(look);
+    Some(match shown.get(loc) {
+        Some(n) => format!("{}{n}", ["a ", "an ", "the "].into_iter().find(|a| p.starts_with(a)).unwrap_or("")),
+        None => p,
+    })
+}
+
+pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections::BTreeMap<String, String>) -> Vec<Edit> {
     let mut out: Vec<Edit> = Vec::new();
     let mut push = |kind: Kind, file: &'static str, label: &str, op: Op, page_prefix: &'static str| {
         out.push(Edit { kind, file, label: label.to_string(), op, page_prefix });
@@ -335,8 +376,8 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     if o.has(Kind::Altar) {
         let mut lines: Vec<String> = Vec::new();
         for (m, boss) in MEDALLIONS {
-            let at: Option<String> = where_is(d, seed, m).or_else(|| Some(boss.to_string()));
-            if let Some(p) = at.and_then(|l| place(d, &l)) {
+            let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, seed, &l));
+            if let Some(p) = world_of(seed, m).or_else(here) {
                 lines.push(format!("The {} rests in {}.", hi(m), hi(&p)));
             }
         }
@@ -389,30 +430,17 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
         );
     }
     if o.has(Kind::Skulltulas) {
-        for (i, (label, loc)) in SKULL_REWARDS.iter().enumerate() {
-            let Some(item) = item_at(d, seed, loc) else {
-                continue;
-            };
-            let n: &str = ["10", "20", "30", "40", "50", "100"][i];
-            let whom: &str = match i {
-                0 => "you would surely free one of my children from this shocking curse...",
-                5 => "I believe you would at last free me from this ghastly curse...",
-                _ => "you would surely free another of my children from this terrible curse...",
-            };
-            push(
-                Kind::Skulltulas,
-                SKULL_FILE,
-                label,
-                Op::Set(format!(
-                    "If you collect a total of {HI}{n}{LO} tokens, {whom}|And in my gratitude, I would bestow upon you {}.",
-                    hi(&item_phrase(&item))
-                )),
-                "",
-            );
+        for (file, loc, n) in SKULL_KIDS {
+            if let Some(it) = reward(d, seed, loc, shown) {
+                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, we will reward you with {}.", hi(&it))), "");
+            }
+        }
+        if let Some(it) = reward(d, seed, SKULL_DAD, shown) {
+            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&it))), "");
         }
     }
     if o.has(Kind::Frogs) {
-        if let Some(item) = item_at(d, seed, FROG_GAME) {
+        if let Some(it) = reward(d, seed, FROG_GAME, shown) {
             push(
                 Kind::Frogs,
                 FROG_FILE,
@@ -420,15 +448,15 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 Op::Set(format!(
                     "Play your ocarina, and we'll hop to the tune!|{HI}Make us jump at the right time{LO} so we can catch insects to fill our bellies.|\
                      Once we're full, we'll give you {}! Ribbit!",
-                    hi(&item_phrase(&item))
+                    hi(&it)
                 )),
                 "",
             );
         }
-        if let Some(item) = item_at(d, seed, FROG_RAIN) {
+        if let Some(it) = reward(d, seed, FROG_RAIN, shown) {
             let t: String = format!(
                 "Ribbit! Nothing gets us froggier than a good {HI}rainstorm{LO}...|Play us a stormy tune, and we'll give you {}!",
-                hi(&item_phrase(&item))
+                hi(&it)
             );
             for l in FROG_INVITES {
                 push(Kind::Frogs, FROG_FILE, l, Op::Append(t.clone()), "");
@@ -437,10 +465,10 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     }
     if o.has(Kind::Fairies) {
         for (loc, price, first) in FAIRIES {
-            let Some(item) = item_at(d, seed, loc) else {
+            let Some(it) = reward(d, seed, loc, shown) else {
                 continue;
             };
-            let it: String = hi(&item_phrase(&item));
+            let it: String = hi(&it);
             let rupees: String = format!("{HI}$0 rupees{LO}");
             for (suffix, text) in [
                 ("_01", format!("Will you offer me {rupees}? In return, I shall grant you {it}.")),
@@ -472,7 +500,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     // While the egg is still Malon's own gift she hands it over herself.
     if o.has(Kind::Malon)
         && let Some(l) = where_is(d, seed, "Weird Egg").filter(|l| l != MALON_EGG)
-        && let Some(p) = place(d, &l)
+        && let Some(p) = place(d, seed, &l)
     {
         let t: String = format!(
             "Oh, and Papa had this {} with him, the kind that hatches into a really loud bird.|But the silly guy dropped it somewhere in {}! Hee hee!",
@@ -662,11 +690,15 @@ mod tests {
             placements: p.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<BTreeMap<_, _>>(),
             shops: BTreeMap::new(),
             entrances: BTreeMap::new(),
+            spawns: BTreeMap::new(),
             copies: BTreeMap::new(),
             named: BTreeMap::new(),
             tiers: BTreeMap::new(),
             drops: BTreeMap::new(),
             kits: BTreeMap::new(),
+            giver_test: None,
+            enemies: Vec::new(),
+            cold: Default::default(),
         }
     }
 
@@ -688,6 +720,27 @@ mod tests {
         assert_eq!(item_phrase("Biggoron Sword"), "the Biggoron's Sword");
         assert_eq!(item_phrase("Rupees (Treasure Chest Game) (50)"), "50 rupees");
         assert_eq!(item_phrase("Small Key (Ganons Castle)"), "a Small Key for Ganon's Castle");
+        assert_eq!(item_phrase("Piece of Heart (Treasure Chest Game)"), "a Piece of Heart");
+        assert_eq!(item_phrase("Map (Forest Temple)"), "the Map of the Forest Temple");
+        assert_eq!(item_phrase("Compass (Water Temple)"), "the Compass of the Water Temple");
+        assert_eq!(item_phrase(crate::slice::tcg_keys::KEY_ITEM), "a Small Key (Treasure Chest Game)");
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_treasure_chest_game_key_reads_as_its_small_key_ring() {
+        let key: &str = crate::slice::tcg_keys::KEY_ITEM;
+        let heart: &str = "Piece of Heart (Treasure Chest Game)";
+        let s: SeedFile = seed(&[("A", "Small Key Ring (Treasure Chest Game)")]);
+        assert_eq!(item_phrase(key), "a Small Key (Treasure Chest Game)");
+        assert_eq!(item_phrase(heart), "a Piece of Heart");
+        {
+            let _on: crate::key_rings::Scope = crate::key_rings::enter(&s);
+            assert_eq!(crate::key_rings::amount(crate::slice::tcg_keys::PACK_TAG), 6);
+            assert_eq!(item_phrase(heart), "a Piece of Heart");
+            assert_eq!(item_phrase(key), "a Small Key Ring (Treasure Chest Game)");
+        }
+        assert_eq!(item_phrase(key), "a Small Key (Treasure Chest Game)");
+        assert_eq!(item_phrase(heart), "a Piece of Heart");
     }
 
     #[test]

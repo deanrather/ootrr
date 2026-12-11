@@ -32,6 +32,12 @@ fn setting_json(s: &Setting) -> Json {
     if s.legacy {
         o.put("legacy", Json::Bool(true));
     }
+    if !s.needs_text.is_empty() {
+        o.put("needs_text", s.needs_text.as_str().into());
+    }
+    if s.hide_off {
+        o.put("hide_off", Json::Bool(true));
+    }
     if matches!(s.kind, Kind::Choice | Kind::Multi) {
         let cs: Vec<Json> = s
             .choices
@@ -40,6 +46,16 @@ fn setting_json(s: &Setting) -> Json {
                 let mut x: Json = Json::obj().with("id", c.id.as_str().into()).with("label", c.label.as_str().into());
                 if !c.tip.is_empty() {
                     x.put("tip", c.tip.as_str().into());
+                }
+                if c.hidden {
+                    x.put("hidden", Json::Bool(true));
+                }
+                if !c.needs.is_empty() {
+                    x.put("needs", Json::Arr(c.needs.iter().map(|alt| Json::Arr(alt.iter().map(dep_json).collect())).collect()));
+                    x.put("why", c.why.as_str().into());
+                }
+                if !c.group.is_empty() {
+                    x.put("group", c.group.as_str().into());
                 }
                 x
             })
@@ -57,6 +73,9 @@ fn setting_json(s: &Setting) -> Json {
         }
         if s.times > 0 {
             o.put("times", s.times.into());
+        }
+        if let Some(l) = &s.min_label {
+            o.put("min_label", l.as_str().into());
         }
     }
     if s.kind == Kind::List {
@@ -97,7 +116,7 @@ mod tests {
         let n: usize = back.get("settings").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
         assert_eq!(n, schema().settings.len());
         let p: usize = back.get("presets").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
-        assert_eq!(p, 5);
+        assert_eq!(p, 7);
         assert_eq!(back.get("string_prefix").and_then(|x| x.as_str()), Some("OOTRR1-"));
     }
 
@@ -142,11 +161,12 @@ mod tests {
             .filter(|s| s.get("unsupported").and_then(|x| x.as_bool()) == Some(true))
             .filter_map(|s| s.get("id").and_then(|x| x.as_str()))
             .collect();
-        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt", "logic_rules"] {
+        for id in ["bridge_stones", "ganon_bosskey_medallions"] {
             assert!(marked.contains(&id), "{id}");
         }
         // The bridge applies Vanilla and Dungeon rewards (crate::rainbow_bridge).
         for id in [
+            "triforce_hunt",
             "starting_hearts",
             "starting_songs",
             "shuffle_chests",
@@ -155,10 +175,12 @@ mod tests {
             "bridge_rewards",
             "bridge_medallions",
             "gerudo_fortress",
+            "logic_rules",
+            "starting_age",
         ] {
             assert!(!marked.contains(&id), "{id}");
         }
-        assert_eq!(marked.len(), 13);
+        assert_eq!(marked.len(), 8);
         for s in all {
             if let Some(u) = s.get("unsupported") {
                 assert_eq!(u.as_bool(), Some(true));
@@ -174,5 +196,16 @@ mod tests {
         assert_eq!(st.get("deps").unwrap().to_string(), r#"[{"on":"bridge","is":"stones"}]"#);
         let tr: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("trials")).unwrap();
         assert_eq!(tr.get("deps").unwrap().to_string(), r#"[{"on":"skip_ganon_trials","is":false}]"#);
+    }
+
+    #[test]
+    fn the_forest_row_depends_on_a_start_that_is_not_adult_and_shows_open_when_off() {
+        let j: Json = schema_json(schema(), &[]);
+        let all: &[Json] = j.get("settings").and_then(|x| x.as_arr()).unwrap();
+        let f: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("open_forest")).unwrap();
+        assert_eq!(f.get("deps").unwrap().to_string(), r#"[{"on":"starting_age","not":"adult"}]"#);
+        assert_eq!(f.get("disabled").and_then(|x| x.as_str()), Some("open"));
+        let p: Vec<String> = schema().problems();
+        assert!(p.is_empty(), "{p:?}");
     }
 }

@@ -7,12 +7,14 @@ use super::{Settings, schema};
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
 
-const BUILTIN: [(&str, &str); 5] = [
+const BUILTIN: [(&str, &str); 7] = [
     ("default", include_str!("../../../../data/presets/default.json")),
+    ("races", include_str!("../../../../data/presets/races.json")),
     ("easy", include_str!("../../../../data/presets/easy.json")),
     ("keysanity", include_str!("../../../../data/presets/keysanity.json")),
     ("full_shuffle", include_str!("../../../../data/presets/full_shuffle.json")),
     ("open_world", include_str!("../../../../data/presets/open_world.json")),
+    ("no_logic", include_str!("../../../../data/presets/no_logic.json")),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,7 +54,7 @@ impl Preset {
             let s: &Setting = schema()
                 .get(k)
                 .ok_or_else(|| Error::Msg(format!("preset {id}: unknown setting {k}")))?;
-            let v: Value = Value::from_json(x).map_err(|e| Error::Msg(format!("preset {id}: {k}: {e}")))?;
+            let v: Value = crate::enemy_rando::swap_mix::legacy(k, Value::from_json(x).map_err(|e| Error::Msg(format!("preset {id}: {k}: {e}")))?);
             s.check(&v).map_err(|e| Error::Msg(format!("preset {id}: {e}")))?;
             values.push((k.clone(), v));
         }
@@ -181,6 +183,22 @@ mod tests {
     }
 
     #[test]
+    fn the_races_preset_is_the_pre_release_race_string() {
+        let v: Vec<Preset> = builtin().unwrap();
+        assert_eq!(v[1].id, "races", "the race preset sits right under the default");
+        let s: Settings = v[1].apply(&Settings::default()).unwrap();
+        // The string as it was handed over decodes to exactly the preset (this build may write
+        // the same settings as a different, canonical string).
+        let l = Settings::decode(RACES_STRING).unwrap();
+        // More owl rides was retired after the string was handed over: its warning is the only one.
+        let owl: String = format!("({})", crate::qol::owl::SETTING);
+        assert!(l.warnings.iter().all(|w| w.contains(&owl)), "{:?}", l.warnings);
+        assert_eq!(l.settings, s);
+    }
+
+    const RACES_STRING: &str = "OOTRR1-AMAQABABAADQCAINNQCBER2GEBEEEQJAGE2TAMBAKBXWS3TUOMOUWYLLEAYTAMBAI5XWYZBAKNVXK3DMOR2WYYJAKJSXOYLSMQOEWYLLEA2DAICHN5WGIICTNN2WY3DUOVWGCICSMV3WC4TEDRFWC2ZAGUYCAR3PNRSCAU3LOVWGY5DVNRQSAUTFO5QXEZAQAEAREAIADAAQIGYBBAPACAJEAIARSJQBAETQCAJIAEBCSAIBFYAQCMYBAE3ACAJ2AECUMAICI4AQCSABAFEQCAKKAEBEWAIBJQAQCTIBAFHACASPAEAVACQJAAAQEAYEAUDAOCCSAEAVGAIBMAAQCYIBAJRACATEAEAWKAIBM4AQ42YBAFWQCA4FAEAQDBYBAEAISAIBAGFACAIBRUAQCAMVAEAQDGIBAEA2CAIBAGRQCAIBUQAQCAOLAEAQDTABAEA42AIBBTBTK";
+
+    #[test]
     fn json_round_trip() {
         for p in builtin().unwrap() {
             assert_eq!(Preset::from_json(&p.to_json()).unwrap(), p);
@@ -208,6 +226,16 @@ mod tests {
             assert!(parse(&t).is_err(), "accepted {t}");
         }
         assert!(parse(&format!(r#"{{{head},"settings":{{"bridge":"stones","bridge_stones":2}}}}"#)).is_ok());
+    }
+
+    #[test]
+    fn an_old_checkbox_value_in_a_preset_still_loads() {
+        let head: &str = r#""id":"x","name":"X","tip":"t""#;
+        let on: Preset = parse(&format!(r#"{{{head},"settings":{{"enemy_randomizer":true}}}}"#)).unwrap();
+        assert_eq!(on.values, vec![("enemy_randomizer".to_string(), Value::s("ground"))]);
+        let off: Preset = parse(&format!(r#"{{{head},"settings":{{"enemy_randomizer":false}}}}"#)).unwrap();
+        assert_eq!(off.values, vec![("enemy_randomizer".to_string(), Value::s("off"))]);
+        assert!(parse(&format!(r#"{{{head},"settings":{{"bridge":true}}}}"#)).is_err());
     }
 
     #[test]

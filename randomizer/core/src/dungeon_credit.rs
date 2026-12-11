@@ -95,6 +95,23 @@ pub fn scene_dungeon(file: &str) -> Option<&'static str> {
     KEY_DUNGEONS.iter().copied().find(|d| *d == scene)
 }
 
+pub fn away(d: &crate::slice::data::Data, loc: &str, dungeon: &str) -> bool {
+    d.cat.by_name(loc).is_some_and(|l| l.kind == "chest" && l.refs.iter().flat_map(|r| r.files.iter()).any(|f| scene_dungeon(f) != Some(dungeon)))
+}
+
+pub fn away_dungeons(d: &crate::slice::data::Data, seed: &crate::settings::seed::SeedFile) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for (loc, item) in &seed.placements {
+        let Some(i) = d.item(item).filter(|i| i.kind == "SmallKey") else { continue };
+        let Some(k) = i.dungeon.as_deref().and_then(key_dungeon) else { continue };
+        if away(d, loc, k) && !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    out.sort();
+    out
+}
+
 pub fn entry_name(d: &str) -> String {
     format!("{PREFIX}{d}")
 }
@@ -153,14 +170,35 @@ pub fn action_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
     Ok((idx(i)?, idx(j)?))
 }
 
+pub fn query_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
+    let i: usize = holder(f, who)?;
+    let a: &mut Actor = &mut f.actors[i];
+    let j: usize = match a.queries.iter().position(|x| x == name) {
+        Some(j) => j,
+        None => {
+            a.queries.push(name.to_string());
+            a.queries.len() - 1
+        }
+    };
+    Ok((idx(i)?, idx(j)?))
+}
+
 pub fn add_int(name: String) -> Cont {
+    add_many(name, 1)
+}
+
+pub fn add_many(name: String, n: u32) -> Cont {
     Cont {
         items: vec![
             ("Index".to_string(), Val::Int(-1)),
             ("GameDataName".to_string(), Val::Str(name)),
-            ("Value".to_string(), Val::Int(1)),
+            ("Value".to_string(), Val::Int(n as i32)),
         ],
     }
+}
+
+pub fn add_keys(d: &str, field: &str) -> Cont {
+    add_many(flag(d, field), crate::key_rings::amount(d))
 }
 
 pub fn set_bool(name: String) -> Cont {
@@ -231,8 +269,8 @@ pub fn credit(f: &mut Flow, d: &str) -> Res<()> {
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let at: u16 = idx(f.events.len())?;
     let last: u16 = idx(f.events.len() + 3)?;
-    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })?;
-    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
+    push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_keys(d, "SmallKeyNum")) })?;
+    push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_keys(d, "SmallKeyTotalNum")) })?;
     push(f, Kind::Action { next: last, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
     push(f, give(last + 1))?;
     push(f, Kind::Action { next: NONE, actor: t, act: say, params: Some(talk(dungeon_text::message_id(d))) })?;
@@ -420,6 +458,26 @@ pub fn sweep_except(y: &mut Byml, file: &str, skip: &BS<u64>) -> Res<usize> {
     Ok(n)
 }
 
+/// The game derives this row while the player holds the Bow and normal arrows. The vanilla row
+/// is a copy of the Ice Arrow row and names the Ice Arrow slot, so the item menu shows an Ice
+/// Arrow under the Bow that the player does not own. Every other arrow pairing names its own slot.
+pub const BOW_NORMAL: &str = "Pouch_Range_BowAndArrow_Normal";
+pub const SLOT: &str = "AssignableItem";
+pub const BOW_SLOT: &str = "Bow";
+
+pub fn bow_slot(y: &mut Byml) -> Res<bool> {
+    let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("pouch table: the root is not a row list"))?;
+    let r: &mut Node = list
+        .iter_mut()
+        .find(|r| crate::pickup_pack::rows::id(r) == Some(BOW_NORMAL))
+        .ok_or_else(|| Error::Msg(format!("pouch table: no {BOW_NORMAL} row, the game files differ")))?;
+    if text(r, SLOT) == BOW_SLOT {
+        return Ok(false);
+    }
+    r.set(SLOT, Node::Str(BOW_SLOT.to_string()));
+    Ok(true)
+}
+
 pub fn stage_pouch(rf: &mut Romfs, roam: bool) -> Res<Out> {
     rewrite(rf, POUCH_TABLE, |raw: &[u8]| {
         let mut y: Byml = Byml::parse(raw)?;
@@ -427,6 +485,7 @@ pub fn stage_pouch(rf: &mut Romfs, roam: bool) -> Res<Out> {
             quiet_pouch(&mut y)?;
         }
         crate::pickup_pack::meter::strip_all(&mut y)?;
+        bow_slot(&mut y)?;
         y.write()
     })
 }
@@ -531,7 +590,7 @@ pub fn stage(rf: &mut Romfs, dungeons: &BS<&'static str>, counted: &BS<&str>) ->
     })?);
     for l in languages(rf)? {
         let english: bool = dungeon_text::is_english(&l);
-        outs.push(rewrite(rf, &l, |raw: &[u8]| dungeon_text::apply(raw, &ds, counted, english))?);
+        outs.push(rewrite(rf, &l, |raw: &[u8]| dungeon_text::apply_rings(raw, &ds, counted, english, &crate::key_rings::amount))?);
     }
     Ok((outs, skipped))
 }
@@ -856,6 +915,10 @@ mod tests {
                 let mut c: Node = n.clone();
                 if meter::loses(&c) {
                     meter::strip(&mut c);
+                }
+                if text(&c, "__RowId") == BOW_NORMAL {
+                    assert_eq!(text(&c, SLOT), "IceArrow");
+                    c.set(SLOT, Node::Str(BOW_SLOT.to_string()));
                 }
                 c
             })

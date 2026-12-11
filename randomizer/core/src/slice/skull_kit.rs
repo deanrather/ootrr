@@ -35,8 +35,8 @@ fn spec(kit: &str) -> Res<Spec> {
 
 pub fn build(rf: &mut Romfs, token: &[Entry], kit: &str) -> Res<Plan> {
     let s: Spec = spec(kit)?;
-    if !rf.root.join(pack_of(&s.item)).is_file() {
-        return Err(E::Msg(format!("the game folder has no pickup actor {}, so the kit pickup {kit} cannot be made and a skulltula cannot drop it", s.item)));
+    if !rf.has(&pack_of(&s.item))? {
+        return Err(E::Msg(format!("the game has no pickup actor {}, so the kit pickup {kit} cannot be made and a skulltula cannot drop it", s.item)));
     }
     plan(&sources(rf, &s.item, token)?, &s)
 }
@@ -246,7 +246,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         crate::slice::pick::shuffle_both(&mut s);
         s.set("shuffle_rewards", Value::s("off")).unwrap();
-        s.set("shuffle_skulltulas", Value::s("matched")).unwrap();
+        s.set("shuffle_skulltulas", Value::s("all")).unwrap();
         let g: Generated = generate_data(&d, &s, "kit build 1", &GenOpts::default()).unwrap();
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let seed: SeedFile = g.seed_file;
@@ -278,11 +278,15 @@ mod tests {
             .into_keys()
             .filter(|n| !kits.contains(n.as_str()) && !scene.contains(n) && rows::find(&base, n).is_none())
             .collect();
-        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).collect();
+        let bag: Option<String> = crate::bombchu_bag::of(&seed).on().then(|| crate::bombchu_bag::ACTOR.to_string());
+        // Every seed also builds the Master Sword's item actor (crate::master_sword::item).
+        let sword: String = crate::master_sword::item::ACTOR.to_string();
+        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).chain(std::iter::once(sword)).collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);
         let added: BS<String> = ys[0].root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| !shipped.contains_key(n)).map(|n| n.to_string()).collect();
         assert_eq!(added, want);
-        assert_eq!(ys[0].root.as_arr().unwrap().len(), 8363 + kits.len() + scene.len() + placed.len());
+        // One row per added actor, none twice.
+        assert_eq!(ys[0].root.as_arr().unwrap().len(), 8363 + want.len());
         for a in &kits {
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(romfs.join(pack_of(a))).unwrap()).unwrap();
             assert_eq!(verify(&sarc::parse(&raw).unwrap(), a, &token).unwrap().len(), 3, "{a}");

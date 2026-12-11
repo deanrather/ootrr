@@ -1,5 +1,5 @@
 use crate::ainb::build::Spec;
-use crate::ainb::graft::{root, set_root, SIMULTANEOUS};
+use crate::ainb::graft::{root, set_root, SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::Ainb;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
@@ -30,6 +30,16 @@ const DELETE: &str = "EventTriggerRequestDeleteConditionSensor";
 const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const GAME: &str = "GameSystemActor";
+const WAITER: &str = "EventSystemActor";
+const PLAYER: &str = "Player_Event";
+const STATE: &str = "EventQueryCheckPlayerState";
+const CLIMBING: i32 = 3;
+const CLIMB_OFF: &str = "EventTriggerPlayerClimbOff";
+const ON_GROUND: &str = "EventPlayerWaitOnGround";
+const LANDING: i32 = 120;
+const PUT_AWAY: &str = "EventPlayerPutAway";
+const RETRY: i32 = 30;
+const WAIT: &str = "EventWait";
 const SETTING_TEMPLATE: &str = "CrumblingGanonCastle_Arrive";
 const ANALYZED_TEMPLATE: &str = "NaviLockOnHint";
 const SUBS: &str = "SubFlowList";
@@ -130,11 +140,66 @@ pub fn hook_give(b: &mut Bf, names: &[String]) -> Res<usize> {
     Ok(sites.len())
 }
 
+fn is_wait(f: &Flow, at: u16) -> bool {
+    match f.events.get(usize::from(at)).map(|e| &e.kind) {
+        Some(Kind::Action { actor, act, .. }) => f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == WAITER && a.actions.get(usize::from(*act)).is_some_and(|x| x == WAIT)),
+        _ => false,
+    }
+}
+
+/// The event after which the picked name can be asked: the pickup names itself with an
+/// EventTrigger action, which the game only carries out some frames later, so a question asked
+/// right behind it still reads the name of the pickup before. Returns the wait that follows the
+/// naming event (crate::pickup_tiers already puts one there), or a new one.
+fn settled(f: &mut Flow, at: usize) -> Res<usize> {
+    let then: u16 = match &f.events[at].kind {
+        Kind::Action { next, .. } => *next,
+        _ => return Err(E::Format("the naming event of a pickup is not an action")),
+    };
+    if is_wait(f, then) {
+        return Ok(usize::from(then));
+    }
+    let (wa, wx): (u16, u16) = action_slot(f, WAITER, WAIT)?;
+    let c: Cont = Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(crate::pickup_tiers::SETTLE))] };
+    let wait: u16 = push(f, Kind::Action { next: then, actor: wa, act: wx, params: Some(c) })?;
+    if let Kind::Action { next, .. } = &mut f.events[at].kind {
+        *next = wait;
+    }
+    Ok(usize::from(wait))
+}
+
+/// Whether every question about the picked name that directly follows an event is behind a wait,
+/// never right behind the event that sets the name.
+pub fn asks_wait(f: &Flow) -> bool {
+    let asks = |at: u16| -> bool {
+        match f.events.get(usize::from(at)).map(|e| &e.kind) {
+            Some(Kind::Switch { actor, query, params, .. }) => {
+                f.actors.get(usize::from(*actor)).is_some_and(|a| a.queries.get(usize::from(*query)).is_some_and(|q| q == ASK)) && params.as_ref().is_some_and(|c| matches!(c.get("GameDataName"), Some(Val::Str(k)) if k == TARGET))
+            }
+            _ => false,
+        }
+    };
+    sites_of(f, SET_NAME, false).into_iter().all(|i| match &f.events[i].kind {
+        Kind::Action { next, .. } => !asks(*next),
+        _ => true,
+    })
+}
+
 pub fn hook_pickup(b: &mut Bf, flow: &str, names: &[String]) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| E::Msg(format!("{flow} has no flow of its name")))?;
-    let sites: Vec<usize> = sites_of(f, SET_NAME, false);
-    if sites.is_empty() {
-        return Err(E::Msg(format!("{flow} has no pickup that names itself")));
+    hook_named(f, names)
+}
+
+pub fn hook_named(f: &mut Flow, names: &[String]) -> Res<usize> {
+    // crate::pickup_tiers names the pickup a second time on its way to the window; by then the
+    // first naming has been asked about, so only the game's own naming events are hooked.
+    let named: Vec<usize> = sites_of(f, SET_NAME, false).into_iter().filter(|i| !f.events[*i].name.starts_with(crate::pickup_tiers::PREFIX)).collect();
+    if named.is_empty() {
+        return Err(E::Msg(format!("{} has no pickup that names itself", f.name)));
+    }
+    let mut sites: Vec<usize> = Vec::new();
+    for at in &named {
+        sites.push(settled(f, *at)?);
     }
     chain(f, &sites, TARGET, names)?;
     Ok(sites.len())
@@ -159,6 +224,32 @@ pub fn hook_shop(b: &mut Bf, names: &[String]) -> Res<usize> {
     Ok(sites.len())
 }
 
+fn waits() -> Cont {
+    Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1))] }
+}
+
+pub fn settle(f: &mut Flow, then: u16) -> Res<u16> {
+    let (pl, away): (u16, u16) = action_slot(f, PLAYER, PUT_AWAY)?;
+    let (_, off): (u16, u16) = action_slot(f, PLAYER, CLIMB_OFF)?;
+    let (qp, state): (u16, u16) = crate::start_state::query_slot(f, PLAYER, STATE)?;
+    let (g, ground): (u16, u16) = action_slot(f, GAME, ON_GROUND)?;
+    let (h, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
+    let put: u16 = push(f, Kind::Action { next: then, actor: pl, act: away, params: Some(waits()) })?;
+    let mut land: Cont = waits();
+    land.items.push(("TimeOutFrame".to_string(), Val::Int(LANDING)));
+    let land: u16 = push(f, Kind::Action { next: put, actor: g, act: ground, params: Some(land) })?;
+    let mut done: Cont = set_bool(FLAG.to_string());
+    for (k, v) in done.items.iter_mut() {
+        if k == "Value" {
+            *v = Val::Bool(0);
+        }
+    }
+    let land: u16 = push(f, Kind::Action { next: land, actor: h, act: set, params: Some(done) })?;
+    let drop: u16 = push(f, Kind::Action { next: NONE, actor: pl, act: off, params: None })?;
+    let ask: Cont = Cont { items: vec![("State".to_string(), Val::Int(CLIMBING))] };
+    push(f, Kind::Switch { actor: qp, query: state, cases: vec![Case { val: 0, ev: land }, Case { val: 1, ev: drop }], params: Some(ask) })
+}
+
 pub fn add_event(b: &mut Bf, fakes: &[String]) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GIVE_FLOW).ok_or(E::Format("the give flow has no flow of its name"))?;
     if f.entries.iter().any(|e| e.name == EVENT) {
@@ -171,7 +262,7 @@ pub fn add_event(b: &mut Bf, fakes: &[String]) -> Res<()> {
     let clear: u16 = idx(f.events.len())?;
     f.events.push(Event { name: format!("{EVENT}_Clear"), kind: Kind::Action { next: clear + 1, actor: g, act: rm, params: None } });
     f.events.push(Event { name: format!("{EVENT}_Make"), kind: Kind::Action { next: NONE, actor: g, act: mk, params: Some(Cont { items: vec![("ActorName".to_string(), Val::Str(crate::frost::sensor::NAME.to_string()))] }) } });
-    let mut next: u16 = clear;
+    let mut next: u16 = settle(f, clear)?;
     for n in fakes.iter().rev() {
         let out: Cont = Cont {
             items: vec![
@@ -253,19 +344,24 @@ pub fn watch(raw: &[u8]) -> Res<Vec<u8>> {
         &Spec::query("SeqQueryGetNonStructGameDataBool", "ootrr-cold#query")
             .idle(S32, "GameDataIndex", s32(-1))
             .constant(BOOL, "IsDirect", b(true))
-            .constant(STR, "GameDataFullName", flag.clone())
+            .constant(STR, "GameDataFullName", flag)
             .out(BOOL, "Value"),
     )?;
     let req: usize = a.add_node(&Spec::node("SeqOneShotRequestEvent", "ootrr-cold#request").prop(BOOL, "ExecuteEveryFrame", b(false)).idle(BOOL, "IsBancParamValue", b(false)).constant(STR, "EventName", ev))?;
-    let clear: usize = a.add_node(
-        &Spec::node("SeqOneShotSetNonStructGameDataBool", "ootrr-cold#clear")
-            .prop(BOOL, "ExecuteEveryFrame", b(false))
-            .idle(S32, "GameDataIndex", s32(-1))
-            .constant(BOOL, "Value", b(false))
-            .constant(STR, "GameDataFullName", flag),
-    )?;
+    let pause: usize = a.add_node(&Spec::node("SeqExecuteGenericWaitFrame", "ootrr-cold#pause").prop(S32, "Frame", s32(RETRY)))?;
     let idle: usize = a.add_node(&Spec::node("SeqExecuteGenericDummyAction", "ootrr-cold#idle"))?;
-    let both: usize = a.add_node(&simultaneous("ootrr-cold#both").kid(req, "").kid(clear, ""))?;
+    let both: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr-cold#retry")
+            .prop(S32, "BusyPolicy", s32(0))
+            .prop(S32, "NumLoop", s32(0))
+            .prop(S32, "PlayPolicy", s32(1))
+            .prop(S32, "ResultPolicy", s32(1))
+            .prop(BOOL, "IsDelayJudge", b(false))
+            .prop(BOOL, "IsLoop", b(true))
+            .prop(BOOL, "IsUpdateNextInFrame", b(true))
+            .kid(req, "")
+            .kid(pause, ""),
+    )?;
     let mut sel: Spec = Spec::composite(SELECTOR, "ootrr-cold#select")
         .prop(S32, "CalculateTiming", s32(0))
         .prop(BOOL, "ChildFrameSync", b(false))
@@ -283,4 +379,75 @@ pub fn watch(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("the edited MainUpdate has problems: {}", bad.join("; "))));
     }
     a.write()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bfevfl::Actor;
+
+    const GUEST: &str = "PouchContentGuestPerformer";
+
+    fn actor(name: &str, acts: &[&str], queries: &[&str]) -> Actor {
+        Actor { name: name.to_string(), sub: String::new(), arg: String::new(), actions: acts.iter().map(|s| s.to_string()).collect(), queries: queries.iter().map(|s| s.to_string()).collect(), params: None, ep: 0, cut: 0 }
+    }
+
+    fn act(name: &str, actor: u16, act: u16, next: u16) -> Event {
+        Event { name: name.to_string(), kind: Kind::Action { next, actor, act, params: None } }
+    }
+
+    /// The game's pickup flow: the pickup names itself, then the rest (here one event).
+    fn pickup() -> Flow {
+        Flow { name: "Dm_SY_Get".to_string(), actors: vec![actor(GUEST, &[SET_NAME, "EventTriggerAddOwnToPouch"], &[])], events: vec![act("Event38", 0, 0, 1), act("Event35", 0, 1, NONE)], entries: Vec::new() }
+    }
+
+    fn frames(f: &Flow, at: u16) -> Option<i32> {
+        match &f.events[usize::from(at)].kind {
+            Kind::Action { params: Some(c), .. } if is_wait(f, at) => match c.get("Frames") {
+                Some(Val::Int(n)) => Some(*n),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn next(f: &Flow, at: u16) -> u16 {
+        match &f.events[usize::from(at)].kind {
+            Kind::Action { next, .. } => *next,
+            _ => NONE,
+        }
+    }
+
+    /// The game only carries the naming out some frames later: asked in the same frame, a trap on
+    /// the ground read the name of the pickup before it, did not freeze, and left its stand-in.
+    #[test]
+    fn a_pickup_is_asked_for_its_name_only_after_a_wait() {
+        let mut f: Flow = pickup();
+        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()]).unwrap(), 1);
+        let wait: u16 = next(&f, 0);
+        assert_eq!(frames(&f, wait), Some(crate::pickup_tiers::SETTLE));
+        let ask: u16 = next(&f, wait);
+        let Kind::Switch { cases, params, .. } = &f.events[usize::from(ask)].kind else { panic!("the wait does not lead to the question") };
+        assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Str("OOTRR_Item_Hookshot_Cold".to_string())));
+        let (hit, miss): (u16, u16) = (cases[0].ev, cases[1].ev);
+        assert_eq!(miss, 1);
+        assert_eq!(next(&f, hit), 1);
+        assert!(asks_wait(&f));
+    }
+
+    #[test]
+    fn a_wait_that_is_already_there_is_used_and_a_second_naming_is_left_alone() {
+        let mut f: Flow = pickup();
+        f.actors.push(actor(WAITER, &[WAIT], &[]));
+        f.events[0] = act("Event38", 0, 0, 2);
+        f.events.push(Event { name: "OOTRR_PickTier2".to_string(), kind: Kind::Action { next: 3, actor: 1, act: 0, params: Some(Cont { items: vec![("Frames".to_string(), Val::Int(5))] }) } });
+        f.events.push(act("OOTRR_PickTier3", 0, 0, 1));
+        let n: usize = f.events.len();
+        assert_eq!(hook_named(&mut f, &["OOTRR_Item_Hookshot_Cold".to_string()]).unwrap(), 1);
+        assert_eq!(next(&f, 0), 2);
+        assert!(f.events[n..].iter().all(|e| !matches!(&e.kind, Kind::Action { params: Some(c), .. } if c.get("Frames").is_some())), "a second wait was added");
+        assert!(matches!(f.events[usize::from(next(&f, 2))].kind, Kind::Switch { .. }));
+        assert_eq!(next(&f, 3), 1);
+        assert!(asks_wait(&f));
+    }
 }

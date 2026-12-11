@@ -98,6 +98,36 @@ pub fn decode(b: &[u8], t: &Tex) -> Res<Img> {
     Ok(im)
 }
 
+pub fn grey(fmt: u32) -> bool {
+    fmt >> 8 == 0x1d
+}
+
+pub fn mask(b: &[u8], t: &Tex) -> Res<Img> {
+    if !grey(t.fmt) {
+        return Err(Error::Msg(format!("texture {} has format {:#x}, which is not a one-channel mask", t.name, t.fmt)));
+    }
+    let (wb, hb): (usize, usize) = (t.w.div_ceil(4), t.h.div_ceil(4));
+    let per: usize = swizzle::BLOCK / 8;
+    let wide: usize = wb.div_ceil(per);
+    let data: &[u8] = b.get(t.off..).ok_or(Error::Format("the texture data starts outside the file"))?;
+    let mut im: Img = Img::new(t.w, t.h);
+    for by in 0..hb {
+        for bx in 0..wb {
+            let a: usize = swizzle::addr(bx / per, by, wide, t.gobs) + (bx % per) * 8;
+            let s: &[u8] = data.get(a..a + 8).ok_or(Error::Format("the texture data leaves the file"))?;
+            let mut o: [[u8; 4]; 16] = [[0; 4]; 16];
+            bcn::decode_bc4(s, &mut o);
+            for (i, c) in o.iter().enumerate() {
+                let (x, y): (usize, usize) = (bx * 4 + i % 4, by * 4 + i / 4);
+                if x < t.w && y < t.h {
+                    im.put(x, y, *c);
+                }
+            }
+        }
+    }
+    Ok(im)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +145,7 @@ mod tests {
         assert_eq!(kind(0x3a01), Some(Kind::Astc(12, 12)));
         assert_eq!(kind(0x2006), Some(Kind::Bc7));
         assert_eq!(kind(0x1d01), None);
+        assert!(grey(0x1d01) && !grey(0x1c06));
         assert_eq!((Kind::Bc7.bytes(), Kind::Bc7.cell()), (16, (4, 4)));
         assert_eq!((Kind::Bc1.bytes(), Kind::Bc3.bytes(), Kind::Astc(8, 6).cell()), (8, 16, (8, 6)));
     }

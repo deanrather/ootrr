@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn the_real_bombchu_shop_door_opens_at_night_without_the_ruby() {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("D:/Oot/romfs"));
         let Ok(raw) = fs::read(p.join(MODULE)) else {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
             return;

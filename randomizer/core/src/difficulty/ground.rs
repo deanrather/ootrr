@@ -7,6 +7,7 @@ use crate::romfs::Romfs;
 pub const NAV_DIR: &str = "Phive/NavMesh";
 pub const STITCHED_DIR: &str = "Phive/StitchedNavMesh";
 pub const NAV_EXT: &str = ".Nin_Ounce_NVN2.bphnm.zs";
+pub const DIRS: [&str; 2] = [NAV_DIR, STITCHED_DIR];
 pub const TILE: f32 = 250.0;
 pub const TILE_MID: i32 = 8;
 pub const CELL: f32 = 8.0;
@@ -490,10 +491,10 @@ impl Ground {
 pub fn load(rf: &mut Romfs, map: &str) -> Res<Option<Ground>> {
     let one: String = format!("{NAV_DIR}/{map}{NAV_EXT}");
     let mut meshes: Vec<Mesh> = Vec::new();
-    if rf.root.join(&one).is_file() {
+    if rf.has(&one)? {
         let z: Vec<u8> = rf.read(&one)?;
         meshes.push(parse(&rf.zs.decompress(&z)?, [0.0; 3])?);
-    } else if rf.root.join(STITCHED_DIR).join(map).is_dir() {
+    } else if rf.has_dir(&format!("{STITCHED_DIR}/{map}"))? {
         for f in rf.list(&format!("{STITCHED_DIR}/{map}"))? {
             let Some(shift) = tile_shift(&f) else {
                 continue;
@@ -508,7 +509,7 @@ pub fn load(rf: &mut Romfs, map: &str) -> Res<Option<Ground>> {
         return Ok(None);
     }
     let mut g: Ground = Ground::build(&meshes);
-    g.tiles = !rf.root.join(&one).is_file();
+    g.tiles = !rf.has(&one)?;
     Ok(Some(g))
 }
 
@@ -569,7 +570,7 @@ mod tests {
     }
 
     fn dump() -> Option<std::path::PathBuf> {
-        let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
+        let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
         if p.is_dir() { Some(p) } else { None }
     }
 

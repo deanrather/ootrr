@@ -560,7 +560,6 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     let (st, out) = leave(&a)?;
     let p: Parts = parts(&mut a, ADULT, ADULT_TAG)?;
     let kp: Parts = parts(&mut a, KIDS, KID_TAG)?;
-
     let kept: usize = keep(&mut a, &p)?;
     let menu: usize = switch(&mut a, &p, trig)?;
     let adult: usize = parallel(&mut a, "OOTRRTradeMenu#adult_frame", &[kept, menu])?;

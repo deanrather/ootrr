@@ -13,7 +13,7 @@ pub fn run(a: &[String]) -> Res<()> {
     let root: &str = arg(a, 0, "missing romfs_root")?;
     let load: &str = arg(a, 1, "missing load_dir")?;
     let name: &str = arg(a, 2, "missing mod_name")?;
-    let o: Opts = match arg(a, 3, "missing option (skip-story, skip-all, anju, poe, navi-dungeons, navi-everywhere, bunny-speed, bunny-jump, big-chest-anim, owl-warps or gear-cycle)")? {
+    let o: Opts = match arg(a, 3, "missing option (skip-story, skip-all, anju, poe, navi-dungeons, navi-everywhere, bunny-speed, bunny-jump, big-chest-anim, owl-warps, gear-cycle or low-health)")? {
         "skip-story" => Opts { skip: Skip::Story, ..Opts::default() },
         "skip-all" => Opts { skip: Skip::All, ..Opts::default() },
         "anju" => Opts { anju: true, ..Opts::default() },
@@ -25,9 +25,24 @@ pub fn run(a: &[String]) -> Res<()> {
         "owl-warps" => Opts { owls: true, ..Opts::default() },
         "big-chest-anim" => Opts { big_chests: true, ..Opts::default() },
         "gear-cycle" => Opts { gear_cycle: true, ..Opts::default() },
+        "low-health" => Opts { low_health: true, ..Opts::default() },
         x => return Err(Error::Msg(format!("unknown option {x}"))),
     };
     print!("{}", build(P::new(root), P::new(load), name, &o)?);
+    Ok(())
+}
+
+/// Writes the Hookshot storage probe mods, on top of a seed mod's romfs when one is given.
+pub fn hook_probe(a: &[String]) -> Res<()> {
+    let root: &str = arg(a, 0, "missing romfs_root")?;
+    let out: &str = arg(a, 1, "missing out_dir")?;
+    let base: Option<&P> = a.get(2).map(|s| P::new(s.as_str()));
+    let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(P::new(root))?;
+    let files: Vec<std::path::PathBuf> = ootrr_core::qol::hook_probe::probe(&mut rf, P::new(out), base)?;
+    for (_, name, what) in ootrr_core::qol::hook_probe::ALL {
+        println!("{name}: {what}");
+    }
+    println!("{} files under {out}", files.len());
     Ok(())
 }
 

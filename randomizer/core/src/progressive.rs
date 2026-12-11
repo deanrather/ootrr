@@ -6,6 +6,7 @@ use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{scale_waits, Actor, Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::flow_locations::path_of;
+use crate::bombchu_bag::Bag;
 use crate::error::{Error, Res};
 use crate::placement::{banc_files, hash_of};
 use crate::romfs::Romfs;
@@ -25,6 +26,7 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("StickBag", &["Item_StickBag_Medium", "Item_StickBag_Large"]),
     ("Magic", &["Item_FairyBless_MP", "Item_FairyBless_MPDouble"]),
     ("Ocarina", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]),
+    ("WalletChild", &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"]),
 ];
 
 pub const SMALL_FLOW: &str = "Event/EventFlow/Dm_SY_TreasureboxSmall.bfevfl.zs";
@@ -32,6 +34,7 @@ pub const BIG_FLOW: &str = "Event/EventFlow/Dm_SY_Treasurebox.bfevfl.zs";
 pub const SETTING_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 pub const ANALYZED_TABLE: &str = "RSDB/GameAnalyzedEventInfo.Product.111.rstbl.byml.zs";
 const QUERY: &str = "EventQueryCheckIsGet";
+const FLAG: &str = "EventQueryIsGameDataBool";
 const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const HOLDER: &str = "GameDataActor";
@@ -67,6 +70,7 @@ fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
 const BOMB_BAGS: &[&str] = &["Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large"];
 const QUIVERS: &[&str] = &["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"];
 const BULLET_BAGS: &[&str] = &["Item_BulletBag_Small", "Item_BulletBag_Medium", "Item_BulletBag_Large"];
+const CHU_BAG: &[&str] = &[crate::bombchu_bag::CHU];
 /// Ammo the pouch can only hold with a bag, and those bags. Handed out without one, the give adds
 /// the ammo anyway and the game sets up its slot (a usable bomb bag for bombs), so every give of
 /// these checks for a bag first and hands out a green rupee without one.
@@ -78,11 +82,19 @@ const AMMO: &[(&str, &[&str])] = &[
     ("Item_Arrow_Normal", QUIVERS),
     ("TBox_DekuSeedBundle", BULLET_BAGS),
     ("Item_DekuSeed", BULLET_BAGS),
+    ("Item_BombchuBundle_Small", CHU_BAG),
+    ("Item_BombchuBundle_Medium", CHU_BAG),
+    ("Item_BombchuBundle_Large", CHU_BAG),
 ];
 
+/// Every ammo actor the pouch holds only with one of `bags`.
+pub fn ammo_of(bags: &[&str], bag: Bag) -> Vec<&'static str> {
+    AMMO.iter().filter(|a| bags_of(a.0, bag) == Some(bags)).map(|a| a.0).collect()
+}
+
 /// The bags that let the pouch hold `actor`, if it is ammo that needs one.
-pub fn bags_of(actor: &str) -> Option<&'static [&'static str]> {
-    AMMO.iter().find(|a| a.0 == actor).map(|a| a.1)
+pub fn bags_of(actor: &str, bag: Bag) -> Option<&'static [&'static str]> {
+    AMMO.iter().find(|a| a.0 == actor).map(|a| if a.1 == CHU_BAG { bag.bags() } else { a.1 })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -147,7 +159,7 @@ pub fn family_of(t: &[String]) -> Option<&'static str> {
 }
 
 pub fn needs_every_holder(family: &str) -> bool {
-    matches!(family, "Hookshot" | "Strength" | "Scale" | "Wallet" | "Ocarina")
+    matches!(family, "Hookshot" | "Strength" | "Scale" | "Wallet" | "Ocarina" | "WalletChild")
 }
 
 pub fn event_name(family: &str, size: Size) -> String {
@@ -178,8 +190,14 @@ fn give(f: &mut Flow, actor: &str) -> Res<u16> {
     push(f, Kind::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })
 }
 
-fn ensure_query(f: &mut Flow) -> Res<(u16, u16)> {
+pub(crate) fn ensure_query(f: &mut Flow) -> Res<(u16, u16)> {
     ensure(f, HOLDER, QUERY)
+}
+
+pub(crate) fn chain_to(f: &mut Flow, family: &str, gives: &[u16]) -> Res<Kind> {
+    let (a, q) = ensure_query(f)?;
+    let o: &[&str] = owners(family)?;
+    chain(f, a, q, family, o, gives)
 }
 
 pub(crate) fn ensure(f: &mut Flow, holder: &str, query: &str) -> Res<(u16, u16)> {
@@ -242,8 +260,8 @@ pub fn wrap(f: &mut Flow, family: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn guarded(actor: &str) -> bool {
-    bags_of(actor).is_some()
+pub fn guarded(actor: &str, bag: Bag) -> bool {
+    bags_of(actor, bag).is_some()
 }
 
 pub fn guard_family(actor: &str) -> String {
@@ -254,7 +272,11 @@ fn guard_of(family: &str) -> Option<&str> {
     family.strip_prefix(GUARD)
 }
 
-pub fn guard(f: &mut Flow, actor: &str) -> Res<()> {
+pub fn is_guard(family: &str) -> bool {
+    guard_of(family).is_some()
+}
+
+pub fn guard(f: &mut Flow, actor: &str, bag: Bag) -> Res<()> {
     let name: String = entry_name(&guard_family(actor));
     if f.entries.iter().any(|e| e.name == name) {
         return Ok(());
@@ -265,10 +287,18 @@ pub fn guard(f: &mut Flow, actor: &str) -> Res<()> {
         .find(|e| e.name == ROOT_ENTRY)
         .map(|e| e.pad)
         .ok_or(Error::Format("progressive: the chest flow has no Success_ entry"))?;
-    let bags: &[&str] = bags_of(actor).ok_or_else(|| Error::Msg(format!("progressive: {actor} is not ammo that needs a bag")))?;
-    let (a, q) = ensure_query(f)?;
+    let bags: &[&str] = bags_of(actor, bag).ok_or_else(|| Error::Msg(format!("progressive: {actor} is not ammo that needs a bag")))?;
     let keep: u16 = give(f, actor)?;
     let none: u16 = give(f, NO_BAG)?;
+    let at: u16 = bag_check(f, bags, keep, none)?;
+    f.entries.push(Entry { name, subs: vec![keep, none], vars: Vec::new(), main: at, pad });
+    Ok(())
+}
+
+/// Questions that lead to `keep` for an owner of one of `bags`, else to `none` followed by the
+/// extra rupees of a no-bag give. `none` must be a sub flow call that ends the flow.
+fn bag_check(f: &mut Flow, bags: &[&str], keep: u16, none: u16) -> Res<u16> {
+    let (a, q) = ensure_query(f)?;
     let more: u16 = extra_rupees(f, NONE)?;
     if let Kind::Sub { next, .. } = &mut f.events[usize::from(none)].kind {
         *next = more;
@@ -279,7 +309,22 @@ pub fn guard(f: &mut Flow, actor: &str) -> Res<()> {
         let cases: Vec<Case> = vec![Case { val: 0, ev: keep }, Case { val: 1, ev: at }];
         at = push(f, Kind::Switch { actor: a, query: q, cases, params: Some(c) })?;
     }
-    f.entries.push(Entry { name, subs: vec![keep, none], vars: Vec::new(), main: at, pad });
+    Ok(at)
+}
+
+/// A new entry `name` that runs the entry `inner` of the same flow: with the chest's own
+/// ContentName for a player who owns a bag for `actor`, with the no-bag rupee for anyone else.
+pub fn guard_entry(f: &mut Flow, name: &str, inner: &str, actor: &str, bag: Bag) -> Res<()> {
+    if f.entries.iter().any(|e| e.name == name) {
+        return Ok(());
+    }
+    let pad: u16 = f.entries.iter().find(|e| e.name == inner).map(|e| e.pad).ok_or_else(|| Error::Msg(format!("progressive: the flow has no {inner} entry")))?;
+    let bags: &[&str] = bags_of(actor, bag).ok_or_else(|| Error::Msg(format!("progressive: {actor} is not ammo that needs a bag")))?;
+    let call = |content: Val| Kind::Sub { next: NONE, params: Some(Cont { items: vec![("ContentName".to_string(), content)] }), flow: String::new(), entry: inner.to_string() };
+    let keep: u16 = push(f, call(Val::Arg("ContentName".to_string())))?;
+    let none: u16 = push(f, call(Val::Str(NO_BAG.to_string())))?;
+    let at: u16 = bag_check(f, bags, keep, none)?;
+    f.entries.push(Entry { name: name.to_string(), subs: vec![keep, none], vars: Vec::new(), main: at, pad });
     Ok(())
 }
 
@@ -333,6 +378,32 @@ fn with_param(k: &Kind, param: &str, value: &str) -> Res<Kind> {
     Ok(out)
 }
 
+/// The parameters of one give that name the item it hands out. A shop call names both the sold
+/// actor and its display model (SimpleShop's ActorName and DisplayItemActor, as at GC Medigoron).
+const ITEM_PARAMS: [&str; 2] = ["ActorName", MODEL];
+const MODEL: &str = "DisplayItemActor";
+
+/// with_param for a tier's give: the other item parameter follows the tier too when it named the
+/// same item or any of `chain` (the family's tiers and their forms), so a sale wrapped on its
+/// display model also sells the tier it shows. At GC Medigoron the gated edit already set ActorName
+/// to the first tier while DisplayItemActor still held the vanilla model.
+fn with_item(k: &Kind, param: &str, value: &str, chain: &[&str]) -> Res<Kind> {
+    let was: Option<Val> = k.params().and_then(|c| c.get(param)).cloned();
+    let mut out: Kind = with_param(k, param, value)?;
+    if let (true, Some(c)) = (ITEM_PARAMS.contains(&param), out.params_mut()) {
+        for (n, v) in c.items.iter_mut() {
+            let follows: bool = match &*v {
+                Val::Str(s) => chain.contains(&s.as_str()) || matches!(&was, Some(Val::Str(o)) if o == s),
+                _ => false,
+            };
+            if n != param && ITEM_PARAMS.contains(&n.as_str()) && follows {
+                *v = Val::Str(value.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn wrap_grant(f: &mut Flow, index: usize, event: &str, param: &str, family: &str) -> Res<()> {
     wrap_grant_as(f, index, event, param, family, &[])
 }
@@ -340,6 +411,17 @@ pub fn wrap_grant(f: &mut Flow, index: usize, event: &str, param: &str, family: 
 /// wrap_grant, with each tier's branch handing out `forms[i]` instead of the tier actor (the
 /// ownership questions still ask about the tier actors). Empty `forms` means the tiers.
 pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String]) -> Res<()> {
+    wrap_with(f, index, event, param, family, forms, false)
+}
+
+/// wrap_grant_as for a sale: the chain picks the next tier the player lacks before the sale, and
+/// what a branch adds after its give (the Ocarina add and equip, the starting bag) runs only when
+/// the player owns that tier once the sale returns, so a refused sale adds nothing.
+pub fn wrap_sale_as(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String]) -> Res<()> {
+    wrap_with(f, index, event, param, family, forms, true)
+}
+
+fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String], sale: bool) -> Res<()> {
     let tiers_of: &[&str] = tiers(family)?;
     if !forms.is_empty() && forms.len() != tiers_of.len() {
         return Err(Error::Msg(format!("progressive: {family} has {} tiers but {} forms", tiers_of.len(), forms.len())));
@@ -357,9 +439,15 @@ pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, famil
         e.kind.clone()
     };
     let (a, q) = ensure_query(f)?;
+    let named: Vec<&str> = tiers_of.iter().chain(t.iter()).copied().collect();
     let mut gives: Vec<u16> = Vec::new();
-    for (x, tier) in t.iter().zip(tiers_of) {
-        let mut give: Kind = with_param(&base, param, x)?;
+    for (k, (x, tier)) in t.iter().zip(tiers_of).enumerate() {
+        let mut give: Kind = with_item(&base, param, x, &named)?;
+        // Only the sold actor is the pickup form; the display model stays the tier item.
+        if x != tier && give.params().is_some_and(|c| c.get(MODEL).is_some()) {
+            give = with_param(&give, MODEL, tier)?;
+        }
+        let then: Option<u16> = next_of(&give);
         // A pickup actor handed out in place of a tier with no animation (crate::ocarina_hold) is
         // followed by the tier item added like Saria's gift.
         if x != tier && crate::ocarina_hold::no_anim(tier) {
@@ -372,6 +460,14 @@ pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, famil
             && let Some(bag) = crate::starter_bags::line(f, tier, then)?
         {
             set_next(&mut give, bag)?;
+        }
+        if sale
+            && let (Some(then), Some(added)) = (then, next_of(&give))
+            && added != then
+        {
+            let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(o[k].to_string()))] };
+            let bought: u16 = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: added }, Case { val: 1, ev: then }], params: Some(c) })?;
+            set_next(&mut give, bought)?;
         }
         gives.push(push(f, give)?);
     }
@@ -444,7 +540,34 @@ pub fn guard_grant(f: &mut Flow, index: usize, event: &str, param: &str, family:
 /// The give at `index` hands out the actor in its `param`. When that actor is ammo that needs a
 /// bag, the give becomes a question: a player with a bag gets it, anyone else a green rupee given
 /// the same way. Other actors, and a give that is already a question, are left alone.
-pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
+pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str, bag: Bag) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Always, bag)
+}
+
+/// ammo_guard for an event that pays no extra rupees after the Blue Rupee: one that only shows the
+/// item, or a call that can come back without having given it (the frogs' games).
+pub fn ammo_shown(f: &mut Flow, index: usize, event: &str, param: &str, bag: Bag) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Never, bag)
+}
+
+/// ammo_guard for a sale, which returns whether or not the player bought: the extra rupees of the
+/// no-bag give follow only when the sale set `bought`, or every refusal would pay them. The sale
+/// must write `bought` well before it returns, since a game data write cannot be read in the same
+/// frame.
+pub fn ammo_sale(f: &mut Flow, index: usize, event: &str, param: &str, bought: &str, bag: Bag) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Bought(bought), bag)
+}
+
+/// When the no-bag give pays its extra rupees (NO_BAG_EXTRA).
+#[derive(Clone, Copy)]
+enum Extra<'a> {
+    Never,
+    Always,
+    /// Only when this flag is set after the give.
+    Bought(&'a str),
+}
+
+fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, extra: Extra, bag: Bag) -> Res<bool> {
     let kept: Kind = {
         let e: &Event = f.events.get(index).ok_or_else(|| Error::Msg(format!("event index {index} is out of range")))?;
         if e.name != event {
@@ -459,7 +582,7 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
         Some(Val::Str(s)) => Some(s.clone()),
         _ => None,
     };
-    let Some(bags) = actor.as_deref().and_then(bags_of) else {
+    let Some(bags) = actor.as_deref().and_then(|a| bags_of(a, bag)) else {
         return Ok(false);
     };
     let mut rupee: Kind = with_param(&kept, param, NO_BAG)?;
@@ -467,11 +590,19 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     };
-    if let Some(t) = then {
-        let more: u16 = extra_rupees(f, t)?;
-        if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut rupee {
-            *next = more;
+    if let Some(t) = then.filter(|_| !matches!(extra, Extra::Never)) {
+        let mut more: u16 = extra_rupees(f, t)?;
+        if let Extra::Bought(flag) = extra {
+            let (a, q) = ensure(f, HOLDER, FLAG)?;
+            let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag.to_string()))] };
+            let mut cases: Vec<Case> = vec![Case { val: 0, ev: more }];
+            // A question with no case for its answer ends the flow, like the game's own sale rows.
+            if t != NONE {
+                cases.push(Case { val: 1, ev: t });
+            }
+            more = push(f, Kind::Switch { actor: a, query: q, cases, params: Some(c) })?;
         }
+        set_next(&mut rupee, more)?;
     }
     let (a, q) = ensure_query(f)?;
     let keep: u16 = push(f, kept)?;
@@ -499,6 +630,10 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Wrap {
     Chain,
+    /// A [`Wrap::Chain`] around a sale (a scrub's one time sale, Medigoron), which returns whether
+    /// or not the player bought: what a tier's branch adds after its give runs only once the
+    /// player owns that tier ([`wrap_sale_as`]).
+    Sale,
     Base { plain: bool },
 }
 
@@ -519,6 +654,7 @@ impl Grant {
     pub fn apply(&self, f: &mut Flow) -> Res<()> {
         match self.wrap {
             Wrap::Chain => wrap_grant_as(f, self.index, &self.event, &self.param, self.family, &self.forms),
+            Wrap::Sale => wrap_sale_as(f, self.index, &self.event, &self.param, self.family, &self.forms),
             Wrap::Base { plain } => guard_grant(f, self.index, &self.event, &self.param, self.family, plain),
         }
     }
@@ -650,7 +786,7 @@ pub struct Built {
     pub grown: usize,
 }
 
-pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)>, kids: &[(String, String)], keys: &[&str]) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)>, kids: &[(String, String)], keys: &[&str], native_keys: bool, bag: Bag) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     let mut sizes: BS<Size> = used.iter().map(|u| u.1).collect();
     if !keys.is_empty() {
@@ -663,12 +799,12 @@ pub fn stage(rf: &mut Romfs, used: &BS<(String, Size)>, scale: Option<(f32, i32)
             let flow: &mut Flow = bf.flows.first_mut().ok_or(Error::Format("progressive: the flow file has no flow"))?;
             for fam in &fams {
                 match guard_of(fam) {
-                    Some(actor) => guard(flow, actor)?,
+                    Some(actor) => guard(flow, actor, bag)?,
                     None => wrap(flow, fam)?,
                 }
             }
             if !keys.is_empty() {
-                crate::dungeon_credit::credit_keys(flow, keys, *s == Size::Big)?;
+                crate::dungeon_credit::credit_keys(flow, keys, *s == Size::Big && !native_keys)?;
             }
             if let Some((factor, min)) = scale {
                 scale_waits(&mut bf, factor, min);
@@ -752,7 +888,7 @@ pub fn build(romfs: &P, load: &P, name: &str, plans: &[(String, Vec<u64>)], o: &
             return Err(Error::Msg(format!("no chest with hash {h} and a Drop__DropActor field")));
         }
     }
-    outs.extend(stage(&mut rf, &used, o.scale, &[], &[])?);
+    outs.extend(stage(&mut rf, &used, o.scale, &[], &[], false, Bag::One)?);
     if o.grants {
         let d: Data = Data::load()?;
         let mut gs: Vec<Grant> = Vec::new();
@@ -1051,7 +1187,7 @@ mod tests {
         ];
         for (owned, want) in cases {
             let mut f: Flow = flow();
-            guard(&mut f, "Item_BombBundle_Small").unwrap();
+            guard(&mut f, "Item_BombBundle_Small", Bag::One).unwrap();
             assert_eq!(f.entries[1].name, "Success_Prog_AmmoGuard_Item_BombBundle_Small");
             let main: u16 = f.entries[1].main;
             assert_eq!(walk(&f, main, owned), want, "{owned:?}");
@@ -1069,18 +1205,18 @@ mod tests {
         ];
         for (actor, owned, want) in cases {
             let mut f: Flow = flow();
-            guard(&mut f, actor).unwrap();
+            guard(&mut f, actor, Bag::One).unwrap();
             let main: u16 = f.entries[1].main;
             assert_eq!(walk(&f, main, owned), want, "{actor} {owned:?}");
         }
-        assert!(guard(&mut flow(), "Item_Hookshot").is_err());
+        assert!(guard(&mut flow(), "Item_Hookshot", Bag::One).is_err());
     }
 
     #[test]
     fn an_ammo_gift_gives_a_rupee_without_a_bag_and_other_gifts_stay() {
         for (item, bag) in [("Item_BombBundle_Small", "Item_BombBag_Medium"), ("Item_Bomb", "Item_BombBag_Small"), ("TBox_ArrowBundle_Large", "Item_Quiver_Large"), ("TBox_DekuSeedBundle", "Item_BulletBag_Small")] {
             let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
-            assert!(ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+            assert!(ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
             // Event 1 is the extra rupees of the no-bag give, so the kept give and the rupee are 2 and 3.
             assert_eq!(f.entries[0].subs, vec![2, 3]);
             let pick = |owned: &[&str]| -> (String, u16) {
@@ -1106,27 +1242,43 @@ mod tests {
             assert_eq!(skip_extra_rupees(&f, after), 7, "{item}");
             assert_eq!(pick(&[bag]), (item.to_string(), 7), "{item}");
             let before: Flow = f.clone();
-            assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+            assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
             assert_eq!(f, before);
         }
         let mut f: Flow = prize_flow("Item_Hookshot", ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
         let before: Flow = f.clone();
-        assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+        assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
         assert_eq!(f, before);
-        assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem").is_err());
+        assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem", Bag::One).is_err());
+    }
+
+    #[test]
+    fn an_event_that_only_shows_the_ammo_adds_no_rupees() {
+        let item: &str = "TBox_ArrowBundle_Medium";
+        let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
+        let n: usize = f.events.len();
+        assert!(ammo_shown(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
+        assert!(f.events[n..].iter().all(|e| !matches!(e.kind, Kind::Action { .. })));
+        let mut shown: Vec<Option<Val>> = Vec::new();
+        for e in &f.events[n..] {
+            if let Kind::Sub { next: 7, params, .. } = &e.kind {
+                shown.push(params.as_ref().and_then(|c| c.get("ReveiveItem").cloned()));
+            }
+        }
+        assert_eq!(shown, vec![Some(Val::Str(item.to_string())), Some(Val::Str(NO_BAG.to_string()))]);
     }
 
     #[test]
     fn guarding_twice_changes_nothing_and_each_actor_gets_its_own_entry() {
         let mut f: Flow = flow();
-        guard(&mut f, "Item_Bomb").unwrap();
+        guard(&mut f, "Item_Bomb", Bag::One).unwrap();
         let before: Flow = f.clone();
-        guard(&mut f, "Item_Bomb").unwrap();
+        guard(&mut f, "Item_Bomb", Bag::One).unwrap();
         assert_eq!(f, before);
-        guard(&mut f, "Item_BombBundle_Small").unwrap();
+        guard(&mut f, "Item_BombBundle_Small", Bag::One).unwrap();
         assert_eq!(f.entries.len(), 3);
-        assert!(guarded("Item_Bomb") && guarded("Item_BombBundle_Small"));
-        assert!(!guarded("Item_BombchuBundle_Small") && !guarded("Item_BombBag_Small"));
+        assert!(guarded("Item_Bomb", Bag::One) && guarded("Item_BombBundle_Small", Bag::One));
+        assert!(guarded("Item_BombchuBundle_Small", Bag::One) && !guarded(crate::bombchu_bag::ACTOR, Bag::One) && !guarded("Item_BombBag_Small", Bag::One));
         assert_eq!(guard_of(&guard_family("Item_Bomb")), Some("Item_Bomb"));
         assert_eq!(guard_of("Hookshot"), None);
     }
@@ -1157,5 +1309,18 @@ mod tests {
         assert_eq!(Size::of_gyaml("Obj_TBox_A_02_NoBake"), Size::Big);
         assert_eq!(Size::of_gyaml("Obj_TBox_A_01"), Size::Small);
     }
-}
 
+    #[test]
+    fn the_child_wallet_family_is_the_last_row_with_three_tiers_and_needs_every_holder() {
+        let last: &(&str, &[&str]) = FAMILIES.last().unwrap();
+        assert_eq!(last.0, "WalletChild");
+        assert_eq!(last.1, &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert_eq!(tiers("WalletChild").unwrap(), &["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert_eq!(tiers("Wallet").unwrap(), &["Item_Wallet_Medium", "Item_Wallet_Large"][..]);
+        assert!(needs_every_holder("WalletChild"));
+        assert!(needs_every_holder("Wallet"));
+        let t: Vec<String> = ["Item_Wallet_Small", "Item_Wallet_Medium", "Item_Wallet_Large"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(family_of(&t), Some("WalletChild"));
+        assert_eq!(family_of(&t[1..]), Some("Wallet"));
+    }
+}

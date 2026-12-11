@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - nightly
   pull_request:
     paths:
       - "site/**"
@@ -11,6 +12,7 @@ on:
       - "randomizer/**"
       - "data/**"
       - "Cargo.lock"
+      - "race/page/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -33,6 +35,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # The nightly branch's site shows a nightly version, as the nightly builds do:
+      # the build's own version when this commit is a nightly (the nightly workflow
+      # rebuilds the site after each nightly), else the newest nightly's version
+      # and this commit, which the app shows as "nightly N+".
+      - name: Nightly version
+        if: github.ref == 'refs/heads/nightly'
+        run: |
+          builds="$(git ls-remote --heads origin 'refs/heads/nightly-builds/*' | sed 's#refs/heads/nightly-builds/##')"
+          own="$(echo "$builds" | awk -v sha="$GITHUB_SHA" '$1 == sha {print $2}' | sort -t. -k4,4n -k5,5n | tail -n 1)"
+          newest="$(echo "$builds" | awk 'NF {print $2}' | sort -t. -k4,4n -k5,5n | tail -n 1)"
+          if [ -n "$own" ]; then
+            version="$own"
+          elif [ -n "$newest" ]; then
+            version="${newest}.g${GITHUB_SHA:0:7}"
+          else
+            version="$(python3 -I tools/nightly_version.py next "$(date -u +%Y%m%d)").g${GITHUB_SHA:0:7}"
+          fi
+          python3 -I tools/nightly_version.py set "$version"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       - name: Build
         run: |
           export RUSTFLAGS="--remap-path-prefix=$HOME=user --remap-path-prefix=$GITHUB_WORKSPACE=ootrr"
@@ -45,8 +66,24 @@ jobs:
         run: python3 -I tools/audit.py target/wasm32-wasip1/release/ootrr.wasm
       - name: Parity with the native build
         run: node site/test/parity.mjs --exe target/release/ootrr --wasm target/wasm32-wasip1/release/ootrr.wasm
+      - name: Bulk toggles
+        run: node site/test/bulk.mjs
       - name: Site
-        run: node site/make.mjs
+        run: |
+          node site/make.mjs
+          echo "$GITHUB_SHA" > site/dist/built-from.txt
+      # The race lobby page (race/page) at race/, pointed at the relay in the
+      # RACE_RELAY_URL repository variable.
+      - name: Race lobby page
+        env:
+          RACE_RELAY_URL: ${{ vars.RACE_RELAY_URL }}
+        run: |
+          cp -r race/page site/dist/race
+          if [ -n "$RACE_RELAY_URL" ]; then
+            printf 'window.OOTRR_RELAY = %s;\n' "$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$RACE_RELAY_URL")" > site/dist/race/config.js
+          else
+            echo "RACE_RELAY_URL is not set, so the race page has no relay." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
@@ -56,8 +93,9 @@ jobs:
 
   # The built site is committed to the gh-pages branch, and GitHub Pages serves
   # that branch (Settings > Pages > Deploy from a branch > gh-pages, / (root)).
-  # Each deploy replaces the branch with one commit, so old wasm builds do not
-  # pile up in the history.
+  # main is the site's root and nightly its nightly/ folder; a deploy replaces
+  # its own part and keeps the other. Each deploy replaces the branch with one
+  # commit, so old wasm builds do not pile up in the history.
   deploy:
     if: github.event_name != 'pull_request'
     needs: build
@@ -76,11 +114,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd site
-          touch .nojekyll
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          mkdir pub
+          cd pub
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q --depth 1 "$url" gh-pages; then
+            git read-tree FETCH_HEAD
+            git checkout-index -a -f
+          fi
+          if [ "$GITHUB_REF_NAME" = nightly ]; then
+            rm -rf nightly
+            cp -r ../site nightly
+          else
+            find . -mindepth 1 -maxdepth 1 ! -name .git ! -name nightly -exec rm -rf {} +
+            cp -r ../site/. .
+          fi
+          touch .nojekyll
           git add -A
-          git commit -q -m "Site from ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          git commit -q -m "Site from ${GITHUB_REF_NAME} ${GITHUB_SHA}"
+          git push -f "$url" gh-pages

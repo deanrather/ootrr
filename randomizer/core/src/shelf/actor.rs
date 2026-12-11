@@ -60,7 +60,7 @@ pub fn int(n: &Node, k: &str) -> Option<i64> {
 /// A song shelf shows the shared harp (crate::shops song_models donor). When the seed mod's song
 /// pack already points its model info at the song's coloured harp (crate::song_models::stage), the
 /// shelf takes that model info and project too, as the song pickups do (song_models::color_packs).
-fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
+pub fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
     let song: &str = crate::song_models::SONGS.iter().copied().find(|s| item == format!("Item_Melody_{s}"))?;
     if look != crate::song_models::DONOR {
         return None;
@@ -72,14 +72,33 @@ fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
 }
 
 fn load(rf: &mut Romfs, base: Option<&PB>, name: &str) -> Res<Vec<Entry>> {
-    sarc::parse(&start(rf, base, &pack_of(name))?)
+    let path: String = pack_of(name);
+    let mut es: Vec<Entry> = sarc::parse(&start(rf, base, &path)?)?;
+    if base.is_some_and(|b| b.join(&path).is_file()) && rf.has(&path)? {
+        let stock: Vec<Entry> = sarc::parse(&rf.read_zs(&path)?)?;
+        crate::debug_names::unpress(&mut es, &stock)?;
+    }
+    Ok(es)
+}
+
+fn shelf_anim_list(p: &Pool, r: &str) -> Res<Option<Vec<u8>>> {
+    let Some(f) = norm(r).filter(|f| p.get(f).is_some()) else {
+        return Ok(None);
+    };
+    let mut y: Byml = p.byml(&f)?;
+    let hit: bool = y.root.get_mut("AnimationResources").and_then(Node::as_arr_mut).is_some_and(|l| crate::soul_model::shelf_anims(l));
+    if hit {
+        Ok(Some(y.write()?))
+    } else {
+        Ok(None)
+    }
 }
 
 pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, name: &str, price: i32) -> Res<Shelf> {
     if !crate::pickup_pack::is_actor_name(item) || !crate::pickup_pack::is_actor_name(name) {
         return Err(E::Msg(format!("{item} or {name} is not a plain actor name")));
     }
-    if rf.root.join(pack_of(name)).is_file() {
+    if rf.has(&pack_of(name))? {
         return Err(E::Msg(format!("the game already ships {name}")));
     }
     let mut p: Pool = Pool::default();
@@ -100,7 +119,12 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
     comps.set("ASInfoRef", s(need(&tpl, TEMPLATE, "ASInfoRef")?));
     comps.set("ASRef", s(need(&tpl, TEMPLATE, "ASRef")?));
     comps.set("ActorNameRef", s(need(&it, item, "ActorNameRef")?));
-    comps.set("AnimationRef", s(need(&look, look_name, "AnimationRef")?));
+    let anim_ref: &str = need(&look, look_name, "AnimationRef")?;
+    let own_anims: Option<Vec<u8>> = shelf_anim_list(&p, anim_ref)?;
+    match &own_anims {
+        Some(_) => comps.set("AnimationRef", s(&local(&crate::boss_souls::tbox::anim_file(name)))),
+        None => comps.set("AnimationRef", s(anim_ref)),
+    };
     match &tinted {
         Some((info, _)) => comps.set("ModelInfoRef", s(info)),
         None => comps.set("ModelInfoRef", s(need(&look, look_name, "ModelInfoRef")?)),
@@ -136,7 +160,7 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
     let mut fresh: Vec<(String, usize)> = vec![(actor_file(name), a.len()), (pouch_file(name), q.len())];
     p.add(&actor_file(name), &a)?;
     p.add(&pouch_file(name), &q)?;
-    for (f, d) in &extra {
+    for (f, d) in extra.iter().chain(own_anims.map(|d| (crate::boss_souls::tbox::anim_file(name), d)).iter()) {
         fresh.push((f.clone(), d.len()));
         p.add(f, d)?;
     }
@@ -169,6 +193,9 @@ pub fn heap(t: &Byml, item: &str) -> Res<i32> {
 pub fn add_rows(tables: &mut [Byml; 3], sh: &Shelf) -> Res<()> {
     let h: i32 = heap(&tables[0], &sh.look)?.max(heap(&tables[0], &sh.item).unwrap_or(0));
     let mut a: Node = rows::actor_row(rows::need(&tables[0], &sh.look, ACTOR_INFO)?, &sh.name, h);
+    if let Some(l) = a.get_mut("AnimationResources").and_then(Node::as_arr_mut) {
+        crate::soul_model::shelf_anims(l);
+    }
     if let Some(project) = &sh.project {
         a.set("ModelProjectName", Node::Str(project.clone()));
     }
@@ -192,6 +219,69 @@ pub fn add_rows(tables: &mut [Byml; 3], sh: &Shelf) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn real() -> Option<PB> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            Some(p)
+        } else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            None
+        }
+    }
+
+    fn pressed_base(rf: &mut Romfs, tag: &str, items: &[&str]) -> PB {
+        let base: PB = std::env::temp_dir().join(format!("ootrr_shelf_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("Pack").join("Actor")).unwrap();
+        let clients: Vec<Entry> = crate::debug_names::press_clients(rf).unwrap();
+        for item in items {
+            let path: String = pack_of(item);
+            let raw: Vec<u8> = rf.read_zs(&path).unwrap();
+            let b: Vec<u8> = crate::debug_names::patch_pack(&raw, item, &clients).unwrap().unwrap_or_else(|| panic!("{item} is not edited"));
+            std::fs::write(base.join(&path), crate::zs::compress_raw(&b, None).unwrap()).unwrap();
+        }
+        base
+    }
+
+    #[test]
+    fn items_whose_ground_pickup_needs_a_button_press_keep_their_plain_shelf_actor() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let items: [&str; 3] = ["Obj_Armor_Goron", "Obj_Armor_Zora", "Obj_Heart_Piece"];
+        let base: PB = pressed_base(&mut rf, "press", &items);
+        for item in items {
+            let name: String = crate::shelf::shelf_name(item, 10);
+            let plain: Shelf = make(&mut rf, None, item, None, &name, 10).unwrap();
+            let got: Shelf = make(&mut rf, Some(&base), item, None, &name, 10).unwrap_or_else(|e| panic!("{item}: {e}"));
+            assert!(got.pack == plain.pack, "{item}");
+            assert_eq!((got.who, got.fresh), (plain.who, plain.fresh), "{item}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn another_edit_to_a_file_the_shop_shares_still_stops_the_shelf() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let item: &str = "Obj_Armor_Goron";
+        let base: PB = pressed_base(&mut rf, "other", &[item]);
+        let at: PB = base.join(pack_of(item));
+        let mut es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(&at).unwrap()).unwrap()).unwrap();
+        let f: String = pouch_file("ArmorGetTypeMedium");
+        let e: &mut Entry = es.iter_mut().find(|e| e.name == f).unwrap();
+        let mut y: Byml = Byml::parse(&e.data).unwrap();
+        y.root.set("IsOpenActionGuide", Node::Bool(false));
+        e.data = y.write().unwrap();
+        std::fs::write(&at, crate::zs::compress_raw(&sarc::write(&es).unwrap(), None).unwrap()).unwrap();
+        let err: String = make(&mut rf, Some(&base), item, None, &crate::shelf::shelf_name(item, 10), 10).err().unwrap().to_string();
+        assert!(err.contains(&f) && err.contains("two different contents"), "{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     fn info(project: &str) -> Vec<u8> {
         let root: Node = Node::Map(vec![("FmdbName".to_string(), s("Item_Harp_Sheik")), ("ModelProjectName".to_string(), s(project))]);

@@ -262,7 +262,7 @@ mod tests {
             let t: String = format!("GET {p}{}token={} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n", if p.contains('?') { "&" } else { "?" }, h.token);
             assert_eq!(raw(port, t.as_bytes()).status, 401, "{p} token in the query must not count");
         }
-        for p in ["/api/generate", "/api/settings/encode", "/api/settings/decode", "/api/seed/read", "/api/build", "/api/open-folder"] {
+        for p in ["/api/generate", "/api/settings/encode", "/api/settings/decode", "/api/settings/places", "/api/seed/read", "/api/build", "/api/open-folder"] {
             let t: String = format!(
                 "POST {p} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
             );

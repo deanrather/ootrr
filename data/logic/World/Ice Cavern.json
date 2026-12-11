@@ -12,7 +12,7 @@
         "exits": {
             "ZF Ice Ledge": "True",
             # Freezards are immune to Kokiri Sword. It would take a lot of sticks.
-            "Ice Cavern Spinning Scythe Room": "here(is_adult or has_explosives or can_use(Dins_Fire))",
+            "Ice Cavern Spinning Scythe Room": "here(adult_attack or Bombs or can_use(Dins_Fire))",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }
     },
@@ -35,15 +35,15 @@
         },
         "exits": {
             "Ice Cavern Map Room": "is_adult and (Silver_Rupee_Ice_Cavern_Spinning_Scythe, 5)",
-            "Ice Cavern Behind Ice Walls": "here(Blue_Fire)"
+            "Ice Cavern Behind Ice Walls": "here(can_melt_red_ice)"
         }
     },
     {
         "region_name": "Ice Cavern Map Room",
         "dungeon": "Ice Cavern",
         "locations": {
-            "Ice Cavern Map Chest": "Blue_Fire",
-            "Ice Cavern Frozen Pot": "Blue_Fire or logic_ice_frozen_pot",
+            "Ice Cavern Map Chest": "can_melt_red_ice",
+            "Ice Cavern Frozen Pot": "can_melt_red_ice or logic_ice_frozen_pot",
             "Blue Fire": "has_bottle"
         }
     },
@@ -57,7 +57,7 @@
             "Ice Cavern Push Block Silver Rupee Back Center": "True",
             "Ice Cavern Push Block Silver Rupee Front Center": "True",
             # Frozen in red ice (Obj_RedIce_A_09).
-            "Ice Cavern Push Block Silver Rupee Red Ice": "Blue_Fire",
+            "Ice Cavern Push Block Silver Rupee Red Ice": "can_melt_red_ice",
             "Ice Cavern Push Block Silver Rupee Front Left": "True",
             "Ice Cavern GS Compass Room": "can_use(Hookshot) or can_use(Boomerang)",
             "Ice Cavern GS Push Block Room": "
@@ -67,7 +67,7 @@
         "exits": {
             # The silver rupees open the way to room 9, where red ice (Obj_RedIce_A_04) closes the
             # White Wolfos door.
-            "Ice Cavern End": "(Silver_Rupee_Ice_Cavern_Push_Block, 5) and Blue_Fire"
+            "Ice Cavern End": "(Silver_Rupee_Ice_Cavern_Push_Block, 5) and can_melt_red_ice"
         }
     },
     {
@@ -77,13 +77,13 @@
         # with the Iron Boots in the video; the way back through the cavern stays open, so it is
         # not an exit here.
         "events": {
-            "Water Temple Gate Open": "is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire)"
+            "Water Temple Gate Open": "adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)"
         },
         "locations": {
             "Ice Cavern Iron Boots Chest": "
-                is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire)",
+                adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)",
             "Sheik in Ice Cavern": "
-                is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire)",
+                adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)",
             "Ice Cavern Near End Pot 1": "True",
             "Ice Cavern Near End Pot 2": "True"
         }

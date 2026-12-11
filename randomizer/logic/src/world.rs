@@ -50,6 +50,7 @@ pub struct Spec {
     pub items: Vec<ItemDef>,
     pub groups: Vec<(String, Vec<String>)>,
     pub start: Vec<(String, u32)>,
+    pub counts_as: Vec<(String, String, u32)>,
     pub helpers: Vec<Json>,
     pub regions: Vec<Json>,
     pub goal: String,
@@ -79,6 +80,7 @@ impl Spec {
             items: Vec::new(),
             groups: Vec::new(),
             start: Vec::new(),
+            counts_as: Vec::new(),
             helpers: Vec::new(),
             regions: Vec::new(),
             goal: "True".to_string(),
@@ -201,6 +203,7 @@ pub struct World {
     pub settings: Settings,
     pub goal: Rule,
     pub start: Vec<(ItemId, u32)>,
+    pub counts_as: Vec<Option<(ItemId, u32)>>,
     pub groups: HM<String, Vec<ItemId>>,
     pub root: RegionId,
     pub real: Vec<LocId>,
@@ -401,6 +404,15 @@ impl World {
             }
         }
         pool_counts.resize(items.len(), 0);
+        let mut counts_as: Vec<Option<(ItemId, u32)>> = vec![None; items.len()];
+        for (from, to, n) in &spec.counts_as {
+            let a: ItemId = items.find(from).ok_or_else(|| E::Msg(format!("counts as: unknown item {from}")))?;
+            let b: ItemId = items.find(to).ok_or_else(|| E::Msg(format!("counts as: unknown item {to}")))?;
+            if a == b || counts_as[b].is_some() {
+                return Err(E::Msg(format!("counts as: {from} cannot count as {to}")));
+            }
+            counts_as[a] = Some((b, *n));
+        }
         let mut users: Vec<Vec<u32>> = vec![Vec::new(); items.len()];
         let mut tod_users: Vec<u32> = Vec::new();
         let ne: usize = exits.len();
@@ -420,6 +432,7 @@ impl World {
             settings: spec.settings.clone(),
             goal,
             start,
+            counts_as,
             groups,
             root,
             real,
