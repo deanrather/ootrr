@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Gold Skulltula pool",
-  "description": "Per-area Gold Skulltula pool read by difficulty::gs_move: each area keeps its vanilla count, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area.",
+  "description": "Per-area Gold Skulltula pool read by difficulty::gs_move: each area keeps its vanilla count, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area. Positions only: each pool spot's logic rule lives in data/logic/World under gs_pool of its region.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "note", "pool", "excluded_vanilla"],
@@ -13,7 +13,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "area", "label", "file", "region", "to", "needs"],
+        "required": ["id", "area", "label", "file", "region", "to"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "area": {
@@ -27,14 +27,6 @@
           "surface": { "type": "string", "enum": ["wall", "ground"] },
           "facing": { "type": "number" },
           "rotate": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "needs": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "enum": ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"]
-            }
-          },
           "container": { "type": "string", "enum": ["crate", "tree"] },
           "attach_hash": { "type": "string", "minLength": 1 },
           "obstacles": {

@@ -56,6 +56,8 @@ pub const HAMMER: &str = "hammer";
 pub const NIGHT: &str = "night";
 pub const UNMET: [&str; 4] = ["hookshot", "boomerang", "longshot", "ranged"];
 pub const WITH_GIMMICK: [&str; 2] = ["tree", "crate"];
+pub const POOL_KEY: &str = "gs_pool";
+pub const LOGIC_ONLY: [&str; 2] = ["needs", "rule"];
 pub const GOLD_ONLY: [&str; 2] = ["Enemy_Skulltula_Gold", "Drop__"];
 pub const BOMB_ROCK: &str = "Obj_BrokenRock_A_01";
 pub const HAMMER_ROCK: &str = "Obj_BrokenRock_A_02";
@@ -114,10 +116,17 @@ pub struct Custom {
     pub file: String,
     pub region: String,
     pub spot: Spot,
-    pub needs: Vec<String>,
     pub room: Option<i32>,
     pub nocturnal: bool,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ruled {
+    pub rule: String,
+    pub classes: Vec<&'static str>,
+}
+
+pub type Rules = BM<String, Ruled>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Excluded {
@@ -269,17 +278,6 @@ fn word<'a>(v: &'a Json, k: &str, who: &str) -> Res<&'a str> {
     v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or_else(|| E::Msg(format!("gold skulltula positions: {who} has no {k}")))
 }
 
-fn parse_needs(v: &Json, id: &str) -> Res<Vec<String>> {
-    let needs: Vec<String> = v.get("needs").and_then(|x| x.as_arr()).ok_or_else(|| E::Msg(format!("gold skulltula positions: {id} does not say what its spot needs (needs: one or more of {})", CLASSES.join(", "))))?.iter().filter_map(|x| x.as_str()).map(|x| x.to_string()).collect();
-    if needs.is_empty() || needs.iter().any(|n| !CLASSES.contains(&n.as_str())) || (needs.len() > 1 && needs.iter().any(|n| n == CLASSES[0])) {
-        return Err(E::Msg(format!("gold skulltula positions: {id} has needs {needs:?}: give one or more of {}, and none only alone", CLASSES.join(", "))));
-    }
-    if needs.iter().any(|n| n == KEYS) {
-        return Err(E::Msg(format!("gold skulltula positions: {id} needs keys, which the logic can't ask of a new spot")));
-    }
-    Ok(needs)
-}
-
 fn custom(v: &Json) -> Res<Custom> {
     let id: String = word(v, "id", "a pool spot")?.to_string();
     let area: String = word(v, "area", &id)?.to_string();
@@ -289,27 +287,19 @@ fn custom(v: &Json) -> Res<Custom> {
     if !file.starts_with("Banc/") || !file.ends_with(".bcett.byml.zs") {
         return Err(E::Msg(format!("gold skulltula positions: {id}: {file} is not a map file")));
     }
-    let spot: Spot = parse_spot(v, &id)?;
-    let needs: Vec<String> = parse_needs(v, &id)?;
-    for (k, need) in [("crate", "crate"), ("tree", "tree")] {
-        let held: bool = spot.container.as_deref() == Some(k);
-        if held != needs.iter().any(|n| n == need) {
-            return Err(E::Msg(format!("gold skulltula positions: {id} must list {need} in its needs exactly when its container is a {k}")));
-        }
+    if let Some(k) = LOGIC_ONLY.iter().find(|k| v.get(k).is_some()) {
+        return Err(E::Msg(format!("gold skulltula positions: {id} has {k}, but gs_positions.json holds positions only: give its logic rule under {POOL_KEY} of region {region} in data/logic/World")));
     }
+    let spot: Spot = parse_spot(v, &id)?;
     let room: Option<i32> = match v.get("room") {
         Some(r) => Some(r.as_i64().and_then(|x| i32::try_from(x).ok()).ok_or_else(|| E::Msg(format!("gold skulltula positions: {id} has a room that is not a whole number")))?),
         None => None,
     };
-    let night: bool = needs.iter().any(|n| n == NIGHT);
     let nocturnal: bool = match v.get("nocturnal") {
         Some(b) => b.as_bool().ok_or_else(|| E::Msg(format!("gold skulltula positions: {id} has a nocturnal that is not true or false")))?,
-        None => night,
+        None => false,
     };
-    if nocturnal != night {
-        return Err(E::Msg(format!("gold skulltula positions: {id} comes out only at night exactly when its needs list night")));
-    }
-    Ok(Custom { id, area, label, file, region, spot, needs, room, nocturnal })
+    Ok(Custom { id, area, label, file, region, spot, room, nocturnal })
 }
 
 pub fn parse(t: &str) -> Res<Pool> {
@@ -456,18 +446,102 @@ pub fn age_rule(file: &str) -> Option<&'static str> {
     }
 }
 
-pub fn rule_for(c: &Custom) -> Res<String> {
-    let mut parts: Vec<&str> = age_rule(&c.file).into_iter().collect();
-    for n in &c.needs {
-        if n == CLASSES[0] {
+#[derive(Clone, Debug, PartialEq)]
+pub struct PoolRow {
+    pub region: String,
+    pub id: String,
+    pub rule: String,
+}
+
+pub fn pool_rows(files: &[Lj]) -> Res<Vec<PoolRow>> {
+    let mut out: Vec<PoolRow> = Vec::new();
+    for f in files {
+        let Some(regions) = f.as_arr() else {
             continue;
-        }
-        let r: &str = need_rule(n).ok_or_else(|| E::Msg(format!("gold skulltula positions: {} needs {n}, which the logic can't ask of a new spot", c.id)))?;
-        if !parts.contains(&r) {
-            parts.push(r);
+        };
+        for reg in regions {
+            let Some(pool) = reg.get(POOL_KEY) else {
+                continue;
+            };
+            let region: &str = reg.get("region_name").and_then(|v| v.as_str()).unwrap_or("");
+            let rows: &[(String, Lj)] = pool.as_obj().ok_or_else(|| E::Msg(format!("gold skulltula positions: {POOL_KEY} of region {region} in data/logic/World is not a table")))?;
+            for (id, r) in rows {
+                let rule: &str = r.as_str().ok_or_else(|| E::Msg(format!("gold skulltula positions: the {POOL_KEY} rule of {id} in region {region} is not text")))?;
+                out.push(PoolRow { region: region.to_string(), id: id.clone(), rule: rule.to_string() });
+            }
         }
     }
-    Ok(if parts.is_empty() { "True".to_string() } else { parts.join(" and ") })
+    Ok(out)
+}
+
+fn rule_in(rows: &[PoolRow], c: &Custom) -> Res<String> {
+    let hits: Vec<&PoolRow> = rows.iter().filter(|r| r.id == c.id).collect();
+    match hits.as_slice() {
+        [r] if r.region == c.region => Ok(r.rule.clone()),
+        [r] => Err(E::Msg(format!("gold skulltula positions: {} is in region {}, but its logic rule is under {POOL_KEY} of region {} in data/logic/World", c.id, c.region, r.region))),
+        [] => Err(E::Msg(format!("gold skulltula positions: {} has no logic rule: add \"{}\": \"<rule>\" under {POOL_KEY} of region {} in data/logic/World", c.id, c.id, c.region))),
+        _ => Err(E::Msg(format!("gold skulltula positions: {} has {} logic rules under {POOL_KEY} in data/logic/World instead of one", c.id, hits.len()))),
+    }
+}
+
+pub fn pool_rule(files: &[Lj], c: &Custom) -> Res<String> {
+    rule_in(&pool_rows(files)?, c)
+}
+
+pub fn ruled(c: &Custom, rule: &str) -> Res<Ruled> {
+    let id: &str = &c.id;
+    let classes: Vec<&'static str> = crate::difficulty::gs_logic::classes_of(rule).map_err(|e| E::Msg(format!("gold skulltula positions: the {POOL_KEY} rule of {id} ({rule}) can't be checked against its spot: {e}")))?;
+    if classes.contains(&KEYS) {
+        return Err(E::Msg(format!("gold skulltula positions: the {POOL_KEY} rule of {id} needs keys, which the logic can't ask of a new spot")));
+    }
+    if let Some(age) = age_rule(&c.file)
+        && !crate::difficulty::gs_logic::every_way_has(rule, age)?
+    {
+        return Err(E::Msg(format!("gold skulltula positions: {id} is in a map for one age only, so its {POOL_KEY} rule must ask for {age} on every way ({rule})")));
+    }
+    for k in WITH_GIMMICK {
+        let held: bool = c.spot.container.as_deref() == Some(k);
+        if held != classes.contains(&k) {
+            let helper: &str = need_rule(k).unwrap_or(k);
+            return Err(E::Msg(format!("gold skulltula positions: the {POOL_KEY} rule of {id} must ask for {helper} exactly when its container is a {k} ({rule})")));
+        }
+    }
+    if c.nocturnal != classes.contains(&NIGHT) {
+        let helper: &str = need_rule(NIGHT).unwrap_or(NIGHT);
+        return Err(E::Msg(format!("gold skulltula positions: {id} comes out only at night (nocturnal) exactly when its {POOL_KEY} rule asks for {helper} ({rule})")));
+    }
+    Ok(Ruled { rule: rule.to_string(), classes })
+}
+
+pub fn rules_in(files: &[Lj], p: &Pool) -> Res<Rules> {
+    let rows: Vec<PoolRow> = pool_rows(files)?;
+    let mut out: Rules = BM::new();
+    for c in &p.pool {
+        let rule: String = rule_in(&rows, c)?;
+        out.insert(c.id.clone(), ruled(c, &rule)?);
+    }
+    Ok(out)
+}
+
+pub fn check_orphans(files: &[Lj], p: &Pool) -> Res<()> {
+    for r in pool_rows(files)? {
+        if !p.pool.iter().any(|c| c.id == r.id) {
+            return Err(E::Msg(format!("gold skulltula positions: {POOL_KEY} of region {} in data/logic/World has a rule for {}, which is not a spot in gs_positions.json", r.region, r.id)));
+        }
+    }
+    Ok(())
+}
+
+pub fn world_logic() -> Res<Vec<Lj>> {
+    let mut out: Vec<Lj> = Vec::new();
+    for t in crate::slice::world_files::all() {
+        out.push(crate::logic_json::parse(t)?);
+    }
+    Ok(out)
+}
+
+pub fn rules(p: &Pool) -> Res<Rules> {
+    rules_in(&world_logic()?, p)
 }
 
 fn region_is(fields: &[(String, Lj)], name: &str) -> bool {
@@ -539,7 +613,7 @@ fn put_loc(files: &mut [Lj], region: &str, name: &str, rule: &str) -> Res<()> {
 
 pub fn patch_regions(files: &mut [Lj], swaps: &[Swap]) -> Res<usize> {
     for s in swaps {
-        let rule: String = rule_for(&s.custom)?;
+        let rule: String = ruled(&s.custom, &pool_rule(files, &s.custom)?)?.rule;
         take_loc(files, &s.vanilla.name)?;
         put_loc(files, &s.custom.region, &s.vanilla.name, &rule)?;
     }
@@ -547,7 +621,10 @@ pub fn patch_regions(files: &mut [Lj], swaps: &[Swap]) -> Res<usize> {
 }
 
 pub fn patch_world(s: &mut crate::world::Spec, seed: &str) -> Res<Plan> {
-    let p: Plan = plan_pool(seed)?;
+    let t: Pool = table()?;
+    check_orphans(&s.regions, &t)?;
+    rules_in(&s.regions, &t)?;
+    let p: Plan = plan_pool_with(&t, &vanilla()?, seed)?;
     patch_regions(&mut s.regions, &p.swaps)?;
     Ok(p)
 }
@@ -576,12 +653,18 @@ pub fn locks(o: &Obstacle) -> bool {
     actor_for(&o.kind).is_some_and(|a| a == BOMB_ROCK || a == HAMMER_ROCK)
 }
 
-pub fn unmet(c: &Custom) -> Vec<&str> {
-    c.needs.iter().map(|n| n.as_str()).filter(|n| UNMET.contains(n)).collect()
+pub fn unmet<'a>(classes: &[&'a str]) -> Vec<&'a str> {
+    classes.iter().copied().filter(|n| UNMET.contains(n)).collect()
 }
 
-pub fn unmet_note(p: &Pool) -> Option<String> {
-    let rows: Vec<String> = p.pool.iter().filter(|c| !unmet(c).is_empty()).map(|c| format!("{} ({})", c.label, unmet(c).join(", "))).collect();
+pub fn unmet_note(p: &Pool, r: &Rules) -> Option<String> {
+    let mut rows: Vec<String> = Vec::new();
+    for c in &p.pool {
+        let tools: Vec<&str> = r.get(&c.id).map(|x| unmet(&x.classes)).unwrap_or_default();
+        if !tools.is_empty() {
+            rows.push(format!("{} ({})", c.label, tools.join(", ")));
+        }
+    }
     if rows.is_empty() {
         return None;
     }
@@ -590,7 +673,7 @@ pub fn unmet_note(p: &Pool) -> Option<String> {
 
 pub fn notes() -> Vec<String> {
     let mut out: Vec<String> = vec![NOTE.to_string()];
-    if let Some(n) = table().ok().and_then(|t| unmet_note(&t)) {
+    if let Some(n) = table().ok().and_then(|t| rules(&t).ok().and_then(|r| unmet_note(&t, &r))) {
         out.push(n);
     }
     out
@@ -690,7 +773,7 @@ pub fn room_for(s: &Site, c: &Custom, at: [f32; 3]) -> Res<Option<i32>> {
     }
 }
 
-pub fn check_spot(g: &Ground, s: &Site, c: &Custom, acts: &[Node], groups: &[Node]) -> Res<()> {
+pub fn check_spot(g: &Ground, s: &Site, c: &Custom, classes: &[&str], acts: &[Node], groups: &[Node]) -> Res<()> {
     let spot: &Spot = &c.spot;
     let name: &str = &c.id;
     let anchor: [f32; 3] = if let Some(ah) = spot.attach_hash {
@@ -725,13 +808,13 @@ pub fn check_spot(g: &Ground, s: &Site, c: &Custom, acts: &[Node], groups: &[Nod
     };
     room_for(s, c, anchor)?;
     for (class, actor, what) in [(BOMBABLE, BOMB_ROCK, "bombable block"), (HAMMER, HAMMER_ROCK, "hammer rock")] {
-        let locked: bool = c.needs.iter().any(|n| n == class);
+        let locked: bool = classes.contains(&class);
         let here: Vec<&Obstacle> = rocks(spot, actor);
         if locked && here.is_empty() {
-            return Err(E::Msg(format!("gold skulltula positions: {name} needs {class} and has no {what} at its spot")));
+            return Err(E::Msg(format!("gold skulltula positions: the {POOL_KEY} rule of {name} needs {class} and it has no {what} at its spot")));
         }
         if !locked && !here.is_empty() {
-            return Err(E::Msg(format!("gold skulltula positions: {name} has a {what}, but its needs do not list {class}: the logic would not ask for it")));
+            return Err(E::Msg(format!("gold skulltula positions: {name} has a {what}, but its {POOL_KEY} rule does not need {class}: the logic would not ask for it")));
         }
         if locked && !here.iter().any(|o| flat(o.at, anchor) <= LOCK_REACH) {
             return Err(E::Msg(format!("gold skulltula positions: {name} must sit inside its {what}, within {LOCK_REACH} m of the rock's centre: a rock standing in front of it in the open locks nothing")));
@@ -1161,11 +1244,11 @@ pub fn logic_graph(logic: &str) -> String {
     format!("Logic/{}b", logic.rsplit('/').next().unwrap_or(logic))
 }
 
-pub fn reach_needs(c: &Custom) -> Option<Vec<String>> {
+pub fn reach_needs(c: &Custom, classes: &[&str]) -> Option<Vec<String>> {
     if c.spot.container.is_some() {
         return None;
     }
-    let out: Vec<String> = c.needs.iter().filter(|n| !WITH_GIMMICK.contains(&n.as_str())).cloned().collect();
+    let out: Vec<String> = classes.iter().copied().filter(|n| !WITH_GIMMICK.contains(n) && *n != CLASSES[0]).map(|n| n.to_string()).collect();
     if out.is_empty() { Some(vec![CLASSES[0].to_string()]) } else { Some(out) }
 }
 
@@ -1233,6 +1316,7 @@ pub fn homes_of(rf: &mut Romfs, have: Have, hashes: &[u64]) -> Res<BM<u64, Vec<S
 
 pub fn stage_for(rf: &mut Romfs, have: Have, seed: &str, notes: &mut Vec<String>) -> Res<Vec<Out>> {
     let p: Pool = table()?;
+    check_orphans(&world_logic()?, &p)?;
     let plan: Plan = plan_pool_with(&p, &vanilla()?, seed)?;
     let outs: Vec<Out> = stage_with(rf, have, &p, &plan)?;
     notes.extend(seed_notes(&plan));
@@ -1244,6 +1328,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
 }
 
 pub fn stage_with(rf: &mut Romfs, have: Have, p: &Pool, plan: &Plan) -> Res<Vec<Out>> {
+    let ruled_pool: Rules = rules(p)?;
     {
         let held: &Romfs = rf;
         let present = |x: &str| -> Res<bool> { Ok(have(x).is_some() || held.has(x)?) };
@@ -1280,8 +1365,9 @@ pub fn stage_with(rf: &mut Romfs, have: Have, p: &Pool, plan: &Plan) -> Res<Vec<
         let g: &Ground = grounds.get(&map).ok_or_else(|| E::Msg(format!("gold skulltula positions: {map} has no navmesh")))?;
         let acts: &[Node] = actors_of(&m.y);
         let s: Site = site(g, acts);
-        check_spot(g, &s, c, acts, &groups_of(&m.y))?;
-        if let Some(needs) = reach_needs(c) {
+        let r: &Ruled = ruled_pool.get(&c.id).ok_or_else(|| E::Msg(format!("gold skulltula positions: {} has no logic rule", c.id)))?;
+        check_spot(g, &s, c, &r.classes, acts, &groups_of(&m.y))?;
+        if let Some(needs) = reach_needs(c, &r.classes) {
             crate::difficulty::gs_reach::check(g, &c.label, &needs, c.spot.at, c.spot.at)?;
         }
     }
@@ -1403,7 +1489,53 @@ mod tests {
     }
 
     fn new_spot(id: &str, area: &str, file: &str, at: [f32; 3]) -> Custom {
-        Custom { id: id.to_string(), area: area.to_string(), label: format!("{id} label"), file: file.to_string(), region: "Test Region".to_string(), spot: spot(at), needs: vec!["none".to_string()], room: None, nocturnal: false }
+        Custom { id: id.to_string(), area: area.to_string(), label: format!("{id} label"), file: file.to_string(), region: "Test Region".to_string(), spot: spot(at), room: None, nocturnal: false }
+    }
+
+    const NONE: [&str; 1] = ["none"];
+
+    fn add_pool_rule(files: &mut [Lj], region: &str, id: &str, rule: &str) {
+        let mut n: usize = 0;
+        for f in files.iter_mut() {
+            let Lj::Arr(regions) = f else {
+                continue;
+            };
+            for reg in regions.iter_mut() {
+                let Lj::Obj(fields) = reg else {
+                    continue;
+                };
+                if !region_is(fields, region) {
+                    continue;
+                }
+                if !fields.iter().any(|(k, _)| k == POOL_KEY) {
+                    fields.push((POOL_KEY.to_string(), Lj::Obj(Vec::new())));
+                }
+                for (k, v) in fields.iter_mut() {
+                    if let (true, Lj::Obj(rows)) = (k == POOL_KEY, v) {
+                        rows.push((id.to_string(), Lj::Str(rule.to_string())));
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(n, 1, "{region}");
+    }
+
+    fn drop_pools(files: &mut [Lj]) -> usize {
+        let mut n: usize = 0;
+        for f in files.iter_mut() {
+            let Lj::Arr(regions) = f else {
+                continue;
+            };
+            for reg in regions.iter_mut() {
+                if let Lj::Obj(fields) = reg {
+                    let before: usize = fields.len();
+                    fields.retain(|(k, _)| k != POOL_KEY);
+                    n += before - fields.len();
+                }
+            }
+        }
+        n
     }
 
     fn old(hash: u64, gimmick: Option<&str>) -> Vanilla {
@@ -1495,7 +1627,7 @@ mod tests {
         Ground::build(&[ground::Mesh { verts, faces: vec![vec![0, 1, 2, 3]], open: vec![vec![true; 4]], next: vec![vec![-1; 4]] }])
     }
 
-    const ONE: &str = r#"{"format":2,"note":"n","pool":[{"id":"a","area":"KF","label":"A spot","file":"Banc/A/A_Static.bcett.byml.zs","region":"Kokiri Forest","to":[1,2,3],"needs":["none"]}],"excluded_vanilla":[]}"#;
+    const ONE: &str = r#"{"format":2,"note":"n","pool":[{"id":"a","area":"KF","label":"A spot","file":"Banc/A/A_Static.bcett.byml.zs","region":"Kokiri Forest","to":[1,2,3]}],"excluded_vanilla":[]}"#;
 
     #[test]
     fn the_setting_takes_a_fork_number() {
@@ -1509,16 +1641,18 @@ mod tests {
         assert!(t.excluded.is_empty());
         check_pool(&t, &vanilla().unwrap()).unwrap();
         let dc: &Custom = &t.pool[0];
+        let r: Rules = rules(&t).unwrap();
+        check_orphans(&world_logic().unwrap(), &t).unwrap();
         assert_eq!((dc.area.as_str(), dc.region.as_str(), dc.file.as_str()), ("Dodongos Cavern", "Dodongos Cavern Mouth", DC));
-        assert_eq!(dc.needs, vec![BOMBABLE.to_string()]);
+        assert_eq!(r[&dc.id], Ruled { rule: "can_blast_or_smash".to_string(), classes: vec![BOMBABLE] });
         assert_eq!(rocks(&dc.spot, BOMB_ROCK).len(), 1);
         assert!(flat(rocks(&dc.spot, BOMB_ROCK)[0].at, dc.spot.at) <= LOCK_REACH);
         let kf: &Custom = &t.pool[1];
         assert_eq!((kf.area.as_str(), kf.region.as_str(), kf.file.as_str()), ("KF", "Kokiri Forest", KF));
-        assert_eq!(kf.needs, vec![NIGHT.to_string()]);
+        assert_eq!(r[&kf.id], Ruled { rule: "is_child and can_get_night_gs".to_string(), classes: vec![NIGHT] });
         assert!(kf.nocturnal && !dc.nocturnal);
         assert!(active());
-        assert!(unmet_note(&t).is_none());
+        assert!(unmet_note(&t, &r).is_none());
         assert_eq!(notes(), vec![NOTE.to_string()]);
         assert!(!crate::difficulty::Opts::default().gs_move);
         let mut bad: Vec<String> = Vec::new();
@@ -1540,7 +1674,7 @@ mod tests {
         assert!(parse(&ONE.replace(r#""note":"n""#, r#""note":"""#)).is_err());
         assert!(parse(&ONE.replace(r#","excluded_vanilla":[]"#, "")).is_err());
         assert!(parse(r#"{"format":2,"note":"n","excluded_vanilla":[]}"#).is_err());
-        let two: String = ONE.replace("]}],", r#"]},{"id":"a","area":"KF","label":"B","file":"Banc/A/A_Static.bcett.byml.zs","region":"R","to":[1,2,3],"needs":["none"]}],"#);
+        let two: String = ONE.replace("]}],", r#"]},{"id":"a","area":"KF","label":"B","file":"Banc/A/A_Static.bcett.byml.zs","region":"R","to":[1,2,3]}],"#);
         assert!(parse(&two).unwrap_err().to_string().contains("listed twice"));
         assert!(parse(&ONE.replace("Banc/A/A_Static.bcett.byml.zs", "Pack/x")).is_err());
         assert!(parse(&ONE.replace("[1,2,3]", "[1,2]")).is_err());
@@ -1548,22 +1682,15 @@ mod tests {
             let cut: String = ONE.replace(&format!(r#""{k}":"#), r#""gone":"#);
             assert!(parse(&cut).is_err(), "{k}");
         }
-        assert!(parse(&ONE.replace(r#","needs":["none"]"#, "")).unwrap_err().to_string().contains("does not say what its spot needs"));
-        assert!(parse(&ONE.replace(r#"["none"]"#, "[]")).is_err());
-        assert!(parse(&ONE.replace(r#"["none"]"#, r#"["magic"]"#)).is_err());
-        assert!(parse(&ONE.replace(r#"["none"]"#, r#"["none","night"]"#)).is_err());
-        assert!(parse(&ONE.replace(r#"["none"]"#, r#"["keys"]"#)).unwrap_err().to_string().contains("needs keys"));
-        let night: Pool = parse(&ONE.replace(r#"["none"]"#, r#"["night","hookshot"]"#)).unwrap();
-        assert_eq!(night.pool[0].needs, vec!["night".to_string(), "hookshot".to_string()]);
-        assert!(night.pool[0].nocturnal, "night needs make it nocturnal by default");
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["none"],"nocturnal":true"#)).unwrap_err().to_string().contains("only at night"));
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["night"],"nocturnal":false"#)).is_err());
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["night"],"nocturnal":true"#)).is_ok());
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["none"],"container":"crate""#)).unwrap_err().to_string().contains("exactly when its container"));
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["crate"],"container":"crate""#)).is_ok());
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["crate"]"#)).is_err());
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["tree"],"container":"crate""#)).is_err());
-        assert!(parse(&ONE.replace(r#""needs":["none"]"#, r#""needs":["none"],"attach_hash":"5""#)).unwrap_err().to_string().contains("without container"));
+        for k in LOGIC_ONLY {
+            let e: String = parse(&ONE.replace(r#""to""#, &format!(r#""{k}":["night"],"to""#))).unwrap_err().to_string();
+            assert!(e.contains("positions only") && e.contains(POOL_KEY), "{k}: {e}");
+        }
+        assert!(parse(&ONE.replace(r#""to""#, r#""nocturnal":true,"to""#)).unwrap().pool[0].nocturnal);
+        assert!(parse(&ONE.replace(r#""to""#, r#""nocturnal":"yes","to""#)).is_err());
+        assert_eq!(parse(&ONE.replace(r#""to""#, r#""container":"crate","to""#)).unwrap().pool[0].spot.container.as_deref(), Some("crate"));
+        assert!(parse(&ONE.replace(r#""to""#, r#""container":"barrel","to""#)).is_err());
+        assert!(parse(&ONE.replace(r#""to""#, r#""attach_hash":"5","to""#)).unwrap_err().to_string().contains("without container"));
         assert!(parse(&ONE.replace(r#""to""#, r#""obstacles":[{"kind":"lava","at":[0,0,0]}],"to""#)).is_err());
         assert!(parse(&ONE.replace(r#""to""#, r#""obstacles":[{"kind":"boulder","at":[0,0,0]}],"to""#)).is_ok());
         assert!(parse(&ONE.replace(r#""to""#, r#""room":"x","to""#)).is_err());
@@ -1668,20 +1795,33 @@ mod tests {
     }
 
     #[test]
-    fn the_logic_rule_reads_the_age_and_the_needs() {
+    fn a_pool_rule_is_read_into_classes_and_held_to_its_spot() {
         let mut c: Custom = new_spot("x", "KF", KF, [0.0; 3]);
-        assert_eq!(rule_for(&c).unwrap(), "is_child");
-        c.needs = vec![NIGHT.to_string()];
-        assert_eq!(rule_for(&c).unwrap(), "is_child and can_get_night_gs");
+        assert_eq!(ruled(&c, "is_child").unwrap(), Ruled { rule: "is_child".to_string(), classes: vec!["none"] });
+        assert!(ruled(&c, "True").unwrap_err().to_string().contains("must ask for is_child on every way"));
+        assert!(ruled(&c, "is_child or Hookshot").is_err());
+        assert!(ruled(&c, "is_child and can_get_night_gs").unwrap_err().to_string().contains("only at night"));
+        c.nocturnal = true;
+        assert_eq!(ruled(&c, "is_child and can_get_night_gs").unwrap().classes, vec![NIGHT]);
+        assert!(ruled(&c, "is_child").unwrap_err().to_string().contains("only at night"));
         c.file = DC.to_string();
-        assert_eq!(rule_for(&c).unwrap(), "can_get_night_gs");
-        c.needs = vec!["none".to_string()];
-        assert_eq!(rule_for(&c).unwrap(), "True");
+        assert_eq!(ruled(&c, "(can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs").unwrap().classes, vec!["boomerang", "hookshot", NIGHT]);
+        c.nocturnal = false;
+        assert_eq!(ruled(&c, "True").unwrap().classes, vec!["none"]);
         c.file = "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs".to_string();
-        c.needs = vec![BOMBABLE.to_string(), "hookshot".to_string()];
-        assert_eq!(rule_for(&c).unwrap(), "is_adult and can_blast_or_smash and can_use(Hookshot)");
-        c.needs = vec![KEYS.to_string()];
-        assert!(rule_for(&c).is_err());
+        assert_eq!(ruled(&c, "is_adult and can_blast_or_smash and can_use(Hookshot)").unwrap().classes, vec![BOMBABLE, "hookshot"]);
+        assert!(ruled(&c, "is_adult and (Silver_Rupee_X, 5)").unwrap_err().to_string().contains("needs keys"));
+        assert!(ruled(&c, "is_adult and logic_some_trick").unwrap_err().to_string().contains("trick"));
+        assert!(ruled(&c, "is_adult and (").is_err());
+        c.file = DC.to_string();
+        c.spot.container = Some("crate".to_string());
+        assert!(ruled(&c, "True").unwrap_err().to_string().contains("can_break_crate exactly when its container is a crate"));
+        assert_eq!(ruled(&c, "can_break_crate").unwrap().classes, vec!["crate"]);
+        c.spot.container = Some("tree".to_string());
+        assert!(ruled(&c, "can_break_crate").is_err());
+        assert_eq!(ruled(&c, "can_bonk").unwrap().classes, vec!["tree"]);
+        c.spot.container = None;
+        assert!(ruled(&c, "can_bonk").unwrap_err().to_string().contains("container is a tree"));
         assert_eq!((age_rule(KF), age_rule(DC), age_rule(KAK)), (Some("is_child"), None, Some("is_child")));
         for (n, r) in NEED_RULES {
             assert!(CLASSES.contains(&n), "{n}");
@@ -1689,8 +1829,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn pool_rules_come_from_gs_pool_of_their_region_and_broken_data_is_refused() {
+        let files: Vec<Lj> = logic_files();
+        let mut c: Custom = new_spot("x", "Test", KF, [0.0; 3]);
+        c.region = "B".to_string();
+        c.nocturnal = true;
+        assert_eq!(pool_rule(&files, &c).unwrap(), "is_child and can_get_night_gs");
+        assert_eq!(pool_rows(&files).unwrap(), vec![PoolRow { region: "B".to_string(), id: "x".to_string(), rule: "is_child and can_get_night_gs".to_string() }]);
+        let p: Pool = pool_of(vec![c.clone()], Vec::new());
+        assert_eq!(rules_in(&files, &p).unwrap()["x"].classes, vec![NIGHT]);
+        assert!(check_orphans(&files, &p).is_ok());
+        assert!(check_orphans(&files, &Pool::default()).unwrap_err().to_string().contains("rule for x, which is not a spot"));
+        let mut lost: Custom = c.clone();
+        lost.id = "y".to_string();
+        let e: String = pool_rule(&files, &lost).unwrap_err().to_string();
+        assert!(e.contains("y has no logic rule") && e.contains("under gs_pool of region B"), "{e}");
+        assert!(rules_in(&files, &pool_of(vec![lost], Vec::new())).is_err());
+        let mut moved: Custom = c.clone();
+        moved.region = "C".to_string();
+        assert!(pool_rule(&files, &moved).unwrap_err().to_string().contains("is in region C, but its logic rule is under gs_pool of region B"));
+        let mut twice: Vec<Lj> = logic_files();
+        add_pool_rule(&mut twice, "C", "x", "True");
+        assert!(pool_rule(&twice, &c).unwrap_err().to_string().contains("2 logic rules"));
+        let bad: Vec<Lj> = vec![crate::logic_json::parse(r#"[{"region_name": "B", "gs_pool": ["x"]}]"#).unwrap()];
+        assert!(pool_rows(&bad).unwrap_err().to_string().contains("not a table"));
+        let bad: Vec<Lj> = vec![crate::logic_json::parse(r#"[{"region_name": "B", "gs_pool": {"x": true}}]"#).unwrap()];
+        assert!(pool_rows(&bad).unwrap_err().to_string().contains("not text"));
+        let mut wrong: Vec<Lj> = vec![crate::logic_json::parse(r#"[{"region_name": "B"}]"#).unwrap()];
+        add_pool_rule(&mut wrong, "B", "x", "can_get_night_gs");
+        assert!(rules_in(&wrong, &p).unwrap_err().to_string().contains("is_child on every way"));
+    }
+
     fn logic_files() -> Vec<Lj> {
-        vec![crate::logic_json::parse(r#"[{"region_name": "A", "locations": {"Test GS": "old rule", "Chest": "True"}}, {"region_name": "B", "exits": {"A": "True"}}, {"region_name": "C", "locations": {"Pot": "True"}}]"#).unwrap()]
+        vec![crate::logic_json::parse(r#"[{"region_name": "A", "locations": {"Test GS": "old rule", "Chest": "True"}}, {"region_name": "B", "exits": {"A": "True"}, "gs_pool": {"x": "is_child and can_get_night_gs"}}, {"region_name": "C", "locations": {"Pot": "True"}}]"#).unwrap()]
     }
 
     fn loc_rule(f: &[Lj], region: &str, name: &str) -> Option<String> {
@@ -1702,23 +1874,32 @@ mod tests {
         let mut f: Vec<Lj> = logic_files();
         let mut c: Custom = new_spot("x", "Test", KF, [0.0; 3]);
         c.region = "B".to_string();
-        c.needs = vec![NIGHT.to_string()];
+        c.nocturnal = true;
         let w: Swap = Swap { vanilla: old(77, None), custom: c.clone() };
         assert_eq!(patch_regions(&mut f, std::slice::from_ref(&w)).unwrap(), 1);
         assert_eq!(loc_rule(&f, "A", "Test GS"), None, "it leaves its old region");
         assert_eq!(loc_rule(&f, "A", "Chest").as_deref(), Some("True"), "the rest of the region stays");
-        assert_eq!(loc_rule(&f, "B", "Test GS").as_deref(), Some("is_child and can_get_night_gs"));
+        assert_eq!(loc_rule(&f, "B", "Test GS").as_deref(), Some("is_child and can_get_night_gs"), "the rule is the one under gs_pool of the new region");
+        assert_eq!(pool_rule(&f, &c).unwrap(), "is_child and can_get_night_gs", "gs_pool itself is left alone");
         let mut f: Vec<Lj> = logic_files();
-        c.region = "A".to_string();
-        patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: c.clone() }]).unwrap();
+        add_pool_rule(&mut f, "A", "y", "is_child and can_get_night_gs");
+        let mut same: Custom = c.clone();
+        same.id = "y".to_string();
+        same.region = "A".to_string();
+        patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: same }]).unwrap();
         assert_eq!(loc_rule(&f, "A", "Test GS").as_deref(), Some("is_child and can_get_night_gs"), "the same region takes the new rule");
         let mut f: Vec<Lj> = logic_files();
-        c.region = "Nowhere".to_string();
-        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: c.clone() }]).unwrap_err().to_string().contains("region Nowhere matched 0"));
+        let mut far: Custom = c.clone();
+        far.region = "Nowhere".to_string();
+        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: far }]).unwrap_err().to_string().contains("is in region Nowhere"));
+        assert_eq!(f, logic_files(), "a refused swap changes nothing");
         let mut f: Vec<Lj> = logic_files();
-        c.region = "C".to_string();
-        let gone: Swap = Swap { vanilla: Vanilla { name: "Missing GS".to_string(), ..old(77, None) }, custom: c };
+        let gone: Swap = Swap { vanilla: Vanilla { name: "Missing GS".to_string(), ..old(77, None) }, custom: c.clone() };
         assert!(patch_regions(&mut f, &[gone]).unwrap_err().to_string().contains("Missing GS matched 0"));
+        let mut f: Vec<Lj> = logic_files();
+        let mut unruled: Custom = c.clone();
+        unruled.id = "w".to_string();
+        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: unruled }]).unwrap_err().to_string().contains("w has no logic rule"));
         let mut f: Vec<Lj> = logic_files();
         assert_eq!(patch_regions(&mut f, &[]).unwrap(), 0);
         assert_eq!(f, logic_files());
@@ -1747,10 +1928,67 @@ mod tests {
         let mut s: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
         let got: Plan = patch_world(&mut s, &seed).unwrap();
         assert_eq!(got, plan);
+        for sw in &plan.swaps {
+            let want: String = pool_rule(&s.regions, &sw.custom).unwrap();
+            assert_eq!(spec_rule(&s.regions, &sw.custom.region, &sw.vanilla.name), Some(want), "{} takes the gs_pool rule of {}", sw.vanilla.name, sw.custom.id);
+        }
         let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
         for sw in &plan.swaps {
             assert_eq!(region_of_loc(&w, &sw.vanilla.name), sw.custom.region, "{}", sw.vanilla.name);
         }
+        let mut stripped: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
+        assert_eq!(drop_pools(&mut stripped.regions), 2, "the two shipped regions carry a gs_pool");
+        assert!(patch_world(&mut stripped, &seed).unwrap_err().to_string().contains("has no logic rule"), "a pool spot without a gs_pool rule is refused");
+        let mut extra: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
+        add_pool_rule(&mut extra.regions, "Kokiri Forest", "kf-gone", "is_child");
+        assert!(patch_world(&mut extra, &seed).unwrap_err().to_string().contains("rule for kf-gone, which is not a spot"), "a gs_pool rule without a pool spot is refused");
+    }
+
+    fn spec_rule(files: &[Lj], region: &str, name: &str) -> Option<String> {
+        files.iter().filter_map(|f| f.as_arr()).flatten().filter(|r| r.get("region_name").and_then(|x| x.as_str()) == Some(region)).find_map(|r| r.get("locations")?.get(name).and_then(|x| x.as_str()).map(|s| s.to_string()))
+    }
+
+    fn world_text(w: &crate::world::World) -> String {
+        format!("{:?}|{:?}|{:?}", w.regions, w.exits, w.locs)
+    }
+
+    #[test]
+    fn gs_pool_in_the_world_files_leaves_the_off_world_unchanged() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let with: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
+        assert_eq!(pool_rows(&with.regions).unwrap().len(), 2);
+        let mut without: crate::world::Spec = with.clone();
+        assert_eq!(drop_pools(&mut without.regions), 2);
+        assert!(pool_rows(&without.regions).unwrap().is_empty());
+        let a: crate::world::World = crate::slice::logic::world_from(with).unwrap();
+        let b: crate::world::World = crate::slice::logic::world_from(without).unwrap();
+        assert_eq!(world_text(&a), world_text(&b), "the solver never reads gs_pool");
+        for id in ["dc-back-room-boulder", "kf-know-it-all-house-ground"] {
+            assert!(a.loc(id).is_none() && a.region(id).is_none(), "{id} is not a location or a region");
+        }
+    }
+
+    #[test]
+    fn an_and_of_ors_pool_rule_patches_the_real_spec_and_compiles() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut s: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
+        let rule: &str = "(can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs";
+        let region: &str = "Dodongos Cavern Mouth";
+        add_pool_rule(&mut s.regions, region, "dc-and-of-or", rule);
+        let mut c: Custom = new_spot("dc-and-of-or", "Dodongos Cavern", DC, [0.0; 3]);
+        c.region = region.to_string();
+        c.nocturnal = true;
+        let r: Ruled = ruled(&c, &pool_rule(&s.regions, &c).unwrap()).unwrap();
+        assert_eq!(r.classes, vec!["boomerang", "hookshot", NIGHT]);
+        assert_eq!(reach_needs(&c, &r.classes), Some(vec!["boomerang".to_string(), "hookshot".to_string(), NIGHT.to_string()]));
+        assert_eq!(unmet(&r.classes), vec!["boomerang", "hookshot"]);
+        let v: Vanilla = vanilla().unwrap().into_iter().find(|v| v.name == "Dodongos Cavern GS Alcove Above Stairs").unwrap();
+        assert_eq!(patch_regions(&mut s.regions, &[Swap { vanilla: v.clone(), custom: c }]).unwrap(), 1);
+        assert_eq!(spec_rule(&s.regions, region, &v.name).as_deref(), Some(rule));
+        let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
+        assert_eq!(region_of_loc(&w, &v.name), region);
+        let l: usize = w.loc(&v.name).unwrap();
+        assert!(!w.locs[l].rule.always && !w.locs[l].rule.never, "{:?}", w.locs[l].rule);
     }
 
     #[test]
@@ -1821,7 +2059,6 @@ mod tests {
         maps.insert(DC.to_string(), Map { raw: RAW.to_vec(), y: a });
         maps.insert(HF.to_string(), Map { raw: RAW.to_vec(), y: b });
         let mut c: Custom = new_spot("far", "Test", HF, [40.0, 5.0, 40.0]);
-        c.needs = vec![NIGHT.to_string()];
         c.nocturnal = true;
         let homes: BM<u64, Vec<String>> = [(77u64, vec![DC.to_string()])].into_iter().collect();
         let changed: BS<String> = move_all(&mut maps, &[Swap { vanilla: old(77, None), custom: c }], &homes).unwrap();
@@ -1916,14 +2153,13 @@ mod tests {
 
     #[test]
     fn crate_and_tree_skulltulas_leave_an_empty_container_and_no_decoy() {
-        for (k, need, kept) in [("crate", "crate", BOX_BIG), ("tree", "tree", TREE_ACTOR)] {
+        for (k, kept) in [("crate", BOX_BIG), ("tree", TREE_ACTOR)] {
             for gimmick in [Some(k), None] {
                 let mut y: Byml = map();
                 let node: Node = acts(&y)[0].clone();
                 remove_actor(&mut y, 77);
                 let mut c: Custom = new_spot("c", "Test", DC, [15.0, 10.0, 15.0]);
                 c.spot.container = Some(k.to_string());
-                c.needs = vec![need.to_string()];
                 place(&mut y, node, &c, RAW).unwrap();
                 assert_eq!(groups_of(&y).len(), 1, "{k}");
                 let back: Option<Node> = vacate(&mut y, &old(77, gimmick), DC, RAW).unwrap();
@@ -2012,7 +2248,7 @@ mod tests {
         assert_eq!(surface(&g, [20.0, 18.0, 20.0]), Some("above a floor"));
         assert_eq!(surface(&g, [-1.0, 18.0, 8.0]), Some("wall"));
         assert_eq!(surface(&g, [80.0, 10.0, 8.0]), None);
-        let check = |c: &Custom| -> Res<()> { check_spot(&g, &s, c, &list, &[]) };
+        let check = |c: &Custom| -> Res<()> { check_spot(&g, &s, c, &NONE, &list, &[]) };
         let c: Custom = new_spot("x", "Test", DC, [8.0, 10.5, 8.0]);
         assert!(check(&c).is_ok());
         assert_eq!(room_for(&s, &c, c.spot.at).unwrap(), Some(3));
@@ -2026,30 +2262,32 @@ mod tests {
         assert!(lost.contains("no room is near"), "{lost}");
         let bare: Vec<Node> = vec![actor("Obj_Torch", 1, [6.0, 10.0, 6.0], [0.0; 3])];
         let open: Site = site(&g, &bare);
-        assert!(check_spot(&g, &open, &new_spot("x", "Test", DC, [20.0, 10.5, 20.0]), &bare, &[]).is_ok(), "a map without rooms asks for none");
+        assert!(check_spot(&g, &open, &new_spot("x", "Test", DC, [20.0, 10.5, 20.0]), &NONE, &bare, &[]).is_ok(), "a map without rooms asks for none");
         let rock = |k: &str, at: [f32; 3]| -> Vec<Obstacle> { vec![Obstacle { kind: k.to_string(), at, facing: 0.0 }] };
-        let with = |needs: &str, obs: Vec<Obstacle>| -> Custom {
+        let with = |class: &str, obs: Vec<Obstacle>| -> Res<()> {
             let mut x: Custom = c.clone();
-            x.needs = vec![needs.to_string()];
             x.spot.obstacles = obs;
-            x
+            check_spot(&g, &s, &x, &[class], &list, &[])
         };
         let inside_it: [f32; 3] = [8.0 + LOCK_REACH - 0.2, 10.0, 8.0];
-        assert!(check(&with(BOMBABLE, Vec::new())).unwrap_err().to_string().contains("no bombable block"));
-        assert!(check(&with(BOMBABLE, rock("boulder", inside_it))).is_ok());
-        assert!(check(&with(BOMBABLE, rock("boulder", [15.0, 10.0, 15.0]))).unwrap_err().to_string().contains("must sit inside its bombable block"));
-        assert!(check(&with("none", rock("boulder", inside_it))).unwrap_err().to_string().contains("do not list bombable"));
-        assert!(check(&with(BOMBABLE, rock("rock", inside_it))).is_err(), "a liftable rock does not stand in for a bombable block");
-        assert!(check(&with(BOMBABLE, rock("hammer_rock", inside_it))).is_err());
-        assert!(check(&with(HAMMER, Vec::new())).unwrap_err().to_string().contains("no hammer rock"));
-        assert!(check(&with(HAMMER, rock("hammer_rock", inside_it))).is_ok());
-        assert!(check(&with(HAMMER, rock("boulder", inside_it))).is_err());
+        assert!(with(BOMBABLE, Vec::new()).unwrap_err().to_string().contains("no bombable block"));
+        assert!(with(BOMBABLE, rock("boulder", inside_it)).is_ok());
+        assert!(with(BOMBABLE, rock("boulder", [15.0, 10.0, 15.0])).unwrap_err().to_string().contains("must sit inside its bombable block"));
+        assert!(with("none", rock("boulder", inside_it)).unwrap_err().to_string().contains("rule does not need bombable"));
+        assert!(with(BOMBABLE, rock("rock", inside_it)).is_err(), "a liftable rock does not stand in for a bombable block");
+        assert!(with(BOMBABLE, rock("hammer_rock", inside_it)).is_err());
+        assert!(with(HAMMER, Vec::new()).unwrap_err().to_string().contains("no hammer rock"));
+        assert!(with(HAMMER, rock("hammer_rock", inside_it)).is_ok());
+        assert!(with(HAMMER, rock("boulder", inside_it)).is_err());
+        let both: Custom = Custom { spot: Spot { obstacles: rock("boulder", inside_it), ..c.spot.clone() }, ..c.clone() };
+        let tools: Vec<&str> = crate::difficulty::gs_logic::classes_of("(can_use(Boomerang) or can_use(Hookshot)) and can_blast_or_smash").unwrap();
+        assert!(check_spot(&g, &s, &both, &tools, &list, &[]).is_ok(), "an and-of-ors rule still asks for the block");
         assert_eq!((actor_for("boulder"), actor_for("hammer_rock"), actor_for("boulder_small")), (Some(BOMB_ROCK), Some(HAMMER_ROCK), None));
         for (at, why) in [([20.0, 10.0, 39.0 - WAY_GAP + 0.5], "door"), ([8.0 + APPROACH_GAP - 0.5, 10.0, 8.0], "new spot"), ([15.0, 16.0, 15.0], "floor"), ([60.0, 10.0, 15.0], "floor")] {
-            let err: String = check(&with("none", rock("rock", at))).unwrap_err().to_string();
+            let err: String = with("none", rock("rock", at)).unwrap_err().to_string();
             assert!(err.contains(why), "{at:?}: {err}");
         }
-        assert!(check(&with("none", rock("rock", [15.0, 10.0, 15.0]))).is_ok());
+        assert!(with("none", rock("rock", [15.0, 10.0, 15.0])).is_ok());
     }
 
     #[test]
@@ -2057,7 +2295,6 @@ mod tests {
         let mut y: Byml = map();
         let mut c: Custom = new_spot("c", "Test", DC, [15.0, 10.0, 15.0]);
         c.spot.container = Some("crate".to_string());
-        c.needs = vec!["crate".to_string()];
         assert_eq!(shift(&mut y, DC, &old(77, None), &c), 3);
         assert_eq!((by_kind(&y, BOX_BIG).len(), by_kind(&y, BOX_SMALL).len(), by_kind(&y, DECOY).len()), (1, 1, 1));
         let gs: &Node = by_hash(&y, 77).unwrap();
@@ -2068,7 +2305,6 @@ mod tests {
         let mut t: Custom = new_spot("t", "Test", KF, [0.0; 3]);
         t.spot.container = Some("tree".to_string());
         t.spot.attach_hash = Some(555);
-        t.needs = vec!["tree".to_string()];
         assert_eq!(shift(&mut y2, KF, &old(77, None), &t), 1);
         let gs2: &Node = by_hash(&y2, 77).unwrap();
         assert_eq!(vec3(gs2, "Translate"), Some([30.0, 10.0 + TREE_DROP_Y, 30.0]));
@@ -2084,18 +2320,18 @@ mod tests {
         let s: Site = site(&g, &list);
         let mut c: Custom = new_spot("x", "Test", DC, [10.0, 10.0, 10.0]);
         c.spot.container = Some("crate".to_string());
-        c.needs = vec!["crate".to_string()];
         c.spot.attach_hash = Some(101);
-        assert!(check_spot(&g, &s, &c, &list, &[]).is_ok());
+        let cl: [&str; 1] = ["crate"];
+        assert!(check_spot(&g, &s, &c, &cl, &list, &[]).is_ok());
         c.spot.attach_hash = Some(202);
-        assert!(check_spot(&g, &s, &c, &list, &[]).is_err(), "tree hash is refused for crate");
+        assert!(check_spot(&g, &s, &c, &cl, &list, &[]).is_err(), "tree hash is refused for crate");
         c.spot.attach_hash = Some(999);
-        assert!(check_spot(&g, &s, &c, &list, &[]).is_err(), "missing hash is refused");
+        assert!(check_spot(&g, &s, &c, &cl, &list, &[]).is_err(), "missing hash is refused");
         c.spot.attach_hash = Some(101);
-        assert!(check_spot(&g, &s, &c, &list, &[group(7, BOX_LOGIC, &[101])]).unwrap_err().to_string().contains("already bound"));
+        assert!(check_spot(&g, &s, &c, &cl, &list, &[group(7, BOX_LOGIC, &[101])]).unwrap_err().to_string().contains("already bound"));
         let mut bare: Node = actor(BOX_BIG, 101, [20.0, 10.0, 20.0], [0.0; 3]);
         bare.remove("Translate");
-        assert!(check_spot(&g, &s, &c, &[bare], &[]).unwrap_err().to_string().contains("has no position"));
+        assert!(check_spot(&g, &s, &c, &cl, &[bare], &[]).unwrap_err().to_string().contains("has no position"));
     }
 
     #[test]
@@ -2103,18 +2339,17 @@ mod tests {
         let g: Ground = floor([0.0, 10.0, 0.0], 40.0);
         let list: Vec<Node> = vec![actor(BOX_BIG, 101, [20.0, 10.0, 20.0], [0.0; 3])];
         let s: Site = site(&g, &list);
-        let with = |needs: &[&str], kind: &str, at: [f32; 3]| -> Custom {
+        let with = |classes: &[&str], kind: &str, at: [f32; 3]| -> Res<()> {
             let mut c: Custom = new_spot("x", "Test", DC, [8.0, 10.5, 8.0]);
-            c.needs = needs.iter().map(|n| n.to_string()).collect();
             c.spot.container = Some("crate".to_string());
             c.spot.attach_hash = Some(101);
             c.spot.obstacles = vec![Obstacle { kind: kind.to_string(), at, facing: 0.0 }];
-            c
+            check_spot(&g, &s, &c, classes, &list, &[])
         };
-        assert!(check_spot(&g, &s, &with(&["crate", BOMBABLE], "boulder", [20.5, 10.0, 20.0]), &list, &[]).is_ok(), "a block over the attached crate locks it");
-        assert!(check_spot(&g, &s, &with(&["crate", BOMBABLE], "boulder", [8.5, 10.0, 8.0]), &list, &[]).unwrap_err().to_string().contains("must sit inside its bombable block"));
-        assert!(check_spot(&g, &s, &with(&["crate"], "rock", [21.0, 10.0, 20.0]), &list, &[]).unwrap_err().to_string().contains("Skulltula's new spot"));
-        assert!(check_spot(&g, &s, &with(&["crate"], "rock", [9.0, 10.0, 8.0]), &list, &[]).is_ok(), "the unused spot position does not count");
+        assert!(with(&[BOMBABLE, "crate"], "boulder", [20.5, 10.0, 20.0]).is_ok(), "a block over the attached crate locks it");
+        assert!(with(&[BOMBABLE, "crate"], "boulder", [8.5, 10.0, 8.0]).unwrap_err().to_string().contains("must sit inside its bombable block"));
+        assert!(with(&["crate"], "rock", [21.0, 10.0, 20.0]).unwrap_err().to_string().contains("Skulltula's new spot"));
+        assert!(with(&["crate"], "rock", [9.0, 10.0, 8.0]).is_ok(), "the unused spot position does not count");
     }
 
     #[test]
@@ -2136,14 +2371,14 @@ mod tests {
     #[test]
     fn a_gimmick_spot_on_a_wall_is_held_to_the_height_rule() {
         let mut c: Custom = new_spot("x", "Test", DC, [8.0, 10.5, 8.0]);
-        assert_eq!(reach_needs(&c), Some(vec!["none".to_string()]));
-        c.needs = vec![NIGHT.to_string(), "hookshot".to_string()];
-        assert_eq!(reach_needs(&c), Some(vec![NIGHT.to_string(), "hookshot".to_string()]));
-        c.needs = vec!["crate".to_string()];
+        assert_eq!(reach_needs(&c, &NONE), Some(vec!["none".to_string()]));
+        assert_eq!(reach_needs(&c, &["hookshot", NIGHT]), Some(vec!["hookshot".to_string(), NIGHT.to_string()]));
+        let either: Vec<&str> = crate::difficulty::gs_logic::classes_of("(can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs").unwrap();
+        assert_eq!(reach_needs(&c, &either), Some(vec!["boomerang".to_string(), "hookshot".to_string(), NIGHT.to_string()]), "either tool counts as a tool to reach it");
         c.spot.container = Some("crate".to_string());
-        assert_eq!(reach_needs(&c), None, "a container spot needs no height check");
+        assert_eq!(reach_needs(&c, &["crate"]), None, "a container spot needs no height check");
         c.spot.container = None;
-        assert_eq!(reach_needs(&c), Some(vec!["none".to_string()]));
+        assert_eq!(reach_needs(&c, &["crate"]), Some(vec!["none".to_string()]));
     }
 
     #[test]
@@ -2174,10 +2409,11 @@ mod tests {
         assert!(seed_notes(&Plan::default()).is_empty());
         let p: Plan = Plan { kept: Vec::new(), swaps: vec![Swap { vanilla: old(77, None), custom: new_spot("x", "Test", KF, [0.0; 3]) }] };
         assert_eq!(seed_notes(&p), vec![format!("{MOVED_NOTE} Test GS to x label.")]);
-        let mut t: Pool = pool_of(vec![new_spot("x", "Test", KF, [0.0; 3])], Vec::new());
-        t.pool[0].needs = vec!["hookshot".to_string(), NIGHT.to_string()];
-        assert_eq!(unmet_note(&t), Some(format!("{UNMET_NOTE} x label (hookshot).")));
-        assert!(unmet_note(&Pool::default()).is_none());
+        let t: Pool = pool_of(vec![new_spot("x", "Test", KF, [0.0; 3])], Vec::new());
+        let r: Rules = [("x".to_string(), Ruled { rule: "is_child and can_use(Hookshot) and can_get_night_gs".to_string(), classes: vec!["hookshot", NIGHT] })].into_iter().collect();
+        assert_eq!(unmet_note(&t, &r), Some(format!("{UNMET_NOTE} x label (hookshot).")));
+        assert!(unmet_note(&t, &Rules::new()).is_none());
+        assert!(unmet_note(&Pool::default(), &r).is_none());
     }
 
     #[test]

@@ -164,6 +164,9 @@
         "locations": {
             "Dodongos Cavern GS Back Room": "can_blast_or_smash"
         },
+        "gs_pool": {
+            "dc-back-room-boulder": "can_blast_or_smash"
+        },
         "exits": {
             "Dodongos Cavern Lobby": "True",
             "Dodongos Cavern Before Boss": "True"

@@ -254,12 +254,26 @@ fn term_classes(t: &Term) -> Vec<&'static str> {
     out
 }
 
-pub fn classes_of(rule: &str) -> Res<Vec<&'static str>> {
+fn terms_of(rule: &str) -> Res<Vec<Term>> {
     let mut p: Parser = Parser { t: tokens(rule)?, i: 0 };
     let terms: Vec<Term> = p.or()?;
     if p.i != p.t.len() {
         return Err(E::Msg(format!("logic rule: could not read all of {rule}")));
     }
+    Ok(terms)
+}
+
+pub fn every_way_has(rule: &str, word: &str) -> Res<bool> {
+    let terms: Vec<Term> = terms_of(rule)?;
+    Ok(!terms.is_empty()
+        && terms.iter().all(|t| {
+            let cut: usize = t.iter().position(|w| w == "not").unwrap_or(t.len());
+            t[..cut].iter().any(|w| w == word)
+        }))
+}
+
+pub fn classes_of(rule: &str) -> Res<Vec<&'static str>> {
+    let terms: Vec<Term> = terms_of(rule)?;
     if terms.is_empty() {
         return Err(E::Msg(format!("logic rule: {rule} can never be met")));
     }
@@ -545,16 +559,41 @@ mod tests {
     }
 
     #[test]
-    fn every_shipped_pool_spot_rule_reads_back_as_its_needs() {
+    fn every_shipped_pool_spot_rule_in_the_world_files_reads_into_classes() {
         let p: gs_move::Pool = gs_move::table().unwrap();
         assert!(!p.pool.is_empty());
+        let files: Vec<crate::logic_json::Json> = gs_move::world_logic().unwrap();
+        gs_move::check_orphans(&files, &p).unwrap();
+        let rules: gs_move::Rules = gs_move::rules_in(&files, &p).unwrap();
+        assert_eq!(rules.len(), p.pool.len());
         for c in &p.pool {
-            let r: String = gs_move::rule_for(c).unwrap();
-            let mut want: Vec<&str> = c.needs.iter().map(String::as_str).collect();
-            want.sort();
-            want.dedup();
-            assert_eq!(classes_of(&r).unwrap(), want, "{}: {r}", c.id);
+            let r: &gs_move::Ruled = &rules[&c.id];
+            assert_eq!(classes_of(&r.rule).unwrap(), r.classes, "{}: {}", c.id, r.rule);
+            assert!(r.classes.iter().all(|x| gs_move::CLASSES.contains(x)), "{}: {:?}", c.id, r.classes);
         }
+        assert_eq!(rules["dc-back-room-boulder"].classes, vec!["bombable"]);
+        assert_eq!(rules["kf-know-it-all-house-ground"].classes, vec!["night"]);
+    }
+
+    #[test]
+    fn an_and_of_ors_reads_as_one_need_plus_either_tool() {
+        let r: &str = "(can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs";
+        assert_eq!(classes_of(r).unwrap(), vec!["boomerang", "hookshot", "night"]);
+        assert_eq!(classes_of("is_child and (can_use(Boomerang) or can_use(Hookshot)) and can_get_night_gs").unwrap(), vec!["boomerang", "hookshot", "night"]);
+        assert_eq!(classes_of("(can_use(Boomerang) or can_use(Hookshot) or can_use_projectile) and can_blast_or_smash").unwrap(), vec!["bombable", "boomerang", "hookshot", "ranged"]);
+        assert!(classes_of("(can_use(Boomerang) or can_blast_or_smash) and can_get_night_gs").unwrap_err().to_string().contains("different"));
+    }
+
+    #[test]
+    fn every_way_must_name_the_word() {
+        assert!(every_way_has("is_child and can_get_night_gs", "is_child").unwrap());
+        assert!(every_way_has("is_child and (can_use(Boomerang) or can_use(Hookshot))", "is_child").unwrap());
+        assert!(every_way_has("(is_child and Bombs) or (is_child and Hookshot)", "is_child").unwrap());
+        assert!(!every_way_has("(is_child and Bombs) or Hookshot", "is_child").unwrap());
+        assert!(!every_way_has("can_get_night_gs", "is_child").unwrap());
+        assert!(!every_way_has("not is_child", "is_child").unwrap());
+        assert!(!every_way_has("False", "is_child").unwrap());
+        assert!(every_way_has("(Bombs", "is_child").is_err());
     }
 
     #[test]

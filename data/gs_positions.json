@@ -1,6 +1,6 @@
-{"format": 2, "note": "Gold Skulltula pool, read by gs_move.rs. Each area keeps its vanilla count of Gold Skulltulas, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area.",
+{"format": 2, "note": "Gold Skulltula pool, read by gs_move.rs. Each area keeps its vanilla count of Gold Skulltulas, drawn for the seed from its vanilla spots (minus excluded_vanilla) and the pool spots of that area. Positions only: the logic rule of each pool spot is in data/logic/World, under gs_pool of its region.",
  "pool": [
-  {"id": "dc-back-room-boulder", "area": "Dodongos Cavern", "label": "Dodongos Cavern Back Room Bombable Rock", "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "region": "Dodongos Cavern Mouth", "to": [-39.26, 95.53, -103.21], "surface": "ground", "rotate": [0.0, 1.9042, 0.0], "needs": ["bombable"], "obstacles": [{"kind": "boulder", "at": [-39.26, 95.53, -103.21]}]},
-  {"id": "kf-know-it-all-house-ground", "area": "KF", "label": "KF Ground Beside Know It All House", "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "region": "Kokiri Forest", "to": [-85.66, 116.84, -19.17], "surface": "ground", "rotate": [0.0, 2.878, 0.0], "needs": ["night"], "nocturnal": true}
+  {"id": "dc-back-room-boulder", "area": "Dodongos Cavern", "label": "Dodongos Cavern Back Room Bombable Rock", "file": "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", "region": "Dodongos Cavern Mouth", "to": [-39.26, 95.53, -103.21], "surface": "ground", "rotate": [0.0, 1.9042, 0.0], "obstacles": [{"kind": "boulder", "at": [-39.26, 95.53, -103.21]}]},
+  {"id": "kf-know-it-all-house-ground", "area": "KF", "label": "KF Ground Beside Know It All House", "file": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "region": "Kokiri Forest", "to": [-85.66, 116.84, -19.17], "surface": "ground", "rotate": [0.0, 2.878, 0.0], "nocturnal": true}
  ],
  "excluded_vanilla": []}
