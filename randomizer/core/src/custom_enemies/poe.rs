@@ -94,8 +94,12 @@ const SISTERS_LAND: &str = "AI/PoeSisters.brain.landbattle.module.ainb";
 const SISTERS_UTIL: &str = "AI/Enemy_Poe_Sisters.utility.root.ainb";
 const MEG_BRAIN: &str = "AI/Enemy_MiddleBoss_Poe_Meg.brain.root.ainb";
 const MEG_UTIL: &str = "AI/Enemy_MiddleBoss_Poe_Meg.utility.root.ainb";
+const MEG_RETURN_EVENT: &str = "AI/ExecutePoeMegReturnFromEventAI.module.ainb";
+const MEG_COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_MiddleBoss_Poe_Meg.game__enemy__EnemyCommonParam.bgyml";
 const MEG_BB: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_Poe_Meg.engine__component__BlackboardParamTable.bgyml";
 const MEG_BATTLE_DISABLED: &str = "PoeMeg_IsBattleDisabledUntilAppear";
+const MEG_EVENT_VERB: i32 = 57;
+const FILTER_NONE: &str = "PerceptionFilterNone";
 const POE_BRAIN: &str = "AI/Enemy_Poe.brain.root.ainb";
 const POE_LAND: &str = "AI/Poe.brain.landbattle.module.ainb";
 const POE_UTIL: &str = "AI/Enemy_Poe.utility.root.ainb";
@@ -556,6 +560,24 @@ pub fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
 fn patch_meg_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     let (step1, _): (Vec<u8>, bool) = patch_sisters_brain(raw)?;
     let mut a: Ainb = Ainb::parse(&step1)?;
+    let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
+    if searches.is_empty() {
+        return Err(E::Format("enemy fix poe: meg brain lacks PerceptionTargetSearchAndSet"));
+    }
+    for i in searches {
+        a.force_s32(i, "SenseType", 0)?;
+        a.set_prop_bool(i, "TrackTarget", true)?;
+    }
+    let mut rewrote: usize = 0;
+    for i in a.find_els(SET_BRAIN) {
+        if a.prop_s32(i, "BrainVerb") == Some(GETUP_VERB) {
+            a.set_prop_s32(i, "BrainVerb", LAND_VERB)?;
+            rewrote += 1;
+        }
+    }
+    if rewrote == 0 {
+        return Err(E::Format("enemy fix poe: meg brain lacks GetUp BrainVerb setter"));
+    }
     let waits: Vec<usize> = a.find_els(BOKOBLIN_WAIT);
     let [wait_el] = waits.as_slice() else {
         return Err(E::Format("enemy fix poe: meg brain lacks unique Bokoblin.brain.wait.module"));
@@ -564,12 +586,51 @@ fn patch_meg_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     finish_ainb(a, MEG_BRAIN)
 }
 
+fn patch_meg_return_event(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut rewrote: usize = 0;
+    for i in a.find_els(SET_BRAIN) {
+        if a.prop_s32(i, "BrainVerb") == Some(MEG_EVENT_VERB) {
+            a.set_prop_s32(i, "BrainVerb", LAND_VERB)?;
+            rewrote += 1;
+        }
+    }
+    if rewrote == 0 {
+        return Err(E::Format("enemy fix poe: meg return event module lacks BrainVerb 57 setter"));
+    }
+    finish_ainb(a, MEG_RETURN_EVENT)
+}
+
+fn patch_meg_common(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if y.root.get("IsEnableOutRoomHomePos") == Some(&Node::Bool(true)) {
+        return Ok((raw.to_vec(), false));
+    }
+    y.root.set("IsEnableOutRoomHomePos", Node::Bool(true));
+    Ok((y.write()?, true))
+}
+
+fn patch_meg_sight(sight: &mut Node) {
+    sight.set("DefaultFilter", Node::Str(FILTER_NONE.to_string()));
+    sight.set("DiscoverAngle", Node::F32(HYRULE_ANGLE));
+    sight.set("DiscoverVerticalCloseRangeMin", Node::F32(VERT_MIN));
+    sight.set("DiscoverVerticalRangeMin", Node::F32(VERT_MIN));
+}
+
 fn patch_meg_perc(raw: &[u8]) -> Res<Vec<u8>> {
     let base_perc: Vec<u8> = patch_perc(raw)?;
     let mut y: Byml = Byml::parse(&base_perc)?;
+    y.root.set("IsForceSystemRange", Node::Bool(true));
+    y.root.set("DefaultFilter", Node::Str(FILTER_NONE.to_string()));
     y.root.set("UseIntuition", Node::Bool(true));
     let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("enemy fix poe: meg perception has no SightParam"))?;
+    patch_meg_sight(sight);
     sight.set("DiscoverHorizontalRange", Node::F32(MEG_SIGHT));
+    let custom: &mut Node = y.root.get_mut("CustomSightParam").ok_or(E::Format("enemy fix poe: meg perception has no CustomSightParam"))?;
+    for k in ["Sleep", "LandBattle"] {
+        let cs: &mut Node = custom.get_mut(k).ok_or_else(|| E::Msg(format!("enemy fix poe: meg CustomSightParam has no {k}")))?;
+        patch_meg_sight(cs);
+    }
     let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(E::Format("enemy fix poe: meg perception has no IntuitionParam"))?;
     intui.set("Range", Node::F32(MEG_INTUITION));
     intui.set("TrackRange", Node::F32(MEG_INTUITION));
@@ -904,6 +965,8 @@ pub fn build_with_global(base: &[Entry], modules: &[Entry], from: &str, class: &
     } else if is_meg(class) {
         replace_entry(&mut es, MEG_BRAIN, patch_meg_brain)?;
         replace_entry(&mut es, MEG_UTIL, |b| patch_utility_anchor(b, MEG_UTIL))?;
+        replace_entry(&mut es, MEG_RETURN_EVENT, patch_meg_return_event)?;
+        replace_entry(&mut es, MEG_COMMON, patch_meg_common)?;
         replace_entry(&mut es, MEG_BB, patch_meg_bb)?;
         es.push(Entry { name: dst_perc.clone(), data: patch_meg_perc(&p_entry.data)? });
         es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
@@ -1144,6 +1207,33 @@ mod tests {
         assert!(m_bools.iter().any(|x| x.get("BBKey").and_then(Node::as_str) == Some(MEG_BATTLE_DISABLED) && x.get("InitVal") == Some(&Node::Bool(false))));
         let m_perc: Byml = Byml::parse(&crate::sarc::get(&mes, &pk::perception_file(MEG)).unwrap().data).unwrap();
         assert_eq!(m_perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
+        assert_eq!(m_perc.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
+        assert_eq!(m_perc.root.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
+        for s_node in [
+            m_perc.root.get("SightParam").unwrap(),
+            m_perc.root.get("CustomSightParam").unwrap().get("Sleep").unwrap(),
+            m_perc.root.get("CustomSightParam").unwrap().get("LandBattle").unwrap(),
+        ] {
+            assert_eq!(s_node.get("DefaultFilter"), Some(&Node::Str(FILTER_NONE.to_string())));
+            assert_eq!(s_node.get("DiscoverAngle"), Some(&Node::F32(HYRULE_ANGLE)));
+            assert_eq!(s_node.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(VERT_MIN)));
+            assert_eq!(s_node.get("DiscoverVerticalRangeMin"), Some(&Node::F32(VERT_MIN)));
+        }
+        let m_com: Byml = Byml::parse(&crate::sarc::get(&mes, MEG_COMMON).unwrap().data).unwrap();
+        assert_eq!(m_com.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
+        let m_brain: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_BRAIN).unwrap().data).unwrap();
+        for i in m_brain.find_els(TARGET_SEARCH) {
+            assert_eq!(m_brain.in_s32(i, "SenseType"), Some(0));
+            assert_eq!(m_brain.prop_bool(i, "TrackTarget"), Some(true));
+        }
+        for i in m_brain.find_els(SET_BRAIN) {
+            assert_ne!(m_brain.prop_s32(i, "BrainVerb"), Some(GETUP_VERB));
+        }
+        let m_ret: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_RETURN_EVENT).unwrap().data).unwrap();
+        for i in m_ret.find_els(SET_BRAIN) {
+            assert_ne!(m_ret.prop_s32(i, "BrainVerb"), Some(MEG_EVENT_VERB));
+            assert_eq!(m_ret.prop_s32(i, "BrainVerb"), Some(LAND_VERB));
+        }
         let m_util: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_UTIL).unwrap().data).unwrap();
         let m_anch: usize = m_util.find_els(ANCHOR_HOME)[0];
         assert!(!(0..m_util.els.len()).filter(|&i| m_util.el_type(i) == 3).any(|i| m_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == m_anch))));

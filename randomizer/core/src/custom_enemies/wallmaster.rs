@@ -18,12 +18,25 @@ pub const CLASS: &str = "Enemy_C_Wallmaster";
 pub const KIND: &str = CLASS;
 pub const WAIT: &str = "AI/Wallmaster.brain.wait.module.ainb";
 pub const LAND: &str = "AI/Wallmaster.brain.landbattle.module.ainb";
+pub const BRAIN: &str = "AI/Enemy_Wallmaster.brain.root.ainb";
+pub const LAND_SEQ: &str = "AI/Enemy_Wallmaster_LandBattle.actionseq.root.ainb";
+pub const DISAPPEAR: &str = "AI/Wallmaster.action.disappear.module.ainb";
 pub const UTILITY: &str = "AI/Enemy_Wallmaster.utility.root.ainb";
 const ACTIVE_KEY: &str = "IsActive";
 const ROOM_CHK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
 const NOOP: &str = "ExecuteGenericSetResultNone";
 const STACK: &str = "SelectorStackNode";
 const ANCHOR_HOME: &str = "ExecuteSetHomePosFromRoomAnchor";
+const WAIT_MOD: &str = "Wallmaster.brain.wait.module";
+const SET_BRAIN: &str = "OneShotBSABrainVerbSetter";
+const GRAB_CHK: &str = "QueryWallmasterGetIsTargetEnableGrab";
+const MULTI_BOOL: &str = "QueryGenericMultiBool";
+const FADE_OUT: &str = "OneShotStartModelAlphaFadeOut";
+const DUMMY: &str = "ExecuteGenericDummyAction";
+const BOOL_KIND: usize = 1;
+const BOOL_SEL: u16 = 7;
+const UNMAPPED_VERB: i32 = 20;
+const LAND_VERB: i32 = 12;
 const PERC_REF: &str = "PerceptionReceiverRef";
 const RANGE: f32 = 16.0;
 const TRACK_RANGE: f32 = 24.0;
@@ -79,11 +92,91 @@ pub fn patch_land(raw: &[u8]) -> Res<Vec<u8>> {
         .ok_or(E::Format("wallmaster fix: SelectorStackNode does not reference SelectorCheckDungeonRoom"))?;
     let old: Plug = a.params[stack_el].remove_plug(2, pos)?;
     a.params[stack_el].add_plug(2, pos, Plug { a: noop_el as u32, b: old.b, extra: old.extra })?;
+    let mut rewrote: usize = 0;
+    for i in a.find_els(SET_BRAIN) {
+        if a.prop_s32(i, "BrainVerb") == Some(UNMAPPED_VERB) {
+            a.set_prop_s32(i, "BrainVerb", LAND_VERB)?;
+            rewrote += 1;
+        }
+    }
+    if rewrote == 0 {
+        return Err(E::Format("wallmaster fix: LandBattle module lacks BrainVerb 20 setter"));
+    }
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
         return Err(E::Msg(format!("wallmaster fix: LandBattle module failed audit: {}", errs.join("; "))));
     }
     a.write()
+}
+
+pub fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let waits: Vec<usize> = a.find_els(WAIT_MOD);
+    let [wait_el] = waits.as_slice() else {
+        return Err(E::Format("wallmaster fix: brain root should have one Wallmaster.brain.wait.module"));
+    };
+    a.set_prop_bool(*wait_el, "IsCheckTargetBySystem", true)?;
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("wallmaster fix: brain root failed audit: {}", errs.join("; "))));
+    }
+    a.write()
+}
+
+pub fn patch_land_seq(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let grabs: Vec<usize> = a.find_els(GRAB_CHK);
+    let [grab_el] = grabs.as_slice() else {
+        return Err(E::Format("wallmaster fix: LandBattle seq should have one QueryWallmasterGetIsTargetEnableGrab"));
+    };
+    let grab_el: usize = *grab_el;
+    let multi_el: usize = a
+        .find_els(MULTI_BOOL)
+        .into_iter()
+        .find(|&i| a.params[i].group(0).iter().any(|pl| pl.a as usize == grab_el))
+        .ok_or(E::Format("wallmaster fix: LandBattle seq lacks QueryGenericMultiBool reading grab check"))?;
+    let sel_el: usize = (0..a.els.len())
+        .find(|&i| a.el_type(i) == BOOL_SEL && a.find_in(i, BOOL_KIND, "Input").and_then(|g| a.input(BOOL_KIND, g)).is_some_and(|inp| inp.src == multi_el as i16))
+        .ok_or(E::Format("wallmaster fix: LandBattle seq lacks BoolSelector reading multi bool"))?;
+    a.force_bool(sel_el, "Input", false)?;
+    a.link_bool(sel_el, "Input", grab_el as i16, 0)?;
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("wallmaster fix: LandBattle seq failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("wallmaster fix: LandBattle seq does not read back"));
+    }
+    Ok(out)
+}
+
+pub fn patch_disappear(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let sel_el: usize = (0..a.els.len())
+        .find(|&i| {
+            if a.el_type(i) != BOOL_SEL {
+                return false;
+            }
+            let tr: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "True").map(|pl| pl.a as usize);
+            let fl: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "False").map(|pl| pl.a as usize);
+            let has_fade: bool = tr.is_some_and(|t| a.el_type(t) == 3 && a.params[t].group(2).iter().any(|pl| a.el_name(pl.a as usize) == FADE_OUT));
+            let has_dummy: bool = fl.is_some_and(|f| a.el_name(f) == DUMMY);
+            has_fade && has_dummy
+        })
+        .ok_or(E::Format("wallmaster fix: disappear module lacks fade-out BoolSelector"))?;
+    a.force_bool(sel_el, "Input", true)?;
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("wallmaster fix: disappear module failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("wallmaster fix: disappear module does not read back"));
+    }
+    Ok(out)
 }
 
 pub fn patch_utility(raw: &[u8]) -> Res<Vec<u8>> {
@@ -131,6 +224,12 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     w.data = patch_wait(&w.data)?;
     let l: &mut Entry = out.iter_mut().find(|e| e.name == LAND).ok_or(E::Format("wallmaster fix: pack has no LandBattle module"))?;
     l.data = patch_land(&l.data)?;
+    let br: &mut Entry = out.iter_mut().find(|e| e.name == BRAIN).ok_or(E::Format("wallmaster fix: pack has no brain root"))?;
+    br.data = patch_brain_root(&br.data)?;
+    let ls: &mut Entry = out.iter_mut().find(|e| e.name == LAND_SEQ).ok_or(E::Format("wallmaster fix: pack has no LandBattle seq"))?;
+    ls.data = patch_land_seq(&ls.data)?;
+    let ds: &mut Entry = out.iter_mut().find(|e| e.name == DISAPPEAR).ok_or(E::Format("wallmaster fix: pack has no disappear module"))?;
+    ds.data = patch_disappear(&ds.data)?;
     let u: &mut Entry = out.iter_mut().find(|e| e.name == UTILITY).ok_or(E::Format("wallmaster fix: pack has no utility root"))?;
     u.data = patch_utility(&u.data)?;
     let src_perc: String = pk::perception_file(from);
@@ -225,6 +324,27 @@ mod tests {
         let room_el: usize = land.find_els(ROOM_CHK)[0];
         let stack_el: usize = land.find_els(STACK)[0];
         assert!(!land.params[stack_el].group(2).iter().any(|pl| pl.a as usize == room_el));
+        for i in land.find_els(SET_BRAIN) {
+            assert_ne!(land.prop_s32(i, "BrainVerb"), Some(UNMAPPED_VERB));
+        }
+
+        let br: Ainb = Ainb::parse(&es.iter().find(|x| x.name == BRAIN).unwrap().data).unwrap();
+        assert!(audit(&br).is_empty(), "{:?}", audit(&br));
+        let bw: usize = br.find_els(WAIT_MOD)[0];
+        assert_eq!(br.prop_bool(bw, "IsCheckTargetBySystem"), Some(true));
+
+        let ls: Ainb = Ainb::parse(&es.iter().find(|x| x.name == LAND_SEQ).unwrap().data).unwrap();
+        assert!(audit(&ls).is_empty(), "{:?}", audit(&ls));
+        let grab_el: i16 = ls.find_els(GRAB_CHK)[0] as i16;
+        assert!((0..ls.els.len()).any(|i| ls.el_type(i) == BOOL_SEL && ls.find_in(i, BOOL_KIND, "Input").and_then(|g| ls.input(BOOL_KIND, g)).is_some_and(|inp| inp.src == grab_el)));
+
+        let ds: Ainb = Ainb::parse(&es.iter().find(|x| x.name == DISAPPEAR).unwrap().data).unwrap();
+        assert!(audit(&ds).is_empty(), "{:?}", audit(&ds));
+        assert!((0..ds.els.len()).any(|i| {
+            ds.el_type(i) == BOOL_SEL
+                && ds.find_in(i, BOOL_KIND, "Input").and_then(|g| ds.input(BOOL_KIND, g)).is_some_and(|inp| inp.src < 0 && inp.val == &[1, 0, 0, 0])
+                && ds.params[i].group(2).iter().any(|pl| ds.s(pl.b) == "True" && ds.params[pl.a as usize].group(2).iter().any(|q| ds.el_name(q.a as usize) == FADE_OUT))
+        }));
 
         let util: Ainb = Ainb::parse(&es.iter().find(|x| x.name == UTILITY).unwrap().data).unwrap();
         assert!(audit(&util).is_empty(), "{:?}", audit(&util));
