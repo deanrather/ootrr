@@ -343,11 +343,21 @@ thread_local! {
 }
 
 #[cfg(test)]
+struct ResetFixture(Option<String>);
+
+#[cfg(test)]
+impl Drop for ResetFixture {
+    fn drop(&mut self) {
+        let prev: Option<String> = self.0.take();
+        FIXTURE.with(|x| *x.borrow_mut() = prev);
+    }
+}
+
+#[cfg(test)]
 pub fn with_fixture<T>(json: &str, f: impl FnOnce() -> T) -> T {
-    FIXTURE.with(|x| *x.borrow_mut() = Some(json.to_string()));
-    let out: T = f();
-    FIXTURE.with(|x| *x.borrow_mut() = None);
-    out
+    let prev: Option<String> = FIXTURE.with(|x| x.borrow_mut().replace(json.to_string()));
+    let _reset: ResetFixture = ResetFixture(prev);
+    f()
 }
 
 pub fn load_rooms() -> Res<Vec<SilverRoom>> {
@@ -672,5 +682,15 @@ mod tests {
             all.dedup();
             assert_eq!(all.len(), GOT + 1);
         }
+    }
+
+    #[test]
+    fn with_fixture_clears_after_a_panic() {
+        let r: std::thread::Result<()> = std::panic::catch_unwind(|| {
+            with_fixture("{}", || panic!("boom"));
+        });
+        assert!(r.is_err());
+        let rs: Vec<SilverRoom> = load_rooms().unwrap();
+        assert_eq!(rs.len(), 2);
     }
 }
