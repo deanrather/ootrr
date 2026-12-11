@@ -111,6 +111,7 @@ pub struct Plan {
     pub master_sword: bool,
     pub child_wallet: bool,
     pub enemy_souls: bool,
+    pub starting_enemy_souls: usize,
     pub sot_swap: bool,
     pub grottos: bool,
     pub short: bool,
@@ -485,6 +486,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let child_wallet: bool = crate::child_wallet::read(s, &mut bad);
     let enemy_souls: bool = crate::enemy_souls::read(s, qol.navi, &mut bad);
+    let starting_enemy_souls: usize = crate::enemy_souls::read_start(s, enemy_souls, &mut bad);
     let sot_swap: bool = toggle(s, crate::sot_swap::SETTING, &mut bad);
     let grottos: bool = toggle(s, crate::grotto_shuffle::SETTING, &mut bad);
     if let Err(e) = crate::boss_shuffle::read(s) {
@@ -690,7 +692,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, sot_swap, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, starting_enemy_souls, sot_swap, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]

@@ -483,7 +483,7 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         p.notes.extend(n);
     }
     if p.enemy_souls {
-        let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base)?;
+        let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
     if p.rewards.trade {

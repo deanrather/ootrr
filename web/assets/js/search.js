@@ -13,6 +13,7 @@ const ALIASES = {
   shuffle_boss_souls: "soul souls soulsanity boss gohma dodongo barinade phantom volvagia morpha bongo twinrova",
   shuffle_ganon_soul: "soul souls soulsanity boss ganon ganondorf tower navi door",
   shuffle_enemy_souls: "soul souls soulsanity enemy enemies kill kinds navi",
+  starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",

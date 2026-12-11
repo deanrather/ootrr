@@ -7,27 +7,37 @@ use crate::world::{LocId as LI, Placement as PM, World as WO};
 
 pub const SHORT: &str = "enemy souls: each soul takes the place of a junk item of the pool";
 
-pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM) -> R<Vec<String>> {
-    let n: usize = SL.len();
+pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM, seed: &str) -> R<Vec<String>> {
+    let start: Vec<&'static crate::boss_souls::Boss> = crate::enemy_souls::starting_souls(seed, p.starting_enemy_souls);
+    let want: Vec<&'static crate::boss_souls::Boss> = SL.iter().filter(|b| !start.iter().any(|x| x.item == b.item)).collect();
+    let n: usize = want.len();
     let spots: Vec<LI> = crate::boss_souls::pool::spots(d, w, free, base);
     if spots.len() < n {
         return Err(E::Msg(format!("{SHORT}: the pool has {} left and the {n} souls need one each. Shuffle chests (all or dungeons), freestanding items, pots or more checks", spots.len())));
     }
-    for b in &SL {
+    for b in &want {
         let h: usize = crate::boss_souls::pool::homes(d, w, p, free, b);
         if h < n {
             return Err(E::Msg(format!("enemy souls: only {h} shuffled spots can hold {}, shuffle more chests, NPC gifts, freestanding items, shops or Gold Skulltulas", b.item)));
         }
     }
     let mut picked: Vec<(LI, II)> = Vec::with_capacity(n);
-    for (b, l) in SL.iter().zip(spots) {
+    for (b, l) in want.iter().zip(spots) {
         let it: II = w.item(b.item).ok_or_else(|| E::Msg(format!("enemy souls: {} is not a logic item", b.item)))?;
         picked.push((l, it));
     }
     for (l, it) in picked {
         base.put(l, it);
     }
-    Ok(vec![format!("Enemy souls: {n} low rupees of the pool became the {n} enemy souls.")])
+    let mut notes: Vec<String> = Vec::new();
+    if n > 0 {
+        notes.push(format!("Enemy souls: {n} low rupees of the pool became the {n} enemy souls."));
+    }
+    if !start.is_empty() {
+        let names: Vec<&str> = start.iter().map(|b| b.item).collect();
+        notes.push(format!("Starting enemy souls ({}): {}.", start.len(), names.join(", ")));
+    }
+    Ok(notes)
 }
 
 #[cfg(test)]
@@ -105,11 +115,11 @@ mod tests {
         assert!(all.len() >= SL.len(), "{}", all.len());
         let few: Vec<LI> = all.into_iter().take(SL.len() - 1).collect();
         let mut b: PM = v.clone();
-        let e: String = add(&d, &w, &p, &few, &mut b).unwrap_err().to_string();
+        let e: String = add(&d, &w, &p, &few, &mut b, "short").unwrap_err().to_string();
         assert!(e.contains(SHORT) && e.contains("the pool has 37 left and the 38 souls need one each"), "{e}");
         assert!((0..w.locs.len()).all(|l| b.get(l) == v.get(l)));
         let mut none: PM = v.clone();
-        assert!(add(&d, &w, &p, &[], &mut none).is_err());
+        assert!(add(&d, &w, &p, &[], &mut none, "short").is_err());
         assert!((0..w.locs.len()).all(|l| none.get(l) == v.get(l)));
     }
 
@@ -125,5 +135,20 @@ mod tests {
             assert_eq!(a.report, b.report);
             assert!(a.seed_file.placements.values().all(|i| !crate::enemy_souls::is_item(i)));
         }
+    }
+
+    #[test]
+    fn starting_enemy_souls_leave_the_pool_and_still_generate_beatable_seeds() {
+        let d: D = D::load().unwrap();
+        let mut s: S = on(&S::default(), false);
+        s.set(crate::enemy_souls::START_SETTING, V::Int(10)).unwrap();
+        let g: Gn = gd(&d, &s, "start-ten-souls", &GO::default()).unwrap();
+        let start: Vec<&'static crate::boss_souls::Boss> = crate::enemy_souls::starting_souls("start-ten-souls", 10);
+        let placed: Vec<&String> = g.seed_file.placements.values().filter(|i| crate::enemy_souls::is_item(i)).collect();
+        assert_eq!(placed.len(), SL.len() - 10);
+        for b in &start {
+            assert!(!placed.iter().any(|i| i.as_str() == b.item), "starting soul {} was also placed", b.item);
+        }
+        assert!(g.report.contains("Starting enemy souls (10):"));
     }
 }

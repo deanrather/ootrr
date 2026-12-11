@@ -12,8 +12,11 @@ pub use souls::{is_item, of_item, KIND};
 
 pub const SETTING: &str = "shuffle_enemy_souls";
 pub const NUM: u16 = 607;
+pub const START_SETTING: &str = "starting_enemy_souls";
+pub const START_NUM: u16 = 609;
 pub const LOGIC: &str = "ootrr_enemy_souls";
 pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on.";
+pub const START_TIP: &str = "Start the game with this many random enemy souls already owned. Those families appear right away and leave the shuffled pool.";
 pub const NOTE: &str = "Enemy souls: each kind of enemy stays away until its soul is found, and the soul is shuffled into the pool.";
 pub const NEEDS_NAVI: &str = "shuffle_enemy_souls needs navi_return on, because Return with Navi is the way out of a room whose enemies have no soul yet";
 
@@ -23,6 +26,34 @@ pub fn read(s: &St, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) 
         bad.push(NEEDS_NAVI.to_string());
     }
     on
+}
+
+pub fn read_start(s: &St, on: bool, bad: &mut Vec<String>) -> usize {
+    let n: i64 = s.int(START_SETTING).unwrap_or_else(|e| {
+        bad.push(e.to_string());
+        0
+    });
+    if !on {
+        return 0;
+    }
+    let max: usize = souls::SOULS.len();
+    if n < 0 || n as usize > max {
+        bad.push(format!("{START_SETTING} must be between 0 and {max}, got {n}"));
+        return 0;
+    }
+    n as usize
+}
+
+pub fn starting_souls(seed: &str, count: usize) -> Vec<&'static crate::boss_souls::Boss> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let mut all: Vec<&'static crate::boss_souls::Boss> = souls::SOULS.iter().collect();
+    let mut rng: crate::rng::Rng = crate::rng::Rng::from_text(&format!("{seed}/starting_enemy_souls"));
+    rng.shuffle(&mut all);
+    all.truncate(count.min(all.len()));
+    all.sort_by_key(|b| b.item);
+    all
 }
 
 pub fn wanted(over: &[(&str, &str)]) -> bool {
@@ -103,5 +134,21 @@ mod tests {
         assert!(!wanted(&[(LOGIC, "false")]) && !wanted(&[]));
         assert_eq!(notes(true), vec![NOTE.to_string()]);
         assert!(notes(false).is_empty());
+    }
+
+    #[test]
+    fn starting_enemy_souls_is_zero_by_default_unique_and_deterministic() {
+        let s: St = St::default();
+        assert_eq!(s.int(START_SETTING).unwrap(), 0);
+        assert_eq!(crate::settings::schema().get(START_SETTING).unwrap().num, START_NUM);
+        assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == START_NUM).count(), 1);
+        assert!(crate::settings::list::retired_num(START_NUM).is_none());
+        assert!(START_TIP.split_whitespace().count() < 50);
+        let a: Vec<&'static crate::boss_souls::Boss> = starting_souls("seed-a", 5);
+        let b: Vec<&'static crate::boss_souls::Boss> = starting_souls("seed-a", 5);
+        assert_eq!(a.len(), 5);
+        assert_eq!(a.iter().map(|x| x.item).collect::<Vec<_>>(), b.iter().map(|x| x.item).collect::<Vec<_>>());
+        assert!(starting_souls("seed-a", 0).is_empty());
+        assert_eq!(starting_souls("seed-a", 99).len(), souls::SOULS.len());
     }
 }

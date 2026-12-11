@@ -666,6 +666,11 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::boss_souls::GANON_NUM, crate::boss_souls::GANON_SETTING, "shuffle", "Shuffle Ganondorf's Soul", false).tip(crate::boss_souls::GANON_TIP));
     s.push(Setting::toggle(crate::enemy_souls::NUM, crate::enemy_souls::SETTING, "shuffle", "Shuffle Enemy Souls", false).tip(crate::enemy_souls::TIP).when_not(crate::qol::NAVI, "off"));
     s.push(
+        Setting::number(crate::enemy_souls::START_NUM, crate::enemy_souls::START_SETTING, "shuffle", "Starting Enemy Souls", 0, 0, crate::enemy_souls::souls::SOULS.len() as i64)
+            .tip(crate::enemy_souls::START_TIP)
+            .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),

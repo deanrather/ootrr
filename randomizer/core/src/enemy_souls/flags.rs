@@ -5,17 +5,29 @@ use crate::error::Res as R;
 use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ou;
 
-pub fn add_flags(raw: &[u8]) -> R<Vec<u8>> {
+pub fn add_flags_with(raw: &[u8], start_flags: &[&str]) -> R<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    crate::ap::saved::add_bools(&mut y, &fl(true))?;
+    let rows: Vec<(String, bool)> = fl(true).into_iter().map(|n| {
+        let on: bool = start_flags.contains(&n.as_str());
+        (n, on)
+    }).collect();
+    crate::ap::saved::add_bools_with(&mut y, &rows)?;
     y.write()
 }
 
-pub fn stage(rf: &mut Rf, more: &mut Vec<Ou>, on: bool) -> R<()> {
+pub fn add_flags(raw: &[u8]) -> R<Vec<u8>> {
+    add_flags_with(raw, &[])
+}
+
+pub fn stage(rf: &mut Rf, more: &mut Vec<Ou>, on: bool, start_flags: &[&str]) -> R<()> {
     if !on {
         return Ok(());
     }
-    mg(rf, more, crate::chest_slot::LIST, add_flags)
+    let owned: Vec<String> = start_flags.iter().map(|s| (*s).to_string()).collect();
+    mg(rf, more, crate::chest_slot::LIST, move |raw: &[u8]| {
+        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+        add_flags_with(raw, &refs)
+    })
 }
 
 #[cfg(test)]
@@ -47,13 +59,19 @@ mod tests {
         assert_eq!(&new[old.len()..], &want[..]);
         assert!(add_flags(&once).is_err(), "a second patch adds the same flags again");
         let mut off: Vec<Ou> = Vec::new();
-        stage(&mut rf, &mut off, false).unwrap();
+        stage(&mut rf, &mut off, false, &[]).unwrap();
         assert!(off.is_empty());
         let mut on: Vec<Ou> = Vec::new();
-        stage(&mut rf, &mut on, true).unwrap();
+        stage(&mut rf, &mut on, true, &[]).unwrap();
         assert_eq!(on.len(), 1);
         let back: Vec<N> = rows(&By::parse(&rf.zs.decompress(&on[0].z).unwrap()).unwrap());
         assert_eq!(back.len() - old.len(), 38);
+        let mut started: Vec<Ou> = Vec::new();
+        let start_two: [&str; 2] = ["Ootrr_EnemySoul_Stalfos", "Ootrr_EnemySoul_Keese"];
+        stage(&mut rf, &mut started, true, &start_two).unwrap();
+        let srows: Vec<N> = rows(&By::parse(&rf.zs.decompress(&started[0].z).unwrap()).unwrap());
+        let trues: usize = srows[old.len()..].iter().filter(|r| r.get("DefaultValue") == Some(&N::Bool(true))).count();
+        assert_eq!(trues, 2);
         eprintln!("flag list: {} saved Bools vanilla, {} with enemy souls on, {} off", old.len(), back.len(), old.len());
     }
 }
