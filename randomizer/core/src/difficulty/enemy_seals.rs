@@ -26,7 +26,7 @@ use crate::zs;
 
 pub const TEMPLATE_LOGIC: &str = "Logic/Tunnel_AdultAttention_Prefab_152f.logic.module.ainb";
 pub const SEAL_LOGIC: &str = "Logic/Ootrr_SoulSeal_Check.logic.module.ainb";
-pub const SEAL_MODULE: &str = "Logic/Root/Ootrr_SoulSeal_Check.logic.root.ain";
+pub const SEAL_MODULE: &str = "Logic/Module/Ootrr_SoulSeal_Check/Ootrr_SoulSeal_Check.logic.module.ain";
 pub const CHECK_ID: &str = "CheckAttentionActor_fc75";
 pub const REQ_ID: &str = "EventRequestActor_73fa";
 pub const TEMPLATE_FLOW: &str = "Field_TunnelTooSmall";
