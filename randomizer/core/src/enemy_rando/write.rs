@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 
+use crate::ainb::build::{Spec as Sp, QUERY};
+use crate::ainb::{audit, Ainb as Ai, Input as Inp};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, floormaster_mini::retitle, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -14,6 +16,8 @@ use crate::enemy_rando::swap_miniboss as smb;
 use crate::enemy_rando::swap_plando::Entry as En;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
+use crate::murmur::murmur3_32 as m32;
 use crate::placement::hash_of as hof;
 use crate::qol::Have as Hv;
 use crate::rng::Rng;
@@ -776,11 +780,180 @@ pub fn write(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Written> {
     write_forced(rf, have, picks, &[])
 }
 
+fn dead_hand_input_src(a: &Ai, el: usize, name: &str) -> Option<(usize, i16)> {
+    let idx: usize = a.find_in(el, 1, name)?;
+    let inp: Inp = a.input(1, idx)?;
+    if inp.src >= 0 {
+        let src: usize = inp.src as usize;
+        a.query_pos(src)?;
+        Some((src, inp.plug))
+    } else {
+        None
+    }
+}
+
+fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
+    let nm: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let seed: String = format!("{} {id}", enc::SEED);
+    let mut s: Sp = Sp::node("ActorLogicSimpleActor", &seed).prop(3, "InstanceName", nm);
+    s = match create {
+        Some((src, plug)) => s.linked(1, "Logic_Create", src, plug),
+        None => s.idle(1, "Logic_Create", one),
+    };
+    s = match delete {
+        Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
+        None => s.idle(1, "Logic_Delete", zero.clone()),
+    };
+    s = match respawn {
+        Some((src, plug)) => s.linked(1, "RespawnTrigger", src, plug),
+        None => s.idle(1, "RespawnTrigger", zero),
+    };
+    s = s.spare(1, "Dead").spare(1, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
+    let Some(body) = acts.iter().find(|a| hof(a) == Some(bh) && origin(gy(a)) == enc::HAND) else {
+        return Vec::new();
+    };
+    let Some(links) = body.get("Links").and_then(|l| l.as_arr()) else {
+        return Vec::new();
+    };
+    let mut out: Vec<u64> = Vec::new();
+    for l in links {
+        if l.get("Gyaml").and_then(|v| v.as_str()) == Some("Reference")
+            && l.get("Src") == Some(&Nd::U64(bh))
+            && let Some(Nd::U64(dst)) = l.get("Dst")
+            && acts.iter().any(|a| hof(a) == Some(*dst) && gy(a) == enc::FINGERS)
+        {
+            out.push(*dst);
+        }
+    }
+    out
+}
+
+fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
+    let bodies: Vec<u64> = picks.iter().filter(|p| origin(&p.to) == enc::HAND && p.from != enc::HAND).map(|p| p.hash).collect();
+    if bodies.is_empty() {
+        return Ok(());
+    }
+    let static_suffix: String = format!("_Static{EXT}");
+    let static_idxs: Vec<usize> = outs.iter().enumerate().filter(|(_, o)| o.path.starts_with(BANC) && o.path.ends_with(&static_suffix)).map(|(i, _)| i).collect();
+    let mut new_graphs: Vec<Ot> = Vec::new();
+    for oi in static_idxs {
+        let path: String = outs[oi].path.clone();
+        let id: u32 = dict_id(&outs[oi].z).unwrap_or(BANC_DICT);
+        let raw_b: Vec<u8> = rf.zs.decompress(&outs[oi].z)?;
+        let mut y: By = By::parse(&raw_b)?;
+        let hands_by_body: Map<u64, Vec<u64>> = {
+            let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap_or(&[]);
+            bodies.iter().filter_map(|&bh| {
+                let hs: Vec<u64> = dead_hand_links(acts, bh);
+                (!hs.is_empty()).then_some((bh, hs))
+            }).collect()
+        };
+        if hands_by_body.is_empty() {
+            continue;
+        }
+        let Some(groups) = y.root.get_mut("AiGroups").and_then(|v| v.as_arr_mut()) else {
+            continue;
+        };
+        let mut changed: bool = false;
+        for ag in groups.iter_mut() {
+            let Some(ag_hash) = hof(ag) else {
+                continue;
+            };
+            let Some(logic) = ag.get("Logic").and_then(|v| v.as_str()).map(str::to_string) else {
+                continue;
+            };
+            let Some(stem) = logic.rsplit('/').next() else {
+                continue;
+            };
+            let matches: Vec<(u64, String, Vec<u64>)> = ag
+                .get("References")
+                .and_then(|v| v.as_arr())
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|r| {
+                    let Nd::U64(h) = r.get("Reference")? else {
+                        return None;
+                    };
+                    let hs: &Vec<u64> = hands_by_body.get(h)?;
+                    let rid: String = r.get("Id").and_then(|v| v.as_str())?.to_string();
+                    Some((*h, rid, hs.clone()))
+                })
+                .collect();
+            if matches.is_empty() {
+                continue;
+            }
+            let src_path: String = format!("Logic/{stem}b");
+            let src_raw: Vec<u8> = if let Some(o) = outs.iter().find(|o| o.path == src_path) {
+                o.z.clone()
+            } else if let Some(b) = have(&src_path) {
+                b
+            } else if let Ok(b) = rf.read(&src_path) {
+                b
+            } else {
+                continue;
+            };
+            let mut a: Ai = Ai::parse(&src_raw)?;
+            let mut added_refs: Vec<Nd> = Vec::new();
+            for (bh, body_id, hs) in &matches {
+                let Some(body_el) = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(body_id.as_str())) else {
+                    continue;
+                };
+                let create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
+                let delete: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Delete");
+                let respawn: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "RespawnTrigger");
+                if create.is_none() && delete.is_none() && respawn.is_none() {
+                    continue;
+                }
+                for (idx, &hh) in hs.iter().enumerate() {
+                    let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", *bh as u32);
+                    dead_hand_actor_node(&mut a, &hid, create, delete, respawn)?;
+                    added_refs.push(am::link(&hid, hh));
+                }
+            }
+            if added_refs.is_empty() {
+                continue;
+            }
+            let tag: u32 = m32(format!("ootrr deadhand {path} {ag_hash:016x}").as_bytes(), 0);
+            let mod_name: String = format!("Ootrr_DeadHand_{tag:08x}");
+            let new_logic: String = format!("Logic/Module/{mod_name}/{mod_name}.logic.module.ain");
+            let new_ainb: String = format!("Logic/{mod_name}.logic.module.ainb");
+            retitle(&mut a, &format!("{mod_name}.logic.module"));
+            let bad: Vec<String> = audit(&a);
+            if !bad.is_empty() {
+                return Err(E::Msg(format!("enemy write: {new_ainb}: {}", bad.join("; "))));
+            }
+            let written: Vec<u8> = a.write()?;
+            let new_len: usize = written.len();
+            new_graphs.push(Ot { path: new_ainb, old: 0, new: new_len, z: written });
+            ag.set("Logic", Nd::Str(new_logic));
+            if let Some(refs) = ag.get_mut("References").and_then(|v| v.as_arr_mut()) {
+                refs.extend(added_refs);
+            }
+            changed = true;
+        }
+        if changed {
+            let next_raw: Vec<u8> = y.write()?;
+            let old_len: usize = outs[oi].old;
+            outs[oi] = Ot { path, old: old_len, new: next_raw.len(), z: zp::compress_raw(&next_raw, Some(id))? };
+        }
+    }
+    outs.extend(new_graphs);
+    Ok(())
+}
+
 pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Written> {
     let (mut all, linked, fates, points): Done = staged_with(rf, have, picks, forced)?;
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
+    wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
@@ -1806,5 +1979,50 @@ mod tests {
             assert!(list.contains(&want_group), "{g} missing sorted 5-hash Dead Hand group");
         }
         assert_eq!(old.root.get("AiGroups"), new.root.get("AiGroups"));
+    }
+
+    #[test]
+    fn swapping_an_aigroup_gated_enemy_to_dead_hand_wires_all_four_hands_into_a_cloned_logic_module() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.hash == Some(0x57aa_2b57_6f61_d495))
+            .expect("HyruleField_Adult Poe_Hyrule spot 57aa2b576f61d495");
+        let pick: Pk = pick_of(&pl.id, enc::HAND);
+        let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        let banc_out: &Ot = w.outs.iter().find(|o| o.path == format!("{BANC}HyruleField/HyruleField_Adult_Static{EXT}")).expect("HyruleField_Adult_Static output");
+        let y: By = By::parse(&rf.zs.decompress(&banc_out.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
+        let hand_ids: Vec<u64> = dead_hand_links(acts, pick.hash);
+        assert_eq!(hand_ids.len(), 4);
+        let groups: &[Nd] = y.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap();
+        let ag: &Nd = groups
+            .iter()
+            .find(|g| g.get("References").and_then(|r| r.as_arr()).is_some_and(|r| r.iter().any(|x| x.get("Reference") == Some(&Nd::U64(pick.hash)))))
+            .expect("AiGroup referencing DeadHand body");
+        let logic: &str = ag.get("Logic").and_then(|v| v.as_str()).unwrap();
+        assert!(logic.contains("Ootrr_DeadHand_"), "expected cloned logic module, got {logic}");
+        let refs: &[Nd] = ag.get("References").and_then(|v| v.as_arr()).unwrap();
+        for hh in &hand_ids {
+            assert!(refs.iter().any(|r| r.get("Reference") == Some(&Nd::U64(*hh))), "AiGroup missing hand {hh:016x}");
+        }
+        let stem: &str = logic.rsplit('/').next().unwrap();
+        let graph_path: String = format!("Logic/{stem}b");
+        let graph_out: &Ot = w.outs.iter().find(|o| o.path == graph_path).expect("cloned DeadHand logic ainb");
+        let a: Ai = Ai::parse(&graph_out.z).unwrap();
+        assert!(audit(&a).is_empty(), "cloned logic module audit failed: {:?}", audit(&a));
+        let body_el: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_Poe_Hyrule_4e45")).expect("body element");
+        let body_create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
+        assert!(body_create.is_some(), "body Logic_Create should be linked");
+        for idx in 0..4 {
+            let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", pick.hash as u32);
+            let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
+            assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");
+            assert_eq!(dead_hand_input_src(&a, hel, "Logic_Create"), body_create);
+        }
     }
 }
