@@ -262,7 +262,7 @@ pub fn room_of(r: &SilverRoom, ys: &Byml, yd: &Byml, graph: &mut dyn FnMut(&str)
         Target::Gate { gate_id, shutter_hash: None, lock: None } => {
             let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
             let dg: &crate::enemy_rando::data::Gate = ed.gates.get(gate_id).ok_or_else(|| E::Msg(format!("timed gems: room {} names unknown gate {gate_id}", r.key)))?;
-            if !silver_rooms::gate_matches_map(&dg.map, dg.barrier.as_ref().map(|b| b.map.as_str()), &r.map) {
+            if !silver_rooms::gate_matches_map(gate_id, &dg.map, dg.barrier.as_ref().map(|b| b.map.as_str()), &r.map) {
                 return Err(E::Msg(format!("timed gems: room {} in {} cannot target gate {gate_id} on {}", r.key, r.map, dg.map)));
             }
             let b: &crate::enemy_rando::data::Barrier = dg.barrier.as_ref().ok_or_else(|| E::Msg(format!("timed gems: room {} gate {gate_id} has no barrier", r.key)))?;
@@ -488,6 +488,10 @@ pub fn check(rooms: &[Room]) -> Res<()> {
             }
             if pieces.is_empty() {
                 return Err(E::Msg(format!("timed gems: room {} barrier has no wall pieces", r.id)));
+            }
+            let near = |p: &[f32; 3]| -> bool { pieces.iter().all(|(wp, yaw)| (p[0] - wp[0]) * yaw.sin() + (p[2] - wp[2]) * yaw.cos() > 0.0) };
+            if !r.gems.iter().all(near) || (r.timed && !near(&r.switch)) {
+                return Err(E::Msg(format!("timed gems: room {} places a spot or switch on the far side of its barrier", r.id)));
             }
         }
         if r.guard == Guard::None && r.chest.is_none() && r.reward == Reward::Chest {
@@ -861,7 +865,11 @@ pub fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> 
     a.add_node(&s)
 }
 
-fn wire_barriers(a: &mut Ainb, ids: &[String], before: usize, gone: usize, now: (usize, i16)) -> Res<()> {
+fn wire_barriers(a: &mut Ainb, counter: &str, ids: &[String], before: usize, saved: (usize, u16), now: (usize, i16)) -> Res<()> {
+    if saved.1 != 0 {
+        return Err(E::Format("timed gems: a barrier room cannot share a chest flag"));
+    }
+    let gone: usize = crate::difficulty::gates::gone(a, counter, saved.0)?;
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     for id in ids {
         let n: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
@@ -979,8 +987,7 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     saved_flags::logic_set(a, &p.saved, &format!("{SEED} {} save", p.counter), keep.0, keep.1)?;
     if !p.barriers.is_empty() {
         let unwon: usize = one_input(a, OR, &format!("{SEED} {} before", p.counter), prior.0, prior.1 as i16)?;
-        let out: usize = crate::difficulty::gates::gone(a, &p.counter, prior.0)?;
-        wire_barriers(a, &p.barriers, unwon, out, keep)?;
+        wire_barriers(a, &p.counter, &p.barriers, unwon, prior, keep)?;
     }
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
@@ -1040,8 +1047,7 @@ pub fn wire_untimed(a: &mut Ainb, p: &Plan) -> Res<usize> {
     let keep: (usize, i16) = reveal_chest(a, p, won, prior)?;
     saved_flags::logic_set(a, &p.saved, &format!("{SEED} {} save", p.counter), keep.0, keep.1)?;
     if !p.barriers.is_empty() {
-        let out: usize = crate::difficulty::gates::gone(a, &p.counter, prior.0)?;
-        wire_barriers(a, &p.barriers, open, out, keep)?;
+        wire_barriers(a, &p.counter, &p.barriers, open, prior, keep)?;
     }
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
@@ -1070,8 +1076,7 @@ pub fn wire_shuffled(a: &mut Ainb, p: &Plan) -> Res<usize> {
         reveal_chest(a, p, fire, (prior, 1))?;
     }
     if !p.barriers.is_empty() {
-        let out: usize = crate::difficulty::gates::gone(a, &p.counter, won)?;
-        wire_barriers(a, &p.barriers, held, out, (fire, 1))?;
+        wire_barriers(a, &p.counter, &p.barriers, held, (won, 0), (fire, 1))?;
     }
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
@@ -3123,5 +3128,16 @@ mod tests {
         assert!(stage_shuffled(&mut rf, &none, &[bad_gate]).is_err());
         let half_shutter: SilverRoom = SilverRoom { target: Target::Gate { gate_id: "extra/gate_06".to_string(), shutter_hash: Some(1), lock: None }, ..parsed[0].clone() };
         assert!(stage_shuffled(&mut rf, &none, &[half_shutter]).is_err());
+        let far_gem: SilverRoom = SilverRoom {
+            id: 13,
+            spots: [[55.0, 113.0, -15.0], [32.0, 113.0, -15.0], [34.0, 113.0, -15.0], [36.0, 113.0, -15.0], [38.0, 113.0, -15.0]],
+            ..parsed[0].clone()
+        };
+        let far_err: String = stage(&mut rf, &none, &[ActiveRoom { room: far_gem, mode: Mode::Timed }], Shuffle::Off).unwrap_err().to_string();
+        assert!(far_err.contains("far side of its barrier"), "{far_err}");
+        let mut bad_a: Ainb = Ainb::parse(&rf.read(GRAPH).unwrap()).unwrap();
+        let bad_p: Plan = Plan { barriers: vec!["barrier_0".to_string()], ..names(&resolve(&mut rf, &none, &[&parsed[0]]).unwrap()[0], None, 5) };
+        let flag_err: String = wire_barriers(&mut bad_a, &bad_p.counter, &bad_p.barriers, 0, (0, 1), (0, 1)).unwrap_err().to_string();
+        assert!(flag_err.contains("cannot share a chest flag"), "{flag_err}");
     }
 }

@@ -275,11 +275,14 @@ fn gate_opens<'a>(ed: &'a crate::enemy_rando::data::Data, r: &SilverRoom, gate_i
     if shutter_hash.is_some() != lock.is_some() {
         return Err(E::Msg(format!("{}: room {} gate {gate_id} mixes a shutter_hash and a missing lock", r.key, r.id)));
     }
+    if shutter_hash.is_some() {
+        return Err(E::Msg(format!("silver rupees: shuffled room {} opens a door, only chests or barriers are shuffled", r.id)));
+    }
     let dg: &crate::enemy_rando::data::Gate = ed.gates.get(gate_id).ok_or_else(|| E::Msg(format!("{}: room {} names unknown gate {gate_id}", r.key, r.id)))?;
-    if !sr::gate_matches_map(&dg.map, dg.barrier.as_ref().map(|b| b.map.as_str()), &r.map) {
+    if !sr::gate_matches_map(gate_id, &dg.map, dg.barrier.as_ref().map(|b| b.map.as_str()), &r.map) {
         return Err(E::Msg(format!("{}: room {} in {} cannot target gate {gate_id} on {}", r.key, r.id, r.map, dg.map)));
     }
-    if shutter_hash.is_none() && !dg.barrier.as_ref().is_some_and(|b| !b.walls.is_empty()) {
+    if !dg.barrier.as_ref().is_some_and(|b| !b.walls.is_empty()) {
         return Err(E::Msg(format!("{}: room {} gate {gate_id} has no barrier walls", r.key, r.id)));
     }
     let Some(o) = &dg.opens else {
@@ -1386,6 +1389,17 @@ mod tests {
         assert!(empty_err.contains("21") && empty_err.contains("extra/gate_21"), "{empty_err}");
         let bad_map: SilverRoom = SilverRoom { key: "KokiriForest_Adult/wrong_age".to_string(), map: "KokiriForest_Adult".to_string(), target: sr::Target::Gate { gate_id: "extra/gate_06".to_string(), shutter_hash: None, lock: None }, ..custom("Bad Age") };
         assert!(customs(&both(true, true), std::slice::from_ref(&bad_map)).is_err());
+        let mut shutter_room: SilverRoom = sr::load_rooms().unwrap().remove(1);
+        shutter_room.shuffle = true;
+        let sh_err: String = customs(&both(true, true), std::slice::from_ref(&shutter_room)).unwrap_err().to_string();
+        assert!(sh_err.contains("only chests or barriers are shuffled"), "{sh_err}");
+        if let Some(r) = root() {
+            let mut sh_rf: Romfs = Romfs::open(&r).unwrap();
+            let sh_stage_err: String = crate::difficulty::gems::stage_shuffled(&mut sh_rf, &|_| None, std::slice::from_ref(&shutter_room)).unwrap_err().to_string();
+            assert_eq!(sh_err, sh_stage_err);
+        }
+        let prefix_gate: SilverRoom = SilverRoom { key: "KokiriForest_Adult/prefix_age".to_string(), map: "KokiriForest_Adult".to_string(), target: sr::Target::Gate { gate_id: "KokiriForest_Child/HidingHole_Level_Hole_01_Prefab_8f2e".to_string(), shutter_hash: None, lock: None }, ..custom("Prefix Age") };
+        assert!(customs(&both(true, true), std::slice::from_ref(&prefix_gate)).is_err());
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&with(true)).unwrap();
         let mut s: Spec = crate::slice::logic::world_spec(&d, &p.logic(), None, &[]).unwrap();

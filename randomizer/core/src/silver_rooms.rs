@@ -435,7 +435,7 @@ fn map_family(m: &str) -> &str {
     m.strip_suffix("_Child").or_else(|| m.strip_suffix("_Adult")).unwrap_or(m)
 }
 
-pub fn gate_matches_map(gate_map: &str, barrier_map: Option<&str>, room_map: &str) -> bool {
+pub fn gate_matches_map(gate_id: &str, gate_map: &str, barrier_map: Option<&str>, room_map: &str) -> bool {
     if gate_map.is_empty() || room_map.is_empty() {
         return false;
     }
@@ -443,10 +443,15 @@ pub fn gate_matches_map(gate_map: &str, barrier_map: Option<&str>, room_map: &st
     if gate_map != room_map && gate_map != fam && map_family(gate_map) != room_map {
         return false;
     }
-    if room_map != fam
-        && let Some(bm) = barrier_map
-    {
-        return bm == room_map;
+    if room_map != fam {
+        if let Some((prefix, _)) = gate_id.split_once('/') {
+            if map_family(prefix) == fam && prefix != fam && prefix != room_map {
+                return false;
+            }
+        }
+        if let Some(bm) = barrier_map {
+            return bm == room_map;
+        }
     }
     true
 }
@@ -711,20 +716,23 @@ mod tests {
         });
         assert!(r.is_err());
         let rs: Vec<SilverRoom> = load_rooms().unwrap();
-        assert_eq!(rs.len(), 2);
+        let expected: Vec<SilverRoom> = parse_rooms(ROOMS).unwrap();
+        assert_eq!(rs, expected);
     }
 
     #[test]
     fn gate_matches_map_handles_overworld_ages_and_dungeons() {
-        assert!(gate_matches_map("KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Child"));
-        assert!(!gate_matches_map("KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Adult"));
-        assert!(gate_matches_map("SacredForestMeadow", Some("SacredForestMeadow_Child"), "SacredForestMeadow_Child"));
-        assert!(!gate_matches_map("SacredForestMeadow", Some("SacredForestMeadow_Child"), "KokiriForest_Child"));
-        assert!(gate_matches_map("InsideGanonCastle", Some("InsideGanonCastle"), "InsideGanonCastle"));
-        assert!(gate_matches_map("BottomOfTheWell", None, "BottomOfTheWell"));
-        assert!(gate_matches_map("KokiriForest", None, "KokiriForest_Child"));
-        assert!(!gate_matches_map("KokiriForest_Child", None, "KokiriForest_Adult"));
-        assert!(!gate_matches_map("", None, "KokiriForest_Child"));
-        assert!(!gate_matches_map("KokiriForest", None, ""));
+        assert!(gate_matches_map("extra/gate_06", "KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Child"));
+        assert!(!gate_matches_map("extra/gate_06", "KokiriForest", Some("KokiriForest_Child"), "KokiriForest_Adult"));
+        assert!(gate_matches_map("KokiriForest_Child/HidingHole_Level_Hole_01_Prefab_8f2e", "KokiriForest", None, "KokiriForest_Child"));
+        assert!(!gate_matches_map("KokiriForest_Child/HidingHole_Level_Hole_01_Prefab_8f2e", "KokiriForest", None, "KokiriForest_Adult"));
+        assert!(gate_matches_map("extra/gate_01", "SacredForestMeadow", Some("SacredForestMeadow_Child"), "SacredForestMeadow_Child"));
+        assert!(!gate_matches_map("extra/gate_01", "SacredForestMeadow", Some("SacredForestMeadow_Child"), "KokiriForest_Child"));
+        assert!(gate_matches_map("extra/gate_23", "InsideGanonCastle", Some("InsideGanonCastle"), "InsideGanonCastle"));
+        assert!(gate_matches_map("BottomOfTheWell/door", "BottomOfTheWell", None, "BottomOfTheWell"));
+        assert!(gate_matches_map("extra/gate_06", "KokiriForest", None, "KokiriForest_Child"));
+        assert!(!gate_matches_map("extra/gate_06", "KokiriForest_Child", None, "KokiriForest_Adult"));
+        assert!(!gate_matches_map("extra/gate_06", "", None, "KokiriForest_Child"));
+        assert!(!gate_matches_map("extra/gate_06", "KokiriForest", None, ""));
     }
 }
