@@ -147,8 +147,9 @@ fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
     Ok(Out { path: SEAL_LOGIC.to_string(), old: 0, new: z.len(), z })
 }
 
-fn build_flow(base: &Bf, event_name: &str) -> Res<Vec<u8>> {
+fn build_flow(base: &Bf, event_name: &str, dict: Option<u32>) -> Res<(Vec<u8>, usize)> {
     let mut bf: Bf = base.clone();
+    bf.name = event_name.to_string();
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("enemy seals: template flow is empty"))?;
     f.name = event_name.to_string();
     let part_idx: Option<usize> = f
@@ -202,7 +203,8 @@ fn build_flow(base: &Bf, event_name: &str) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("enemy seals: {event_name} flow broken: {}", bad.join(", "))));
     }
     let raw: Vec<u8> = bf.write()?;
-    zs::compress_raw(&raw, None)
+    let n: usize = raw.len();
+    Ok((zs::compress_raw(&raw, dict)?, n))
 }
 
 fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
@@ -220,6 +222,7 @@ fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
         let mut r: Node = tpl.clone();
         r.set("__RowId", Node::Str(name.clone()));
         r.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{name}.evfc")));
+        r.set("EntryPointName", Node::Str("EntryPoint0".to_string()));
         let at: usize = arr.partition_point(|x| x.get("__RowId").and_then(Node::as_str).unwrap_or("") < name.as_str());
         arr.insert(at, r);
     }
@@ -446,11 +449,12 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
     outs.push(build_logic(rf, have)?);
     let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
     let tpl_zs: Vec<u8> = source(rf, have, &tpl_path)?;
+    let tpl_dict: Option<u32> = dict_id(&tpl_zs);
     let tpl_raw: Vec<u8> = rf.zs.decompress(&tpl_zs)?;
     let tpl_bf: Bf = Bf::parse(&tpl_raw)?;
     for name in &flow_names {
-        let z: Vec<u8> = build_flow(&tpl_bf, name)?;
-        outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: z.len(), z });
+        let (z, new_len): (Vec<u8>, usize) = build_flow(&tpl_bf, name, tpl_dict)?;
+        outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: new_len, z });
     }
     outs.push(edit_zs(rf, have, EVENT_TABLE, |raw| add_event_rows(raw, &flow_names))?);
     outs.push(edit_zs(rf, have, ANALYZED_TABLE, |raw| add_analyzed_rows(raw, &flow_names))?);
