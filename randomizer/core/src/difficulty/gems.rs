@@ -29,6 +29,8 @@ use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
+use crate::settings::Settings;
+use crate::silver_rooms::{self, ActiveRoom, CounterSpot, Mode, SilverRoom, SwitchSpot, Target};
 use crate::staging::{Out, BANC_DICT};
 use crate::start_state::query_slot;
 use crate::zs;
@@ -139,8 +141,7 @@ pub const TIMER_FREE: [&str; 1] = ["KokiriForest_Child"];
 pub const WELL: &str = "BottomOfTheWell";
 pub const CHILD_ONLY: [&str; 1] = [WELL];
 pub const WELL_DOOR: u64 = 7911116756657126665;
-pub const WELL_MODULE: &str = "Logic/Module/BottomOfTheWell_Level_Room_02_Prefab/BottomOfTheWell_Level_Room_02_Prefab_7ec0.logic.module.ain";
-pub const WELL_LOCK: &str = "DungeonSwitchShutterWithLockSet_3b94_42d5";
+pub const MODULE_END: &str = ".logic.module.ain";
 pub const EXITS: [(&str, &str); 2] = [(EXIT_EVENT, EXIT_ENTRY), ("Dm_SY_BancChangeGo_KakarikoVillage", "Dm_SY_BancChangeGo_KakarikoVillage")];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,21 +151,21 @@ pub enum Guard {
     Wall { a: [f32; 3], b: [f32; 3] },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Reward {
     Chest,
     Door(Door),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Room {
-    pub id: u8,
-    pub name: &'static str,
-    pub map: &'static str,
+    pub id: u64,
+    pub name: String,
+    pub map: String,
     pub switch: [f32; 3],
     pub switch_rotate: [f32; 3],
-    pub gems: &'static [[f32; 3]],
-    pub spare: &'static [[f32; 3]],
+    pub gems: Vec<[f32; 3]>,
+    pub spare: Vec<[f32; 3]>,
     pub counter: [f32; 3],
     pub seconds: f32,
     pub guard: Guard,
@@ -173,53 +174,129 @@ pub struct Room {
     pub reward: Reward,
     pub hide: f32,
     pub shrink: f32,
+    pub unshuffled: bool,
 }
 
-pub const ROOMS: [Room; 2] = [Room {
-    id: 1,
-    name: "the Kokiri Sword chest at the end of the boulder maze",
-    map: "KokiriForest_Child",
-    switch: [-81.44, 118.74, 19.26],
-    switch_rotate: [0.0, -0.787, 0.0],
-    gems: &[[-87.39, 119.87, 16.41], [-85.71, 119.15, 29.51], [-86.27, 119.15, 38.08], [-77.33, 119.15, 30.01], [-88.09, 128.34, 55.2]],
-    spare: &[[-83.72, 119.28, 31.71], [-76.07, 119.15, 36.68]],
-    counter: [-80.45, 121.82, 35.5],
-    seconds: 20.0,
-    guard: Guard::None,
-    chest: Some(KOKIRI_SWORD_CHEST),
-    room: None,
-    reward: Reward::Chest,
-    hide: LEDGE_DEPTH,
-    shrink: HIDDEN_SCALE,
-}, Room {
-    id: 2,
-    name: "the Bottom of the Well door from the Beamos room to the Like Like room",
-    map: WELL,
-    switch: [28.6, 100.0, -36.1],
-    switch_rotate: [0.0, 0.0, 0.0],
-    gems: &[[33.0, 100.6, -26.0], [32.2, 100.6, -33.6], [27.0, 100.6, -35.4], [23.6, 100.6, -30.5], [31.4, 100.6, -24.6]],
-    spare: &[],
-    counter: [26.3, 100.0, -23.5],
-    seconds: 20.0,
-    guard: Guard::None,
-    chest: None,
-    room: Some(6),
-    reward: Reward::Door(Door { shutter: WELL_DOOR, module: WELL_MODULE, instance: WELL_LOCK, lock: Lock::MinusZ, yaw: std::f32::consts::PI }),
-    hide: HIDE_DEPTH,
-    shrink: 1.0,
-}];
+pub fn table() -> Res<Vec<ActiveRoom>> {
+    let all: Vec<SilverRoom> = silver_rooms::load_rooms()?;
+    Ok(all.into_iter().map(|r| ActiveRoom { mode: silver_rooms::resolve_mode(false, true, false, &r), room: r }).filter(|a| a.mode == Mode::Timed).collect())
+}
+
+pub fn table_for(s: &Settings) -> Res<Vec<ActiveRoom>> {
+    let all: Vec<SilverRoom> = silver_rooms::load_rooms()?;
+    Ok(silver_rooms::active_rooms(s, &all)?.into_iter().filter(|a| a.mode == Mode::Timed).collect())
+}
+
+pub fn wanted(rooms: &[ActiveRoom], entrances: Shuffle) -> Vec<&SilverRoom> {
+    rooms.iter().filter(|a| a.mode == Mode::Timed && (!a.room.needs_unshuffled_entrances || entrances == Shuffle::Off)).map(|a| &a.room).collect()
+}
+
+fn actors_of(y: &Byml) -> &[Node] {
+    y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[])
+}
+
+fn spot_of(ys: &Byml, yd: &Byml, h: u64, what: &str) -> Res<([f32; 3], f32)> {
+    let n: &Node = actors_of(ys).iter().chain(actors_of(yd).iter()).find(|a| hash_of(a) == Some(h)).ok_or_else(|| E::Msg(format!("timed gems: the {what} {h} is in neither map file")))?;
+    let at: [f32; 3] = vec3(n, "Translate").ok_or_else(|| E::Msg(format!("timed gems: the {what} {h} has no position")))?;
+    let rot: [f32; 3] = vec3(n, "Rotate").unwrap_or([0.0; 3]);
+    Ok((at, rot[1]))
+}
+
+fn refs_of(g: &Node) -> Vec<(String, u64)> {
+    g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter().filter_map(|x| match x.get("Reference") {
+        Some(Node::U64(v)) => Some((text(x, "Id").to_string(), *v)),
+        _ => None,
+    }).collect()
+}
+
+pub fn module_of(ys: &Byml, gate_id: &str, shutter: u64) -> Res<(String, String)> {
+    let stem: &str = gate_id.rsplit('/').next().unwrap_or(gate_id);
+    let end: String = format!("/{stem}{MODULE_END}");
+    let groups: &[Node] = ys.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]);
+    let hits: Vec<(String, String)> = groups.iter().filter(|g| text(g, "Logic").ends_with(&end)).filter_map(|g| refs_of(g).into_iter().find(|(_, h)| *h == shutter).map(|(id, _)| (text(g, "Logic").to_string(), id))).collect();
+    match hits.as_slice() {
+        [one] => Ok(one.clone()),
+        _ => Err(E::Msg(format!("timed gems: gate {gate_id}: {} room modules named {stem} hold the shutter {shutter}, not 1", hits.len()))),
+    }
+}
+
+fn centroid(ps: &[[f32; 3]]) -> [f32; 3] {
+    let n: f32 = ps.len().max(1) as f32;
+    let s: [f32; 3] = ps.iter().fold([0.0; 3], |a, p| [a[0] + p[0], a[1] + p[1], a[2] + p[2]]);
+    [s[0] / n, s[1] / n, s[2] / n]
+}
+
+pub fn room_of(r: &SilverRoom, ys: &Byml, yd: &Byml, graph: &mut dyn FnMut(&str) -> Res<Vec<u8>>) -> Res<Room> {
+    let gems: Vec<[f32; 3]> = r.spots.to_vec();
+    let (chest, reward, hide, at, facing, counter): (Option<u64>, Reward, f32, [f32; 3], f32, CounterSpot) = match &r.target {
+        Target::Chest { chest_hash } => {
+            let (at, yaw): ([f32; 3], f32) = spot_of(ys, yd, *chest_hash, "chest")?;
+            (Some(*chest_hash), Reward::Chest, LEDGE_DEPTH, at, yaw, r.counter.unwrap_or(CounterSpot { pos: at, scale: HIDDEN_SCALE }))
+        }
+        Target::Gate { gate_id, shutter_hash: Some(h), lock: Some(l) } => {
+            let lock: Lock = Lock::from_input(l).ok_or_else(|| E::Msg(format!("timed gems: room {} names the lock {l}", r.key)))?;
+            let (at, yaw): ([f32; 3], f32) = spot_of(ys, yd, *h, "shutter")?;
+            let (module, reference): (String, String) = module_of(ys, gate_id, *h)?;
+            let path: String = crate::difficulty::gems_door::graph_of(&module).ok_or_else(|| E::Msg(format!("timed gems: {module} is not a room module")))?;
+            let a: Ainb = Ainb::parse(&graph(&path)?)?;
+            let instance: String = crate::difficulty::gems_door::instance_in(&a, &reference)?;
+            let door: Door = Door { shutter: *h, module, instance, lock, yaw: lock.facing(yaw) };
+            (None, Reward::Door(door), HIDE_DEPTH, at, lock.facing(yaw), r.counter.unwrap_or(CounterSpot { pos: centroid(&gems), scale: 1.0 }))
+        }
+        Target::Gate { gate_id, .. } => return Err(E::Msg(format!("timed gems: room {} opens gate {gate_id}, which names no vanilla shutter and lock. Only shutter doors take a timed room", r.key))),
+    };
+    let sw: SwitchSpot = silver_rooms::switch_for(r, at, facing).unwrap_or_else(|| silver_rooms::default_switch(at, facing));
+    Ok(Room {
+        id: r.id,
+        name: r.label.clone(),
+        map: r.map.clone(),
+        switch: sw.pos,
+        switch_rotate: [0.0, sw.yaw, 0.0],
+        gems,
+        spare: Vec::new(),
+        counter: counter.pos,
+        seconds: r.seconds,
+        guard: Guard::None,
+        chest,
+        room: r.room,
+        reward,
+        hide,
+        shrink: counter.scale,
+        unshuffled: r.needs_unshuffled_entrances,
+    })
+}
+
+pub fn resolve(rf: &mut Romfs, have: Have, rooms: &[&SilverRoom]) -> Res<Vec<Room>> {
+    let mut out: Vec<Room> = Vec::new();
+    for r in rooms {
+        let s: Loaded = load(rf, have, &file_of(&r.map, "Static"))?;
+        let d: Loaded = load(rf, have, &file_of(&r.map, "Dynamic"))?;
+        let mut graph = |p: &str| -> Res<Vec<u8>> { source(rf, have, p) };
+        out.push(room_of(r, &s.y, &d.y, &mut graph)?);
+    }
+    Ok(out)
+}
+
+pub fn shipped(rf: &mut Romfs, have: Have) -> Res<Vec<Room>> {
+    let all: Vec<ActiveRoom> = table()?;
+    resolve(rf, have, &wanted(&all, Shuffle::Off))
+}
 
 pub fn marks(r: &Room, all: bool) -> Vec<[f32; 3]> {
-    let mut v: Vec<[f32; 3]> = r.gems.to_vec();
+    let mut v: Vec<[f32; 3]> = r.gems.clone();
     if all {
-        v.extend_from_slice(r.spare);
+        v.extend_from_slice(&r.spare);
     }
     v
 }
 
+pub fn file_of(map: &str, kind: &str) -> String {
+    let dir: &str = map.split('_').next().unwrap_or(map);
+    format!("Banc/{dir}/{map}_{kind}.bcett.byml.zs")
+}
+
 pub fn file(r: &Room, kind: &str) -> String {
-    let dir: &str = r.map.split('_').next().unwrap_or(r.map);
-    format!("Banc/{dir}/{}_{kind}.bcett.byml.zs", r.map)
+    file_of(&r.map, kind)
 }
 
 pub fn seconds(r: &Room) -> f32 {
@@ -292,7 +369,7 @@ pub fn hidden(r: &Room, chest_at: Option<[f32; 3]>, d: f32) -> [f32; 3] {
 }
 
 pub fn gate_of(r: &Room, chest_at: Option<[f32; 3]>, d: f32) -> ([f32; 3], f32) {
-    match r.reward {
+    match &r.reward {
         Reward::Door(g) => (r.counter, g.yaw),
         Reward::Chest => {
             let at: [f32; 3] = hidden(r, chest_at, d);
@@ -307,15 +384,13 @@ pub fn view_of(at: [f32; 3], yaw: f32) -> [f32; 3] {
 }
 
 pub fn active(r: &Room, entrances: Shuffle) -> bool {
-    TIMER_FREE.contains(&r.map) || (CHILD_ONLY.contains(&r.map) && entrances == Shuffle::Off)
-}
-
-pub fn rooms_for(entrances: Shuffle) -> Vec<Room> {
-    ROOMS.iter().filter(|r| active(r, entrances)).copied().collect()
+    !r.unshuffled || entrances == Shuffle::Off
 }
 
 pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
-    let off: Vec<&str> = ROOMS.iter().filter(|r| !active(r, entrances)).map(|r| r.name).collect();
+    let all: Vec<ActiveRoom> = table().unwrap_or_default();
+    let kept: Vec<&SilverRoom> = wanted(&all, entrances);
+    let off: Vec<&str> = all.iter().filter(|a| !kept.contains(&&a.room)).map(|a| a.room.label.as_str()).collect();
     if off.is_empty() {
         return None;
     }
@@ -323,7 +398,7 @@ pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
 }
 
 pub fn check(rooms: &[Room]) -> Res<()> {
-    let mut seen: Vec<u8> = Vec::new();
+    let mut seen: Vec<u64> = Vec::new();
     for r in rooms {
         if seen.contains(&r.id) {
             return Err(E::Msg(format!("timed gems: room {} is listed twice", r.id)));
@@ -340,14 +415,17 @@ pub fn check(rooms: &[Room]) -> Res<()> {
                 return Err(E::Msg(format!("timed gems: room {} has an empty cage", r.id)));
             }
         }
-        if !TIMER_FREE.contains(&r.map) && !CHILD_ONLY.contains(&r.map) {
+        if !TIMER_FREE.contains(&r.map.as_str()) && !CHILD_ONLY.contains(&r.map.as_str()) {
             return Err(E::Msg(format!("timed gems: room {} is in {}, where the game's one minigame timer may already be running (a trade or race countdown). Only maps in TIMER_FREE or CHILD_ONLY take a room", r.id, r.map)));
         }
-        if let Reward::Door(d) = r.reward {
+        if CHILD_ONLY.contains(&r.map.as_str()) && !r.unshuffled {
+            return Err(E::Msg(format!("timed gems: room {} is in the child-only {}, so it needs needs_unshuffled_entrances: with shuffled entrances an adult with a trade countdown can walk in", r.id, r.map)));
+        }
+        if let Reward::Door(d) = &r.reward {
             if r.chest.is_some() {
                 return Err(E::Msg(format!("timed gems: room {} opens a door and also hides a chest. A room gates one or the other", r.id)));
             }
-            if r.room.is_none() || crate::difficulty::gems_door::graph_of(d.module).is_none() {
+            if r.room.is_none() || crate::difficulty::gems_door::graph_of(&d.module).is_none() {
                 return Err(E::Msg(format!("timed gems: door room {} needs its dungeon room and the door's room module", r.id)));
             }
         }
@@ -392,7 +470,7 @@ pub fn names(r: &Room, chest_kind: Option<&str>, n: usize) -> Plan {
     let tag: u32 = murmur3_32(format!("{SEED} room {} module", r.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", r.id);
     let opened: Option<String> = r.chest.filter(|_| chest.is_some()).map(|h| format!("{OPENED}{h}"));
-    let saved: String = saved_flags::name(SAVED_KIND, r.map, u64::from(r.id));
+    let saved: String = saved_flags::name(SAVED_KIND, &r.map, r.id);
     Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", r.id), graph: format!("Logic/{name}.logic.module.ainb"), switch, counter, gems, panels, start, stop, chest, opened, saved, clear }
 }
 
@@ -997,24 +1075,29 @@ fn out_of(l: &Loaded) -> Res<Out> {
     Ok(Out { path: l.path.clone(), old: l.raw.len(), new: b.len(), z: zs::compress_raw(&b, Some(dict_id(&l.z).unwrap_or(BANC_DICT)))? })
 }
 
-pub fn maps_of(rooms: &[Room]) -> Vec<&'static str> {
+pub fn maps_of(rooms: &[Room]) -> Vec<&str> {
     let mut maps: Vec<&str> = Vec::new();
     for r in rooms {
-        if !maps.contains(&r.map) {
-            maps.push(r.map);
+        if !maps.contains(&r.map.as_str()) {
+            maps.push(r.map.as_str());
         }
     }
     maps
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, all: &[Room], entrances: Shuffle) -> Res<Vec<Out>> {
-    check(all)?;
-    let kept: Vec<Room> = all.iter().filter(|r| active(r, entrances)).copied().collect();
+pub fn stage(rf: &mut Romfs, have: Have, table: &[ActiveRoom], entrances: Shuffle) -> Res<Vec<Out>> {
+    let picked: Vec<&SilverRoom> = wanted(table, entrances);
+    if picked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all: Vec<Room> = resolve(rf, have, &picked)?;
+    check(&all)?;
+    let kept: Vec<Room> = all.into_iter().filter(|r| active(r, entrances)).collect();
     let rooms: &[Room] = &kept;
     let mut outs: Vec<Out> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
     let mut used: Vec<(&str, &str)> = Vec::new();
-    let mut doors: Vec<(u8, Door, String)> = Vec::new();
+    let mut doors: Vec<(u64, Door, String)> = Vec::new();
     for map in maps_of(rooms) {
         let mine: Vec<&Room> = rooms.iter().filter(|r| r.map == map).collect();
         let mut s: Loaded = load(rf, have, &file(mine[0], "Static"))?;
@@ -1032,8 +1115,8 @@ pub fn stage(rf: &mut Romfs, have: Have, all: &[Room], entrances: Shuffle) -> Re
                 }
             }
             moved |= m;
-            if let Reward::Door(g) = r.reward {
-                doors.push((r.id, g, p.saved.clone()));
+            if let Reward::Door(g) = &r.reward {
+                doors.push((r.id, g.clone(), p.saved.clone()));
             }
             plans.push(p);
         }
@@ -1057,7 +1140,7 @@ pub fn stage(rf: &mut Romfs, have: Have, all: &[Room], entrances: Shuffle) -> Re
         }
     }
     for (id, d, flag) in &doors {
-        let path: String = crate::difficulty::gems_door::graph_of(d.module).ok_or(E::Format("timed gems: a door room names no room module"))?;
+        let path: String = crate::difficulty::gems_door::graph_of(&d.module).ok_or(E::Format("timed gems: a door room names no room module"))?;
         let seed: String = format!("{SEED} room {id} door");
         outs.push(crate::qol::edit_plain(rf, have, &path, |raw| crate::difficulty::gems_door::lock(raw, d, flag, &seed))?);
     }
@@ -1384,23 +1467,30 @@ mod tests {
 
     const CHEST: u64 = 77;
 
-    const T: Room = Room {
-        id: 7,
-        name: "t",
-        map: "KokiriForest_Child",
-        switch: [0.0, 100.0, 0.0],
-        switch_rotate: [0.0, 0.0, 0.0],
-        gems: &[[1.0, 100.0, 1.0], [2.0, 100.0, 1.0], [3.0, 100.0, 1.0], [4.0, 100.0, 1.0], [5.0, 100.0, 1.0]],
-        spare: &[[6.0, 100.0, 1.0], [7.0, 100.0, 1.0]],
-        counter: [0.0, 100.0, 5.0],
-        seconds: 20.0,
-        guard: Guard::None,
-        chest: Some(CHEST),
-        room: Some(3),
-        reward: Reward::Chest,
-        hide: HIDE_DEPTH,
-        shrink: 1.0,
-    };
+    fn t() -> Room {
+        Room {
+            id: 7,
+            name: "t".to_string(),
+            map: "KokiriForest_Child".to_string(),
+            switch: [0.0, 100.0, 0.0],
+            switch_rotate: [0.0, 0.0, 0.0],
+            gems: vec![[1.0, 100.0, 1.0], [2.0, 100.0, 1.0], [3.0, 100.0, 1.0], [4.0, 100.0, 1.0], [5.0, 100.0, 1.0]],
+            spare: vec![[6.0, 100.0, 1.0], [7.0, 100.0, 1.0]],
+            counter: [0.0, 100.0, 5.0],
+            seconds: 20.0,
+            guard: Guard::None,
+            chest: Some(CHEST),
+            room: Some(3),
+            reward: Reward::Chest,
+            hide: HIDE_DEPTH,
+            shrink: 1.0,
+            unshuffled: false,
+        }
+    }
+
+    fn well_gate() -> Door {
+        Door { shutter: WELL_DOOR, module: "Logic/Module/BottomOfTheWell_Level_Room_02_Prefab/BottomOfTheWell_Level_Room_02_Prefab_7ec0.logic.module.ain".to_string(), instance: "DungeonSwitchShutterWithLockSet_3b94_42d5".to_string(), lock: Lock::MinusZ, yaw: std::f32::consts::PI }
+    }
 
     fn map(acts: Vec<Node>) -> Byml {
         let mut root: Node = Node::Map(Vec::new());
@@ -1450,47 +1540,43 @@ mod tests {
     fn the_numbers_in_the_tooltip_and_the_note_are_the_room_tables() {
         let sc: crate::settings::model::Schema = crate::settings::list::build();
         let tip: String = sc.get(SETTING).unwrap().tip.clone();
-        for r in &ROOMS {
-            assert!(tip.contains(&format!("({} rupees, {} s)", r.gems.len(), r.seconds as i32)), "the tip must give the room table's rupees and seconds: {tip}");
+        let all: Vec<ActiveRoom> = table().unwrap();
+        for r in all.iter().map(|a| &a.room) {
+            assert!(tip.contains(&format!("({} rupees, {} s)", r.spots.len(), r.seconds as i32)), "the tip must give the room table's rupees and seconds: {tip}");
         }
         for t in [tip.as_str(), NOTE] {
             for n in counts_before_rupees(t) {
-                assert!(ROOMS.iter().any(|r| r.gems.len() == n), "a rupee count of {n} in the text is in no room: {t}");
+                assert!(all.iter().any(|a| a.room.spots.len() == n), "a rupee count of {n} in the text is in no room: {t}");
             }
         }
     }
 
     #[test]
     fn the_clock_and_the_room_are_checked() {
-        assert_eq!(seconds(&T), 20.0);
-        assert_eq!(frames(&T), 1200);
-        assert_eq!(start_row(&T), "OOTRR_TimedGems_Start_1200");
-        assert_eq!(seconds(&Room { seconds: 2.0, ..T }), LEAST);
-        assert!(check(&[T]).is_ok());
-        assert!(check(&[Room { seconds: 2.0, ..T }]).is_err());
-        assert!(check(&[T, T]).is_err());
-        assert!(check(&[Room { gems: &[], ..T }]).is_err());
-        assert!(check(&[Room { gems: &[[0.0; 3]; 6], ..T }]).is_err(), "a counter holds five, as every one of the game's 17 counters links five");
-        assert!(check(&[Room { guard: Guard::None, chest: None, ..T }]).is_err());
-        assert!(check(&ROOMS).is_ok());
+        assert_eq!(seconds(&t()), 20.0);
+        assert_eq!(frames(&t()), 1200);
+        assert_eq!(start_row(&t()), "OOTRR_TimedGems_Start_1200");
+        assert_eq!(seconds(&Room { seconds: 2.0, ..t() }), LEAST);
+        assert!(check(&[t()]).is_ok());
+        assert!(check(&[Room { seconds: 2.0, ..t() }]).is_err());
+        assert!(check(&[t(), t()]).is_err());
+        assert!(check(&[Room { gems: Vec::new(), ..t() }]).is_err());
+        assert!(check(&[Room { gems: vec![[0.0; 3]; 6], ..t() }]).is_err(), "a counter holds five, as every one of the game's 17 counters links five");
+        assert!(check(&[Room { guard: Guard::None, chest: None, ..t() }]).is_err());
         for map in ["KokiriForest_Adult", "HyruleField_Adult", "HyruleField_Child", "FireTemple"] {
-            let e: String = format!("{:?}", check(&[Room { map, ..T }]).unwrap_err());
+            let e: String = format!("{:?}", check(&[Room { map: map.to_string(), ..t() }]).unwrap_err());
             assert!(e.contains("minigame timer") && e.contains(map), "{e}");
         }
-        let apart: [Room; 3] = [T, Room { id: 8, map: "Other_Child", ..T }, Room { id: 9, ..T }];
-        assert_eq!(maps_of(&apart), vec![T.map, "Other_Child"], "a map listed apart is loaded and written once");
-        let shipped: Vec<(u8, &str)> = ROOMS.iter().map(|r| (r.id, r.map)).collect();
-        assert_eq!(shipped, vec![(1, "KokiriForest_Child"), (2, WELL)], "a shipped room keeps its id and its map for ever: the saved flag is named after both, so renumbering forgets every solved room");
-        assert_eq!(names(&ROOMS[0], None, 0).saved, "Ootrr_Gems_KokiriForest_Child_0000000000000001");
-        assert_eq!(names(&ROOMS[1], None, 0).saved, "Ootrr_Gems_BottomOfTheWell_0000000000000002");
-        let w: &Room = &ROOMS[1];
-        assert_eq!((w.gems.len(), w.seconds, w.chest, w.room, w.reward), (COUNTER_HOLDS, 20.0, None, Some(6), Reward::Door(WELL_GATE)));
-        assert!(check(&[Room { map: "BottomOfTheWell_Child", ..*w }]).is_err());
-        let k: &Room = &ROOMS[0];
-        assert_eq!((k.gems.len(), k.spare.len(), k.seconds, k.chest, k.guard), (COUNTER_HOLDS, 2, 20.0, Some(KOKIRI_SWORD_CHEST), Guard::None));
-        assert_eq!(marks(k, true).len(), 7);
-        assert_eq!(marks(k, false), k.gems.to_vec());
-        assert_eq!(k.switch, [-81.44, 118.74, 19.26]);
+        let well: Room = Room { id: 2, map: WELL.to_string(), chest: None, room: Some(6), reward: Reward::Door(well_gate()), unshuffled: true, ..t() };
+        assert!(check(&[well.clone()]).is_ok());
+        assert!(format!("{:?}", check(&[Room { unshuffled: false, ..well.clone() }]).unwrap_err()).contains("needs_unshuffled_entrances"), "a child-only room must stay out of shuffled entrances");
+        assert!(check(&[Room { map: "BottomOfTheWell_Child".to_string(), ..well }]).is_err());
+        let apart: [Room; 3] = [t(), Room { id: 8, map: "Other_Child".to_string(), ..t() }, Room { id: 9, ..t() }];
+        assert_eq!(maps_of(&apart), vec!["KokiriForest_Child", "Other_Child"], "a map listed apart is loaded and written once");
+        let shipped: Vec<(u64, String)> = table().unwrap().iter().map(|a| (a.room.id, a.room.map.clone())).collect();
+        assert_eq!(shipped, vec![(1, "KokiriForest_Child".to_string()), (2, WELL.to_string())], "a shipped room keeps its id and its map for ever: the saved flag is named after both, so renumbering forgets every solved room");
+        assert_eq!(marks(&t(), true).len(), 7);
+        assert_eq!(marks(&t(), false), t().gems);
         assert_eq!(no_bake("Obj_TBox_A_02"), "Obj_TBox_A_02_NoBake");
         assert_eq!(no_bake("Obj_TBox_A_01_NoBake"), "Obj_TBox_A_01_NoBake");
     }
@@ -1503,22 +1589,22 @@ mod tests {
             let c: &Node = actors(&ys).iter().find(|a| text(a, "Gyaml") == COUNTER).unwrap();
             (vec3(c, "Translate").unwrap(), vec3(c, "Rotate").unwrap()[1])
         };
-        let (at, _): ([f32; 3], f32) = counter_of(&T);
+        let (at, _): ([f32; 3], f32) = counter_of(&t());
         assert_eq!(at, [3.0, 100.0 - HIDE_DEPTH, 12.0], "chest mode: the gate sits just under the chest, so the pickup sparkles run to the chest");
-        let far: [f32; 3] = hidden(&T, None, HIDE_DEPTH);
-        assert_eq!((far[0], far[2]), (T.counter[0], T.counter[2]));
+        let far: [f32; 3] = hidden(&t(), None, HIDE_DEPTH);
+        assert_eq!((far[0], far[2]), (t().counter[0], t().counter[2]));
         assert!(far[1] <= 100.0 - FAR_DEPTH, "without a chest the gate goes far below the lowest mark");
-        assert_eq!(hidden(&T, Some([1.0, 10.0, 2.0]), FAR_DEPTH), [1.0, 10.0 - FAR_DEPTH, 2.0]);
-        let d: Room = Room { chest: None, counter: [9.0, 101.5, -4.0], reward: Reward::Door(Door { yaw: 1.25, ..WELL_GATE }), ..T };
+        assert_eq!(hidden(&t(), Some([1.0, 10.0, 2.0]), FAR_DEPTH), [1.0, 10.0 - FAR_DEPTH, 2.0]);
+        let d: Room = Room { chest: None, counter: [9.0, 101.5, -4.0], reward: Reward::Door(Door { yaw: 1.25, ..well_gate() }), ..t() };
         let (at, yaw): ([f32; 3], f32) = counter_of(&d);
         assert_eq!(at, [9.0, 101.5, -4.0]);
         assert!((yaw - 1.25).abs() < 1e-4, "door mode: the counter stands where the room says, with the door's turn");
-        assert!(check(&[d]).is_ok());
-        let both: String = format!("{:?}", check(&[Room { chest: Some(CHEST), ..d }]).unwrap_err());
+        assert!(check(&[d.clone()]).is_ok());
+        let both: String = format!("{:?}", check(&[Room { chest: Some(CHEST), ..d.clone() }]).unwrap_err());
         assert!(both.contains("room 7") && both.contains("one or the other"), "a door room hides no chest: {both}");
-        assert!(check(&[Room { room: None, ..d }]).is_err(), "a door room names its dungeon room");
-        assert!(check(&[Room { reward: Reward::Door(Door { module: "Logic/x.ainb", ..WELL_GATE }), ..d }]).is_err(), "and the door's room module");
-        assert_eq!(ROOMS.iter().filter(|r| matches!(r.reward, Reward::Door(_))).count(), 1, "one shipped door room, the prototype");
+        assert!(check(&[Room { room: None, ..d.clone() }]).is_err(), "a door room names its dungeon room");
+        assert!(check(&[Room { reward: Reward::Door(Door { module: "Logic/x.ainb".to_string(), ..well_gate() }), ..d.clone() }]).is_err(), "and the door's room module");
+        assert_eq!(table().unwrap().iter().filter(|a| matches!(a.room.target, Target::Gate { .. })).count(), 1, "one shipped door room, the prototype");
     }
 
     #[test]
@@ -1528,17 +1614,16 @@ mod tests {
             place(&mut ys, &mut yd, &[], r, true, false).unwrap();
             actors(&ys).iter().find(|a| text(a, "Gyaml") == COUNTER).and_then(|c| vec3(c, "Scale"))
         };
-        assert_eq!(scale_of(&T), None, "a room with shrink 1 leaves the counter alone");
-        assert_eq!(scale_of(&Room { shrink: HIDDEN_SCALE, ..T }), Some([HIDDEN_SCALE; 3]));
-        let d: Room = Room { shrink: HIDDEN_SCALE, chest: None, reward: Reward::Door(WELL_GATE), ..T };
+        assert_eq!(scale_of(&t()), None, "a room with shrink 1 leaves the counter alone");
+        assert_eq!(scale_of(&Room { shrink: HIDDEN_SCALE, ..t() }), Some([HIDDEN_SCALE; 3]));
+        let d: Room = Room { shrink: HIDDEN_SCALE, chest: None, reward: Reward::Door(well_gate()), ..t() };
         assert_eq!(scale_of(&d), None, "a door counter stays full size");
-        assert_eq!((ROOMS[0].hide, ROOMS[0].shrink), (LEDGE_DEPTH, HIDDEN_SCALE));
     }
 
     #[test]
     fn names_are_unique_and_the_same_every_build() {
-        let p: Plan = names(&T, Some("Obj_TBox_A_02_NoBake"), 5);
-        assert_eq!(p, names(&T, Some("Obj_TBox_A_02_NoBake"), 5));
+        let p: Plan = names(&t(), Some("Obj_TBox_A_02_NoBake"), 5);
+        assert_eq!(p, names(&t(), Some("Obj_TBox_A_02_NoBake"), 5));
         let (c, q, s, v): (String, String, String, String) = p.chest.clone().unwrap();
         let mut all: Vec<String> = vec![p.switch.clone(), p.counter.clone(), p.start.clone(), p.stop.clone(), p.clear.clone(), c, q, s, v];
         all.extend(p.gems.iter().cloned());
@@ -1547,14 +1632,14 @@ mod tests {
         all.dedup();
         assert_eq!(all.len(), n);
         assert!(p.gems.iter().all(|g| g.starts_with(TOKEN)));
-        assert!(names(&T, None, 5).chest.is_none());
+        assert!(names(&t(), None, 5).chest.is_none());
         assert!(p.counter.starts_with(COUNTER));
     }
 
     #[test]
     fn the_chest_becomes_a_no_bake_chest_with_the_games_appear_event_and_the_switch_has_the_clock() {
         let (mut ys, mut yd): (Byml, Byml) = pair();
-        let (p, moved): (Plan, bool) = place(&mut ys, &mut yd, &[], &T, true, false).unwrap();
+        let (p, moved): (Plan, bool) = place(&mut ys, &mut yd, &[], &t(), true, false).unwrap();
         assert!(moved);
         assert!(actors(&yd).iter().all(|a| hash_of(a) != Some(CHEST)));
         let acts: &[Node] = actors(&ys);
@@ -1592,32 +1677,86 @@ mod tests {
         let back: Byml = Byml::parse(&ys.write().unwrap()).unwrap();
         assert_eq!(back.root, ys.root);
         let (mut ys3, mut yd3): (Byml, Byml) = pair();
-        assert!(place(&mut ys3, &mut yd3, &[], &Room { chest: Some(999), ..T }, true, false).is_err());
+        assert!(place(&mut ys3, &mut yd3, &[], &Room { chest: Some(999), ..t() }, true, false).is_err());
         let counter: &Node = of(COUNTER)[0];
         let ls: Vec<u64> = counter.get("Links").unwrap().as_arr().unwrap().iter().filter_map(|l| match l.get("Dst") { Some(Node::U64(h)) => Some(*h), _ => None }).collect();
         let gems: Vec<u64> = of(TOKEN).iter().filter_map(|a| hash_of(a)).collect();
         assert_eq!(ls, gems, "the counter links its rupees as in every vanilla group, so it counts them and the chime rises");
         let (mut ys4, mut yd4): (Byml, Byml) = pair();
-        place(&mut ys4, &mut yd4, &[], &T, false, false).unwrap();
+        place(&mut ys4, &mut yd4, &[], &t(), false, false).unwrap();
         let (mut ys5, mut yd5): (Byml, Byml) = pair();
-        place(&mut ys5, &mut yd5, &[], &T, true, true).unwrap();
+        place(&mut ys5, &mut yd5, &[], &t(), true, true).unwrap();
         assert_eq!(actors(&ys5).iter().filter(|a| text(a, "Gyaml") == TOKEN).count(), 7, "the test switch adds the spare marks");
         assert!(actors(&ys4).iter().filter(|a| text(a, "Gyaml") == COUNTER).all(|c| c.get("Links").is_none()));
         assert_eq!(p.opened, Some(format!("{OPENED}{CHEST}")));
     }
 
-    const WELL_GATE: Door = Door { shutter: WELL_DOOR, module: WELL_MODULE, instance: WELL_LOCK, lock: Lock::MinusZ, yaw: std::f32::consts::PI };
-
     #[test]
     fn a_child_only_dungeon_takes_a_room_only_with_its_entrances_where_they_are() {
-        let w: &Room = &ROOMS[1];
-        assert!(active(&ROOMS[0], Shuffle::Off) && active(&ROOMS[0], Shuffle::Dungeons) && active(&ROOMS[0], Shuffle::Wide));
-        assert!(active(w, Shuffle::Off) && !active(w, Shuffle::Dungeons) && !active(w, Shuffle::Wide), "with shuffled entrances an adult with a trade countdown can walk in");
-        assert_eq!(rooms_for(Shuffle::Off).len(), ROOMS.len());
-        assert_eq!(rooms_for(Shuffle::Dungeons).iter().map(|r| r.id).collect::<Vec<u8>>(), vec![1]);
+        let k: Room = t();
+        let w: Room = Room { unshuffled: true, ..t() };
+        assert!(active(&k, Shuffle::Off) && active(&k, Shuffle::Dungeons) && active(&k, Shuffle::Wide));
+        assert!(active(&w, Shuffle::Off) && !active(&w, Shuffle::Dungeons) && !active(&w, Shuffle::Wide), "with shuffled entrances an adult with a trade countdown can walk in");
+        let all: Vec<ActiveRoom> = table().unwrap();
+        let ids = |e: Shuffle| -> Vec<u64> { wanted(&all, e).iter().map(|r| r.id).collect() };
+        assert_eq!((ids(Shuffle::Off), ids(Shuffle::Dungeons), ids(Shuffle::Wide)), (vec![1, 2], vec![1], vec![1]));
         assert!(shuffle_note(Shuffle::Off).is_none());
         let n: String = shuffle_note(Shuffle::Dungeons).unwrap();
-        assert!(n.contains(w.name), "{n}");
+        assert!(n.contains(&all[1].room.label), "{n}");
+    }
+
+    fn mode_of(id: u64, mode: Mode) -> ActiveRoom {
+        let mut room: SilverRoom = silver_rooms::load_rooms().unwrap().into_iter().find(|r| r.id == id).unwrap();
+        room.shuffle = mode == Mode::Shuffled;
+        ActiveRoom { room, mode }
+    }
+
+    #[test]
+    fn only_timed_rooms_are_staged_and_none_means_no_edit() {
+        let rooms: Vec<ActiveRoom> = vec![mode_of(1, Mode::Shuffled), mode_of(2, Mode::Off), mode_of(1, Mode::Untimed)];
+        assert!(wanted(&rooms, Shuffle::Off).is_empty());
+        assert_eq!(wanted(&[mode_of(2, Mode::Timed), mode_of(1, Mode::Shuffled)], Shuffle::Off).iter().map(|r| r.id).collect::<Vec<u64>>(), vec![2]);
+        if let Some(root) = dump() {
+            let mut rf: Romfs = Romfs::open(&root).unwrap();
+            assert!(stage(&mut rf, &none, &rooms, Shuffle::Off).unwrap().is_empty(), "no timed room: not one file is written");
+            assert!(stage(&mut rf, &none, &[], Shuffle::Off).unwrap().is_empty());
+            assert!(stage(&mut rf, &none, &[mode_of(2, Mode::Timed)], Shuffle::Dungeons).unwrap().is_empty(), "the Well alone with shuffled entrances: nothing");
+        }
+        use crate::settings::Value;
+        let set = |silver: bool, timed: bool| -> Vec<(u64, Mode)> {
+            let mut s: Settings = Settings::default();
+            s.set(crate::slice::silver::SETTING, Value::Bool(silver)).unwrap();
+            s.set(SETTING, Value::Bool(timed)).unwrap();
+            table_for(&s).unwrap().iter().map(|a| (a.room.id, a.mode)).collect()
+        };
+        assert_eq!(set(false, false), Vec::new(), "both settings off: no room");
+        assert_eq!(set(true, true), Vec::new(), "the shuffle times no room");
+        assert_eq!(set(true, false), Vec::new());
+        assert_eq!(set(false, true), table().unwrap().iter().map(|a| (a.room.id, a.mode)).collect::<Vec<(u64, Mode)>>());
+        assert_eq!(set(false, true), vec![(1, Mode::Timed), (2, Mode::Timed)]);
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+        assert!(!crate::difficulty::read(&s, &mut bad).gems && bad.is_empty(), "with the shuffle on the timed rooms are off");
+    }
+
+    #[test]
+    fn a_room_is_built_from_its_table_row_and_the_map() {
+        let k: SilverRoom = silver_rooms::load_rooms().unwrap().remove(0);
+        let (ys, yd): (Byml, Byml) = pair();
+        let mut no_graph = |_: &str| -> Res<Vec<u8>> { Err(E::Format("no graph")) };
+        let own: SilverRoom = SilverRoom { target: Target::Chest { chest_hash: CHEST }, ..k.clone() };
+        let r: Room = room_of(&own, &ys, &yd, &mut no_graph).unwrap();
+        assert_eq!((r.id, r.map.as_str(), r.chest, r.reward.clone(), r.hide, r.shrink), (1, "KokiriForest_Child", Some(CHEST), Reward::Chest, LEDGE_DEPTH, HIDDEN_SCALE));
+        assert_eq!((r.switch, r.switch_rotate, r.counter, r.gems.clone()), ([-81.44, 118.74, 19.26], [0.0, -0.787, 0.0], [-80.45, 121.82, 35.5], k.spots.to_vec()));
+        let bare: Room = room_of(&SilverRoom { switch: None, counter: None, ..own.clone() }, &ys, &yd, &mut no_graph).unwrap();
+        let sw: SwitchSpot = silver_rooms::default_switch([3.0, 100.0, 12.0], 0.7);
+        assert_eq!((bare.switch, bare.switch_rotate[1], bare.counter, bare.shrink), (sw.pos, 0.7, [3.0, 100.0, 12.0], HIDDEN_SCALE), "no switch or counter given: the switch stands before the chest and the counter sits at it");
+        assert!(room_of(&SilverRoom { target: Target::Chest { chest_hash: 999 }, ..k.clone() }, &ys, &yd, &mut no_graph).is_err());
+        let placed: String = format!("{:?}", room_of(&SilverRoom { target: Target::Gate { gate_id: "M/g".to_string(), shutter_hash: None, lock: None }, ..k }, &ys, &yd, &mut no_graph).unwrap_err());
+        assert!(placed.contains("names no vanilla shutter"), "{placed}");
+        assert_eq!(centroid(&[[0.0, 1.0, 2.0], [2.0, 3.0, 4.0]]), [1.0, 2.0, 3.0]);
     }
 
     #[test]
@@ -1808,8 +1947,17 @@ mod tests {
         for k in [TOKEN_BASE, COUNTER_BASE, SWITCH, "Obj_TBox_A_02_NoBake", REQUEST, ANCHOR] {
             assert!(rf.has(&pack_of(k)).unwrap(), "{k} has a pack");
         }
-        let outs: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
-        let r: &Room = &ROOMS[0];
+        let outs: Vec<Out> = stage(&mut rf, &none, &table().unwrap(), Shuffle::Off).unwrap();
+        let rooms: Vec<Room> = shipped(&mut rf, &none).unwrap();
+        let r: &Room = &rooms[0];
+        assert!(check(&rooms).is_ok());
+        assert_eq!((r.gems.len(), r.seconds, r.chest, r.guard, r.hide, r.shrink), (COUNTER_HOLDS, 20.0, Some(KOKIRI_SWORD_CHEST), Guard::None, LEDGE_DEPTH, HIDDEN_SCALE));
+        assert_eq!((r.switch, r.switch_rotate, r.counter), ([-81.44, 118.74, 19.26], [0.0, -0.787, 0.0], [-80.45, 121.82, 35.5]));
+        assert_eq!(names(r, None, 0).saved, "Ootrr_Gems_KokiriForest_Child_0000000000000001");
+        let w: &Room = &rooms[1];
+        assert_eq!((w.gems.len(), w.seconds, w.chest, w.room, w.hide, w.shrink, w.unshuffled), (COUNTER_HOLDS, 20.0, None, Some(6), HIDE_DEPTH, 1.0, true));
+        assert_eq!((w.switch, w.switch_rotate, w.counter), ([28.6, 100.0, -36.1], [0.0; 3], [26.3, 100.0, -23.5]));
+        assert_eq!(names(w, None, 0).saved, "Ootrr_Gems_BottomOfTheWell_0000000000000002");
         let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
         assert!(paths.contains(&file(r, "Static").as_str()) && paths.contains(&file(r, "Dynamic").as_str()) && paths.contains(&TIMER_FLOW) && paths.contains(&SETTING_TABLE));
         let read = |rf: &mut Romfs, path: &str| -> (Byml, Byml) {
@@ -1871,7 +2019,7 @@ mod tests {
         let boot: crate::ainb::Input = input_of(&a, sw, "BootUp");
         assert_eq!((a.el_name(boot.src as usize), boot.plug), (OR, 1), "the switch is held down once the puzzle is finished");
         let held: Vec<usize> = reads(&a, boot.src as usize).iter().map(|x| x.0).collect();
-        let saved: String = saved_flags::name(SAVED_KIND, r.map, u64::from(r.id));
+        let saved: String = saved_flags::name(SAVED_KIND, &r.map, r.id);
         let prior: usize = held.iter().copied().find(|&h| a.el_name(h) == OR).unwrap();
         let before: Vec<usize> = reads(&a, prior).iter().map(|x| x.0).collect();
         assert!(before.iter().any(|&h| a.el_name(h) == GAME_BOOL && a.in_str(h, "GameDataNameBool") == Some(format!("{OPENED}{KOKIRI_SWORD_CHEST}").as_str())), "an opened chest still counts as finished");
@@ -2024,7 +2172,7 @@ mod tests {
         }
         assert!(c.sizes.iter().any(|x| x.0 == pack_of(COUNTER)));
         assert!(c.outs.iter().any(|o| o.path == ACTOR_INFO) && c.outs.iter().any(|o| o.path == GAME_ACTOR_INFO) && c.outs.iter().any(|o| o.path == TAG));
-        let again: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
+        let again: Vec<Out> = stage(&mut rf, &none, &super::table().unwrap(), Shuffle::Off).unwrap();
         assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
     }
 
@@ -2083,7 +2231,8 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let outs: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &none, &table().unwrap(), Shuffle::Off).unwrap();
+        let rooms: Vec<Room> = shipped(&mut rf, &none).unwrap();
         let fo: &Out = outs.iter().find(|o| o.path == TIMER_FLOW).unwrap();
         let b: Bf = Bf::parse(&rf.zs.decompress(&fo.z).unwrap()).unwrap();
         let f: &Flow = &b.flows[0];
@@ -2117,8 +2266,8 @@ mod tests {
         assert_eq!(said.len(), 1, "the check catches the defect that shipped: {said:?}");
         assert!(said[0].contains(LEAVE_ROW));
         let mut n: usize = 0;
-        for map in maps_of(&ROOMS) {
-            let r: &Room = ROOMS.iter().find(|r| r.map == map).unwrap();
+        for map in maps_of(&rooms) {
+            let r: &Room = rooms.iter().find(|r| r.map == map).unwrap();
             for kind in ["Static", "Dynamic"] {
                 let was: Byml = rf.read_byml(&file(r, kind)).unwrap();
                 let now: Byml = match outs.iter().find(|o| o.path == file(r, kind)) {
@@ -2132,17 +2281,17 @@ mod tests {
             }
         }
         assert_eq!(n, 4, "Kokiri Forest has three exits (the Deku Tree, the Lost Woods and the bridge), the Well one (to Kakariko)");
-        let lock: String = crate::difficulty::gems_door::graph_of(WELL_MODULE).unwrap();
+        let lock: String = crate::difficulty::gems_door::graph_of(&well_gate().module).unwrap();
         let lo: &Out = outs.iter().find(|o| o.path == lock).unwrap();
         assert_eq!(lo.old, rf.read(&lock).unwrap().len());
         assert!(Ainb::parse(&lo.z).unwrap().find_els(saved_flags::LOGIC_GET).len() == 1, "the Well door reads its room's saved flag");
-        let well: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == file(&ROOMS[1], "Static")).unwrap().z).unwrap()).unwrap();
+        let well: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == file(&rooms[1], "Static")).unwrap().z).unwrap()).unwrap();
         let ours: Vec<&Node> = actors(&well).iter().filter(|a| text(a, "Gyaml") == SWITCH || text(a, "Gyaml") == TOKEN || text(a, "Gyaml") == COUNTER).collect();
         assert_eq!(ours.len(), 2 + COUNTER_HOLDS);
         assert!(ours.iter().all(|a| a.get("Dynamic").and_then(|d| d.get(ROOM_KEY)) == Some(&Node::I32(6))), "every actor of the Well room belongs to room 6");
-        let none_off: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Dungeons).unwrap();
-        assert!(none_off.iter().all(|o| o.path != lock && o.path != file(&ROOMS[1], "Static")), "with shuffled dungeon entrances the Well is left alone");
-        eprintln!("timed gems: {n} exits in {} room map(s), all run {LEAVE_ROW}", maps_of(&ROOMS).len());
+        let none_off: Vec<Out> = stage(&mut rf, &none, &table().unwrap(), Shuffle::Dungeons).unwrap();
+        assert!(none_off.iter().all(|o| o.path != lock && o.path != file(&rooms[1], "Static")), "with shuffled dungeon entrances the Well is left alone");
+        eprintln!("timed gems: {n} exits in {} room map(s), all run {LEAVE_ROW}", maps_of(&rooms).len());
     }
 
     const TIMER_STARTERS: [&str; 16] = [

@@ -31,13 +31,35 @@ impl Lock {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Door {
     pub shutter: u64,
-    pub module: &'static str,
-    pub instance: &'static str,
+    pub module: String,
+    pub instance: String,
     pub lock: Lock,
     pub yaw: f32,
+}
+
+impl Lock {
+    pub fn from_input(s: &str) -> Option<Lock> {
+        [Lock::PlusZ, Lock::MinusZ].into_iter().find(|l| l.input() == s)
+    }
+
+    pub fn facing(&self, shutter_yaw: f32) -> f32 {
+        match self {
+            Lock::PlusZ => shutter_yaw,
+            Lock::MinusZ => shutter_yaw + std::f32::consts::PI,
+        }
+    }
+}
+
+pub fn instance_in(a: &Ainb, reference: &str) -> Res<String> {
+    let all: Vec<String> = a.find_els(LOCK_SET).into_iter().filter_map(|i| a.prop_str(i, INSTANCE).map(str::to_string)).collect();
+    let hits: Vec<&String> = if all.len() == 1 { all.iter().collect() } else { all.iter().filter(|n| reference.starts_with(n.as_str())).collect() };
+    match hits.as_slice() {
+        [one] => Ok((*one).clone()),
+        _ => Err(E::Msg(format!("timed gems: the door module holds {} lock sets, {} of them match the shutter reference {reference}", all.len(), hits.len()))),
+    }
 }
 
 pub fn graph_of(module: &str) -> Option<String> {
@@ -78,7 +100,7 @@ pub fn link_bool(a: &mut Ainb, i: usize, name: &str, src: usize, out: i16) -> Re
 
 pub fn lock(raw: &[u8], d: &Door, flag: &str, seed: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    let door: usize = shutter_of(&a, d.instance)?;
+    let door: usize = shutter_of(&a, &d.instance)?;
     let read: usize = saved_flags::logic_get(&mut a, flag, &format!("{seed} read"))?;
     let not: usize = crate::difficulty::gems::one_input(&mut a, OR, &format!("{seed} not"), read, 0)?;
     link_bool(&mut a, door, d.lock.input(), not, FALSE_OUT)?;
@@ -94,7 +116,7 @@ mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
     use crate::difficulty::ambush::text;
-    use crate::difficulty::gems::{file, names, Reward, ROOMS, ROOM_KEY};
+    use crate::difficulty::gems::{file, names, shipped, Reward, Room, ROOM_KEY};
     use crate::placement::hash_of;
     use crate::romfs::Romfs;
     use std::path::PathBuf as PB;
@@ -109,11 +131,28 @@ mod tests {
         }
     }
 
-    fn doors() -> Vec<(&'static crate::difficulty::gems::Room, Door)> {
-        ROOMS.iter().filter_map(|r| match r.reward {
+    fn doors(rf: &mut Romfs) -> Vec<(Room, Door)> {
+        shipped(rf, &|_| None).unwrap().into_iter().filter_map(|r| match r.reward.clone() {
             Reward::Door(d) => Some((r, d)),
             Reward::Chest => None,
         }).collect()
+    }
+
+    #[test]
+    fn the_well_door_is_found_from_the_room_table_as_it_was_hard_coded() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mine: Vec<(Room, Door)> = doors(&mut rf);
+        let ds: Vec<&Door> = mine.iter().map(|(_, d)| d).collect();
+        let want: Door = Door { shutter: crate::difficulty::gems::WELL_DOOR, module: "Logic/Module/BottomOfTheWell_Level_Room_02_Prefab/BottomOfTheWell_Level_Room_02_Prefab_7ec0.logic.module.ain".to_string(), instance: "DungeonSwitchShutterWithLockSet_3b94_42d5".to_string(), lock: Lock::MinusZ, yaw: std::f32::consts::PI };
+        assert_eq!(ds.len(), 1, "{ds:?}");
+        assert_eq!((&ds[0].module, &ds[0].instance, ds[0].shutter, ds[0].lock), (&want.module, &want.instance, want.shutter, want.lock));
+        let turn: f32 = (ds[0].yaw - want.yaw).rem_euclid(std::f32::consts::TAU);
+        assert!(turn < 1e-3 || turn > std::f32::consts::TAU - 1e-3, "the counter faces the switch side of the door: {}", ds[0].yaw);
+        assert_eq!((Lock::from_input("LockMinusZ"), Lock::from_input("LockPlusZ"), Lock::from_input("Up")), (Some(Lock::MinusZ), Some(Lock::PlusZ), None));
+        assert_eq!((Lock::PlusZ.facing(0.5), Lock::MinusZ.facing(0.0)), (0.5, std::f32::consts::PI));
     }
 
     #[test]
@@ -128,21 +167,21 @@ mod tests {
         let Some(root) = dump() else {
             return;
         };
-        let rf: Romfs = Romfs::open(&root).unwrap();
-        let mine: Vec<(&crate::difficulty::gems::Room, Door)> = doors();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mine: Vec<(Room, Door)> = doors(&mut rf);
         assert!(!mine.is_empty(), "a shipped room uses door mode");
         for (r, d) in mine {
-            let path: String = graph_of(d.module).unwrap();
+            let path: String = graph_of(&d.module).unwrap();
             let raw: Vec<u8> = rf.read(&path).unwrap();
             let was: Ainb = Ainb::parse(&raw).unwrap();
             assert_eq!(was.write().unwrap(), raw);
-            let flag: String = names(r, None, 0).saved;
+            let flag: String = names(&r, None, 0).saved;
             let out: Vec<u8> = lock(&raw, &d, &flag, "t").unwrap();
             let b: Ainb = Ainb::parse(&out).unwrap();
             assert_eq!(b.write().unwrap(), out, "the edited module reads back");
             assert!(audit(&b).is_empty(), "{:?}", audit(&b));
             assert_eq!(b.els.len(), was.els.len() + 2, "one flag read and one OR, nothing else");
-            let door: usize = shutter_of(&b, d.instance).unwrap();
+            let door: usize = shutter_of(&b, &d.instance).unwrap();
             let x: Input = b.input(BOOL, b.find_in(door, BOOL, d.lock.input()).unwrap()).unwrap();
             assert!(x.src >= 0);
             let or: usize = x.src as usize;
@@ -196,8 +235,8 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        for (r, d) in doors() {
-            let y: Byml = rf.read_byml(&file(r, "Static")).unwrap();
+        for (r, d) in doors(&mut rf) {
+            let y: Byml = rf.read_byml(&file(&r, "Static")).unwrap();
             let acts: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
             let groups: &[Node] = y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap();
             let mine: Vec<&Node> = groups.iter().filter(|g| text(g, "Logic") == d.module).collect();
@@ -225,9 +264,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut files: Vec<String> = rf.list("Banc").unwrap().into_iter().filter(|p| p.ends_with(".bcett.byml.zs")).collect();
         files.sort();
-        for (_, d) in doors() {
+        for (_, d) in doors(&mut rf) {
             let key: &[u8] = d.module.as_bytes();
-            let graph: String = graph_of(d.module).unwrap();
+            let graph: String = graph_of(&d.module).unwrap();
             for (i, p) in files.iter().enumerate() {
                 if i % USER_PARTS != part {
                     continue;

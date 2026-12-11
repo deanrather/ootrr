@@ -149,7 +149,7 @@ pub fn marks_of(r: &Room) -> Vec<(String, [f32; 3])> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::gems::ROOMS;
+    use crate::difficulty::gems::shipped;
     use crate::romfs::Romfs;
     use std::path::PathBuf as PB;
 
@@ -185,8 +185,8 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut off: Vec<String> = Vec::new();
-        for r in ROOMS.iter() {
-            let raw: Vec<u8> = rf.read_zs(&path(r.map)).unwrap();
+        for r in shipped(&mut rf, &|_| None).unwrap().iter() {
+            let raw: Vec<u8> = rf.read_zs(&path(&r.map)).unwrap();
             let ps: Vec<Poly> = polys(&raw);
             assert!(ps.len() > 100, "{}: the walk mesh reads ({} faces)", r.map, ps.len());
             for (what, at) in marks_of(r) {
