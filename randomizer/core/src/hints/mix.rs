@@ -710,8 +710,8 @@ mod tests {
             a.seed = format!("hint-{n}");
             b.seed = format!("hint-{n}");
             let from = |v: &[Said]| v.iter().filter(|s| matches!(s, Said::Item(h) if told.contains(&h.item))).count();
-            said_enemy += from(&pick(&d, &a, 40));
-            said_plain += from(&pick(&d, &b, 40));
+            said_enemy += from(&pick(&d, &a, 40).unwrap());
+            said_plain += from(&pick(&d, &b, 40).unwrap());
         }
         println!("over 50 seeds: {said_enemy} stones name an item held by an enemy check, {said_plain} name the same items held by ordinary locations");
         assert_eq!(said_enemy, 0);
