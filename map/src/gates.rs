@@ -20,6 +20,48 @@ pub fn edit(p: &P, j: &Json) -> Hr<Json> {
     rs::edit(p, KIND, j)
 }
 
+pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
+    let gm: &str = rec.get("map").and_then(Json::as_str).unwrap_or("");
+    if gm.is_empty() {
+        return false;
+    }
+    let fam: &str = crate::warp::family(map);
+    if gm != map && gm != fam && crate::warp::family(gm) != map {
+        return false;
+    }
+    if map != fam {
+        if let Some((prefix, _)) = key.split_once('/')
+            && crate::warp::family(prefix) == fam
+            && prefix != fam
+            && prefix != map
+        {
+            return false;
+        }
+        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+            return bm == map;
+        }
+    }
+    true
+}
+
+pub fn map_mismatch_owner(key: &str, rec: &Json, map: &str) -> String {
+    let gm: &str = rec.get("map").and_then(Json::as_str).unwrap_or("");
+    let fam: &str = crate::warp::family(map);
+    if (gm == map || gm == fam || crate::warp::family(gm) == map) && map != fam {
+        if let Some((prefix, _)) = key.split_once('/')
+            && crate::warp::family(prefix) == fam
+            && prefix != fam
+            && prefix != map
+        {
+            return prefix.to_string();
+        }
+        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+            return bm.to_string();
+        }
+    }
+    gm.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -219,5 +261,21 @@ mod tests {
         }
         assert_eq!(on_disk(&p), file(&[X]));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn overworld_child_and_adult_gates_match_by_prefix_and_barrier_map() {
+        let kf_child: Json = json::parse(r#"{"map":"KokiriForest"}"#).unwrap();
+        let kf_barrier: Json = json::parse(r#"{"map":"KokiriForest","barrier":{"map":"KokiriForest_Child"}}"#).unwrap();
+        let wt: Json = json::parse(r#"{"map":"WaterTemple"}"#).unwrap();
+        assert!(matches_map("KokiriForest_Child/hole_1", &kf_child, "KokiriForest_Child"));
+        assert!(!matches_map("KokiriForest_Child/hole_1", &kf_child, "KokiriForest_Adult"));
+        assert!(matches_map("KokiriForest_Child/hole_1", &kf_child, "KokiriForest"));
+        assert!(matches_map("extra/gate_06", &kf_barrier, "KokiriForest_Child"));
+        assert!(!matches_map("extra/gate_06", &kf_barrier, "KokiriForest_Adult"));
+        assert!(!matches_map("WaterTemple/g", &wt, "KokiriForest_Child"));
+        assert_eq!(map_mismatch_owner("KokiriForest_Adult/hole_bad", &kf_child, "KokiriForest_Child"), "KokiriForest_Adult");
+        assert_eq!(map_mismatch_owner("extra/gate_06", &kf_barrier, "KokiriForest_Adult"), "KokiriForest_Child");
+        assert_eq!(map_mismatch_owner("WaterTemple/g", &wt, "KokiriForest_Child"), "WaterTemple");
     }
 }

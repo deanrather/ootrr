@@ -184,8 +184,9 @@ fn check_cross(key: &str, r: &Room, d: &Doc, gates_path: &P) -> Hr<Vec<String>> 
                     errs.push(format!("gate_id '{gate_id}' is not in {} and no shutter_hash is set", gates::FILE));
                 }
             }
-            Some(gm) if gm != &r.map => {
-                errs.push(format!("gate_id '{gate_id}' belongs to map '{gm}', not '{}'", r.map));
+            Some(rec) if !gates::matches_map(gate_id, rec, &r.map) => {
+                let owner: String = gates::map_mismatch_owner(gate_id, rec, &r.map);
+                errs.push(format!("gate_id '{gate_id}' belongs to map '{owner}', not '{}'", r.map));
             }
             _ => {}
         }
@@ -911,18 +912,18 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
         .with("next_id", Json::Int(next_id_at(p, &d))))
 }
 
-fn load_gate_maps(gates_path: &P) -> Hr<Option<BM<String, String>>> {
+fn load_gate_maps(gates_path: &P) -> Hr<Option<BM<String, Json>>> {
     let text: String = match fs::read_to_string(gates_path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Fail::new(500, &format!("gates file {} cannot be read: {e}", gates_path.display()))),
     };
     let parsed: Json = json::parse(&text).map_err(|e| Fail::new(500, &format!("gates file invalid JSON: {e}")))?;
-    let mut out: BM<String, String> = BM::new();
+    let mut out: BM<String, Json> = BM::new();
     if let Some(m) = parsed.as_obj() {
         for (k, v) in m {
-            if let Some(map_name) = v.get("map").and_then(Json::as_str) {
-                out.insert(k.clone(), map_name.to_string());
+            if v.get("map").and_then(Json::as_str).is_some() {
+                out.insert(k.clone(), v.clone());
             }
         }
     }
@@ -1375,22 +1376,29 @@ mod tests {
 
     #[test]
     fn validation_rejects_bad_spots_seconds_gates_hashes_and_duplicates() {
-        let gates_json: &str = r#"{"extra/gate_ok":{"map":"KokiriForest_Child"},"extra/gate_other":{"map":"LostWoods"}}"#;
+        let gates_json: &str = r#"{"extra/gate_ok":{"map":"KokiriForest_Child"},"KokiriForest_Child/hole_ok":{"map":"KokiriForest"},"KokiriForest_Adult/hole_bad":{"map":"KokiriForest"},"extra/gate_other":{"map":"LostWoods"}}"#;
         let d: PB = tmp_dir("val", Some(&doc_text(&[SAMPLE_B], "\n")), gates_json);
         let ver: String = list(&path(&d), None).unwrap().get("version").and_then(Json::as_str).unwrap().to_string();
 
-        let cases: [&str; 6] = [
+        let overworld_ok: Json = ask(&d, &format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/hole_room","record":{{"map":"KokiriForest_Child","room":null,"label":"Hole Room","target":{{"kind":"gate","gate_id":"KokiriForest_Child/hole_ok"}},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{{}}}}}}"#)).unwrap();
+        let ver: String = overworld_ok.get("version").and_then(Json::as_str).unwrap().to_string();
+
+        let cases: [&str; 7] = [
             r#"{"map":"KokiriForest_Child","room":0,"label":"A","target":{"kind":"chest","chest_hash":"18446744073709551615"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"B","target":{"kind":"chest","chest_hash":"99"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":true,"seconds":5,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"C","target":{"kind":"gate","gate_id":"extra/gate_other"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"D","target":{"kind":"gate","gate_id":"extra/missing"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"E","target":{"kind":"chest","chest_hash":123},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"Kokiri Sword Chest","target":{"kind":"chest","chest_hash":"99"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
+            r#"{"map":"KokiriForest_Child","room":0,"label":"Adult Gate","target":{"kind":"gate","gate_id":"KokiriForest_Adult/hole_bad"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
         ];
         for (i, rec) in cases.iter().enumerate() {
             let body: String = format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/test_{i}","record":{rec}}}"#);
             let f: Fail = ask(&d, &body).unwrap_err();
             assert_eq!(f.status, 400, "case {i}: {}", f.msg);
+            if i == 6 {
+                assert!(f.msg.contains("belongs to map 'KokiriForest_Adult', not 'KokiriForest_Child'"), "{}", f.msg);
+            }
         }
         fs::remove_dir_all(&d).unwrap();
     }
