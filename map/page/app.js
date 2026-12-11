@@ -247,7 +247,7 @@ function labels(F) {
       l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
     }
   }
-  drawEnemyDots(F, l2); compass(F); drawLink(F);
+  drawEnemyDots(F, l2); drawGs(F, l2); compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
@@ -949,7 +949,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0) click(...at(e), e.shiftKey); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey)) click(...at(e), e.shiftKey); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);

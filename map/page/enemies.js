@@ -573,7 +573,7 @@ $("gl").addEventListener("pointerup", e => {
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
-$("em-btn").addEventListener("click", () => { EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); } if (S.look.boxes) rebuild(); touch(); });
+$("em-btn").addEventListener("click", () => { if (!EM.open) gsClose(); EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); } if (S.look.boxes) rebuild(); touch(); });
 if ($("em-fill")) $("em-fill").addEventListener("change", e => emFillSelect(e.target.value));
 async function emExport() {
   const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");

@@ -94,6 +94,52 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-place { margin-top: 6px; overflow-wrap: anywhere; }
 #em-export { margin-top: 10px; } #em-export-out { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; margin: 4px 0 0; } #em-export-out:empty { display: none; }
 #em-btn.on { background: var(--hot); color: #06121f; }
+#gs-btn.on { background: #ffd23f; border-color: #ffd23f; color: #1a1400; font-weight: 600; }
+#gs-badge { font-variant-numeric: tabular-nums; }
+#gs-panel { display: none; width: 490px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#gs-panel.open { display: block; }
+#gs-panel .gs-prog { height: 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; overflow: hidden; }
+#gs-panel .gs-prog span { display: block; height: 100%; background: #ffd23f; }
+#gs-panel .gs-path { font-size: 11px; overflow-wrap: anywhere; }
+#gs-panel .gs-filters .dt-chip, #gs-panel .gs-modes .dt-chip, #gs-panel .gs-needs .dt-chip { font-size: 11px; padding: 1px 7px; }
+#gs-panel .dt-chip:disabled { opacity: .4; cursor: not-allowed; }
+#gs-list { max-height: 250px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#gs-list .gs-item { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 3px 7px; cursor: pointer; border-bottom: 1px solid #242a34; }
+#gs-list .gs-item:hover { background: #262d38; }
+#gs-list .gs-item.on { background: #3a3215; outline: 1px solid #ffd23f; }
+#gs-list .gs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gs-list .gs-tags { display: flex; gap: 3px; flex: none; }
+.gs-pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.gs-pill.st-movable, .gs-pill.ok { border-color: var(--ok); color: var(--ok); }
+.gs-pill.st-stay { border-color: #6aa0ff; color: #8fb8ff; }
+.gs-pill.st-gimmick { border-color: #d17bff; color: #d17bff; }
+.gs-pill.st-trick, .gs-pill.bad { border-color: #ff6b6b; color: #ff8787; }
+.gs-pill.st-mixed, .gs-pill.warn { border-color: var(--warn); color: var(--warn); }
+.gs-pill.dim { color: var(--soft); }
+.gs-pill.k-wall { border-color: #22d3ee; color: #22d3ee; } .gs-pill.k-ground { border-color: #a3e635; color: #a3e635; }
+.gs-pill.k-crate { border-color: #fb923c; color: #fb923c; } .gs-pill.k-tree { border-color: #10b981; color: #10b981; }
+#gs-panel .gs-dl { display: grid; grid-template-columns: 80px 1fr; gap: 2px 8px; margin: 4px 0; }
+#gs-panel .gs-dl dt { color: var(--soft); } #gs-panel .gs-dl dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+#gs-panel .gs-needs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+#gs-panel .gs-opts label { padding: 2px 0; }
+#gs-panel .gs-spot { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; margin-top: 6px; }
+#gs-panel .gs-spot.on { border-color: #fff; }
+#gs-panel .gs-van { border-color: #ffd23f88; }
+#gs-panel .gs-spot input[type=number] { padding: 2px 4px; }
+#gs-panel .gs-obs { margin-top: 3px; } #gs-panel .gs-obs button { font-size: 11px; padding: 1px 6px; }
+#gs-panel .gs-dia { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #000; flex: none; }
+#gs-panel .gs-err { color: #ff8787; }
+#gs-panel .gs-said { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; margin-bottom: 4px; }
+#gs-panel .gs-foot { position: sticky; bottom: -10px; z-index: 2; background: var(--panel); padding: 6px 0 8px; border-top: 1px solid var(--line); margin-top: 10px; }
+#gs-panel .gs-foot .row { margin-top: 0; }
+#gs-panel .gs-foot button.gs-arm { background: #7a3d00; border-color: var(--warn); color: #ffe2b8; font-weight: 600; }
+#gs-panel .gs-keys { font-size: 11px; color: var(--soft); margin-top: 4px; }
+#gs-panel .gs-keys summary { cursor: pointer; }
+#gs-panel .gs-spot input.gs-facing { width: 68px; }
+#gs-panel .gs-attach { padding-left: 2px; }
+#gs-panel .gs-attach button { font-size: 11px; padding: 1px 7px; }
+#gs-panel .gs-nav { justify-content: space-between; margin-top: 10px; }
+#gs-panel .gs-filters .gs-checkmap { font-size: 11px; padding: 1px 8px; margin-left: auto; }
 
 /* 3D Map viewport */
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
@@ -306,6 +352,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
+      <button id="gs-btn" title="Gold Skulltula editor: author the alternative spots of each Gold Skulltula and save them to gs_positions.json">Skulltulas <span id="gs-badge">GS</span></button>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
       <span id="msel-bar">
         <span id="msel-cnt" class="dt-pill mod">0 selected</span>
@@ -380,6 +427,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="em-pal"></div>
       <div id="em-export"><button id="em-export-btn" title="Write the edited enemy data to the randomizer's copy and run its data checker. Nothing is committed.">Export</button> <span id="em-export-state" class="soft"></span><pre id="em-export-out"></pre></div>
     </div>
+    <div id="gs-panel"></div>
     </div>
   </div>
 
@@ -530,6 +578,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="undo.js"></script>
 <script src="move.js"></script>
 <script src="copy.js"></script>
+<script src="gs.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>
