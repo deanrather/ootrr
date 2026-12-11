@@ -83,6 +83,8 @@ pub struct Cosmetics {
     /// Whether ordinary enemies start the battle music. Off keeps the area music playing through
     /// fights; mini-bosses and bosses keep theirs (see `battle_music`).
     pub battle_music: bool,
+    /// Whether fanfares are heard. Off mutes their sound groups (see `silence::apply_fanfares`).
+    pub fanfares: bool,
     /// Whether a small card names the song that starts playing in an area (see the core crate's
     /// `now_playing`). It needs music that the shuffle or the picks change.
     pub now_playing: bool,
@@ -112,6 +114,7 @@ impl Default for Cosmetics {
             music_picks: BM::new(),
             music_blocked: BS::new(),
             battle_music: true,
+            fanfares: true,
             now_playing: false,
         }
     }
@@ -119,7 +122,7 @@ impl Default for Cosmetics {
 
 impl Cosmetics {
     pub fn any(&self) -> bool {
-        self.music != Music::Off || !self.music_picks.is_empty() || !self.battle_music || self.sfx != Sfx::Off || !colors::plan(self.colors, "", &self.parts).is_empty()
+        self.music != Music::Off || !self.music_picks.is_empty() || !self.battle_music || !self.fanfares || self.sfx != Sfx::Off || !colors::plan(self.colors, "", &self.parts).is_empty()
     }
 
     /// Whether anything in these cosmetics is drawn at random, so the cosmetic seed matters.
@@ -286,6 +289,38 @@ fn deal<T: Clone + Ord>(from: &BS<T>, give: &BS<T>, first: &BS<T>, rng: &mut Rng
     from.into_iter().zip(to).collect()
 }
 
+/// `deal` for fanfares: each place gets a fanfare that `fits` it (see
+/// `music_places::fanfare_fits`), using all of `give` before any repeats where it can, and the
+/// ones in `first` before the rest. The places with the fewest fanfares that fit are dealt
+/// first; a place no other fanfare fits keeps its own.
+fn deal_fit(from: &BS<String>, give: &BS<String>, first: &BS<String>, rng: &mut Rng, fits: &dyn Fn(&str, &str) -> bool) -> BM<String, String> {
+    let mut places: Vec<String> = from.iter().cloned().collect();
+    rng.shuffle(&mut places);
+    places.sort_by_key(|p| give.iter().filter(|t| *t != p && fits(p, t)).count());
+    let mut lead: Vec<String> = first.iter().cloned().collect();
+    rng.shuffle(&mut lead);
+    let mut rest: Vec<String> = give.iter().filter(|g| !first.contains(*g)).cloned().collect();
+    rng.shuffle(&mut rest);
+    let mut used: BS<String> = BS::new();
+    let mut out: BM<String, String> = BM::new();
+    for p in places {
+        let ok = |t: &String| *t != p && fits(&p, t);
+        let fresh: Option<String> = lead.iter().chain(rest.iter()).find(|t| !used.contains(*t) && ok(t)).cloned();
+        let any: Vec<&String> = give.iter().filter(|t| ok(t)).collect();
+        let pick: String = match fresh {
+            Some(t) => t,
+            None if !any.is_empty() => any[rng.below(any.len() as u64) as usize].clone(),
+            None => p.clone(),
+        };
+        used.insert(pick.clone());
+        out.insert(p, pick);
+    }
+    out
+}
+
+/// How long a fanfare plays, in seconds, when known: a game fanfare's from the place table.
+pub type Seconds<'a> = &'a dyn Fn(&str) -> Option<f64>;
+
 fn plan_layers(ev: &[(String, Vec<String>, Kind)], m: Music, rng: &mut Rng, loops: &dyn Fn(&str) -> bool) -> BM<String, BM<String, String>> {
     let mut by: BM<u8, (BS<Vec<String>>, BS<Vec<String>>)> = BM::new();
     for (name, set, k) in ev {
@@ -341,8 +376,10 @@ fn rewrite_layers(y: &mut Byml, to: &BM<String, BM<String, String>>) -> usize {
 
 /// `extra` are pack songs: they join the themes, and each is given out before the game's tracks.
 /// `picks` are places picked by hand (place key to track); they win over the deal. `blocked`
-/// tracks are never dealt, unless a kind of track would have none left to deal.
-fn plan(ev: &[Event], m: Music, rng: &mut Rng, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>) -> BM<String, (String, String)> {
+/// tracks are never dealt, unless a kind of track would have none left to deal. A fanfare place
+/// is only dealt a fanfare that is not much longer than its own (`secs` gives the lengths).
+#[allow(clippy::too_many_arguments)]
+fn plan(ev: &[Event], m: Music, rng: &mut Rng, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>, secs: Seconds) -> BM<String, (String, String)> {
     let mut by: BM<u8, (BS<String>, BS<String>)> = BM::new();
     for (_, key, k, gives) in ev {
         let pool: &mut (BS<String>, BS<String>) = by.entry(slot(m, *k)).or_default();
@@ -367,9 +404,15 @@ fn plan(ev: &[Event], m: Music, rng: &mut Rng, extra: &BS<String>, picks: &BM<St
     }
     let mut swap: BM<String, String> = BM::new();
     if m.shuffles() {
+        let fanfares: u8 = slot(m, Kind::Fanfare);
+        let fits = |place: &str, track: &str| music_places::fanfare_fits(place, secs(track));
         for (s, (from, give)) in by {
             let first: BS<String> = lead.get(&s).cloned().unwrap_or_default();
-            swap.extend(deal(&from, &give, &first, rng));
+            if s == fanfares {
+                swap.extend(deal_fit(&from, &give, &first, rng, &fits));
+            } else {
+                swap.extend(deal(&from, &give, &first, rng));
+            }
         }
     }
     for (place, track) in picks {
@@ -415,7 +458,7 @@ fn rewrite(y: &mut Byml, to: &BM<String, (String, String)>) -> usize {
 }
 
 pub fn shuffle_music(y: &mut Byml, m: Music, seed: &str, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, sort: Sorter) -> usize {
-    shuffle_music_with(y, m, seed, have, loops, sort, &BS::new(), &BM::new(), &BS::new())
+    shuffle_music_with(y, m, seed, have, loops, sort, &BS::new(), &BM::new(), &BS::new(), &music_places::fanfare_seconds)
 }
 
 /// A whole shuffle for the music editor, from the place table: every place and the track it
@@ -431,20 +474,20 @@ pub fn roll_music(m: Music, seed: &str, songs: &BS<String>, blocked: &BS<String>
     };
     let ev: Vec<Event> = music_places::SPOTS.iter().map(|s| (s.key.to_string(), s.key.to_string(), kind_of(s.kind), s.gives)).collect();
     let mut rng: Rng = Rng::from_text(&format!("{seed} music {}", m.id()));
-    let to: BM<String, (String, String)> = plan(&ev, m, &mut rng, songs, &BM::new(), blocked);
+    let to: BM<String, (String, String)> = plan(&ev, m, &mut rng, songs, &BM::new(), blocked, &music_places::fanfare_seconds);
     music_places::SPOTS.iter().map(|s| (s.key.to_string(), to.get(s.key).map_or(s.key.to_string(), |x| x.1.clone()))).collect()
 }
 
 /// The music shuffle with pack songs (`extra`) in the themes pool and the editor's `picks`.
 /// With the shuffle off, only the picks move. `blocked` tracks are not dealt.
 #[allow(clippy::too_many_arguments)]
-pub fn shuffle_music_with(y: &mut Byml, m: Music, seed: &str, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, sort: Sorter, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>) -> usize {
+pub fn shuffle_music_with(y: &mut Byml, m: Music, seed: &str, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, sort: Sorter, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>, secs: Seconds) -> usize {
     if m == Music::Silent || (!m.shuffles() && picks.is_empty()) {
         return 0;
     }
     let ev: Vec<Event> = events(y, have, loops, sort);
     let mut rng: Rng = Rng::from_text(&format!("{seed} music {}", m.id()));
-    let to: BM<String, (String, String)> = plan(&ev, m, &mut rng, extra, picks, blocked);
+    let to: BM<String, (String, String)> = plan(&ev, m, &mut rng, extra, picks, blocked, secs);
     if !m.shuffles() {
         return rewrite(y, &to);
     }
@@ -479,6 +522,9 @@ pub fn apply_heard(mod_root: &P, romfs: &P, c: &Cosmetics) -> Res<(Vec<String>, 
     let (mut notes, heard): (Vec<String>, Vec<Heard>) = apply_music(mod_root, romfs, c, &text)?;
     if !c.battle_music && c.music != Music::Silent {
         notes.extend(crate::battle_music::apply(mod_root, &mut Romfs::open(romfs)?)?);
+    }
+    if !c.fanfares && c.music != Music::Silent {
+        notes.extend(silence::apply_fanfares(mod_root, &mut Romfs::open(romfs)?)?);
     }
     notes.extend(sfx::apply(mod_root, romfs, c.sfx, &text)?);
     notes.extend(colors::apply(mod_root, romfs, c.colors, &c.parts, &text)?);
@@ -734,6 +780,18 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<(Vec<S
     let picked: BS<&String> = c.music_picks.values().collect();
     let mut extra: BS<String> = pack.as_ref().map(|p| p.names()).unwrap_or_default();
     extra.retain(|n| !c.music_blocked.contains(n) || picked.contains(n));
+    // Muted fanfares need no songs. Otherwise the fanfare songs a deal may give are made first,
+    // so the deal knows how long each plays and gives short fanfare places only short ones.
+    if !c.fanfares {
+        extra.retain(|n| !music_pack::is_fanfare(n));
+    } else if let (Some(p), true) = (pack.as_mut(), c.music.shuffles()) {
+        let fanfares: BS<String> = p.fanfares().intersection(&extra).cloned().collect();
+        if !fanfares.is_empty() {
+            let (failed, n): (BS<String>, Vec<String>) = music_pack::make(p, &fanfares, &mut rf)?;
+            notes.extend(n);
+            extra.retain(|x| !failed.contains(x));
+        }
+    }
     let old: Byml = rf.read_byml(BGM_FILE)?;
     let streams: Streams = Streams::new(rf.again()?);
     let z: Vec<u8> = rf.read(SLINK)?;
@@ -747,7 +805,8 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<(Vec<S
         let mut y: Byml = old.clone();
         let have = |k: &str| extra.contains(k) || streams.has(k);
         let loops = |k: &str| (extra.contains(k) && !music_pack::is_fanfare(k)) || streams.loops(k);
-        shuffle_music_with(&mut y, c.music, text, &have, &loops, &|u| sorts.of(u), &extra, &c.music_picks, &c.music_blocked);
+        let secs = |k: &str| pack.as_ref().filter(|_| k.starts_with(music_pack::PREFIX)).and_then(|p| p.seconds(k)).or_else(|| music_places::fanfare_seconds(k));
+        shuffle_music_with(&mut y, c.music, text, &have, &loops, &|u| sorts.of(u), &extra, &c.music_picks, &c.music_blocked, &secs);
         let want: BM<(String, String), String> = moves(&old, &y);
         let used: BS<String> = want.values().filter(|n| extra.contains(*n)).cloned().collect();
         let Some(p) = pack.as_mut() else {
@@ -807,7 +866,7 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<(Vec<S
         return Ok((notes, heard));
     }
     notes.insert(0, format!(
-        "Music is shuffled {}. {n} music tracks moved. Fanfares trade only with fanfares. Cutscene music keeps its own tracks. {} area themes that were built from several parts now play one looping track without restarting; those that are quiet at night stay quiet.",
+        "Music is shuffled {}. {n} music tracks moved. Fanfares trade only with fanfares that are not much longer than their own. Cutscene music keeps its own tracks. {} area themes that were built from several parts now play one looping track without restarting; those that are quiet at night stay quiet.",
         if c.music == Music::Grouped { "within each kind of track" } else { "across all tracks" },
         steady.len()
     ));
@@ -878,7 +937,7 @@ mod tests {
         assert!(n > 0);
         let k: BM<String, String> = keys(&y);
         assert_eq!(k["BGM_MedalGet"], "BGM_GameOver");
-        assert_eq!(k["BGM_GameOver"], "BGM_MedalGet");
+        assert_eq!(k["BGM_GameOver"], "BGM_GameOver", "the Medallion fanfare is too long for Game Over");
         assert_eq!(k["BGM_EnemyBattle"], "BGM_EnemyBattle");
         assert_eq!(k["BGM_MiddleBoss"], "BGM_MiddleBoss");
         let mut themes: Vec<&String> = ["BGM_ForestTemple", "BGM_ShadowTemple", "BGM_WaterTemple", "BGM_GoronCity"].iter().map(|n| &k[*n]).collect();
@@ -1415,10 +1474,10 @@ mod tests {
         picks.insert("BGM_GoronCity".into(), "BGM_OOTRR_Tune".into());
         picks.insert("BGM_SEQ_FIELDRA0".into(), "BGM_GoronCity".into());
         picks.insert("BGM_ItemGet_Small".into(), "BGM_OOTRR_Tune".into());
-        let off: BM<String, (String, String)> = plan(&ev, Music::Off, &mut Rng::from_text("a"), &songs, &picks, &BS::new());
+        let off: BM<String, (String, String)> = plan(&ev, Music::Off, &mut Rng::from_text("a"), &songs, &picks, &BS::new(), &music_places::fanfare_seconds);
         let moved: BM<&str, &str> = off.iter().filter(|(k, v)| **k != v.1).map(|(k, v)| (k.as_str(), v.1.as_str())).collect();
         assert_eq!(moved, [("BGM_GoronCity", "BGM_OOTRR_Tune"), ("BGM_SEQ_FIELDRA0", "BGM_GoronCity")].into_iter().collect(), "a song is no fanfare");
-        let on: BM<String, (String, String)> = plan(&ev, Music::Anywhere, &mut Rng::from_text("a"), &songs, &picks, &BS::new());
+        let on: BM<String, (String, String)> = plan(&ev, Music::Anywhere, &mut Rng::from_text("a"), &songs, &picks, &BS::new(), &music_places::fanfare_seconds);
         assert_eq!(on["BGM_GoronCity"].1, "BGM_OOTRR_Tune");
         assert_eq!(on["BGM_SEQ_FIELDRA0"].1, "BGM_GoronCity");
     }
@@ -1438,11 +1497,94 @@ mod tests {
         }
         let ev: Vec<Event> = music_places::SPOTS.iter().map(|s| (s.key.to_string(), s.key.to_string(), if s.kind == "fanfare" { Kind::Fanfare } else { Kind::Theme }, s.gives)).collect();
         let picks: BM<String, String> = [("BGM_House".to_string(), "BGM_GoronCity".to_string())].into_iter().collect();
-        let to: BM<String, (String, String)> = plan(&ev, Music::Grouped, &mut Rng::from_text("a"), &songs, &picks, &blocked);
+        let to: BM<String, (String, String)> = plan(&ev, Music::Grouped, &mut Rng::from_text("a"), &songs, &picks, &blocked, &music_places::fanfare_seconds);
         assert_eq!(to["BGM_House"].1, "BGM_GoronCity");
         let all: BS<String> = giving().into_iter().chain(songs.iter().cloned()).collect();
         let r: BM<String, String> = roll_music(Music::Grouped, "a", &songs, &all);
         assert!(r.iter().any(|(p, t)| p != t), "with every track blocked, the shuffle still deals rather than leaving all in place");
+    }
+
+    #[test]
+    fn every_pick_plays_whatever_the_shuffle_deals() {
+        let Some(root) = real() else {
+            return;
+        };
+        let base: PB = std::env::temp_dir().join(format!("ootrr_picks_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let music: PB = base.join("songs");
+        fs::create_dir_all(&music).unwrap();
+        let mut picks: BM<String, String> = BM::new();
+        for (i, s) in music_places::SPOTS.iter().enumerate() {
+            let ff: bool = s.kind == "fanfare";
+            let stem: String = if ff { format!("Tune{i}_fanfare") } else { format!("Tune{i}") };
+            wav(&music.join(format!("{stem}.wav")), 200.0 + i as f64 * 7.0, 0.6);
+            let name: String = if ff { format!("BGM_OOTRR_FF_Tune{i}") } else { format!("BGM_OOTRR_Tune{i}") };
+            picks.insert(s.key.to_string(), name);
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let old: Byml = rf.read_byml(BGM_FILE).unwrap();
+        let names: BM<u32, String> = match old.root.get("BGM") {
+            Some(Node::Map(m)) => m.iter().flat_map(|(n, e)| [n.clone(), user(n, e).to_string()]).map(|n| (crate::rsizetable::hash(&n), n)).collect(),
+            _ => BM::new(),
+        };
+        let ours: BS<String> = places_of(&root).unwrap().into_iter().flat_map(|p| p.events).filter_map(|e| old.root.get("BGM").and_then(|b| b.get(&e)).map(|n| user(&e, n).to_string())).collect();
+        let vanilla: Vec<u8> = rf.read_zs(SLINK).unwrap();
+        let vlink: Link = Link::read(&vanilla).unwrap();
+        for m in [Music::Off, Music::Grouped, Music::Anywhere] {
+            let out: PB = base.join(m.id());
+            let c: Cosmetics = Cosmetics { music: m, seed: "probe".to_string(), custom_music: Some(music.clone()), music_picks: picks.clone(), ..Cosmetics::default() };
+            let notes: Vec<String> = apply(&out, &root, &c).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&fs::read(out.join("romfs").join(SLINK)).unwrap()).unwrap();
+            let link: Link = Link::read(&raw).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let mut good: usize = 0;
+            for (c, d) in link.calls.iter().zip(vlink.calls.iter()) {
+                let Some(was) = vlink.asset(&vanilla, d) else {
+                    continue;
+                };
+                let Some(want) = picks.get(&was) else {
+                    continue;
+                };
+                let who: String = names.get(&c.user).cloned().unwrap_or_else(|| format!("{:08x}", c.user));
+                if !ours.contains(&who) {
+                    continue;
+                }
+                let now: String = link.asset(&raw, c).unwrap_or_default();
+                if &now == want {
+                    good += 1;
+                } else {
+                    bad.push(format!("{who} key {} was {was} now {now} want {want}", c.key));
+                }
+            }
+            assert!(bad.is_empty(), "{}: {bad:#?}", m.id());
+            assert!(good >= 60, "{}: {good}", m.id());
+            assert!(!notes.iter().any(|n| n.contains("skipped") || n.contains("Music picks")), "{notes:?}");
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn short_fanfare_places_are_never_dealt_long_fanfares() {
+        let ev: Vec<Event> = music_places::SPOTS.iter().map(|s| (s.key.to_string(), s.key.to_string(), if s.kind == "fanfare" { Kind::Fanfare } else { Kind::Theme }, s.gives)).collect();
+        let songs: BS<String> = ["BGM_OOTRR_FF_Long".to_string(), "BGM_OOTRR_FF_Short".to_string()].into_iter().collect();
+        let secs = |k: &str| match k {
+            "BGM_OOTRR_FF_Long" => Some(7.5),
+            "BGM_OOTRR_FF_Short" => Some(1.5),
+            _ => music_places::fanfare_seconds(k),
+        };
+        let mut moved: usize = 0;
+        for m in [Music::Grouped, Music::Anywhere] {
+            for seed in 0..40 {
+                let to: BM<String, (String, String)> = plan(&ev, m, &mut Rng::from_text(&format!("f{seed}")), &songs, &BM::new(), &BS::new(), &secs);
+                for (place, (_, track)) in to.iter().filter(|(p, _)| music_places::spot(p).is_some_and(|s| s.kind == "fanfare")) {
+                    assert!(music_places::fanfare_fits(place, secs(track)), "{} seed {seed}: {place} got {track}", m.id());
+                    moved += 1;
+                }
+                let got: BS<&String> = to.values().map(|v| &v.1).collect();
+                assert!(songs.iter().all(|s| got.contains(s)), "both songs still find a place: {to:?}");
+            }
+        }
+        assert!(moved > 300, "{moved}");
     }
 
     fn giving() -> Vec<String> {
@@ -1454,7 +1596,7 @@ mod tests {
         let ev: Vec<Event> = music_places::SPOTS.iter().map(|s| (s.key.to_string(), s.key.to_string(), if s.kind == "fanfare" { Kind::Fanfare } else { Kind::Theme }, s.gives)).collect();
         let songs: BS<String> = ["BGM_OOTRR_FF_Win".to_string(), "BGM_OOTRR_Town".to_string()].into_iter().collect();
         for m in [Music::Grouped, Music::Anywhere] {
-            let to: BM<String, (String, String)> = plan(&ev, m, &mut Rng::from_text("f"), &songs, &BM::new(), &BS::new());
+            let to: BM<String, (String, String)> = plan(&ev, m, &mut Rng::from_text("f"), &songs, &BM::new(), &BS::new(), &music_places::fanfare_seconds);
             let at = |song: &str| to.iter().filter(|(_, v)| v.1 == song).map(|(k, _)| music_places::spot(k).unwrap().kind).collect::<Vec<_>>();
             assert!(!at("BGM_OOTRR_FF_Win").is_empty() && at("BGM_OOTRR_FF_Win").iter().all(|k| *k == "fanfare"), "{m:?}");
             assert!(!at("BGM_OOTRR_Town").is_empty() && at("BGM_OOTRR_Town").iter().all(|k| *k != "fanfare"), "{m:?}");

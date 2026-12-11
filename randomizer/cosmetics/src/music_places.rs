@@ -88,6 +88,43 @@ pub fn spot(key: &str) -> Option<&'static Spot> {
     SPOTS.iter().find(|s| s.key == key)
 }
 
+/// How long the game's fanfares play, in seconds (the test `fanfare_lengths_match_the_game`
+/// keeps them true).
+const FANFARE_SECONDS: [(&str, f64); 11] = [
+    ("BGM_ItemGet_Small", 1.79),
+    ("BGM_ItemGet_Medium", 3.94),
+    ("BGM_ItemGet_Large", 4.01),
+    ("BGM_HeartGet", 4.0),
+    ("BGM_SpiritStoneGet", 15.33),
+    ("BGM_MedalGet", 11.7),
+    ("BGM_ReadRiddle", 1.98),
+    ("BGM_ReadRiddle_Small", 1.33),
+    ("BGM_Appear", 6.13),
+    ("BGM_FinaleJingle", 8.5),
+    ("BGM_GameOver", 7.1),
+];
+
+/// How long the game fanfare `key` plays, in seconds.
+pub fn fanfare_seconds(key: &str) -> Option<f64> {
+    FANFARE_SECONDS.iter().find(|(k, _)| *k == key).map(|x| x.1)
+}
+
+/// The longest a fanfare may play at a fanfare place, in seconds: half as long again as the
+/// place's own, and a second. A fanfare holds up the music and the game until it ends, so a
+/// short jingle (an item, a solved puzzle) never gets a long one.
+pub fn fanfare_room(place: &str) -> Option<f64> {
+    fanfare_seconds(place).map(|s| s * 1.5 + 1.0)
+}
+
+/// Whether a fanfare `seconds` long fits at the fanfare place `place`. A length or a place
+/// that is not known fits.
+pub fn fanfare_fits(place: &str, seconds: Option<f64>) -> bool {
+    match (fanfare_room(place), seconds) {
+        (Some(room), Some(s)) => s <= room,
+        _ => true,
+    }
+}
+
 /// Song titles for game tracks whose place name reads badly as a title.
 const TITLES: [(&str, &str); 9] = [
     ("BGM_Dungeon_Pad", "Dungeon"),
@@ -145,6 +182,39 @@ mod tests {
         assert!(!fits("BGM_GameOver", "BGM_OOTRR_Song", &songs));
         assert!(fits("BGM_GameOver", "BGM_HeartGet", &songs));
         assert!(!fits("BGM_Nowhere", "BGM_GoronCity", &songs));
+    }
+
+    #[test]
+    fn short_fanfare_places_take_only_short_fanfares() {
+        let fits = |place: &str, track: &str| fanfare_fits(place, fanfare_seconds(track));
+        assert!(fits("BGM_ItemGet_Small", "BGM_ReadRiddle"));
+        assert!(!fits("BGM_ItemGet_Small", "BGM_ItemGet_Large"));
+        assert!(!fits("BGM_ReadRiddle_Small", "BGM_SpiritStoneGet"));
+        assert!(fits("BGM_MedalGet", "BGM_SpiritStoneGet"));
+        assert!(fanfare_fits("BGM_ItemGet_Small", None), "a song not yet measured");
+        let fanfares: Vec<&Spot> = SPOTS.iter().filter(|s| s.kind == "fanfare").collect();
+        assert_eq!(fanfares.len(), FANFARE_SECONDS.len());
+        for p in &fanfares {
+            let room: usize = fanfares.iter().filter(|t| t.key != p.key && fits(p.key, t.key)).count();
+            assert!(room >= 2, "{} has {room} fanfares to trade with", p.key);
+        }
+    }
+
+    #[test]
+    fn fanfare_lengths_match_the_game() {
+        let Ok(root) = ootrr_game::test_romfs::env_var() else {
+            return;
+        };
+        let root: std::path::PathBuf = std::path::PathBuf::from(root);
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            return;
+        }
+        let rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        for (k, secs) in FANFARE_SECONDS {
+            let head: Vec<u8> = rf.head(&format!("Sound/Resource/Stream/{k}.bwav"), 0x50).unwrap();
+            let game: f64 = crate::music_pack::bwav::seconds(&head).unwrap();
+            assert!((game - secs).abs() < 0.01, "{k}: {game}");
+        }
     }
 
     #[test]
