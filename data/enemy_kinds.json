@@ -2836,6 +2836,8 @@
       "headroom": 1.98
     },
     "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "IsDrownWhenInWater kills Stalchild in water (seen at Zora River 101e03f9d3b6f17c)",
     "spawns_alone": true,
     "companions": [],
     "max_per_room": 100,

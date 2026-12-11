@@ -231,6 +231,8 @@ def main():
                 b = v["barrier"]
                 gk = b.get("guard_kind")
                 mk = b.get("more_kind")
+                if gk is None and b.get("spot") is None:
+                    errors.append("gates.json %s: guard_kind is null and barrier.spot is missing" % g)
                 for j, w in enumerate(v.get("watches") or []):
                     pid = w.get("placement") or ""
                     if gk is None:
