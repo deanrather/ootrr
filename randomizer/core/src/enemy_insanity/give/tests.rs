@@ -167,7 +167,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
     let graphs: BM<String, Vec<Member>> = outs.iter().filter(|o| o.path != REDEAD_DEATH).map(|o| (o.path.clone(), wired(&Ainb::parse(&o.z).unwrap()))).collect();
     for o in outs.iter().filter(|o| o.path != REDEAD_DEATH) {
         assert!(audit(&Ainb::parse(&o.z).unwrap()).is_empty(), "{}", o.path);
-        assert!(!rf.has(&o.path).unwrap());
+        assert!(o.old > 0 || !rf.has(&o.path).unwrap(), "{}", o.path);
     }
     let mut files: BM<String, Byml> = BM::new();
     let (mut owned, mut moved, mut tells): (usize, usize, usize) = (0, 0, 0);
@@ -186,7 +186,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         let (module, enemy): (String, String) = gs[0].clone();
         let (pm, pick): (String, String) = group_of(y, s.pick).pop().unwrap_or_else(|| panic!("the pickup of {} is in no group", s.loc));
         assert_eq!(pm, module);
-        assert!(module.contains(BASE), "{module}");
+        assert!(module.contains(BASE) || s.owned, "{module}");
         let g: String = file_of(&module).unwrap();
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
         assert!(s.tell, "{}", s.loc);
@@ -324,52 +324,17 @@ fn a_copy_is_made_from_the_graph_as_the_build_left_it() {
 }
 
 #[test]
-fn every_steered_dungeon_placement_is_listed_in_gone_and_every_listed_one_is_steered() {
+fn an_owned_dungeon_room_enemy_edits_its_room_graph_in_place() {
     let Some(mut rf) = real() else { return };
     let d: &Ed = data().unwrap();
-    let mut edits: Vec<Edited> = Vec::new();
-    let mut fs: Files = Files { all: files(&rf).unwrap(), edits: &mut edits, open: BM::new(), dirty: BS::new() };
-    let mut steered: BS<u64> = BS::new();
-    for p in d.placements.iter().filter(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.can_be_swapped && p.room.is_some()) {
-        let Some(h) = p.hash else { continue };
-        let home: String = fs.home(&mut rf, p, h).unwrap();
-        let stat: String = static_of(&home).unwrap();
-        let owned: bool = claimed(&fs.get(&mut rf, &stat).unwrap().0, h);
-        if owned {
-            steered.insert(h);
-            assert!(crate::enemy_insanity::gone::reason_of(p).is_some(), "{} ({h:016x}) is claimed in {stat} but not in gone.rs", p.id);
-            assert!(!crate::enemy_insanity::pick::passes(d, p), "{} ({h:016x}) passed pick::passes despite being claimed", p.id);
-        } else {
-            assert_ne!(crate::enemy_insanity::gone::reason_of(p), Some(crate::enemy_insanity::gone::DUNGEON_STEERED), "{} ({h:016x}) is listed as DUNGEON_STEERED but not claimed", p.id);
-        }
-    }
-    for (n, h, r) in crate::enemy_insanity::gone::DUNGEON_GONE {
-        assert_eq!(r, crate::enemy_insanity::gone::DUNGEON_STEERED);
-        assert!(steered.contains(&h), "{n:?} ({h:016x}) is in DUNGEON_GONE but not claimed in RomFS");
-    }
-}
-
-#[test]
-fn an_owned_dungeon_room_enemy_is_refused_at_build_time() {
-    let Some(mut rf) = real() else { return };
-    let d: Ed = fixture();
-    let p: &Pl = d.placements.iter().find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.room.is_some() && p.drop.is_some() && p.hash.is_some()).unwrap();
-    let h: u64 = p.hash.unwrap();
+    let p: &Pl = d.placements.iter().find(|p| p.drop.as_deref() == Some("Ice Cavern Beginning Enemy 1")).unwrap();
     let name: &str = p.drop.as_deref().unwrap();
     let mut edits: Vec<Edited> = Vec::new();
-    let (stat, raw, mut y): (String, Vec<u8>, Byml) = {
-        let mut fs: Files = Files { all: files(&rf).unwrap(), edits: &mut edits, open: BM::new(), dirty: BS::new() };
-        let home: String = fs.home(&mut rf, p, h).unwrap();
-        let stat: String = static_of(&home).unwrap();
-        let (y, raw): &(Byml, Vec<u8>) = fs.get(&mut rf, &stat).unwrap();
-        (stat, raw.clone(), y.clone())
-    };
-    assert!(!claimed(&y, h));
-    group(&mut y, 0xdead_beef_cafe_0001, "Logic/Module/Dummy.logic.module.ain", &[("Enemy_Dummy_0001".to_string(), h)]).unwrap();
-    assert!(claimed(&y, h));
-    edits.push(Edited { file: stat, old_len: raw.len(), bytes: y.write().unwrap(), hits: Vec::new(), used: Vec::new(), hearts: Vec::new(), wraps: Vec::new(), touched: Vec::new() });
-    let err: String = apply_with(&mut rf, &d, &[item(name)], &mut edits, &Extra::default()).unwrap_err().to_string();
-    assert!(err.contains("is in a dungeon room and steered by a vanilla logic group"), "{err}");
+    let pl: Plan = apply_with(&mut rf, d, &[item(name)], &mut edits, &Extra::default()).unwrap();
+    assert_eq!(pl.spots.len(), 1);
+    assert!(pl.spots[0].owned);
+    assert_eq!(pl.copies.len(), 1);
+    assert_eq!(pl.copies[0].path, pl.copies[0].from);
 }
 
 #[test]

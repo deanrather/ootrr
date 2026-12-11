@@ -49,7 +49,7 @@ fn intrinsic(d: &Data, p: &Placement) -> Option<&'static str> {
         }
         return Some(NOT_ONCE);
     }
-    if p.region.is_none() || p.item_spot.is_none() {
+    if p.region.is_none() || p.item_spot.is_none() || p.drop.is_none() {
         return Some(NO_SPOT);
     }
     None
@@ -253,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unowned_dungeon_room_placement_counts_and_a_steered_one_is_left_out_with_its_reason() {
+    fn a_named_dungeon_room_placement_counts_and_an_unnamed_one_is_left_out() {
         let mut f: Fix = fix();
         let base: Placement = f.d.placements.iter().find(|p| p.id == "c").unwrap().clone();
         let free: Placement = Placement { id: "room1".to_string(), hash: Some(201), room: Some(7), drop: Some("Dodongos Cavern Beginning Enemy 1".to_string()), ..base.clone() };
@@ -263,17 +263,15 @@ mod tests {
         f.d.placements.push(steered.clone());
         f.d.placements.push(unnamed.clone());
         assert!(passes(&f.d, &free));
-        assert!(!passes(&f.d, &steered));
+        assert!(passes(&f.d, &steered));
         assert!(!passes(&f.d, &unnamed));
         assert!(held(&f.d).contains("room1"));
-        assert!(!held(&f.d).contains("room2"));
+        assert!(held(&f.d).contains("room2"));
         assert!(!held(&f.d).contains("room3"));
-        assert!(crate::enemy_insanity::apply::kept(&f.d, vec![&free, &steered, &unnamed]).iter().all(|p| p.id == "room1"));
-        let (_, ids, left): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::All);
+        let (_, ids, _): (usize, Vec<String>, BM<String, usize>) = run(&f, Mode::All);
         assert!(ids.contains(&"room1".to_string()));
-        assert!(!ids.contains(&"room2".to_string()));
+        assert!(ids.contains(&"room2".to_string()));
         assert!(!ids.contains(&"room3".to_string()));
-        assert_eq!(left.get(crate::enemy_insanity::gone::DUNGEON_STEERED), Some(&2));
     }
 
     #[test]

@@ -268,7 +268,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
     }
     let mut fs: Files = Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() };
-    let mut steered: BM<(String, u64), (String, Vec<(String, Spot)>)> = BM::new();
+    let mut steered: BM<(String, u64), (String, bool, Vec<(String, Spot)>)> = BM::new();
     let mut here: BM<String, Vec<(String, Spot)>> = BM::new();
     for j in &jobs {
         let home: String = fs.home(rf, j.p, j.h)?;
@@ -319,17 +319,14 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         fs.dirty.insert(stat.clone());
         let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell };
         if owned {
-            if in_room {
-                return Err(E::Msg(format!("enemy items: {} is in a dungeon room and steered by a vanilla logic group, which freezes the map from outside the room", j.p.id)));
-            }
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
-            steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), Vec::new())).1.push((c.id, s));
+            steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
         } else {
             here.entry(stat.clone()).or_default().push((kind, s));
         }
     }
     let mut tagged: BS<u16> = BS::new();
-    for ((stat, g), (from, spots)) in steered {
+    for ((stat, g), (from, in_room, spots)) in steered {
         let y: &mut Byml = &mut fs.get(rf, &stat)?.0;
         let mut taken: Vec<String> = ids(y, g);
         let mut refs: Vec<(String, u64)> = Vec::new();
@@ -340,9 +337,13 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             refs.push((pick.clone(), s.pick));
             adds.push(Member { id: id.clone(), pick, flag: s.flag.clone() });
         }
-        let (module, path): (String, String) = names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged));
-        extend(y, g, &from, &module, &refs)?;
         let file: String = file_of(&from).ok_or_else(|| E::Msg(format!("enemy items: {from} is not a graph")))?;
+        let (module, path): (String, String) = if in_room {
+            (from.clone(), file.clone())
+        } else {
+            names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
+        };
+        extend(y, g, &from, &module, &refs)?;
         out.copies.push(Copy { from: file, path, adds });
         out.spots.extend(spots.into_iter().map(|s| s.1));
     }
@@ -374,7 +375,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
     }
     fs.write()?;
-    for path in out.graphs.iter().map(|g| &g.0).chain(out.copies.iter().map(|c| &c.path)) {
+    for path in out.graphs.iter().map(|g| &g.0).chain(out.copies.iter().filter(|c| c.path != c.from).map(|c| &c.path)) {
         if rf.has(path)? {
             return Err(E::Msg(format!("enemy items: the game already ships {path}")));
         }
@@ -500,7 +501,13 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
         let z: Vec<u8> = adopt(&raw, &c.adds)?;
-        outs.push(Out { path: c.path.clone(), old: 0, new: z.len(), z });
+        if let Some(prev) = outs.iter_mut().rev().find(|o| o.path == c.path) {
+            prev.new = z.len();
+            prev.z = z;
+        } else {
+            let old: usize = if c.path == c.from { raw.len() } else { 0 };
+            outs.push(Out { path: c.path.clone(), old, new: z.len(), z });
+        }
     }
     if !plan.spots.is_empty() {
         let raw: Vec<u8> = source(rf, work, outs, REDEAD_DEATH)?;

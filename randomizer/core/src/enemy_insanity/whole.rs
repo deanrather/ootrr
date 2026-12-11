@@ -140,7 +140,7 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
                     }
                 }
                 assert_eq!(owner.len(), 1, "{loc}");
-                assert!(owner[0].contains(BASE), "{loc} {}", owner[0]);
+                assert!(owner[0].contains(BASE) || p.room.is_some(), "{loc} {}", owner[0]);
                 let gp: String = crate::pot_slice::twin::steer::file_of(&owner[0]).unwrap();
                 let z: &Vec<u8> = fa.get(&gp).unwrap_or_else(|| panic!("{gp} was not written"));
                 assert!(rst.get(&gp).is_some(), "{gp} has no size");
