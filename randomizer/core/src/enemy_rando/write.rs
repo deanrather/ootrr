@@ -358,29 +358,40 @@ pub fn mounted(a: &Nd, n: &mut Nd, from: &ed::Kind, to: &ed::Kind, tilts: bool, 
     let (Some(at), Some(q)) = (pos(a), pos(n)) else {
         return Fate::Kept;
     };
-    let held: Option<Mount> = if from.anchors.contains(&ed::Anchor::Floor) { None } else { mount_of(a) };
+    let on_floor: bool = from.anchors.contains(&ed::Anchor::Floor);
+    let raw_mount: Option<Mount> = mount_of(a);
+    let held: Option<Mount> = if on_floor { None } else { raw_mount };
     let cling: bool = clings(to);
     let wants: Option<ed::Open> = spot.and_then(|s| s.nearest_open).filter(|o| o.distance <= ed::REGION + ed::SLACK && to.anchors.contains(&o.anchor));
     let lift: f32 = to.ground_lift.unwrap_or(0.0) as f32;
     let from_there: bool = from.anchors.iter().any(|x| to.anchors.contains(x));
+    if !cling && !tilts {
+        if let Some(m) = raw_mount {
+            return match m {
+                Mount::Wall(yaw) => {
+                    set_rot(n, [0.0, yaw, 0.0]);
+                    if on_floor {
+                        return Fate::Upright;
+                    }
+                    let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
+                    let Some((fy, _)) = g.and_then(|g| g.floor_near(x, at[1], z, FLOOR_BAND, PERCH_DROP)) else {
+                        return Fate::Upright;
+                    };
+                    let y: f32 = if to.anchors.contains(&ed::Anchor::Floor) { fy + lift } else { q[1] };
+                    set_pos(n, [x, y, z]);
+                    Fate::Pushed
+                }
+                Mount::Ceiling(yaw) => {
+                    set_rot(n, [0.0, yaw, 0.0]);
+                    if !on_floor {
+                        set_pos(n, [q[0], at[1] - lift.max(CEILING_DROP), q[2]]);
+                    }
+                    Fate::Upright
+                }
+            };
+        }
+    }
     match held {
-        Some(m) if !cling && !tilts => match m {
-            Mount::Wall(yaw) => {
-                set_rot(n, [0.0, yaw, 0.0]);
-                let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
-                let Some((fy, _)) = g.and_then(|g| g.floor_near(x, at[1], z, FLOOR_BAND, PERCH_DROP)) else {
-                    return Fate::Upright;
-                };
-                let y: f32 = if to.anchors.contains(&ed::Anchor::Floor) { fy + lift } else { q[1] };
-                set_pos(n, [x, y, z]);
-                Fate::Pushed
-            }
-            Mount::Ceiling(yaw) => {
-                set_rot(n, [0.0, yaw, 0.0]);
-                set_pos(n, [q[0], at[1] - lift.max(CEILING_DROP), q[2]]);
-                Fate::Upright
-            }
-        },
         Some(m) if cling && !tilts => {
             let same: bool = to.anchors.contains(&match m {
                 Mount::Wall(_) => ed::Anchor::Wall,
@@ -470,6 +481,80 @@ fn point_notes(a: &Nd, p: &Pk, e: &En, to: &ed::Kind, van: &[Nd], g: Option<&Gr>
     ws.into_iter().map(|w| format!("{head} is forced past {}: {}", w.key(), w.text())).collect()
 }
 
+fn ref_link(src: u64, dst: u64) -> Nd {
+    let mut l: Nd = Nd::Map(Vec::new());
+    l.set("Dst", Nd::U64(dst));
+    l.set("Gyaml", Nd::Str("Reference".to_string()));
+    l.set("Name", Nd::Str("Reference".to_string()));
+    l.set("Src", Nd::U64(src));
+    l
+}
+
+fn push_group(root: &mut Nd, k: &str, group: &[u64]) {
+    let entry: Nd = Nd::Arr(group.iter().map(|h| Nd::U64(*h)).collect());
+    if let Some(v) = root.get_mut(k).and_then(|a| a.as_arr_mut()) {
+        v.push(entry);
+    } else {
+        root.set(k, Nd::Arr(vec![entry]));
+    }
+}
+
+fn set_dyn_entry(d: &mut Vec<(String, Nd)>, k: &str, v: Nd) {
+    if let Some(e) = d.iter_mut().find(|e| e.0 == k) {
+        e.1 = v;
+    } else {
+        d.push((k.to_string(), v));
+    }
+}
+
+fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
+    let mut d: Vec<(String, Nd)> = match body.get("Dynamic") {
+        Some(Nd::Map(m)) => m.clone(),
+        _ => Vec::new(),
+    };
+    set_dyn_entry(&mut d, "DeadHand_HoldActorCancelSleepFrame", Nd::F32(1800.0));
+    set_dyn_entry(&mut d, "DeadHand_IsManageHandNumByLife", Nd::Bool(true));
+    set_dyn_entry(&mut d, "DeadHand_RangeOfAppearArea", Nd::F32(enc::APPEAR));
+    if let Some(r) = rm {
+        set_dyn_entry(&mut d, ROOM, Nd::I32(r));
+    }
+    d.sort_by(|x, y| x.0.cmp(&y.0));
+    body.set("Dynamic", Nd::Map(d));
+    body.set("Name", Nd::Str("DeadHand".to_string()));
+    let ring: am::Frame = am::Frame { at, yaw };
+    let spots: [([f32; 3], f32, (&str, Nd)); 4] = [
+        ([0.0, 0.0, -enc::RING], 0.0, ("DeadHandHand_IsEnableAppearDelay", Nd::Bool(false))),
+        ([0.0, 0.0, enc::RING], std::f32::consts::PI, ("DeadHandHand_AppearOrderNum", Nd::I32(2))),
+        ([-enc::RING, 0.0, 0.0], std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Nd::I32(3))),
+        ([enc::RING, 0.0, 0.0], -std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Nd::I32(3))),
+    ];
+    let mut hands: Vec<Nd> = Vec::new();
+    let mut ids: Vec<u64> = Vec::new();
+    for (off, face, (k, v)) in spots {
+        let hh: u64 = fresh(seen, rng);
+        let mut h: Nd = am::actor(enc::FINGERS, hh, ring.point(off), am::euler(0.0, ring.turn(face)));
+        let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
+        if let Some(r) = rm {
+            hd.push((ROOM.to_string(), Nd::I32(r)));
+        }
+        hd.sort_by(|x, y| x.0.cmp(&y.0));
+        h.set("Dynamic", Nd::Map(hd));
+        hands.push(h);
+        ids.push(hh);
+    }
+    let mut links: Vec<Nd> = match body.get("Links") {
+        Some(Nd::Arr(v)) => v.clone(),
+        _ => Vec::new(),
+    };
+    links.extend(ids.iter().map(|i| ref_link(bh, *i)));
+    body.set("Links", Nd::Arr(links));
+    let mut group: Vec<u64> = Vec::with_capacity(5);
+    group.push(bh);
+    group.extend(ids);
+    group.sort();
+    (hands, group)
+}
+
 pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Done> {
     if let Some(e) = forced.iter().find(|e| e.moves() && !picks.iter().any(|p| forced_for(std::slice::from_ref(*e), p).is_some())) {
         return Err(E::Msg(format!("enemy write: the forced entry {e} has a point or a facing but no pick: its kind is the kind already there, so nothing would be written")));
@@ -511,14 +596,20 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
         let all_fs: Vec<&String> = fs.clone();
         fs.sort_by_key(|f| f.ends_with(&format!("_Static{EXT}")));
         let mut rails: Map<String, Vec<Nd>> = Map::new();
+        let mut dead_hands: Map<String, Vec<(Nd, u64, [f32; 3], f32, Option<i32>, String)>> = Map::new();
         for f in fs {
             let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, f)?;
             let mut y: By = By::parse(&b)?;
+            let is_static: bool = f.ends_with(&format!("_Static{EXT}"));
             let Some(acts) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) else {
                 continue;
             };
             let mut sw: Vec<Wr> = Vec::new();
             let mut stayed: bool = false;
+            let mut extra_actors: Vec<Nd> = Vec::new();
+            let mut extra_groups: Vec<Vec<u64>> = Vec::new();
+            let mut drop_hashes: Vec<u64> = Vec::new();
+            let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
                     continue;
@@ -562,6 +653,26 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                     rails.entry(into).or_default().push(rail);
                 }
+                if origin(&p.to) == enc::HAND && p.from != enc::HAND {
+                    let at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
+                    let yaw: f32 = v3(&n, "Rotate").map_or(0.0, |r| r[1]);
+                    let rm: Option<i32> = room(a);
+                    if is_static {
+                        if slots.saturating_add(4) <= MAX_BANC_ACTORS {
+                            slots += 4;
+                            let mut rng: Rng = Rng::from_text(&format!("{}|{}", enc::SEED, p.id));
+                            let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, &mut seen, &mut rng);
+                            extra_actors.extend(hands);
+                            extra_groups.push(group);
+                        }
+                    } else {
+                        let into: String = rl::static_of(f, EXT);
+                        if into != *f && list.contains(&into) {
+                            dead_hands.entry(into).or_default().push((n.clone(), p.hash, at, yaw, rm, p.id.clone()));
+                            drop_hashes.push(p.hash);
+                        }
+                    }
+                }
                 *a = n;
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
@@ -574,6 +685,34 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
                 }
             }
+            if !drop_hashes.is_empty() {
+                acts.retain(|a| hof(a).is_none_or(|h| !drop_hashes.contains(&h)));
+            }
+            let mut handed: bool = false;
+            if let Some(queued) = dead_hands.remove(f.as_str()) {
+                for (mut body, bh, at, yaw, rm, pid) in queued {
+                    if slots.saturating_add(5) <= MAX_BANC_ACTORS {
+                        slots += 5;
+                        let mut rng: Rng = Rng::from_text(&format!("{}|{pid}", enc::SEED));
+                        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
+                        extra_actors.push(body);
+                        extra_actors.extend(hands);
+                        extra_groups.push(group);
+                    } else {
+                        slots += 1;
+                        extra_actors.push(body);
+                    }
+                    handed = true;
+                }
+            }
+            if !extra_actors.is_empty() {
+                acts.extend(extra_actors);
+            }
+            for group in &extra_groups {
+                for g in enc::GROUPS {
+                    push_group(&mut y.root, g, group);
+                }
+            }
             let railed: bool = match rails.remove(f.as_str()) {
                 Some(v) => {
                     rl::add(&mut y.root, v);
@@ -581,13 +720,16 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 None => false,
             };
-            if !sw.is_empty() || stayed || railed {
+            if !sw.is_empty() || stayed || railed || handed {
                 let new: Vec<u8> = y.write()?;
                 all.push((Ot { path: f.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? }, sw));
             }
         }
         if let Some(f) = rails.keys().next() {
             return Err(E::Msg(format!("enemy write: a rail for {f} was never written")));
+        }
+        if let Some(f) = dead_hands.keys().next() {
+            return Err(E::Msg(format!("enemy write: a dead hand for {f} was never written")));
         }
         if let Some(p) = ps.iter().find(|p| done.iter().filter(|d| **d == p.id.as_str()).count() != 1) {
             return Err(E::Msg(format!("enemy write: {}: the placement is not in the staged map files of {map} once", p.id)));
@@ -699,17 +841,17 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
                 slots += cost;
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
-                if beh == Some("dead_hand_hands") {
-                    let seed: String = format!("{} {stem} {}", enc::SEED, a.id);
-                    let (body, hands): (Nd, Vec<Nd>) = enc::dead_hand_nodes(at, yaw, &[&b], &seed);
-                    let mut group: Vec<u64> = hands.iter().filter_map(hof).collect();
-                    group.extend(hof(&body));
-                    group.sort();
+                if origin(&a.kind) == enc::HAND {
+                    let bh: u64 = fresh(&mut seen, &mut rng);
+                    let rm: Option<i32> = a.room.map(|r| r as i32);
+                    let mut body: Nd = am::actor(&a.kind, bh, at, [0.0; 3]);
+                    body.set("Dynamic", Nd::Map(vec![("Drop__DropTable".to_string(), Nd::Str("None".to_string()))]));
+                    let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
                     let acts: &mut Vec<Nd> = am::list(&mut y, "Actors")?;
                     acts.push(body);
                     acts.extend(hands);
                     for g in enc::GROUPS {
-                        am::list(&mut y, g)?.push(Nd::Arr(group.iter().map(|h| Nd::U64(*h)).collect()));
+                        push_group(&mut y.root, g, &group);
                     }
                     continue;
                 }
@@ -916,7 +1058,7 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR {
+                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -1425,5 +1567,129 @@ mod tests {
         assert_eq!(spawn_slots("Enemy_Scrub_Mad"), 2);
         assert_eq!(spawn_slots("Enemy_C_BeamosLongRange"), 2);
         assert_eq!(spawn_slots("Enemy_Wolfos"), 1);
+    }
+
+    #[test]
+    fn tilted_floor_actor_is_uprighted_without_wall_or_ceiling_shift() {
+        let d: &ed::Data = ed::data().unwrap();
+        let tail: &ed::Kind = d.kind("Enemy_Tailpasaran").unwrap();
+        let egg: &ed::Kind = d.kind("Enemy_Gohma_Egg").unwrap();
+        let stal: &ed::Kind = d.kind("Enemy_Stalfos").unwrap();
+        assert!(tail.anchors.contains(&ed::Anchor::Floor));
+        assert!(egg.anchors.contains(&ed::Anchor::Floor));
+        let pitched: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str("Enemy_Tailpasaran".to_string())),
+            ("Hash".to_string(), Nd::U64(42)),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(-std::f32::consts::FRAC_PI_2), Nd::F32(0.0), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(vec![Nd::F32(10.0), Nd::F32(5.0), Nd::F32(30.0)])),
+        ]);
+        let Some(Mount::Wall(yaw)) = mount_of(&pitched) else {
+            panic!("expected wall mount for -PI/2 pitched actor");
+        };
+        let mut n: Nd = generic(&pitched, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&pitched, &mut n, tail, stal, false, None, None), Fate::Upright);
+        let r: Vec<f32> = rot(&n).unwrap();
+        assert_eq!(r[0], 0.0);
+        assert_eq!(r[2], 0.0);
+        assert!((r[1] - yaw).abs() < 1e-4, "{r:?} vs {yaw}");
+        assert_eq!(at(&n), [10.0, 5.0, 30.0]);
+        let inverted: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str("Enemy_Gohma_Egg".to_string())),
+            ("Hash".to_string(), Nd::U64(43)),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(std::f32::consts::PI), Nd::F32(0.5), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(vec![Nd::F32(1.0), Nd::F32(2.0), Nd::F32(3.0)])),
+        ]);
+        assert!(matches!(mount_of(&inverted), Some(Mount::Ceiling(_))));
+        let mut m: Nd = generic(&inverted, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&inverted, &mut m, egg, stal, false, None, None), Fate::Upright);
+        assert_eq!(rot(&m).map(|x| (x[0], x[2])), Some((0.0, 0.0)));
+        assert_eq!(at(&m), [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn dead_hand_attach_preserves_hash_room_carry_and_builds_four_linked_hands() {
+        let bh: u64 = 0x1111_2222_3333_4444;
+        let mut body: Nd = Nd::Map(vec![
+            ("Dynamic".to_string(), Nd::Map(vec![(ROOM.to_string(), Nd::I32(7)), ("Drop__DropTable".to_string(), Nd::Str("Keep".to_string()))])),
+            ("Gyaml".to_string(), Nd::Str(enc::HAND.to_string())),
+            ("Hash".to_string(), Nd::U64(bh)),
+            ("Translate".to_string(), Nd::Arr(vec![Nd::F32(5.0), Nd::F32(1.0), Nd::F32(-2.0)])),
+        ]);
+        let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
+        let mut rng: Rng = Rng::from_text("dead-hand-unit-test");
+        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [5.0, 1.0, -2.0], 0.0, Some(7), &mut seen, &mut rng);
+        assert_eq!(hof(&body), Some(bh));
+        assert_eq!(body.get("Name").and_then(|v| v.as_str()), Some("DeadHand"));
+        assert_eq!(room(&body), Some(7));
+        let bd: &Nd = body.get("Dynamic").unwrap();
+        assert_eq!(bd.get("Drop__DropTable").and_then(|v| v.as_str()), Some("Keep"));
+        assert_eq!(bd.get("DeadHand_HoldActorCancelSleepFrame"), Some(&Nd::F32(1800.0)));
+        assert_eq!(bd.get("DeadHand_IsManageHandNumByLife"), Some(&Nd::Bool(true)));
+        assert_eq!(bd.get("DeadHand_RangeOfAppearArea"), Some(&Nd::F32(enc::APPEAR)));
+        assert_eq!(hands.len(), 4);
+        let links: &[Nd] = body.get("Links").and_then(|l| l.as_arr()).unwrap();
+        assert_eq!(links.len(), 4);
+        let mut hand_ids: Vec<u64> = Vec::new();
+        for (i, h) in hands.iter().enumerate() {
+            assert_eq!(gy(h), enc::FINGERS);
+            assert_eq!(room(h), Some(7));
+            let hh: u64 = hof(h).unwrap();
+            assert_ne!(hh, bh);
+            hand_ids.push(hh);
+            assert_eq!(links[i].get("Gyaml").and_then(|v| v.as_str()), Some("Reference"));
+            assert_eq!(links[i].get("Src"), Some(&Nd::U64(bh)));
+            assert_eq!(links[i].get("Dst"), Some(&Nd::U64(hh)));
+        }
+        assert_eq!(hands[0].get("Dynamic").and_then(|d| d.get("DeadHandHand_IsEnableAppearDelay")), Some(&Nd::Bool(false)));
+        assert_eq!(hands[1].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(2)));
+        assert_eq!(hands[2].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(3)));
+        assert_eq!(hands[3].get("Dynamic").and_then(|d| d.get("DeadHandHand_AppearOrderNum")), Some(&Nd::I32(3)));
+        let mut expected: Vec<u64> = vec![bh];
+        expected.extend(&hand_ids);
+        expected.sort();
+        assert_eq!(group, expected);
+    }
+
+    #[test]
+    fn swapping_a_dungeon_enemy_to_dead_hand_attaches_four_hands_and_leaves_ai_groups_untouched() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != enc::HAND && !p.id.contains('/'))
+            .unwrap();
+        let pick: Pk = pick_of(&pl.id, enc::HAND);
+        let (all, _, _, _): Done = staged_with(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        let out: &Ot = all.iter().map(|x| &x.0).find(|o| o.path.ends_with(&format!("_Static{EXT}"))).expect("static map output");
+        let old: By = rf.read_byml(&out.path).unwrap();
+        let new: By = By::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let acts: &[Nd] = new.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
+        let body: &Nd = acts.iter().find(|a| hof(a) == Some(pick.hash)).unwrap();
+        assert_eq!(gy(body), enc::HAND);
+        assert_eq!(hof(body), Some(pick.hash));
+        assert_eq!(body.get("Name").and_then(|v| v.as_str()), Some("DeadHand"));
+        assert_eq!(room(body), pl.room.map(|r| r as i32));
+        let links: Vec<&Nd> = body.get("Links").and_then(|l| l.as_arr()).unwrap().iter().filter(|l| l.get("Gyaml").and_then(|v| v.as_str()) == Some("Reference") && l.get("Src") == Some(&Nd::U64(pick.hash))).collect();
+        assert_eq!(links.len(), 4);
+        let mut group: Vec<u64> = vec![pick.hash];
+        for l in &links {
+            let Some(Nd::U64(hh)) = l.get("Dst") else {
+                panic!("missing Dst u64 on Reference link");
+            };
+            let h: &Nd = acts.iter().find(|a| hof(a) == Some(*hh)).expect("hand actor in _Static");
+            assert_eq!(gy(h), enc::FINGERS);
+            assert_eq!(room(h), pl.room.map(|r| r as i32));
+            group.push(*hh);
+        }
+        group.sort();
+        let want_group: Nd = Nd::Arr(group.iter().map(|h| Nd::U64(*h)).collect());
+        for g in enc::GROUPS {
+            let list: &[Nd] = new.root.get(g).and_then(|v| v.as_arr()).unwrap();
+            assert!(list.contains(&want_group), "{g} missing sorted 5-hash Dead Hand group");
+        }
+        assert_eq!(old.root.get("AiGroups"), new.root.get("AiGroups"));
     }
 }
