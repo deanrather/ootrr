@@ -39,6 +39,8 @@ pub const DISAPPEAR_VERB: i32 = 96;
 pub const WAIT_VERB: i32 = 40;
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
+const GPT_REF: &str = "GameParameterTableRef";
+const BATTLE_VERB: i64 = 860_217_336;
 const USE_SIGHT: &str = "UseSight";
 const USE_INTUITION: &str = "UseIntuition";
 const SIGHT_PARAM: &str = "SightParam";
@@ -66,8 +68,32 @@ fn util_file(class: &str) -> String {
     format!("AI/{class}.utility.root.ainb")
 }
 
+fn land_ainb_file(class: &str) -> String {
+    format!("AI/{class}_LandBattle.actionseq.root.ainb")
+}
+
+fn land_asc_file(name: &str) -> String {
+    format!("Game/BSA/ActionSeqContainer/{name}_LandBattle.game__bsa__ActionSeqContainer.bgyml")
+}
+
+fn sched_file(name: &str) -> String {
+    format!("BSA/SchedulerParam/{name}.game__bsa__SchedulerParam.bgyml")
+}
+
 fn bsa_file(name: &str) -> String {
     format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
+}
+
+fn gpt_file(name: &str) -> String {
+    format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml")
+}
+
+fn common_file(name: &str) -> String {
+    format!("GameParameter/EnemyCommonParam/{name}.game__enemy__EnemyCommonParam.bgyml")
+}
+
+fn stal_param_file(name: &str) -> String {
+    format!("GameParameter/StalchildParam/{name}.game__enemy__StalchildParam.bgyml")
 }
 
 fn set_int(root: &mut Nd, key: &str, val: i32) {
@@ -118,9 +144,58 @@ fn patch_stal_param(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn patch_bsa(raw: &[u8], util_path: &str) -> Res<Vec<u8>> {
+fn patch_gpt(raw: &[u8], common_path: &str, param_path: &str) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let c: &mut Nd = y.root.get_mut("Components").ok_or(E::Format("stalchild: GameParameterTable has no Components"))?;
+    c.set("EnemyCommonParam", Nd::Str(format!("?{common_path}")));
+    c.set("StalchildParam", Nd::Str(format!("?{param_path}")));
+    y.write()
+}
+
+fn patch_land_asc(raw: &[u8], old_ain: &str, new_ain: &str) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("stalchild: ActionSeqContainer has no ActionSeqs"))? else {
+        return Err(E::Format("stalchild: ActionSeqs is not an array"));
+    };
+    let mut hit: usize = 0;
+    for s in seqs.iter_mut() {
+        if s.get("AinPath").and_then(|v| v.as_str()) == Some(old_ain) {
+            s.set("AinPath", Nd::Str(new_ain.to_string()));
+            hit += 1;
+        }
+    }
+    if hit == 0 {
+        return Err(E::Msg(format!("stalchild: ActionSeqContainer lacks AinPath {old_ain}")));
+    }
+    y.write()
+}
+
+fn verb_id(n: &Nd) -> Option<i64> {
+    match n.get("BrainVerb") {
+        Some(Nd::I32(v)) => Some(i64::from(*v)),
+        Some(Nd::U32(v)) => Some(i64::from(*v)),
+        Some(Nd::I64(v)) => Some(*v),
+        _ => None,
+    }
+}
+
+fn patch_scheduler(raw: &[u8], land_asc_path: &str) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("stalchild: SchedulerParam has no BrainVerbs"))? else {
+        return Err(E::Format("stalchild: BrainVerbs is not an array"));
+    };
+    let battle: &mut Nd = verbs
+        .iter_mut()
+        .find(|n| verb_id(n) == Some(BATTLE_VERB))
+        .ok_or(E::Format("stalchild: SchedulerParam has no LandBattle verb"))?;
+    battle.set("ActionSeqContainer", Nd::Str(pk::work(land_asc_path)));
+    y.write()
+}
+
+fn patch_bsa(raw: &[u8], util_path: &str, sched_path: &str) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     y.root.set("UtilityAinPath", Nd::Str(format!("Work/AI/Root/{}.ain", stem(util_path))));
+    y.root.set("SchedulerParamPath", Nd::Str(pk::work(sched_path)));
     y.write()
 }
 
@@ -217,37 +292,65 @@ pub fn anytime(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn anytime_as(raw: &[u8], dst: &str) -> Res<Vec<u8>> {
+    let patched: Vec<u8> = anytime(raw)?;
+    let mut a: Ainb = Ainb::parse(&patched)?;
+    retitle(&mut a, stem(dst));
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("stalchild: {dst}: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Msg(format!("stalchild: {dst} does not read back")));
+    }
+    Ok(out)
+}
+
 pub fn build_with_global(base: &[Entry], global: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("stalchild: the {from} pack already holds files named {class}")));
     }
     let need: &str = if from == BIG { BIG_GRAPH } else { GRAPH };
-    if !base.iter().any(|e| e.name == need) {
-        return Err(E::Msg(format!("stalchild: the {from} pack has no {need}, the game files differ")));
-    }
+    let sg_ain: &Entry = base.iter().find(|e| e.name == need).ok_or_else(|| E::Msg(format!("stalchild: the {from} pack has no {need}, the game files differ")))?;
     let mut out: Vec<Entry> = base.to_vec();
-    for g in [GRAPH, BIG_GRAPH] {
-        if let Some(e) = out.iter_mut().find(|e| e.name == g) {
-            e.data = anytime(&e.data)?;
-        }
-    }
-    let cm: &mut Entry = out.iter_mut().find(|e| e.name == STAL_COMMON).ok_or(E::Format("stalchild: pack has no EnemyCommonParam"))?;
-    cm.data = patch_common(&cm.data)?;
-    let pm: &mut Entry = out.iter_mut().find(|e| e.name == STAL_PARAM).ok_or(E::Format("stalchild: pack has no StalchildParam"))?;
-    pm.data = patch_stal_param(&pm.data)?;
+    let dst_land_ain: String = land_ainb_file(class);
+    out.push(Entry { name: dst_land_ain.clone(), data: anytime_as(&sg_ain.data, &dst_land_ain)? });
+    let src_asc: String = land_asc_file(from);
+    let sa: &Entry = base.iter().find(|e| e.name == src_asc).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_asc}")))?;
+    let dst_asc: String = land_asc_file(class);
+    let old_ain_ref: String = format!("Work/AI/Root/{}.ain", stem(need));
+    let new_ain_ref: String = format!("Work/AI/Root/{}.ain", stem(&dst_land_ain));
+    out.push(Entry { name: dst_asc.clone(), data: patch_land_asc(&sa.data, &old_ain_ref, &new_ain_ref)? });
+    let src_sched: String = sched_file(from);
+    let ss: &Entry = base.iter().find(|e| e.name == src_sched).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_sched}")))?;
+    let dst_sched: String = sched_file(class);
+    out.push(Entry { name: dst_sched.clone(), data: patch_scheduler(&ss.data, &dst_asc)? });
+    let cm: &Entry = base.iter().find(|e| e.name == STAL_COMMON).ok_or(E::Format("stalchild: pack has no EnemyCommonParam"))?;
+    let dst_com: String = common_file(class);
+    out.push(Entry { name: dst_com.clone(), data: patch_common(&cm.data)? });
+    let src_param: String = stal_param_file(from);
+    let pm: &Entry = base.iter().find(|e| e.name == src_param).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_param}")))?;
+    let dst_param: String = stal_param_file(class);
+    out.push(Entry { name: dst_param.clone(), data: patch_stal_param(&pm.data)? });
+    let src_gpt: String = gpt_file(from);
+    let sgpt: &Entry = base.iter().find(|e| e.name == src_gpt).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_gpt}")))?;
+    let dst_gpt: String = gpt_file(class);
+    out.push(Entry { name: dst_gpt.clone(), data: patch_gpt(&sgpt.data, &dst_com, &dst_param)? });
     let su: &Entry = global.iter().find(|e| e.name == SRC_UTIL).ok_or(E::Format("stalchild: AI.Global has no Enemy_Stalchild utility"))?;
     let dst_util: String = util_file(class);
     out.push(Entry { name: dst_util.clone(), data: patch_utility(&su.data, &dst_util)? });
     let src_bsa: String = bsa_file(from);
     let sb: &Entry = base.iter().find(|e| e.name == src_bsa).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_bsa}")))?;
     let dst_bsa: String = bsa_file(class);
-    out.push(Entry { name: dst_bsa.clone(), data: patch_bsa(&sb.data, &dst_util)? });
+    out.push(Entry { name: dst_bsa.clone(), data: patch_bsa(&sb.data, &dst_util, &dst_sched)? });
     let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("stalchild: pack has no perception file"))?;
     let dst_perc: String = pk::perception_file(class);
     out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
     out.push(Entry {
         name: actor_file(class),
-        data: actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{dst_bsa}"))])?,
+        data: actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{dst_bsa}")), (GPT_REF, format!("?{dst_gpt}"))])?,
     });
     Ok(out)
 }
@@ -279,7 +382,19 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
         let near: Vec<(String, usize)> = base.iter().chain(global.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
         let es: Vec<Entry> = build_with_global(&base, &global, from, class)?;
         let raw: Vec<u8> = sarc::write(&es)?;
-        for p in [actor_file(class), pk::perception_file(class), bsa_file(class), util_file(class)] {
+        let new_paths: [String; 10] = [
+            actor_file(class),
+            pk::perception_file(class),
+            bsa_file(class),
+            util_file(class),
+            land_ainb_file(class),
+            land_asc_file(class),
+            sched_file(class),
+            gpt_file(class),
+            common_file(class),
+            stal_param_file(class),
+        ];
+        for p in new_paths {
             let len: usize = sarc::get(&es, &p).ok_or_else(|| E::Msg(format!("stalchild: missing {p}")))?.data.len();
             m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
         }
@@ -332,24 +447,44 @@ mod tests {
             return;
         };
         let mut rf: Rf = Rf::open(std::path::Path::new(&root)).unwrap();
-        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst, &[SMALL_CLONE, BIG_CLONE]).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         for (base, clone) in PAIRS {
-            let need: &str = if base == BIG { BIG_GRAPH } else { GRAPH };
             let out: &Out = m.outs.iter().find(|o| o.path == pack_of(clone)).unwrap();
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let made: Vec<Entry> = sarc::parse(&raw).unwrap();
-            for p in [GRAPH, BIG_GRAPH] {
-                let Some(g) = made.iter().find(|e| e.name == p) else {
-                    assert_ne!(p, need, "{clone}");
-                    continue;
-                };
-                let a: Ainb = Ainb::parse(&g.data).unwrap();
-                assert!(audit(&a).is_empty(), "{clone} {p}");
-                for i in a.find_els(INVOKE) {
-                    assert_ne!(a.in_s32(i, VERB), Some(DISAPPEAR_VERB), "{clone} {p} node {i}");
-                }
+            let orig: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(base)).unwrap()).unwrap();
+            for b in &orig {
+                let got: &Entry = made.iter().find(|e| e.name == b.name).unwrap();
+                assert_eq!(got.data, b.data, "{clone} mutated vanilla path {}", b.name);
             }
+            let actor_by: By = By::parse(&made.iter().find(|e| e.name == actor_file(clone)).unwrap().data).unwrap();
+            assert_eq!(
+                actor_by.root.get("Components").and_then(|c| c.get(GPT_REF)),
+                Some(&Nd::Str(format!("?{}", gpt_file(clone))))
+            );
+            let land_path: String = land_ainb_file(clone);
+            let g: &Entry = made.iter().find(|e| e.name == land_path).unwrap();
+            let a: Ainb = Ainb::parse(&g.data).unwrap();
+            assert!(audit(&a).is_empty(), "{clone} {land_path}");
+            for i in a.find_els(INVOKE) {
+                assert_ne!(a.in_s32(i, VERB), Some(DISAPPEAR_VERB), "{clone} {land_path} node {i}");
+            }
+            let asc: By = By::parse(&made.iter().find(|e| e.name == land_asc_file(clone)).unwrap().data).unwrap();
+            let Some(Nd::Arr(seqs)) = asc.root.get("ActionSeqs") else {
+                panic!("{clone} ActionSeqContainer");
+            };
+            let want_ain: String = format!("Work/AI/Root/{clone}_LandBattle.actionseq.root.ain");
+            assert!(seqs.iter().any(|s| s.get("AinPath") == Some(&Nd::Str(want_ain.clone()))));
+            let sched: By = By::parse(&made.iter().find(|e| e.name == sched_file(clone)).unwrap().data).unwrap();
+            let Some(Nd::Arr(verbs)) = sched.root.get("BrainVerbs") else {
+                panic!("{clone} SchedulerParam");
+            };
+            assert_eq!(
+                verbs.iter().find(|v| verb_id(v) == Some(BATTLE_VERB)).and_then(|v| v.get("ActionSeqContainer")),
+                Some(&Nd::Str(pk::work(&land_asc_file(clone))))
+            );
             let perc: &Entry = made.iter().find(|e| e.name == pk::perception_file(clone)).unwrap();
             let py: By = By::parse(&perc.data).unwrap();
             assert_eq!(py.root.get(USE_SIGHT), Some(&Nd::Bool(true)));
@@ -362,20 +497,40 @@ mod tests {
             assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Nd::F32(VERT_MIN)));
             assert_eq!(py.root.get(INTUITION_PARAM).and_then(|s| s.get(RANGE_KEY)), Some(&Nd::F32(INTUITION_RANGE)));
             assert_eq!(py.root.get(INTUITION_PARAM).and_then(|s| s.get(TRACK_RANGE_KEY)), Some(&Nd::F32(INTUITION_TRACK)));
-            let com: By = By::parse(&made.iter().find(|e| e.name == STAL_COMMON).unwrap().data).unwrap();
+            let com: By = By::parse(&made.iter().find(|e| e.name == common_file(clone)).unwrap().data).unwrap();
             assert_eq!(com.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
-            let sp: By = By::parse(&made.iter().find(|e| e.name == STAL_PARAM).unwrap().data).unwrap();
+            let sp: By = By::parse(&made.iter().find(|e| e.name == stal_param_file(clone)).unwrap().data).unwrap();
             assert!(matches!(sp.root.get("CreateStartTime"), Some(Nd::I32(0) | Nd::U32(0))));
             assert!(matches!(sp.root.get("CreateEndTime"), Some(Nd::I32(24) | Nd::U32(24))));
+            let gpt: By = By::parse(&made.iter().find(|e| e.name == gpt_file(clone)).unwrap().data).unwrap();
+            assert_eq!(gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")), Some(&Nd::Str(format!("?{}", common_file(clone)))));
+            assert_eq!(gpt.root.get("Components").and_then(|c| c.get("StalchildParam")), Some(&Nd::Str(format!("?{}", stal_param_file(clone)))));
             let util: Ainb = Ainb::parse(&made.iter().find(|e| e.name == util_file(clone)).unwrap().data).unwrap();
             assert!(audit(&util).is_empty(), "{clone} util");
             let anch: usize = util.find_els("ExecuteSetHomePosFromRoomAnchor")[0];
             assert!(!(0..util.els.len()).filter(|&i| util.el_type(i) == 3).any(|i| util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == anch))));
             let bsa: By = By::parse(&made.iter().find(|e| e.name == bsa_file(clone)).unwrap().data).unwrap();
             assert_eq!(bsa.root.get("UtilityAinPath"), Some(&Nd::Str(format!("Work/AI/Root/{clone}.utility.root.ain"))));
-            for k in [pk::perception_file(clone), bsa_file(clone), util_file(clone)] {
+            assert_eq!(bsa.root.get("SchedulerParamPath"), Some(&Nd::Str(pk::work(&sched_file(clone)))));
+            let expected_sizes: [String; 10] = [
+                actor_file(clone),
+                pk::perception_file(clone),
+                bsa_file(clone),
+                util_file(clone),
+                land_ainb_file(clone),
+                land_asc_file(clone),
+                sched_file(clone),
+                gpt_file(clone),
+                common_file(clone),
+                stal_param_file(clone),
+            ];
+            for k in expected_sizes {
                 assert!(m.sizes.iter().any(|(s, _)| s == &k), "{clone} missing size {k}");
             }
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
     }
 }

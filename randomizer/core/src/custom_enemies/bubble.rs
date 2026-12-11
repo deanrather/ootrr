@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::floormaster_mini::{retitle, stem};
+use super::floormaster_mini::{file, rename, repoint, retitle, stem};
 use super::leevers::GLOBAL;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
@@ -56,7 +56,11 @@ const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_Mov
 const BLUE_WANDER_FILES: [&str; 3] = [BLUE_WANDER_ASC, BLUE_WANDER_AIN, BLUE_BOMB_COND];
 const BASIC_ATTACK_MOD: &str = "AI/Bubble.action.basicattack.module.ainb";
 const FLY_MOD: &str = "AI/Bubble.action.fly.module.ainb";
+const GREEN_BIG_BASIC_ATTACK_MOD: &str = "AI/BubbleGreenBig.action.basicattack.module.ainb";
+const GREEN_BIG_FLY_MOD: &str = "AI/BubbleGreenBig.action.fly.module.ainb";
 const AS_PLAY: &str = "ExecuteASPlay";
+const STOP_PLAY_AS: &str = "Common.ExecuteStopAndPlayAS.module";
+const ONE_SHOT_AS: &str = "OneShotASPlay";
 const AS_CMD: &str = "ASCommand";
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -167,25 +171,31 @@ fn patch_common(raw: &[u8]) -> Res<Vec<u8>> {
     by.write()
 }
 
-fn patch_as_cmd(raw: &[u8], from_cmd: &str, to_cmd: &str, what: &str) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
+fn rewrite_prop_cmd(a: &mut Ainb, el_name: &str, from_cmd: &str, to_cmd: &str, what: &str) -> Res<()> {
     let mut hit: usize = 0;
-    for i in a.find_els(AS_PLAY) {
+    for i in a.find_els(el_name) {
         if a.prop_str(i, AS_CMD) == Some(from_cmd) {
             a.set_prop_str(i, AS_CMD, to_cmd)?;
             hit += 1;
         }
     }
     if hit == 0 {
-        return Err(E::Msg(format!("bubble fix: {what} lacks ExecuteASPlay {from_cmd}")));
+        return Err(E::Msg(format!("bubble fix: {what} lacks {el_name} {from_cmd}")));
     }
+    Ok(())
+}
+
+fn patch_as_mod(raw: &[u8], from_cmd: &str, to_cmd: &str, dst: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    rewrite_prop_cmd(&mut a, AS_PLAY, from_cmd, to_cmd, dst)?;
+    retitle(&mut a, stem(dst));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {what} failed audit: {}", errs.join("; "))));
+        return Err(E::Msg(format!("bubble fix: {dst} failed audit: {}", errs.join("; "))));
     }
     let out: Vec<u8> = a.write()?;
     if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {what} does not read back")));
+        return Err(E::Msg(format!("bubble fix: {dst} does not read back")));
     }
     Ok(out)
 }
@@ -217,8 +227,20 @@ fn patch_land_ainb(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 fn patch_action_ainb(raw: &[u8]) -> Res<Vec<u8>> {
-    let patched: Vec<u8> = patch_as_cmd(raw, "Find", "Walk", GREEN_BIG_ACTION_AINB)?;
-    let mut a: Ainb = Ainb::parse(&patched)?;
+    let mut a: Ainb = Ainb::parse(raw)?;
+    rewrite_prop_cmd(&mut a, AS_PLAY, "Find", "Walk", GREEN_BIG_ACTION_AINB)?;
+    rewrite_prop_cmd(&mut a, STOP_PLAY_AS, "AppearOneTime", "Walk", GREEN_BIG_ACTION_AINB)?;
+    rewrite_prop_cmd(&mut a, ONE_SHOT_AS, "Appear", "Walk", GREEN_BIG_ACTION_AINB)?;
+    for (old, new) in [(BASIC_ATTACK_MOD, GREEN_BIG_BASIC_ATTACK_MOD), (FLY_MOD, GREEN_BIG_FLY_MOD)] {
+        let at: Vec<usize> = a.find_els(stem(old));
+        if at.is_empty() {
+            return Err(E::Msg(format!("bubble fix: {GREEN_BIG_ACTION_AINB} lacks {}", stem(old))));
+        }
+        for i in at {
+            rename(&mut a, i, stem(new));
+        }
+        repoint(&mut a, file(old), file(new))?;
+    }
     retitle(&mut a, stem(GREEN_BIG_ACTION_AINB));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
@@ -362,16 +384,14 @@ pub fn build_with(base: &[Entry], extra: &[Entry], global: &[Entry], from: &str,
         }
         let dst_bub: String = bubble_file(class);
         out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, &bubble_file(from))?.data)? });
-        if let Some(e) = out.iter_mut().find(|e| e.name == BASIC_ATTACK_MOD) {
-            e.data = patch_as_cmd(&e.data, "Attack_St", "Attack", BASIC_ATTACK_MOD)?;
-        } else {
-            return Err(E::Msg(format!("bubble fix: pack is missing {BASIC_ATTACK_MOD}")));
-        }
-        if let Some(e) = out.iter_mut().find(|e| e.name == FLY_MOD) {
-            e.data = patch_as_cmd(&e.data, "AppearOneTime", "Walk", FLY_MOD)?;
-        } else {
-            return Err(E::Msg(format!("bubble fix: pack is missing {FLY_MOD}")));
-        }
+        out.push(Entry {
+            name: GREEN_BIG_BASIC_ATTACK_MOD.to_string(),
+            data: patch_as_mod(&find(base, BASIC_ATTACK_MOD)?.data, "Attack_St", "Attack", GREEN_BIG_BASIC_ATTACK_MOD)?,
+        });
+        out.push(Entry {
+            name: GREEN_BIG_FLY_MOD.to_string(),
+            data: patch_as_mod(&find(base, FLY_MOD)?.data, "AppearOneTime", "Walk", GREEN_BIG_FLY_MOD)?,
+        });
         out.push(Entry { name: GREEN_BIG_LAND_AINB.to_string(), data: patch_land_ainb(&find(global, SRC_BLUE_LAND_AINB)?.data)? });
         out.push(Entry { name: GREEN_BIG_ACTION_AINB.to_string(), data: patch_action_ainb(&find(global, SRC_BUBBLE_ACTION_AINB)?.data)? });
         let dst_com: String = common_file(class);
@@ -472,6 +492,8 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
             m.sizes.push((mov_file(c), mov_sz));
             m.sizes.push(sized_copy(rst, &out_es, &near, &gpt_file(c), &gpt_file(from))?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &land_asc_file(c), SRC_LAND_ASC)?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, GREEN_BIG_BASIC_ATTACK_MOD, BASIC_ATTACK_MOD)?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, GREEN_BIG_FLY_MOD, FLY_MOD)?);
             m.sizes.push(sized_copy(rst, &out_es, &near, GREEN_BIG_LAND_AINB, SRC_BLUE_LAND_AINB)?);
             m.sizes.push(sized_copy(rst, &out_es, &near, GREEN_BIG_ACTION_AINB, SRC_BUBBLE_ACTION_AINB)?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &sched_file(c), &sched_file(from))?);
@@ -579,6 +601,40 @@ mod tests {
         let g_act: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == GREEN_BIG_ACTION_AINB).unwrap().data).unwrap();
         assert!(audit(&g_act).is_empty());
         assert!(!g_act.find_els(AS_PLAY).into_iter().any(|i| g_act.prop_str(i, AS_CMD) == Some("Find")));
+        for i in 0..g_act.els.len() {
+            assert_ne!(g_act.prop_str(i, AS_CMD), Some("AppearOneTime"), "el {i} still plays AppearOneTime");
+            assert_ne!(g_act.prop_str(i, AS_CMD), Some("Appear"), "el {i} still plays Appear");
+            for g in g_act.input_ids(i, STR_KIND) {
+                if let Some(inp) = g_act.input(STR_KIND, g) {
+                    let k: &str = g_act.s(inp.name);
+                    assert_ne!(g_act.in_str(i, k), Some("AppearOneTime"), "el {i} input {k} still has AppearOneTime");
+                    assert_ne!(g_act.in_str(i, k), Some("Appear"), "el {i} input {k} still has Appear");
+                }
+            }
+        }
+        assert!(g_act.find_els(stem(BASIC_ATTACK_MOD)).is_empty());
+        assert!(g_act.find_els(stem(FLY_MOD)).is_empty());
+        assert!(!g_act.find_els(stem(GREEN_BIG_BASIC_ATTACK_MOD)).is_empty());
+        assert!(!g_act.find_els(stem(GREEN_BIG_FLY_MOD)).is_empty());
+        let g_act_files: Vec<&str> = super::super::floormaster_mini::files(&g_act);
+        assert!(g_act_files.contains(&file(GREEN_BIG_BASIC_ATTACK_MOD)));
+        assert!(g_act_files.contains(&file(GREEN_BIG_FLY_MOD)));
+        assert!(!g_act_files.contains(&file(BASIC_ATTACK_MOD)));
+        assert!(!g_act_files.contains(&file(FLY_MOD)));
+        let g_atk: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == GREEN_BIG_BASIC_ATTACK_MOD).unwrap().data).unwrap();
+        assert!(audit(&g_atk).is_empty());
+        assert!(!g_atk.find_els(AS_PLAY).into_iter().any(|i| g_atk.prop_str(i, AS_CMD) == Some("Attack_St")));
+        let g_fly: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == GREEN_BIG_FLY_MOD).unwrap().data).unwrap();
+        assert!(audit(&g_fly).is_empty());
+        assert!(!g_fly.find_els(AS_PLAY).into_iter().any(|i| g_fly.prop_str(i, AS_CMD) == Some("AppearOneTime")));
+        let g_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(GREEN_BIG_BASE)).unwrap()).unwrap();
+        for b in &g_base {
+            let got: &Entry = g_es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "vanilla shared path mutated: {}", b.name);
+        }
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
+        assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_BASIC_ATTACK_MOD));
+        assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_FLY_MOD));
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_LAND_AINB));
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_ACTION_AINB));
         let g_sched: By = By::parse(&g_es.iter().find(|e| e.name == sched_file(GREEN_BIG)).unwrap().data).unwrap();
