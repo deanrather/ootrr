@@ -294,6 +294,12 @@ fn difficulty() -> Vec<Setting> {
             .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
             .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
             .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
+        Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy groups")
+            .tip("Choose which enemy groups can appear when Random enemies is on. Turning a group off keeps its kinds out of draws.")
+            .opts(crate::enemy_rando::data::GROUPS)
+            .all_ticked()
+            .when_not(d::RANDOMIZER, "off")
+            .hide_off(),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")

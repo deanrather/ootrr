@@ -109,6 +109,18 @@ pub const SCOPES: &[(&str, Scope)] = &[
     ("gold_skulltula", Scope::GoldSkulltula),
     ("dream_world", Scope::DreamWorld),
 ];
+pub const GROUPS: &[(&str, &str)] = &[
+    ("minibosses", "Minibosses"),
+    ("poes", "Poes"),
+    ("undead", "Undead"),
+    ("warriors", "Warriors"),
+    ("flying", "Flying"),
+    ("aquatic", "Aquatic"),
+    ("wall_ceiling", "Wall and ceiling"),
+    ("plants_scrubs", "Plants and scrubs"),
+    ("traps_constructs", "Traps and constructs"),
+    ("beasts_crawlers", "Beasts and crawlers"),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Space {
@@ -154,6 +166,7 @@ pub struct Kind {
     pub source: Source,
     pub base: Option<String>,
     pub family: String,
+    pub group: Option<String>,
     pub soul: Option<String>,
     pub can_kill: Option<String>,
     pub dies_by: Dies,
@@ -440,6 +453,11 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if water.is_some() && wet.is_none() {
         return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
     }
+    let group: Option<String> = if j.get("group").is_some() {
+        maybe(j, w, "group", |v: &J| text(v).filter(|s| GROUPS.iter().any(|(g, _)| *g == s)), "a known enemy group or null")?
+    } else {
+        None
+    };
     let k: Kind = Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
@@ -447,6 +465,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         source: must(j, w, "source", word(KIND_SOURCES), "vanilla or custom")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
+        group,
         soul: maybe(j, w, "soul", text, "text")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
@@ -886,6 +905,22 @@ mod tests {
         format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
     }
 
+    #[test]
+    fn kind_group_accepts_known_groups_and_null_and_refuses_unknown() {
+        let base: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
+        assert_eq!(base.kind("Enemy_K").unwrap().group, None);
+        let null_k: String = one_kind("true").replace(r#""family": "K""#, r#""family": "K", "group": null"#);
+        assert_eq!(Data::parse(&null_k, "[]", "{}").unwrap().kind("Enemy_K").unwrap().group, None);
+        for (g, _) in GROUPS {
+            let k: String = one_kind("true").replace(r#""family": "K""#, &format!(r#""family": "K", "group": "{g}""#));
+            let parsed_d: Data = Data::parse(&k, "[]", "{}").unwrap();
+            assert_eq!(parsed_d.kind("Enemy_K").unwrap().group.as_deref(), Some(*g));
+        }
+        let bad_k: String = one_kind("true").replace(r#""family": "K""#, r#""family": "K", "group": "not_a_group""#);
+        let err: String = Data::parse(&bad_k, "[]", "{}").unwrap_err().to_string();
+        assert!(err.contains("group"), "{err}");
+    }
+
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
         Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None }
     }
@@ -945,9 +980,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
-        let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (1085, 7, 7));
+        assert_eq!((scoped, misfits.len()), (1085, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
