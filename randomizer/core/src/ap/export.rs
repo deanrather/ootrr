@@ -168,7 +168,7 @@ fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     if crate::boss_souls::is_item(name) {
         return super::mailbox::soul(name).is_none();
     }
-    if crate::slice::silver::is_item(name) {
+    if crate::slice::silver::is_item(name) || crate::enemy_souls::is_item(name) {
         return true;
     }
     if super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) {
@@ -355,9 +355,10 @@ pub fn names(d: &Data) -> Res<Json> {
     let w: World = crate::slice::logic::world_with(d, &over)?;
     let mut locs: BS<String> = w.real.iter().map(|l| w.locs[*l].name.clone()).collect();
     locs.extend(crate::shops::data::table()?.names.iter().cloned());
+    locs.extend(crate::enemy_rando::data::data()?.placements.iter().filter_map(|p| p.drop.clone()));
     // Only what a pool can hold: the logic's events and helper rules are items of its world too.
     let records: std::collections::BTreeMap<&str, super::mailbox::Record> = d.items.iter().filter_map(|i| super::mailbox::Record::of(d, "000000000000", &i.name).ok().map(|r| (i.name.as_str(), r))).collect();
-    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name) || crate::boss_souls::is_item(&i.name);
+    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name) || crate::boss_souls::is_item(&i.name) || crate::enemy_souls::is_item(&i.name);
     let items: BS<String> = d.items.iter().filter(|i| records.contains_key(i.name.as_str()) || own(i)).map(|i| i.name.clone()).collect();
     let mut aliases: Json = Json::obj();
     for n in &items {
@@ -625,14 +626,14 @@ mod tests {
         assert!(skulls.len() >= 90, "{}", skulls.len());
         for n in skulls {
             let want: Vec<String> = crate::slice::skull_names::hashes(&d, n).iter().map(|h| h.to_string()).collect();
-            let (f, k) = det.of(&d, n).unwrap();
+            let (f, k): (BS<String>, BS<String>) = det.of(&d, n).unwrap();
             // Killing the Skulltula sent its check before the token was picked up.
             assert!(!f.iter().any(|x| x.starts_with(SKULL_FLAG)), "{n}: {f:?}");
             for h in &want {
                 assert!(k.contains(h) && !shared.contains(h), "{n}: {h} missing or shared");
             }
         }
-        let (_, k) = det.of(&d, "Fire Temple GS Boulder Maze").unwrap();
+        let (_, k): (BS<String>, BS<String>) = det.of(&d, "Fire Temple GS Boulder Maze").unwrap();
         assert!(!k.contains("9172014785497046138"), "Boulder Maze still watches Scarecrow Top's hash");
     }
 
@@ -686,14 +687,14 @@ mod tests {
             .filter_map(|k| k.as_str())
             .collect();
         assert!(d.pots.locs.len() > 600, "{}", d.pots.locs.len());
-        for l in &d.pots.locs {
-            let (f, k) = det.of(&d, &l.name).unwrap();
-            let want: BS<String> = l.refs.iter().map(|r| r.hash.to_string()).collect();
+        for n in &d.pots.locs {
+            let (f, k): (BS<String>, BS<String>) = det.of(&d, &n.name).unwrap();
+            let want: BS<String> = n.refs.iter().map(|r| r.hash.to_string()).collect();
             // The item may be the pickup of the gold twin of each copy, so that row is watched as well.
-            let both: BS<String> = l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect();
-            assert!(f.is_empty() && k == both && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
-            assert!(both.is_disjoint(&shared), "{}", l.name);
-            assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", l.name);
+            let both: BS<String> = n.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect();
+            assert!(f.is_empty() && k == both && !want.is_empty(), "{}: {f:?} {k:?}", n.name);
+            assert!(both.is_disjoint(&shared), "{}", n.name);
+            assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", n.name);
         }
     }
 

@@ -116,6 +116,6 @@ fn generation_at_all_is_timed_against_pots_crates_and_grass_alone() {
         b += (0..3).map(|_| spent(&on, &d, n)).min().unwrap();
     }
     let ratio: f64 = b.as_secs_f64() / a.as_secs_f64();
-    eprintln!("enemy insanity timing: 5 seeds, best of 3 each, alternating: pots crates and grass at all {a:?}, with enemy items at all as well {b:?}, ratio {ratio:.2} (limit 2.0, spec 12.4)");
+    eprintln!("enemy insanity timing: 5 seeds, best of 3 each, alternating: pots crates and grass at all {a:?}, with enemy items at all as well {b:?}, ratio {ratio:.2} (spec 12.4 release limit 2.0, debug bound 3.0)");
     assert!(ratio <= 3.0, "ratio {ratio:.2}");
 }

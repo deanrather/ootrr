@@ -6,7 +6,7 @@ use crate::enemy_insanity::pick::passes;
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json as Lj;
 use crate::pot_slice::rocks::{put, Spot};
-use crate::slice::enemy_rules::per_placement_term;
+use crate::slice::enemy_rules::per_placement_term_with;
 use crate::world::Spec;
 
 pub(crate) fn members<'a>(d: &'a Ed, p: &'a Pl) -> Vec<&'a Pl> {
@@ -30,9 +30,13 @@ fn passing<'a>(d: &Ed, p: &'a Pl, found: Vec<&'a Pl>) -> Vec<&'a Pl> {
 }
 
 pub fn rule_of(d: &Ed, ms: &[&Pl], by: &Map<&str, &str>) -> Res<String> {
+    rule_of_with(d, ms, by, &Map::new())
+}
+
+pub fn rule_of_with(d: &Ed, ms: &[&Pl], by: &Map<&str, &str>, held: &Map<String, String>) -> Res<String> {
     let mut terms: BS<String> = BS::new();
     for m in ms {
-        terms.insert(per_placement_term(d, m, by)?);
+        terms.insert(per_placement_term_with(d, m, by, held)?);
     }
     Ok(match terms.len() {
         1 => terms.into_iter().collect::<Vec<String>>().remove(0),
@@ -41,7 +45,12 @@ pub fn rule_of(d: &Ed, ms: &[&Pl], by: &Map<&str, &str>) -> Res<String> {
 }
 
 pub fn spots(d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spot>> {
+    spots_mode(d, counted, picks, crate::enemy_souls::Mode::Off)
+}
+
+pub fn spots_mode(d: &Ed, counted: &[&Pl], picks: &[Pk], mode: crate::enemy_souls::Mode) -> Res<Vec<Spot>> {
     let by: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
+    let held: Map<String, String> = if mode.on() { crate::slice::enemy_rules::souled_mode(d, picks, mode) } else { Map::new() };
     let mut seen: BS<&str> = BS::new();
     let mut out: Vec<Spot> = Vec::with_capacity(counted.len());
     for p in counted {
@@ -50,7 +59,7 @@ pub fn spots(d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spot>> {
         if !seen.insert(name) {
             return Err(E::Msg(format!("enemy items: the location name {name} is used by more than one placement")));
         }
-        out.push(Spot { name: name.to_string(), region: region.to_string(), rule: rule_of(d, &members(d, p), &by)? });
+        out.push(Spot { name: name.to_string(), region: region.to_string(), rule: rule_of_with(d, &members(d, p), &by, &held)? });
     }
     Ok(out)
 }
@@ -66,7 +75,11 @@ pub fn apply_with(files: &mut [Lj], spots: &[Spot]) -> Res<usize> {
 }
 
 pub fn patch(s: &mut Spec, d: &Ed, counted: &[&Pl], picks: &[Pk]) -> Res<Vec<Spot>> {
-    let sp: Vec<Spot> = spots(d, counted, picks)?;
+    patch_mode(s, d, counted, picks, crate::enemy_souls::Mode::Off)
+}
+
+pub fn patch_mode(s: &mut Spec, d: &Ed, counted: &[&Pl], picks: &[Pk], mode: crate::enemy_souls::Mode) -> Res<Vec<Spot>> {
+    let sp: Vec<Spot> = spots_mode(d, counted, picks, mode)?;
     apply_with(&mut s.regions, &sp)?;
     Ok(sp)
 }
@@ -81,6 +94,7 @@ pub(crate) mod tests {
     use crate::enemy_rando::swap_mix::Mix;
     use crate::enemy_insanity::pick::add;
     use crate::slice::data::Data as SliceData;
+    use crate::slice::enemy_rules::per_placement_term;
     use crate::slice::logic::{spec, world, world_from};
     use crate::slice::support::Mode;
     use crate::world::World;
@@ -318,5 +332,70 @@ pub(crate) mod tests {
             assert_eq!(a.picks, b.picks);
         }
         assert_eq!(crate::difficulty::Opts::default().insanity, Mode::Off);
+    }
+
+    #[test]
+    fn regional_enemy_souls_requires_the_region_soul_on_bound_insanity_spots_and_stays_beatable() {
+        use crate::difficulty::enemy_bound::{bound_mode, Verdict as Vd};
+        use crate::enemy_souls::Mode as SM;
+        use crate::enemy_souls::souls::{of_suffix, region_token};
+        use crate::settings::{Settings as St, Value as V};
+        use crate::slice::generate::{generate_data, seed_data, world_for, GenOpts, Generated};
+        let d: Ed = proven();
+        let sd: SliceData = SliceData::load().unwrap();
+        let w: World = world(&sd).unwrap();
+        let f: Fits = fits_for(&d, true);
+        let plan: Plan = planned("reg-souls-insanity", Mix::PureRandom, &d, &f, &[]).unwrap();
+        let c: Vec<&Pl> = counted(&d, &w);
+        let sp: Vec<Spot> = spots_mode(&d, &c, &plan.picks, SM::Regional).unwrap();
+        let by_id: Map<String, Vd> = bound_mode(&d, SM::Regional, &plan.picks, &[]).into_iter().map(|r| (r.id, r.verdict)).collect();
+        let (mut bound, mut exempt): (usize, usize) = (0, 0);
+        for (p, x) in c.iter().zip(&sp) {
+            let mem: Vec<&Pl> = members(&d, p);
+            let want: Vec<String> = mem.iter().filter_map(|m| match by_id.get(&m.id) {
+                Some(Vd::Bound(s)) => of_suffix(s).map(region_token),
+                _ => None,
+            }).collect();
+            if want.is_empty() {
+                assert!(!x.rule.contains("_Soul"), "{} {}", p.id, x.rule);
+                exempt += 1;
+            } else {
+                for tok in want {
+                    assert!(x.rule.contains(tok.as_str()), "{} {} {}", p.id, tok, x.rule);
+                }
+                bound += 1;
+            }
+        }
+        assert!(bound > 100 && exempt > 0, "bound={bound} exempt={exempt}");
+        let mut st: St = St::default();
+        st.set(crate::enemy_insanity::plan::SETTING, V::s("all")).unwrap();
+        st.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        st.set(crate::enemy_souls::SETTING, V::Bool(true)).unwrap();
+        st.set(crate::enemy_souls::MODE_SETTING, V::s(crate::enemy_souls::MODE_REGIONAL)).unwrap();
+        st.set(crate::qol::NAVI, V::s("dungeons")).unwrap();
+        let g: Generated = generate_data(&sd, &st, "reg-souls-beat", &GenOpts::default()).unwrap();
+        let gp: crate::slice::support::Plan = crate::slice::support::plan(&st).unwrap();
+        let own: Option<SliceData> = seed_data(&sd, &gp, None).unwrap();
+        let dd: &SliceData = own.as_ref().unwrap_or(&sd);
+        let (mut gw, gpicks): (World, Vec<Pk>) = world_for(dd, &gp, None, "reg-souls-beat", &[]).unwrap();
+        let ed: &Ed = data().unwrap();
+        let mut left: BM<String, usize> = BM::new();
+        let real_c: Vec<&Pl> = add(ed, &gw, Mode::All, &mut left).1;
+        let real_sp: Vec<Spot> = spots_mode(ed, &real_c, &gpicks, SM::Regional).unwrap();
+        let real_bound: Map<String, Vd> = bound_mode(ed, SM::Regional, &gpicks, &[]).into_iter().map(|r| (r.id, r.verdict)).collect();
+        for (p, x) in real_c.iter().zip(&real_sp) {
+            for m in members(ed, p) {
+                if let Some(Vd::Bound(s)) = real_bound.get(&m.id) {
+                    let tok: String = of_suffix(s).map(region_token).unwrap();
+                    assert!(x.rule.contains(&tok), "{} {} {}", p.id, tok, x.rule);
+                }
+            }
+        }
+        crate::slice::starts::add(dd, &gp, &mut gw, "reg-souls-beat").unwrap();
+        let mut pl: crate::world::Placement = crate::slice::fill::vanilla_place(&gw, dd).unwrap();
+        for (loc, item) in &g.seed_file.placements {
+            pl.put(gw.loc(loc).unwrap(), gw.item(item).unwrap());
+        }
+        assert!(crate::search::explore(&gw, &pl, &[]).won());
     }
 }

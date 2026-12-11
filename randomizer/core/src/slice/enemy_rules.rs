@@ -179,14 +179,19 @@ fn traced(g: &Eg) -> Option<&Op> {
 }
 
 pub fn per_placement_term(d: &Ed, p: &Pl, by: &Map<&str, &str>) -> Res<String> {
+    per_placement_term_with(d, p, by, &Map::new())
+}
+
+pub fn per_placement_term_with(d: &Ed, p: &Pl, by: &Map<&str, &str>, held: &Map<String, String>) -> Res<String> {
     let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
     let Some(kill) = d.kind(kind).and_then(|k| k.can_kill.as_ref()) else {
         return Err(E::Msg(format!("enemy rules: {} holds a check but its final kind {kind} has no kill helper to ask of the logic", p.id)));
     };
+    let term: &str = held.get(&p.id).map(String::as_str).unwrap_or(kill.as_str());
     let mut out: String = match p.age {
-        Ag::Child => format!("is_child and {kill}"),
-        Ag::Adult => format!("is_adult and {kill}"),
-        Ag::Both => kill.clone(),
+        Ag::Child => format!("is_child and {term}"),
+        Ag::Adult => format!("is_adult and {term}"),
+        Ag::Both => term.to_string(),
     };
     if let Some(r) = p.requires.as_deref() {
         out = format!("{out} and ({r})");
