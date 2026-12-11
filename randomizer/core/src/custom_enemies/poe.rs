@@ -139,17 +139,24 @@ const MEG_BATTLE_DISABLED: &str = "PoeMeg_IsBattleDisabledUntilAppear";
 const MEG_EVENT_VERB: i32 = 57;
 const FILTER_NONE: &str = "PerceptionFilterNone";
 const POE_BRAIN: &str = "AI/Enemy_Poe.brain.root.ainb";
+const POE_ACTION: &str = "AI/Enemy_Poe.action.root.ainb";
+const POE_INT_DIE: &str = "AI/Poe.action.interruptdie.module.ainb";
 const POE_LAND: &str = "AI/Poe.brain.landbattle.module.ainb";
 const POE_UTIL: &str = "AI/Enemy_Poe.utility.root.ainb";
 const POE_BSA: &str = "Component/BSAParam/Enemy_Poe.game__component__BSAParam.bgyml";
 const FLAT_BRAIN_NEW: &str = "AI/Enemy_C_PoeFlat.brain.root.ainb";
+const FLAT_ACTION_NEW: &str = "AI/Enemy_C_PoeFlat.action.root.ainb";
+const FLAT_INT_DIE_NEW: &str = "AI/PoeFlat.action.interruptdie.module.ainb";
 const FLAT_LAND_NEW: &str = "AI/PoeFlat.brain.landbattle.module.ainb";
 const FLAT_UTIL_NEW: &str = "AI/Enemy_C_PoeFlat.utility.root.ainb";
 const FLAT_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeFlat.game__component__BSAParam.bgyml";
 const SHARP_BRAIN_NEW: &str = "AI/Enemy_C_PoeSharp.brain.root.ainb";
+const SHARP_ACTION_NEW: &str = "AI/Enemy_C_PoeSharp.action.root.ainb";
+const SHARP_INT_DIE_NEW: &str = "AI/PoeSharp.action.interruptdie.module.ainb";
 const SHARP_LAND_NEW: &str = "AI/PoeSharp.brain.landbattle.module.ainb";
 const SHARP_UTIL_NEW: &str = "AI/Enemy_C_PoeSharp.utility.root.ainb";
 const SHARP_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeSharp.game__component__BSAParam.bgyml";
+const DROP_ALL_EQUIP: &str = "OneShotEquipmentUserRequestDropAll";
 const EVENT_REF: &str = "EventPerformerRef";
 const EVENT_COMMON: &str = "Component/EventPerformerParam/EnemyCommon.engine__component__EventPerformerParam.bgyml";
 const COMPOSER_ANGLE: f32 = 180.0;
@@ -219,10 +226,10 @@ pub fn is_fixed(kind: &str) -> bool {
     is_hyrule(kind) || is_sister(kind) || is_meg(kind) || is_composer(kind) || is_big(kind)
 }
 
-fn composer_paths(class: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+fn composer_paths(class: &str) -> Option<(&'static str, &'static str, &'static str, &'static str, &'static str, &'static str)> {
     match class {
-        FLAT => Some((FLAT_BRAIN_NEW, FLAT_LAND_NEW, FLAT_UTIL_NEW, FLAT_BSA_NEW)),
-        SHARP => Some((SHARP_BRAIN_NEW, SHARP_LAND_NEW, SHARP_UTIL_NEW, SHARP_BSA_NEW)),
+        FLAT => Some((FLAT_BRAIN_NEW, FLAT_LAND_NEW, FLAT_UTIL_NEW, FLAT_ACTION_NEW, FLAT_INT_DIE_NEW, FLAT_BSA_NEW)),
+        SHARP => Some((SHARP_BRAIN_NEW, SHARP_LAND_NEW, SHARP_UTIL_NEW, SHARP_ACTION_NEW, SHARP_INT_DIE_NEW, SHARP_BSA_NEW)),
         _ => None,
     }
 }
@@ -997,9 +1004,49 @@ fn patch_composer_util(raw: &[u8], util_new: &str) -> Res<Vec<u8>> {
     Ok(finish_ainb(a, util_new)?.0)
 }
 
-fn patch_composer_bsa(raw: &[u8], brain_new: &str, util_new: &str) -> Res<Vec<u8>> {
+fn patch_composer_int_die(raw: &[u8], die_new: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let dummy_el: u32 = *a.find_els(DUMMY).first().ok_or(E::Format("enemy fix poe: composer interruptdie lacks ExecuteGenericDummyAction"))? as u32;
+    let drops: Vec<u32> = a.find_els(DROP_ALL_EQUIP).into_iter().map(|i| i as u32).collect();
+    if drops.is_empty() {
+        return Err(E::Format("enemy fix poe: composer interruptdie lacks OneShotEquipmentUserRequestDropAll"));
+    }
+    let mut rewired: usize = 0;
+    for p in &mut a.params {
+        let s: usize = p.pl[2][1] as usize;
+        let n: usize = p.pl[2][0] as usize;
+        for pl in &mut p.plugs[s..s + n] {
+            if drops.contains(&pl.a) {
+                pl.a = dummy_el;
+                rewired += 1;
+            }
+        }
+    }
+    if rewired == 0 {
+        return Err(E::Format("enemy fix poe: composer interruptdie had no plugs to OneShotEquipmentUserRequestDropAll"));
+    }
+    retitle(&mut a, stem(die_new));
+    Ok(finish_ainb(a, die_new)?.0)
+}
+
+fn patch_composer_action(raw: &[u8], action_new: &str, die_new: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let dies: Vec<usize> = a.find_els(stem(POE_INT_DIE));
+    if dies.is_empty() {
+        return Err(E::Format("enemy fix poe: composer action root lacks Poe.action.interruptdie.module"));
+    }
+    for i in dies {
+        rename(&mut a, i, stem(die_new));
+    }
+    repoint(&mut a, file(POE_INT_DIE), file(die_new))?;
+    retitle(&mut a, stem(action_new));
+    Ok(finish_ainb(a, action_new)?.0)
+}
+
+fn patch_composer_bsa(raw: &[u8], brain_new: &str, util_new: &str, action_new: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let updates: [(&str, &str, &str); 2] = [
+    let updates: [(&str, &str, &str); 3] = [
+        ("ActionSlotMainAin", POE_ACTION, action_new),
         ("BrainAinPath", POE_BRAIN, brain_new),
         ("UtilityAinPath", POE_UTIL, util_new),
     ];
@@ -1368,11 +1415,13 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
                 ],
             )?,
         });
-    } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
+    } else if let Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)) = composer_paths(class) {
         es.push(Entry { name: brain_new.to_string(), data: patch_composer_brain(&entry(base, POE_BRAIN)?.data, brain_new, land_new)? });
         es.push(Entry { name: land_new.to_string(), data: patch_composer_land(&entry(modules, POE_LAND)?.data, land_new)? });
         es.push(Entry { name: util_new.to_string(), data: patch_composer_util(&entry(modules, POE_UTIL)?.data, util_new)? });
-        es.push(Entry { name: bsa_new.to_string(), data: patch_composer_bsa(&entry(base, POE_BSA)?.data, brain_new, util_new)? });
+        es.push(Entry { name: die_new.to_string(), data: patch_composer_int_die(&entry(base, POE_INT_DIE)?.data, die_new)? });
+        es.push(Entry { name: action_new.to_string(), data: patch_composer_action(&entry(base, POE_ACTION)?.data, action_new, die_new)? });
+        es.push(Entry { name: bsa_new.to_string(), data: patch_composer_bsa(&entry(base, POE_BSA)?.data, brain_new, util_new, action_new)? });
         es.push(Entry { name: dst_perc.clone(), data: patch_composer_perc(&p_entry.data)? });
         es.push(Entry {
             name: pk::actor_file(class),
@@ -1444,8 +1493,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
                     .into_iter()
                     .map(str::to_string),
             );
-        } else if let Some((brain_new, land_new, util_new, bsa_new)) = composer_paths(class) {
-            own.extend([brain_new, land_new, util_new, bsa_new].into_iter().map(str::to_string));
+        } else if let Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)) = composer_paths(class) {
+            own.extend([brain_new, land_new, util_new, action_new, die_new, bsa_new].into_iter().map(str::to_string));
         }
         for p in own {
             let len: usize = entry(&es, &p)?.data.len();
@@ -1741,7 +1790,7 @@ mod tests {
         }
 
         for (k, base_k) in [(FLAT, FLAT_BASE), (SHARP, SHARP_BASE)] {
-            let (brain_new, land_new, util_new, bsa_new): (&str, &str, &str, &str) = composer_paths(k).unwrap();
+            let (brain_new, land_new, util_new, action_new, die_new, bsa_new): (&str, &str, &str, &str, &str, &str) = composer_paths(k).unwrap();
             assert_eq!(base_of(k), Some(base_k));
             let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
             let ces: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
@@ -1751,6 +1800,7 @@ mod tests {
             assert_eq!(c_act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{bsa_new}").as_str()));
             assert_eq!(c_act.root.get("Components").and_then(|c| c.get(EVENT_REF)).and_then(Node::as_str), Some(format!("?{EVENT_COMMON}").as_str()));
             let c_bsa: Byml = Byml::parse(&crate::sarc::get(&ces, bsa_new).unwrap().data).unwrap();
+            assert_eq!(c_bsa.root.get("ActionSlotMainAin").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(action_new)).as_str()));
             assert_eq!(c_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(brain_new)).as_str()));
             assert_eq!(c_bsa.root.get("UtilityAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(util_new)).as_str()));
             let c_perc: Byml = Byml::parse(&crate::sarc::get(&ces, &pk::perception_file(k)).unwrap().data).unwrap();
@@ -1797,9 +1847,22 @@ mod tests {
             let c_util: Ainb = Ainb::parse(&crate::sarc::get(&ces, util_new).unwrap().data).unwrap();
             let c_anch: usize = c_util.find_els(ANCHOR_HOME)[0];
             assert!(!(0..c_util.els.len()).filter(|&i| c_util.el_type(i) == 3).any(|i| c_util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == c_anch))));
-            for p in [brain_new, land_new, util_new, bsa_new] {
+            let c_action: Ainb = Ainb::parse(&crate::sarc::get(&ces, action_new).unwrap().data).unwrap();
+            assert!(c_action.find_els(stem(POE_INT_DIE)).is_empty());
+            assert!(!c_action.find_els(stem(die_new)).is_empty());
+            assert!(super::super::floormaster_mini::files(&c_action).contains(&file(die_new)));
+            assert!(!super::super::floormaster_mini::files(&c_action).contains(&file(POE_INT_DIE)));
+            let c_die: Ainb = Ainb::parse(&crate::sarc::get(&ces, die_new).unwrap().data).unwrap();
+            for p in &c_die.params {
+                for pl in p.group(2) {
+                    assert_ne!(c_die.el_name(pl.a as usize), DROP_ALL_EQUIP, "{k} still calls {DROP_ALL_EQUIP}");
+                }
+            }
+            for p in [brain_new, land_new, util_new, action_new, die_new, bsa_new] {
                 assert!(m.sizes.iter().any(|(s, _)| s == p), "{k} missing size {p}");
             }
+            let m_comp: Made = stage(&mut rf, &none, &rst, &[k]).unwrap();
+            assert!(m_comp.grown.is_empty(), "{k} unexpected grown vanilla files: {:?}", m_comp.grown);
             assert!(m.sizes.iter().any(|(p, _)| p == &pk::actor_file(k)));
             assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(k)));
             assert!(m.sizes.iter().any(|(p, _)| p == &pk::pack_of(k)));

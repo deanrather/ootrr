@@ -2,10 +2,12 @@ use std::fs;
 use std::path::PathBuf as PB;
 
 use super::floormaster_mini::{file, rename, repoint, stem};
+use super::gerudo;
 use super::poe;
 use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
+use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::file_size;
@@ -32,10 +34,20 @@ pub const BRAIN_BATTLE: &str = "AI/SkullKid.brain.landbattle.module.ainb";
 pub const BRAIN_BATTLE_NEW: &str = "AI/SkullKidC.brain.landbattle.module.ainb";
 pub const BRAIN_DMG: &str = "AI/SkullKid.brain.returnfromdamage.module.ainb";
 pub const BRAIN_DMG_NEW: &str = "AI/SkullKidC.brain.returnfromdamage.module.ainb";
+pub const BRAIN_WAIT: &str = "AI/SkullKid.brain.wait.module.ainb";
+pub const BRAIN_WAIT_NEW: &str = "AI/SkullKidC.brain.wait.module.ainb";
+pub const ACTION_ROOT: &str = "AI/Enemy_SkullKid.action.root.ainb";
+pub const ACTION_ROOT_NEW: &str = "AI/Enemy_C_SkullKid.action.root.ainb";
+pub const ACTION_HIT: &str = "AI/SkullKid.action.interruptsmallhit.module.ainb";
+pub const ACTION_HIT_NEW: &str = "AI/SkullKidC.action.interruptsmallhit.module.ainb";
 pub const UTIL_ROOT: &str = "AI/Enemy_SkullKid.utility.root.ainb";
 pub const UTIL_ROOT_NEW: &str = "AI/Enemy_C_SkullKid.utility.root.ainb";
 pub const BSA: &str = "Component/BSAParam/Enemy_SkullKid.game__component__BSAParam.bgyml";
 pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_SkullKid.game__component__BSAParam.bgyml";
+pub const DEATH: &str = "Component/DeathParam/Enemy_SkullKid.game__component__DeathParam.bgyml";
+pub const DEATH_NEW: &str = "Component/DeathParam/Enemy_C_SkullKid.game__component__DeathParam.bgyml";
+pub const DEATH_PROC: &str = "System/CombinationDataTableData/SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+pub const DEATH_PROC_NEW: &str = "System/CombinationDataTableData/Enemy_C_SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_SkullKid.game__enemy__EnemyCommonParam.bgyml";
 pub const COMMON_NEW: &str = "GameParameter/EnemyCommonParam/Enemy_C_SkullKid.game__enemy__EnemyCommonParam.bgyml";
 pub const GPT: &str = "GameParameter/GameParameterTable/Enemy_SkullKid.engine__actor__GameParameterTable.bgyml";
@@ -45,6 +57,14 @@ const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const GPT_REF: &str = "GameParameterTableRef";
 const BB_REF: &str = "BlackboardRef";
+const DEATH_REF: &str = "DeathRef";
+const DEATH_PROCS_KEY: &str = "DeathProcedures";
+const IGNORE_DEATH: &str = "IsIgnoreThisDeathReason";
+const ENABLE_DEATHS: [&str; 4] = ["FallIntoAbyss___Data", "Exploded___Data", "Burned___Data", "Crushed___Data"];
+const TARGET_SEARCH: &str = "EnemyCommon.TargetSearchAndSet.module";
+const SET_BOOL: &str = "ExecuteBlackboardSetBool";
+const ACT_DODGE_KEY: &str = "SkullKid_IsActDodge";
+const BOOL_SEL: u16 = 7;
 const SIGHT_RANGE: f32 = 24.0;
 const VERT_MIN: f32 = -30.0;
 
@@ -188,6 +208,14 @@ fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
         rename(&mut a, j, stem(BRAIN_DMG_NEW));
     }
     repoint(&mut a, file(BRAIN_DMG), file(BRAIN_DMG_NEW))?;
+    let waits: Vec<usize> = a.find_els(stem(BRAIN_WAIT));
+    if waits.is_empty() {
+        return Err(E::Format("skull kid fix: brain root lacks wait module"));
+    }
+    for j in waits {
+        rename(&mut a, j, stem(BRAIN_WAIT_NEW));
+    }
+    repoint(&mut a, file(BRAIN_WAIT), file(BRAIN_WAIT_NEW))?;
     retitle(&mut a, stem(BRAIN_ROOT_NEW));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
@@ -226,6 +254,122 @@ fn patch_brain_module(raw: &[u8], new_path: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_brain_wait(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
+    let [ts] = searches.as_slice() else {
+        return Err(E::Format("skull kid fix: brain wait lacks unique TargetSearchAndSet module"));
+    };
+    let ts: usize = *ts;
+    if a.in_s32(ts, "SenseType") != Some(1) {
+        return Err(E::Format("skull kid fix: brain wait TargetSearchAndSet SenseType is not 1"));
+    }
+    a.force_s32(ts, "SenseType", 0)?;
+    retitle(&mut a, stem(BRAIN_WAIT_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("skull kid fix: brain wait failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("skull kid fix: brain wait does not read back"));
+    }
+    Ok(out)
+}
+
+fn reaches_el(a: &Ainb, from: usize, target: usize, seen: &mut Vec<usize>) -> bool {
+    if from == target {
+        return true;
+    }
+    if seen.contains(&from) {
+        return false;
+    }
+    seen.push(from);
+    let kids: Vec<usize> = a.params.get(from).map(|p| p.group(2).iter().map(|pl| pl.a as usize).collect()).unwrap_or_default();
+    kids.into_iter().any(|k| reaches_el(a, k, target, seen))
+}
+
+fn patch_action_hit(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let dodges: Vec<usize> = a.find_els(SET_BOOL).into_iter().filter(|&i| a.prop_str(i, "BlackboardKey") == Some(ACT_DODGE_KEY)).collect();
+    let [dodge_el] = dodges.as_slice() else {
+        return Err(E::Format("skull kid fix: interruptsmallhit lacks unique SkullKid_IsActDodge setter"));
+    };
+    let dodge_el: usize = *dodge_el;
+    let sels: Vec<usize> = (0..a.els.len())
+        .filter(|&i| {
+            a.el_type(i) == BOOL_SEL
+                && a.params[i]
+                    .group(2)
+                    .iter()
+                    .any(|pl| a.s(pl.b) == "True" && reaches_el(&a, pl.a as usize, dodge_el, &mut Vec::new()))
+        })
+        .collect();
+    let [sel_el] = sels.as_slice() else {
+        return Err(E::Format("skull kid fix: interruptsmallhit lacks unique dodge BoolSelector"));
+    };
+    a.force_bool(*sel_el, "Input", false)?;
+    a.force_bool(dodge_el, "Bool", false)?;
+    retitle(&mut a, stem(ACTION_HIT_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("skull kid fix: interruptsmallhit failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("skull kid fix: interruptsmallhit does not read back"));
+    }
+    Ok(out)
+}
+
+fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let hits: Vec<usize> = a.find_els(stem(ACTION_HIT));
+    if hits.is_empty() {
+        return Err(E::Format("skull kid fix: action root lacks interruptsmallhit module"));
+    }
+    for i in hits {
+        rename(&mut a, i, stem(ACTION_HIT_NEW));
+    }
+    repoint(&mut a, file(ACTION_HIT), file(ACTION_HIT_NEW))?;
+    retitle(&mut a, stem(ACTION_ROOT_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("skull kid fix: action root failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("skull kid fix: action root does not read back"));
+    }
+    Ok(out)
+}
+
+fn patch_death_param(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let want: String = pk::work(DEATH_PROC);
+    if y.root.get(DEATH_PROCS_KEY).and_then(Nd::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("skull kid fix: DeathParam {DEATH_PROCS_KEY} does not match {want}")));
+    }
+    y.root.set(DEATH_PROCS_KEY, Nd::Str(pk::work(DEATH_PROC_NEW)));
+    y.write()
+}
+
+fn patch_death_proc(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let cells: &mut Nd = y.root.get_mut(respawn::CELLS).ok_or(E::Format("skull kid fix: DeathReasonProcedures lacks CellList"))?;
+    for k in ENABLE_DEATHS {
+        let c: &mut Nd = cells.get_mut(k).ok_or_else(|| E::Msg(format!("skull kid fix: DeathReasonProcedures lacks {k}")))?;
+        if c.get(IGNORE_DEATH) != Some(&Nd::Bool(true)) {
+            return Err(E::Msg(format!("skull kid fix: DeathReasonProcedures {k} {IGNORE_DEATH} is not true")));
+        }
+        c.set(IGNORE_DEATH, Nd::Bool(false));
+    }
+    y.write()
+}
+
 fn patch_util(raw: &[u8]) -> Res<Vec<u8>> {
     let cleaned: Vec<u8> = poe::patch_utility_anchor(raw, UTIL_ROOT)?.0;
     let mut a: Ainb = Ainb::parse(&cleaned)?;
@@ -244,7 +388,8 @@ fn patch_util(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    let updates: [(&str, &str, &str); 2] = [
+    let updates: [(&str, &str, &str); 3] = [
+        ("ActionSlotMainAin", ACTION_ROOT, ACTION_ROOT_NEW),
         ("BrainAinPath", BRAIN_ROOT, BRAIN_ROOT_NEW),
         ("UtilityAinPath", UTIL_ROOT, UTIL_ROOT_NEW),
     ];
@@ -321,8 +466,12 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     let room_cut: Vec<u8> = poe::patch_land_room(&entry(base, BRAIN_BATTLE)?.data, BRAIN_BATTLE)?.0;
     out.push(Entry { name: BRAIN_BATTLE_NEW.to_string(), data: patch_brain_module(&room_cut, BRAIN_BATTLE_NEW)? });
     out.push(Entry { name: BRAIN_DMG_NEW.to_string(), data: patch_brain_module(&entry(base, BRAIN_DMG)?.data, BRAIN_DMG_NEW)? });
+    out.push(Entry { name: BRAIN_WAIT_NEW.to_string(), data: patch_brain_wait(&entry(base, BRAIN_WAIT)?.data)? });
+    out.push(Entry { name: ACTION_HIT_NEW.to_string(), data: patch_action_hit(&entry(base, ACTION_HIT)?.data)? });
+    out.push(Entry { name: ACTION_ROOT_NEW.to_string(), data: patch_action_root(&entry(base, ACTION_ROOT)?.data)? });
     out.push(Entry { name: UTIL_ROOT_NEW.to_string(), data: patch_util(&entry(base, UTIL_ROOT)?.data)? });
     out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
+    out.push(Entry { name: DEATH_NEW.to_string(), data: patch_death_param(&entry(base, DEATH)?.data)? });
     out.push(Entry { name: COMMON_NEW.to_string(), data: patch_common(&entry(base, COMMON)?.data)? });
     out.push(Entry { name: GPT_NEW.to_string(), data: patch_gpt(&entry(base, GPT)?.data)? });
     let dst_perc: String = pk::perception_file(class);
@@ -334,6 +483,7 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
             &[
                 (PERC_REF, format!("?{dst_perc}")),
                 (BSA_REF, format!("?{BSA_NEW}")),
+                (DEATH_REF, format!("?{DEATH_NEW}")),
                 (GPT_REF, format!("?{GPT_NEW}")),
                 (BB_REF, format!("?{BB_INFO_NEW}")),
             ],
@@ -354,7 +504,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
     let out_pack: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).ok_or(E::Format("skull kid fix: missing staged pack"))?;
     let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
-    let new_paths: [String; 12] = [
+    let new_paths: [String; 16] = [
         pk::perception_file(CLASS),
         BB_TABLE_NEW.to_string(),
         BB_INFO_NEW.to_string(),
@@ -363,15 +513,33 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
         BRAIN_ROOT_NEW.to_string(),
         BRAIN_BATTLE_NEW.to_string(),
         BRAIN_DMG_NEW.to_string(),
+        BRAIN_WAIT_NEW.to_string(),
+        ACTION_ROOT_NEW.to_string(),
+        ACTION_HIT_NEW.to_string(),
         UTIL_ROOT_NEW.to_string(),
         BSA_NEW.to_string(),
+        DEATH_NEW.to_string(),
         COMMON_NEW.to_string(),
         GPT_NEW.to_string(),
     ];
     for p in new_paths {
         let len: usize = entry(&es, &p)?.data.len();
-        m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
+        let learned: u32 = file_size(rst, &near, &p, len)?;
+        let floor: u32 = if p == DEATH_NEW {
+            rst.get(DEATH).map_or(0, |n| n.saturating_add(rsizetable::align(len as u64) as u32))
+        } else {
+            0
+        };
+        m.sizes.push((p.clone(), learned.max(floor)));
     }
+    let peer: Vec<u8> = rf.read(DEATH_PROC)?;
+    let dsrc: Vec<u8> = match have(DEATH_PROC) {
+        Some(b) => b,
+        None => peer.clone(),
+    };
+    let dt: Vec<u8> = patch_death_proc(&dsrc)?;
+    m.sizes.push((DEATH_PROC_NEW.to_string(), gerudo::table_size(rst, DEATH_PROC, &peer, &dt)?));
+    m.outs.push(Out { path: DEATH_PROC_NEW.to_string(), old: 0, new: dt.len(), z: dt });
     Ok(m)
 }
 
@@ -427,6 +595,7 @@ mod tests {
         let act: By = By::parse(&made.iter().find(|e| e.name == pk::actor_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Nd::as_str), Some(format!("?{}", pk::perception_file(CLASS)).as_str()));
         assert_eq!(act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Nd::as_str), Some(format!("?{BSA_NEW}").as_str()));
+        assert_eq!(act.root.get("Components").and_then(|c| c.get(DEATH_REF)).and_then(Nd::as_str), Some(format!("?{DEATH_NEW}").as_str()));
         assert_eq!(act.root.get("Components").and_then(|c| c.get(GPT_REF)).and_then(Nd::as_str), Some(format!("?{GPT_NEW}").as_str()));
         assert_eq!(act.root.get("Components").and_then(|c| c.get(BB_REF)).and_then(Nd::as_str), Some(format!("?{BB_INFO_NEW}").as_str()));
 
@@ -458,9 +627,19 @@ mod tests {
         assert!(!verbs.iter().any(|v| v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(pk::work(BREAKING_UP).as_str())));
 
         let bsa: By = By::parse(&made.iter().find(|e| e.name == BSA_NEW).unwrap().data).unwrap();
+        assert_eq!(bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_NEW)).as_str()));
         assert_eq!(bsa.root.get("BrainAinPath").and_then(Nd::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_ROOT_NEW)).as_str()));
         assert_eq!(bsa.root.get("UtilityAinPath").and_then(Nd::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(UTIL_ROOT_NEW)).as_str()));
         assert_eq!(bsa.root.get("SchedulerParamPath").and_then(Nd::as_str), Some(pk::work(SCHED_NEW).as_str()));
+
+        let dp: By = By::parse(&made.iter().find(|e| e.name == DEATH_NEW).unwrap().data).unwrap();
+        assert_eq!(dp.root.get(DEATH_PROCS_KEY).and_then(Nd::as_str), Some(pk::work(DEATH_PROC_NEW).as_str()));
+        let dpo: &Out = m1.outs.iter().find(|o| o.path == DEATH_PROC_NEW).unwrap();
+        let dt: By = By::parse(&dpo.z).unwrap();
+        let dcells: &Nd = dt.root.get(respawn::CELLS).unwrap();
+        for k in ENABLE_DEATHS {
+            assert_eq!(dcells.get(k).and_then(|c| c.get(IGNORE_DEATH)), Some(&Nd::Bool(false)), "{k}");
+        }
 
         let common: By = By::parse(&made.iter().find(|e| e.name == COMMON_NEW).unwrap().data).unwrap();
         assert_eq!(common.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
@@ -490,11 +669,39 @@ mod tests {
         assert!(br.find_els(BATTLE_MODULE).is_empty());
         assert!(br.find_els(stem(BRAIN_DMG)).is_empty());
         assert!(!br.find_els(stem(BRAIN_DMG_NEW)).is_empty());
+        assert!(br.find_els(stem(BRAIN_WAIT)).is_empty());
+        assert!(!br.find_els(stem(BRAIN_WAIT_NEW)).is_empty());
         let br_files: Vec<&str> = super::super::floormaster_mini::files(&br);
         assert!(br_files.contains(&file(BRAIN_BATTLE_NEW)));
         assert!(br_files.contains(&file(BRAIN_DMG_NEW)));
+        assert!(br_files.contains(&file(BRAIN_WAIT_NEW)));
         assert!(!br_files.contains(&file(BRAIN_BATTLE)));
         assert!(!br_files.contains(&file(BRAIN_DMG)));
+        assert!(!br_files.contains(&file(BRAIN_WAIT)));
+
+        let bw: Ainb = Ainb::parse(&made.iter().find(|e| e.name == BRAIN_WAIT_NEW).unwrap().data).unwrap();
+        assert!(audit(&bw).is_empty(), "{:?}", audit(&bw));
+        let bw_ts: usize = bw.find_els(TARGET_SEARCH)[0];
+        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(0));
+
+        let ar: Ainb = Ainb::parse(&made.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data).unwrap();
+        assert!(audit(&ar).is_empty(), "{:?}", audit(&ar));
+        assert!(ar.find_els(stem(ACTION_HIT)).is_empty());
+        assert!(!ar.find_els(stem(ACTION_HIT_NEW)).is_empty());
+        let ar_files: Vec<&str> = super::super::floormaster_mini::files(&ar);
+        assert!(ar_files.contains(&file(ACTION_HIT_NEW)));
+        assert!(!ar_files.contains(&file(ACTION_HIT)));
+
+        let ah: Ainb = Ainb::parse(&made.iter().find(|e| e.name == ACTION_HIT_NEW).unwrap().data).unwrap();
+        assert!(audit(&ah).is_empty(), "{:?}", audit(&ah));
+        let dodge_el: usize = ah.find_els(SET_BOOL).into_iter().find(|&i| ah.prop_str(i, "BlackboardKey") == Some(ACT_DODGE_KEY)).unwrap();
+        let dodge_g: usize = ah.find_in(dodge_el, 1, "Bool").unwrap();
+        assert_eq!(ah.input(1, dodge_g).map(|x| x.val[0]), Some(0));
+        let sel_el: usize = (0..ah.els.len())
+            .find(|&i| ah.el_type(i) == BOOL_SEL && ah.params[i].group(2).iter().any(|pl| ah.s(pl.b) == "True" && reaches_el(&ah, pl.a as usize, dodge_el, &mut Vec::new())))
+            .unwrap();
+        let sel_g: usize = ah.find_in(sel_el, 1, "Input").unwrap();
+        assert_eq!(ah.input(1, sel_g).map(|x| (x.src, x.val[0])), Some((-1, 0)));
 
         for p in [BRAIN_BATTLE_NEW, BRAIN_DMG_NEW] {
             let a: Ainb = Ainb::parse(&made.iter().find(|e| e.name == p).unwrap().data).unwrap();
@@ -520,8 +727,13 @@ mod tests {
             BRAIN_ROOT_NEW.to_string(),
             BRAIN_BATTLE_NEW.to_string(),
             BRAIN_DMG_NEW.to_string(),
+            BRAIN_WAIT_NEW.to_string(),
+            ACTION_ROOT_NEW.to_string(),
+            ACTION_HIT_NEW.to_string(),
             UTIL_ROOT_NEW.to_string(),
             BSA_NEW.to_string(),
+            DEATH_NEW.to_string(),
+            DEATH_PROC_NEW.to_string(),
             COMMON_NEW.to_string(),
             GPT_NEW.to_string(),
         ] {
