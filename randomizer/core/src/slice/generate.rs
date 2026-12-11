@@ -463,6 +463,7 @@ pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>,
     crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
     let mut pk: Pick = pick(d, &w, p);
+    crate::slice::silver::check_free(d, &w, p, &pk.free)?;
     if let Some(l) = lay {
         l.add_free(&w, &mut pk.free)?;
     }
@@ -2818,5 +2819,24 @@ pub(crate) mod tests {
         assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
         assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 6);
         assert!(g.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", g.report);
+    }
+
+    #[test]
+    fn shuffled_with_refuses_a_custom_silver_chest_not_in_pick_free() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
+        let mut p: Plan = plan(&s).unwrap();
+        let mut r: crate::silver_rooms::SilverRoom = crate::silver_rooms::load_rooms().unwrap().remove(0);
+        r.shuffle = true;
+        p.silver_custom = vec![r.clone()];
+        let err: String = shuffled_with(&d, &mut p, None, "guard", &[]).unwrap_err().to_string();
+        assert!(err.contains(&r.key), "{err}");
+        assert!(err.contains(crate::slice::pick::SWORD_CHEST), "{err}");
+        assert!(err.contains("Kokiri Sword shuffle is off"), "{err}");
+        p.kokiri_sword = true;
+        let ok: (World, Placement, Pick) = shuffled_with(&d, &mut p, None, "guard", &[]).unwrap();
+        let sword: LocId = ok.0.loc(crate::slice::pick::SWORD_CHEST).unwrap();
+        assert!(ok.2.free.contains(&sword));
     }
 }

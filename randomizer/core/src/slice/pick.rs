@@ -1,6 +1,9 @@
 use std::collections::BTreeMap as BM;
 
-use crate::slice::data::{Data, State};
+use crate::error::{Error as E, Res};
+use crate::settings::Settings;
+use crate::slice::data::{Data, Row, State};
+use crate::slice::dungeon_items as di;
 use crate::slice::pickups as pu;
 use crate::slice::support::{Keep, Mode, Plan, Songs};
 use crate::world::{LocId, World};
@@ -62,13 +65,76 @@ pub fn scoped(p: &Plan, kind: &str) -> bool {
     }
 }
 
-fn pinned_vanilla(p: &Plan, kind: &str) -> bool {
+fn pinned_vanilla_keys(keys: di::Keys, kind: &str) -> bool {
     match class(kind) {
-        1 => p.keys.small == Keep::Vanilla,
-        2 => p.keys.boss == Keep::Vanilla,
-        3 => p.keys.ganon == Keep::Vanilla,
-        4 => p.keys.map == Keep::Vanilla,
+        1 => keys.small == Keep::Vanilla,
+        2 => keys.boss == Keep::Vanilla,
+        3 => keys.ganon == Keep::Vanilla,
+        4 => keys.map == Keep::Vanilla,
         _ => false,
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ChestOpts<'a> {
+    chests: Mode,
+    keys: di::Keys,
+    remake: bool,
+    treasure: bool,
+    tcg_keys: bool,
+    trap_chests: bool,
+    kokiri_sword: bool,
+    excluded: &'a [String],
+}
+
+impl<'a> ChestOpts<'a> {
+    fn from_plan(p: &'a Plan) -> ChestOpts<'a> {
+        ChestOpts {
+            chests: p.chests,
+            keys: p.keys,
+            remake: p.remake,
+            treasure: p.treasure,
+            tcg_keys: p.tcg_keys,
+            trap_chests: p.trap_chests,
+            kokiri_sword: p.kokiri_sword,
+            excluded: &p.excluded,
+        }
+    }
+
+    fn from_settings(s: &'a Settings) -> Res<ChestOpts<'a>> {
+        let mut bad: Vec<String> = Vec::new();
+        let chests: Mode = match s.text("shuffle_chests") {
+            Ok("off") => Mode::Off,
+            Ok("overworld") => Mode::Overworld,
+            Ok("dungeons") => Mode::Dungeons,
+            Ok("all") => Mode::All,
+            Ok(v) => {
+                bad.push(format!("shuffle_chests is {v}, which is not a known choice"));
+                Mode::Off
+            }
+            Err(e) => {
+                bad.push(e.to_string());
+                Mode::Off
+            }
+        };
+        let keys: di::Keys = di::Keys::read(s, &mut bad);
+        let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
+        if !bad.is_empty() {
+            return Err(E::Msg(bad.join("\n")));
+        }
+        let trap_chests: bool = s.flag(crate::frost::SETTING)?;
+        let kokiri_sword: bool = s.flag(SWORD)?;
+        let excluded: &[String] = s.items("disabled_locations")?;
+        Ok(ChestOpts {
+            chests,
+            keys,
+            remake: chests != Mode::Off,
+            treasure,
+            tcg_keys,
+            trap_chests,
+            kokiri_sword,
+            excluded,
+        })
     }
 }
 
@@ -121,59 +187,101 @@ pub fn flow_pick(d: &Data, p: &Plan, l: &crate::flow_locations::Loc) -> FlowPick
     FlowPick::Take
 }
 
-fn reason(d: &Data, w: &World, p: &Plan, name: &str) -> Option<String> {
-    let Some(l) = w.loc(name) else {
-        return Some("location is not in the logic world".to_string());
-    };
-    if p.tcg_keys && crate::slice::tcg_keys::is_room(name) {
+fn is_dungeon(c: &crate::catalog::Loc) -> bool {
+    di::MAP_DUNGEONS.contains(&c.folder.as_str())
+        || c.folder == "GerudoTrainingGround"
+        || c.folder == di::GANON
+        || c.area == "Spirit Temple"
+}
+
+fn row_open(d: &Data, o: &ChestOpts, r: &Row) -> bool {
+    r.state == State::Eligible
+        || (r.state == State::Event
+            && (d.event_ok(&r.name)
+                || crate::slice::treasure::opens(o.treasure, &r.name)
+                || crate::slice::tcg_keys::opens(o.tcg_keys, &r.name)))
+}
+
+fn reason_for(d: &Data, o: &ChestOpts, name: &str, dungeon: bool) -> Option<String> {
+    if o.tcg_keys && crate::slice::tcg_keys::is_room(name) {
         return None;
     }
     if crate::qol::dampe_race::RUPEE_CHESTS.contains(&name) {
         return Some(crate::qol::dampe_race::RUPEE_WHY.to_string());
     }
-    if !p.remake && crate::slice::remake_chests::gated(name) {
+    if !o.remake && crate::slice::remake_chests::gated(name) {
         return Some(crate::slice::remake_chests::OFF.to_string());
     }
-    if !p.remake && crate::slice::held_chests::gated(name) {
+    if !o.remake && crate::slice::held_chests::gated(name) {
         return Some(crate::slice::remake_chests::OFF.to_string());
     }
-    if !p.trap_chests && crate::slice::trap_chests::gated(name) {
+    if !o.trap_chests && crate::slice::trap_chests::gated(name) {
         return Some(crate::slice::trap_chests::OFF.to_string());
     }
     if d.keeps_event(name) && !d.special(name) && d.vanilla_of(name).is_some_and(|v| d.family(v).is_some()) {
         return Some("it holds an upgrade item behind a story event".to_string());
     }
-    if excluded(p, name) {
+    if o.excluded.iter().any(|e| e.eq_ignore_ascii_case(name)) {
         return None;
     }
-    let dungeon: bool = w.regions[w.locs[l].region].dungeon.is_some();
-    match (p.chests, dungeon) {
+    match (o.chests, dungeon) {
         (Mode::Off, _) => return Some("chest shuffle is off".to_string()),
         (Mode::Overworld, true) => return Some("chest shuffle is overworld only".to_string()),
         (Mode::Dungeons, false) => return Some("chest shuffle is dungeons only".to_string()),
         _ => {}
     }
-    if name == SWORD_CHEST && !p.kokiri_sword {
+    if name == SWORD_CHEST && !o.kokiri_sword {
         return Some("Kokiri Sword shuffle is off".to_string());
     }
     let kind: &str = d.vanilla_of(name).and_then(|v| d.item(v)).map(|i| i.kind.as_str()).unwrap_or("");
-    if pinned_vanilla(p, kind) {
+    if pinned_vanilla_keys(o.keys, kind) {
         return Some("its dungeon item setting is vanilla".to_string());
     }
     None
+}
+
+fn reason(d: &Data, w: &World, p: &Plan, name: &str) -> Option<String> {
+    let Some(l) = w.loc(name) else {
+        return Some("location is not in the logic world".to_string());
+    };
+    let o: ChestOpts = ChestOpts::from_plan(p);
+    reason_for(d, &o, name, w.regions[w.locs[l].region].dungeon.is_some())
+}
+
+fn row_why(d: &Data, w: &World, p: &Plan, r: &Row) -> Option<String> {
+    let o: ChestOpts = ChestOpts::from_plan(p);
+    if !row_open(d, &o, r) {
+        return Some(r.state.why().to_string());
+    }
+    reason(d, w, p, &r.name)
+}
+
+pub fn chest_reason(d: &Data, s: &Settings, name: &str) -> Res<Option<String>> {
+    let o: ChestOpts = ChestOpts::from_settings(s)?;
+    let Some(r) = d.scan.rows.iter().find(|r| r.name == name) else {
+        return Ok(Some("location is not in the chest shuffle slice".to_string()));
+    };
+    if !row_open(d, &o, r) {
+        return Ok(Some(r.state.why().to_string()));
+    }
+    let Some(c) = d.cat.by_name(name) else {
+        return Ok(Some("location is not in the catalog".to_string()));
+    };
+    Ok(reason_for(d, &o, name, is_dungeon(c)))
+}
+
+pub fn world_chest_reason(d: &Data, w: &World, p: &Plan, name: &str) -> Option<String> {
+    let Some(r) = d.scan.rows.iter().find(|r| r.name == name) else {
+        return Some("location is not in the chest shuffle slice".to_string());
+    };
+    row_why(d, w, p, r)
 }
 
 pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     let mut free: Vec<LocId> = Vec::new();
     let mut left: BM<String, usize> = BM::new();
     for r in &d.scan.rows {
-        let open: bool = r.state == State::Eligible || (r.state == State::Event && (d.event_ok(&r.name) || crate::slice::treasure::opens(p.treasure, &r.name) || crate::slice::tcg_keys::opens(p.tcg_keys, &r.name)));
-        let why: Option<String> = if !open {
-            Some(r.state.why().to_string())
-        } else {
-            reason(d, w, p, &r.name)
-        };
-        match why {
+        match row_why(d, w, p, r) {
             None => {
                 if let Some(l) = w.loc(&r.name) {
                     free.push(l);
@@ -320,5 +428,48 @@ mod tests {
             }
             assert!(taken > 0);
         }
+    }
+
+    #[test]
+    fn chest_reason_matches_pick_free_for_every_slice_chest() {
+        let d: Data = Data::load().unwrap();
+        let set_s = |pairs: &[(&str, Value)]| -> Settings {
+            let mut s: Settings = Settings::default();
+            for (k, v) in pairs {
+                s.set(k, v.clone()).unwrap();
+            }
+            s
+        };
+        let cases: Vec<Settings> = vec![
+            Settings::default(),
+            set_s(&[(SWORD, Value::Bool(true))]),
+            set_s(&[("shuffle_chests", Value::s("off"))]),
+            set_s(&[("shuffle_chests", Value::s("overworld")), (SWORD, Value::Bool(true))]),
+            set_s(&[("shuffle_chests", Value::s("dungeons")), (SWORD, Value::Bool(true))]),
+            set_s(&[("shuffle_smallkeys", Value::s("vanilla")), ("shuffle_mapcompass", Value::s("vanilla"))]),
+            set_s(&[(crate::slice::treasure::SETTING, Value::s("reward"))]),
+            set_s(&[(crate::slice::treasure::SETTING, Value::s("keys"))]),
+            set_s(&[(crate::frost::SETTING, Value::Bool(true))]),
+            set_s(&[("disabled_locations", Value::set(&["kf kokiri sword chest"]))]),
+        ];
+        for s in &cases {
+            let p: Plan = crate::slice::support::plan(s).unwrap();
+            let w: World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+            let pk: Pick = pick(&d, &w, &p);
+            for r in &d.scan.rows {
+                let l: LocId = w.loc(&r.name).unwrap();
+                assert_eq!(chest_reason(&d, s, &r.name).unwrap().is_none(), pk.free.contains(&l), "{}", r.name);
+            }
+        }
+        assert_eq!(chest_reason(&d, &Settings::default(), SWORD_CHEST).unwrap().as_deref(), Some("Kokiri Sword shuffle is off"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_chests", Value::s("dungeons")), (SWORD, Value::Bool(true))]), SWORD_CHEST).unwrap().as_deref(), Some("chest shuffle is dungeons only"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_chests", Value::s("off")), (SWORD, Value::Bool(true))]), SWORD_CHEST).unwrap().as_deref(), Some("chest shuffle is off"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_chests", Value::s("overworld"))]), "Deku Tree Map Chest").unwrap().as_deref(), Some("chest shuffle is overworld only"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_chests", Value::s("overworld"))]), "Spirit Temple Mirror Shield Chest").unwrap().as_deref(), Some("chest shuffle is overworld only"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_chests", Value::s("overworld"))]), "Spirit Temple Silver Gauntlets Chest").unwrap().as_deref(), Some("chest shuffle is overworld only"));
+        assert_eq!(chest_reason(&d, &set_s(&[("shuffle_mapcompass", Value::s("vanilla"))]), "Deku Tree Map Chest").unwrap().as_deref(), Some("its dungeon item setting is vanilla"));
+        assert_eq!(chest_reason(&d, &Settings::default(), crate::slice::treasure::LOC).unwrap().as_deref(), Some(State::Event.why()));
+        assert_eq!(chest_reason(&d, &set_s(&[(crate::slice::treasure::SETTING, Value::s("reward"))]), crate::slice::treasure::LOC).unwrap(), None);
+        assert!(chest_reason(&d, &Settings::default(), "HF Paradox Chest").unwrap().is_some());
     }
 }

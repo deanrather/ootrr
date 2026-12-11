@@ -264,6 +264,14 @@ pub fn is_custom(rooms: &[SilverRoom], item: &str) -> bool {
     item.strip_prefix("Silver Rupee (").and_then(|x| x.strip_suffix(')')).is_some_and(|l| rooms.iter().any(|r| r.label.trim() == l))
 }
 
+fn missing_chest(key: &str, hash: u64) -> E {
+    E::Msg(format!("{key}: chest {hash} is not a chest of the catalog"))
+}
+
+fn unshuffled_chest(key: &str, loc: &str, why: &str) -> E {
+    E::Msg(format!("{key}: target chest {loc} is not shuffled ({why})"))
+}
+
 pub fn customs(s: &Settings, rooms: &[SilverRoom]) -> Res<Vec<SilverRoom>> {
     let out: Vec<SilverRoom> = sr::active_rooms(s, rooms)?.into_iter().filter(|a| a.mode == RoomMode::Shuffled).map(|a| a.room).collect();
     for r in &out {
@@ -275,7 +283,31 @@ pub fn customs(s: &Settings, rooms: &[SilverRoom]) -> Res<Vec<SilverRoom>> {
             return Err(E::Msg(format!("{}: {item} is already a vanilla silver rupee room item", r.key)));
         }
     }
+    if out.iter().any(|r| matches!(r.target, sr::Target::Chest { .. })) {
+        let d: Data = Data::load()?;
+        for r in &out {
+            if let sr::Target::Chest { chest_hash } = &r.target {
+                let loc: &str = chest_loc(&d, *chest_hash).ok_or_else(|| missing_chest(&r.key, *chest_hash))?;
+                if let Some(why) = crate::slice::pick::chest_reason(&d, s, loc)? {
+                    return Err(unshuffled_chest(&r.key, loc, &why));
+                }
+            }
+        }
+    }
     Ok(out)
+}
+
+pub fn check_free(d: &Data, w: &World, p: &Plan, free: &[LocId]) -> Res<()> {
+    for r in &p.silver_custom {
+        if let sr::Target::Chest { chest_hash } = &r.target {
+            let loc: &str = chest_loc(d, *chest_hash).ok_or_else(|| missing_chest(&r.key, *chest_hash))?;
+            if !w.loc(loc).is_some_and(|l| free.contains(&l)) {
+                let why: String = crate::slice::pick::world_chest_reason(d, w, p, loc).unwrap_or_else(|| "not in the picked location pool".to_string());
+                return Err(unshuffled_chest(&r.key, loc, &why));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn plan_customs(s: &Settings, on: bool, bad: &mut Vec<String>) -> Vec<SilverRoom> {
@@ -332,7 +364,7 @@ pub fn patch_logic(d: &Data, s: &mut Spec, rooms: &[SilverRoom]) -> Res<()> {
     for r in rooms {
         let item: String = custom_item(&r.label);
         let loc: &str = match &r.target {
-            sr::Target::Chest { chest_hash } => chest_loc(d, *chest_hash).ok_or_else(|| E::Msg(format!("{}: chest {chest_hash} is not a chest of the catalog", r.key)))?,
+            sr::Target::Chest { chest_hash } => chest_loc(d, *chest_hash).ok_or_else(|| missing_chest(&r.key, *chest_hash))?,
             sr::Target::Gate { gate_id, .. } => return Err(E::Msg(format!("{} {gate_id}: {NO_GATE_LOGIC}", r.key))),
         };
         if s.items.iter().any(|i| i.name == item) {
@@ -1295,11 +1327,16 @@ mod tests {
 
     #[test]
     fn a_shuffled_custom_room_beats_the_timer_and_a_door_room_or_a_taken_name_is_refused() {
+        let with_sword = |mut s: Settings| -> Settings {
+            s.set(crate::slice::pick::SWORD, Value::Bool(true)).unwrap();
+            s
+        };
         let timed_only: SilverRoom = SilverRoom { id: 9, label: "Timed Only".to_string(), shuffle: false, ..custom("x") };
         let rooms: Vec<SilverRoom> = vec![custom("Test Room"), timed_only];
         let labels = |s: &Settings| -> Vec<String> { customs(s, &rooms).unwrap().iter().map(|r| r.label.clone()).collect() };
-        assert_eq!(labels(&both(true, true)), vec!["Test Room".to_string()]);
-        assert_eq!(labels(&both(true, false)), vec!["Test Room".to_string()]);
+        assert!(customs(&both(true, true), &rooms).is_err());
+        assert_eq!(labels(&with_sword(both(true, true))), vec!["Test Room".to_string()]);
+        assert_eq!(labels(&with_sword(both(true, false))), vec!["Test Room".to_string()]);
         assert!(labels(&both(false, true)).is_empty());
         assert!(labels(&Settings::default()).is_empty());
         assert_eq!(sr::active_rooms(&both(true, true), &rooms).unwrap()[0].mode, RoomMode::Shuffled);
@@ -1314,6 +1351,41 @@ mod tests {
         assert!(patch_logic(&d, &mut s, &[custom("Dodongos Cavern Staircase")]).unwrap_err().to_string().contains("already an item"));
         assert_eq!(custom_item("  Test Room "), "Silver Rupee (Test Room)");
         assert!(is_custom(&rooms, "Silver Rupee (Test Room)") && !is_custom(&rooms, ROOMS[0].item) && !is_custom(&rooms, "Test Room"));
+    }
+
+    #[test]
+    fn an_unshuffled_target_chest_is_refused_in_customs_and_plan() {
+        let room: SilverRoom = custom("Test Room");
+        let check_err = |s: &Settings, why: &str| {
+            let err: String = customs(s, std::slice::from_ref(&room)).unwrap_err().to_string();
+            assert!(err.contains(&room.key), "{err}");
+            assert!(err.contains(crate::slice::pick::SWORD_CHEST), "{err}");
+            assert!(err.contains(why), "{err}");
+            sr::with_fixture(&shuffled_kokiri_fixture(), || {
+                let plan_err: String = plan(s).unwrap_err().to_string();
+                assert!(plan_err.contains(&room.key), "{plan_err}");
+                assert!(plan_err.contains(crate::slice::pick::SWORD_CHEST), "{plan_err}");
+                assert!(plan_err.contains(why), "{plan_err}");
+            });
+        };
+        let s_sword_off: Settings = with(true);
+        check_err(&s_sword_off, "Kokiri Sword shuffle is off");
+        let mut s_dungeons: Settings = with(true);
+        s_dungeons.set(crate::slice::pick::SWORD, Value::Bool(true)).unwrap();
+        s_dungeons.set("shuffle_chests", Value::s("dungeons")).unwrap();
+        check_err(&s_dungeons, "chest shuffle is dungeons only");
+        let mut s_off: Settings = with(true);
+        s_off.set(crate::slice::pick::SWORD, Value::Bool(true)).unwrap();
+        s_off.set("shuffle_chests", Value::s("off")).unwrap();
+        check_err(&s_off, "chest shuffle is off");
+        let mut s_ok: Settings = with(true);
+        s_ok.set(crate::slice::pick::SWORD, Value::Bool(true)).unwrap();
+        assert_eq!(customs(&s_ok, std::slice::from_ref(&room)).unwrap().len(), 1);
+        sr::with_fixture(&shuffled_kokiri_fixture(), || {
+            let p: Plan = plan(&s_ok).unwrap();
+            assert_eq!(p.silver_custom.len(), 1);
+            assert_eq!(p.silver_custom[0].key, "KokiriForest_Child/sword_chest");
+        });
     }
 
     #[test]
