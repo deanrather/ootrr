@@ -94,6 +94,7 @@ pub struct Plan {
     pub bridge: bool,
     pub debug_names: bool,
     pub silver: bool,
+    pub silver_custom: Vec<crate::silver_rooms::SilverRoom>,
     pub souls: crate::boss_souls::Mode,
     /// crate::medal_gate: Some(n) when the Light Arrows scene waits for n dungeon rewards.
     pub lacs: Option<crate::medal_gate::Goal>,
@@ -448,6 +449,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let bridge: bool = crate::deku_bridge::mode(s, &mut bad);
     let debug_names: bool = toggle(s, crate::debug_names::SETTING, &mut bad);
     let silver: bool = crate::slice::silver::mode(s, chests, qol.navi, &mut bad);
+    let silver_custom: Vec<crate::silver_rooms::SilverRoom> = crate::slice::silver::plan_customs(s, silver, &mut bad);
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
@@ -611,6 +613,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if silver {
         notes.push(crate::slice::silver::NOTE.to_string());
     }
+    notes.extend(crate::slice::silver::custom_note(&silver_custom));
     if souls.dungeons() {
         notes.push(crate::boss_souls::NOTE.to_string());
     }
@@ -684,7 +687,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, silver_custom, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]

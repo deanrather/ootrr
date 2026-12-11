@@ -348,8 +348,9 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
     if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() {
-        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
-        return Ok((w, Vec::new()));
+        let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &p.logic(), lay, &priced)?;
+        crate::slice::silver::patch_logic(d, &mut s, &p.silver_custom)?;
+        return Ok((crate::slice::logic::world_from(s)?, Vec::new()));
     }
     let mut picks: Vec<EP> = if p.difficulty.mix.on() || !enemies.is_empty() {
         crate::difficulty::picks(&p.difficulty, seed, enemies)?
@@ -364,6 +365,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
     crate::slice::enemy_rules::patch_plan(&mut s, &picks, crate::enemy_rando::data::data()?)?;
+    crate::slice::silver::patch_logic(d, &mut s, &p.silver_custom)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
 }
 
@@ -482,6 +484,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
+    let sn: Vec<String> = crate::slice::silver::pool(d, w, p, free, &mut base)?;
+    p.notes.extend(sn);
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
