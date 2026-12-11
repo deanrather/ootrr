@@ -18,6 +18,7 @@ use crate::flags::hash_name;
 use crate::flow_locations::dict_id;
 use crate::msbt::{self, Msbt};
 use crate::placement::hash_of;
+use crate::progressive::ANALYZED_TABLE;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry as SarcEntry};
@@ -219,6 +220,26 @@ fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
         let mut r: Node = tpl.clone();
         r.set("__RowId", Node::Str(name.clone()));
         r.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{name}.evfc")));
+        let at: usize = arr.partition_point(|x| x.get("__RowId").and_then(Node::as_str).unwrap_or("") < name.as_str());
+        arr.insert(at, r);
+    }
+    y.write()
+}
+
+fn add_analyzed_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let arr: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("enemy seals: AnalyzedEventInfo root is not an array"))?;
+    let tpl: Node = arr
+        .iter()
+        .find(|r| r.get("__RowId").and_then(Node::as_str) == Some(TEMPLATE_FLOW))
+        .cloned()
+        .ok_or(E::Format("enemy seals: AnalyzedEventInfo lacks Field_TunnelTooSmall"))?;
+    for name in names {
+        if arr.iter().any(|r| r.get("__RowId").and_then(Node::as_str) == Some(name.as_str())) {
+            continue;
+        }
+        let mut r: Node = tpl.clone();
+        r.set("__RowId", Node::Str(name.clone()));
         let at: usize = arr.partition_point(|x| x.get("__RowId").and_then(Node::as_str).unwrap_or("") < name.as_str());
         arr.insert(at, r);
     }
@@ -432,6 +453,7 @@ pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active_gate
         outs.push(Out { path: format!("Event/EventFlow/{name}.bfevfl.zs"), old: 0, new: z.len(), z });
     }
     outs.push(edit_zs(rf, have, EVENT_TABLE, |raw| add_event_rows(raw, &flow_names))?);
+    outs.push(edit_zs(rf, have, ANALYZED_TABLE, |raw| add_analyzed_rows(raw, &flow_names))?);
     for l in crate::hints::languages(rf)? {
         outs.push(edit_zs(rf, have, &l, |raw| add_msbt_lines(raw, &texts))?);
     }
