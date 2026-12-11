@@ -17,7 +17,7 @@ use crate::world::{LocId, World};
 pub const SETTING: &str = "shuffle_freestanding_items";
 
 pub const HELD: [(&str, bool); 2] = [
-    ("HF Rocks Near Cow Grotto Chest", false),
+    ("HF Paradox Chest", false),
     ("GV Ledge Chest Near Octorok Grotto", false),
 ];
 
@@ -539,7 +539,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &on("all"), &format!("unsure {n}"), &GenOpts::default()).unwrap();
-            for name in ["HF Rocks Near Cow Grotto Chest", "GV Ledge Chest Near Octorok Grotto"] {
+            for name in ["HF Paradox Chest", "GV Ledge Chest Near Octorok Grotto"] {
                 assert!(g.seed_file.placements.contains_key(name), "{name}");
             }
             assert!(g.report.contains(NOTE));

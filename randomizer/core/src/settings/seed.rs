@@ -48,6 +48,11 @@ pub struct ShopEntry {
 
 pub const MAX_PRICE: i64 = 999;
 
+/// Locations renamed since seeds were first written, old name then new. A seed file keeps
+/// the names it was made with (its checksum covers them), so they are read under the new
+/// names once the checksum holds.
+pub const RENAMED: [(&str, &str); 1] = [("HF Rocks Near Cow Grotto Chest", "HF Paradox Chest")];
+
 fn bad(m: &str) -> Error {
     Error::Msg(format!("seed file: {m}"))
 }
@@ -371,6 +376,12 @@ impl SeedFile {
         let want: String = field(j, "checksum")?.to_string();
         if want != f.checksum() {
             return Err(bad("the checksum does not match, the file was edited or damaged"));
+        }
+        let mut f: SeedFile = f;
+        for (old, new) in RENAMED {
+            if let Some(item) = f.placements.remove(old) {
+                f.placements.insert(new.to_string(), item);
+            }
         }
         Ok(f)
     }

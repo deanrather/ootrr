@@ -22,7 +22,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
-use crate::bfevfl::{Bf, Cont, Flow, Kind, Val};
+use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::bool_exp::{tok, OP_AND, OP_BOOL, OP_NOT, OP_OR};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
@@ -45,6 +45,7 @@ const DATA: &str = "GameDataActor";
 const SET_FLAG: &str = "EventTriggerSetGameDataBool";
 const STEPS: &str = "ChallengeSystemActor";
 const PROGRESS: &str = "EventExecuteProgressChallengeStep";
+const ROLLBACK: &str = "EventExecuteRollbackChallengeStep";
 const TRUE: u32 = 0x8000_0001;
 
 pub struct Arena {
@@ -59,6 +60,9 @@ pub struct Arena {
     pub modules: &'static [&'static str],
     /// Maps whose presences read the room's steps.
     pub maps: &'static [&'static str],
+    /// The flags the boss's appearance (and Twinrova's change of form) sets that keep the fight
+    /// from starting again on a later visit ([`undo_fight`]).
+    pub fight: &'static [&'static str],
 }
 
 /// In the order of super::BOSSES.
@@ -71,6 +75,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["Boss_Appear", "Boss_Win"],
         modules: &["Logic/InsideTheDekuTree_Level_Room_L_Common_865f.logic.module.ainb"],
         maps: &[],
+        fight: &["Gohma_IsLightingForBattle", "InsideTheDekuTree_BossArea_ChangeENVForBoss"],
     },
     Arena {
         tag: "Dodongo",
@@ -80,6 +85,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["Get_StoneOfFire_AppearBoss", "Get_StoneOfFire_DefeatBoss"],
         modules: &["Logic/DodongoCavern_Level_Room_22_Prefab_22c0.logic.module.ainb", "Logic/Gimmick_DodongoCavern_CrackFloor_64ab.logic.module.ainb"],
         maps: &[],
+        fight: &["Enemy_DungeonBoss_Dodongo_BossAppear"],
     },
     Arena {
         tag: "Barinade",
@@ -89,6 +95,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["StoneOfWater_BossAppear", "StoneOfWater_DestroyBoss"],
         modules: &["Logic/InsideJabuJabuBelly_Level_Room_15_Prefab_39e3.logic.module.ainb"],
         maps: &["Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Dynamic.bcett.byml.zs"],
+        fight: &["Barrinade_ChageEnvPallet", "Barrinade_doorFlag"],
     },
     Arena {
         tag: "PhantomGanon",
@@ -102,6 +109,7 @@ pub const ARENAS: [Arena; 8] = [
             "Logic/ForestTemple_Level_Room_22_Prefab_c724.logic.module.ainb",
         ],
         maps: &[],
+        fight: &["ForestTemple_SageOfForest_BossAppearance"],
     },
     Arena {
         tag: "Volvagia",
@@ -111,6 +119,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["SageOfFire_MeetBoss", "SageOfFire_DefeatBoss"],
         modules: &["Logic/FireTemple_Level_Room_26_Prefab_80f5.logic.module.ainb"],
         maps: &[],
+        fight: &["Enemy_DungeonBoss_Volvagia_BossAppear", "FireTemple_BossGroundChange"],
     },
     Arena {
         tag: "Morpha",
@@ -120,6 +129,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["SageOfWater_BossAppears", "SageOfWater_BossDefeat"],
         modules: &["Logic/WaterTemple_Level_Room_23_Prefab_eb85.logic.module.ainb", "Logic/WaterTemple_Map_Room_23_Prefab_5d42.logic.module.ainb"],
         maps: &[],
+        fight: &[],
     },
     Arena {
         tag: "BongoBongo",
@@ -129,6 +139,7 @@ pub const ARENAS: [Arena; 8] = [
         entries: &["Boss_Appear", "Boss_Win"],
         modules: &["Logic/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f.logic.module.ainb"],
         maps: &[],
+        fight: &["ShadowTemple_Level_StartBossBattle"],
     },
     Arena {
         tag: "Twinrova",
@@ -143,6 +154,7 @@ pub const ARENAS: [Arena; 8] = [
             "Logic/SpiritTemple_Map_Room_34_Prefab_ac5c.logic.module.ainb",
         ],
         maps: &[],
+        fight: &["SageOfSpirit_BossIn", "SageOfSpirit_DungeonBoss_KotakeKoume_Off"],
     },
 ];
 
@@ -186,6 +198,55 @@ pub fn done(tag: &str) -> String {
 /// True once the boss's blue warp ran, for the warp's own first visit switch.
 pub fn done_exp(tag: &str) -> String {
     exp(tag, Ask::Equal, 3)
+}
+
+/// Events that undo boss `b`'s fight when it is underway, then go on to `next`: its quest goes
+/// back to the step before the fight (with `moved`, the arena's Met flag is cleared instead) and
+/// the fight's flags are cleared, so the room starts it again. A boss fight shuts its room, but
+/// Navi's trip leaves the game's safety section, so Link can leave before the kill; the quest
+/// then stayed on the fight's step with the appearance's flags set, which keep the boss from
+/// showing again (Twinrova). A beaten boss is past the fight's step (or, moved, has its Dead
+/// flag) and is left alone. Returns the first event.
+pub fn undo_fight(f: &mut Flow, b: usize, moved: bool, next: u16) -> Res<u16> {
+    use crate::start_state::{query_slot, slot};
+    let a: &Arena = &ARENAS[b];
+    let set: (u16, u16) = slot(f, DATA, SET_FLAG)?;
+    let clear = |n: &str| Some(cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(n.to_string())), ("Value", Val::Bool(0))]));
+    let mut tail: u16 = next;
+    for n in a.fight.iter().rev() {
+        tail = add(f, Kind::Action { next: tail, actor: set.0, act: set.1, params: clear(n) })?;
+    }
+    let (ask, params): ((u16, u16), Cont) = if moved {
+        tail = add(f, Kind::Action { next: tail, actor: set.0, act: set.1, params: clear(&flag(a.tag, 1)) })?;
+        let is: (u16, u16) = query_slot(f, DATA, "EventQueryIsGameDataBool")?;
+        let read = |k: usize| cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(flag(a.tag, k)))]);
+        tail = add(f, Kind::Switch { actor: is.0, query: is.1, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: tail }], params: Some(read(2)) })?;
+        (is, read(1))
+    } else {
+        let back: (u16, u16) = slot(f, STEPS, ROLLBACK)?;
+        let p: Cont = cont(vec![
+            ("ChallengeName", Val::Str(a.quest.to_string())),
+            ("ChallengeStep", Val::Str(a.steps[0].to_string())),
+            ("IsIgnoreChallengeProgressUI", Val::Bool(1)),
+            ("IsWaitEnd", Val::Bool(1)),
+            ("IsIgnoreCompletedChallenge", Val::Bool(0)),
+        ]);
+        tail = add(f, Kind::Action { next: tail, actor: back.0, act: back.1, params: Some(p) })?;
+        let q: Cont = cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(format!("Step_{}", a.quest))), ("Value", Val::Str(a.steps[1].to_string()))]);
+        (query_slot(f, DATA, "EventQueryIsGameDataEnum")?, q)
+    };
+    // A game data query answers 0 for true and 1 for false.
+    add(f, Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: tail }, Case { val: 1, ev: next }], params: Some(params) })
+}
+
+fn add(f: &mut Flow, kind: Kind) -> Res<u16> {
+    let i: u16 = u16::try_from(f.events.len()).ok().filter(|v| *v != crate::bfevfl::flow::NONE).ok_or(E::Format("boss arena: the flow has too many events"))?;
+    f.events.push(crate::bfevfl::Event { name: format!("OOTRRFight{i}"), kind });
+    Ok(i)
+}
+
+fn cont(items: Vec<(&str, Val)>) -> Cont {
+    Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
 }
 
 /// The bosses whose door is another dungeon's.
