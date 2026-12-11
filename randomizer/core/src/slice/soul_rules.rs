@@ -195,6 +195,11 @@ pub fn apply_mode(files: &mut [JS], d: &crate::slice::data::Data, mode: crate::e
     }
 }
 
+fn needs_regional_kill(r: &str) -> bool {
+    r.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|t| t.starts_with("can_kill_") && t != "can_kill_scrub")
+}
+
 fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
     let mut done: usize = 0;
     let baba_regions: [(&str, &str); 4] = [
@@ -249,7 +254,7 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
                             continue;
                         }
                         if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
-                            if r.contains("can_kill_") {
+                            if needs_regional_kill(r) {
                                 *r = format!("({}) and {tok}", r.trim());
                                 done += 1;
                             }
@@ -258,7 +263,7 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
                 } else if k == "events" || k == "exits" {
                     for (_, rule) in entries.iter_mut() {
                         if let (Some(tok), JS::Str(r)) = (reg_soul.as_deref(), rule) {
-                            if r.contains("can_kill_") {
+                            if needs_regional_kill(r) {
                                 *r = format!("({}) and {tok}", r.trim());
                                 done += 1;
                             }
@@ -423,5 +428,32 @@ mod tests {
         assert!(apply(&mut f, true).is_err());
         let mut g: Vec<JS> = files();
         assert!(apply(&mut g, true).unwrap() >= 106);
+    }
+
+    #[test]
+    fn soul_rules_regional_gates_areas_and_skips_exempt_scrubs() {
+        let d: D = D::load().unwrap();
+        let mut f: Vec<JS> = files();
+        let got: usize = apply_mode(&mut f, &d, crate::enemy_souls::Mode::Regional).unwrap();
+        assert!(got >= 110, "got={got}");
+        let reg_on: [(&str, &str); 1] = [(crate::enemy_souls::LOGIC, crate::enemy_souls::MODE_REGIONAL)];
+        let none: WO = ww(&d, &[]).unwrap();
+        let reg: WO = ww(&d, &reg_on).unwrap();
+        for (loc, same) in [
+            ("Market 5 Big Poes", false),
+            ("LW Skull Kid", false),
+            ("KF GS Know It All House", false),
+            ("DMC Hammer Grotto Chest", false),
+            ("Colossus Grotto Beamos Chest", false),
+            ("GV Octorok Grotto Chest", false),
+            ("HF Storms Grotto Near Kakariko Redead Chest", false),
+            ("SFM Wolfos Grotto Chest", false),
+            ("KF Storms Grotto Chest", true),
+        ] {
+            let i: usize = none.loc(loc).unwrap();
+            let j: usize = reg.loc(loc).unwrap();
+            let eq: bool = format!("{:?}", none.locs[i].rule.node) == format!("{:?}", reg.locs[j].rule.node);
+            assert_eq!(eq, same, "{loc}");
+        }
     }
 }
