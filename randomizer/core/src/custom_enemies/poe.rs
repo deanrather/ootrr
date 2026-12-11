@@ -84,6 +84,10 @@ const BIG_BSA: &str = "Component/BSAParam/Enemy_Poe_Big.game__component__BSAPara
 const BIG_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeBig.game__component__BSAParam.bgyml";
 const BIG_DMG_NEW: &str = "Life/DamageParameters/Enemy_C_PoeBig.game__life__DamageParameters.bgyml";
 const BIG_LIFE_NEW: &str = "Component/LifeParam/Enemy_C_PoeBig.game__component__LifeParam.bgyml";
+const BIG_COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_Poe_Big.game__enemy__EnemyCommonParam.bgyml";
+const BIG_COMMON_NEW: &str = "GameParameter/EnemyCommonParam/Enemy_C_PoeBig.game__enemy__EnemyCommonParam.bgyml";
+const BIG_GPT: &str = "GameParameter/GameParameterTable/Enemy_Poe_Big.engine__actor__GameParameterTable.bgyml";
+const BIG_GPT_NEW: &str = "GameParameter/GameParameterTable/Enemy_C_PoeBig.engine__actor__GameParameterTable.bgyml";
 const LIFE_REF: &str = "LifeRef";
 const DROP_REF: &str = "DropRef";
 const DEATH_REF: &str = "DeathRef";
@@ -175,6 +179,7 @@ const TARGET_QUERY: &str = "QueryTargetGetTargetInfoActor";
 const BRAIN_UPDATER: &str = "SelectorBSABrainVerbUpdater";
 const LAND_CHILD_PLUG: &str = "__CHILD_ENUM[6]";
 const MEG_LAND: &str = "PoeMeg.brain.landbattle.module";
+const RESIDENT_ROLE: u8 = 4;
 const OUT_LINKED_MASK: u32 = 0x3fff_ffff;
 const OUT_SZ: [usize; 6] = [4, 4, 4, 4, 4, 8];
 
@@ -668,10 +673,10 @@ fn wire_meg_land_search(a: &mut Ainb, search_tpl: usize) -> Res<()> {
         .prop(1, "IsOnlyConsiderAfforadanceAttackable", hook::flag(false))
         .prop(1, "IsUseDifferentSenseToUpdateTarget", hook::flag(false))
         .prop(1, "TrackTarget", hook::flag(true))
-        .constant(0, "SenseType", 0i32.to_le_bytes().to_vec())
-        .constant(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
-        .kid(dummy_not_found, "TargetNotFound")
-        .kid(dummy_found, "TargetFound");
+        .idle(0, "SenseType", 0i32.to_le_bytes().to_vec())
+        .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+        .kid(dummy_found, "TargetFound")
+        .kid(dummy_not_found, "TargetNotFound");
     search_spec.role = role;
     for (k, nm, cl) in &outs {
         if *k == crate::ainb::build::PTR {
@@ -691,7 +696,9 @@ fn wire_meg_land_search(a: &mut Ainb, search_tpl: usize) -> Res<()> {
         .kid(search_el, "False");
     sel_spec.link_extra = 8;
     let sel_el: usize = a.add_node(&sel_spec)?;
-    let sim_el: usize = a.add_node(&hook::both("poe meg land sim", land_el, sel_el))?;
+    let mut sim_spec: Spec = hook::both("poe meg land sim", land_el, sel_el);
+    sim_spec.role = RESIDENT_ROLE;
+    let sim_el: usize = a.add_node(&sim_spec)?;
     a.params[updater].plugs[plug_base + land_pos].a = sim_el as u32;
     Ok(())
 }
@@ -1126,6 +1133,30 @@ fn patch_big_life(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn patch_big_common(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let verb: Node = y
+        .root
+        .get("SelectIdleBrainVerbDefault")
+        .cloned()
+        .ok_or(E::Format("enemy fix poe: big common has no SelectIdleBrainVerbDefault"))?;
+    y.root.set("EnterBattleOnInitBrainVerb", verb);
+    y.root.set("IsReturnToHomePosition", Node::Bool(false));
+    y.root.set("IsEnableOutRoomHomePos", Node::Bool(true));
+    y.write()
+}
+
+fn patch_big_gpt(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let comps: &mut Node = y.root.get_mut("Components").ok_or(E::Format("enemy fix poe: big GameParameterTable has no Components"))?;
+    let want: String = format!("?{BIG_COMMON}");
+    if comps.get("EnemyCommonParam").and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("enemy fix poe: big GameParameterTable EnemyCommonParam does not match {want}")));
+    }
+    comps.set("EnemyCommonParam", Node::Str(format!("?{BIG_COMMON_NEW}")));
+    y.write()
+}
+
 fn replace_entry(es: &mut [Entry], name: &str, f: fn(&[u8]) -> Res<(Vec<u8>, bool)>) -> Res<bool> {
     let pos: usize = es.iter().position(|e: &Entry| e.name == name).ok_or_else(|| E::Msg(format!("enemy fix poe: pack missing {name}")))?;
     let (next, changed): (Vec<u8>, bool) = f(&es[pos].data)?;
@@ -1173,6 +1204,8 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
         es.push(Entry { name: BIG_BSA_NEW.to_string(), data: patch_big_bsa(&entry(base, BIG_BSA)?.data)? });
         es.push(Entry { name: BIG_DMG_NEW.to_string(), data: patch_hyrule_dmg(&entry(base, HYRULE_DMG)?.data)?.0 });
         es.push(Entry { name: BIG_LIFE_NEW.to_string(), data: patch_big_life(&entry(base, HYRULE_LIFE)?.data)? });
+        es.push(Entry { name: BIG_COMMON_NEW.to_string(), data: patch_big_common(&entry(base, BIG_COMMON)?.data)? });
+        es.push(Entry { name: BIG_GPT_NEW.to_string(), data: patch_big_gpt(&entry(base, BIG_GPT)?.data)? });
         for p in BIG_COPY_FROM_HYRULE {
             if !es.iter().any(|e| e.name == p) {
                 es.push(entry(hyrule, p)?.clone());
@@ -1189,6 +1222,7 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
                     (LIFE_REF, format!("?{BIG_LIFE_NEW}")),
                     (DROP_REF, format!("?{DROP_DEFAULT}")),
                     (DEATH_REF, format!("?{HYRULE_DEATH}")),
+                    (GPT_REF, format!("?{BIG_GPT_NEW}")),
                 ],
             )?,
         });
@@ -1278,7 +1312,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         if is_hyrule(class) {
             own.extend([HYRULE_BRAIN_NEW, HYRULE_ACTION_NEW, HYRULE_LAND_NEW, HYRULE_UTIL_NEW, HYRULE_BSA_NEW].into_iter().map(str::to_string));
         } else if is_big(class) {
-            own.extend([BIG_BRAIN_NEW, BIG_ACTION_NEW, BIG_LAND_NEW, BIG_UTIL_NEW, BIG_BSA_NEW, BIG_DMG_NEW, BIG_LIFE_NEW].into_iter().map(str::to_string));
+            own.extend([BIG_BRAIN_NEW, BIG_ACTION_NEW, BIG_LAND_NEW, BIG_UTIL_NEW, BIG_BSA_NEW, BIG_DMG_NEW, BIG_LIFE_NEW, BIG_COMMON_NEW, BIG_GPT_NEW].into_iter().map(str::to_string));
             for p in BIG_COPY_FROM_HYRULE {
                 if rst.get(p).is_none() {
                     own.push(p.to_string());
@@ -1519,6 +1553,7 @@ mod tests {
         let m_updater: usize = m_brain.find_els(BRAIN_UPDATER)[0];
         let m_land_sim: usize = m_brain.params[m_updater].group(2).iter().find(|pl| m_brain.s(pl.b) == LAND_CHILD_PLUG).unwrap().a as usize;
         assert_eq!(m_brain.el_type(m_land_sim), hook::PARALLEL);
+        assert_eq!(m_brain.role(m_land_sim), RESIDENT_ROLE);
         let m_sim_kids: Vec<usize> = m_brain.params[m_land_sim].group(2).iter().map(|pl| pl.a as usize).collect();
         assert_eq!(m_sim_kids.len(), 2);
         assert_eq!(m_brain.el_name(m_sim_kids[0]), MEG_LAND);
@@ -1533,7 +1568,11 @@ mod tests {
         let m_false: usize = m_brain.params[m_sel].group(2).iter().find(|pl| m_brain.s(pl.b) == "False").unwrap().a as usize;
         assert_eq!(m_brain.el_name(m_false), TARGET_SEARCH);
         assert_eq!(m_brain.in_s32(m_false, "SenseType"), Some(0));
+        assert_eq!(m_brain.input(0, m_brain.find_in(m_false, 0, "SenseType").unwrap()).unwrap().flags, crate::ainb::build::IDLE);
+        assert_eq!(m_brain.input(0, m_brain.find_in(m_false, 0, "TargetSlot").unwrap()).unwrap().flags, crate::ainb::build::IDLE);
         assert_eq!(m_brain.prop_bool(m_false, "TrackTarget"), Some(true));
+        let m_false_plugs: Vec<&str> = m_brain.params[m_false].group(2).iter().map(|pl| m_brain.s(pl.b)).collect();
+        assert_eq!(m_false_plugs, vec!["TargetFound", "TargetNotFound"]);
         for k in ["TargetFound", "TargetNotFound"] {
             let m_end: usize = m_brain.params[m_false].group(2).iter().find(|pl| m_brain.s(pl.b) == k).unwrap().a as usize;
             assert_eq!(m_brain.el_name(m_end), DUMMY);
@@ -1661,6 +1700,13 @@ mod tests {
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(LIFE_REF)).and_then(Node::as_str), Some(format!("?{BIG_LIFE_NEW}").as_str()));
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(DROP_REF)).and_then(Node::as_str), Some(format!("?{DROP_DEFAULT}").as_str()));
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(DEATH_REF)).and_then(Node::as_str), Some(format!("?{HYRULE_DEATH}").as_str()));
+        assert_eq!(b_act.root.get("Components").and_then(|c| c.get(GPT_REF)).and_then(Node::as_str), Some(format!("?{BIG_GPT_NEW}").as_str()));
+        let b_gpt: Byml = Byml::parse(&crate::sarc::get(&bes, BIG_GPT_NEW).unwrap().data).unwrap();
+        assert_eq!(b_gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Node::as_str), Some(format!("?{BIG_COMMON_NEW}").as_str()));
+        let b_com: Byml = Byml::parse(&crate::sarc::get(&bes, BIG_COMMON_NEW).unwrap().data).unwrap();
+        assert_eq!(b_com.root.get("EnterBattleOnInitBrainVerb"), b_com.root.get("SelectIdleBrainVerbDefault"));
+        assert_eq!(b_com.root.get("IsReturnToHomePosition"), Some(&Node::Bool(false)));
+        assert_eq!(b_com.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
         let b_bsa: Byml = Byml::parse(&crate::sarc::get(&bes, BIG_BSA_NEW).unwrap().data).unwrap();
         assert_eq!(b_bsa.root.get("BrainAinPath").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BIG_BRAIN_NEW)).as_str()));
         assert_eq!(b_bsa.root.get("ActionSlotMainAin").and_then(Node::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BIG_ACTION_NEW)).as_str()));
@@ -1712,9 +1758,11 @@ mod tests {
                 assert!(nm != BIG_RESPAWN && nm != BIG_INIT_GD && nm != BIG_DROP_OW && nm != ANCHOR_HOME, "{nm}");
             }
         }
-        for p in [BIG_BRAIN_NEW, BIG_ACTION_NEW, BIG_LAND_NEW, BIG_UTIL_NEW, BIG_BSA_NEW, BIG_DMG_NEW, BIG_LIFE_NEW] {
+        for p in [BIG_BRAIN_NEW, BIG_ACTION_NEW, BIG_LAND_NEW, BIG_UTIL_NEW, BIG_BSA_NEW, BIG_DMG_NEW, BIG_LIFE_NEW, BIG_COMMON_NEW, BIG_GPT_NEW] {
             assert!(m.sizes.iter().any(|(s, _)| s == p), "missing size {p}");
         }
+        let m_mb: Made = stage(&mut rf, &none, &rst, &[MEG, BIG]).unwrap();
+        assert!(m_mb.grown.is_empty(), "grown vanilla entries for meg/big: {:?}", m_mb.grown);
         assert!(m.sizes.iter().any(|(p, _)| p == &pk::actor_file(BIG)));
         assert!(m.sizes.iter().any(|(p, _)| p == &pk::perception_file(BIG)));
         assert!(m.sizes.iter().any(|(p, _)| p == &pk::pack_of(BIG)));
